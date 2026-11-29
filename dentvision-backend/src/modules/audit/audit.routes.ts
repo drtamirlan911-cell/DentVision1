@@ -147,8 +147,13 @@ auditRouter.post('/backup', requirePermission('backup.read'), async (req: AuthRe
     // linked to a patient already proven to be in an active allowed branch.
     // Clinic-wide/unlinked documents stay out until their branch provenance is explicit.
     const documentWhere = allowedBranchIds
-      ? { clinicId, patientId: { in: patientIds } }
-      : { clinicId };
+      ? {
+        OR: [
+          { clinicId, patientId: { in: patientIds } },
+          { clinicId: null, patientId: { in: patientIds } },
+        ],
+      }
+      : { OR: [{ clinicId }, { patient: { clinicId } }] };
     const invoiceWhere = allowedBranchIds
       ? { clinicId, OR: [{ branchId: branchWhere }, { branchId: null, patientId: { in: patientIds } }] }
       : { clinicId };
@@ -210,7 +215,7 @@ auditRouter.post('/backup', requirePermission('backup.read'), async (req: AuthRe
           prisma.tooth.count({ where: { patient: { clinicId } } }),
           prisma.treatmentPlan.count({ where: { patient: { clinicId } } }),
           prisma.patientImage.count({ where: { patient: { clinicId } } }),
-          prisma.document.count({ where: { clinicId } }),
+          prisma.document.count({ where: { OR: [{ clinicId }, { patient: { clinicId } }] } }),
           prisma.invoice.count({ where: { clinicId } }),
           prisma.inventoryItem.count({ where: { clinicId } }),
           prisma.labOrder.count({ where: { clinicId } }),
