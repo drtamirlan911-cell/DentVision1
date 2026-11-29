@@ -20,6 +20,10 @@ export default function Backup() {
   const [error, setError] = useState<string | null>(null);
 
   const createBackup = async () => {
+    if (!exportConfirmed) {
+      setError('Подтвердите право на экспорт медицинских и персональных данных клиники.');
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -64,6 +68,8 @@ export default function Backup() {
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
       setBackupPassphrase('');
       setConfirmBackupPassphrase('');
+      setBackupData(null);
+      setExportConfirmed(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось зашифровать резервную копию');
     } finally {
@@ -98,9 +104,19 @@ export default function Backup() {
               <p className="text-xs text-txt-muted">Данные разрешённых активных филиалов</p>
             </div>
           </div>
+          <label className="mb-3 flex items-start gap-2 text-xs leading-4 text-txt-secondary">
+            <input
+              type="checkbox"
+              checked={exportConfirmed}
+              onChange={(event) => setExportConfirmed(event.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-dv-gold"
+            />
+            Я подтверждаю право на экспорт данных этой клиники и безопасное хранение файла.
+          </label>
           <Button
             variant="primary"
             className="w-full min-h-11"
+            disabled={!exportConfirmed}
             loading={loading}
             icon={!loading ? <Database size={14} /> : undefined}
             onClick={createBackup}
@@ -163,18 +179,9 @@ export default function Backup() {
           <div>
             <h3 className="text-sm font-bold text-txt-primary">Защита выгрузки</h3>
             <p className="mt-1 text-xs leading-5 text-txt-muted">
-              Резервная копия содержит медицинские и персональные данные. Перед скачиванием она шифруется локально в браузере. Используйте длинную уникальную парольную фразу и храните её отдельно от файла.
+              Экспорт уже подтверждён перед запросом данных. Перед сохранением файл шифруется локально в браузере. Используйте длинную уникальную парольную фразу и храните её отдельно от файла.
             </p>
           </div>
-          <label className="flex items-start gap-2 text-xs text-txt-secondary">
-            <input
-              type="checkbox"
-              checked={exportConfirmed}
-              onChange={(event) => setExportConfirmed(event.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-dv-gold"
-            />
-            Я подтверждаю, что имею право экспортировать данные этой клиники и буду хранить файл и пароль безопасно.
-          </label>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-xs font-medium text-txt-secondary">
               Пароль резервной копии
