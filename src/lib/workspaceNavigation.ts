@@ -495,6 +495,16 @@ export function resolveWorkspaceRoleLabel(
   return fallbackRole ? getRoleLabel(fallbackRole) : 'Участник экосистемы'
 }
 
+/** Case-insensitive search across organization name, type, role and other visible context labels. */
+export function matchesWorkspaceSearch(
+  values: readonly (string | null | undefined)[],
+  query: string,
+): boolean {
+  const normalizedQuery = query.trim().toLocaleLowerCase()
+  if (!normalizedQuery) return true
+  return values.filter(Boolean).join(' ').toLocaleLowerCase().includes(normalizedQuery)
+}
+
 /** Resolve a query-backed workspace tab without opening sections the active role cannot access. */
 export function resolveWorkspaceTab(
   requestedTab: string | null | undefined,
