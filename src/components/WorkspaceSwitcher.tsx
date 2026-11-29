@@ -10,7 +10,7 @@ import { getRoleDisplayLabel, useAuth, type WorkspaceContext as AuthWorkspaceCon
 import { useToast } from '@/components/ui/ds/Toast'
 import { queryKeys } from '@/queries/keys'
 import { resolveGlobalRoleLabel, selectWorkspaceContext } from '@/lib/workspaceContext'
-import { getWorkspaceHomeTarget, resolveWorkspaceRoleLabel } from '@/lib/workspaceNavigation'
+import { getWorkspaceHomeTarget, matchesWorkspaceSearch, resolveWorkspaceRoleLabel } from '@/lib/workspaceNavigation'
 import * as api from '@/utils/api'
 
 type ScopeType = 'CLINIC' | 'DIAGNOSTIC_CENTER' | 'LABORATORY' | 'MEDICAL_LAB' | 'MEDICAL_LABORATORY' | 'DENTAL_LAB' | 'DENTAL_LABORATORY' | 'SUPPLIER' | 'SUPPLIER_COMPANY' | 'LECTURER' | 'ACADEMY' | 'PARTNER' | 'EMPLOYER'
@@ -127,6 +127,7 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
       const target = e.target as Node
       if (rootRef.current?.contains(target) || menuRef.current?.contains(target)) return
       setOpen(false)
+      setWorkspaceSearch('')
     }
     const onViewport = () => updateMenuPosition()
     document.addEventListener('mousedown', onDoc)
@@ -224,13 +225,12 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
       items: workspaces.filter((workspace) => {
         if (!g.types.includes(workspace.scopeType)) return false
         if (!query) return true
-        const searchable = [
+        return matchesWorkspaceSearch([
           workspace.name,
           workspaceTypeLabel(workspace),
           workspaceRoleLabel(workspace),
           workspace.scopeId,
-        ].filter(Boolean).join(' ').toLocaleLowerCase()
-        return searchable.includes(query)
+        ], query)
       }),
     })).filter((g) => g.items.length > 0)
   }, [workspaces, workspaceSearch])
@@ -301,6 +301,7 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
       )
       toast.success(`Филиал: ${branch.name}`)
       setOpen(false)
+      setWorkspaceSearch('')
       void queryClient.invalidateQueries({ queryKey: queryKeys.appointments })
       void queryClient.invalidateQueries({ queryKey: queryKeys.patients })
       void queryClient.invalidateQueries({ queryKey: queryKeys.receipts })
