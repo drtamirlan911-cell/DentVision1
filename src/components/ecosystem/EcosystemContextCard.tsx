@@ -64,8 +64,9 @@ export const EcosystemContextCard: React.FC<Props> = ({ user, collapsed = false,
     : home?.scopeType === 'CLINIC' ? (firstClinicPath && firstClinicPath !== '/' ? firstClinicPath : home.path) : home?.path;
   const openWorkspace = () => {
     if (activeWorkspace && homePath) navigate(homePath);
+    else if (personalHome) navigate(personalHome.path);
     else if (workspaceContexts.length > 0) openSwitcher();
-    else navigate(personalHome?.path || '/workspaces');
+    else navigate('/workspaces');
   };
 
   if (collapsed) {
