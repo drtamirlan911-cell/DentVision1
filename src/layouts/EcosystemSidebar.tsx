@@ -86,6 +86,7 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
     ? { ...workspaceHome, path: clinicFinanceHome ? '/crm/cashier' : firstClinicPath || workspaceHome.path }
     : workspaceHome;
   const partnerWorkspace = Boolean(homeTarget && isPartnerWorkspaceType(homeTarget.scopeType));
+  const hasUnselectedWorkspaceContexts = !activeWorkspace && workspaceContexts.length > 0;
   const [openGroups, setOpenGroups] = React.useState<Record<string, boolean>>({ core: true, care: true, partners: false, market: false, business: false });
   const text = (key: string, fallback: string) => { const v = t(key); return v && v !== key ? v : fallback; };
   const isPatient = String(iam.role || '').toLowerCase() === 'patient';
@@ -118,22 +119,29 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
   );
   const clinicWorkspace = homeTarget?.scopeType === 'CLINIC';
   const contextualWorkspace = partnerWorkspace || clinicWorkspace;
-  const navigationGroups = contextualWorkspace
+  const navigationGroups = hasUnselectedWorkspaceContexts
     ? [
         { id: 'core', label: 'DentVision', items: [groups[0].items[0]] },
-        ...contextualGroups,
+        ...groups.filter((group) => group.id === 'market'),
       ]
-    : groups;
+    : contextualWorkspace
+      ? [
+          { id: 'core', label: 'DentVision', items: [groups[0].items[0]] },
+          ...contextualGroups,
+        ]
+      : groups;
   const visibleGroups = navigationGroups.map(g => ({ ...g, items: g.items.filter(canSee) })).filter(g => g.items.length);
   const clinicFinanceOnly = clinicWorkspace && isClinicFinanceOnlyRole(activeWorkspaceRole);
   const contextualMoreIds = ['shop', 'academy', 'jobs', 'community'];
-  const visibleMore = (partnerWorkspace
-    ? moreItems.filter((item) => ['profile', 'settings', 'help', ...contextualMoreIds].includes(item.id))
-    : clinicWorkspace
-      ? moreItems.filter((item) => clinicFinanceOnly
-        ? ['profile', 'help', ...contextualMoreIds].includes(item.id)
-        : ['profile', 'settings', 'help', 'integrations', ...contextualMoreIds].includes(item.id))
-      : moreItems
+  const visibleMore = (hasUnselectedWorkspaceContexts
+    ? moreItems.filter((item) => ['profile', 'help', ...contextualMoreIds].includes(item.id))
+    : partnerWorkspace
+      ? moreItems.filter((item) => ['profile', 'settings', 'help', ...contextualMoreIds].includes(item.id))
+      : clinicWorkspace
+        ? moreItems.filter((item) => clinicFinanceOnly
+          ? ['profile', 'help', ...contextualMoreIds].includes(item.id)
+          : ['profile', 'settings', 'help', 'integrations', ...contextualMoreIds].includes(item.id))
+        : moreItems
   ).filter(canSee);
   const visibleAdmin = isAdmin ? adminItems.filter(canSee) : [];
   React.useEffect(() => {
