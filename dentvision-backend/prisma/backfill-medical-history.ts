@@ -3,13 +3,13 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Prisma } from '@prisma/client';
 import prisma from '../src/lib/prisma.js';
-import { decryptMedicalHistory, encryptMedicalHistory, isMedicalHistoryEncryptedWithActiveKey, reencryptMedicalHistory } from '../src/lib/phi.js';
+import { decryptField, decryptMedicalHistory, encryptMedicalHistory, isFieldEncryptedWithActiveKey, isMedicalHistoryEncryptedWithActiveKey, reencryptField, reencryptMedicalHistory } from '../src/lib/phi.js';
 
 const ENVELOPE_KEY = '__dentvisionEncryptedV1';
 type Target = 'staging' | 'production';
 type Options = { apply: boolean; target: Target | null; batchSize: number; rotateKeys: boolean };
-type Row = { id: string; medicalHistory: Prisma.JsonValue | null };
-type Counts = { scanned: number; plaintext: number; envelope: number; legacyCiphertext: number; nullValues: number; unsupportedRoots: number; rotationRequired: number };
+type Row = { id: string; medicalHistory: Prisma.JsonValue | null; iin: string | null };
+type Counts = { scanned: number; plaintext: number; envelope: number; legacyCiphertext: number; nullValues: number; unsupportedRoots: number; rotationRequired: number; iinScanned: number; iinRotationRequired: number };
 const DEFAULT_BATCH_SIZE = 250;
 const MAX_BATCH_SIZE = 1000;
 
@@ -105,7 +105,7 @@ async function* batches(batchSize: number): AsyncGenerator<Row[]> {
       ...(cursor ? { where: { id: { gt: cursor } } } : {}),
       orderBy: { id: 'asc' },
       take: batchSize,
-      select: { id: true, medicalHistory: true },
+      select: { id: true, medicalHistory: true, iin: true },
     });
     if (!rows.length) return;
     yield rows;
@@ -115,7 +115,7 @@ async function* batches(batchSize: number): AsyncGenerator<Row[]> {
 }
 
 function newCounts(): Counts {
-  return { scanned: 0, plaintext: 0, envelope: 0, legacyCiphertext: 0, nullValues: 0, unsupportedRoots: 0, rotationRequired: 0 };
+  return { scanned: 0, plaintext: 0, envelope: 0, legacyCiphertext: 0, nullValues: 0, unsupportedRoots: 0, rotationRequired: 0, iinScanned: 0, iinRotationRequired: 0 };
 }
 
 async function preflight(batchSize: number, rotateKeys: boolean): Promise<Counts> {
@@ -123,6 +123,18 @@ async function preflight(batchSize: number, rotateKeys: boolean): Promise<Counts
   for await (const rows of batches(batchSize)) {
     for (const row of rows) {
       counts.scanned += 1;
+      if (row.iin !== null) {
+        counts.iinScanned += 1;
+        const originalIin = decryptField(row.iin);
+        if (rotateKeys && !isFieldEncryptedWithActiveKey(row.iin)) {
+          const rotatedIin = reencryptField(row.iin);
+          if (rotatedIin === null || decryptField(rotatedIin) !== originalIin
+            || !isFieldEncryptedWithActiveKey(rotatedIin)) {
+            throw new Error('An encrypted IIN value failed versioned-key rotation validation');
+          }
+          counts.iinRotationRequired += 1;
+        }
+      }
       const kind = classifyMedicalHistory(row.medicalHistory);
       if (kind === 'null') { counts.nullValues += 1; continue; }
       if (kind === 'envelope') {
@@ -172,8 +184,9 @@ async function preflight(batchSize: number, rotateKeys: boolean): Promise<Counts
   return counts;
 }
 
-async function applyBackfill(batchSize: number, rotateKeys: boolean): Promise<number> {
-  let updated = 0;
+async function applyBackfill(batchSize: number, rotateKeys: boolean): Promise<{ updatedHistory: number; updatedIin: number }> {
+  let updatedHistory = 0;
+  let updatedIin = 0;
   let scanned = 0;
   for await (const rows of batches(batchSize)) {
     for (const row of rows) {
@@ -219,11 +232,37 @@ async function applyBackfill(batchSize: number, rotateKeys: boolean): Promise<nu
       if (changed !== 1) {
         throw new Error('Concurrent history change detected; no further rows were written. Review and rerun from the start.');
       }
-      updated += 1;
+      updatedHistory += 1;
+      if (
+        rotateKeys
+        && row.iin !== null
+        && !isFieldEncryptedWithActiveKey(row.iin)
+      ) {
+        const originalIin = row.iin;
+        const originalPlainIin = decryptField(originalIin);
+        const encryptedIin = reencryptField(originalIin);
+        if (
+          encryptedIin === null
+          || !isFieldEncryptedWithActiveKey(encryptedIin)
+          || decryptField(encryptedIin) !== originalPlainIin
+        ) {
+          throw new Error('An IIN value failed validation during key rotation');
+        }
+        const changedIin = await prisma.$executeRaw`
+          UPDATE "patients"
+          SET "iin" = ${encryptedIin}
+          WHERE "id" = ${row.id}
+            AND "iin" = ${originalIin}
+        `;
+        if (changedIin !== 1) {
+          throw new Error('Concurrent IIN change detected; no further rows were written. Review and rerun from the start.');
+        }
+        updatedIin += 1;
+      }
     }
-    console.log('[medical-history-backfill] progress scanned=' + scanned + ' encrypted=' + updated);
+    console.log('[medical-history-backfill] progress scanned=' + scanned + ' historyEncrypted=' + updatedHistory + ' iinRotated=' + updatedIin);
   }
-  return updated;
+  return { updatedHistory, updatedIin };
 }
 
 async function main(): Promise<void> {
@@ -246,7 +285,8 @@ async function main(): Promise<void> {
   }
   console.log('[medical-history-backfill] starting write pass after successful preflight');
   const updated = await applyBackfill(options.batchSize, options.rotateKeys);
-  console.log('[medical-history-backfill] complete updated=' + updated +
+  console.log('[medical-history-backfill] complete historyUpdated=' + updated.updatedHistory +
+    ' iinRotated=' + updated.updatedIin +
     '; rerunning is safe because current-key encrypted values are skipped');
 }
 
