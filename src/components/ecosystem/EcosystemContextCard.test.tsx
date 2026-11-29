@@ -101,7 +101,15 @@ describe('EcosystemContextCard active workspace shortcut', () => {
   })
 
   it('opens platform administration for superadmin without offering organization onboarding', () => {
-    useAuthStore.setState({ activeWorkspace: null, workspaceContexts: [] });
+    useAuthStore.setState({
+      activeWorkspace: null,
+      workspaceContexts: [
+        { id: 'clinic-workspace', scopeType: 'CLINIC', scopeId: 'clinic-1', name: 'Dental Clinic', roleKey: 'doctor' },
+        { id: 'supplier-workspace', scopeType: 'SUPPLIER', scopeId: 'supplier-1', organizationId: 'supplier-org', name: 'Dental Supply', roleKey: 'manager' },
+      ] as any,
+    });
+    const onOpen = vi.fn();
+    window.addEventListener('dentvision:open-workspace-switcher', onOpen);
     render(
       <MemoryRouter initialEntries={['/']}>
         <EcosystemContextCard user={{ platformRole: 'superadmin', role: 'superadmin' } as any} />
@@ -114,6 +122,8 @@ describe('EcosystemContextCard active workspace shortcut', () => {
     expect(screen.queryByRole('button', { name: 'Подключить рабочий контекст' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Открыть рабочий кабинет' }));
     expect(screen.getByTestId('location')).toHaveTextContent('/admin');
+    expect(onOpen).not.toHaveBeenCalled();
+    window.removeEventListener('dentvision:open-workspace-switcher', onOpen);
   })
 
   it('opens the support queue for support staff without organization onboarding', () => {
