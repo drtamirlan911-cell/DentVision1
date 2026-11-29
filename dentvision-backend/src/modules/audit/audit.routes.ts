@@ -174,6 +174,48 @@ auditRouter.post('/backup', requirePermission('backup.read'), async (req: AuthRe
       prisma.auditLog.findMany({ where: { clinicId } }),
     ]);
 
+    const excludedRecords = allowedBranchIds
+      ? await (async () => {
+        const [
+          totalAppointments,
+          totalVisits,
+          totalTeeth,
+          totalTreatmentPlans,
+          totalPatientImages,
+          totalDocuments,
+          totalInvoices,
+          totalInventory,
+          totalLabOrders,
+        ] = await Promise.all([
+          prisma.appointment.count({ where: { clinicId } }),
+          prisma.visit.count({ where: { patient: { clinicId } } }),
+          prisma.tooth.count({ where: { patient: { clinicId } } }),
+          prisma.treatmentPlan.count({ where: { patient: { clinicId } } }),
+          prisma.patientImage.count({ where: { patient: { clinicId } } }),
+          prisma.document.count({ where: { clinicId } }),
+          prisma.invoice.count({ where: { clinicId } }),
+          prisma.inventoryItem.count({ where: { clinicId } }),
+          prisma.labOrder.count({ where: { clinicId } }),
+        ]);
+        return {
+          patients: Math.max(0, totalPatientRecords - patients.length),
+          appointments: Math.max(0, totalAppointments - appointments.length),
+          visits: Math.max(0, totalVisits - visits.length),
+          teeth: Math.max(0, totalTeeth - teeth.length),
+          treatmentPlans: Math.max(0, totalTreatmentPlans - treatmentPlans.length),
+          patientImages: Math.max(0, totalPatientImages - patientImages.length),
+          documents: Math.max(0, totalDocuments - documents.length),
+          invoices: Math.max(0, totalInvoices - invoices.length),
+          inventory: Math.max(0, totalInventory - inventory.length),
+          labOrders: Math.max(0, totalLabOrders - labOrders.length),
+        };
+      })()
+      : {
+        patients: 0, appointments: 0, visits: 0, teeth: 0, treatmentPlans: 0,
+        patientImages: 0, documents: 0, invoices: 0, inventory: 0, labOrders: 0,
+      };
+    const hasExcludedRecords = Object.values(excludedRecords).some((count) => count > 0);
+
     const backup = {
       metadata: {
         format: 'DentVisionClinicBackup',
@@ -187,7 +229,8 @@ auditRouter.post('/backup', requirePermission('backup.read'), async (req: AuthRe
           members, patients, appointments, visits, teeth, treatmentPlans,
           patientImages, documents, invoices, inventory, labOrders, orders, auditLogs,
         ].reduce((sum, rows) => sum + rows.length, 1),
-        excludedPatientRecords: allowedBranchIds ? Math.max(0, totalPatientRecords - patients.length) : 0,
+        excludedPatientRecords: excludedRecords.patients,
+        excludedRecords,
       },
       clinicId,
       clinic,
@@ -217,8 +260,8 @@ auditRouter.post('/backup', requirePermission('backup.read'), async (req: AuthRe
       labOrders,
       orders,
       auditLogs,
-      warnings: allowedBranchIds && totalPatientRecords > patients.length
-        ? ['Часть записей пациентов без подтверждённого активного филиала исключена из экспорта. Сверьте их отдельно перед использованием выгрузки как полного архива.']
+      warnings: hasExcludedRecords
+        ? ['Часть данных исключена, поскольку не относится к активным разрешённым филиалам или не имеет подтверждённого филиала. Сверьте metadata.excludedRecords перед использованием выгрузки как полного архива.']
         : [],
     };
 
@@ -238,6 +281,7 @@ auditRouter.post('/backup', requirePermission('backup.read'), async (req: AuthRe
           scope: backup.metadata.scope,
           branchCount: allowedBranchIds?.length ?? null,
           excludedPatientRecords: backup.metadata.excludedPatientRecords,
+          excludedRecords: backup.metadata.excludedRecords,
         },
       },
     });
