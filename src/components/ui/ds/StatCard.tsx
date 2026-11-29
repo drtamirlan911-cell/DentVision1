@@ -56,9 +56,9 @@ function StatCard({ label, value, icon, change, tone = 'gold', hint, className, 
           </span>
         )}
       </div>
-      <p className="text-2xl sm:text-3xl font-semibold text-txt-primary tracking-tight tabular-nums">{value}</p>
-      <p className="text-sm text-txt-muted mt-0.5">{label}</p>
-      {hint && <p className="text-xs text-txt-ghost mt-0.5">{hint}</p>}
+      <p className="min-w-0 text-2xl sm:text-3xl font-semibold text-txt-primary tracking-tight tabular-nums [overflow-wrap:anywhere]">{value}</p>
+      <p className="min-w-0 text-sm text-txt-muted mt-0.5 [overflow-wrap:anywhere]">{label}</p>
+      {hint && <p className="min-w-0 text-xs text-txt-ghost mt-0.5 [overflow-wrap:anywhere]">{hint}</p>}
     </div>
   )
 }
