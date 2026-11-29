@@ -91,7 +91,7 @@ auditRouter.post('/backup', requirePermission('backup.read'), async (req: AuthRe
     const isSuper = req.user?.role === 'SUPERADMIN';
     const requestedClinicId = typeof req.body?.clinicId === 'string' ? req.body.clinicId.trim() : '';
     const clinicId = isSuper
-      ? (String(req.user!.clinicId || '').trim() || requestedClinicId)
+      ? (requestedClinicId || String(req.user!.clinicId || '').trim())
       : String(req.user!.clinicId || '').trim();
     if (!clinicId) {
       return res.status(400).json({ ok: false, error: 'Клиника не определена. Выберите активную клинику.' });
