@@ -152,10 +152,24 @@ describe('Patient IIN encryption lifecycle in the medical-history backfill', () 
   });
 });
 describe('AI memory historical backfill opt-in', () => {
-  it('does not include AI memory unless the explicit flag is supplied', () => {
+  it('does not include AI memory unless the explicit flag and staging target are supplied', () => {
     expect(parseBackfillOptions([], {})).toMatchObject({ includeAiMemory: false });
-    expect(parseBackfillOptions(['--include-ai-memory'], {}))
-      .toMatchObject({ apply: false, target: null, includeAiMemory: true });
+    expect(() => parseBackfillOptions(['--include-ai-memory'], {})).toThrow(/AI-memory preflight requires/);
+    expect(() => parseBackfillOptions([
+      '--include-ai-memory', '--target=production', '--confirm-target=production',
+    ], {
+      MEDICAL_HISTORY_BACKFILL_TARGET: 'production',
+      DATABASE_URL: 'postgresql://production.example.test/dentvision',
+      MEDICAL_HISTORY_BACKFILL_PRODUCTION_DATABASE_URL: 'postgresql://production.example.test/dentvision',
+    })).toThrow(/AI-memory preflight requires/);
+    const stagingUrl = 'postgresql://staging.example.test/dentvision';
+    expect(parseBackfillOptions([
+      '--include-ai-memory', '--target=staging', '--confirm-target=staging',
+    ], {
+      MEDICAL_HISTORY_BACKFILL_TARGET: 'staging',
+      DATABASE_URL: stagingUrl,
+      MEDICAL_HISTORY_BACKFILL_STAGING_DATABASE_URL: stagingUrl,
+    })).toMatchObject({ apply: false, target: 'staging', includeAiMemory: true });
   });
 
   it('requires the existing staging/database confirmations before AI memory can be written', () => {
