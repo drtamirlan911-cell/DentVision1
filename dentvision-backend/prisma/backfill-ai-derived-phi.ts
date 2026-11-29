@@ -43,6 +43,14 @@ type AiMessageRow = {
   session: { userId: string; clinicId: string } | null;
 };
 
+type AiSessionRow = {
+  id: string;
+  userId: string;
+  clinicId: string;
+  messages: unknown;
+  context: unknown;
+};
+
 type PatientConversationRow = {
   id: string;
   clinicId: string;
@@ -233,6 +241,37 @@ async function* aiMessageBatches(batchSize: number): AsyncGenerator<AiMessageRow
   }
 }
 
+async function* aiSessionBatches(batchSize: number): AsyncGenerator<AiSessionRow[]> {
+  let cursor: string | undefined;
+  for (;;) {
+    const rows: AiSessionRow[] = await prisma.aISession.findMany({
+      ...(cursor ? { where: { id: { gt: cursor } } } : {}),
+      orderBy: { id: 'asc' },
+      take: batchSize,
+      select: { id: true, userId: true, clinicId: true, messages: true, context: true },
+    });
+    if (!rows.length) return;
+    yield rows;
+    cursor = rows[rows.length - 1].id;
+    if (rows.length < batchSize) return;
+  }
+}
+
+function assertAiSessionScope(row: AiSessionRow): void {
+  if (!row.userId || !row.clinicId) {
+    throw new Error('Preflight found an AI session without a user/clinic owner; no rows were written.');
+  }
+  const contextIsEmpty = row.context == null
+    || (typeof row.context === 'object' && !Array.isArray(row.context)
+      && Object.keys(row.context as Record<string, unknown>).length === 0);
+  if (!contextIsEmpty) {
+    throw new Error('Preflight found a non-empty legacy AI-session context JSON object; it requires a separately reviewed schema-aware disposition before transcript backfill.');
+  }
+  if (!Array.isArray(row.messages)) {
+    throw new Error('Preflight found a malformed AI-session messages snapshot; no rows were written.');
+  }
+}
+
 async function* patientConversationBatches(batchSize: number): AsyncGenerator<PatientConversationRow[]> {
   let cursor: string | undefined;
   for (;;) {
@@ -278,6 +317,20 @@ async function preflightAiTranscripts(batchSize: number, rotateKeys: boolean): P
       const content = planText(row.content, rotateKeys, decryptAiTranscriptText, encryptAiTranscriptInput, 'AI transcript');
       const previous = planText(row.prevUserText, rotateKeys, decryptAiTranscriptText, encryptAiTranscriptInput, 'AI transcript mirror');
       addPlans(counts, [content, previous], rotateKeys);
+    }
+  }
+  // AISession.messages is a legacy JSON mirror of AIMessage.content. It is a
+  // separate PHI copy and must be scanned/backfilled under the same owner scope.
+  for await (const rows of aiSessionBatches(batchSize)) {
+    for (const row of rows) {
+      assertAiSessionScope(row);
+      for (const entry of row.messages as unknown[]) {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+        const content = (entry as Record<string, unknown>).content;
+        if (typeof content !== 'string') continue;
+        const plan = planText(content, rotateKeys, decryptAiTranscriptText, encryptAiTranscriptInput, 'AI session transcript mirror');
+        addPlans(counts, [plan], rotateKeys);
+      }
     }
   }
   return counts;
@@ -327,6 +380,32 @@ async function applyAiTranscripts(batchSize: number, rotateKeys: boolean): Promi
       });
       if (changed.count !== 1) {
         throw new Error('Concurrent AI transcript change detected; no further rows were written. Review and rerun from the start.');
+      }
+      updated += 1;
+    }
+  }
+  for await (const rows of aiSessionBatches(batchSize)) {
+    for (const row of rows) {
+      assertAiSessionScope(row);
+      const originalMessages = row.messages as unknown[];
+      let changedContent = false;
+      const nextMessages = originalMessages.map((entry) => {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return entry;
+        const record = entry as Record<string, unknown>;
+        if (typeof record.content !== 'string') return entry;
+        const plan = planText(record.content, rotateKeys, decryptAiTranscriptText, encryptAiTranscriptInput, 'AI session transcript mirror');
+        if (!plan.rewrite) return entry;
+        changedContent = true;
+        return { ...record, content: plan.next };
+      });
+      if (!changedContent) continue;
+
+      const changed = await prisma.aISession.updateMany({
+        where: { id: row.id, userId: row.userId, clinicId: row.clinicId, messages: originalMessages as never },
+        data: { messages: nextMessages as never },
+      });
+      if (changed.count !== 1) {
+        throw new Error('Concurrent AI session snapshot change detected; no further rows were written. Review and rerun from the start.');
       }
       updated += 1;
     }
