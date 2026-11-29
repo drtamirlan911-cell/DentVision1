@@ -226,7 +226,7 @@ export default function JobsPage() {
         subtitle="Кадровый рынок стоматологии · live API"
         icon={<Briefcase size={20} />}
         actions={
-          <div className="flex flex-wrap gap-2">
+          <div className="flex w-full min-w-0 max-w-[42rem] flex-wrap gap-2 lg:justify-end">
             <Button className="min-h-11" size="sm" variant="secondary" onClick={() => navigate('/career')}>
               Мой карьерный кабинет
             </Button>
