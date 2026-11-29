@@ -250,6 +250,8 @@ describe('structured medical history encryption', () => {
 
 describe('medical-history field-key rotation', () => {
   const names = [
+    'ENCRYPTION_KEY',
+    'NODE_ENV',
     'ENCRYPTION_KEYRING_JSON',
     'ENCRYPTION_ACTIVE_KEY_ID',
     'ENCRYPTION_LEGACY_KEYRING_JSON',
@@ -257,6 +259,12 @@ describe('medical-history field-key rotation', () => {
     'ENCRYPTION_V2_READERS_DEPLOYED',
   ];
   const originals = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+
+  beforeEach(() => {
+    process.env.NODE_ENV = 'test';
+    process.env.ENCRYPTION_KEY = 'medical-history-rotation-test-key-with-at-least-32-chars';
+    for (const name of names.slice(2)) delete process.env[name];
+  });
 
   afterEach(() => {
     for (const name of names) {
