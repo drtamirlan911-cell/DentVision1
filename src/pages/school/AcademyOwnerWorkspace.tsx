@@ -145,10 +145,8 @@ function AcademyContextPrompt() {
 }
 
 export default function AcademyOwnerWorkspace() {
-  const { user, loading, activeWorkspace, workspaceContexts } = useAuth();
-  const organizationType = String(
-    activeWorkspace?.scopeType || (workspaceContexts.length === 0 ? (user as any)?.organizationType : '') || '',
-  ).toUpperCase();
+  const { user, loading, activeWorkspace } = useAuth();
+  const organizationType = String(activeWorkspace?.scopeType || '').toUpperCase();
 
   if (loading) {
     return <div className="p-6"><ListSkeleton count={4} /></div>;
@@ -156,7 +154,7 @@ export default function AcademyOwnerWorkspace() {
   if (!user) {
     return <Navigate to="/login" replace />;
   }
-  if (activeWorkspace?.scopeType === 'LECTURER' || organizationType === 'LECTURER') {
+  if (activeWorkspace?.scopeType === 'LECTURER') {
     return <Navigate to="/school/workspace" replace />;
   }
   if (organizationType !== 'ACADEMY') {

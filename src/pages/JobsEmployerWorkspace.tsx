@@ -10,6 +10,7 @@ import { PageHeader } from '@/components/ui/ds/StatCard';
 import { useAuth } from '@/store/auth.store';
 import { useToast } from '@/components/ui/ds/Toast';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
+import { getWorkspaceHomeTarget } from '@/lib/workspaceNavigation';
 import {
   createEmployerVacancy,
   updateEmployerVacancy,
@@ -86,11 +87,11 @@ const EMPTY_FORM = {
 export default function JobsEmployerWorkspace() {
   const navigate = useNavigate();
   const toast = useToast();
-  const { isAuthenticated, loading: authLoading, user, activeWorkspace } = useAuth();
+  const { isAuthenticated, loading: authLoading, activeWorkspace } = useAuth();
   const workspaceContextKey = JSON.stringify([
-    String(activeWorkspace?.scopeType || user?.organizationType || ''),
-    String(activeWorkspace?.scopeId || user?.organizationOriginalId || ''),
-    String(activeWorkspace?.organizationId || user?.organizationId || ''),
+    String(activeWorkspace?.scopeType || ''),
+    String(activeWorkspace?.scopeId || ''),
+    String(activeWorkspace?.organizationId || ''),
     String(activeWorkspace?.branchId || ''),
   ]);
   const requestGenerationRef = useRef(0);
@@ -124,9 +125,7 @@ export default function JobsEmployerWorkspace() {
     [vacancies, selectedVacancyId],
   );
 
-  const employerRoleKey = String(
-    activeWorkspace?.roleKey || activeWorkspace?.role || user?.effectiveRole || user?.role || '',
-  ).toLowerCase();
+  const employerRoleKey = String(activeWorkspace?.roleKey || activeWorkspace?.role || '').toLowerCase();
   const isRecruiterRole = employerRoleKey.includes('recruiter');
   const isViewerRole = employerRoleKey.includes('viewer');
   const employerRoleGuide = isRecruiterRole
@@ -249,12 +248,12 @@ export default function JobsEmployerWorkspace() {
     setOfferSalary('');
     setOfferStartAt('');
     setOfferExpiresAt(toLocalDateTimeInput(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)));
-    if (isAuthenticated) void loadVacancies();
+    if (isAuthenticated && activeWorkspace?.scopeType === 'EMPLOYER') void loadVacancies();
     else setLoading(false);
     return () => {
       requestGenerationRef.current += 1;
     };
-  }, [isAuthenticated, workspaceContextKey, loadVacancies]);
+  }, [isAuthenticated, activeWorkspace?.scopeType, workspaceContextKey, loadVacancies]);
 
   useEffect(() => {
     if (selectedVacancyId) void loadApplications(selectedVacancyId);
@@ -268,6 +267,14 @@ export default function JobsEmployerWorkspace() {
 
   if (authLoading) return <div className="p-8 text-sm text-txt-muted">Загружаем кабинет работодателя…</div>;
   if (!isAuthenticated) return <Navigate to="/login?returnUrl=%2Femployer" replace />;
+  if (activeWorkspace?.scopeType !== 'EMPLOYER') {
+    const activeHome = activeWorkspace ? getWorkspaceHomeTarget({
+      scopeType: activeWorkspace.scopeType,
+      roleKey: activeWorkspace.roleKey || activeWorkspace.role,
+      hasClinic: activeWorkspace.scopeType === 'CLINIC',
+    }) : null;
+    return <Navigate to={activeHome?.path || '/workspaces'} replace />;
+  }
 
   const openVacancyEditor = (vacancy: EmployerVacancy) => {
     setEditingVacancyId(vacancy.id);
@@ -432,7 +439,7 @@ export default function JobsEmployerWorkspace() {
     <main className="mx-auto max-w-7xl space-y-6 p-4 md:p-6">
       <PageHeader
         title="Кабинет работодателя"
-        subtitle={user?.name || 'Вакансии и подбор специалистов'}
+        subtitle={activeWorkspace?.name || 'Вакансии и подбор специалистов'}
         icon={<BriefcaseBusiness size={20} />}
         actions={
           <div className="flex flex-wrap gap-2">

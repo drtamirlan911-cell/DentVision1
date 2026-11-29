@@ -6,15 +6,15 @@ describe('workspaceScopeAllowed', () => {
     ({ id: 'u1', email: 'u@example.com', organizationType }) as Parameters<typeof workspaceScopeAllowed>[0]
 
   it('allows the matching diagnostic-center workspace', () => {
-    expect(workspaceScopeAllowed(makeUser('DIAGNOSTIC_CENTER'), 'OWNER', 'DIAGNOSTIC_CENTER')).toBe(true)
+    expect(workspaceScopeAllowed(makeUser('DIAGNOSTIC_CENTER'), 'OWNER', 'DIAGNOSTIC_CENTER', 'DIAGNOSTIC_CENTER')).toBe(true)
   })
 
   it('allows the matching laboratory workspace', () => {
-    expect(workspaceScopeAllowed(makeUser('LABORATORY'), 'OWNER', 'LABORATORY')).toBe(true)
+    expect(workspaceScopeAllowed(makeUser('LABORATORY'), 'OWNER', 'LABORATORY', 'LABORATORY')).toBe(true)
   })
 
   it('allows the matching Academy owner workspace', () => {
-    expect(workspaceScopeAllowed(makeUser('ACADEMY'), 'OWNER', 'ACADEMY')).toBe(true)
+    expect(workspaceScopeAllowed(makeUser('ACADEMY'), 'OWNER', 'ACADEMY', 'ACADEMY')).toBe(true)
   })
 
   it('rejects a clinic from partner and Academy workspaces', () => {
@@ -23,8 +23,15 @@ describe('workspaceScopeAllowed', () => {
     expect(workspaceScopeAllowed(makeUser('CLINIC'), 'OWNER', 'ACADEMY')).toBe(false)
   })
 
-  it('does not allow a lecturer to enter the Academy owner workspace', () => {
+  it('does not allow a lecturer to enter the Academy owner workspace without an active Academy selection', () => {
     expect(workspaceScopeAllowed(makeUser('LECTURER'), 'OWNER', 'ACADEMY')).toBe(false)
+    expect(workspaceScopeAllowed(makeUser('LECTURER'), 'OWNER', 'ACADEMY', 'LECTURER')).toBe(false)
+  })
+
+  it('never treats the legacy profile organizationType as an active selection', () => {
+    expect(workspaceScopeAllowed(makeUser('ACADEMY'), 'OWNER', 'ACADEMY')).toBe(false)
+    expect(workspaceScopeAllowed(makeUser('DIAGNOSTIC_CENTER'), 'OWNER', 'DIAGNOSTIC_CENTER')).toBe(false)
+    expect(workspaceScopeAllowed(makeUser('LABORATORY'), 'OWNER', 'LABORATORY')).toBe(false)
   })
 
   it('uses the explicitly active organization when the profile has a stale organization type', () => {

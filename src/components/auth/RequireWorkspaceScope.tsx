@@ -31,7 +31,7 @@ export function RequireWorkspaceScope({
   children: React.ReactNode
 }) {
   const location = useLocation()
-  const { user, loading, effectiveRole, activeWorkspace, workspaceContexts } = useAuth()
+  const { user, loading, effectiveRole, activeWorkspace } = useAuth()
 
   if (loading) return null
   if (!user) return <Navigate to="/login" state={{ from: location }} replace />
