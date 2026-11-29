@@ -1,3 +1,13 @@
+## Global navigation simplification — 2026-11-29 (PR #353)
+
+- Consolidate primary navigation around the active context: current role tasks remain in the main sidebar; cross-ecosystem discovery links move to “Ещё в DentVision” while preserving their routes.
+- Organization selector: show type + scoped role, provide search by name/type/role when more than four contexts exist, and visually select only the context confirmed by Auth state.
+- Fix a single-membership edge case: a sole item in the fetched context list is not treated as active when Auth has no activeWorkspace. The user must select it, which executes switchWorkspace before navigating. This prevents a display-only selection from opening a protected route without the corresponding token/context.
+- Mobile navigation continues to expose one role-specific “Кабинет” destination and opens the selector when context is unselected.
+- Regression coverage includes explicit single-context selection and switcher search matching. Exact-head CI remains the verification gate; this source change does not certify production rollout.
+
+---
+
 ## Cabinet navigation remediation — 2026-11-27 (PR #353)
 
 - **Scope:** sidebar clarity, active-cabinet return path, multi-organization selection and role-specific partner navigation. The source contract is Master Spec 5.0 plus `docs/PRODUCT/CABINET_UX_AND_WORKFLOW_STANDARD.md`.
