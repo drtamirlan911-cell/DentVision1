@@ -28,12 +28,14 @@ describe('clinic backup export security boundary', () => {
     expect(route).toContain('patientId: { in: patientIds }');
     expect(route).toContain('branchId: branchWhere');
     expect(route).toContain('excludedPatientRecords');
+    expect(route).toContain('excludedRecords');
+    expect(route).toContain('{ branchId: null, patientId: { in: patientIds } }');
   });
 
   it('audits the exported scope and does not report the download as a verified restore', () => {
     expect(route).toContain("action: 'BACKUP_CREATED'");
     expect(route).toContain('scope: backup.metadata.scope');
     expect(route).toContain('excludedPatientRecords: backup.metadata.excludedPatientRecords');
-    expect(route).toContain('warnings: allowedBranchIds');
+    expect(route).toContain('warnings: hasExcludedRecords');
   });
 });
