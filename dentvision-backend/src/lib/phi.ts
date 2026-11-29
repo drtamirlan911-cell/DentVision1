@@ -10,7 +10,7 @@
  */
 import crypto from 'crypto';
 
-import { encrypt as rawEncrypt, decrypt as rawDecrypt, isEncryptedWithActiveKey as rawIsEncryptedWithActiveKey, reencrypt as rawReencrypt } from './fieldEncryption.js';
+import { encrypt as rawEncrypt, decrypt as rawDecrypt, isEncryptedWithActiveKey as rawIsEncryptedWithActiveKey } from './fieldEncryption.js';
 import { normalizeIin } from './iin.js';
 
 let encryptionAvailable: boolean | null = null;
