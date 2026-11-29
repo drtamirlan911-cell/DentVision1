@@ -233,6 +233,14 @@ export default function Backup() {
         </div>
       )}
 
+      {Array.isArray(backupData?.metadata?.omittedConfiguration) && backupData.metadata.omittedConfiguration.length > 0 && (
+        <div className="rounded-xl border border-bdr-subtle bg-surface-1 p-3 text-xs text-txt-secondary">
+          <p className="font-semibold">Настройки, не включённые в экспорт</p>
+          <p className="mt-1">{backupData.metadata.omittedConfiguration.join(' · ')}</p>
+          <p className="mt-1">Секреты интеграций и филиальные параметры экспортируются через отдельный защищённый процесс управления секретами.</p>
+        </div>
+      )}
+
       {/* Backup Results */}
       {backupData && (
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
