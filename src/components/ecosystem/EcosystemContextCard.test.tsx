@@ -84,6 +84,38 @@ describe('EcosystemContextCard active workspace shortcut', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/workspaces')
   })
 
+  it('opens the patient personal cabinet without prompting to connect a clinic', () => {
+    useAuthStore.setState({ activeWorkspace: null, workspaceContexts: [] });
+    render(
+      <MemoryRouter initialEntries={['/profile']}>
+        <EcosystemContextCard user={{ role: 'patient' } as any} />
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Кабинет пациента')).toBeInTheDocument();
+    expect(screen.queryByText('Подключить рабочее пространство')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Подключить рабочий контекст' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть рабочий кабинет' }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/patient-portal');
+  })
+
+  it('opens the student learning space without prompting to create an organization', () => {
+    useAuthStore.setState({ activeWorkspace: null, workspaceContexts: [] });
+    render(
+      <MemoryRouter initialEntries={['/profile']}>
+        <EcosystemContextCard user={{ role: 'student' } as any} />
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Кабинет студента')).toBeInTheDocument();
+    expect(screen.queryByText('Подключить рабочее пространство')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Подключить рабочий контекст' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть рабочий кабинет' }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/school');
+  })
+
   it('returns a finance-scoped clinic employee to an allowed cashier page', () => {
     useAuthStore.setState({
       pages: ['cashier', 'billing'],
