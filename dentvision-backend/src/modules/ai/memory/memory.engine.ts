@@ -119,11 +119,11 @@ export class MemoryEngine {
     const entry = await prisma.aIMemory.findFirst({
       where: { key, userId, clinicId, scope: 'session' },
     });
-    return entry ? decodeMemoryValue(entry.value) : null;
+    return entry ? decryptAiMemoryValue(entry.value) : null;
   }
 
   async setSession(key: string, value: unknown, userId: string, clinicId: string): Promise<void> {
-    const storedValue = encodeMemoryValue(value);
+    const storedValue = encryptAiMemoryValue(value);
     await prisma.aIMemory.upsert({
       where: { key_userId_clinicId_scope: { key, userId, clinicId, scope: 'session' } },
       update: { value: storedValue as any, updatedAt: new Date() },
@@ -135,11 +135,11 @@ export class MemoryEngine {
     const entry = await prisma.aIMemory.findFirst({
       where: { key, userId, clinicId, scope: 'long' },
     });
-    return entry ? decodeMemoryValue(entry.value) : null;
+    return entry ? decryptAiMemoryValue(entry.value) : null;
   }
 
   async setLongTerm(key: string, value: unknown, userId: string, clinicId: string): Promise<void> {
-    const storedValue = encodeMemoryValue(value);
+    const storedValue = encryptAiMemoryValue(value);
     await prisma.aIMemory.upsert({
       where: { key_userId_clinicId_scope: { key, userId, clinicId, scope: 'long' } },
       update: { value: storedValue as any, updatedAt: new Date() },
@@ -160,7 +160,7 @@ export class MemoryEngine {
     });
     return entries.map((entry) => ({
       ...entry,
-      value: decodeMemoryValue(entry.value),
+      value: decryptAiMemoryValue(entry.value),
     })) as MemoryEntry[];
   }
 }
