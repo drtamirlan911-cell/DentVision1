@@ -13,14 +13,12 @@ export function workspaceScopeAllowed(
   scopeType: PartnerWorkspaceScope,
   activeWorkspaceScopeType?: string | null,
 ): boolean {
-  const typedUser = user as { platformRole?: string; role?: string; organizationType?: string } | null | undefined
+  const typedUser = user as { platformRole?: string; role?: string } | null | undefined
   const role = String(typedUser?.platformRole || effectiveRole || typedUser?.role || '').toUpperCase()
   if (role === 'SUPERADMIN') return true
-  // The selected IAM workspace is authoritative. The profile-level
-  // organizationType can describe a legacy/default organization and must not
-  // override a different organization the user explicitly switched into.
-  const organizationType = String(activeWorkspaceScopeType || typedUser?.organizationType || '').toUpperCase()
-  return organizationType === scopeType
+  // A membership or profile-level organization type is not an active context.
+  // Only the explicit IAM workspace selected in the global switcher grants entry.
+  return String(activeWorkspaceScopeType || '').toUpperCase() === scopeType
 }
 
 export function RequireWorkspaceScope({
@@ -35,13 +33,10 @@ export function RequireWorkspaceScope({
 
   if (loading) return null
   if (!user) return <Navigate to="/login" state={{ from: location }} replace />
-  // A multi-organization user with no active IAM selection must choose one
-  // before any protected workspace route can render. Never fall back to the
-  // profile's legacy organizationType in this ambiguous state.
-  if (!activeWorkspace && workspaceContexts.length > 0) {
-    // The general shell hosts the all-organization WorkspaceSwitcher.
-    // /my-clinics is clinic-only and would strand partner-only accounts.
-    return <Navigate to="/" state={{ from: location }} replace />
+  // Every non-superadmin must explicitly choose a workspace before any
+  // organization-scoped route can render, even if they have only one membership.
+  if (!activeWorkspace && String((user as any)?.platformRole || effectiveRole || user.role || '').toUpperCase() !== 'SUPERADMIN') {
+    return <Navigate to="/workspaces" state={{ from: location }} replace />
   }
   if (workspaceScopeAllowed(user, effectiveRole, scopeType, activeWorkspace?.scopeType)) return <>{children}</>
   const activeHome = activeWorkspace ? getWorkspaceHomeTarget({
