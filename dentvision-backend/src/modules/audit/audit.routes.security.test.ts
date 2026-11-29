@@ -30,12 +30,16 @@ describe('clinic backup export security boundary', () => {
     expect(route).toContain('excludedPatientRecords');
     expect(route).toContain('excludedRecords');
     expect(route).toContain('{ branchId: null, patientId: { in: patientIds } }');
+    expect(route).toContain('{ clinicId, patientId: { in: patientIds } }');
   });
 
   it('audits the exported scope and does not report the download as a verified restore', () => {
     expect(route).toContain("action: 'BACKUP_CREATED'");
     expect(route).toContain('scope: backup.metadata.scope');
     expect(route).toContain('excludedPatientRecords: backup.metadata.excludedPatientRecords');
-    expect(route).toContain('warnings: hasExcludedRecords');
+    expect(route).toContain('omittedConfiguration: [\'clinic.settings\', \'branch.settings\']');
+    expect(route).toContain('allowedBranchIds\n        ? Promise.resolve([])\n        : prisma.order.findMany');
+    expect(route).toContain('allowedBranchIds\n        ? Promise.resolve([])\n        : prisma.auditLog.findMany');
+    expect(route).toContain('warnings: [');
   });
 });
