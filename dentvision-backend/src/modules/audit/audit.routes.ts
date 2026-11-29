@@ -143,7 +143,7 @@ auditRouter.post('/backup', requirePermission('backup.read'), async (req: AuthRe
       ? { clinicId, OR: [{ branchId: branchWhere }, { branchId: null, patientId: { in: patientIds } }] }
       : { clinicId };
     const labOrderWhere = allowedBranchIds
-      ? { clinicId, OR: [{ branchId: branchWhere }, { patientId: { in: patientIds } }] }
+      ? { clinicId, OR: [{ branchId: branchWhere }, { branchId: null, patientId: { in: patientIds } }] }
       : { clinicId };
 
     const [
