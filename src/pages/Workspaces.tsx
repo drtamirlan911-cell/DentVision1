@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowRight, BriefcaseBusiness, Building2, Check, FlaskConical,
-  GraduationCap, RefreshCw, Store,
+  GraduationCap, RefreshCw, Search, Store,
 } from 'lucide-react'
 
 import { Badge } from '@/components/ui/ds/Badge'
@@ -14,7 +14,7 @@ import { ListSkeleton } from '@/components/ui/ds/Skeleton'
 import { PageHeader } from '@/components/ui/ds/StatCard'
 import { useToast } from '@/components/ui/ds/Toast'
 import { getWorkspaceHomeTarget } from '@/lib/workspaceNavigation'
-import { resolveGlobalRoleLabel } from '@/lib/workspaceContext'
+import { filterWorkspaceContexts, resolveGlobalRoleLabel } from '@/lib/workspaceContext'
 import { queryKeys } from '@/queries/keys'
 import { useAuth, getRoleDisplayLabel, type WorkspaceContext } from '@/store/auth.store'
 import * as api from '@/utils/api'
@@ -66,6 +66,7 @@ export default function Workspaces() {
   const queryClient = useQueryClient()
   const { user, isAuthenticated, activeWorkspace, switchWorkspace } = useAuth()
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
 
   const { data: workspaces = [], isLoading, isError, refetch } = useQuery<WorkspaceContext[]>({
     queryKey: ['workspaces', user?.id],
@@ -85,16 +86,24 @@ export default function Workspaces() {
     [workspaces, activeWorkspace?.id],
   )
 
+  const filteredWorkspaces = useMemo(
+    () => filterWorkspaceContexts(workspaces, search, (workspace) => [
+      TYPE_LABEL[workspace.scopeType],
+      TYPE_GROUP[workspace.scopeType],
+    ]),
+    [workspaces, search],
+  )
+
   const grouped = useMemo(() => {
     const groups = new Map<string, WorkspaceContext[]>()
-    for (const workspace of workspaces) {
+    for (const workspace of filteredWorkspaces) {
       const group = TYPE_GROUP[workspace.scopeType] || 'Другие пространства'
       groups.set(group, [...(groups.get(group) || []), workspace])
     }
     return Array.from(groups.entries())
       .sort(([left], [right]) => groupOrder(left) - groupOrder(right))
       .map(([label, items]) => ({ label, items: [...items].sort((a, b) => a.name.localeCompare(b.name, 'ru')) }))
-  }, [workspaces])
+  }, [filteredWorkspaces])
 
   const openWorkspace = async (workspace: WorkspaceContext) => {
     const home = getWorkspaceHomeTarget({
@@ -189,8 +198,45 @@ export default function Workspaces() {
           action={<Button onClick={() => navigate('/onboarding')}>Создать или присоединиться</Button>}
         />
       ) : (
-        <div className="space-y-6">
-          {grouped.map((group) => (
+        <div className="space-y-5">
+          <div className="max-w-2xl">
+            <div className="relative">
+              <Search size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-txt-muted" />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Поиск по организации, роли или филиалу"
+                aria-label="Поиск рабочего пространства"
+                className="h-11 w-full rounded-xl border border-bdr-subtle bg-surface-1 pl-10 pr-10 text-sm text-txt-primary outline-none transition focus:border-dv-gold focus:ring-2 focus:ring-dv-gold/15"
+              />
+              {search && (
+                <button
+                  type="button"
+                  aria-label="Очистить поиск"
+                  onClick={() => setSearch('')}
+                  className="absolute right-2 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-lg text-txt-muted hover:bg-surface-2 hover:text-txt-primary"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+            <p className="mt-2 text-xs text-txt-muted">
+              {search.trim()
+                ? `Найдено: ${filteredWorkspaces.length} из ${workspaces.length}`
+                : 'Можно искать по названию, типу организации, роли или ID филиала.'}
+            </p>
+          </div>
+          {filteredWorkspaces.length === 0 ? (
+            <EmptyState
+              icon={<Search size={28} />}
+              title="Рабочее пространство не найдено"
+              description="Измените запрос или очистите поиск, чтобы увидеть все доступные организации."
+              action={<Button variant="secondary" onClick={() => setSearch('')}>Очистить поиск</Button>}
+            />
+          ) : (
+            <div className="space-y-6">
+              {grouped.map((group) => (
             <section key={group.label} className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-txt-primary">{group.label}</h2>
@@ -236,7 +282,9 @@ export default function Workspaces() {
                 })}
               </div>
             </section>
-          ))}
+              ))}
+            </div>
+          )}
         </div>
       )}
     </main>

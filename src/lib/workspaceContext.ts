@@ -218,3 +218,40 @@ export function isWorkspaceRequestCurrent(
 ): boolean {
   return ref.current === generation;
 }
+
+
+export interface WorkspaceSearchFields {
+  name?: string | null
+  scopeType?: string | null
+  scopeId?: string | null
+  organizationId?: string | null
+  branchId?: string | null
+  roleLabel?: string | null
+  role?: string | null
+  roleKey?: string | null
+}
+
+/** Search available workspaces by organization, type, role, or branch. */
+export function filterWorkspaceContexts<T extends WorkspaceSearchFields>(
+  contexts: readonly T[],
+  query: string,
+  additionalTerms: (context: T) => readonly (string | null | undefined)[] = () => [],
+): T[] {
+  const normalizedQuery = query.trim().toLocaleLowerCase()
+  if (!normalizedQuery) return [...contexts]
+
+  return contexts.filter((context) => {
+    const values = [
+      context.name,
+      context.scopeType,
+      context.scopeId,
+      context.organizationId,
+      context.branchId,
+      context.roleLabel,
+      context.role,
+      context.roleKey,
+      ...additionalTerms(context),
+    ]
+    return values.some((value) => String(value || '').toLocaleLowerCase().includes(normalizedQuery))
+  })
+}

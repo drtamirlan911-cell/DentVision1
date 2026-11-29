@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { beginWorkspaceRequest, contextRequestHeaders, isWorkspaceRequestCurrent, resolveGlobalRoleLabel, selectWorkspaceContext, workflowContext, workspaceContextFrom } from './workspaceContext'
+import { beginWorkspaceRequest, contextRequestHeaders, filterWorkspaceContexts, isWorkspaceRequestCurrent, resolveGlobalRoleLabel, selectWorkspaceContext, workflowContext, workspaceContextFrom } from './workspaceContext'
 
 describe('workspace context contract', () => {
   const source = {
@@ -119,4 +119,17 @@ describe('global participant role label', () => {
   it('does not display an unresolved internal role key or a generic fallback', () => {
     expect(resolveGlobalRoleLabel(['unmapped_role'], getRoleDisplayLabel, 'Пользователь')).toBe('Участник экосистемы')
   })
+  it('searches workspaces by organization name, role, branch, and localized type', () => {
+    const spaces = [
+      { name: 'Dental City', scopeType: 'CLINIC', scopeId: 'clinic-1', roleLabel: 'Врач', branchId: 'branch-north' },
+      { name: 'Ortho Lab', scopeType: 'LABORATORY', scopeId: 'lab-1', roleLabel: 'Зубной техник', branchId: 'branch-south' },
+      { name: 'Dent Supply', scopeType: 'SUPPLIER', scopeId: 'supplier-1', roleLabel: 'Менеджер', branchId: 'branch-west' },
+    ]
+    expect(filterWorkspaceContexts(spaces, 'ortho').map((space) => space.scopeId)).toEqual(['lab-1'])
+    expect(filterWorkspaceContexts(spaces, 'зубной техник').map((space) => space.scopeId)).toEqual(['lab-1'])
+    expect(filterWorkspaceContexts(spaces, 'branch-west').map((space) => space.scopeId)).toEqual(['supplier-1'])
+    expect(filterWorkspaceContexts(spaces, 'Поставщики', (space) => ['Поставщики и партнёры']).map((space) => space.scopeId)).toEqual(['supplier-1'])
+    expect(filterWorkspaceContexts(spaces, '  ').map((space) => space.scopeId)).toEqual(['clinic-1', 'lab-1', 'supplier-1'])
+  })
+
 })
