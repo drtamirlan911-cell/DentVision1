@@ -68,9 +68,9 @@ export default function SchoolWorkspace() {
   const { activeWorkspace } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
-  const tab: 'courses' | 'analytics' | 'profile' =
-    requestedTab === 'analytics' || requestedTab === 'profile' ? requestedTab : 'courses';
-  const selectTab = useCallback((nextTab: 'courses' | 'analytics' | 'profile') => {
+  const tab: 'courses' | 'analytics' | 'finance' | 'profile' =
+    requestedTab === 'analytics' || requestedTab === 'finance' || requestedTab === 'profile' ? requestedTab : 'courses';
+  const selectTab = useCallback((nextTab: 'courses' | 'analytics' | 'finance' | 'profile') => {
     const next = new URLSearchParams(searchParams);
     if (nextTab === 'courses') next.delete('tab');
     else next.set('tab', nextTab);
@@ -441,6 +441,7 @@ export default function SchoolWorkspace() {
   const TABS: Array<{ id: typeof tab; label: string; icon: React.ReactNode }> = [
     { id: 'courses', label: 'Продукты', icon: <BookOpen size={15} /> },
     { id: 'analytics', label: 'Аналитика', icon: <BarChart3 size={15} /> },
+    { id: 'finance', label: 'Финансы и выплаты', icon: <Wallet size={15} /> },
     { id: 'profile', label: 'Профиль', icon: <Building2 size={15} /> },
   ];
 
@@ -465,7 +466,7 @@ export default function SchoolWorkspace() {
           roleLabel="Преподаватель"
           heading="Создавайте и развивайте свои образовательные продукты"
           description="В этом кабинете вы управляете курсами, вебинарами и учебниками. После публикации отслеживайте продажи, прогресс учащихся и доступный баланс."
-          steps={['Проверьте или создайте образовательный продукт', 'Подготовьте материалы и условия доступа', 'Следите за результатами и выплатами в аналитике']}
+          steps={['Проверьте или создайте образовательный продукт', 'Подготовьте материалы и условия доступа', 'Проверяйте результаты в аналитике, а доступный баланс — в финансах']}
           actionLabel="Создать продукт"
           onAction={() => { setForm({ ...EMPTY_FORM }); setAddOpen(true); }}
         />
@@ -599,18 +600,25 @@ export default function SchoolWorkspace() {
       )}
 
       {tab === 'analytics' && analytics && (
-        <div>
-          <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-3">
-            <StatCell icon={<Wallet size={16} />} label="Баланс кошелька" value={fmtMoney(analytics.balanceMinor)} />
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <StatCell icon={<BarChart3 size={16} />} label="Всего заработано" value={fmtMoney(analytics.earnedMinor)} />
+          <StatCell icon={<Users size={16} />} label="Студентов" value={String(analytics.studentCount)} />
+          <StatCell icon={<BookOpen size={16} />} label="Курсов" value={String(analytics.courseCount)} />
+        </div>
+      )}
+
+      {tab === 'finance' && analytics && (
+        <div className="max-w-2xl space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <StatCell icon={<Wallet size={16} />} label="Доступно к выплате" value={fmtMoney(analytics.balanceMinor)} />
             <StatCell icon={<BarChart3 size={16} />} label="Всего заработано" value={fmtMoney(analytics.earnedMinor)} />
-            <StatCell icon={<Users size={16} />} label="Студентов" value={String(analytics.studentCount)} />
-            <StatCell icon={<BookOpen size={16} />} label="Курсов" value={String(analytics.courseCount)} />
           </div>
-          <div className="mt-5">
-            <Button variant="outline" className="min-h-11" icon={<Wallet size={15} />} disabled={Number(analytics.balanceMinor) <= 0} onClick={handlePayout}>
+          <div className="rounded-xl border border-bdr-subtle bg-surface-raised p-4">
+            <h2 className="text-sm font-semibold text-txt-primary">Выплаты</h2>
+            <p className="mt-1 text-sm text-txt-muted">Запросите перечисление доступного остатка. Выплата подтверждается платформой.</p>
+            <Button variant="primary" className="mt-4 min-h-11" icon={<Wallet size={15} />} disabled={Number(analytics.balanceMinor) <= 0} onClick={handlePayout}>
               Запросить выплату ({fmtMoney(analytics.balanceMinor)})
             </Button>
-            <p className="text-xs text-txt-muted mt-2">Выплаты подтверждаются платформой.</p>
           </div>
         </div>
       )}

@@ -102,6 +102,13 @@ describe('workspace home navigation', () => {
     expect(getWorkspaceHomeTarget({ scopeType, roleKey })?.path).toBe(path)
   })
 
+  it('shows lecturer finance as a separate workspace route from analytics', () => {
+    const items = getWorkspaceNavigationGroups('LECTURER', 'lecturer').flatMap((entry) => entry.items)
+    expect(items.map((entry) => entry.path)).toContain('/school/workspace?tab=analytics')
+    expect(items.map((entry) => entry.path)).toContain('/school/workspace?tab=finance')
+    expect(items.map((entry) => entry.id)).toContain('profile')
+  })
+
   it('resolves medical and dental laboratory homes from the scoped role, not the legacy OWNER role', () => {
     expect(getWorkspaceHomeTarget({ scopeType: 'LABORATORY', roleKey: 'medical_lab_technician', role: 'owner' })?.path)
       .toBe('/diagnostics/lab?workspace=medical-lab')

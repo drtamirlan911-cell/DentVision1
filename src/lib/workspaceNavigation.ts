@@ -403,6 +403,7 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
       group('lecturer-work', 'Преподавание', [
         item('courses', 'Мои курсы и продукты', '/school/workspace?tab=courses', 'school'),
         item('analytics', 'Результаты и аналитика', '/school/workspace?tab=analytics', 'school'),
+        item('finance', 'Финансы и выплаты', '/school/workspace?tab=finance', 'school'),
         item('profile', 'Профиль преподавателя', '/school/workspace?tab=profile', 'school'),
       ]),
     ]
