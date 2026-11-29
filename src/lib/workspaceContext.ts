@@ -118,6 +118,7 @@ export interface WorkspaceSelectionIdentity {
 export function selectWorkspaceContext<T extends WorkspaceSelectionCandidate>(
   contexts: readonly T[],
   active: WorkspaceSelectionIdentity = {},
+  options: { allowSingleFallback?: boolean } = {},
 ): T | null {
   if (contexts.length === 0) return null
 
@@ -136,7 +137,7 @@ export function selectWorkspaceContext<T extends WorkspaceSelectionCandidate>(
   const hasActiveIdentity = Boolean(activeScopeId || activeOrganizationId)
   if (hasActiveIdentity) return null
 
-  return contexts.length === 1 ? contexts[0] : null
+  return options.allowSingleFallback === false ? null : contexts.length === 1 ? contexts[0] : null
 }
 
 export function workspaceContextFrom(source: WorkspaceContextSource, fallbackPermissions: string[] = []): WorkspaceContextContract {
