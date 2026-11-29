@@ -3,6 +3,7 @@ import prisma from '../../lib/prisma.js';
 import { authenticate } from '../../middleware/auth.js';
 import { requirePermission } from '../../middleware/rbac.js';
 import { uid } from '../../lib/helpers.js';
+import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js';
 import type { AuthRequest } from '../../types/index.js';
 import type { ApiResponse } from '../../types/index.js';
 
@@ -83,22 +84,69 @@ auditRouter.get('/', async (req: AuthRequest, res) => {
   }
 });
 
-auditRouter.post('/backup', async (req: AuthRequest, res) => {
+auditRouter.post('/backup', requirePermission('backup.read'), async (req: AuthRequest, res) => {
   try {
-    // Only superadmins may pass an arbitrary clinicId; ordinary users
-    // are always scoped to their own JWT-resolved clinic.
+    // A platform administrator may select a clinic explicitly. Tenant users
+    // are always bound to the authenticated active clinic, never request.body.
     const isSuper = req.user?.role === 'SUPERADMIN';
+    const requestedClinicId = typeof req.body?.clinicId === 'string' ? req.body.clinicId.trim() : '';
     const clinicId = isSuper
-      ? (req.user!.clinicId || (req.body?.clinicId as string | undefined))
-      : req.user!.clinicId;
+      ? (String(req.user!.clinicId || '').trim() || requestedClinicId)
+      : String(req.user!.clinicId || '').trim();
     if (!clinicId) {
-      return res.status(400).json({ ok: false, error: 'Клиника не определена. Укажите clinicId в теле запроса.' });
+      return res.status(400).json({ ok: false, error: 'Клиника не определена. Выберите активную клинику.' });
     }
 
+    // A backup is an organization-level export. Resolve the current role and
+    // active branch allow-list from IAM; stale JWT/profile claims are not proof.
+    let allowedBranchIds: string[] | null = null;
+    if (!isSuper) {
+      const access = await resolveClinicBranchAccess({
+        userId: req.user!.id,
+        clinicId,
+        organizationId: req.user!.organizationId,
+        role: String(req.user!.role || ''),
+        requestedBranchId: null,
+      });
+      if (!access || access.roleScope !== 'ORGANIZATION' || access.allowedBranchIds.length === 0) {
+        return res.status(403).json({ ok: false, error: 'Экспорт резервной копии доступен только владельцу организации с активными филиалами.' });
+      }
+      allowedBranchIds = access.allowedBranchIds;
+    }
+
+    const patientWhere = allowedBranchIds
+      ? { clinicId, branchId: { in: allowedBranchIds } }
+      : { clinicId };
+
+    const [clinic, members, patients, totalPatientRecords] = await Promise.all([
+      prisma.clinic.findUnique({ where: { id: clinicId } }),
+      prisma.clinicMember.findMany({ where: { clinicId }, include: { user: true } }),
+      prisma.patient.findMany({ where: patientWhere }),
+      prisma.patient.count({ where: { clinicId } }),
+    ]);
+    if (!clinic) {
+      return res.status(404).json({ ok: false, error: 'Клиника не найдена' });
+    }
+
+    const patientIds = patients.map((patient) => patient.id);
+    const branchWhere = allowedBranchIds ? { in: allowedBranchIds } : undefined;
+    const appointmentWhere = allowedBranchIds
+      ? { clinicId, OR: [{ branchId: branchWhere }, { patientId: { in: patientIds } }] }
+      : { clinicId };
+    const patientRelationWhere = allowedBranchIds
+      ? { patientId: { in: patientIds } }
+      : { patient: { clinicId } };
+    const documentWhere = allowedBranchIds
+      ? { OR: [{ patientId: { in: patientIds } }, { clinicId, patientId: null }] }
+      : { clinicId };
+    const invoiceWhere = allowedBranchIds
+      ? { clinicId, OR: [{ branchId: branchWhere }, { patientId: { in: patientIds } }] }
+      : { clinicId };
+    const labOrderWhere = allowedBranchIds
+      ? { clinicId, OR: [{ branchId: branchWhere }, { patientId: { in: patientIds } }] }
+      : { clinicId };
+
     const [
-      clinic,
-      members,
-      patients,
       appointments,
       visits,
       teeth,
@@ -111,24 +159,36 @@ auditRouter.post('/backup', async (req: AuthRequest, res) => {
       orders,
       auditLogs,
     ] = await Promise.all([
-      prisma.clinic.findUnique({ where: { id: clinicId } }),
-      prisma.clinicMember.findMany({ where: { clinicId }, include: { user: true } }),
-      prisma.patient.findMany({ where: { clinicId } }),
-      prisma.appointment.findMany({ where: { clinicId } }),
-      prisma.visit.findMany({ where: { patient: { clinicId } } }),
-      prisma.tooth.findMany({ where: { patient: { clinicId } } }),
-      prisma.treatmentPlan.findMany({ where: { patient: { clinicId } } }),
-      prisma.patientImage.findMany({ where: { patient: { clinicId } } }),
-      prisma.document.findMany({ where: { clinicId } }),
-      prisma.invoice.findMany({ where: { clinicId } }),
-      prisma.inventoryItem.findMany({ where: { clinicId } }),
-      prisma.labOrder.findMany({ where: { clinicId } }),
+      prisma.appointment.findMany({ where: appointmentWhere }),
+      prisma.visit.findMany({ where: patientRelationWhere }),
+      prisma.tooth.findMany({ where: patientRelationWhere }),
+      prisma.treatmentPlan.findMany({ where: patientRelationWhere }),
+      prisma.patientImage.findMany({ where: patientRelationWhere }),
+      prisma.document.findMany({ where: documentWhere }),
+      prisma.invoice.findMany({ where: invoiceWhere }),
+      prisma.inventoryItem.findMany({
+        where: allowedBranchIds ? { clinicId, branchId: branchWhere } : { clinicId },
+      }),
+      prisma.labOrder.findMany({ where: labOrderWhere }),
       prisma.order.findMany({ where: { clinicId } }),
       prisma.auditLog.findMany({ where: { clinicId } }),
     ]);
 
     const backup = {
-      exportedAt: new Date().toISOString(),
+      metadata: {
+        format: 'DentVisionClinicBackup',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        clinicId,
+        scope: isSuper ? 'PLATFORM_ADMIN' : 'ACTIVE_ORGANIZATION_BRANCHES',
+        branchIds: allowedBranchIds,
+        tables: 13,
+        records: [
+          members, patients, appointments, visits, teeth, treatmentPlans,
+          patientImages, documents, invoices, inventory, labOrders, orders, auditLogs,
+        ].reduce((sum, rows) => sum + rows.length, 1),
+        excludedPatientRecords: allowedBranchIds ? Math.max(0, totalPatientRecords - patients.length) : 0,
+      },
       clinicId,
       clinic,
       members: members.map((m) => ({
@@ -157,6 +217,9 @@ auditRouter.post('/backup', async (req: AuthRequest, res) => {
       labOrders,
       orders,
       auditLogs,
+      warnings: allowedBranchIds && totalPatientRecords > patients.length
+        ? ['Часть записей пациентов без подтверждённого активного филиала исключена из экспорта. Сверьте их отдельно перед использованием выгрузки как полного архива.']
+        : [],
     };
 
     await prisma.auditLog.create({
@@ -167,16 +230,19 @@ auditRouter.post('/backup', async (req: AuthRequest, res) => {
         action: 'BACKUP_CREATED',
         entity: 'clinic',
         entityId: clinicId,
-        details: { recordCounts: Object.fromEntries(
-          Object.entries(backup).filter(([k]) => k !== 'exportedAt' && k !== 'clinicId' && k !== 'clinic').map(([k, v]) => [k, Array.isArray(v) ? v.length : 1])
-        )},
+        details: {
+          recordCounts: Object.fromEntries(
+            Object.entries(backup).filter(([key]) => !['metadata', 'exportedAt', 'clinicId', 'clinic', 'warnings'].includes(key))
+              .map(([key, value]) => [key, Array.isArray(value) ? value.length : 1]),
+          ),
+          scope: backup.metadata.scope,
+          branchCount: allowedBranchIds?.length ?? null,
+          excludedPatientRecords: backup.metadata.excludedPatientRecords,
+        },
       },
     });
 
-    return res.json({
-      ok: true,
-      data: backup,
-    });
+    return res.json({ ok: true, data: backup } satisfies ApiResponse);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Внутренняя ошибка сервера';
     return res.status(500).json({ ok: false, error: message });
