@@ -186,7 +186,7 @@ describe('AI memory historical backfill opt-in', () => {
     expect(source).toContain('UPDATE "ai_memories"');
     expect(source).toContain('AND "value" = ${originalJson}::jsonb');
     expect(source).toContain('const memoryCounts = options.includeAiMemory');
-    expect(source).toContain("options.includeAiMemory ? await applyAiMemoryBackfill");
+    expect(source).toContain("const updatedAiMemory = includeAiMemory ? await applyAiMemoryBackfill");
   });
 
   it('uses the shared AI memory envelope codec and never logs values or row identifiers', async () => {
