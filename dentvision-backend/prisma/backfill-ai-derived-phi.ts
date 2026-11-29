@@ -1,7 +1,9 @@
+import { isDeepStrictEqual } from 'node:util';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import prisma from '../src/lib/prisma.js';
 import { decryptField, encryptField, isFieldEncryptedWithActiveKey } from '../src/lib/phi.js';
+import { decodeDurableEventError, decodeDurableEventPayload, encodeDurableEventError, encodeDurableEventPayload } from '../src/modules/events/eventPayloadEncryption.js';
 import { decryptAiTranscriptText, encryptAiTranscriptInput } from '../src/modules/ai/lib/transcriptEncryption.js';
 import {
   decryptPatientConversationText,
@@ -16,6 +18,7 @@ type Options = {
   rotateKeys: boolean;
   includeAiTranscripts: boolean;
   includePatientConversations: boolean;
+  includeAiEvents: boolean;
 };
 
 type TextPlan = {
@@ -73,8 +76,9 @@ export function parseAiDerivedBackfillOptions(args: string[], env: NodeJS.Proces
   const read = (key: string) => args.find((value) => value.startsWith(key + '='))?.slice(key.length + 1);
   const includeAiTranscripts = args.includes('--include-ai-transcripts');
   const includePatientConversations = args.includes('--include-patient-conversations');
-  if (!includeAiTranscripts && !includePatientConversations) {
-    throw new Error('Select at least one explicit data scope: --include-ai-transcripts or --include-patient-conversations');
+  const includeAiEvents = args.includes('--include-ai-events');
+  if (!includeAiTranscripts && !includePatientConversations && !includeAiEvents) {
+    throw new Error('Select at least one explicit data scope: --include-ai-transcripts, --include-patient-conversations or --include-ai-events');
   }
 
   const rawBatchSize = read('--batch-size');
@@ -84,6 +88,9 @@ export function parseAiDerivedBackfillOptions(args: string[], env: NodeJS.Proces
   }
 
   const rotateKeys = args.includes('--rotate-keys');
+  if (includeAiEvents && env.AI_EVENT_WORKERS_DRAINED !== 'I_HAVE_DRAINED_AI_EVENT_WORKERS') {
+    throw new Error('AI-event backfill requires AI_EVENT_WORKERS_DRAINED=I_HAVE_DRAINED_AI_EVENT_WORKERS after all event workers are stopped');
+  }
   if (rotateKeys && (
     env.ENCRYPTION_V2_WRITE_ENABLED !== 'true'
     || env.ENCRYPTION_V2_READERS_DEPLOYED !== V2_READERS_ACK
@@ -114,6 +121,7 @@ export function parseAiDerivedBackfillOptions(args: string[], env: NodeJS.Proces
       rotateKeys,
       includeAiTranscripts,
       includePatientConversations,
+      includeAiEvents,
     };
   }
 
@@ -145,6 +153,7 @@ export function parseAiDerivedBackfillOptions(args: string[], env: NodeJS.Proces
     rotateKeys,
     includeAiTranscripts,
     includePatientConversations,
+    includeAiEvents,
   };
 }
 
@@ -452,6 +461,141 @@ async function applyPatientConversations(batchSize: number, rotateKeys: boolean)
   return { reasons, messages };
 }
 
+type AiEventRow = {
+  id: string;
+  userId: string;
+  clinicId: string;
+  status: string;
+  processingAt: Date | null;
+  payload: unknown;
+  result: unknown;
+  error: string | null;
+};
+
+async function* aiEventBatches(batchSize: number): AsyncGenerator<AiEventRow[]> {
+  let cursor: string | undefined;
+  for (;;) {
+    const rows: AiEventRow[] = await prisma.aIEvent.findMany({
+      ...(cursor ? { where: { id: { gt: cursor } } } : {}),
+      orderBy: { id: 'asc' },
+      take: batchSize,
+      select: {
+        id: true,
+        userId: true,
+        clinicId: true,
+        status: true,
+        processingAt: true,
+        payload: true,
+        result: true,
+        error: true,
+      },
+    });
+    if (!rows.length) return;
+    yield rows;
+    cursor = rows[rows.length - 1].id;
+    if (rows.length < batchSize) return;
+  }
+}
+
+async function assertAiEventWorkersDrained(): Promise<void> {
+  if (process.env.AI_EVENT_WORKERS_DRAINED !== 'I_HAVE_DRAINED_AI_EVENT_WORKERS') {
+    throw new Error('AI event workers are not explicitly confirmed as drained; no event rows were scanned or written.');
+  }
+  const processing = await prisma.aIEvent.count({ where: { status: 'processing' } });
+  if (processing > 0) {
+    throw new Error('AI events remain in processing state; reconcile their leases before transcript/PHI backfill.');
+  }
+}
+
+function planEventPayload(value: unknown, rotateKeys: boolean, label: string) {
+  if (value == null) return { original: value, next: value, encrypted: false, currentKey: false, rewrite: false };
+  const encrypted = typeof value === 'string' && value.startsWith('ENC:');
+  const decoded = decodeDurableEventPayload(value);
+  const currentKey = encrypted && rotateKeys && isFieldEncryptedWithActiveKey(value);
+  const rewrite = !encrypted || (rotateKeys && !currentKey);
+  const next = rewrite ? encodeDurableEventPayload(decoded) : value;
+  if (rewrite && (typeof next !== 'string' || !next.startsWith('ENC:') || !isDeepStrictEqual(decodeDurableEventPayload(next), decoded))) {
+    throw new Error('An ' + label + ' value failed encryption round-trip validation');
+  }
+  if (rewrite && rotateKeys && !isFieldEncryptedWithActiveKey(next as string)) {
+    throw new Error('An ' + label + ' value was not encrypted with the active V2 key');
+  }
+  return { original: value, next, encrypted, currentKey, rewrite };
+}
+
+function planEventError(value: string | null, rotateKeys: boolean) {
+  if (value == null) return { original: value, next: value, encrypted: false, currentKey: false, rewrite: false };
+  const plan = planText(value, rotateKeys, (text) => decodeDurableEventError(text) || '', encodeDurableEventError, 'AI event error');
+  return plan;
+}
+
+async function preflightAiEvents(batchSize: number, rotateKeys: boolean): Promise<Counts> {
+  await assertAiEventWorkersDrained();
+  const counts = emptyCounts();
+  for await (const rows of aiEventBatches(batchSize)) {
+    for (const row of rows) {
+      if (!row.id || !row.userId || !row.clinicId) {
+        throw new Error('Preflight found an AI event without an owner or clinic scope; no rows were written.');
+      }
+      if (row.status === 'processing') {
+        throw new Error('Preflight found an AI event in processing state; no rows were written.');
+      }
+      const payload = planEventPayload(row.payload, rotateKeys, 'AI event payload');
+      const result = planEventPayload(row.result, rotateKeys, 'AI event result');
+      const error = planEventError(row.error, rotateKeys);
+      counts.records += 1;
+      for (const plan of [payload, result, error]) {
+        if (plan.original == null) continue;
+        if (plan.encrypted) counts.encryptedFields += 1;
+        else counts.plaintextFields += 1;
+        if (plan.currentKey) counts.currentKeyFields += 1;
+        if (rotateKeys && plan.rewrite) counts.rotationRequired += 1;
+      }
+    }
+  }
+  return counts;
+}
+
+async function applyAiEvents(batchSize: number, rotateKeys: boolean): Promise<number> {
+  await assertAiEventWorkersDrained();
+  let updated = 0;
+  for await (const rows of aiEventBatches(batchSize)) {
+    for (const row of rows) {
+      if (!row.id || !row.userId || !row.clinicId || row.status === 'processing') {
+        throw new Error('AI event ownership/state changed during backfill; stop and rerun preflight.');
+      }
+      const payload = planEventPayload(row.payload, rotateKeys, 'AI event payload');
+      const result = planEventPayload(row.result, rotateKeys, 'AI event result');
+      const error = planEventError(row.error, rotateKeys);
+      if (!payload.rewrite && !result.rewrite && !error.rewrite) continue;
+
+      const payloadJson = JSON.stringify(payload.next);
+      const resultJson = result.next == null ? null : JSON.stringify(result.next);
+      const originalPayloadJson = JSON.stringify(row.payload);
+      const originalResultJson = row.result == null ? null : JSON.stringify(row.result);
+      const changed = await prisma.$executeRaw`
+        UPDATE "ai_events"
+        SET "payload" = ${payloadJson}::jsonb,
+            "result" = ${resultJson}::jsonb,
+            "error" = ${error.next}
+        WHERE "id" = ${row.id}
+          AND "userId" = ${row.userId}
+          AND "clinicId" = ${row.clinicId}
+          AND "status" = ${row.status}::"AIEventStatus"
+          AND "processingAt" IS NOT DISTINCT FROM ${row.processingAt}
+          AND "payload" = ${originalPayloadJson}::jsonb
+          AND "result" IS NOT DISTINCT FROM ${originalResultJson}::jsonb
+          AND "error" IS NOT DISTINCT FROM ${row.error}
+      `;
+      if (changed !== 1) {
+        throw new Error('Concurrent AI event change detected; no further rows were written. Drain workers, reconcile leases and rerun preflight.');
+      }
+      updated += 1;
+    }
+  }
+  return updated;
+}
+
 async function main(): Promise<void> {
   const options = parseAiDerivedBackfillOptions(process.argv.slice(2), process.env);
   assertEncryptionConfiguration();
@@ -459,7 +603,8 @@ async function main(): Promise<void> {
     ' target=' + options.target + ' batchSize=' + options.batchSize +
     (options.rotateKeys ? ' rotateKeys=true' : '') +
     (options.includeAiTranscripts ? ' includeAiTranscripts=true' : '') +
-    (options.includePatientConversations ? ' includePatientConversations=true' : ''));
+    (options.includePatientConversations ? ' includePatientConversations=true' : '') +
+    (options.includeAiEvents ? ' includeAiEvents=true' : ''));
 
   const aiTranscripts = options.includeAiTranscripts
     ? await preflightAiTranscripts(options.batchSize, options.rotateKeys)
@@ -467,6 +612,9 @@ async function main(): Promise<void> {
   const conversations = options.includePatientConversations
     ? await preflightPatientConversations(options.batchSize, options.rotateKeys)
     : { reasons: emptyCounts(), messages: emptyCounts() };
+  const aiEvents = options.includeAiEvents
+    ? await preflightAiEvents(options.batchSize, options.rotateKeys)
+    : emptyCounts();
 
   const logCounts = (label: string, counts: Counts) => {
     console.log('[ai-derived-phi-backfill] ' + label +
@@ -481,6 +629,7 @@ async function main(): Promise<void> {
     logCounts('Patient conversation escalation reasons', conversations.reasons);
     logCounts('Patient conversation messages', conversations.messages);
   }
+  if (options.includeAiEvents) logCounts('AI events', aiEvents);
 
   if (!options.apply) {
     console.log('[ai-derived-phi-backfill] dry run complete; no rows changed');
@@ -490,6 +639,7 @@ async function main(): Promise<void> {
   let updatedAiTranscripts = 0;
   let updatedConversationReasons = 0;
   let updatedConversationMessages = 0;
+  let updatedAiEvents = 0;
   if (options.includeAiTranscripts) {
     updatedAiTranscripts = await applyAiTranscripts(options.batchSize, options.rotateKeys);
   }
@@ -498,9 +648,12 @@ async function main(): Promise<void> {
     updatedConversationReasons = updated.reasons;
     updatedConversationMessages = updated.messages;
   }
+  if (options.includeAiEvents) {
+    updatedAiEvents = await applyAiEvents(options.batchSize, options.rotateKeys);
+  }
   console.log('[ai-derived-phi-backfill] complete aiMessages=' + updatedAiTranscripts +
     ' conversationReasons=' + updatedConversationReasons +
-    ' conversationMessages=' + updatedConversationMessages);
+    ' conversationMessages=' + updatedConversationMessages + ' aiEvents=' + updatedAiEvents);
 }
 
 const invokedPath = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : null;
