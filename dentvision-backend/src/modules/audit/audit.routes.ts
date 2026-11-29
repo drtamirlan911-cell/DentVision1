@@ -147,7 +147,7 @@ auditRouter.post('/backup', requirePermission('backup.read'), async (req: AuthRe
     // linked to a patient already proven to be in an active allowed branch.
     // Clinic-wide/unlinked documents stay out until their branch provenance is explicit.
     const documentWhere = allowedBranchIds
-      ? { patientId: { in: patientIds } }
+      ? { clinicId, patientId: { in: patientIds } }
       : { clinicId };
     const invoiceWhere = allowedBranchIds
       ? { clinicId, OR: [{ branchId: branchWhere }, { branchId: null, patientId: { in: patientIds } }] }
