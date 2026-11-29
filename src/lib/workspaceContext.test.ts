@@ -73,15 +73,17 @@ describe('workspace context contract', () => {
       .toBe('supplier-a')
   })
 
-  it('auto-selects only a sole membership when there is no active identity', () => {
+  it('requires an explicit active context even when there is only one membership', () => {
     const single = [{ scopeId: 'supplier-a', organizationId: 'org-a' }]
-    const multiple = [
-      { scopeId: 'supplier-a', organizationId: 'org-a' },
-      { scopeId: 'supplier-b', organizationId: 'org-b' },
-    ]
-    expect(selectWorkspaceContext(single)?.scopeId).toBe('supplier-a')
-    expect(selectWorkspaceContext(multiple)).toBeNull()
-    expect(selectWorkspaceContext([])).toBeNull()
+    expect(selectWorkspaceContext(single)).toBeNull()
+    expect(selectWorkspaceContext(single, {}, { allowSingleFallback: false })).toBeNull()
+    expect(selectWorkspaceContext(single, { scopeId: 'supplier-a' })?.scopeId).toBe('supplier-a')
+    expect(selectWorkspaceContext(single, { organizationId: 'org-a' })?.scopeId).toBe('supplier-a')
+  })
+
+  it('allows single-membership fallback only when the caller explicitly opts in', () => {
+    const single = [{ scopeId: 'supplier-a', organizationId: 'org-a' }]
+    expect(selectWorkspaceContext(single, {}, { allowSingleFallback: true })?.scopeId).toBe('supplier-a')
   })
   
   it('invalidates stale workspace responses after a newer switch starts', () => {
