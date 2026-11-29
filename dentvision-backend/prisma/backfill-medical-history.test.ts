@@ -6,7 +6,7 @@ import { classifyMedicalHistory, isStructuredMedicalHistoryRoot, parseBackfillOp
 describe('medical-history backfill safeguards', () => {
   it('defaults to a read-only dry run', () => {
     expect(parseBackfillOptions([], { MEDICAL_HISTORY_BACKFILL_TARGET: 'production' }))
-      .toEqual({ apply: false, target: null, batchSize: 250, rotateKeys: false });
+      .toEqual({ apply: false, target: null, batchSize: 250, rotateKeys: false, includeAiMemory: false });
   });
 
   it('requires explicit matching target confirmations for writes', () => {
@@ -70,7 +70,7 @@ describe('medical-history backfill safeguards', () => {
       ENCRYPTION_V2_READERS_DEPLOYED: 'I_HAVE_DEPLOYED_ALL_V2_READERS',
       ENCRYPTION_KEYRING_JSON: JSON.stringify({ current: 'current-key-with-minimum-32-characters' }),
       ENCRYPTION_ACTIVE_KEY_ID: 'current',
-    })).toEqual({ apply: false, target: null, batchSize: 250, rotateKeys: true });
+    })).toEqual({ apply: false, target: null, batchSize: 250, rotateKeys: true, includeAiMemory: false });
   });
 
   it('requires the same keyring gate before a target-bound rotation write', () => {
@@ -151,3 +151,56 @@ describe('Patient IIN encryption lifecycle in the medical-history backfill', () 
     expect(source).toContain('AND "medicalHistory" = ${originalJson}::jsonb');
   });
 });
+describe('AI memory historical backfill opt-in', () => {
+  it('does not include AI memory unless the explicit flag is supplied', () => {
+    expect(parseBackfillOptions([], {})).toMatchObject({ includeAiMemory: false });
+    expect(parseBackfillOptions(['--include-ai-memory'], {}))
+      .toMatchObject({ apply: false, target: null, includeAiMemory: true });
+  });
+
+  it('requires the existing staging/database confirmations before AI memory can be written', () => {
+    const url = 'postgresql://staging.example.test/dentvision';
+    expect(() => parseBackfillOptions([
+      '--apply', '--include-ai-memory', '--target=staging', '--confirm-target=staging',
+    ], {
+      MEDICAL_HISTORY_BACKFILL_TARGET: 'staging',
+    })).toThrow(/DATABASE_URL/);
+
+    expect(parseBackfillOptions([
+      '--apply', '--include-ai-memory', '--target=staging', '--confirm-target=staging',
+    ], {
+      MEDICAL_HISTORY_BACKFILL_TARGET: 'staging',
+      DATABASE_URL: url,
+      MEDICAL_HISTORY_BACKFILL_STAGING_DATABASE_URL: url,
+    })).toMatchObject({ apply: true, target: 'staging', includeAiMemory: true });
+  });
+
+  it('scans only keyset batches and applies AI memory with a JSONB compare-and-set', async () => {
+    const source = readFileSync(
+      resolve(process.cwd(), 'dentvision-backend/prisma/backfill-medical-history.ts'),
+      'utf8',
+    );
+    expect(source).toContain("prisma.aIMemory.findMany({");
+    expect(source).toContain("orderBy: { id: 'asc' }");
+    expect(source).toContain("select: { id: true, value: true }");
+    expect(source).toContain('UPDATE "ai_memories"');
+    expect(source).toContain('AND "value" = ${originalJson}::jsonb');
+    expect(source).toContain('const memoryCounts = options.includeAiMemory');
+    expect(source).toContain("options.includeAiMemory ? await applyAiMemoryBackfill");
+  });
+
+  it('uses the shared AI memory envelope codec and never logs values or row identifiers', async () => {
+    const source = readFileSync(
+      resolve(process.cwd(), 'dentvision-backend/prisma/backfill-medical-history.ts'),
+      'utf8',
+    );
+    expect(source).toContain('decryptAiMemoryValue(row.value)');
+    expect(source).toContain('encryptAiMemoryValue(decoded)');
+    expect(source).toContain('reencryptAiMemoryValue(originalValue)');
+    expect(source).toContain('aiMemoryScanned');
+    expect(source).toContain('aiMemoryPlaintext');
+    expect(source).not.toContain('console.log(row.value');
+    expect(source).not.toContain('console.log(row.id');
+  });
+});
+
