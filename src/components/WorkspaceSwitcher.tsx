@@ -112,6 +112,7 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
 
   useEffect(() => {
     const openFromSidebar = () => {
+      setWorkspaceSearch('')
       updateMenuPosition()
       setOpen(true)
     }
@@ -158,16 +159,18 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
 
   const current = useMemo(
     () => {
-      const selected = activeWorkspace?.id ? workspaces.find((workspace) => workspace.id === activeWorkspace.id) : null
+      // The list is not the active session. If auth has not selected a context,
+      // show the chooser state even when only one membership exists; clicking
+      // that item must call switchWorkspace rather than merely navigating.
+      if (!activeWorkspace) return null
+      const selected = workspaces.find((workspace) => workspace.id === activeWorkspace.id)
       if (selected) return selected
       const exact = workspaces.find(isActive)
       if (exact) return exact
-      // Reuse the canonical fail-closed selector. A stale identity or an
-      // ambiguous multi-membership state must never borrow the first workspace.
       return selectWorkspaceContext(workspaces, {
         scopeId: activeLecturerId || activeSupplierId || activeClinicId || activeOrgId,
         organizationId: activeOrgId,
-      })
+      }, { allowSingleFallback: false })
     },
     [workspaces, isActive, activeWorkspace?.id, activeOrgId, activeClinicId, activeSupplierId, activeLecturerId],
   )
