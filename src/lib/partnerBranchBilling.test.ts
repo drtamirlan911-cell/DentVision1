@@ -54,8 +54,10 @@ describe('partner branch invoice presentation', () => {
     expect(component).toContain('enabled: canManageBilling && Boolean(selectedPaymentId)');
     expect(component).toContain("invoice.status === 'issued' && canManageBilling");
     expect(api).toContain('/api/finance/partner-branch-billing/invoices?');
-    expect(diagnosticWorkspace).toContain('activeWorkspace?.organizationId || user?.organizationId');
-    expect(dentalLabWorkspace).toContain('activeWorkspace?.organizationId || user?.organizationId');
+    expect(diagnosticWorkspace).toContain("String(activeWorkspace.organizationId || '')");
+    expect(diagnosticWorkspace).not.toContain('user?.organizationId');
+    expect(dentalLabWorkspace).toContain("String(activeWorkspace?.organizationId || '')");
+    expect(dentalLabWorkspace).not.toContain('user?.organizationId');
     expect(dentalLabWorkspace).toContain('canReadBilling={canManageFinance}');
     expect(component).not.toContain("status: 'paid'");
   });
@@ -163,6 +165,8 @@ describe('partner branch invoice presentation', () => {
       resolve(process.cwd(), 'src/pages/diagnostics/MedicalLabWorkspace.tsx'),
       'utf8',
     );
+    expect(medicalLabWorkspace).toContain("String(activeWorkspace?.organizationId || '')");
+    expect(medicalLabWorkspace).not.toContain('user?.organizationId');
     expect(medicalLabWorkspace).toContain('PartnerBranchSubscriptionBilling');
     expect(medicalLabWorkspace).toContain('organizationId={billingOrganizationId}');
     expect(medicalLabWorkspace).toContain('canManageBilling={canManageFinance}');

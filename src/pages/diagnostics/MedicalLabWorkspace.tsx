@@ -40,13 +40,13 @@ const statusLabel: Record<string, string> = { ordered: 'Направлено', s
 export default function MedicalLabWorkspace() {
   const context = useEcosystemUrlContext();
   const { user, activeWorkspace } = useAuth();
-  const activeScopeType = String(activeWorkspace?.scopeType || user?.organizationType || '').toUpperCase();
+  const activeScopeType = String(activeWorkspace?.scopeType || '').toUpperCase();
   const isLaboratoryWorkspace = activeScopeType === 'LABORATORY';
-  const medicalLabRoleTokens = String(activeWorkspace?.roleKey || activeWorkspace?.role || user?.effectiveRole || user?.role || '')
+  const medicalLabRoleTokens = String(activeWorkspace?.roleKey || activeWorkspace?.role || '')
     .toLowerCase().split(',').map((value) => value.trim()).filter(Boolean);
   const queryClient = useQueryClient();
-  const billingOrganizationId = String(activeWorkspace?.organizationId || user?.organizationId || context.organizationId || '');
-  const workspaceRoleScope = String(activeWorkspace?.roleKey || activeWorkspace?.role || user?.effectiveRole || user?.role || '');
+  const billingOrganizationId = String(activeWorkspace?.organizationId || '');
+  const workspaceRoleScope = String(activeWorkspace?.roleKey || activeWorkspace?.role || '');
   const workspaceCacheScope = JSON.stringify([billingOrganizationId, String(activeWorkspace?.scopeId || ''), String(context.branchId || ''), workspaceRoleScope]);
   const capabilitiesQuery = useQuery({
     queryKey: ['medical-lab-capabilities', workspaceCacheScope],

@@ -324,10 +324,9 @@ export default function DentalLabPlatform() {
   const qc = useQueryClient();
   const context = useEcosystemUrlContext();
   const { user, activeWorkspace } = useAuth();
-  // The backend validates this ID against the signed active organization context;
-  // the client value is used only to key the query and is never authorization proof.
-  const billingOrganizationId = String(activeWorkspace?.organizationId || user?.organizationId || '');
-  const workspaceRoleScope = String(activeWorkspace?.roleKey || activeWorkspace?.role || user?.effectiveRole || user?.role || '');
+  // Billing identity and cached permissions follow only the selected workspace.
+  const billingOrganizationId = String(activeWorkspace?.organizationId || '');
+  const workspaceRoleScope = String(activeWorkspace?.roleKey || activeWorkspace?.role || '');
   const workspaceCacheScope = JSON.stringify([billingOrganizationId, String(activeWorkspace?.scopeId || ''), String(context.branchId || ''), workspaceRoleScope]);
   const dashboard = useQuery({ queryKey: ['lab-platform', workspaceCacheScope, 'dashboard'], queryFn: getLabPlatformDashboard, refetchInterval: 30_000 });
   // Membership roles arrive in a legacy vocabulary in some accounts, while
