@@ -119,7 +119,14 @@ auditRouter.post('/backup', requirePermission('backup.read'), async (req: AuthRe
       : { clinicId };
 
     const [clinic, members, patients, totalPatientRecords] = await Promise.all([
-      prisma.clinic.findUnique({ where: { id: clinicId } }),
+      prisma.clinic.findUnique({
+        where: { id: clinicId },
+        // Never export opaque integration/config JSON which may contain credentials.
+        select: {
+          id: true, name: true, city: true, address: true, phone: true,
+          logo: true, plan: true, active: true, createdAt: true, updatedAt: true,
+        },
+      }),
       prisma.clinicMember.findMany({ where: { clinicId }, include: { user: true } }),
       prisma.patient.findMany({ where: patientWhere }),
       prisma.patient.count({ where: { clinicId } }),
@@ -136,8 +143,11 @@ auditRouter.post('/backup', requirePermission('backup.read'), async (req: AuthRe
     const patientRelationWhere = allowedBranchIds
       ? { patientId: { in: patientIds } }
       : { patient: { clinicId } };
+    // Document has no branch column. For tenant exports include only documents
+    // linked to a patient already proven to be in an active allowed branch.
+    // Clinic-wide/unlinked documents stay out until their branch provenance is explicit.
     const documentWhere = allowedBranchIds
-      ? { OR: [{ patientId: { in: patientIds } }, { clinicId, patientId: null }] }
+      ? { patientId: { in: patientIds } }
       : { clinicId };
     const invoiceWhere = allowedBranchIds
       ? { clinicId, OR: [{ branchId: branchWhere }, { branchId: null, patientId: { in: patientIds } }] }
@@ -170,8 +180,14 @@ auditRouter.post('/backup', requirePermission('backup.read'), async (req: AuthRe
         where: allowedBranchIds ? { clinicId, branchId: branchWhere } : { clinicId },
       }),
       prisma.labOrder.findMany({ where: labOrderWhere }),
-      prisma.order.findMany({ where: { clinicId } }),
-      prisma.auditLog.findMany({ where: { clinicId } }),
+      // Order and AuditLog have no branch key. Do not infer active-branch
+      // ownership from clinicId alone; only platform administrators can export them.
+      allowedBranchIds
+        ? Promise.resolve([])
+        : prisma.order.findMany({ where: { clinicId } }),
+      allowedBranchIds
+        ? Promise.resolve([])
+        : prisma.auditLog.findMany({ where: { clinicId } }),
     ]);
 
     const excludedRecords = allowedBranchIds
@@ -186,6 +202,8 @@ auditRouter.post('/backup', requirePermission('backup.read'), async (req: AuthRe
           totalInvoices,
           totalInventory,
           totalLabOrders,
+          totalOrders,
+          totalAuditLogs,
         ] = await Promise.all([
           prisma.appointment.count({ where: { clinicId } }),
           prisma.visit.count({ where: { patient: { clinicId } } }),
@@ -196,6 +214,8 @@ auditRouter.post('/backup', requirePermission('backup.read'), async (req: AuthRe
           prisma.invoice.count({ where: { clinicId } }),
           prisma.inventoryItem.count({ where: { clinicId } }),
           prisma.labOrder.count({ where: { clinicId } }),
+          prisma.order.count({ where: { clinicId } }),
+          prisma.auditLog.count({ where: { clinicId } }),
         ]);
         return {
           patients: Math.max(0, totalPatientRecords - patients.length),
@@ -208,11 +228,14 @@ auditRouter.post('/backup', requirePermission('backup.read'), async (req: AuthRe
           invoices: Math.max(0, totalInvoices - invoices.length),
           inventory: Math.max(0, totalInventory - inventory.length),
           labOrders: Math.max(0, totalLabOrders - labOrders.length),
+          orders: Math.max(0, totalOrders - orders.length),
+          auditLogs: Math.max(0, totalAuditLogs - auditLogs.length),
         };
       })()
       : {
         patients: 0, appointments: 0, visits: 0, teeth: 0, treatmentPlans: 0,
         patientImages: 0, documents: 0, invoices: 0, inventory: 0, labOrders: 0,
+        orders: 0, auditLogs: 0,
       };
     const hasExcludedRecords = Object.values(excludedRecords).some((count) => count > 0);
 
@@ -231,6 +254,7 @@ auditRouter.post('/backup', requirePermission('backup.read'), async (req: AuthRe
         ].reduce((sum, rows) => sum + rows.length, 1),
         excludedPatientRecords: excludedRecords.patients,
         excludedRecords,
+        omittedConfiguration: ['clinic.settings', 'branch.settings'],
       },
       clinicId,
       clinic,
@@ -260,9 +284,12 @@ auditRouter.post('/backup', requirePermission('backup.read'), async (req: AuthRe
       labOrders,
       orders,
       auditLogs,
-      warnings: hasExcludedRecords
-        ? ['Часть данных исключена, поскольку не относится к активным разрешённым филиалам или не имеет подтверждённого филиала. Сверьте metadata.excludedRecords перед использованием выгрузки как полного архива.']
-        : [],
+      warnings: [
+        ...(hasExcludedRecords
+          ? ['Часть данных исключена, поскольку не относится к активным разрешённым филиалам или не имеет подтверждённого филиала. Сверьте metadata.excludedRecords перед использованием выгрузки как полного архива.']
+          : []),
+        'Непривязанные к филиалу документы, заказы и audit logs не включены в tenant-экспорт; clinic.settings и branch.settings исключены из-за отсутствия гарантии отсутствия секретов.',
+      ],
     };
 
     await prisma.auditLog.create({
