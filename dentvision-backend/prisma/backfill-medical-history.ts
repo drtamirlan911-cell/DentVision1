@@ -31,7 +31,24 @@ export function parseBackfillOptions(args: string[], env: NodeJS.ProcessEnv): Op
   )) {
     throw new Error('--rotate-keys requires the versioned encryption keyring, active key ID, enabled v2 writes and explicit all-readers acknowledgement');
   }
-  if (!args.includes('--apply')) return { apply: false, target: null, batchSize, rotateKeys, includeAiMemory };
+  if (!args.includes('--apply')) {
+    if (includeAiMemory) {
+      const target = read('--target');
+      const expectedUrl = env.MEDICAL_HISTORY_BACKFILL_STAGING_DATABASE_URL?.trim();
+      if (
+        target !== 'staging'
+        || read('--confirm-target') !== 'staging'
+        || env.MEDICAL_HISTORY_BACKFILL_TARGET !== 'staging'
+        || !env.DATABASE_URL?.trim()
+        || !expectedUrl
+        || env.DATABASE_URL.trim() !== expectedUrl
+      ) {
+        throw new Error('AI-memory preflight requires --target=staging, --confirm-target=staging, MEDICAL_HISTORY_BACKFILL_TARGET=staging and a matching staging DATABASE_URL');
+      }
+      return { apply: false, target: 'staging', batchSize, rotateKeys, includeAiMemory };
+    }
+    return { apply: false, target: null, batchSize, rotateKeys, includeAiMemory };
+  }
 
   const target = read('--target');
   if (target !== 'staging' && target !== 'production') {
