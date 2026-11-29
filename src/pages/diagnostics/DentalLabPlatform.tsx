@@ -323,7 +323,7 @@ export default function DentalLabPlatform() {
   };
   const qc = useQueryClient();
   const context = useEcosystemUrlContext();
-  const { user, activeWorkspace } = useAuth();
+  const { activeWorkspace } = useAuth();
   // Billing identity and cached permissions follow only the selected workspace.
   const billingOrganizationId = String(activeWorkspace?.organizationId || '');
   const workspaceRoleScope = String(activeWorkspace?.roleKey || activeWorkspace?.role || '');

@@ -121,6 +121,20 @@ export default function ReferralList() {
     setFilter('search', val);
   };
 
+  if (!clinicId && !orgKind) {
+    return (
+      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="p-4 sm:p-6">
+        <Card padding="lg">
+          <div className="space-y-3">
+            <h2 className="text-lg font-semibold text-txt-primary">Выберите рабочее пространство</h2>
+            <p className="text-sm text-txt-secondary">Список направлений относится к конкретной клинике, диагностическому центру или лаборатории. Выберите кабинет в переключателе, чтобы увидеть только его рабочую очередь.</p>
+            <Button variant="primary" className="min-h-11" onClick={() => navigate('/workspaces')}>Открыть рабочие пространства</Button>
+          </div>
+        </Card>
+      </motion.div>
+    );
+  }
+
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="p-4 sm:p-6 space-y-4 max-w-full overflow-x-hidden">
       <PageHeader

@@ -39,7 +39,7 @@ const statusLabel: Record<string, string> = { ordered: 'Направлено', s
 
 export default function MedicalLabWorkspace() {
   const context = useEcosystemUrlContext();
-  const { user, activeWorkspace } = useAuth();
+  const { activeWorkspace } = useAuth();
   const activeScopeType = String(activeWorkspace?.scopeType || '').toUpperCase();
   const isLaboratoryWorkspace = activeScopeType === 'LABORATORY';
   const medicalLabRoleTokens = String(activeWorkspace?.roleKey || activeWorkspace?.role || '')
