@@ -93,6 +93,34 @@ describe('auth store - logout', () => {
 })
 
 describe('auth store - workspace switching', () => {
+
+  it('does not activate a sole clinic membership without an explicit active context', async () => {
+    const workspace = {
+      id: 'clinic-context',
+      scopeType: 'CLINIC',
+      scopeId: 'c-single',
+      organizationId: 'org-single',
+      name: 'Single Clinic',
+      roleKey: 'doctor',
+      roleLabel: 'Врач',
+      permissions: ['appointment.read'],
+    }
+
+    vi.mocked(api.login).mockResolvedValue({
+      user: { id: 'single-user', name: 'Single User', role: 'user' },
+      tokens: { accessToken: 'at', refreshToken: 'rt' },
+      memberships: [{ clinicId: 'c-single', role: 'doctor' }],
+      // Deliberately no activeMembership: membership is not an active selection.
+    } as any)
+    vi.mocked(api.getMyContexts).mockResolvedValue({ contexts: [workspace] } as any)
+
+    await useAuthStore.getState().login('single', 'pass')
+
+    expect(useAuthStore.getState().activeWorkspace).toBeNull()
+    expect(useAuthStore.getState().activeMembership).toBeNull()
+    expect(useAuthStore.getState().clinic).toBeNull()
+  })
+
   it('switches the selected partner workspace through one canonical context path', async () => {
     const workspace = {
       id: 'supplier-workspace',
