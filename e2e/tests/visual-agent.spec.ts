@@ -76,7 +76,7 @@ async function writeEvidence(page: Page, role: AgentRole, viewportId: string, ch
   // Preserve a full-page baseline and an after-action screenshot. Scroll/restore
   // checkpoints keep compact text + geometry evidence; duplicating full-page PNG
   // and HTML at every checkpoint made CI artifacts exceed 1.7 GB.
-  const detailedCheckpoint = checkpoint.startsWith('01_') || checkpoint.includes('_after_action');
+  const detailedCheckpoint = checkpoint === '00_entry' || checkpoint.startsWith('01_') || checkpoint.includes('_after_action');
   if (detailedCheckpoint) {
     await page.screenshot({ path: path.join(dir, stem + '.png'), fullPage: checkpoint.startsWith('01_') });
   }
@@ -199,9 +199,14 @@ async function exerciseHands(page: Page, role: AgentRole, route: string, viewpor
   const before = page.url();
   const beforeUrl = new URL(before);
   const candidates = page.locator('button:visible, a:visible, [role="button"]:visible').filter({ hasText: /.+/ });
-  const count = await candidates.count();
+  // Avoid triggering the global workspace prompt while inspecting a patient's
+  // public market. Open a read-only city filter instead of an arbitrary sidebar link.
+  const safeRoleAction = role.id === 'patient' && route === '/shop'
+    ? page.getByRole('button', { name: /Выбрать город/i })
+    : null;
+  const count = safeRoleAction ? await safeRoleAction.count() : await candidates.count();
   if (count > 0) {
-    const first = candidates.nth(0);
+    const first = safeRoleAction ? safeRoleAction.first() : candidates.nth(0);
     const label = ((await first.innerText().catch(() => '')) || '').trim();
     if (label && !/^(Выйти|Logout|Удалить|Delete)$/i.test(label)) {
       await first.hover().catch(() => {});
