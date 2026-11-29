@@ -4,12 +4,13 @@ import { pathToFileURL } from 'node:url';
 import type { Prisma } from '@prisma/client';
 import prisma from '../src/lib/prisma.js';
 import { decryptField, decryptMedicalHistory, encryptMedicalHistory, isFieldEncryptedWithActiveKey, isMedicalHistoryEncryptedWithActiveKey, reencryptField, reencryptMedicalHistory } from '../src/lib/phi.js';
+import { decryptAiMemoryValue, encryptAiMemoryValue, isAiMemoryValueEncryptedWithActiveKey, isEncryptedAiMemoryValue, reencryptAiMemoryValue } from '../src/modules/ai/memory/memory.engine.js';
 
 const ENVELOPE_KEY = '__dentvisionEncryptedV1';
 type Target = 'staging' | 'production';
-type Options = { apply: boolean; target: Target | null; batchSize: number; rotateKeys: boolean };
+type Options = { apply: boolean; target: Target | null; batchSize: number; rotateKeys: boolean; includeAiMemory: boolean };
 type Row = { id: string; medicalHistory: Prisma.JsonValue | null; iin: string | null };
-type Counts = { scanned: number; plaintext: number; envelope: number; legacyCiphertext: number; nullValues: number; unsupportedRoots: number; rotationRequired: number; iinScanned: number; iinPlaintext: number; iinCiphertext: number; iinRotationRequired: number };
+type Counts = { scanned: number; plaintext: number; envelope: number; legacyCiphertext: number; nullValues: number; unsupportedRoots: number; rotationRequired: number; iinScanned: number; iinPlaintext: number; iinCiphertext: number; iinRotationRequired: number; aiMemoryScanned: number; aiMemoryPlaintext: number; aiMemoryEncrypted: number; aiMemoryCurrent: number; aiMemoryRotationRequired: number };
 const DEFAULT_BATCH_SIZE = 250;
 const MAX_BATCH_SIZE = 1000;
 
@@ -21,6 +22,7 @@ export function parseBackfillOptions(args: string[], env: NodeJS.ProcessEnv): Op
     throw new Error('Invalid --batch-size (expected 1..1000)');
   }
   const rotateKeys = args.includes('--rotate-keys');
+  const includeAiMemory = args.includes('--include-ai-memory');
   if (rotateKeys && (
     env.ENCRYPTION_V2_WRITE_ENABLED !== 'true'
     || env.ENCRYPTION_V2_READERS_DEPLOYED !== 'I_HAVE_DEPLOYED_ALL_V2_READERS'
@@ -29,7 +31,7 @@ export function parseBackfillOptions(args: string[], env: NodeJS.ProcessEnv): Op
   )) {
     throw new Error('--rotate-keys requires the versioned encryption keyring, active key ID, enabled v2 writes and explicit all-readers acknowledgement');
   }
-  if (!args.includes('--apply')) return { apply: false, target: null, batchSize, rotateKeys };
+  if (!args.includes('--apply')) return { apply: false, target: null, batchSize, rotateKeys, includeAiMemory };
 
   const target = read('--target');
   if (target !== 'staging' && target !== 'production') {
@@ -58,7 +60,7 @@ export function parseBackfillOptions(args: string[], env: NodeJS.ProcessEnv): Op
     throw new Error('DATABASE_URL does not match the configured ' + target + ' medical-history backfill database');
   }
 
-  return { apply: true, target, batchSize, rotateKeys };
+  return { apply: true, target, batchSize, rotateKeys, includeAiMemory };
 }
 
 /**
@@ -115,7 +117,7 @@ async function* batches(batchSize: number): AsyncGenerator<Row[]> {
 }
 
 function newCounts(): Counts {
-  return { scanned: 0, plaintext: 0, envelope: 0, legacyCiphertext: 0, nullValues: 0, unsupportedRoots: 0, rotationRequired: 0, iinScanned: 0, iinPlaintext: 0, iinCiphertext: 0, iinRotationRequired: 0 };
+  return { scanned: 0, plaintext: 0, envelope: 0, legacyCiphertext: 0, nullValues: 0, unsupportedRoots: 0, rotationRequired: 0, iinScanned: 0, iinPlaintext: 0, iinCiphertext: 0, iinRotationRequired: 0, aiMemoryScanned: 0, aiMemoryPlaintext: 0, aiMemoryEncrypted: 0, aiMemoryCurrent: 0, aiMemoryRotationRequired: 0 };
 }
 
 async function preflight(batchSize: number, rotateKeys: boolean): Promise<Counts> {
@@ -186,7 +188,121 @@ async function preflight(batchSize: number, rotateKeys: boolean): Promise<Counts
   return counts;
 }
 
-async function applyBackfill(batchSize: number, rotateKeys: boolean): Promise<{ updatedHistory: number; updatedIin: number }> {
+type AiMemoryRow = { id: string; value: Prisma.JsonValue };
+
+async function* aiMemoryBatches(batchSize: number): AsyncGenerator<AiMemoryRow[]> {
+  let cursor: string | undefined;
+  for (;;) {
+    const rows: AiMemoryRow[] = await prisma.aIMemory.findMany({
+      ...(cursor ? { where: { id: { gt: cursor } } } : {}),
+      orderBy: { id: 'asc' },
+      take: batchSize,
+      select: { id: true, value: true },
+    });
+    if (!rows.length) return;
+    yield rows;
+    cursor = rows[rows.length - 1].id;
+    if (rows.length < batchSize) return;
+  }
+}
+
+async function preflightAiMemory(batchSize: number, rotateKeys: boolean): Promise<Pick<Counts,
+  'aiMemoryScanned' | 'aiMemoryPlaintext' | 'aiMemoryEncrypted' | 'aiMemoryCurrent' | 'aiMemoryRotationRequired'
+>> {
+  const counts = {
+    aiMemoryScanned: 0,
+    aiMemoryPlaintext: 0,
+    aiMemoryEncrypted: 0,
+    aiMemoryCurrent: 0,
+    aiMemoryRotationRequired: 0,
+  };
+
+  for await (const rows of aiMemoryBatches(batchSize)) {
+    for (const row of rows) {
+      counts.aiMemoryScanned += 1;
+      const encrypted = isEncryptedAiMemoryValue(row.value);
+      const decoded = decryptAiMemoryValue(row.value);
+
+      if (!encrypted) {
+        counts.aiMemoryPlaintext += 1;
+        if (rotateKeys) {
+          const rotated = encryptAiMemoryValue(decoded);
+          if (!isEncryptedAiMemoryValue(rotated)
+            || !isDeepStrictEqual(decryptAiMemoryValue(rotated), decoded)
+            || !isAiMemoryValueEncryptedWithActiveKey(rotated)) {
+            throw new Error('A legacy AI-memory value failed versioned-key rotation validation');
+          }
+          counts.aiMemoryRotationRequired += 1;
+        }
+        continue;
+      }
+
+      counts.aiMemoryEncrypted += 1;
+      if (rotateKeys) {
+        if (isAiMemoryValueEncryptedWithActiveKey(row.value)) {
+          counts.aiMemoryCurrent += 1;
+          continue;
+        }
+        const rotated = reencryptAiMemoryValue(row.value);
+        if (!isEncryptedAiMemoryValue(rotated)
+          || !isDeepStrictEqual(decryptAiMemoryValue(rotated), decoded)
+          || !isAiMemoryValueEncryptedWithActiveKey(rotated)) {
+          throw new Error('An encrypted AI-memory value failed versioned-key rotation validation');
+        }
+        counts.aiMemoryRotationRequired += 1;
+      }
+    }
+  }
+  return counts;
+}
+
+async function applyAiMemoryBackfill(batchSize: number, rotateKeys: boolean): Promise<number> {
+  let updated = 0;
+  let scanned = 0;
+  for await (const rows of aiMemoryBatches(batchSize)) {
+    for (const row of rows) {
+      scanned += 1;
+      const originalValue = row.value;
+      const encrypted = isEncryptedAiMemoryValue(originalValue);
+
+      if (encrypted) {
+        if (!rotateKeys || isAiMemoryValueEncryptedWithActiveKey(originalValue)) {
+          decryptAiMemoryValue(originalValue);
+          continue;
+        }
+      }
+
+      const decoded = decryptAiMemoryValue(originalValue);
+      const nextValue = encrypted
+        ? reencryptAiMemoryValue(originalValue)
+        : encryptAiMemoryValue(decoded);
+      if (!isEncryptedAiMemoryValue(nextValue)
+        || !isDeepStrictEqual(decryptAiMemoryValue(nextValue), decoded)) {
+        throw new Error('An AI-memory value failed validation during write pass');
+      }
+      if (rotateKeys && !isAiMemoryValueEncryptedWithActiveKey(nextValue)) {
+        throw new Error('An AI-memory value was not encrypted with the active versioned key');
+      }
+
+      const originalJson = json(originalValue);
+      const encryptedJson = json(nextValue);
+      const changed = await prisma.$executeRaw`
+        UPDATE "ai_memories"
+        SET "value" = ${encryptedJson}::jsonb
+        WHERE "id" = ${row.id}
+          AND "value" = ${originalJson}::jsonb
+      `;
+      if (changed !== 1) {
+        throw new Error('Concurrent AI-memory change detected; no further rows were written. Review and rerun from the start.');
+      }
+      updated += 1;
+    }
+    console.log('[medical-history-backfill] AI-memory progress scanned=' + scanned + ' encrypted=' + updated);
+  }
+  return updated;
+}
+
+async function applyBackfill(batchSize: number, rotateKeys: boolean, includeAiMemory: boolean): Promise<{ updatedHistory: number; updatedIin: number; updatedAiMemory: number }> {
   let updatedHistory = 0;
   let updatedIin = 0;
   let scanned = 0;
@@ -265,20 +381,33 @@ async function applyBackfill(batchSize: number, rotateKeys: boolean): Promise<{ 
     }
     console.log('[medical-history-backfill] progress scanned=' + scanned + ' historyEncrypted=' + updatedHistory + ' iinRotated=' + updatedIin);
   }
-  return { updatedHistory, updatedIin };
+  const updatedAiMemory = includeAiMemory ? await applyAiMemoryBackfill(batchSize, rotateKeys) : 0;
+  return { updatedHistory, updatedIin, updatedAiMemory };
 }
 
 async function main(): Promise<void> {
   const options = parseBackfillOptions(process.argv.slice(2), process.env);
   assertKeyAndRoundTrip();
   console.log('[medical-history-backfill] mode=' + (options.apply ? 'APPLY' : 'DRY-RUN') +
-    ' batchSize=' + options.batchSize + (options.target ? ' target=' + options.target : '') + (options.rotateKeys ? ' rotateKeys=true' : ''));
+    ' batchSize=' + options.batchSize + (options.target ? ' target=' + options.target : '') +
+    (options.rotateKeys ? ' rotateKeys=true' : '') + (options.includeAiMemory ? ' includeAiMemory=true' : ''));
   console.log('[medical-history-backfill] full preflight started; no patient content or identifiers are logged');
   const counts = await preflight(options.batchSize, options.rotateKeys);
+  const memoryCounts = options.includeAiMemory
+    ? await preflightAiMemory(options.batchSize, options.rotateKeys)
+    : { aiMemoryScanned: 0, aiMemoryPlaintext: 0, aiMemoryEncrypted: 0, aiMemoryCurrent: 0, aiMemoryRotationRequired: 0 };
   console.log('[medical-history-backfill] preflight scanned=' + counts.scanned +
     ' plaintext=' + counts.plaintext + ' envelope=' + counts.envelope +
     ' legacyCiphertext=' + counts.legacyCiphertext + ' null=' + counts.nullValues +
-    ' unsupportedRoots=' + counts.unsupportedRoots + ' rotationRequired=' + counts.rotationRequired);
+    ' unsupportedRoots=' + counts.unsupportedRoots + ' rotationRequired=' + counts.rotationRequired +
+    ' iinScanned=' + counts.iinScanned + ' iinPlaintext=' + counts.iinPlaintext +
+    ' iinCiphertext=' + counts.iinCiphertext + ' iinRotationRequired=' + counts.iinRotationRequired);
+  if (options.includeAiMemory) {
+    console.log('[medical-history-backfill] AI-memory preflight scanned=' + memoryCounts.aiMemoryScanned +
+      ' plaintext=' + memoryCounts.aiMemoryPlaintext + ' encrypted=' + memoryCounts.aiMemoryEncrypted +
+      ' currentKey=' + memoryCounts.aiMemoryCurrent +
+      ' rotationRequired=' + memoryCounts.aiMemoryRotationRequired);
+  }
   if (counts.unsupportedRoots > 0) {
     throw new Error('Preflight found unsupported non-object medical-history roots; no rows were written. Review and disposition these values before rerunning.');
   }
@@ -287,9 +416,9 @@ async function main(): Promise<void> {
     return;
   }
   console.log('[medical-history-backfill] starting write pass after successful preflight');
-  const updated = await applyBackfill(options.batchSize, options.rotateKeys);
+  const updated = await applyBackfill(options.batchSize, options.rotateKeys, options.includeAiMemory);
   console.log('[medical-history-backfill] complete historyUpdated=' + updated.updatedHistory +
-    ' iinRotated=' + updated.updatedIin +
+    ' iinRotated=' + updated.updatedIin + ' aiMemoryUpdated=' + updated.updatedAiMemory +
     '; rerunning is safe because current-key encrypted values are skipped');
 }
 
