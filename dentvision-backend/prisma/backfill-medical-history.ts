@@ -191,6 +191,33 @@ async function applyBackfill(batchSize: number, rotateKeys: boolean): Promise<{ 
   for await (const rows of batches(batchSize)) {
     for (const row of rows) {
       scanned += 1;
+      if (
+        rotateKeys
+        && row.iin !== null
+        && !isFieldEncryptedWithActiveKey(row.iin)
+      ) {
+        const originalIin = row.iin;
+        const originalPlainIin = decryptField(originalIin);
+        const encryptedIin = reencryptField(originalIin);
+        if (
+          encryptedIin === null
+          || !isFieldEncryptedWithActiveKey(encryptedIin)
+          || decryptField(encryptedIin) !== originalPlainIin
+        ) {
+          throw new Error('An IIN value failed validation during key rotation');
+        }
+        const changedIin = await prisma.$executeRaw`
+          UPDATE "patients"
+          SET "iin" = ${encryptedIin}
+          WHERE "id" = ${row.id}
+            AND "iin" = ${originalIin}
+        `;
+        if (changedIin !== 1) {
+          throw new Error('Concurrent IIN change detected; no further rows were written. Review and rerun from the start.');
+        }
+        updatedIin += 1;
+      }
+
       const kind = classifyMedicalHistory(row.medicalHistory);
       if (kind === 'null') continue;
 
@@ -233,32 +260,6 @@ async function applyBackfill(batchSize: number, rotateKeys: boolean): Promise<{ 
         throw new Error('Concurrent history change detected; no further rows were written. Review and rerun from the start.');
       }
       updatedHistory += 1;
-      if (
-        rotateKeys
-        && row.iin !== null
-        && !isFieldEncryptedWithActiveKey(row.iin)
-      ) {
-        const originalIin = row.iin;
-        const originalPlainIin = decryptField(originalIin);
-        const encryptedIin = reencryptField(originalIin);
-        if (
-          encryptedIin === null
-          || !isFieldEncryptedWithActiveKey(encryptedIin)
-          || decryptField(encryptedIin) !== originalPlainIin
-        ) {
-          throw new Error('An IIN value failed validation during key rotation');
-        }
-        const changedIin = await prisma.$executeRaw`
-          UPDATE "patients"
-          SET "iin" = ${encryptedIin}
-          WHERE "id" = ${row.id}
-            AND "iin" = ${originalIin}
-        `;
-        if (changedIin !== 1) {
-          throw new Error('Concurrent IIN change detected; no further rows were written. Review and rerun from the start.');
-        }
-        updatedIin += 1;
-      }
     }
     console.log('[medical-history-backfill] progress scanned=' + scanned + ' historyEncrypted=' + updatedHistory + ' iinRotated=' + updatedIin);
   }
