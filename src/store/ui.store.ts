@@ -160,6 +160,7 @@ export const useUIStore = create<UIState>((set, get) => ({
     try {
       sessionStorage.setItem('dv_welcomed', '1');
     } catch { /* ignore */ }
-    set({ firstRunPhase: 'done' });
+    // Complete welcome and reveal desktop navigation atomically.
+    set({ firstRunPhase: 'done', sidebarVisible: true });
   },
 }));

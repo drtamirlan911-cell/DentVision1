@@ -1,3 +1,13 @@
+## 2026-11-29 — Workspace navigation usability correction (PR #353 candidate)
+
+- Authenticated users entering any non-AI workspace now reveal the sidebar immediately; the 15-second AI greeting fallback does not restart on every route change.
+- AI starter prompts now use active-scope and role-specific wording for clinics, diagnostic centers, medical and dental laboratories, suppliers, lecturers, academies, employers, patients and students.
+- Mobile cabinet shortcut labels identify the active organization type. Settings clinic controls and the read-only service overview are restricted by active context and management capability.
+- Diagnostic-center daily queue/referral/booking tabs remain primary; equipment, cashier, finance, payments, services and team are still available through one secondary selector. Diagnostic-center and medical-lab role guides collapse their instructions by default without removing any step.
+- Added unit regression tests for first-run navigation, role-aware AI prompts and mobile cabinet labels. Exact-head CI and visual evidence must pass before these changes are accepted.
+- Dynamic visual coverage for supplier, academy, lecturer and employer organization contexts remains an open testing task. No release certification is implied.
+- Release remains **NOT READY**; separate privacy, legal, staging, provider, mobile and operational blockers remain open.
+
 ## 2026-11-27 — Corrected partner monetization and PR #353 checkpoint
 
 - Current candidate snapshot: PR #353, branch `integrate/jarvis-product-knowledge-20261125`, HEAD `0f6c877ee2ce56082c3ecadec2c781e636a2fc6c`, 143 commits / 150 changed files; PR open and not merged. Quality Gate and RB-034 are running, CI is queued, Vercel Preview is pending for this SHA.

@@ -1,3 +1,17 @@
+## Continuation checkpoint — 2026-11-29 (PR #353 workspace navigation UX remediation)
+
+- Canonical repository: `drtamirlan911-cell/DentVision1`; active candidate PR #353, branch `integrate/jarvis-product-knowledge-20261125`. Keep the PR open until exact-head CI and visual checks finish.
+- First-run shell: authenticated users now complete the intro and reveal the desktop sidebar immediately when leaving AI home for a real workspace. The 15-second fallback is stable and does not restart on route changes; store completion reveals the sidebar atomically.
+- AI starter prompts are resolved using the active organization scope and role: clinic doctor/assistant/owner/finance; diagnostic center owner/operator/specialist/finance; medical and dental laboratory owner/technician/QC/finance; supplier owner/staff; lecturer, academy, employer, patient and student.
+- Mobile workspace shortcut labels identify the active destination (clinic, diagnostic center, medical/dental laboratory, supplier, lecturer, academy or employer) instead of showing the generic word “Кабинет” for every partner.
+- Settings are scoped to the selected clinic context and its permissions. Clinic-only controls are hidden outside that context; the read-only service inventory is visible only to clinic managers with clinic settings access.
+- Diagnostic-center daily queue/referral/booking tabs stay primary. Other role-authorized tabs are reachable through “Дополнительно”; active secondary tabs and query-driven section selection remain supported. Diagnostic-center and medical-lab role guidance is compact by default, with all three steps available on demand.
+- Regression tests added for first-run route completion, role-aware AI prompts and mobile cabinet labels. Exact-head CI and visual evidence remain required before acceptance.
+- Static visual fixtures still do not cover dynamically-created supplier, academy, lecturer and employer organization workspaces. No full role visual coverage is claimed for those dynamic contexts.
+- Release remains **NOT READY**. This UX patch does not close separate P0 privacy/data lifecycle, legal/EDS, staging/restore, payment-provider, partner workflow, mobile-device or operational acceptance blockers.
+
+---
+
 ## Continuation checkpoint — 2026-11-27 (PR #353 cabinet UX and navigation remediation)
 
 - Canonical repository: `drtamirlan911-cell/DentVision1`; normative product contract: `docs/DENTVISION_MASTER_SPEC.md` v5.0 and `docs/PRODUCT/CABINET_UX_AND_WORKFLOW_STANDARD.md`.

@@ -205,6 +205,11 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
     ] : []),
   ]
 
+  const primaryTabIds = new Set(['worklist', 'referrals', 'online-bookings'])
+  const primaryTabs = tabs.filter((tab) => primaryTabIds.has(tab.id))
+  const secondaryTabs = tabs.filter((tab) => !primaryTabIds.has(tab.id))
+  const activeSecondaryTab = secondaryTabs.find((tab) => tab.id === activeTab)
+
   const availableTabIds = tabs.map((tab) => tab.id)
   const fallbackTab = availableTabIds.includes(roleStartTab)
     ? roleStartTab
@@ -242,6 +247,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
       {orgId && hasDiagnosticAccess && (canReadOperations || canReadPartnerBilling || canManageBilling) && (
         <WorkspaceRoleStart
           roleLabel={roleGuide.role}
+          compact
           heading={roleGuide.heading}
           description={roleGuide.description}
           steps={roleGuide.steps}
@@ -324,8 +330,31 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
             </Card>
           )}
 
-          <div className="-mx-4 px-4 sm:mx-0 sm:px-0">
-            <Tabs tabs={tabs} active={activeTab} onChange={setActiveTab} wrap />
+          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            {primaryTabs.length > 0 && (
+              <div className="-mx-4 min-w-0 px-4 sm:mx-0 sm:px-0">
+                <Tabs
+                  tabs={primaryTabs}
+                  active={primaryTabs.some((tab) => tab.id === activeTab) ? activeTab : ''}
+                  onChange={setActiveTab}
+                  wrap
+                />
+              </div>
+            )}
+            {secondaryTabs.length > 0 && (
+              <label className="flex min-w-0 items-center gap-2 sm:max-w-xs sm:shrink-0">
+                <span className="shrink-0 text-xs text-txt-muted">Дополнительно</span>
+                <select
+                  aria-label="Дополнительные разделы"
+                  value={activeSecondaryTab?.id || ''}
+                  onChange={(event) => setActiveTab(event.target.value)}
+                  className="min-h-11 min-w-0 flex-1 rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary focus:outline-none focus:ring-1 focus:ring-dv-gold"
+                >
+                  <option value="" disabled>Другие разделы</option>
+                  {secondaryTabs.map((tab) => <option key={tab.id} value={tab.id}>{tab.label}</option>)}
+                </select>
+              </label>
+            )}
           </div>
 
           {activeTab === 'worklist' && kind === 'CENTER' && <WorklistTab config={config} orgId={orgId} />}

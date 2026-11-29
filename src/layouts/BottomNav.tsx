@@ -21,6 +21,34 @@ interface BottomNavItem {
   onClick?: () => void;
 }
 
+export function resolveBottomNavWorkspaceLabel(
+  scopeType?: string | null,
+  roleKey?: string | null,
+  clinicLabel = 'Клиника',
+): string {
+  const scope = String(scopeType || '').toUpperCase();
+  const role = String(roleKey || '').toLowerCase();
+  switch (scope) {
+    case 'CLINIC': return clinicLabel;
+    case 'DIAGNOSTIC_CENTER': return 'Диагностика';
+    case 'LABORATORY':
+      if (role.includes('dental') || role.includes('cad') || role.includes('qc_specialist')) return 'Зуб. лаб.';
+      if (role.includes('medical')) return 'Мед. лаб.';
+      return 'Лаборатория';
+    case 'MEDICAL_LAB':
+    case 'MEDICAL_LABORATORY': return 'Мед. лаб.';
+    case 'DENTAL_LAB':
+    case 'DENTAL_LABORATORY': return 'Зуб. лаб.';
+    case 'SUPPLIER':
+    case 'SUPPLIER_COMPANY': return 'Поставщик';
+    case 'LECTURER': return 'Препод.';
+    case 'ACADEMY': return 'Академия';
+    case 'EMPLOYER': return 'Найм';
+    case 'PARTNER': return 'Партнёр';
+    default: return 'Кабинет';
+  }
+}
+
 /** Resolve the active cabinet's mobile return destination without guessing another membership. */
 export function resolveBottomNavWorkspaceHomePath(
   workspace: Pick<WorkspaceContext, 'scopeType' | 'roleKey' | 'role'> | null | undefined,
@@ -112,7 +140,7 @@ export function BottomNav() {
       const homePath = resolveBottomNavWorkspaceHomePath(activeWorkspace, pages);
       items.push({
         id: 'cabinet',
-        label: activeScope === 'CLINIC' ? t('nav.crm', 'Клиника') : 'Кабинет',
+        label: resolveBottomNavWorkspaceLabel(activeScope, activeWorkspace.roleKey || activeWorkspace.role, t('nav.crm', 'Клиника')),
         icon: workspaceCabinetIcon(activeScope),
         path: homePath || undefined,
         color: '#A47B35',

@@ -1,5 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { resolveBottomNavWorkspaceHomePath, shouldShowClinicWorkspaceTab, shouldShowDiagnosticWorkspaceTab } from './BottomNav';
+import { resolveBottomNavWorkspaceHomePath, resolveBottomNavWorkspaceLabel, shouldShowClinicWorkspaceTab, shouldShowDiagnosticWorkspaceTab } from './BottomNav';
+
+describe('resolveBottomNavWorkspaceLabel', () => {
+  it.each([
+    ['CLINIC', 'clinic.doctor', 'Стоматология'],
+    ['DIAGNOSTIC_CENTER', 'diagnostic_owner', 'Диагностика'],
+    ['LABORATORY', 'medical_lab_technician', 'Мед. лаб.'],
+    ['LABORATORY', 'dental_technician', 'Зуб. лаб.'],
+    ['SUPPLIER', 'supplier.manager', 'Поставщик'],
+    ['LECTURER', 'lecturer.owner', 'Препод.'],
+    ['ACADEMY', 'academy.owner', 'Академия'],
+    ['EMPLOYER', 'employer.recruiter', 'Найм'],
+    ['PARTNER', 'partner.manager', 'Партнёр'],
+  ])('labels %s / %s as %s', (scope, role, expected) => {
+    expect(resolveBottomNavWorkspaceLabel(scope, role, 'Стоматология')).toBe(expected);
+  });
+
+  it('uses a neutral fallback only for unknown contexts', () => {
+    expect(resolveBottomNavWorkspaceLabel('UNKNOWN')).toBe('Кабинет');
+  });
+});
 
 describe('resolveBottomNavWorkspaceHomePath', () => {
   it('returns the active supplier cabinet instead of the clinic workspace', () => {

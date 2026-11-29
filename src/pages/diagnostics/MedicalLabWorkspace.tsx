@@ -201,6 +201,7 @@ export default function MedicalLabWorkspace() {
       <PageHeader title="Медицинская лаборатория" subtitle="Направление → биоматериал → исследование → результат → верификация → клиническая интерпретация" />
       {isLaboratoryWorkspace && (
         <WorkspaceRoleStart
+          compact
           roleLabel={roleGuide.role}
           heading={roleGuide.heading}
           description={roleGuide.description}
