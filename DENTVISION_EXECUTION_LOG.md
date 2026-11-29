@@ -1,3 +1,19 @@
+## 2026-11-29 — Platform-role cabinet shortcuts and audit reconciliation (PR #353)
+
+- Continued on the existing `DentVision1` integration candidate PR #353 / `integrate/jarvis-product-knowledge-20261125`; no new branch was created and `main` was not modified.
+- Recovered the full `DentVision1_Audit_2026-11-29.md` from the Library. The report classified release status as **NOT READY** and documented earlier Role & Context failures. Rechecked the actual current PR code and exact workflow evidence rather than reapplying stale fixes.
+- Confirmed the earlier UX remediation in source: `src/pages/Jobs.tsx` bounds and wraps header actions; `src/pages/SuperAdmin.tsx` moves the stats grid to responsive 1/2/3/6-column breakpoints; `StatCard` permits long values/labels to wrap; patient and student users have dedicated personal destinations.
+- Inspected visual artifacts from CI run `46277879563`. The Super Admin dashboard statistics are readable at tablet width, but the sidebar screenshots for both `superadmin` and `support` exposed an uncovered defect: global platform staff with no active organization were prompted to connect a clinic workspace.
+- Fixed `src/components/ecosystem/EcosystemContextCard.tsx`: platform administrators now return to `/admin`; support staff return to `/help?view=queue`; personal/platform home destinations take priority when no active organization is selected, even where the person also has organization memberships.
+- Added regression tests in `src/components/ecosystem/EcosystemContextCard.test.tsx` for superadmin and support destinations, absence of the organization-connect action, and the Super Admin not opening the selector when multiple memberships exist.
+- Source commits: `3ba4dc995b354dc5537ae1579d4604b2880903df` (role routes), `7f204aeceda04d4f8355c752abdec037fb1cafb7` (platform-role tests), `e7720ac0422cc7abc3316db27b3da7aa3269f1d8` (personal-home priority), `3111683cdee829204954c98c740de9eff97e92df` (multiple-membership regression coverage).
+- Verified the existing organization/branch switch flow: server-side switch precedes navigation; Auth hydrates the selected context and emits `dentvision:workspace-switched`; `WorkspaceQueryResetBridge` resets cached queries across workspaces; the Auth store resets AI state. Existing tests cover branch ID/token propagation and stale overlapping-switch protection.
+- **Previous exact-head evidence only:** `e7fb325f8abada2f695b8c339809aa6c2d9de78b` passed CI [46277879563], Quality Gate [46277879584] and RB-034 [46277879561]. CI E2E results: core 263 passed / 5 skipped; Browser UX 4; Mobile Design 16; Role & Context 148 passed / 28 skipped; Visual Agent 48; Business Owner 11; Organization Owner 8; Playwright CLI smoke and Visual Release Gate passed. These results do not certify the later source commits or this documentation commit.
+- **Current source checkpoint before this documentation commit:** `3111683cdee829204954c98c740de9eff97e92df`. Exact-head CI / Quality Gate / RB-034 had not yet returned in the evidence checked for this entry. Vercel Preview was pending. Recheck all gates on the final documentation head before considering PR merge.
+- No production/staging DB, PHI, secrets/keys, payment provider, legal signature or production deployment was accessed or changed. RB-029 remains P0/OPEN and the overall release remains **NOT READY**.
+
+---
+
 ## 2026-11-27 — Cabinet UX, role-first navigation and multi-organization return path (PR #353)
 
 - Continued on the existing candidate PR #353 / `integrate/jarvis-product-knowledge-20261125`; `main` was not changed and no new branch was created.

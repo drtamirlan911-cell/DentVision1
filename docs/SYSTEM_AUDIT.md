@@ -1,3 +1,22 @@
+## Audit reconciliation — 2026-11-29 (PR #353 platform-role return fix)
+
+- **Canonical source:** `docs/DENTVISION_MASTER_SPEC.md` v5.0 and `docs/PRODUCT/CABINET_UX_AND_WORKFLOW_STANDARD.md`. Audited repository: `drtamirlan911-cell/DentVision1`; integration candidate PR #353 / `integrate/jarvis-product-knowledge-20261125`; source HEAD before this documentation commit: `3111683cdee829204954c98c740de9eff97e92df`. PR remains OPEN / not merged.
+- **Historical audit status:** the saved `DentVision1_Audit_2026-11-29.md` classified the release NOT READY and recorded 25 failures on an earlier PR #353 Role & Context SHA. Those failures were not reproducible on later candidate head `e7fb325`, where exact CI, Quality Gate and RB-034 passed. Do not continue to report those 25 failures as current.
+- **Resolved in candidate source and verified at `e7fb325`:**
+  - Jobs header: header actions are constrained to a wrapping, width-bounded group so the title cannot be starved by an unbounded action row.
+  - Super Admin tablet layout: statistics switch to responsive breakpoints and long amounts/labels wrap. Visual artifact at 820px shows all six metric cards readable and the MRR value fully visible.
+  - Patient/student personal navigation: their sidebar cabinet shortcut goes to patient/student destinations and does not display an organization-connect action.
+- **New issue found by visual review at `e7fb325`:** the role screenshots for `superadmin` and `support` showed “Подключить рабочий контекст” and clinic-oriented text although these are platform-level global roles. The prior Role & Context tests did not assert these two role variants.
+- **Correction at current source HEAD `3111683`:** `EcosystemContextCard` returns superadmin to `/admin` and support to `/help?view=queue`; when no organization is active, these personal/platform routes take priority even if the account has organization memberships. Tests verify the routes, absence of the connect CTA and no spurious switcher opening for a Super Admin with multiple memberships.
+- **Workspace switching review:** the active context is resolved from server-confirmed IAM identity, not stale profile claims. `switchWorkspace` hydrates the server-selected context and branch; the switch event resets all React Query data and AI state. Existing regression tests cover stale asynchronous switches, branch propagation and the cache reset. This is a UI/context correction, not a backend authorization change.
+- **Previous exact-head evidence:** on `e7fb325f8abada2f695b8c339809aa6c2d9de78b`, CI [46277879563], Quality Gate [46277879584] and RB-034 [46277879561] succeeded. E2E: core 263 passed / 5 skipped; Browser UX 4; Mobile Design 16; Role & Context 148 passed / 28 skipped; Visual Agent 48; Business Owner 11; Organization Owner 8; Playwright CLI smoke and Visual Release Gate passed. These checks do **not** certify `3111683` or the later documentation commit.
+- **Current verification gap:** exact-head CI / Quality Gate / RB-034 for `3111683` were not yet available when this entry was prepared. Vercel status was PENDING. The final documentation head must receive fresh required checks and a READY Preview; no older successful run or deployment may substitute.
+- **Visual coverage limitation:** current artifacts cover the static seeded role accounts and selected desktop/tablet/mobile viewports. They do not prove all lifecycle screens for dynamically created supplier, academy, lecturer and employer workspaces.
+- **Still OPEN / NOT READY:** RB-029 historical PHI inventory and data lifecycle/key/worker/restore evidence; RB-031 WebKit/CORS/WebSocket; RB-033 branch-protection proof; RB-035 complete route × role × tenant × branch × session negative matrix; D1/D2 staging/restore; legal/EDS; Kaspi provider; physical Android; DICOM/PACS/LIS; D10 settlement; Marketplace/Supplier returns and settlement; Academy/Community; employer lifecycle; public discovery; and clinical/mobile acceptance of the true 32-tooth odontogram.
+- No production/staging DB, PHI, secret/key, provider, legal signature or production deployment was accessed or modified.
+
+---
+
 ## Global navigation simplification — 2026-11-29 (PR #353)
 
 - Consolidate primary navigation around the active context: current role tasks remain in the main sidebar; cross-ecosystem discovery links move to “Ещё в DentVision” while preserving their routes.
