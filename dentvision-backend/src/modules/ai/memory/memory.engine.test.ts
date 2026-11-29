@@ -11,15 +11,31 @@ vi.mock('../../../lib/prisma.js', () => ({
   prisma: { aIMemory: db },
 }));
 
-import { memoryEngine } from './memory.engine.js';
+import {
+  decryptAiMemoryValue,
+  encryptAiMemoryValue,
+  isAiMemoryValueEncryptedWithActiveKey,
+  isEncryptedAiMemoryValue,
+  memoryEngine,
+  reencryptAiMemoryValue,
+} from './memory.engine.js';
 
-const originalNodeEnv = process.env.NODE_ENV;
-const originalKey = process.env.ENCRYPTION_KEY;
+const envNames = [
+  'NODE_ENV',
+  'ENCRYPTION_KEY',
+  'ENCRYPTION_KEYRING_JSON',
+  'ENCRYPTION_ACTIVE_KEY_ID',
+  'ENCRYPTION_LEGACY_KEYRING_JSON',
+  'ENCRYPTION_V2_WRITE_ENABLED',
+  'ENCRYPTION_V2_READERS_DEPLOYED',
+];
+const originalEnv = Object.fromEntries(envNames.map((name) => [name, process.env[name]]));
 const FIELD = '__dentvisionEncryptedMemoryV1';
 
 beforeEach(() => {
   process.env.NODE_ENV = 'test';
   process.env.ENCRYPTION_KEY = 'dentvision-ai-memory-test-key-2026-10-31';
+  for (const name of envNames.slice(2)) delete process.env[name];
   Object.values(db).forEach((mock) => mock.mockReset());
   db.upsert.mockResolvedValue({});
   db.findMany.mockResolvedValue([]);
@@ -27,8 +43,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  process.env.NODE_ENV = originalNodeEnv;
-  process.env.ENCRYPTION_KEY = originalKey;
+  for (const name of envNames) {
+    const value = originalEnv[name];
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
 });
 
 describe('AI memory encryption at rest', () => {
@@ -67,6 +86,44 @@ describe('AI memory encryption at rest', () => {
     db.findMany.mockResolvedValue([{ id: 'memory-1', key: 'cache', value: stored, scope: 'session', userId: 'user-1', clinicId: 'clinic-1', updatedAt: new Date() }]);
     const rows = await memoryEngine.getAllByScope('user-1', 'clinic-1', 'session');
     expect(rows[0].value).toEqual({ text: 'private session context' });
+  });
+
+  it('re-encrypts historical plaintext and legacy memory envelopes with the active V2 key', async () => {
+    const legacyValue = { facts: [{ value: 'patient prefers anterior composite shade' }] };
+    const legacyPlain = legacyValue;
+    const legacyCipher = encryptAiMemoryValue(legacyValue);
+    expect(isEncryptedAiMemoryValue(legacyCipher)).toBe(true);
+
+    process.env.ENCRYPTION_KEYRING_JSON = JSON.stringify({
+      current: 'current-ai-memory-key-with-at-least-32-characters',
+    });
+    process.env.ENCRYPTION_ACTIVE_KEY_ID = 'current';
+    process.env.ENCRYPTION_V2_WRITE_ENABLED = 'true';
+    process.env.ENCRYPTION_V2_READERS_DEPLOYED = 'I_HAVE_DEPLOYED_ALL_V2_READERS';
+
+    const rotatedPlain = reencryptAiMemoryValue(legacyPlain) as Record<string, any>;
+    expect(rotatedPlain[FIELD].ciphertext).toMatch(/^ENC:v2:current:/);
+    expect(decryptAiMemoryValue(rotatedPlain)).toEqual(legacyValue);
+    expect(isAiMemoryValueEncryptedWithActiveKey(rotatedPlain)).toBe(true);
+
+    const rotatedLegacyCipher = reencryptAiMemoryValue(legacyCipher) as Record<string, any>;
+    expect(rotatedLegacyCipher[FIELD].ciphertext).toMatch(/^ENC:v2:current:/);
+    expect(decryptAiMemoryValue(rotatedLegacyCipher)).toEqual(legacyValue);
+    expect(isAiMemoryValueEncryptedWithActiveKey(rotatedLegacyCipher)).toBe(true);
+  });
+
+  it('does not rewrite an already-current V2 memory envelope', () => {
+    process.env.ENCRYPTION_KEYRING_JSON = JSON.stringify({
+      current: 'current-ai-memory-key-with-at-least-32-characters',
+    });
+    process.env.ENCRYPTION_ACTIVE_KEY_ID = 'current';
+    process.env.ENCRYPTION_V2_WRITE_ENABLED = 'true';
+    process.env.ENCRYPTION_V2_READERS_DEPLOYED = 'I_HAVE_DEPLOYED_ALL_V2_READERS';
+
+    const encrypted = encryptAiMemoryValue({ value: 'private context' }) as Record<string, any>;
+    const current = reencryptAiMemoryValue(encrypted);
+    expect(current).toBe(encrypted);
+    expect(isAiMemoryValueEncryptedWithActiveKey(current)).toBe(true);
   });
 
   it('fails closed for malformed envelopes and production writes without an encryption key', async () => {
