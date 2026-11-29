@@ -114,7 +114,8 @@ export default function Workspaces() {
 
     setBusyId(workspace.id)
     try {
-      await switchWorkspace(workspace)
+      const switched = await switchWorkspace(workspace)
+      if (!switched) return
 
       await queryClient.invalidateQueries({ queryKey: ['workspaces', user?.id] })
       void queryClient.invalidateQueries({ queryKey: queryKeys.appointments })

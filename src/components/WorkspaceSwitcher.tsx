@@ -242,7 +242,8 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
 
     setBusyId(ws.id)
     try {
-      await switchWorkspace(ws)
+      const switched = await switchWorkspace(ws)
+      if (!switched) return
       toast.success(`Активно рабочее пространство: ${ws.name}`)
       setOpen(false)
 
@@ -267,7 +268,8 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
     setBusyId(`branch:${branch.id}`)
     try {
       const selected = { ...current, branchId: branch.id }
-      await switchWorkspace(selected)
+      const switched = await switchWorkspace(selected)
+      if (!switched) return
       queryClient.setQueryData<WorkspaceContext[]>(
         ['workspaces', user?.id],
         (items) => items?.map((item) =>

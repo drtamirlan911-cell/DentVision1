@@ -119,7 +119,7 @@ interface AuthState {
   user: User | null; token: string | null; refreshToken: string | null; clinic: Clinic | null; clinics: Membership[]; workspaceContexts: WorkspaceContext[]; activeWorkspace: WorkspaceContext | null; activeMembership: Membership | null; activeClinic: Clinic | null; permissions: string[]; pages: string[]; effectiveRole: string | null
   capabilities: { canSeeSalary: boolean; canAddStaff: boolean; canSeeAudit: boolean; canBackup: boolean; canSeeReports: boolean; canSeeExpenses: boolean; canManageClinicSettings: boolean; canManageFinance: boolean; ownDataOnly: boolean; readOnly: boolean }
   loading: boolean; error: string | null; _restoring: boolean; _restorePromise: Promise<void> | null
-  login: (loginStr: string, password: string) => Promise<boolean>; loginWithGoogle: (idToken: string) => Promise<boolean>; logout: () => void; register: (formData: RegisterFormData) => Promise<boolean>; forgotPassword: (loginStr: string) => Promise<unknown>; refresh: () => Promise<void>; restoreSession: () => Promise<void>; setActiveClinic: (clinicId: string) => Promise<void>; switchClinic: (clinicId: string | null) => Promise<void>; switchWorkspace: (workspace: WorkspaceContext) => Promise<void>; addStaffMember: (staffData: StaffData) => Promise<User | false>; getClinicStaff: (clinicId: string) => User[]
+  login: (loginStr: string, password: string) => Promise<boolean>; loginWithGoogle: (idToken: string) => Promise<boolean>; logout: () => void; register: (formData: RegisterFormData) => Promise<boolean>; forgotPassword: (loginStr: string) => Promise<unknown>; refresh: () => Promise<void>; restoreSession: () => Promise<void>; setActiveClinic: (clinicId: string) => Promise<void>; switchClinic: (clinicId: string | null) => Promise<void>; switchWorkspace: (workspace: WorkspaceContext) => Promise<boolean>; addStaffMember: (staffData: StaffData) => Promise<User | false>; getClinicStaff: (clinicId: string) => User[]
   can: (action: string) => boolean; allClinics: Clinic[]; allUsers: User[]
 }
 
@@ -239,6 +239,11 @@ function pickActiveMembership(active: Membership | null, memberships: Membership
   if (!active?.clinicId) return null
   return memberships.find((membership) => membership.clinicId === active.clinicId) || active
 }
+
+// The last started workspace selection owns the auth-store write. API token writes
+// are guarded separately; this guard keeps stale responses from replacing the
+// selected workspace, role, branch, page grants, or query scope.
+let activeWorkspaceSwitchGeneration = 0
 
 async function applySignIn(set: (partial: Partial<AuthState>) => void, result: any): Promise<void> {
   const { accessToken, refreshToken } = result.tokens || result
@@ -377,14 +382,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
   switchWorkspace: async (workspace) => {
+    const generation = ++activeWorkspaceSwitchGeneration;
     try {
       const scopeId = ['SUPPLIER', 'LECTURER'].includes(normalizeWorkspaceScopeType(workspace.scopeType))
         ? workspace.scopeId
         : (workspace.organizationId || workspace.scopeId);
       const result = await api.switchWorkspace(workspace.scopeType, scopeId, workspace.branchId);
+      if (generation !== activeWorkspaceSwitchGeneration) return false;
       if (result?.accessToken) api.setTokens(result.accessToken, result.refreshToken ?? null);
       const me = await hydrateAuthFromMe();
+      if (generation !== activeWorkspaceSwitchGeneration) return false;
       const latestContexts = ((await api.getMyContexts().catch(() => ({ contexts: [] }))).contexts || []) as WorkspaceContext[];
+      if (generation !== activeWorkspaceSwitchGeneration) return false;
       const activeWorkspace = resolveWorkspaceFromToken(latestContexts, result?.accessToken || get().token)
         || latestContexts.find((candidate) => candidate.id === workspace.id)
         || workspace;
@@ -427,7 +436,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         }));
       }
       try { useAIStore.getState().resetAI() } catch { /* ignore */ }
+      return true;
     } catch (err) {
+      if (generation !== activeWorkspaceSwitchGeneration) return false;
       set({ error: (err as Error).message || 'Failed to switch workspace' });
       throw err;
     }

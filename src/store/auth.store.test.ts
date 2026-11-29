@@ -121,6 +121,47 @@ describe('auth store - workspace switching', () => {
     expect(useAuthStore.getState().clinic).toBeNull()
   })
 
+  it('keeps the last-started workspace selection when switch requests finish out of order', async () => {
+    const firstWorkspace = {
+      id: 'supplier-first', scopeType: 'SUPPLIER', scopeId: 'supplier-1',
+      organizationId: 'org-1', name: 'Supplier One', roleKey: 'supplier_manager',
+    } as any
+    const secondWorkspace = {
+      id: 'supplier-second', scopeType: 'SUPPLIER', scopeId: 'supplier-2',
+      organizationId: 'org-2', name: 'Supplier Two', roleKey: 'supplier_owner',
+    } as any
+
+    let resolveFirst: (value: any) => void = () => undefined
+    let resolveSecond: (value: any) => void = () => undefined
+    vi.mocked(api.switchWorkspace)
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve }))
+    vi.mocked(api.getMe).mockResolvedValue({
+      user: { id: 'person-1', name: 'Manager', role: 'user' },
+      memberships: [],
+      activeMembership: null,
+      permissions: ['supplier.orders.read'],
+      pages: ['supplier'],
+      effectiveRole: 'supplier_manager',
+      capabilities: {},
+    } as any)
+    vi.mocked(api.getMyContexts).mockResolvedValue({ contexts: [firstWorkspace, secondWorkspace] } as any)
+
+    const firstSwitch = useAuthStore.getState().switchWorkspace(firstWorkspace)
+    const secondSwitch = useAuthStore.getState().switchWorkspace(secondWorkspace)
+
+    resolveSecond({ accessToken: 'second-token', refreshToken: 'second-refresh', permissions: ['supplier.orders.read'], pages: ['supplier'], effectiveRole: 'supplier_owner' })
+    await expect(secondSwitch).resolves.toBe(true)
+
+    resolveFirst({ accessToken: 'first-token', refreshToken: 'first-refresh', permissions: ['supplier.products.read'], pages: ['supplier'], effectiveRole: 'supplier_manager' })
+    await expect(firstSwitch).resolves.toBe(false)
+
+    expect(useAuthStore.getState().activeWorkspace?.id).toBe('supplier-second')
+    expect(useAuthStore.getState().activeWorkspace?.roleKey).toBe('supplier_owner')
+    expect(api.setTokens).toHaveBeenCalledTimes(1)
+    expect(api.setTokens).toHaveBeenCalledWith('second-token', 'second-refresh')
+  })
+
   it('switches the selected partner workspace through one canonical context path', async () => {
     const workspace = {
       id: 'supplier-workspace',
@@ -156,8 +197,9 @@ describe('auth store - workspace switching', () => {
     const onWorkspaceSwitched = vi.fn()
     window.addEventListener('dentvision:workspace-switched', onWorkspaceSwitched)
     try {
-      await useAuthStore.getState().switchWorkspace(workspace)
+      const switched = await useAuthStore.getState().switchWorkspace(workspace)
 
+      expect(switched).toBe(true)
       expect(api.switchWorkspace).toHaveBeenCalledWith('SUPPLIER', 'supplier-1', 'branch-1')
       expect(api.setTokens).toHaveBeenCalledWith('new-access-token', 'new-refresh-token')
       expect(useAuthStore.getState().activeWorkspace?.id).toBe('supplier-workspace')
