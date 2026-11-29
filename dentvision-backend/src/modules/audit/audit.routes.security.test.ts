@@ -20,6 +20,8 @@ describe('clinic backup export security boundary', () => {
     expect(route).toContain("access.roleScope !== 'ORGANIZATION'");
     expect(route).toContain('access.allowedBranchIds.length === 0');
     expect(route).toContain("String(req.body?.clinicId");
+    expect(route).toContain('? (requestedClinicId || String(req.user!.clinicId || \'\').trim())');
+
   });
 
   it('limits patient and related clinical rows to the active branch allow-list', () => {
