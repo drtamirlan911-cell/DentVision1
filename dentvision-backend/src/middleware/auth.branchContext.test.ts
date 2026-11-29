@@ -5,6 +5,15 @@ import { branchMatchesOrganization, isBranchContextRecoveryPath, isOrganizationB
 
 const authSource = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/middleware/auth.ts'), 'utf8');
 
+describe('request session revocation boundary', () => {
+  it('rejects tokens without a session and checks the user-owned active session before role/context hydration', () => {
+    expect(authSource).toContain("if (!payload.sessionId) return res.status(401)");
+    expect(authSource).toContain('await hasActiveSession(payload.sessionId, user.id)');
+    expect(authSource).toContain("Сессия истекла или отозвана");
+    expect(authSource).toContain("return res.status(401).json({ ok: false, error: 'Unable to verify session' })");
+  });
+});
+
 describe('mergeBranchIds', () => {
   it('combines universal and legacy branch assignments without duplicates', () => {
     expect(mergeBranchIds(['branch-a', 'branch-b'], ['branch-b', 'branch-c'])).toEqual([
