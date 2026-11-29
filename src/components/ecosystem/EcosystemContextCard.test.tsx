@@ -69,17 +69,19 @@ describe('EcosystemContextCard active workspace shortcut', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/diagnostics/lab?workspace=dental-lab&tab=quality');
   })
 
-  it('opens the shared workspace directory when no organization is active', () => {
+  it('does not show stale profile organization as active when no workspace is connected', () => {
     useAuthStore.setState({ activeWorkspace: null, workspaceContexts: [] })
     render(
       <MemoryRouter initialEntries={['/profile']}>
-        <EcosystemContextCard user={null} />
+        <EcosystemContextCard user={{ organizationId: 'old-org', organizationName: 'Старая организация', clinicId: 'old-clinic' } as any} />
         <LocationProbe />
       </MemoryRouter>,
     )
 
+    expect(screen.getByText('Подключить рабочее пространство')).toBeInTheDocument()
+    expect(screen.queryByText('Старая организация')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Подключить рабочий контекст' }))
-    expect(screen.getByTestId('location')).toHaveTextContent('/my-clinics')
+    expect(screen.getByTestId('location')).toHaveTextContent('/workspaces')
   })
 
   it('returns a finance-scoped clinic employee to an allowed cashier page', () => {

@@ -61,7 +61,7 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
   const workspaceHome = activeWorkspace
     ? getWorkspaceHomeTarget({
         scopeType: activeWorkspace.scopeType,
-        roleKey: activeWorkspace.roleKey || activeWorkspace.role || (user as any)?.effectiveRole || (user as any)?.role,
+        roleKey: activeWorkspace.roleKey || activeWorkspace.role,
         hasClinic: activeWorkspace.scopeType === 'CLINIC',
       })
     : null;

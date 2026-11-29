@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -77,7 +77,7 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
   const location = useLocation()
   const toast = useToast()
   const queryClient = useQueryClient()
-  const { user, clinic, activeMembership, roleInfo, effectiveRole, isAuthenticated, activeWorkspace, switchWorkspace } = useAuth()
+  const { user, isAuthenticated, activeWorkspace, switchWorkspace } = useAuth()
   const [open, setOpen] = useState(false)
   const [workspaceSearch, setWorkspaceSearch] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -140,41 +140,17 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
     }
   }, [open, workspacesLoading])
 
-  const activeClinicId = clinic?.id || activeMembership?.clinicId || null
-  const activeOrgId = (user as { organizationId?: string } | null)?.organizationId || null
-  const activeOrgType = (user as { organizationType?: string } | null)?.organizationType || null
-  const activeSupplierId = (user as { supplierId?: string } | null)?.supplierId || null
-  const activeLecturerId = (user as { lecturerId?: string } | null)?.lecturerId || null
-
-  const isActive = useCallback((ws: WorkspaceContext) => {
-    if (activeWorkspace?.id) return ws.id === activeWorkspace.id
-    if (ws.scopeType === 'LECTURER') {
-      return activeLecturerId ? ws.scopeId === activeLecturerId : Boolean(activeOrgId && ws.organizationId === activeOrgId)
-    }
-    if (ws.scopeType === 'SUPPLIER') {
-      return activeSupplierId ? ws.scopeId === activeSupplierId : Boolean(activeOrgId && (ws.organizationId === activeOrgId || ws.scopeId === activeOrgId))
-    }
-    if (activeOrgType && activeOrgType !== 'CLINIC') return ws.organizationId === activeOrgId || ws.scopeId === activeOrgId
-    return ws.scopeType === 'CLINIC' && ws.scopeId === activeClinicId
-  }, [activeWorkspace?.id, activeClinicId, activeOrgId, activeOrgType, activeSupplierId, activeLecturerId])
-
-  const current = useMemo(
-    () => {
-      // The list is not the active session. If auth has not selected a context,
-      // show the chooser state even when only one membership exists; clicking
-      // that item must call switchWorkspace rather than merely navigating.
-      if (!activeWorkspace) return null
-      const selected = workspaces.find((workspace) => workspace.id === activeWorkspace.id)
-      if (selected) return selected
-      const exact = workspaces.find(isActive)
-      if (exact) return exact
-      return selectWorkspaceContext(workspaces, {
-        scopeId: activeLecturerId || activeSupplierId || activeClinicId || activeOrgId,
-        organizationId: activeOrgId,
+  const current = useMemo(() => {
+    // A membership list is not proof of an active session. Resolve only the
+    // server-confirmed workspace identity; never reconstruct it from user-profile
+    // organization/clinic/supplier fields that may belong to a previous session.
+    if (!activeWorkspace) return null
+    return workspaces.find((workspace) => workspace.id === activeWorkspace.id)
+      || selectWorkspaceContext(workspaces, {
+        scopeId: activeWorkspace.scopeId,
+        organizationId: activeWorkspace.organizationId,
       }, { allowSingleFallback: false })
-    },
-    [workspaces, isActive, activeWorkspace, activeOrgId, activeClinicId, activeSupplierId, activeLecturerId],
-  )
+  }, [workspaces, activeWorkspace])
   const isGenericRoleLabel = (label?: string | null) =>
     !label?.trim() || /^(?:участник(?: экосистемы)?|member|participant|user|пользователь)$/i.test(label.trim())
   const activeRoleLabel = useMemo(() => {
@@ -184,9 +160,8 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
       // manufacturing or selecting an organization context.
       if (workspaces.length === 0) {
         return resolveGlobalRoleLabel(
-          [effectiveRole, (user as any)?.role, (user as any)?.platformRole],
+          [(user as any)?.platformRole, (user as any)?.role],
           getRoleDisplayLabel,
-          roleInfo?.label,
         )
       }
       return t('platform.workspace_choose', { defaultValue: 'Контекст не выбран' })
@@ -201,7 +176,7 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
     )
     if (!isGenericRoleLabel(scopedLabel)) return scopedLabel
     return 'Участник экосистемы'
-  }, [current, workspaces.length, effectiveRole, user, roleInfo?.label, t])
+  }, [current, workspaces.length, user, t])
 
   interface BranchOption { id: string; name: string; code?: string | null; active?: boolean }
   const { data: branches = [], isFetching: branchesLoading } = useQuery<BranchOption[]>({

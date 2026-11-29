@@ -19,21 +19,17 @@ const ROLE_LABELS: Record<string, string> = {
   dental_lab_owner: 'Владелец зуботехнической лаборатории', dental_lab_admin: 'Администратор зуботехнической лаборатории', dental_lab_manager: 'Управляющий зуботехнической лаборатории', lab_coordinator: 'Координатор лаборатории', dental_technician: 'Зубной техник', cad_designer: 'CAD-дизайнер', ceramist: 'Керамист', orthodontic_technician: 'Ортодонтический техник', qc_specialist: 'Контроль качества лаборатории', lab_finance: 'Финансы лаборатории', user: 'Участник экосистемы', guest: 'Гость',
 };
 
-function roleLabel(user: UserType | null, activeRole?: string | null) {
-  const raw = String(activeRole || (user as any)?.effectiveRole || (user as any)?.platformRole || (user as any)?.role || 'user').toLowerCase();
+function roleLabel(user: UserType | null) {
+  const raw = String((user as any)?.platformRole || (user as any)?.role || 'user').toLowerCase();
   return ROLE_LABELS[raw] || raw.replace(/_/g, ' ');
-}
-
-function organizationLabel(user: UserType | null) {
-  const u = user as any;
-  return u?.organizationName || u?.clinicName || u?.clinic?.name || u?.organization?.name || null;
 }
 
 export const EcosystemContextCard: React.FC<Props> = ({ user, collapsed = false, isGuest = false }) => {
   const navigate = useNavigate();
   const { activeWorkspace, workspaceContexts, pages } = useAuth();
   const hasUnselectedWorkspaces = workspaceContexts.length > 0 && !activeWorkspace;
-  const org = activeWorkspace?.name || (!workspaceContexts.length ? organizationLabel(user) : null);
+  const needsWorkspace = workspaceContexts.length === 0 && !activeWorkspace;
+  const org = activeWorkspace?.name || null;
   const label = hasUnselectedWorkspaces
     ? 'Контекст не выбран'
     : activeWorkspace
@@ -41,10 +37,10 @@ export const EcosystemContextCard: React.FC<Props> = ({ user, collapsed = false,
       : roleLabel(user);
   const home = activeWorkspace ? getWorkspaceHomeTarget({
     scopeType: activeWorkspace.scopeType,
-    roleKey: activeWorkspace.roleKey || activeWorkspace.role || (user as any)?.effectiveRole || (user as any)?.role,
+    roleKey: activeWorkspace.roleKey || activeWorkspace.role,
     hasClinic: activeWorkspace.scopeType === 'CLINIC',
   }) : null;
-  const hasOrg = Boolean(activeWorkspace?.id || (!workspaceContexts.length && ((user as any)?.organizationId || (user as any)?.clinicId || org)));
+  const hasOrg = Boolean(activeWorkspace?.id);
   const clinicFinanceHome = home?.scopeType === 'CLINIC' && isClinicFinanceOnlyRole(activeWorkspace?.roleKey || activeWorkspace?.role)
     && (pages.includes('cashier') || pages.includes('finance'));
   const firstClinicPath = pages.length ? firstAllowedCrmPath(pages) : home?.path;
@@ -54,13 +50,13 @@ export const EcosystemContextCard: React.FC<Props> = ({ user, collapsed = false,
   const openWorkspace = () => {
     if (activeWorkspace && homePath) navigate(homePath);
     else if (workspaceContexts.length > 0) openSwitcher();
-    else navigate('/my-clinics');
+    else navigate('/workspaces');
   };
 
   if (collapsed) {
     return (
       <div className="mx-auto mb-2 flex flex-col items-center gap-1">
-        <button type="button" title={`Открыть кабинет · ${org || home?.label || label} · ${label}`} aria-label="Открыть рабочий кабинет" data-testid="active-workspace-link" onClick={openWorkspace} className="grid h-9 w-9 place-items-center rounded-xl bg-[var(--dv-accent-soft)] text-[var(--dv-accent)] hover:opacity-90"><Building2 size={16} /></button>
+        <button type="button" title={needsWorkspace ? 'Подключить рабочее пространство' : hasUnselectedWorkspaces ? 'Выбрать рабочее пространство' : `Открыть кабинет · ${org || home?.label || label} · ${label}`} aria-label="Открыть рабочий кабинет" data-testid="active-workspace-link" onClick={openWorkspace} className="grid h-9 w-9 place-items-center rounded-xl bg-[var(--dv-accent-soft)] text-[var(--dv-accent)] hover:opacity-90"><Building2 size={16} /></button>
       </div>
     );
   }
@@ -69,12 +65,12 @@ export const EcosystemContextCard: React.FC<Props> = ({ user, collapsed = false,
     <button type="button" aria-label="Открыть рабочий кабинет" data-testid="active-workspace-link" onClick={openWorkspace} className="flex min-h-11 w-full items-center gap-2.5 text-left">
       <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[var(--dv-accent-soft)] text-[var(--dv-accent)]">{hasOrg ? <Building2 size={15} /> : <Globe2 size={15} />}</span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[11px] font-semibold text-[var(--dv-text)]">{hasUnselectedWorkspaces ? 'Выберите рабочее пространство' : 'Открыть рабочий кабинет'}</span>
-        <span className="mt-0.5 block truncate text-[10px] text-[var(--dv-muted)]">{hasUnselectedWorkspaces ? 'Организация и роль пока не выбраны' : [org || home?.label || 'Личный контекст', label, home?.label].filter(Boolean).join(' · ')}</span>
+        <span className="block truncate text-[11px] font-semibold text-[var(--dv-text)]">{hasUnselectedWorkspaces ? 'Выберите рабочее пространство' : needsWorkspace ? 'Подключить рабочее пространство' : 'Открыть рабочий кабинет'}</span>
+        <span className="mt-0.5 block truncate text-[10px] text-[var(--dv-muted)]">{hasUnselectedWorkspaces ? 'Организация и роль пока не выбраны' : needsWorkspace ? 'Клиника, лаборатория или партнёрская организация' : [org || home?.label || 'Личный контекст', label, home?.label].filter(Boolean).join(' · ')}</span>
       </span>
       <ChevronRight size={14} className="shrink-0 text-[var(--dv-muted)]" />
     </button>
-    {!isGuest && !hasOrg && workspaceContexts.length === 0 && <button type="button" onClick={() => navigate('/my-clinics')} className="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--dv-border)] px-2 py-1.5 text-[10px] font-medium text-[var(--dv-muted)] hover:bg-[var(--dv-nav-hover)] hover:text-[var(--dv-text)]"><UserRound size={12} /> Подключить рабочий контекст</button>}
+    {!isGuest && !hasOrg && workspaceContexts.length === 0 && <button type="button" onClick={() => navigate('/workspaces')} className="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--dv-border)] px-2 py-1.5 text-[10px] font-medium text-[var(--dv-muted)] hover:bg-[var(--dv-nav-hover)] hover:text-[var(--dv-text)]"><UserRound size={12} /> Подключить рабочий контекст</button>}
   </div>;
 };
 
