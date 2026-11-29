@@ -236,7 +236,7 @@ async function main(): Promise<void> {
   console.log('[medical-history-backfill] preflight scanned=' + counts.scanned +
     ' plaintext=' + counts.plaintext + ' envelope=' + counts.envelope +
     ' legacyCiphertext=' + counts.legacyCiphertext + ' null=' + counts.nullValues +
-    ' unsupportedRoots=' + counts.unsupportedRoots);
+    ' unsupportedRoots=' + counts.unsupportedRoots + ' rotationRequired=' + counts.rotationRequired);
   if (counts.unsupportedRoots > 0) {
     throw new Error('Preflight found unsupported non-object medical-history roots; no rows were written. Review and disposition these values before rerunning.');
   }
