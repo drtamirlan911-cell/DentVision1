@@ -1,10 +1,9 @@
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo } from 'react';
 import { Outlet, useNavigate, useLocation, Navigate } from 'react-router-dom';
-import { MoreHorizontal, LogIn, LayoutDashboard, FileText, ClipboardList, Calendar, Building2, FlaskConical, Users, BarChart3, Settings, PenLine, Shield, Wallet } from 'lucide-react';
+import { MoreHorizontal, LayoutDashboard, FileText, ClipboardList, Calendar, Building2, FlaskConical, Users, BarChart3, Settings, PenLine, Shield, Wallet } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/store/auth.store';
 import { useIam } from '@/iam';
-import * as api from '@/utils/api';
 import EcosystemContextBridge from '@/components/ecosystem/EcosystemContextBridge';
 import EcosystemCaseFlow from '@/components/ecosystem/EcosystemCaseFlow';
 import { useEcosystemUrlContext } from '@/hooks/useEcosystemUrlContext';
@@ -31,43 +30,12 @@ const DIAG_SUBNAV = [
 export default function DiagnosticsLayout() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, role, loading: authLoading } = useAuth();
+  const { user, role, activeWorkspace, loading: authLoading } = useAuth();
   const iam = useIam();
   const { patientId, caseId, branchId, organizationId } = useEcosystemUrlContext();
   const platformRole = user?.platformRole || role;
-  const orgType = user?.organizationType || '';
-  const [orgContexts, setOrgContexts] = useState<any[]>([]);
-  const [switching, setSwitching] = useState(false);
-  const [ctxErr, setCtxErr] = useState('');
+  const orgType = activeWorkspace?.scopeType || '';
   const [moreOpen, setMoreOpen] = useState(false);
-
-  const loadContexts = useCallback(async () => {
-    try {
-      const res = await api.getMyContexts();
-      setOrgContexts(res.contexts || []);
-    } catch { /* context switching is optional */ }
-  }, []);
-
-  useEffect(() => { loadContexts(); }, [loadContexts]);
-
-  const switchTo = useCallback(async (scopeType: string, scopeId: string) => {
-    if (switching || !scopeId) return;
-    setSwitching(true);
-    setCtxErr('');
-    try {
-      const res = await api.switchContext(scopeType, scopeId);
-      if (res?.accessToken) {
-        api.setTokens(res.accessToken, res.refreshToken || null);
-        window.location.reload();
-        return;
-      }
-      setCtxErr('Сервер не выдал токен доступа');
-    } catch (e: any) {
-      setCtxErr(e?.message || 'Не удалось переключить кабинет');
-    } finally {
-      setSwitching(false);
-    }
-  }, [switching]);
 
   const isReceivingOrg = orgType === 'DIAGNOSTIC_CENTER' || orgType === 'LABORATORY';
   const hasBillingReadPermission = iam.permissions.includes('billing.read');
@@ -93,15 +61,6 @@ export default function DiagnosticsLayout() {
 
   const inCenter = orgType === 'DIAGNOSTIC_CENTER';
   const inLab = orgType === 'LABORATORY';
-  const centerCtx = orgContexts.find((c: any) => c.scopeType === 'DIAGNOSTIC_CENTER');
-  const labCtx = orgContexts.find((c: any) => c.scopeType === 'LABORATORY');
-  const clinicCtx = orgContexts.find((c: any) => c.scopeType === 'CLINIC');
-
-  const cabinetButtons: Array<{ key: string; label: string; scopeType: string; scopeId: string; organizationId?: string }> = [];
-  if (centerCtx && !inCenter) cabinetButtons.push({ key: 'center', label: centerCtx.name ? `Центр: ${centerCtx.name}` : 'Диагностический центр', scopeType: 'DIAGNOSTIC_CENTER', scopeId: centerCtx.scopeId, organizationId: centerCtx.organizationId });
-  if (labCtx && !inLab) cabinetButtons.push({ key: 'lab', label: labCtx.name ? `Лаборатория: ${labCtx.name}` : 'Лаборатория', scopeType: 'LABORATORY', scopeId: labCtx.scopeId, organizationId: labCtx.organizationId });
-  if ((inCenter || inLab) && clinicCtx) cabinetButtons.push({ key: 'exit', label: 'Вернуться в клинику', scopeType: 'CLINIC', scopeId: clinicCtx.scopeId, organizationId: clinicCtx.organizationId });
-
   const isActive = (path: string) => path === '/diagnostics' ? location.pathname === '/diagnostics' : location.pathname.startsWith(path);
 
   const primaryIds = inCenter ? ['center-dashboard', 'results', 'calendar'] : inLab ? ['lab-dashboard', 'results', 'calendar'] : ['dashboard', 'referrals', 'results'];
@@ -144,9 +103,6 @@ export default function DiagnosticsLayout() {
                         const Icon = item.icon;
                         return <button key={item.id} onClick={() => { setMoreOpen(false); navigate(item.path); }} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-txt-muted hover:bg-surface-2 hover:text-txt-primary"><Icon size={16} />{item.label}</button>;
                       })}
-                      {cabinetButtons.length > 0 && <div className="my-1 border-t border-bdr-subtle" />}
-                      {cabinetButtons.map(b => <button key={b.key} onClick={() => { setMoreOpen(false); switchTo(b.scopeType, b.organizationId || b.scopeId); }} disabled={switching} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-txt-muted hover:bg-surface-2 hover:text-txt-primary disabled:opacity-50"><LogIn size={16} />{b.label}</button>)}
-                      {ctxErr && <p className="px-3 py-1 text-xs text-red-400">{ctxErr}</p>}
                     </div>
                   </>
                 )}

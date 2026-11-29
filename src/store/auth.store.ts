@@ -235,7 +235,10 @@ function resolveRoleInfo(activeMembership: Membership | null, user: User | null)
   if (activeMembership) return ORG_ROLES.doctor;
   return PLATFORM_ROLES[resolvedRole] || PLATFORM_ROLES.user;
 }
-function pickActiveMembership(active: Membership | null, memberships: Membership[]): Membership | null { if (active?.clinicId) return active; return memberships.length === 1 ? memberships[0] : null }
+function pickActiveMembership(active: Membership | null, memberships: Membership[]): Membership | null {
+  if (!active?.clinicId) return null
+  return memberships.find((membership) => membership.clinicId === active.clinicId) || active
+}
 
 async function applySignIn(set: (partial: Partial<AuthState>) => void, result: any): Promise<void> {
   const { accessToken, refreshToken } = result.tokens || result

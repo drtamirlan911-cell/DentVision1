@@ -45,9 +45,9 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
   const { user, activeWorkspace, workspaceContexts } = useAuth()
   const iam = useIam()
   const ecosystem = useEcosystemUrlContext()
-  const isSuperadmin = user?.role === 'superadmin'
-  const activeScopeType = String(activeWorkspace?.scopeType || user?.organizationType || '').toUpperCase()
-  const roleKey = String(activeWorkspace?.roleKey || activeWorkspace?.role || user?.effectiveRole || user?.role || '').toLowerCase()
+  const isSuperadmin = String(user?.platformRole || user?.role || '').toLowerCase() === 'superadmin'
+  const activeScopeType = String(activeWorkspace?.scopeType || '').toUpperCase()
+  const roleKey = String(activeWorkspace?.roleKey || activeWorkspace?.role || (isSuperadmin ? user?.effectiveRole || user?.role : '') || '').toLowerCase()
   const isFinanceRole = /(finance|cashier|accountant)/.test(roleKey)
   const isRadiologyRole = /(radiologist|radiology_technician)/.test(roleKey)
   const isReceptionRole = /(reception|operator)/.test(roleKey)
@@ -83,13 +83,14 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
     [contextsData, workspaceContexts],
   )
 
-  const selectedDiagnosticContext = useMemo(
-    () => selectWorkspaceContext(diagnosticContexts, {
-      scopeId: activeWorkspace?.scopeId || user?.organizationOriginalId,
-      organizationId: activeWorkspace?.organizationId || user?.organizationId,
-    }),
-    [diagnosticContexts, activeWorkspace, user?.organizationOriginalId, user?.organizationId],
-  )
+  const selectedDiagnosticContext = useMemo(() => {
+    if (!activeWorkspace || !['DIAGNOSTIC_CENTER', 'LABORATORY'].includes(activeScopeType)) return null
+    return diagnosticContexts.find((context: any) => context.id === activeWorkspace.id)
+      || selectWorkspaceContext(diagnosticContexts, {
+        scopeId: activeWorkspace.scopeId,
+        organizationId: activeWorkspace.organizationId,
+      }, { allowSingleFallback: false })
+  }, [diagnosticContexts, activeWorkspace, activeScopeType])
   const inferredKind: OrgKind | undefined = selectedDiagnosticContext?.scopeType === 'LABORATORY'
     ? 'LAB'
     : selectedDiagnosticContext?.scopeType === 'DIAGNOSTIC_CENTER' ? 'CENTER' : undefined
@@ -108,15 +109,10 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
   const isOwnOrg = activeScopeType === config.organizationType
   const ownOrgId = activeWorkspace?.scopeType === config.organizationType
     ? activeWorkspace.scopeId
-    : user?.organizationOriginalId || user?.organizationId || ''
-  const partnerBillingOrganizationId = activeScopeType === config.organizationType
-    ? String(activeWorkspace?.organizationId || user?.organizationId || '')
     : ''
-
-  const myOrgs = useMemo(
-    () => diagnosticContexts.filter((c: any) => c.scopeType === config.organizationType),
-    [diagnosticContexts, config.organizationType],
-  )
+  const partnerBillingOrganizationId = activeWorkspace?.scopeType === config.organizationType
+    ? String(activeWorkspace.organizationId || '')
+    : ''
 
   const { data: catalogueData } = useQuery({
     queryKey: ['diagnostics', 'orgs', kind],
@@ -127,7 +123,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
 
   const pickable = isSuperadmin
     ? catalogue.map((org: any) => ({ id: org.id, name: org.name, city: org.city }))
-    : myOrgs.map((ctx: any) => ({ id: ctx.scopeId, name: ctx.name, city: undefined }))
+    : []
 
   const contextualOrgId = ecosystem.organizationId
   const contextualOrgAuthorized =
@@ -144,8 +140,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
       return
     }
     if (isOwnOrg && ownOrgId) { setOrgId(ownOrgId); return }
-    if (!orgId && !isSuperadmin && myOrgs.length === 1) setOrgId(myOrgs[0].scopeId)
-  }, [contextualOrgId, contextualOrgAuthorized, isOwnOrg, ownOrgId, orgId, isSuperadmin, myOrgs])
+  }, [contextualOrgId, contextualOrgAuthorized, isOwnOrg, ownOrgId, orgId, isSuperadmin])
 
   // Membership in another organization does not activate that context.
   // Diagnostic API access is available only in the active authorized context;

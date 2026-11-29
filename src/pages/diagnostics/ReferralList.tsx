@@ -168,9 +168,11 @@ export default function ReferralList() {
         <Card padding="lg" className="text-center py-16">
           <FileText size={40} className="mx-auto text-txt-muted mb-3" />
           <p className="text-txt-muted text-sm">Нет направлений</p>
-          <Button variant="primary" className="mt-4 min-h-11" onClick={() => navigate('/diagnostics/referrals/new')}>
-            Создать первое направление
-          </Button>
+          {!orgKind && (
+            <Button variant="primary" className="mt-4 min-h-11" onClick={() => navigate('/diagnostics/referrals/new')}>
+              Создать первое направление
+            </Button>
+          )}
         </Card>
       ) : (
         <>

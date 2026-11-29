@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { useIam } from '@/iam';
 import { getRoleDisplayLabel, useAuth } from '@/store/auth.store';
 import { firstAllowedCrmPath, pageIdFromPath } from '@/lib/roleAccess';
-import { getWorkspaceHomeTarget, getWorkspaceNavigationGroups, isClinicFinanceOnlyRole, isPartnerWorkspaceType, isWorkspaceNavigationActive } from '@/lib/workspaceNavigation';
+import { getWorkspaceHomeTarget, getWorkspaceNavigationGroups, isClinicFinanceOnlyRole, isPartnerWorkspaceType, isWorkspaceNavigationActive, resolveWorkspaceRoleLabel } from '@/lib/workspaceNavigation';
 
 export interface EcosystemSidebarProps { collapsed: boolean; setCollapsed: (value: boolean) => void; sidebarVisible: boolean; isMobile: boolean; sidebarOpen: boolean; user: UserType | null; logout: () => void; toggleSidebar: () => void; isGuest?: boolean; pendingApprovals?: number; isAdmin?: boolean; }
 type Item = { id: string; label: string; path: string; icon: React.ReactNode; page?: string; guest?: boolean };
@@ -64,16 +64,8 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
         roleKey: activeWorkspace.roleKey || activeWorkspace.role || (user as any)?.effectiveRole || (user as any)?.role,
         hasClinic: activeWorkspace.scopeType === 'CLINIC',
       })
-    : workspaceContexts.length === 0
-      ? getWorkspaceHomeTarget({
-          scopeType: (user as any)?.organizationType,
-          roleKey: (user as any)?.effectiveRole || (user as any)?.role,
-          hasClinic: Boolean((user as any)?.clinicId || (user as any)?.organizationId),
-        })
-      : null;
-  const activeWorkspaceRole = String(
-    activeWorkspace?.roleKey || activeWorkspace?.role || (user as any)?.effectiveRole || (user as any)?.role || '',
-  );
+    : null;
+  const activeWorkspaceRole = String(activeWorkspace?.roleKey || activeWorkspace?.role || '');
   const clinicFinanceHome = workspaceHome?.scopeType === 'CLINIC'
     && isClinicFinanceOnlyRole(activeWorkspaceRole)
     && (iam.pages.includes('cashier') || iam.pages.includes('finance'));
@@ -101,7 +93,7 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
     return iam.canAccessPage(item.page || pageIdFromPath(item.path));
   };
   const contextualGroups = getWorkspaceNavigationGroups(
-    activeWorkspace?.scopeType || (user as any)?.organizationType,
+    activeWorkspace?.scopeType,
     activeWorkspaceRole,
   ).map((group) => ({
     ...group,
@@ -167,7 +159,9 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
         {visibleMore.length > 0 && <section className="mb-3"><button type="button" onClick={() => setOpenGroups(v=>({...v,more:!v.more}))} className={cn('mb-1 flex min-h-11 w-full items-center justify-between px-2 py-1 text-[10px] font-semibold uppercase tracking-[.12em] text-[var(--dv-muted)]',collapsed&&'justify-center')}><span>{collapsed?'···':'Ещё в DentVision'}</span>{!collapsed&&<ChevronRight size={12} className={cn(openGroups.more&&'rotate-90')}/>}</button>{openGroups.more&&!collapsed&&<div className="space-y-0.5">{visibleMore.map(item=><button key={item.id} type="button" onClick={()=>go(item.path)} className="flex min-h-11 w-full items-center gap-3 rounded-[11px] px-2.5 py-2 text-left text-[13px] text-[var(--dv-muted)] hover:bg-[var(--dv-nav-hover)]"><span className="grid h-8 w-8 place-items-center rounded-[9px] bg-[var(--dv-icon-bg)]">{React.cloneElement(item.icon as React.ReactElement,{size:17})}</span><span>{item.label}</span></button>)}</div>}</section>}
         {visibleAdmin.length > 0 && <section className="border-t border-[var(--dv-border)] pt-3"><div className="mb-1 px-2 py-1 text-[10px] font-semibold uppercase tracking-[.12em] text-[var(--dv-muted)]">Администрирование</div>{visibleAdmin.map(item=><button key={item.id} type="button" onClick={()=>go(item.path)} className="flex min-h-11 w-full items-center gap-3 rounded-[11px] px-2.5 py-2 text-left text-[13px] text-[var(--dv-muted)] hover:bg-[var(--dv-nav-hover)]"><span className="grid h-8 w-8 place-items-center rounded-[9px] bg-[var(--dv-icon-bg)]">{React.cloneElement(item.icon as React.ReactElement,{size:17})}</span><span className="min-w-0 flex-1 truncate">{item.label}</span>{item.id==='approvals'&&pendingApprovals>0&&<span className="rounded-full bg-[var(--dv-accent)] px-1.5 py-0.5 text-[10px] font-bold text-white">{pendingApprovals}</span>}</button>)}</section>}
       </nav>
-      <div className="border-t border-[var(--dv-border)] p-3"><div className={cn('flex items-center gap-2.5 rounded-xl p-2',collapsed&&!isMobile&&'justify-center')}><Avatar src={(user as any)?.avatar} name={(user as any)?.name || (user as any)?.firstName || 'User'} size="sm"/>{(!collapsed||isMobile)&&<div className="min-w-0 flex-1"><div className="truncate text-xs font-semibold">{(user as any)?.name || [(user as any)?.firstName,(user as any)?.lastName].filter(Boolean).join(' ') || 'DentVision'}</div><div className="truncate text-[10px] text-[var(--dv-muted)]">{getRoleDisplayLabel((user as any)?.platformRole || (user as any)?.role) || 'Участник экосистемы'}</div></div>}{!isGuest&&(!collapsed||isMobile)&&<button type="button" onClick={logout} aria-label="Выйти" className="flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-[var(--dv-muted)] hover:bg-[var(--dv-nav-hover)]"><LogOut size={15}/></button>}</div></div>
+      <div className="border-t border-[var(--dv-border)] p-3"><div className={cn('flex items-center gap-2.5 rounded-xl p-2',collapsed&&!isMobile&&'justify-center')}><Avatar src={(user as any)?.avatar} name={(user as any)?.name || (user as any)?.firstName || 'User'} size="sm"/>{(!collapsed||isMobile)&&<div className="min-w-0 flex-1"><div className="truncate text-xs font-semibold">{(user as any)?.name || [(user as any)?.firstName,(user as any)?.lastName].filter(Boolean).join(' ') || 'DentVision'}</div><div className="truncate text-[10px] text-[var(--dv-muted)]">{activeWorkspace
+          ? resolveWorkspaceRoleLabel(activeWorkspace.roleKey, activeWorkspace.role, activeWorkspace.roleLabel, getRoleDisplayLabel)
+          : getRoleDisplayLabel((user as any)?.platformRole || (user as any)?.role) || 'Участник экосистемы'}</div></div>}{!isGuest&&(!collapsed||isMobile)&&<button type="button" onClick={logout} aria-label="Выйти" className="flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-[var(--dv-muted)] hover:bg-[var(--dv-nav-hover)]"><LogOut size={15}/></button>}</div></div>
     </motion.aside>
   </>;
 }

@@ -14,7 +14,7 @@ import { ListSkeleton } from '@/components/ui/ds/Skeleton'
 import { PageHeader } from '@/components/ui/ds/StatCard'
 import { useToast } from '@/components/ui/ds/Toast'
 import { getWorkspaceHomeTarget } from '@/lib/workspaceNavigation'
-import { resolveGlobalRoleLabel, selectWorkspaceContext } from '@/lib/workspaceContext'
+import { resolveGlobalRoleLabel } from '@/lib/workspaceContext'
 import { queryKeys } from '@/queries/keys'
 import { useAuth, getRoleDisplayLabel, type WorkspaceContext } from '@/store/auth.store'
 import * as api from '@/utils/api'
@@ -78,18 +78,12 @@ export default function Workspaces() {
     refetchOnWindowFocus: true,
   })
 
-  const current = useMemo(() => {
-    if (activeWorkspace?.id) {
-      const selected = workspaces.find((workspace) => workspace.id === activeWorkspace.id)
-      if (selected) return selected
-    }
-
-    const identity = user as any
-    return selectWorkspaceContext(workspaces, {
-      scopeId: identity?.lecturerId || identity?.supplierId || identity?.clinicId || identity?.organizationOriginalId,
-      organizationId: identity?.organizationId,
-    })
-  }, [workspaces, activeWorkspace?.id, user])
+  const current = useMemo(
+    () => activeWorkspace?.id
+      ? workspaces.find((workspace) => workspace.id === activeWorkspace.id) || null
+      : null,
+    [workspaces, activeWorkspace?.id],
+  )
 
   const grouped = useMemo(() => {
     const groups = new Map<string, WorkspaceContext[]>()
