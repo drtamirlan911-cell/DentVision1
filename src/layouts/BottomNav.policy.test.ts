@@ -68,8 +68,9 @@ describe('shouldShowClinicWorkspaceTab', () => {
     expect(shouldShowClinicWorkspaceTab(true, true, false)).toBe(true);
   });
 
-  it('shows CRM to authenticated users with schedule access', () => {
-    expect(shouldShowClinicWorkspaceTab(true, false, true)).toBe(true);
+  it('shows CRM to authenticated users only after selecting a clinic workspace with schedule access', () => {
+    expect(shouldShowClinicWorkspaceTab(true, false, true, true)).toBe(true)
+    expect(shouldShowClinicWorkspaceTab(true, false, true, false)).toBe(false)
   });
 
   it('hides CRM from the patient context without schedule permission', () => {
@@ -79,6 +80,10 @@ describe('shouldShowClinicWorkspaceTab', () => {
   it('hides CRM from the student context without schedule permission', () => {
     expect(shouldShowClinicWorkspaceTab(true, false, false)).toBe(false);
   });
+
+  it('hides CRM when stale global schedule permission exists but no clinic is active', () => {
+    expect(shouldShowClinicWorkspaceTab(true, false, true, false)).toBe(false)
+  })
 
   it('hides CRM from support and partner contexts without schedule permission', () => {
     expect(shouldShowClinicWorkspaceTab(true, false, false)).toBe(false);

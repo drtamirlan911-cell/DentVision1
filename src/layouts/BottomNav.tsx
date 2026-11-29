@@ -78,8 +78,11 @@ export function shouldShowClinicWorkspaceTab(
   isAuthenticated: boolean,
   isGuest: boolean,
   canAccessSchedule: boolean,
+  hasActiveClinicWorkspace = false,
 ): boolean {
-  return !isAuthenticated || isGuest || canAccessSchedule;
+  // Logged-in users enter the CRM only after selecting a clinic context.
+  // Public/guest demo entry remains available without an organization.
+  return !isAuthenticated || isGuest || (hasActiveClinicWorkspace && canAccessSchedule);
 }
 
 export function BottomNav() {
@@ -93,15 +96,14 @@ export function BottomNav() {
 
   const ITEMS: BottomNavItem[] = useMemo(() => {
     const activeScope = String(activeWorkspace?.scopeType || '').toUpperCase();
-    const hasUnselectedMemberships = !activeWorkspace && workspaceContexts.length > 0;
+    const hasUnselectedMemberships = isAuthenticated && !isGuest && !activeWorkspace;
     const hasPartnerWorkspace = Boolean(activeWorkspace && activeScope !== 'CLINIC');
-    const canAccessClinicWorkspace = activeWorkspace
-      ? activeScope === 'CLINIC' && iam.canAccessPage('schedule')
-      : !hasUnselectedMemberships && shouldShowClinicWorkspaceTab(
-        isAuthenticated,
-        isGuest,
-        iam.canAccessPage('schedule'),
-      );
+    const canAccessClinicWorkspace = shouldShowClinicWorkspaceTab(
+      isAuthenticated,
+      isGuest,
+      iam.canAccessPage('schedule'),
+      Boolean(activeWorkspace && activeScope === 'CLINIC'),
+    );
     const items: BottomNavItem[] = [
       { id: 'ai', label: t('nav.ai_short', 'ИИ'), icon: <Bot size={19} />, path: '/ai', color: '#A47B35' },
     ];
@@ -122,9 +124,9 @@ export function BottomNav() {
         id: 'cabinet',
         label: 'Кабинет',
         icon: <Building2 size={19} />,
+        path: '/workspaces',
         color: '#A47B35',
         requiresAuth: true,
-        onClick: () => window.dispatchEvent(new CustomEvent('dentvision:open-workspace-switcher')),
       });
     } else if (canAccessClinicWorkspace) {
       items.push({
