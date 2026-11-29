@@ -4,7 +4,7 @@ import { classifyMedicalHistory, isStructuredMedicalHistoryRoot, parseBackfillOp
 describe('medical-history backfill safeguards', () => {
   it('defaults to a read-only dry run', () => {
     expect(parseBackfillOptions([], { MEDICAL_HISTORY_BACKFILL_TARGET: 'production' }))
-      .toEqual({ apply: false, target: null, batchSize: 250 });
+      .toEqual({ apply: false, target: null, batchSize: 250, rotateKeys: false });
   });
 
   it('requires explicit matching target confirmations for writes', () => {
@@ -59,6 +59,39 @@ describe('medical-history backfill safeguards', () => {
       DATABASE_URL: 'postgresql://production.example.test/dentvision',
       MEDICAL_HISTORY_BACKFILL_PRODUCTION_DATABASE_URL: 'postgresql://production.example.test/dentvision',
     })).toMatchObject({ apply: true, target: 'production' });
+  });
+
+  it('requires an enabled acknowledged keyring for read-only key-rotation preflight', () => {
+    expect(() => parseBackfillOptions(['--rotate-keys'], {})).toThrow(/versioned encryption keyring/);
+    expect(parseBackfillOptions(['--rotate-keys'], {
+      ENCRYPTION_V2_WRITE_ENABLED: 'true',
+      ENCRYPTION_V2_READERS_DEPLOYED: 'I_HAVE_DEPLOYED_ALL_V2_READERS',
+      ENCRYPTION_KEYRING_JSON: JSON.stringify({ current: 'current-key-with-minimum-32-characters' }),
+      ENCRYPTION_ACTIVE_KEY_ID: 'current',
+    })).toEqual({ apply: false, target: null, batchSize: 250, rotateKeys: true });
+  });
+
+  it('requires the same keyring gate before a target-bound rotation write', () => {
+    const url = 'postgresql://staging.example.test/dentvision';
+    expect(() => parseBackfillOptions([
+      '--apply', '--rotate-keys', '--target=staging', '--confirm-target=staging',
+    ], {
+      MEDICAL_HISTORY_BACKFILL_TARGET: 'staging',
+      DATABASE_URL: url,
+      MEDICAL_HISTORY_BACKFILL_STAGING_DATABASE_URL: url,
+    })).toThrow(/versioned encryption keyring/);
+
+    expect(parseBackfillOptions([
+      '--apply', '--rotate-keys', '--target=staging', '--confirm-target=staging',
+    ], {
+      MEDICAL_HISTORY_BACKFILL_TARGET: 'staging',
+      DATABASE_URL: url,
+      MEDICAL_HISTORY_BACKFILL_STAGING_DATABASE_URL: url,
+      ENCRYPTION_V2_WRITE_ENABLED: 'true',
+      ENCRYPTION_V2_READERS_DEPLOYED: 'I_HAVE_DEPLOYED_ALL_V2_READERS',
+      ENCRYPTION_KEYRING_JSON: JSON.stringify({ current: 'current-key-with-minimum-32-characters' }),
+      ENCRYPTION_ACTIVE_KEY_ID: 'current',
+    })).toEqual({ apply: true, target: 'staging', batchSize: 250, rotateKeys: true });
   });
 
   it('rejects invalid batch sizes', () => {
