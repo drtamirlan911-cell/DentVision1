@@ -247,7 +247,7 @@ let activeWorkspaceSwitchGeneration = 0
 
 function invalidateWorkspaceSwitches(): void {
   activeWorkspaceSwitchGeneration += 1
-  api.invalidateWorkspaceSwitchRequests()
+  api.invalidateWorkspaceSwitchRequests?.()
 }
 
 async function applySignIn(set: (partial: Partial<AuthState>) => void, result: any): Promise<void> {
@@ -360,7 +360,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   switchClinic: async (clinicId) => {
     const generation = ++activeWorkspaceSwitchGeneration
-    api.invalidateWorkspaceSwitchRequests()
+    api.invalidateWorkspaceSwitchRequests?.()
     try {
       const result = await api.switchClinic(clinicId);
       if (generation !== activeWorkspaceSwitchGeneration) return

@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 import * as api from '@/utils/api'
 import { useAuth, useAuthStore } from '@/store/auth.store'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { beginWorkspaceRequest, isWorkspaceRequestCurrent, selectWorkspaceContext } from '@/lib/workspaceContext'
 import { useToast } from '@/components/ui/ds/Toast'
 import { Button } from '@/components/ui/ds/Button'
@@ -88,6 +88,7 @@ const severityClass: Record<string, string> = {
 
 export default function SupplierWorkspace() {
   const toast = useToast()
+  const navigate = useNavigate()
   const { activeWorkspace } = useAuth()
   const [loading, setLoading] = useState(true)
   const [contexts, setContexts] = useState<SupplierCtx[]>([])
@@ -216,25 +217,40 @@ export default function SupplierWorkspace() {
     setLoading(true)
     setContextSwitching(true)
     try {
-      const auth = useAuthStore.getState()
-      const selectedContext = auth.workspaceContexts.find(
+      let auth = useAuthStore.getState()
+      let selectedContext = auth.workspaceContexts.find(
         (workspace) => workspace.scopeType === 'SUPPLIER' && workspace.scopeId === scopeId,
       )
+
+      // Contexts can be created in this page after onboarding, so refresh the
+      // membership list before failing. The actual switch always goes through
+      // the shared auth store; this page never writes a workspace token itself.
+      if (!selectedContext) {
+        const response = await api.getMyContexts()
+        if (!isWorkspaceRequestCurrent(requestGenerationRef, generation)) return
+        const supplierContexts = (response.contexts || []).filter(
+          (workspace: any) => workspace.scopeType === 'SUPPLIER',
+        ) as SupplierCtx[]
+        setContexts(supplierContexts)
+        selectedContext = supplierContexts.find((workspace) => workspace.scopeId === scopeId) as any
+      }
+
       let accessToken = auth.activeWorkspace?.scopeType === 'SUPPLIER'
         && auth.activeWorkspace.scopeId === scopeId
         ? auth.token
         : null
 
-      // Workspace entry must update the same auth/read-model state used by
-      // permissions, sidebar navigation and AI. Do not mutate only the JWT.
-      if (!accessToken && selectedContext) {
-        await auth.switchWorkspace(selectedContext)
-        accessToken = useAuthStore.getState().token
-      } else if (!accessToken) {
-        const switched = await api.switchContext('SUPPLIER', scopeId)
-        await useAuthStore.getState().restoreSession()
-        accessToken = useAuthStore.getState().token || switched.accessToken
+      if (!accessToken) {
+        if (!selectedContext) {
+          throw new Error('Рабочее пространство поставщика не найдено. Обновите список доступных кабинетов.')
+        }
+        const switched = await auth.switchWorkspace(selectedContext as any)
+        if (!switched) return
+        if (!isWorkspaceRequestCurrent(requestGenerationRef, generation)) return
+        auth = useAuthStore.getState()
+        accessToken = auth.token
       }
+
       if (!accessToken) throw new Error('Не удалось определить активную сессию поставщика')
       if (!isWorkspaceRequestCurrent(requestGenerationRef, generation)) return
       activeTokenRef.current = accessToken
@@ -243,7 +259,7 @@ export default function SupplierWorkspace() {
     } catch (error) {
       if (isWorkspaceRequestCurrent(requestGenerationRef, generation)) {
         clearWorkspaceData()
-        toast.error(error instanceof Error ? error.message : 'Не удалось войти в выбранную организацию поставщика')
+        toast.error(error instanceof Error ? error.message : 'Не удалось открыть кабинет поставщика')
       }
     } finally {
       if (isWorkspaceRequestCurrent(requestGenerationRef, generation)) {
@@ -608,30 +624,29 @@ export default function SupplierWorkspace() {
   }
 
   if (contexts.length > 0 && !token) {
+    const selectedSupplier = activeWorkspace?.scopeType === 'SUPPLIER'
     return (
       <div className="mx-auto max-w-[900px] space-y-4 overflow-x-hidden p-4 sm:p-6">
         <PageHeader
-          title="Выберите организацию"
-          subtitle="У вас есть доступ к нескольким рабочим пространствам поставщиков. Выберите, с каким бизнесом продолжить."
+          title={selectedSupplier ? 'Не удалось открыть кабинет поставщика' : 'Выберите рабочее пространство'}
+          subtitle={selectedSupplier
+            ? 'Рабочий контекст выбран, но данные кабинета не загрузились. Повторите загрузку или проверьте доступ.'
+            : 'Переключайте организации в общей панели DentVision. Здесь отображается только выбранный кабинет.'}
           icon={<Store size={22} />}
         />
-        <div className="grid gap-3">
-          {contexts.map((context) => (
-            <Card key={context.scopeId}>
-              <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-txt-primary">
-                    {context.name || context.supplier?.name || 'Организация поставщика'}
-                  </p>
-                  <p className="mt-1 text-xs text-txt-muted">{context.roleLabel || context.role || 'Участник'}</p>
-                </div>
-                <Button className="min-h-11" disabled={contextSwitching} onClick={() => void enterSupplier(context.scopeId)}>
-                  {contextSwitching ? 'Открываем…' : 'Открыть кабинет'}
-                </Button>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+        <Card>
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <p className="text-sm text-txt-muted">
+              {selectedSupplier ? activeWorkspace?.name || 'Активный поставщик' : 'Организации поставщиков доступны в списке рабочих пространств.'}
+            </p>
+            <Button className="min-h-11" disabled={contextSwitching} onClick={() => {
+              if (selectedSupplier && activeWorkspace?.scopeId) void enterSupplier(activeWorkspace.scopeId)
+              else navigate('/workspaces')
+            }}>
+              {selectedSupplier ? (contextSwitching ? 'Открываем…' : 'Повторить загрузку') : 'Открыть рабочие пространства'}
+            </Button>
+          </CardContent>
+        </Card>
       </div>
     )
   }

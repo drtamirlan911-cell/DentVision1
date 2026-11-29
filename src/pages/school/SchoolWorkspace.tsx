@@ -133,23 +133,36 @@ export default function SchoolWorkspace() {
     setContextSwitching(true);
     clearWorkspaceData();
     try {
-      const auth = useAuthStore.getState();
-      const selectedContext = auth.workspaceContexts.find(
+      let auth = useAuthStore.getState();
+      let selectedContext = auth.workspaceContexts.find(
         (workspace) => workspace.scopeType === 'LECTURER' && workspace.scopeId === scopeId,
       );
+
+      // The global workspace selector is the only context switcher. Refresh
+      // memberships after lecturer onboarding, then use the same auth-store
+      // contract as every other organization.
+      if (!selectedContext) {
+        const response = await api.getMyContexts();
+        if (!isWorkspaceRequestCurrent(requestGenerationRef, generation)) return;
+        const lecturerContexts = (response.contexts || []).filter(
+          (workspace: any) => workspace.scopeType === 'LECTURER',
+        ) as LecturerCtx[];
+        setContexts(lecturerContexts);
+        selectedContext = lecturerContexts.find((workspace) => workspace.scopeId === scopeId) as any;
+      }
+
       let accessToken = auth.activeWorkspace?.scopeType === 'LECTURER'
         && auth.activeWorkspace.scopeId === scopeId
         ? auth.token
         : null;
 
-      // Keep the lecturer token and the global active-workspace contract aligned.
-      if (!accessToken && selectedContext) {
-        await auth.switchWorkspace(selectedContext);
-        accessToken = useAuthStore.getState().token;
-      } else if (!accessToken) {
-        const switched = await api.switchContext('LECTURER', scopeId);
-        await useAuthStore.getState().restoreSession();
-        accessToken = useAuthStore.getState().token || switched.accessToken;
+      if (!accessToken) {
+        if (!selectedContext) throw new Error('Рабочее пространство лектора не найдено. Обновите список доступных кабинетов.');
+        const switched = await auth.switchWorkspace(selectedContext as any);
+        if (!switched) return;
+        if (!isWorkspaceRequestCurrent(requestGenerationRef, generation)) return;
+        auth = useAuthStore.getState();
+        accessToken = auth.token;
       }
       if (!accessToken) throw new Error('Не удалось определить активную сессию лектора');
       if (!isWorkspaceRequestCurrent(requestGenerationRef, generation)) return;
@@ -367,30 +380,29 @@ export default function SchoolWorkspace() {
   }
 
   if (contexts.length > 0 && !token) {
+    const selectedLecturer = activeWorkspace?.scopeType === 'LECTURER';
     return (
       <div className="mx-auto max-w-[900px] space-y-4 overflow-x-hidden p-4 sm:p-6">
         <PageHeader
-          title="Выберите академию или профиль лектора"
-          subtitle="У вас несколько доступных рабочих пространств. Выберите, от имени какой организации продолжить."
+          title={selectedLecturer ? 'Не удалось открыть кабинет лектора' : 'Выберите рабочее пространство'}
+          subtitle={selectedLecturer
+            ? 'Рабочий контекст выбран, но данные Academy OS не загрузились. Повторите загрузку или проверьте доступ.'
+            : 'Выбирайте академию или профиль лектора в общей панели рабочих пространств DentVision.'}
           icon={<GraduationCap size={22} />}
         />
-        <div className="grid gap-3">
-          {contexts.map((context) => (
-            <Card key={context.scopeId}>
-              <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-txt-primary">
-                    {context.name || context.academy?.name || 'Профиль лектора'}
-                  </p>
-                  <p className="mt-1 text-xs text-txt-muted">{context.roleLabel || context.level || 'Лектор'}</p>
-                </div>
-                <Button className="min-h-11" disabled={contextSwitching} onClick={() => void enter(context.scopeId)}>
-                  {contextSwitching ? 'Открываем…' : 'Открыть кабинет'}
-                </Button>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+        <Card>
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <p className="text-sm text-txt-muted">
+              {selectedLecturer ? activeWorkspace?.name || 'Активный профиль лектора' : 'Список доступных академий и профилей лектора находится в общих рабочих пространствах.'}
+            </p>
+            <Button className="min-h-11" disabled={contextSwitching} onClick={() => {
+              if (selectedLecturer && activeWorkspace?.scopeId) void enter(activeWorkspace.scopeId);
+              else navigate('/workspaces');
+            }}>
+              {selectedLecturer ? (contextSwitching ? 'Открываем…' : 'Повторить загрузку') : 'Открыть рабочие пространства'}
+            </Button>
+          </CardContent>
+        </Card>
       </div>
     );
   }
