@@ -72,7 +72,12 @@ describe('AI-derived PHI backfill scope and target gates', () => {
     expect(source).toContain('session: { select: { userId: true, clinicId: true } }');
     expect(source).toContain('row.userId !== row.session.userId');
     expect(source).toContain('row.clinicId !== row.session.clinicId');
+    expect(source).toContain('where: { id: row.id, userId: row.userId, clinicId: row.clinicId, messages: originalMessages as never }');
     expect(source).toContain('conversation: { select: { clinicId: true, patientUserId: true } }');
+    expect(source).toContain('async function* aiSessionBatches');
+    expect(source).toContain('assertAiSessionScope(row)');
+    expect(source).toContain("if (!contextIsEmpty)");
+    expect(source).toContain('messages: originalMessages as never');
     expect(source).toContain('assertPatientConversationScope(row.clinicId, row.patientUserId)');
     expect(source).toContain('where: { id: row.id, content: row.content, prevUserText: row.prevUserText }');
     expect(source).toContain('where: { id: row.id, clinicId: row.clinicId, patientUserId: row.patientUserId, escalationReason: row.escalationReason }');
