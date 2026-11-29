@@ -32,10 +32,6 @@ const moreItems: Item[] = [
   { id: 'billing', label: 'Тариф и оплата', path: '/crm/billing', icon: <WalletCards /> },
   { id: 'integrations', label: 'Интеграции', path: '/crm/integrations/messaging', icon: <MessageCircle /> },
   { id: 'icd10', label: 'МКБ-10', path: '/crm/icd10', icon: <FileCheck2 /> },
-  { id: 'shop', label: 'Маркетплейс', path: '/shop', icon: <ShoppingBag />, guest: true },
-  { id: 'academy', label: 'Обучение', path: '/school', icon: <GraduationCap />, guest: true },
-  { id: 'jobs', label: 'Вакансии', path: '/jobs', icon: <BriefcaseBusiness />, guest: true },
-  { id: 'community', label: 'Сообщество', path: '/community', icon: <Users />, guest: true },
 ];
 const adminItems: Item[] = [{ id: 'admin', label: 'Администрирование', path: '/admin', icon: <ShieldCheck /> }, { id: 'approvals', label: 'Подтверждения AI', path: '/ai-approvals', icon: <Bot /> }, { id: 'agents', label: 'Активность AI', path: '/agent-activity', icon: <Sparkles /> }, { id: 'audit', label: 'Аудит и безопасность', path: '/audit', icon: <Database /> }, { id: 'bi', label: 'Business Intelligence', path: '/bi', icon: <BarChart3 /> }, { id: 'backup', label: 'Резервные копии', path: '/backup', icon: <Database /> }];
 function activePath(pathname: string, search: string, path: string, matchAllTabs = false) {
@@ -132,17 +128,22 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
       : groups;
   const visibleGroups = navigationGroups.map(g => ({ ...g, items: g.items.filter(canSee) })).filter(g => g.items.length);
   const clinicFinanceOnly = clinicWorkspace && isClinicFinanceOnlyRole(activeWorkspaceRole);
-  const contextualMoreIds = ['shop', 'academy', 'jobs', 'community'];
+  // Cross-ecosystem destinations have one canonical declaration in the groups
+  // array. Reuse them in the secondary menu for active workspaces instead of
+  // declaring duplicate /shop, /school, /jobs and /community routes.
+  const contextualMoreItems = contextualWorkspace
+    ? groups.find((group) => group.id === 'market')?.items || []
+    : [];
   const visibleMore = (hasUnselectedWorkspaceContexts
-    ? moreItems.filter((item) => ['profile', 'help', ...contextualMoreIds].includes(item.id))
+    ? moreItems.filter((item) => ['profile', 'help'].includes(item.id))
     : partnerWorkspace
-      ? moreItems.filter((item) => ['profile', 'settings', 'help', ...contextualMoreIds].includes(item.id))
+      ? moreItems.filter((item) => ['profile', 'settings', 'help'].includes(item.id))
       : clinicWorkspace
         ? moreItems.filter((item) => clinicFinanceOnly
-          ? ['profile', 'help', ...contextualMoreIds].includes(item.id)
-          : ['profile', 'settings', 'help', 'integrations', ...contextualMoreIds].includes(item.id))
+          ? ['profile', 'help'].includes(item.id)
+          : ['profile', 'settings', 'help', 'integrations'].includes(item.id))
         : moreItems
-  ).filter(canSee);
+  ).filter(canSee).concat(contextualMoreItems.filter(canSee));
   const visibleAdmin = isAdmin ? adminItems.filter(canSee) : [];
   React.useEffect(() => {
     if (!isMobile || !sidebarOpen) return;
