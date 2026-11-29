@@ -154,6 +154,11 @@ All cabinets use the shared platform capabilities instead of re-implementing the
 - The persistent context control identifies the active organization, organization type and scoped role. Its primary action returns to that organization's role-appropriate cabinet; its separate switch action opens the organization selector.
 - When no context is active and more than one membership exists, show an explicit “Выберите рабочее пространство” state and open the selector. Never infer a context from a stale global role or silently pick the first membership.
 - The organization selector distinguishes organizations by type as well as name and role. Branch selection is visible and remains inside the selected organization.
+- The workspace selector must distinguish an actually active context from an unselected membership list. An unselected item is never treated as active merely because it is the only result; selecting it must execute the authenticated context switch before navigation.
+- When a user has more than four organization contexts, the selector provides search across organization name, workspace type and scoped role. The active context stays pinned and visible after filtering.
+- In an active organization, primary navigation shows the role's operational work. Cross-ecosystem destinations (marketplace, learning, jobs and community) move to a secondary “Ещё в DentVision” area instead of competing with daily tasks.
+- On mobile, the “Кабинет” bottom-navigation item always returns to the selected organization's role-specific start section; when no context is selected, it opens the context selector.
+
 - Sidebar groups are role-first. A technician, receptionist, finance employee, reviewer and owner must not receive the same long feature catalog. Show only workflows that the role can open; backend authorization remains authoritative for every action and record.
 - A sidebar item that opens a tab must encode the tab in the URL. The workspace must respond when that URL changes while the page remains mounted, preserve query parameters relevant to the active context, and restore the selected tab on browser back/forward.
 - A deep link to a tab not granted to the active role must fall back to a permitted default. It must never show a blank panel, expose an unavailable action or switch organization.
