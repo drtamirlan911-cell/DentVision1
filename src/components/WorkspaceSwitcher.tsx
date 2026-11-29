@@ -173,7 +173,7 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
         organizationId: activeOrgId,
       }, { allowSingleFallback: false })
     },
-    [workspaces, isActive, activeWorkspace?.id, activeOrgId, activeClinicId, activeSupplierId, activeLecturerId],
+    [workspaces, isActive, activeWorkspace, activeOrgId, activeClinicId, activeSupplierId, activeLecturerId],
   )
   const isGenericRoleLabel = (label?: string | null) =>
     !label?.trim() || /^(?:участник(?: экосистемы)?|member|participant|user|пользователь)$/i.test(label.trim())
