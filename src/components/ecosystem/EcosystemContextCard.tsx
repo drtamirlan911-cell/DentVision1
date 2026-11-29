@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeftRight, Building2, ChevronRight, Globe2, UserRound } from 'lucide-react';
+import { Building2, ChevronRight, Globe2, UserRound } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { getRoleDisplayLabel, useAuth } from '@/store/auth.store';
 import { getWorkspaceHomeTarget, isClinicFinanceOnlyRole, resolveWorkspaceRoleLabel } from '@/lib/workspaceNavigation';
@@ -50,8 +50,6 @@ export const EcosystemContextCard: React.FC<Props> = ({ user, collapsed = false,
   const firstClinicPath = pages.length ? firstAllowedCrmPath(pages) : home?.path;
   const homePath = clinicFinanceHome ? '/crm/cashier'
     : home?.scopeType === 'CLINIC' ? (firstClinicPath && firstClinicPath !== '/' ? firstClinicPath : home.path) : home?.path;
-  const openSwitcher = () => window.dispatchEvent(new CustomEvent('dentvision:open-workspace-switcher'));
-  const canSwitchWorkspace = !isGuest && Boolean(activeWorkspace) && workspaceContexts.length > 0;
   const openWorkspace = () => {
     if (activeWorkspace && homePath) navigate(homePath);
     else if (workspaceContexts.length > 0) openSwitcher();
@@ -62,7 +60,6 @@ export const EcosystemContextCard: React.FC<Props> = ({ user, collapsed = false,
     return (
       <div className="mx-auto mb-2 flex flex-col items-center gap-1">
         <button type="button" title={`Открыть кабинет · ${org || home?.label || label} · ${label}`} aria-label="Открыть рабочий кабинет" data-testid="active-workspace-link" onClick={openWorkspace} className="grid h-9 w-9 place-items-center rounded-xl bg-[var(--dv-accent-soft)] text-[var(--dv-accent)] hover:opacity-90"><Building2 size={16} /></button>
-        {canSwitchWorkspace && <button type="button" title="Сменить организацию или филиал" aria-label="Сменить организацию или филиал" onClick={openSwitcher} className="grid h-9 w-9 place-items-center rounded-xl text-[var(--dv-muted)] hover:bg-[var(--dv-nav-hover)] hover:text-[var(--dv-text)]"><ArrowLeftRight size={15} /></button>}
       </div>
     );
   }
@@ -76,16 +73,6 @@ export const EcosystemContextCard: React.FC<Props> = ({ user, collapsed = false,
       </span>
       <ChevronRight size={14} className="shrink-0 text-[var(--dv-muted)]" />
     </button>
-    {canSwitchWorkspace && (
-      <button
-        type="button"
-        onClick={openSwitcher}
-        aria-label="Сменить организацию или филиал"
-        className="mt-2 flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--dv-border)] px-2 py-1.5 text-[10px] font-medium text-[var(--dv-muted)] hover:bg-[var(--dv-nav-hover)] hover:text-[var(--dv-text)]"
-      >
-        <ArrowLeftRight size={12} /> Сменить организацию / филиал
-      </button>
-    )}
     {!isGuest && !hasOrg && workspaceContexts.length === 0 && <button type="button" onClick={() => navigate('/my-clinics')} className="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--dv-border)] px-2 py-1.5 text-[10px] font-medium text-[var(--dv-muted)] hover:bg-[var(--dv-nav-hover)] hover:text-[var(--dv-text)]"><UserRound size={12} /> Подключить рабочий контекст</button>}
   </div>;
 };
