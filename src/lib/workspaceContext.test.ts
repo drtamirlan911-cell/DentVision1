@@ -66,6 +66,13 @@ describe('workspace context contract', () => {
     expect(selectWorkspaceContext(contexts, { scopeId: 'missing', organizationId: 'missing' })).toBeNull()
   })
 
+  it('can require explicit selection even when only one membership exists', () => {
+    const single = [{ scopeId: 'supplier-a', organizationId: 'org-a' }]
+    expect(selectWorkspaceContext(single, {}, { allowSingleFallback: false })).toBeNull()
+    expect(selectWorkspaceContext(single, { scopeId: 'supplier-a' }, { allowSingleFallback: false })?.scopeId)
+      .toBe('supplier-a')
+  })
+
   it('auto-selects only a sole membership when there is no active identity', () => {
     const single = [{ scopeId: 'supplier-a', organizationId: 'org-a' }]
     const multiple = [
