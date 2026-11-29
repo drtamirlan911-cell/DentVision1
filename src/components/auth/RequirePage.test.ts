@@ -38,6 +38,32 @@ describe('partner workspace route authorization', () => {
     )).toBe(false)
   })
 
+
+  it.each([
+    ['DIAGNOSTIC_CENTER', 'diagnostic_owner'],
+    ['DIAGNOSTIC_CENTER', 'diagnostic_operator'],
+    ['LABORATORY', 'medical_lab_owner'],
+    ['LABORATORY', 'medical_lab_technician'],
+    ['LABORATORY', 'dental_lab_owner'],
+    ['LABORATORY', 'dental_technician'],
+  ])('keeps receiving workspace %s / %s from clinic-side referral creation', (scopeType, roleKey) => {
+    expect(isScopedWorkspaceRouteAllowed(
+      'diagnostics-referral-create', scopeType, roleKey,
+      '/diagnostics/referrals/new', '',
+    )).toBe(false)
+  })
+
+  it('keeps inbound referral lists and existing referral details available to diagnostic staff', () => {
+    expect(isScopedWorkspaceRouteAllowed(
+      'diagnostics-referrals', 'DIAGNOSTIC_CENTER', 'diagnostic_operator',
+      '/diagnostics/referrals', '',
+    )).toBe(true)
+    expect(isScopedWorkspaceRouteAllowed(
+      'diagnostics-referrals', 'DIAGNOSTIC_CENTER', 'diagnostic_operator',
+      '/diagnostics/referrals/referral-123', '',
+    )).toBe(true)
+  })
+
   it('allows an employer cabinet only in employer or explicitly supported clinic context', () => {
     expect(isScopedWorkspaceRouteAllowed('employer', 'EMPLOYER')).toBe(true)
     expect(isScopedWorkspaceRouteAllowed('employer', 'CLINIC')).toBe(true)
