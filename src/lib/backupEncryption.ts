@@ -166,9 +166,9 @@ export async function decryptBackupPayload<T = unknown>(
     ['decrypt'],
   );
   const plaintext = await crypto.subtle.decrypt(
-    { name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(AAD), tagLength: 128 },
+    { name: 'AES-GCM', iv: toArrayBuffer(iv), additionalData: new TextEncoder().encode(AAD), tagLength: 128 },
     key,
-    ciphertext,
+    toArrayBuffer(ciphertext),
   );
   return JSON.parse(new TextDecoder().decode(plaintext)) as T;
 }
