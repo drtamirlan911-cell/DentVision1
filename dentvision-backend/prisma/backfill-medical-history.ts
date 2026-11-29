@@ -9,7 +9,7 @@ const ENVELOPE_KEY = '__dentvisionEncryptedV1';
 type Target = 'staging' | 'production';
 type Options = { apply: boolean; target: Target | null; batchSize: number; rotateKeys: boolean };
 type Row = { id: string; medicalHistory: Prisma.JsonValue | null; iin: string | null };
-type Counts = { scanned: number; plaintext: number; envelope: number; legacyCiphertext: number; nullValues: number; unsupportedRoots: number; rotationRequired: number; iinScanned: number; iinRotationRequired: number };
+type Counts = { scanned: number; plaintext: number; envelope: number; legacyCiphertext: number; nullValues: number; unsupportedRoots: number; rotationRequired: number; iinScanned: number; iinPlaintext: number; iinCiphertext: number; iinRotationRequired: number };
 const DEFAULT_BATCH_SIZE = 250;
 const MAX_BATCH_SIZE = 1000;
 
@@ -115,7 +115,7 @@ async function* batches(batchSize: number): AsyncGenerator<Row[]> {
 }
 
 function newCounts(): Counts {
-  return { scanned: 0, plaintext: 0, envelope: 0, legacyCiphertext: 0, nullValues: 0, unsupportedRoots: 0, rotationRequired: 0, iinScanned: 0, iinRotationRequired: 0 };
+  return { scanned: 0, plaintext: 0, envelope: 0, legacyCiphertext: 0, nullValues: 0, unsupportedRoots: 0, rotationRequired: 0, iinScanned: 0, iinPlaintext: 0, iinCiphertext: 0, iinRotationRequired: 0 };
 }
 
 async function preflight(batchSize: number, rotateKeys: boolean): Promise<Counts> {
@@ -125,6 +125,8 @@ async function preflight(batchSize: number, rotateKeys: boolean): Promise<Counts
       counts.scanned += 1;
       if (row.iin !== null) {
         counts.iinScanned += 1;
+        if (row.iin.startsWith('ENC:')) counts.iinCiphertext += 1;
+        else counts.iinPlaintext += 1;
         const originalIin = decryptField(row.iin);
         if (rotateKeys && !isFieldEncryptedWithActiveKey(row.iin)) {
           const rotatedIin = reencryptField(row.iin);
