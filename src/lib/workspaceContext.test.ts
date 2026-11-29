@@ -128,7 +128,7 @@ describe('global participant role label', () => {
     expect(filterWorkspaceContexts(spaces, 'ortho').map((space) => space.scopeId)).toEqual(['lab-1'])
     expect(filterWorkspaceContexts(spaces, 'зубной техник').map((space) => space.scopeId)).toEqual(['lab-1'])
     expect(filterWorkspaceContexts(spaces, 'branch-west').map((space) => space.scopeId)).toEqual(['supplier-1'])
-    expect(filterWorkspaceContexts(spaces, 'Поставщики', (space) => ['Поставщики и партнёры']).map((space) => space.scopeId)).toEqual(['supplier-1'])
+    expect(filterWorkspaceContexts(spaces, 'Поставщики', (space) => space.scopeType === 'SUPPLIER' ? ['Поставщики и партнёры'] : []).map((space) => space.scopeId)).toEqual(['supplier-1'])
     expect(filterWorkspaceContexts(spaces, '  ').map((space) => space.scopeId)).toEqual(['clinic-1', 'lab-1', 'supplier-1'])
   })
 
