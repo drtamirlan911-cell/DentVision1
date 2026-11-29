@@ -316,6 +316,19 @@ describe('medical-history field-key rotation', () => {
     expect(isMedicalHistoryEncryptedWithActiveKey(after)).toBe(true);
   });
 
+  it('keeps the IIN blind index stable while the versioned field-encryption key changes', async () => {
+    const { hmacIin } = await import('./phi.js');
+    const iin = '990101450123';
+    const before = hmacIin(iin);
+    process.env.ENCRYPTION_KEYRING_JSON = JSON.stringify({
+      current: 'current-medical-history-key-that-is-long-123',
+    });
+    process.env.ENCRYPTION_ACTIVE_KEY_ID = 'current';
+    process.env.ENCRYPTION_V2_WRITE_ENABLED = 'true';
+    process.env.ENCRYPTION_V2_READERS_DEPLOYED = 'I_HAVE_DEPLOYED_ALL_V2_READERS';
+    expect(hmacIin(iin)).toBe(before);
+  });
+
   it('rotates the legacy scalar Patient Portal format without exposing the scalar value', async () => {
     const { encryptField, decryptMedicalHistory, reencryptMedicalHistory } = await import('./phi.js');
     delete process.env.ENCRYPTION_KEYRING_JSON;
