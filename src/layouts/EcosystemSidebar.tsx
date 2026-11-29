@@ -75,6 +75,7 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
     : workspaceHome;
   const partnerWorkspace = Boolean(homeTarget && isPartnerWorkspaceType(homeTarget.scopeType));
   const hasUnselectedWorkspaceContexts = !activeWorkspace && workspaceContexts.length > 0;
+  const requiresWorkspaceSelection = Boolean(user) && !isGuest && !activeWorkspace;
   const [openGroups, setOpenGroups] = React.useState<Record<string, boolean>>({ core: true, care: true, partners: false, market: false, business: false });
   const text = (key: string, fallback: string) => { const v = t(key); return v && v !== key ? v : fallback; };
   const isPatient = String(iam.role || '').toLowerCase() === 'patient';
@@ -107,7 +108,7 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
   );
   const clinicWorkspace = homeTarget?.scopeType === 'CLINIC';
   const contextualWorkspace = partnerWorkspace || clinicWorkspace;
-  const navigationGroups = hasUnselectedWorkspaceContexts
+  const navigationGroups = requiresWorkspaceSelection
     ? [
         { id: 'core', label: 'DentVision', items: [groups[0].items[0]] },
         ...groups.filter((group) => group.id === 'market'),
@@ -126,8 +127,8 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
   const contextualMoreItems = contextualWorkspace
     ? groups.find((group) => group.id === 'market')?.items || []
     : [];
-  const visibleMore = (hasUnselectedWorkspaceContexts
-    ? moreItems.filter((item) => ['profile', 'help'].includes(item.id))
+  const visibleMore = (requiresWorkspaceSelection
+    ? moreItems.filter((item) => ['profile', 'settings', 'help'].includes(item.id))
     : partnerWorkspace
       ? moreItems.filter((item) => ['profile', 'settings', 'help'].includes(item.id))
       : clinicWorkspace
