@@ -3,13 +3,13 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Prisma } from '@prisma/client';
 import prisma from '../src/lib/prisma.js';
-import { decryptMedicalHistory, encryptMedicalHistory } from '../src/lib/phi.js';
+import { decryptMedicalHistory, encryptMedicalHistory, isMedicalHistoryEncryptedWithActiveKey, reencryptMedicalHistory } from '../src/lib/phi.js';
 
 const ENVELOPE_KEY = '__dentvisionEncryptedV1';
 type Target = 'staging' | 'production';
-type Options = { apply: boolean; target: Target | null; batchSize: number };
+type Options = { apply: boolean; target: Target | null; batchSize: number; rotateKeys: boolean };
 type Row = { id: string; medicalHistory: Prisma.JsonValue | null };
-type Counts = { scanned: number; plaintext: number; envelope: number; legacyCiphertext: number; nullValues: number; unsupportedRoots: number };
+type Counts = { scanned: number; plaintext: number; envelope: number; legacyCiphertext: number; nullValues: number; unsupportedRoots: number; rotationRequired: number };
 const DEFAULT_BATCH_SIZE = 250;
 const MAX_BATCH_SIZE = 1000;
 
@@ -20,7 +20,16 @@ export function parseBackfillOptions(args: string[], env: NodeJS.ProcessEnv): Op
   if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > MAX_BATCH_SIZE) {
     throw new Error('Invalid --batch-size (expected 1..1000)');
   }
-  if (!args.includes('--apply')) return { apply: false, target: null, batchSize };
+  const rotateKeys = args.includes('--rotate-keys');
+  if (rotateKeys && (
+    env.ENCRYPTION_V2_WRITE_ENABLED !== 'true'
+    || env.ENCRYPTION_V2_READERS_DEPLOYED !== 'I_HAVE_DEPLOYED_ALL_V2_READERS'
+    || !env.ENCRYPTION_KEYRING_JSON
+    || !env.ENCRYPTION_ACTIVE_KEY_ID
+  )) {
+    throw new Error('--rotate-keys requires the versioned encryption keyring, active key ID, enabled v2 writes and explicit all-readers acknowledgement');
+  }
+  if (!args.includes('--apply')) return { apply: false, target: null, batchSize, rotateKeys };
 
   const target = read('--target');
   if (target !== 'staging' && target !== 'production') {
@@ -49,7 +58,7 @@ export function parseBackfillOptions(args: string[], env: NodeJS.ProcessEnv): Op
     throw new Error('DATABASE_URL does not match the configured ' + target + ' medical-history backfill database');
   }
 
-  return { apply: true, target, batchSize };
+  return { apply: true, target, batchSize, rotateKeys };
 }
 
 /**
@@ -106,10 +115,10 @@ async function* batches(batchSize: number): AsyncGenerator<Row[]> {
 }
 
 function newCounts(): Counts {
-  return { scanned: 0, plaintext: 0, envelope: 0, legacyCiphertext: 0, nullValues: 0, unsupportedRoots: 0 };
+  return { scanned: 0, plaintext: 0, envelope: 0, legacyCiphertext: 0, nullValues: 0, unsupportedRoots: 0, rotationRequired: 0 };
 }
 
-async function preflight(batchSize: number): Promise<Counts> {
+async function preflight(batchSize: number, rotateKeys: boolean): Promise<Counts> {
   const counts = newCounts();
   for await (const rows of batches(batchSize)) {
     for (const row of rows) {
@@ -118,15 +127,34 @@ async function preflight(batchSize: number): Promise<Counts> {
       if (kind === 'null') { counts.nullValues += 1; continue; }
       if (kind === 'envelope') {
         const decoded = decryptMedicalHistory(row.medicalHistory);
-        if (!isStructuredMedicalHistoryRoot(decoded)) counts.unsupportedRoots += 1;
-        else counts.envelope += 1;
+        if (!isStructuredMedicalHistoryRoot(decoded)) {
+          counts.unsupportedRoots += 1;
+        } else {
+          counts.envelope += 1;
+          if (rotateKeys && !isMedicalHistoryEncryptedWithActiveKey(row.medicalHistory)) {
+            const rotated = reencryptMedicalHistory(row.medicalHistory);
+            if (!isDeepStrictEqual(decryptMedicalHistory(rotated), decoded)
+              || !isMedicalHistoryEncryptedWithActiveKey(rotated)) {
+              throw new Error('An encrypted history value failed versioned-key rotation validation');
+            }
+            counts.rotationRequired += 1;
+          }
+        }
         continue;
       }
       if (kind === 'legacy-ciphertext') {
         // Earlier Patient Portal clients encrypted a scalar string. Preserve it
         // unchanged; the compatibility reader remains responsible for decoding it.
-        decryptMedicalHistory(row.medicalHistory);
+        const decoded = decryptMedicalHistory(row.medicalHistory);
         counts.legacyCiphertext += 1;
+        if (rotateKeys && !isMedicalHistoryEncryptedWithActiveKey(row.medicalHistory)) {
+          const rotated = reencryptMedicalHistory(row.medicalHistory);
+          if (!isDeepStrictEqual(decryptMedicalHistory(rotated), decoded)
+            || !isMedicalHistoryEncryptedWithActiveKey(rotated)) {
+            throw new Error('A legacy history value failed versioned-key rotation validation');
+          }
+          counts.rotationRequired += 1;
+        }
         continue;
       }
       if (!isStructuredMedicalHistoryRoot(row.medicalHistory)) {
@@ -144,20 +172,41 @@ async function preflight(batchSize: number): Promise<Counts> {
   return counts;
 }
 
-async function applyBackfill(batchSize: number): Promise<number> {
+async function applyBackfill(batchSize: number, rotateKeys: boolean): Promise<number> {
   let updated = 0;
   let scanned = 0;
   for await (const rows of batches(batchSize)) {
     for (const row of rows) {
       scanned += 1;
-      if (classifyMedicalHistory(row.medicalHistory) !== 'plaintext') continue;
-      if (!isStructuredMedicalHistoryRoot(row.medicalHistory)) {
-        throw new Error('Unsupported medical-history root detected during write pass; stop and rerun preflight. No patient content or identifiers were logged.');
+      const kind = classifyMedicalHistory(row.medicalHistory);
+      if (kind === 'null') continue;
+
+      let encrypted: unknown;
+      if (kind === 'plaintext') {
+        if (!isStructuredMedicalHistoryRoot(row.medicalHistory)) {
+          throw new Error('Unsupported medical-history root detected during write pass; stop and rerun preflight. No patient content or identifiers were logged.');
+        }
+        encrypted = encryptMedicalHistory(row.medicalHistory);
+      } else if (
+        rotateKeys
+        && (kind === 'envelope' || kind === 'legacy-ciphertext')
+        && !isMedicalHistoryEncryptedWithActiveKey(row.medicalHistory)
+      ) {
+        encrypted = reencryptMedicalHistory(row.medicalHistory);
+      } else {
+        continue;
       }
-      const encrypted = encryptMedicalHistory(row.medicalHistory);
-      if (classifyMedicalHistory(encrypted) !== 'envelope' ||
-          !isDeepStrictEqual(decryptMedicalHistory(encrypted), row.medicalHistory)) {
+
+      const originalDecoded = decryptMedicalHistory(row.medicalHistory);
+      const encryptedDecoded = decryptMedicalHistory(encrypted);
+      if (!isDeepStrictEqual(encryptedDecoded, originalDecoded)) {
         throw new Error('A history value failed validation during write pass');
+      }
+      if (kind === 'plaintext' && classifyMedicalHistory(encrypted) !== 'envelope') {
+        throw new Error('A plaintext history value did not produce an encrypted envelope');
+      }
+      if (rotateKeys && !isMedicalHistoryEncryptedWithActiveKey(encrypted)) {
+        throw new Error('A history value was not encrypted with the active versioned key');
       }
       const originalJson = json(row.medicalHistory);
       const encryptedJson = json(encrypted);
@@ -181,9 +230,9 @@ async function main(): Promise<void> {
   const options = parseBackfillOptions(process.argv.slice(2), process.env);
   assertKeyAndRoundTrip();
   console.log('[medical-history-backfill] mode=' + (options.apply ? 'APPLY' : 'DRY-RUN') +
-    ' batchSize=' + options.batchSize + (options.target ? ' target=' + options.target : ''));
+    ' batchSize=' + options.batchSize + (options.target ? ' target=' + options.target : '') + (options.rotateKeys ? ' rotateKeys=true' : ''));
   console.log('[medical-history-backfill] full preflight started; no patient content or identifiers are logged');
-  const counts = await preflight(options.batchSize);
+  const counts = await preflight(options.batchSize, options.rotateKeys);
   console.log('[medical-history-backfill] preflight scanned=' + counts.scanned +
     ' plaintext=' + counts.plaintext + ' envelope=' + counts.envelope +
     ' legacyCiphertext=' + counts.legacyCiphertext + ' null=' + counts.nullValues +
@@ -196,9 +245,9 @@ async function main(): Promise<void> {
     return;
   }
   console.log('[medical-history-backfill] starting write pass after successful preflight');
-  const updated = await applyBackfill(options.batchSize);
+  const updated = await applyBackfill(options.batchSize, options.rotateKeys);
   console.log('[medical-history-backfill] complete updated=' + updated +
-    '; rerunning is safe because encrypted values are skipped');
+    '; rerunning is safe because current-key encrypted values are skipped');
 }
 
 const invokedPath = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : null;
