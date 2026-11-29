@@ -93,7 +93,7 @@ describe('medical-history backfill safeguards', () => {
       ENCRYPTION_V2_READERS_DEPLOYED: 'I_HAVE_DEPLOYED_ALL_V2_READERS',
       ENCRYPTION_KEYRING_JSON: JSON.stringify({ current: 'current-key-with-minimum-32-characters' }),
       ENCRYPTION_ACTIVE_KEY_ID: 'current',
-    })).toEqual({ apply: true, target: 'staging', batchSize: 250, rotateKeys: true });
+    })).toEqual({ apply: true, target: 'staging', batchSize: 250, rotateKeys: true, includeAiMemory: false });
   });
 
   it('rejects invalid batch sizes', () => {
