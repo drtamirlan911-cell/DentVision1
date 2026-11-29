@@ -79,6 +79,7 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
   const queryClient = useQueryClient()
   const { user, clinic, activeMembership, roleInfo, effectiveRole, isAuthenticated, activeWorkspace, switchWorkspace } = useAuth()
   const [open, setOpen] = useState(false)
+  const [workspaceSearch, setWorkspaceSearch] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0, width: 304 })
   const rootRef = useRef<HTMLDivElement>(null)
@@ -213,10 +214,23 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
 
 
 
-  const grouped = useMemo(
-    () => GROUPS.map((g) => ({ ...g, items: workspaces.filter((w) => g.types.includes(w.scopeType)) })).filter((g) => g.items.length > 0),
-    [workspaces],
-  )
+  const grouped = useMemo(() => {
+    const query = workspaceSearch.trim().toLocaleLowerCase()
+    return GROUPS.map((g) => ({
+      ...g,
+      items: workspaces.filter((workspace) => {
+        if (!g.types.includes(workspace.scopeType)) return false
+        if (!query) return true
+        const searchable = [
+          workspace.name,
+          workspaceTypeLabel(workspace),
+          workspaceRoleLabel(workspace),
+          workspace.scopeId,
+        ].filter(Boolean).join(' ').toLocaleLowerCase()
+        return searchable.includes(query)
+      }),
+    })).filter((g) => g.items.length > 0)
+  }, [workspaces, workspaceSearch])
 
   if (!isAuthenticated) return null
   if (workspacesLoading) return null
@@ -306,11 +320,26 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
       data-testid="workspace-switcher-menu"
     >
       <div className="px-2 py-1.5 border-b border-bdr-subtle mb-1">
-        <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-txt-muted">Организация и филиал</p>
-        <p className="text-[11px] text-txt-secondary mt-0.5">Выберите организацию, рабочий кабинет и филиал</p>
+        <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-txt-muted">Рабочее пространство</p>
+        <p className="text-[11px] text-txt-secondary mt-0.5">Организация · роль · филиал</p>
       </div>
+      {workspaces.length > 4 && (
+        <div className="px-1.5 pb-2">
+          <input
+            type="search"
+            role="searchbox"
+            aria-label="Найти организацию, кабинет или роль"
+            placeholder="Найти организацию или роль…"
+            value={workspaceSearch}
+            onChange={(event) => setWorkspaceSearch(event.target.value)}
+            className="h-10 w-full rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-xs text-txt-primary outline-none placeholder:text-txt-muted focus:border-dv-gold/60 focus:ring-2 focus:ring-dv-gold/10"
+          />
+        </div>
+      )}
       <div className="space-y-1">
-        {grouped.map((group) => (
+        {grouped.length === 0 ? (
+          <div className="px-3 py-5 text-center text-xs text-txt-muted">Ничего не найдено. Проверьте название или роль.</div>
+        ) : grouped.map((group) => (
           <div key={group.label}>
             {grouped.length > 1 && <p className="px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-txt-muted">{group.label}</p>}
             <div className="space-y-0.5">
@@ -376,14 +405,20 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
         data-testid="workspace-switcher-trigger"
         onPointerDown={(event) => event.stopPropagation()}
         onMouseDown={(event) => event.stopPropagation()}
-        onClick={() => { if (!open) updateMenuPosition(); setOpen((v) => !v) }}
+        onClick={() => {
+        if (!open) {
+          setWorkspaceSearch('')
+          updateMenuPosition()
+        }
+        setOpen((v) => !v)
+      }}
         className={cn('group flex items-center gap-2 max-w-[8.5rem] xs:max-w-[10rem] sm:max-w-[16rem] min-h-11 px-2.5 py-1.5 rounded-xl', 'bg-surface-raised border border-bdr-strong text-txt-primary shadow-elev-1 hover:bg-surface-raised-hover hover:border-dv-gold/60 hover:shadow-elev-2 transition-[background-color,border-color,box-shadow] duration-150', open && 'border-dv-gold/70 shadow-elev-2')}
         aria-label={activeRoleLabel ? `Переключить рабочее пространство: ${current?.name || t('platform.workspace_choose', { defaultValue: 'Выберите рабочее пространство' })} — ${activeRoleLabel}` : 'Переключить рабочее пространство'}
         aria-expanded={open}
         aria-haspopup="menu"
       >
         <span className="h-6 w-6 rounded-lg bg-dv-gold/12 border border-dv-gold/25 flex items-center justify-center shrink-0"><Icon size={13} className="text-dv-gold" /></span>
-        <span className="min-w-0 text-left leading-tight"><span className="block text-xs font-semibold truncate">{current?.name || t('platform.workspace_choose', { defaultValue: 'Выберите рабочее пространство' })}</span><span className="block text-[9px] font-medium text-txt-muted truncate">{activeRoleLabel}</span></span>
+        <span className="min-w-0 text-left leading-tight"><span className="block text-xs font-semibold truncate">{current?.name || t('platform.workspace_choose', { defaultValue: 'Выберите рабочее пространство' })}</span><span className="block text-[9px] font-medium text-txt-muted truncate">{current ? `${workspaceTypeLabel(current)} · ${activeRoleLabel}` : activeRoleLabel}</span></span>
         <ChevronDown size={13} className={cn('shrink-0 text-txt-muted transition-transform', open && 'rotate-180')} />
       </button>
       {menu}
