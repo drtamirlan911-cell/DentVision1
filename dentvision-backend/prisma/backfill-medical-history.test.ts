@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { classifyMedicalHistory, isStructuredMedicalHistoryRoot, parseBackfillOptions } from './backfill-medical-history.js';
 
 describe('medical-history backfill safeguards', () => {
@@ -114,5 +116,38 @@ describe('medical-history backfill safeguards', () => {
     expect(classifyMedicalHistory({ __dentvisionEncryptedV1: 'ENC:payload' })).toBe('envelope');
     expect(classifyMedicalHistory('ENC:legacy')).toBe('legacy-ciphertext');
     expect(classifyMedicalHistory(null)).toBe('null');
+  });
+});
+
+describe('Patient IIN encryption lifecycle in the medical-history backfill', () => {
+  const source = readFileSync(
+    resolve(process.cwd(), 'dentvision-backend/prisma/backfill-medical-history.ts'),
+    'utf8',
+  );
+
+  it('includes encrypted and legacy plaintext IIN values in the read-only preflight', () => {
+    expect(source).toContain('iin: true');
+    expect(source).toContain('decryptField(row.iin)');
+    expect(source).toContain('iinPlaintext');
+    expect(source).toContain('iinCiphertext');
+  });
+
+  it('rotates the IIN ciphertext before the null-history early return', () => {
+    const rotateStart = source.indexOf('if (\n        rotateKeys\n        && row.iin !== null');
+    const historyNullSkip = source.indexOf("if (kind === 'null') continue;", rotateStart);
+    expect(rotateStart).toBeGreaterThanOrEqual(0);
+    expect(historyNullSkip).toBeGreaterThan(rotateStart);
+    expect(source).toContain('SET "iin" = ${encryptedIin}');
+    expect(source).toContain('AND "iin" = ${originalIin}');
+  });
+
+  it('preserves the deterministic IIN blind index during field-ciphertext rotation', () => {
+    expect(source).not.toContain('hmacIin(');
+    expect(source).not.toContain('SET "iinHash"');
+    expect(source).toContain('iinRotationRequired');
+  });
+
+  it('keeps an optimistic compare-and-set predicate on the structured medical history', () => {
+    expect(source).toContain('AND "medicalHistory" = ${originalJson}::jsonb');
   });
 });
