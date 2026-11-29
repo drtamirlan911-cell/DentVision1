@@ -100,6 +100,38 @@ describe('EcosystemContextCard active workspace shortcut', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/patient-portal');
   })
 
+  it('opens platform administration for superadmin without offering organization onboarding', () => {
+    useAuthStore.setState({ activeWorkspace: null, workspaceContexts: [] });
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <EcosystemContextCard user={{ platformRole: 'superadmin', role: 'superadmin' } as any} />
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Панель администратора')).toBeInTheDocument();
+    expect(screen.queryByText('Подключить рабочее пространство')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Подключить рабочий контекст' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть рабочий кабинет' }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/admin');
+  })
+
+  it('opens the support queue for support staff without organization onboarding', () => {
+    useAuthStore.setState({ activeWorkspace: null, workspaceContexts: [] });
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <EcosystemContextCard user={{ platformRole: 'support', role: 'support' } as any} />
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Очередь поддержки')).toBeInTheDocument();
+    expect(screen.queryByText('Подключить рабочее пространство')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Подключить рабочий контекст' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть рабочий кабинет' }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/help?view=queue');
+  })
+
   it('opens the student learning space without prompting to create an organization', () => {
     useAuthStore.setState({ activeWorkspace: null, workspaceContexts: [] });
     render(
