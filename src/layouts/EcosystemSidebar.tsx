@@ -55,7 +55,7 @@ function contextualIcon(id: string): React.ReactNode {
 }
 function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, sidebarOpen, user, logout, toggleSidebar, isGuest = false, pendingApprovals = 0, isAdmin = false }: EcosystemSidebarProps) {
   const navigate = useNavigate(); const location = useLocation(); const { t } = useTranslation(); const iam = useIam(); const { setOpen } = useCommandPalette();
-  const { activeWorkspace, workspaceContexts } = useAuth();
+  const { activeWorkspace } = useAuth();
   // Never manufacture a cabinet link from a stale user-level organization
   // claim when IAM has several contexts but no active selection.
   const workspaceHome = activeWorkspace
@@ -74,8 +74,7 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
     ? { ...workspaceHome, path: clinicFinanceHome ? '/crm/cashier' : firstClinicPath || workspaceHome.path }
     : workspaceHome;
   const partnerWorkspace = Boolean(homeTarget && isPartnerWorkspaceType(homeTarget.scopeType));
-  const hasUnselectedWorkspaceContexts = !activeWorkspace && workspaceContexts.length > 0;
-  const requiresWorkspaceSelection = Boolean(user) && !isGuest && !activeWorkspace;
+   const requiresWorkspaceSelection = Boolean(user) && !isGuest && !activeWorkspace;
   const [openGroups, setOpenGroups] = React.useState<Record<string, boolean>>({ core: true, care: true, partners: false, market: false, business: false });
   const text = (key: string, fallback: string) => { const v = t(key); return v && v !== key ? v : fallback; };
   const isPatient = String(iam.role || '').toLowerCase() === 'patient';

@@ -88,7 +88,7 @@ export function shouldShowClinicWorkspaceTab(
 export function BottomNav() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { isAuthenticated, activeWorkspace, workspaceContexts, pages } = useAuth();
+  const { isAuthenticated, activeWorkspace, pages } = useAuth();
   const { isGuest, setRegistrationModal } = useGuestStore();
   const toggleSidebar = useUIStore((state) => state.toggleSidebar);
   const { t } = useTranslation();
@@ -158,7 +158,7 @@ export function BottomNav() {
       { id: 'more', label: t('nav.more', 'Ещё'), icon: <MoreHorizontal size={20} />, color: '#A47B35' },
     );
     return items;
-  }, [activeWorkspace, workspaceContexts, pages, iam, isAuthenticated, isGuest, t]);
+  }, [activeWorkspace, pages, iam, isAuthenticated, isGuest, t]);
 
   const handleNavClick = useCallback((item: BottomNavItem) => {
     if (item.onClick) {
