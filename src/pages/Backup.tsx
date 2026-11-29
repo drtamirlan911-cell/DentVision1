@@ -83,6 +83,8 @@ export default function Backup() {
     records: tableEntries.reduce((total, [, rows]) => total + (Array.isArray(rows) ? rows.length : rows ? 1 : 0), 0),
     clinic_id: backupData.clinicId || clinic.id,
   } : null);
+  const excludedRecords = (backupData?.metadata?.excludedRecords || {}) as Record<string, number>;
+  const excludedRecordCount = Object.values(excludedRecords).reduce((total, count) => total + Number(count || 0), 0);
 
   return (
     <div className="fade-in max-w-full overflow-x-hidden space-y-6">
@@ -221,9 +223,13 @@ export default function Backup() {
         </div>
       )}
 
-      {backupData?.metadata?.excludedPatientRecords > 0 && (
+      {excludedRecordCount > 0 && (
         <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 text-xs text-txt-secondary">
-          Исключено записей пациентов вне активного разрешённого набора филиалов: <strong>{backupData.metadata.excludedPatientRecords}</strong>. Не используйте эту выгрузку как полный архив до сверки.
+          <p className="font-semibold">Исключено записей из-за ограничения филиального доступа: {excludedRecordCount}</p>
+          <p className="mt-1">
+            {Object.entries(excludedRecords).filter(([, count]) => Number(count) > 0).map(([kind, count]) => `${kind}: ${count}`).join(' · ')}
+          </p>
+          <p className="mt-1">Не используйте эту выгрузку как полный архив до сверки исключённых записей.</p>
         </div>
       )}
 
