@@ -1,3 +1,20 @@
+## Current release checkpoint — 2026-11-30 (RB-029 / RB-035 source remediation, PR #353)
+
+- **Main baseline:** `88ac207cefad1ba42e3b272b3e4a868662eb91bb`. **Candidate:** [PR #353](https://github.com/drtamirlan911-cell/DentVision1/pull/353), branch `integrate/jarvis-product-knowledge-20261125`, target `main`; OPEN / not merged. PR #351 remains OPEN/DRAFT and is not a wholesale merge target.
+- **Source HEAD before this documentation commit:** `87c3c5db2c741d8a543f34c9c3b48e8a735c9b74`. Exact-head CI and RB-034 were in progress/queued. Vercel READY Preview was not established. This documentation commit creates a new SHA; all gates and Preview must be rechecked on it.
+- **RB-029 source improvements:** versioned AES-256-GCM field cipher with key IDs and a reader-deployment write gate; backward-compatible legacy reads; PHI re-encryption helpers; guarded dry-run/target-bound backfill with `--rotate-keys` for structured medical history and encrypted IIN; count-only preflight; optimistic compare-and-set; stable IIN blind index explicitly preserved.
+- **RB-029 backup export:** explicit `backup.read` plus active IAM organization/branch authorization; branch-aware queries; per-type exclusion manifest; browser-side AES-256-GCM encrypted download with PBKDF2-derived key; local passphrase not sent to server; explicit user confirmation before data fetch. No restore/import rehearsal is implemented or claimed.
+- **RB-029 AI thread deletion:** authenticated server route already exists, deletes only caller-owned active-workspace session transactionally and creates a new session; transcript children cascade. Route/lifecycle/store tests cover foreign-scope denial. Earlier inventory note saying the route was missing is superseded. AI Memory/derived PHI retention, deletion and downstream copies remain open.
+- **RB-035 source improvement:** per-request active session check is centralized in `hasActiveSession`, binding the active session to both session ID and authenticated user and failing closed when missing/expired/revoked/unverifiable. Existing canonical IAM branch access and tests cover archived/revoked branch states, branch allow-lists and tenant mismatch. Complete route × role × tenant × branch × session matrix remains OPEN.
+- **HMAC/key boundary:** do not change `ENCRYPTION_KEY` until a separately versioned/dual-read HMAC blind-index migration for `Patient.iinHash` is designed and tested. V2 field-key rotation uses the separate keyring and does not reindex the blind index.
+- **No execution evidence:** no historical count/backfill, V2 key deployment, HMAC migration, staged snapshot, backup restore, rollback rehearsal or provider reconciliation was performed. All source safeguards remain unproven against staging data.
+- **Other OPEN/PARTIAL release gates:** RB-031 WebKit/CORS/WebSocket; RB-033 branch protection; D1/D2 staging and restore; legal/EDS; official Kaspi provider; physical Android; DICOM/PACS/LIS; Dental Lab D10 settlement; Marketplace/Supplier returns and seller settlement; Academy/Community; employer lifecycle; public discovery; 32-tooth odontogram browser/clinical/mobile acceptance.
+- **Commercial policy remains unchanged:** partner branch subscriptions plus transaction commissions remain active for Diagnostic / 3D centers, Medical Analysis laboratories and Dental laboratories. Clinic CRM SaaS remains separate.
+- **Environment boundary:** no production/staging DB, PHI, secrets/keys, payment provider, legal signature or production deployment was accessed or modified.
+- **Release classification: NOT READY.** Source remediation does not constitute deployed key management, historical PHI closure, restore evidence, complete route authorization acceptance or operational readiness.
+
+---
+
 ## Current release checkpoint — 2026-11-29 (PR #353 platform-role context return)
 
 - **Main baseline:** `88ac207cefad1ba42e3b272b3e4a868662eb91bb`. **Candidate:** [PR #353](https://github.com/drtamirlan911-cell/DentVision1/pull/353), branch `integrate/jarvis-product-knowledge-20261125`, target `main`; OPEN / not merged. PR #351 remains OPEN/DRAFT and must not be merged wholesale.
