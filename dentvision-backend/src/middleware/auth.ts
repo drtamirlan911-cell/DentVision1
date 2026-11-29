@@ -1,6 +1,7 @@
 import type { Response, NextFunction } from 'express';
 import { verifyAccessToken } from '../lib/jwt.js';
 import prisma from '../lib/prisma.js';
+import { hasActiveSession } from '../modules/compliance/session.service.js';
 import { isGuestEmail } from '../lib/guestAiQuota.js';
 import { setCsrfCookie } from './csrf.js';
 import type { AuthRequest, AuthUser } from '../types/index.js';
@@ -159,9 +160,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
     if (!guestByEmail) {
       if (!payload.sessionId) return res.status(401).json({ ok: false, error: 'Сессия отсутствует или недействительна' });
       try {
-        const activeSession = await prisma.userSession.findFirst({
-          where: { id: payload.sessionId, userId: user.id, expiredAt: { gt: new Date() } },
-        });
+        const activeSession = await hasActiveSession(payload.sessionId, user.id);
         if (!activeSession) return res.status(401).json({ ok: false, error: 'Сессия истекла или отозвана' });
       } catch {
         return res.status(401).json({ ok: false, error: 'Unable to verify session' });
