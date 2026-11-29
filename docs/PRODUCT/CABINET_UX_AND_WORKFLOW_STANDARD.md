@@ -151,7 +151,7 @@ All cabinets use the shared platform capabilities instead of re-implementing the
 ### 2.9 Sidebar, cabinet return and deep-link contract
 
 - The shell exposes **one** persistent action to return to the active cabinet. Do not render a second button that duplicates the same destination beside the context card.
-- The persistent context control identifies the active organization, organization type and scoped role. Its primary action returns to that organization's role-appropriate cabinet; its separate switch action opens the organization selector.
+- The persistent context control in the sidebar identifies the active organization, organization type and scoped role; its primary action returns to that organization's role-appropriate cabinet. The global header contains the single organization/branch selector. Do not duplicate the selector as a second sidebar button. When no context is selected, the cabinet shortcut opens that global selector.
 - When no context is active and more than one membership exists, show an explicit “Выберите рабочее пространство” state and open the selector. Never infer a context from a stale global role or silently pick the first membership.
 - The organization selector distinguishes organizations by type as well as name and role. Branch selection is visible and remains inside the selected organization.
 - The workspace selector must distinguish an actually active context from an unselected membership list. An unselected item is never treated as active merely because it is the only result; selecting it must execute the authenticated context switch before navigation.
