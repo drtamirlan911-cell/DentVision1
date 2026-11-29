@@ -13,7 +13,7 @@ const ROLE_LABELS: Record<string, string> = {
   doctor: 'Врач', owner: 'Руководитель', director: 'Директор', admin: 'Администратор', assistant: 'Ассистент',
   diagnostic_center: 'Диагностический центр', lab_diagnostic: 'Медицинская лаборатория', laboratory: 'Зуботехническая лаборатория',
   lab: 'Лаборатория', supplier: 'Поставщик', lecturer: 'Преподаватель', student: 'Студент', employer: 'Работодатель',
-  job_seeker: 'Соискатель', patient: 'Пациент',
+  job_seeker: 'Соискатель', patient: 'Пациент', superadmin: 'Суперадминистратор', support: 'Специалист поддержки',
   diagnostic_owner: 'Владелец диагностического центра', diagnostic_admin: 'Администратор диагностического центра', diagnostic_manager: 'Управляющий диагностического центра', diagnostic_operator: 'Оператор диагностического центра', radiologist: 'Рентгенолог', radiology_technician: 'Рентген-лаборант', diagnostic_reception: 'Регистратура диагностического центра', diagnostic_finance: 'Финансы диагностического центра', diagnostic_quality: 'Контроль качества диагностики',
   medical_lab_owner: 'Владелец медицинской лаборатории', medical_lab_admin: 'Администратор медицинской лаборатории', medical_lab_manager: 'Управляющий медицинской лаборатории', medical_lab_reception: 'Регистратура медицинской лаборатории', medical_lab_technician: 'Лаборант', medical_lab_validator: 'Валидатор результатов', medical_lab_doctor: 'Врач лаборатории', medical_lab_finance: 'Финансы медицинской лаборатории', medical_lab_quality: 'Контроль качества лаборатории',
   dental_lab_owner: 'Владелец зуботехнической лаборатории', dental_lab_admin: 'Администратор зуботехнической лаборатории', dental_lab_manager: 'Управляющий зуботехнической лаборатории', lab_coordinator: 'Координатор лаборатории', dental_technician: 'Зубной техник', cad_designer: 'CAD-дизайнер', ceramist: 'Керамист', orthodontic_technician: 'Ортодонтический техник', qc_specialist: 'Контроль качества лаборатории', lab_finance: 'Финансы лаборатории', user: 'Участник экосистемы', guest: 'Гость',
@@ -32,8 +32,12 @@ export const EcosystemContextCard: React.FC<Props> = ({ user, collapsed = false,
     .filter(Boolean)
     .join(' ')
     .toLowerCase();
-  const personalHome = /patient|пациент/.test(globalRole)
-    ? { title: 'Кабинет пациента', subtitle: 'Запись, лечение и медицинские документы', path: '/patient-portal' }
+  const personalHome = /superadmin/.test(globalRole)
+    ? { title: 'Панель администратора', subtitle: 'Управление платформой и экосистемой', path: '/admin' }
+    : /support/.test(globalRole)
+      ? { title: 'Очередь поддержки', subtitle: 'Обращения пользователей и помощь', path: '/help?view=queue' }
+      : /patient|пациент/.test(globalRole)
+        ? { title: 'Кабинет пациента', subtitle: 'Запись, лечение и медицинские документы', path: '/patient-portal' }
     : /student|студент/.test(globalRole)
       ? { title: 'Кабинет студента', subtitle: 'Курсы, обучение и сертификаты', path: '/school' }
       : /job_seeker|job-seeker|соискател/.test(globalRole)
