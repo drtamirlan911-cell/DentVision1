@@ -95,7 +95,7 @@ export default function Backup() {
             </div>
             <div>
               <p className="text-sm font-bold text-txt-primary">Создать бэкап</p>
-              <p className="text-xs text-txt-muted">Все данные клиники</p>
+              <p className="text-xs text-txt-muted">Данные разрешённых активных филиалов</p>
             </div>
           </div>
           <Button
@@ -207,6 +207,19 @@ export default function Backup() {
         </Card>
       )}
 
+      {backupData && Array.isArray(backupData.warnings) && backupData.warnings.length > 0 && (
+        <div role="alert" className="space-y-1 rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 text-xs text-amber-700 dark:text-amber-300">
+          <p className="font-semibold">Выгрузка может быть неполной</p>
+          {backupData.warnings.map((warning: string, index: number) => <p key={index}>{warning}</p>)}
+        </div>
+      )}
+
+      {backupData?.metadata?.excludedPatientRecords > 0 && (
+        <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 text-xs text-txt-secondary">
+          Исключено записей пациентов вне активного разрешённого набора филиалов: <strong>{backupData.metadata.excludedPatientRecords}</strong>. Не используйте эту выгрузку как полный архив до сверки.
+        </div>
+      )}
+
       {/* Backup Results */}
       {backupData && (
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
@@ -272,10 +285,11 @@ export default function Backup() {
         <CardContent className="p-4">
           <h4 className="text-xs font-bold text-sky-400 mb-2">О резервном копировании</h4>
           <ul className="space-y-1 text-xs text-txt-secondary">
-            <li>• Выгрузка включает клинические, кадровые, финансовые и операционные данные доступного контура клиники</li>
+            <li>• Выгрузка ограничена активными филиалами, которые разрешены вашей организационной роли</li>
             <li>• Перед скачиванием файл шифруется в браузере алгоритмом AES-256-GCM; пароль не передаётся серверу</li>
+            <li>• Записи без подтверждённого активного филиала исключаются и показываются отдельным предупреждением</li>
             <li>• Потерянный пароль восстановить нельзя — храните его отдельно от файла</li>
-            <li>• Полноценное восстановление из файла ещё требует отдельного проверенного процесса и теста restore</li>
+            <li>• Проверенный процесс восстановления из файла ещё не реализован</li>
           </ul>
         </CardContent>
       </Card>
