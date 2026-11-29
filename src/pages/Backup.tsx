@@ -71,7 +71,7 @@ export default function Backup() {
     }
   };
 
-  const tableEntries = backupData ? Object.entries(backupData).filter(([k]) => k !== 'metadata' && k !== 'warnings') : [];
+  const tableEntries = backupData ? Object.entries(backupData).filter(([key, value]) => key !== 'metadata' && key !== 'warnings' && key !== 'clinicId' && (Array.isArray(value) || (value !== null && typeof value === 'object'))) : [];
   const metadata = backupData?.metadata || (backupData ? {
     tables: tableEntries.length,
     records: tableEntries.reduce((total, [, rows]) => total + (Array.isArray(rows) ? rows.length : rows ? 1 : 0), 0),
@@ -267,7 +267,7 @@ export default function Backup() {
                         <tr key={table} className="border-b border-white/[0.03]">
                           <td className="px-3 py-2 text-xs text-txt-primary font-semibold">{table}</td>
                           <td className="px-3 py-2 text-right text-xs text-txt-secondary">
-                            {Array.isArray(rows) ? rows.length : 0}
+                            {Array.isArray(rows) ? rows.length : rows ? 1 : 0}
                           </td>
                         </tr>
                       ))}
