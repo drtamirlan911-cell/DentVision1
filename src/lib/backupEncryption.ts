@@ -9,7 +9,7 @@ const AAD = 'dentvision:backup:v1';
 
 export interface EncryptedBackupEnvelope {
   format: typeof FORMAT;
-  version: typeof VERSION;
+  version: number;
   exportedAt: string;
   encryption: {
     cipher: typeof CIPHER;
@@ -36,6 +36,13 @@ function fromBase64(value: string): Uint8Array {
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
   return bytes;
+}
+
+/** Return a copied ArrayBuffer-backed view accepted by the DOM WebCrypto typings. */
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
 }
 
 function resolveCrypto(cryptoApi?: Crypto): Crypto {
@@ -66,7 +73,7 @@ async function deriveBackupKey(
     ['deriveKey'],
   );
   return cryptoApi.subtle.deriveKey(
-    { name: 'PBKDF2', salt, iterations: ITERATIONS, hash: 'SHA-256' },
+    { name: 'PBKDF2', salt: toArrayBuffer(salt), iterations: ITERATIONS, hash: 'SHA-256' },
     material,
     { name: 'AES-GCM', length: 256 },
     false,
@@ -89,7 +96,7 @@ export async function encryptBackupPayload(
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
   const key = await deriveBackupKey(passphrase, salt, crypto, ['encrypt']);
   const ciphertext = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(AAD), tagLength: 128 },
+    { name: 'AES-GCM', iv: toArrayBuffer(iv), additionalData: new TextEncoder().encode(AAD), tagLength: 128 },
     key,
     new TextEncoder().encode(serialized),
   );
@@ -149,7 +156,7 @@ export async function decryptBackupPayload<T = unknown>(
   const key = await crypto.subtle.deriveKey(
     {
       name: 'PBKDF2',
-      salt,
+      salt: toArrayBuffer(salt),
       iterations: envelope.encryption.iterations,
       hash: 'SHA-256',
     },
