@@ -5,6 +5,7 @@ import {
   isPartnerWorkspaceType,
   isWorkspaceNavigationActive,
   isClinicFinanceOnlyRole,
+  matchesWorkspaceSearch,
   resolveWorkspaceTab,
   resolveWorkspaceRoleLabel,
 } from './workspaceNavigation'
@@ -42,6 +43,23 @@ describe('selected workspace role labels', () => {
       'Контролёр остатков',
       (role) => labels[role] || role,
     )).toBe('Контролёр остатков')
+  })
+})
+
+describe('workspace switcher search', () => {
+  it('finds a workspace by organization name, workspace type, or scoped role', () => {
+    expect(matchesWorkspaceSearch(['Dental Supply', 'Поставщик', 'Менеджер поставщика'], 'dental')).toBe(true)
+    expect(matchesWorkspaceSearch(['Dental Supply', 'Поставщик', 'Менеджер поставщика'], 'поставщик')).toBe(true)
+    expect(matchesWorkspaceSearch(['Dental Supply', 'Поставщик', 'Менеджер поставщика'], 'менеджер')).toBe(true)
+  })
+
+  it('ignores surrounding whitespace and matches case-insensitively', () => {
+    expect(matchesWorkspaceSearch(['Dental Clinic'], '  DENTAL  ')).toBe(true)
+  })
+
+  it('shows every organization when the search is empty and none when there is no match', () => {
+    expect(matchesWorkspaceSearch(['Dental Clinic'], '')).toBe(true)
+    expect(matchesWorkspaceSearch(['Dental Clinic'], 'employer')).toBe(false)
   })
 })
 
