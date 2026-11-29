@@ -385,6 +385,20 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         capabilities: result.capabilities || get().capabilities,
         activeWorkspace,
       });
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('dentvision:workspace-switched', {
+          detail: activeWorkspace ? {
+            id: activeWorkspace.id,
+            scopeId: activeWorkspace.scopeId,
+            scopeType: activeWorkspace.scopeType,
+            organizationId: activeWorkspace.organizationId,
+            branchId: activeWorkspace.branchId || null,
+            name: activeWorkspace.name,
+            roleLabel: activeWorkspace.roleLabel,
+            roleKey: activeWorkspace.roleKey || null,
+          } : null,
+        }));
+      }
     } catch (err) {
       if (generation !== activeWorkspaceSwitchGeneration) return
       set({ error: (err as Error).message || 'Failed to switch clinic' });
