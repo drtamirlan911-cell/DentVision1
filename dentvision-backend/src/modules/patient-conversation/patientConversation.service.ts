@@ -33,7 +33,7 @@ const OPEN_STATUSES: PatientConversationStatus[] = ['WAITING', 'LIVE'];
 const ENCRYPTED_TEXT_PREFIX = 'ENC:';
 
 /** New patient/clinic conversation text must never silently fall back to plaintext. */
-function encryptConversationText(value: string): string {
+export function encryptPatientConversationText(value: string): string {
   const encrypted = encryptField(value);
   if (!encrypted || !encrypted.startsWith(ENCRYPTED_TEXT_PREFIX)) {
     throw new Error('[phi] Patient conversation encryption did not produce ciphertext');
@@ -42,18 +42,18 @@ function encryptConversationText(value: string): string {
 }
 
 /** Legacy unmarked rows remain readable until the separately approved backfill. */
-function decryptConversationText(value: string | null | undefined): string {
+export function decryptPatientConversationText(value: string | null | undefined): string {
   if (value == null) return '';
   return decryptField(value) ?? '';
 }
 
 function decodeConversation<T extends { escalationReason?: string | null }>(conversation: T): T {
   if (typeof conversation.escalationReason !== 'string') return conversation;
-  return { ...conversation, escalationReason: decryptConversationText(conversation.escalationReason) } as T;
+  return { ...conversation, escalationReason: decryptPatientConversationText(conversation.escalationReason) } as T;
 }
 
 function decodeMessage<T extends { body: string }>(message: T): T {
-  return { ...message, body: decryptConversationText(message.body) };
+  return { ...message, body: decryptPatientConversationText(message.body) };
 }
 
 /**
@@ -80,7 +80,7 @@ export async function getOrOpenConversation(
       patientUserId,
       clinicId,
       status: 'WAITING',
-      escalationReason: encryptConversationText(escalationReason),
+      escalationReason: encryptPatientConversationText(escalationReason),
     },
   });
   return decodeConversation(created);
@@ -130,7 +130,7 @@ export async function appendMessage(
         conversationId,
         authorType,
         authorUserId: authorUserId || null,
-        body: encryptConversationText(trimmed),
+        body: encryptPatientConversationText(trimmed),
       },
     }),
     prisma.patientConversation.update({
