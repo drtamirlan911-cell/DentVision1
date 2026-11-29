@@ -23,7 +23,7 @@ import { SUPPLIER_BENEFITS, PartnerBenefits } from '@/components/PartnerBenefits
 import SupplierTeamTab from './SupplierTeamTab';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 
-type TabId = 'overview' | 'sales' | 'stock' | 'returns' | 'ads' | 'analytics' | 'catalog' | 'team' | 'profile'
+type TabId = 'overview' | 'sales' | 'stock' | 'returns' | 'ads' | 'analytics' | 'finance' | 'catalog' | 'team' | 'profile'
 type SupplierDisputeResponseType = 'ACKNOWLEDGE_RETURN_REQUEST' | 'CONTEST_RETURN_REQUEST'
 
 interface SupplierCtx {
@@ -100,7 +100,10 @@ export default function SupplierWorkspace() {
   const isSupplierTab = useCallback((value: string | null): value is TabId => {
     const isBaseTab = value === 'overview' || value === 'sales' || value === 'stock' || value === 'returns'
       || value === 'ads' || value === 'analytics' || value === 'catalog' || value === 'profile'
-    return isBaseTab || (value === 'team' && me?.myRole === 'owner')
+    const canAccessFinance = me?.myRole === 'owner' || me?.myRole === 'manager'
+    return isBaseTab
+      || (value === 'finance' && canAccessFinance)
+      || (value === 'team' && me?.myRole === 'owner')
   }, [me?.myRole])
   const [tab, setTab] = useState<TabId>(() => isSupplierTab(requestedTab) ? requestedTab : 'overview')
   useEffect(() => {
@@ -115,6 +118,7 @@ export default function SupplierWorkspace() {
   }, [requestedTab, loading, isSupplierTab, searchParams, setSearchParams])
   const selectTab = useCallback((nextTab: TabId) => {
     if (nextTab === 'team' && me?.myRole !== 'owner') return
+    if (nextTab === 'finance' && me?.myRole !== 'owner' && me?.myRole !== 'manager') return
     setTab(nextTab)
     const next = new URLSearchParams(searchParams)
     if (nextTab === 'overview') next.delete('tab')
@@ -673,6 +677,7 @@ export default function SupplierWorkspace() {
     { id: 'returns', label: 'Возвраты', icon: <RotateCcw size={15} />, count: kpis.openReturns },
     { id: 'ads', label: 'Реклама', icon: <Megaphone size={15} /> },
     { id: 'analytics', label: 'Спрос', icon: <BarChart3 size={15} /> },
+    ...(canWrite ? [{ id: 'finance' as const, label: 'Финансы и выплаты', icon: <Wallet size={15} /> }] : []),
     { id: 'catalog', label: 'Каталог', icon: <Package size={15} /> },
     ...(me?.myRole === 'owner' ? [{ id: 'team' as const, label: 'Команда', icon: <Users size={15} /> }] : []),
     { id: 'profile', label: 'Профиль', icon: <Building2 size={15} /> },
@@ -1097,41 +1102,50 @@ export default function SupplierWorkspace() {
                   description="Когда клиники начнут чаще покупать ваши позиции, здесь появятся сигналы роста."
                 />
               )}
-              <Card padding="md" className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="text-xs text-txt-muted">Учётный баланс</p>
-                    <p className="mt-1 text-lg font-semibold text-txt-primary">{fmtMoney(kpis.accountingBalanceMinor)}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-txt-muted">Доступно к выплате</p>
-                    <p className="mt-1 text-lg font-semibold text-txt-primary">{fmtMoney(kpis.balanceMinor)}</p>
-                  </div>
-                  <Button variant="outline" className="min-h-11" icon={<Wallet size={15} />} disabled={!canWrite || !isPositiveMinor(kpis.balanceMinor)} onClick={handlePayout}>
-                    Запросить выплату ({fmtMoney(kpis.balanceMinor)})
-                  </Button>
-                </div>
-                <div className="border-t border-bdr-subtle pt-3">
-                  <h3 className="text-sm font-semibold text-txt-primary">История выплат</h3>
-                  {(dash?.payouts || []).length > 0 ? (
-                    <div className="mt-2 divide-y divide-bdr-subtle">
-                      {(dash.payouts as any[]).slice(0, 10).map((payout) => (
-                        <div key={payout.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                          <div>
-                            <p className="font-medium text-txt-primary">{fmtMoney(payout.amount)}</p>
-                            <p className="text-xs text-txt-muted">{new Date(payout.createdAt).toLocaleDateString('ru-RU')}</p>
-                          </div>
-                          <Badge variant={payout.status === 'paid' ? 'success' : payout.status === 'rejected' ? 'error' : 'outline'}>
-                            {({ requested: 'Заявлена', approved: 'Одобрена', paid: 'Выплачена', rejected: 'Отклонена' } as Record<string, string>)[payout.status] || payout.status}
-                          </Badge>
-                        </div>
-                      ))}
+            </div>
+          )}
+
+          {tab === 'finance' && (
+            <div className="space-y-4">
+              <div>
+                <h2 className="text-base font-semibold text-txt-primary">Финансы и выплаты</h2>
+                <p className="mt-1 text-sm text-txt-muted">Учётный баланс, доступные средства и история перечислений поставщику.</p>
+              </div>
+                <Card padding="md" className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs text-txt-muted">Учётный баланс</p>
+                      <p className="mt-1 text-lg font-semibold text-txt-primary">{fmtMoney(kpis.accountingBalanceMinor)}</p>
                     </div>
-                  ) : (
-                    <p className="mt-2 text-xs text-txt-muted">Запросов на выплату пока нет.</p>
-                  )}
-                </div>
-              </Card>
+                    <div>
+                      <p className="text-xs text-txt-muted">Доступно к выплате</p>
+                      <p className="mt-1 text-lg font-semibold text-txt-primary">{fmtMoney(kpis.balanceMinor)}</p>
+                    </div>
+                    <Button variant="outline" className="min-h-11" icon={<Wallet size={15} />} disabled={!canWrite || !isPositiveMinor(kpis.balanceMinor)} onClick={handlePayout}>
+                      Запросить выплату ({fmtMoney(kpis.balanceMinor)})
+                    </Button>
+                  </div>
+                  <div className="border-t border-bdr-subtle pt-3">
+                    <h3 className="text-sm font-semibold text-txt-primary">История выплат</h3>
+                    {(dash?.payouts || []).length > 0 ? (
+                      <div className="mt-2 divide-y divide-bdr-subtle">
+                        {(dash.payouts as any[]).slice(0, 10).map((payout) => (
+                          <div key={payout.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                            <div>
+                              <p className="font-medium text-txt-primary">{fmtMoney(payout.amount)}</p>
+                              <p className="text-xs text-txt-muted">{new Date(payout.createdAt).toLocaleDateString('ru-RU')}</p>
+                            </div>
+                            <Badge variant={payout.status === 'paid' ? 'success' : payout.status === 'rejected' ? 'error' : 'outline'}>
+                              {({ requested: 'Заявлена', approved: 'Одобрена', paid: 'Выплачена', rejected: 'Отклонена' } as Record<string, string>)[payout.status] || payout.status}
+                            </Badge>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="mt-2 text-xs text-txt-muted">Запросов на выплату пока нет.</p>
+                    )}
+                  </div>
+                </Card>
             </div>
           )}
 

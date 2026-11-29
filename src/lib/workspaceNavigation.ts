@@ -369,6 +369,10 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
     const supplierOwner = tokens.some((token) =>
       token === 'owner' || token.endsWith('.owner') || token.endsWith('_owner'),
     )
+    const supplierManager = tokens.some((token) =>
+      token === 'manager' || token.endsWith('.manager') || token.endsWith('_manager'),
+    )
+    const supplierFinance = supplierOwner || supplierManager
     return [
       group('supplier-operations', 'Работа с заказами', [
         item('sales', 'Заказы клиник', '/supplier?tab=sales', 'supplier'),
@@ -381,6 +385,11 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
         item('analytics', 'Аналитика спроса', '/supplier?tab=analytics', 'supplier'),
         item('profile', 'Профиль компании', '/supplier?tab=profile', 'supplier'),
       ]),
+      ...(supplierFinance ? [
+        group('supplier-finance', 'Финансы', [
+          item('finance', 'Финансы и выплаты', '/supplier?tab=finance', 'supplier'),
+        ]),
+      ] : []),
       ...(supplierOwner ? [
         group('supplier-management', 'Управление компанией', [
           item('team', 'Команда сотрудников', '/supplier?tab=team', 'supplier'),

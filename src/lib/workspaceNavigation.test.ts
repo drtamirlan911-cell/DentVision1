@@ -179,13 +179,16 @@ describe('role-aware workspace navigation', () => {
     expect(items.map((entry) => entry.path)).toContain('/supplier?tab=returns')
   })
 
-  it('shows supplier team management only to the owner, not a seller or manager', () => {
+  it('shows supplier finance to owners and managers but team management only to owners', () => {
     const owner = getWorkspaceNavigationGroups('SUPPLIER', 'supplier.owner').flatMap((entry) => entry.items)
     const seller = getWorkspaceNavigationGroups('SUPPLIER', 'supplier.seller').flatMap((entry) => entry.items)
     const manager = getWorkspaceNavigationGroups('SUPPLIER', 'supplier.manager').flatMap((entry) => entry.items)
     expect(owner.map((entry) => entry.id)).toContain('team')
+    expect(owner.map((entry) => entry.path)).toContain('/supplier?tab=finance')
     expect(seller.map((entry) => entry.id)).not.toContain('team')
+    expect(seller.map((entry) => entry.id)).not.toContain('finance')
     expect(manager.map((entry) => entry.id)).not.toContain('team')
+    expect(manager.map((entry) => entry.path)).toContain('/supplier?tab=finance')
   })
 
   it('separates medical-lab finance from the technician workflow', () => {
