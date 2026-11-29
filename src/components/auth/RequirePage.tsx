@@ -33,6 +33,8 @@ export function isScopedWorkspaceRouteAllowed(
     || scope === 'DENTAL_LAB' || scope === 'DENTAL_LABORATORY'
   ) {
     if (!String(pageId || '').startsWith('diagnostics')) return false
+    // Receiving partner workspaces may process existing referrals, but referral creation is a clinic-side action.
+    if (pageId === 'diagnostics-referral-create') return false
     const groups = getWorkspaceNavigationGroups(scope, roleKey)
     return groups.some((group) => group.items.some((item) =>
       isWorkspaceNavigationActive(pathname || '', search || '', item.path),
