@@ -32,6 +32,10 @@ let _accessToken: string | null = null;
 let _refreshToken: string | null = null;
 let _refreshPromise: Promise<string> | null = null;
 const workspaceSwitchGenerationRef = { current: 0 };
+/** Invalidate in-flight workspace switches when the authenticated identity changes. */
+export function invalidateWorkspaceSwitchRequests(): void {
+  workspaceSwitchGenerationRef.current += 1;
+}
 /** Set the canonical active context used by context-aware API/AI requests. */
 export function setWorkspaceContext(context: Parameters<typeof setActiveWorkspaceContext>[0]): void { setActiveWorkspaceContext(context); }
 export function getWorkspaceContext(): ReturnType<typeof getActiveWorkspaceContext> { return getActiveWorkspaceContext(); }
@@ -84,6 +88,7 @@ export function loadTokens(): { accessToken: string; refreshToken: string } | nu
   return null;
 }
 export function clearTokens(): void {
+  invalidateWorkspaceSwitchRequests();
   _accessToken = null; _refreshToken = null;
   try { sessionStorage.removeItem('dv_tokens'); } catch { /* ignore */ }
   try { localStorage.removeItem('dv_refresh'); } catch { /* ignore */ }

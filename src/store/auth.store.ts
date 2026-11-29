@@ -245,6 +245,11 @@ function pickActiveMembership(active: Membership | null, memberships: Membership
 // selected workspace, role, branch, page grants, or query scope.
 let activeWorkspaceSwitchGeneration = 0
 
+function invalidateWorkspaceSwitches(): void {
+  activeWorkspaceSwitchGeneration += 1
+  api.invalidateWorkspaceSwitchRequests()
+}
+
 async function applySignIn(set: (partial: Partial<AuthState>) => void, result: any): Promise<void> {
   const { accessToken, refreshToken } = result.tokens || result
   api.setTokens(accessToken, refreshToken)
@@ -271,6 +276,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   allClinics: [..._seedStore.clinics], allUsers: [..._seedStore.users],
 
   restoreSession: async () => {
+    invalidateWorkspaceSwitches()
     const stored = api.loadTokens(); if (!stored?.accessToken && !stored?.refreshToken) { set({ loading: false }); return }
     const inFlight = get()._restorePromise; if (inFlight) return inFlight
     const run = (async () => {
@@ -330,10 +336,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ _restorePromise: run }); return run
   },
 
-  login: async (loginStr, password) => { set({ loading: true, error: null }); try { await applySignIn(set, await api.login(loginStr, password)); return true } catch (err) { set({ loading: false, error: (err as Error).message || 'Login failed' }); return false } },
-  loginWithGoogle: async (idToken) => { set({ loading: true, error: null }); try { await applySignIn(set, await api.googleSignIn(idToken)); return true } catch (err) { set({ loading: false, error: (err as Error).message || 'Google sign-in failed' }); return false } },
-  logout: () => { try { useAIStore.getState().resetAI() } catch { /* ignore */ }; api.clearTokens(); syncWorkspaceReadModel(null); set({ user: null, token: null, refreshToken: null, clinic: null, clinics: [], activeMembership: null, activeClinic: null, permissions: [], pages: [], effectiveRole: null, workspaceContexts: [], activeWorkspace: null, capabilities: { canSeeSalary: false, canAddStaff: false, canSeeAudit: false, canBackup: false, canSeeReports: false, canSeeExpenses: false, canManageClinicSettings: false, canManageFinance: false, ownDataOnly: false, readOnly: false }, loading: false, error: null }) },
-  register: async (formData) => { set({ loading: true, error: null }); try { const result = await api.register(formData); const { accessToken, refreshToken } = result.tokens || result; if (accessToken) api.setTokens(accessToken, refreshToken); let user = normalizeUser(result.user); let memberships = mapMemberships(result.memberships || []); let activeMembership = pickActiveMembership(mapActiveMembership(result.activeMembership), memberships); let permissions: string[] = Array.isArray(result.permissions) ? result.permissions : []; if (accessToken && (!user || result.memberships === undefined)) { const me = await hydrateAuthFromMe(); user = me.user; memberships = me.memberships; activeMembership = pickActiveMembership(me.activeMembership, memberships); permissions = me.permissions } const workspaceContexts = ((await api.getMyContexts().catch(() => ({ contexts: [] }))).contexts || []) as WorkspaceContext[]
+  login: async (loginStr, password) => { invalidateWorkspaceSwitches(); set({ loading: true, error: null }); try { await applySignIn(set, await api.login(loginStr, password)); return true } catch (err) { set({ loading: false, error: (err as Error).message || 'Login failed' }); return false } },
+  loginWithGoogle: async (idToken) => { invalidateWorkspaceSwitches(); set({ loading: true, error: null }); try { await applySignIn(set, await api.googleSignIn(idToken)); return true } catch (err) { set({ loading: false, error: (err as Error).message || 'Google sign-in failed' }); return false } },
+  logout: () => { invalidateWorkspaceSwitches(); try { useAIStore.getState().resetAI() } catch { /* ignore */ }; api.clearTokens(); syncWorkspaceReadModel(null); set({ user: null, token: null, refreshToken: null, clinic: null, clinics: [], activeMembership: null, activeClinic: null, permissions: [], pages: [], effectiveRole: null, workspaceContexts: [], activeWorkspace: null, capabilities: { canSeeSalary: false, canAddStaff: false, canSeeAudit: false, canBackup: false, canSeeReports: false, canSeeExpenses: false, canManageClinicSettings: false, canManageFinance: false, ownDataOnly: false, readOnly: false }, loading: false, error: null }) },
+  register: async (formData) => { invalidateWorkspaceSwitches(); set({ loading: true, error: null }); try { const result = await api.register(formData); const { accessToken, refreshToken } = result.tokens || result; if (accessToken) api.setTokens(accessToken, refreshToken); let user = normalizeUser(result.user); let memberships = mapMemberships(result.memberships || []); let activeMembership = pickActiveMembership(mapActiveMembership(result.activeMembership), memberships); let permissions: string[] = Array.isArray(result.permissions) ? result.permissions : []; if (accessToken && (!user || result.memberships === undefined)) { const me = await hydrateAuthFromMe(); user = me.user; memberships = me.memberships; activeMembership = pickActiveMembership(me.activeMembership, memberships); permissions = me.permissions } const workspaceContexts = ((await api.getMyContexts().catch(() => ({ contexts: [] }))).contexts || []) as WorkspaceContext[]
       const activeWorkspace = resolveWorkspaceFromToken(workspaceContexts, accessToken)
         || workspaceContexts.find((w) => w.scopeType === 'CLINIC' && w.scopeId === activeMembership?.clinicId)
         || selectWorkspaceContext(workspaceContexts, {})
@@ -353,8 +359,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   switchClinic: async (clinicId) => {
+    const generation = ++activeWorkspaceSwitchGeneration
+    api.invalidateWorkspaceSwitchRequests()
     try {
       const result = await api.switchClinic(clinicId);
+      if (generation !== activeWorkspaceSwitchGeneration) return
       if (result?.accessToken) api.setTokens(result.accessToken, result.refreshToken ?? null);
       let activeMembership = mapActiveMembership(result?.activeMembership);
       if (!activeMembership && clinicId) activeMembership = get().clinics.find((m) => m.clinicId === clinicId) || null;
@@ -377,6 +386,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         activeWorkspace,
       });
     } catch (err) {
+      if (generation !== activeWorkspaceSwitchGeneration) return
       set({ error: (err as Error).message || 'Failed to switch clinic' });
       throw err;
     }

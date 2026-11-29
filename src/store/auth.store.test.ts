@@ -7,6 +7,7 @@ vi.mock('@/utils/api', () => ({
   getMyContexts: vi.fn(),
   setTokens: vi.fn(),
   clearTokens: vi.fn(),
+  invalidateWorkspaceSwitchRequests: vi.fn(),
   loadTokens: vi.fn(),
   switchClinic: vi.fn(),
   switchWorkspace: vi.fn(),
@@ -119,6 +120,74 @@ describe('auth store - workspace switching', () => {
     expect(useAuthStore.getState().activeWorkspace).toBeNull()
     expect(useAuthStore.getState().activeMembership).toBeNull()
     expect(useAuthStore.getState().clinic).toBeNull()
+  })
+
+  it('does not restore a pending workspace switch after logout', async () => {
+    const workspace = {
+      id: 'supplier-pending', scopeType: 'SUPPLIER', scopeId: 'supplier-pending',
+      organizationId: 'org-pending', name: 'Pending Supplier', roleKey: 'supplier_manager',
+    } as any
+    let resolveSwitch: (value: any) => void = () => undefined
+    vi.mocked(api.switchWorkspace).mockImplementation(
+      () => new Promise((resolve) => { resolveSwitch = resolve }),
+    )
+
+    const pendingSwitch = useAuthStore.getState().switchWorkspace(workspace)
+    useAuthStore.getState().logout()
+
+    resolveSwitch({
+      accessToken: 'stale-access-token',
+      refreshToken: 'stale-refresh-token',
+      permissions: ['supplier.orders.read'],
+      pages: ['supplier'],
+      effectiveRole: 'supplier_manager',
+    })
+
+    await expect(pendingSwitch).resolves.toBe(false)
+    expect(useAuthStore.getState().user).toBeNull()
+    expect(useAuthStore.getState().activeWorkspace).toBeNull()
+    expect(useAuthStore.getState().token).toBeNull()
+    expect(api.setTokens).not.toHaveBeenCalled()
+    expect(api.clearTokens).toHaveBeenCalled()
+    expect(api.invalidateWorkspaceSwitchRequests).toHaveBeenCalled()
+  })
+
+  it('does not let a pending legacy clinic switch overwrite a newer workspace', async () => {
+    const clinicWorkspace = {
+      id: 'clinic-workspace', scopeType: 'CLINIC', scopeId: 'clinic-1',
+      organizationId: 'clinic-org', name: 'Clinic One', roleKey: 'doctor',
+    } as any
+    const supplierWorkspace = {
+      id: 'supplier-workspace', scopeType: 'SUPPLIER', scopeId: 'supplier-1',
+      organizationId: 'supplier-org', name: 'Supplier One', roleKey: 'supplier_owner',
+    } as any
+    let resolveClinic: (value: any) => void = () => undefined
+    vi.mocked(api.switchClinic).mockImplementation(
+      () => new Promise((resolve) => { resolveClinic = resolve }),
+    )
+    vi.mocked(api.switchWorkspace).mockResolvedValue({
+      accessToken: 'supplier-token', refreshToken: 'supplier-refresh',
+      permissions: ['supplier.orders.read'], pages: ['supplier'],
+      effectiveRole: 'supplier_owner',
+    } as any)
+    vi.mocked(api.getMe).mockResolvedValue({
+      user: { id: 'person-1', role: 'user' }, memberships: [],
+      activeMembership: null, permissions: ['supplier.orders.read'],
+      pages: ['supplier'], effectiveRole: 'supplier_owner', capabilities: {},
+    } as any)
+    vi.mocked(api.getMyContexts).mockResolvedValue({ contexts: [clinicWorkspace, supplierWorkspace] } as any)
+
+    const clinicSwitch = useAuthStore.getState().switchClinic('clinic-1')
+    const workspaceSwitch = useAuthStore.getState().switchWorkspace(supplierWorkspace)
+    await expect(workspaceSwitch).resolves.toBe(true)
+
+    resolveClinic({ accessToken: 'stale-clinic-token', refreshToken: 'stale-clinic-refresh' })
+    await clinicSwitch
+
+    expect(useAuthStore.getState().activeWorkspace?.id).toBe('supplier-workspace')
+    expect(useAuthStore.getState().activeWorkspace?.roleKey).toBe('supplier_owner')
+    expect(api.setTokens).toHaveBeenCalledTimes(1)
+    expect(api.setTokens).toHaveBeenCalledWith('supplier-token', 'supplier-refresh')
   })
 
   it('keeps the last-started workspace selection when switch requests finish out of order', async () => {
