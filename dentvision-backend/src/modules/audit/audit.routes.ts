@@ -131,7 +131,7 @@ auditRouter.post('/backup', requirePermission('backup.read'), async (req: AuthRe
     const patientIds = patients.map((patient) => patient.id);
     const branchWhere = allowedBranchIds ? { in: allowedBranchIds } : undefined;
     const appointmentWhere = allowedBranchIds
-      ? { clinicId, OR: [{ branchId: branchWhere }, { patientId: { in: patientIds } }] }
+      ? { clinicId, OR: [{ branchId: branchWhere }, { branchId: null, patientId: { in: patientIds } }] }
       : { clinicId };
     const patientRelationWhere = allowedBranchIds
       ? { patientId: { in: patientIds } }
@@ -140,7 +140,7 @@ auditRouter.post('/backup', requirePermission('backup.read'), async (req: AuthRe
       ? { OR: [{ patientId: { in: patientIds } }, { clinicId, patientId: null }] }
       : { clinicId };
     const invoiceWhere = allowedBranchIds
-      ? { clinicId, OR: [{ branchId: branchWhere }, { patientId: { in: patientIds } }] }
+      ? { clinicId, OR: [{ branchId: branchWhere }, { branchId: null, patientId: { in: patientIds } }] }
       : { clinicId };
     const labOrderWhere = allowedBranchIds
       ? { clinicId, OR: [{ branchId: branchWhere }, { patientId: { in: patientIds } }] }
@@ -182,7 +182,7 @@ auditRouter.post('/backup', requirePermission('backup.read'), async (req: AuthRe
         clinicId,
         scope: isSuper ? 'PLATFORM_ADMIN' : 'ACTIVE_ORGANIZATION_BRANCHES',
         branchIds: allowedBranchIds,
-        tables: 13,
+        tables: 14,
         records: [
           members, patients, appointments, visits, teeth, treatmentPlans,
           patientImages, documents, invoices, inventory, labOrders, orders, auditLogs,
