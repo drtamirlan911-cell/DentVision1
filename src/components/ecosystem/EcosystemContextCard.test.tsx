@@ -231,6 +231,28 @@ describe('EcosystemContextCard active workspace shortcut', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/school');
   })
 
+  it('returns a clinic accountant to the finance ledger instead of the cashier', () => {
+    useAuthStore.setState({
+      pages: ['analytics', 'finance', 'cashier', 'pricelist'],
+      workspaceContexts: [{
+        id: 'clinic-accountant-workspace', scopeType: 'CLINIC', scopeId: 'clinic-accountant-1',
+        name: 'Dental Clinic', roleKey: 'clinic.accountant', roleLabel: 'Бухгалтер',
+      }] as any,
+      activeWorkspace: {
+        id: 'clinic-accountant-workspace', scopeType: 'CLINIC', scopeId: 'clinic-accountant-1',
+        name: 'Dental Clinic', roleKey: 'clinic.accountant', roleLabel: 'Бухгалтер', switchedAt: 6,
+      } as any,
+    });
+    render(
+      <MemoryRouter initialEntries={['/crm/cashier']}>
+        <EcosystemContextCard user={null} />
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть рабочий кабинет' }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/crm/finance');
+  })
+
   it('returns a finance-scoped clinic employee to an allowed cashier page', () => {
     useAuthStore.setState({
       pages: ['cashier', 'billing'],
