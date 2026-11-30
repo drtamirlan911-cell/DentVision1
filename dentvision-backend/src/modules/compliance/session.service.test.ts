@@ -41,6 +41,11 @@ describe('expireSession ownership boundary', () => {
 });
 
 describe('active session validation', () => {
+  beforeEach(() => {
+    findFirst.mockReset();
+    findFirst.mockResolvedValue({ id: 'session-a' });
+  });
+
   it('binds a valid session to both the session ID and authenticated user', async () => {
     await expect(hasActiveSession('session-a', 'user-a')).resolves.toBe(true);
     expect(findFirst).toHaveBeenCalledWith({
