@@ -168,6 +168,10 @@ function workspaceOrganizationTypeMatches(workspaceScopeType: unknown, tokenOrga
     || (workspaceType === 'LECTURER' && organizationType === 'ACADEMY');
 }
 
+function isExplicitGlobalWorkspaceToken(token: string | null | undefined): boolean {
+  return getTokenContext(token).globalContext === true;
+}
+
 function hasWorkspaceIdentityClaims(token: string | null | undefined): boolean {
   const claims = getTokenContext(token);
   return Boolean(
@@ -386,12 +390,15 @@ async function applySignIn(set: (partial: Partial<AuthState>) => void, result: a
     capabilities = me.capabilities
   }
 
+  const explicitGlobalContext = isExplicitGlobalWorkspaceToken(accessToken)
   const hasIdentityClaims = hasWorkspaceIdentityClaims(accessToken)
-  const activeWorkspace = resolveWorkspaceFromToken(workspaceContexts, accessToken)
-    || (!hasIdentityClaims
-      ? workspaceContexts.find((workspace) => workspace.scopeType === 'CLINIC' && workspace.scopeId === activeMembership?.clinicId)
-        || selectWorkspaceContext(workspaceContexts, {})
-      : null)
+  const activeWorkspace = explicitGlobalContext
+    ? null
+    : resolveWorkspaceFromToken(workspaceContexts, accessToken)
+      || (!hasIdentityClaims
+        ? workspaceContexts.find((workspace) => workspace.scopeType === 'CLINIC' && workspace.scopeId === activeMembership?.clinicId)
+          || selectWorkspaceContext(workspaceContexts, {})
+        : null)
 
   if (hasIdentityClaims && !activeWorkspace) {
     // A token-bound organization that cannot be reconciled with the caller's
@@ -402,7 +409,7 @@ async function applySignIn(set: (partial: Partial<AuthState>) => void, result: a
     pages = []
     effectiveRole = null
     capabilities = { canSeeSalary: false, canAddStaff: false, canSeeAudit: false, canBackup: false, canSeeReports: false, canSeeExpenses: false, canManageClinicSettings: false, canManageFinance: false, ownDataOnly: false, readOnly: false }
-  } else if (activeWorkspace?.scopeType !== 'CLINIC') {
+  } else if (explicitGlobalContext || activeWorkspace?.scopeType !== 'CLINIC') {
     activeMembership = null
   }
 
@@ -453,10 +460,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           tokenContext.lecturerId ||
           tokenContext.organizationType,
         );
-        // A partner workspace (diagnostics/lab/supplier/academy) may coexist with
-        // clinic memberships. Never "repair" its token by silently switching to
-        // the first clinic membership just because clinicId is absent.
-        if (me.activeMembership?.clinicId && !getTokenClinicId(accessToken) && !hasScopedNonClinicContext) {
+        const explicitGlobalContext = isExplicitGlobalWorkspaceToken(accessToken);
+        // A partner/global workspace may coexist with clinic memberships.
+        // Never repair a deliberately global or partner-scoped token by
+        // switching to the first clinic membership.
+        if (!explicitGlobalContext && me.activeMembership?.clinicId && !getTokenClinicId(accessToken) && !hasScopedNonClinicContext) {
           const switched = await api.switchClinic(me.activeMembership.clinicId);
           accessToken = switched.accessToken || accessToken;
           refreshToken = switched.refreshToken || refreshToken;
@@ -465,11 +473,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         let workspaceContexts: WorkspaceContext[] = [];
         try { workspaceContexts = (await api.getMyContexts()).contexts || []; } catch { workspaceContexts = get().workspaceContexts; }
         const hasIdentityClaims = hasWorkspaceIdentityClaims(accessToken);
-        const activeWorkspace = resolveWorkspaceFromToken(workspaceContexts, accessToken)
-          || (!hasIdentityClaims
-            ? workspaceContexts.find((workspace) => workspace.scopeType === 'CLINIC' && workspace.scopeId === me.activeMembership?.clinicId)
-              || selectWorkspaceContext(workspaceContexts, {})
-            : null);
+        const activeWorkspace = explicitGlobalContext
+          ? null
+          : resolveWorkspaceFromToken(workspaceContexts, accessToken)
+            || (!hasIdentityClaims
+              ? workspaceContexts.find((workspace) => workspace.scopeType === 'CLINIC' && workspace.scopeId === me.activeMembership?.clinicId)
+                || selectWorkspaceContext(workspaceContexts, {})
+              : null);
         const unresolvedIdentity = hasIdentityClaims && !activeWorkspace;
         const activeMembership = activeWorkspace?.scopeType === 'CLINIC' ? me.activeMembership : null;
         const permissions = unresolvedIdentity ? [] : me.permissions;
@@ -526,11 +536,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       const workspaceContexts = ((await api.getMyContexts().catch(() => ({ contexts: [] }))).contexts || []) as WorkspaceContext[]
       const hasIdentityClaims = hasWorkspaceIdentityClaims(accessToken)
-      const activeWorkspace = resolveWorkspaceFromToken(workspaceContexts, accessToken)
-        || (!hasIdentityClaims
-          ? workspaceContexts.find((workspace) => workspace.scopeType === 'CLINIC' && workspace.scopeId === activeMembership?.clinicId)
-            || selectWorkspaceContext(workspaceContexts, {})
-          : null)
+      const explicitGlobalContext = isExplicitGlobalWorkspaceToken(accessToken)
+      const activeWorkspace = explicitGlobalContext
+        ? null
+        : resolveWorkspaceFromToken(workspaceContexts, accessToken)
+          || (!hasIdentityClaims
+            ? workspaceContexts.find((workspace) => workspace.scopeType === 'CLINIC' && workspace.scopeId === activeMembership?.clinicId)
+              || selectWorkspaceContext(workspaceContexts, {})
+            : null)
 
       if (hasIdentityClaims && !activeWorkspace) {
         activeMembership = null
@@ -538,7 +551,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         pages = []
         effectiveRole = null
         capabilities = { canSeeSalary: false, canAddStaff: false, canSeeAudit: false, canBackup: false, canSeeReports: false, canSeeExpenses: false, canManageClinicSettings: false, canManageFinance: false, ownDataOnly: false, readOnly: false }
-      } else if (activeWorkspace?.scopeType !== 'CLINIC') {
+      } else if (explicitGlobalContext || activeWorkspace?.scopeType !== 'CLINIC') {
         activeMembership = null
       }
 
