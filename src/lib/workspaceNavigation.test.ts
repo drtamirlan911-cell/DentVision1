@@ -195,10 +195,13 @@ describe('role-aware workspace navigation', () => {
 
   it('shows supplier finance to owners and managers but team management only to owners', () => {
     const owner = getWorkspaceNavigationGroups('SUPPLIER', 'supplier.owner').flatMap((entry) => entry.items)
+    const canonicalOwner = getWorkspaceNavigationGroups('SUPPLIER', 'supplier.owner,seller').flatMap((entry) => entry.items)
     const seller = getWorkspaceNavigationGroups('SUPPLIER', 'supplier.seller').flatMap((entry) => entry.items)
     const manager = getWorkspaceNavigationGroups('SUPPLIER', 'supplier.manager').flatMap((entry) => entry.items)
     expect(owner.map((entry) => entry.id)).toContain('team')
     expect(owner.map((entry) => entry.path)).toContain('/supplier?tab=finance')
+    expect(canonicalOwner.map((entry) => entry.id)).toContain('team')
+    expect(canonicalOwner.map((entry) => entry.path)).toContain('/supplier?tab=finance')
     expect(seller.map((entry) => entry.id)).not.toContain('team')
     expect(seller.map((entry) => entry.id)).not.toContain('finance')
     expect(manager.map((entry) => entry.id)).not.toContain('team')

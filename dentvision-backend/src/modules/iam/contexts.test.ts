@@ -65,6 +65,69 @@ describe('branch-scoped partner workspace contexts', () => {
   });
 });
 
+describe('canonical supplier workspaces preserve operational membership roles', () => {
+  it.each([
+    ['owner', 'supplier.owner,seller', 'Владелец'],
+    ['manager', 'supplier.manager,seller', 'Управляющий'],
+    ['seller', 'supplier.seller,seller', 'Продавец'],
+  ])('combines SupplierMember %s with canonical seller permissions', (membershipRole, expectedRoleKey, expectedLabel) => {
+    const contexts = buildWorkspaceContexts({
+      ...empty,
+      supplierMemberships: [{
+        id: 'supplier-member-1',
+        role: membershipRole,
+        supplierId: 'supplier-1',
+        supplier: { id: 'supplier-1', name: 'Dental Supply' },
+      }],
+      persons: [{
+        id: 'supplier-person',
+        personType: 'STAFF',
+        organization: {
+          id: 'supplier-org',
+          name: 'Dental Supply',
+          type: 'SUPPLIER_COMPANY',
+          originalId: 'supplier-1',
+        },
+        personRoles: [{
+          scopeType: 'organization',
+          scopeId: 'supplier-org',
+          role: { key: 'seller' },
+        }],
+      }],
+    });
+
+    expect(contexts).toHaveLength(1);
+    expect(contexts[0].scopeType).toBe('SUPPLIER');
+    expect(contexts[0].roleKey).toBe(expectedRoleKey);
+    expect(contexts[0].roleLabel).toBe(expectedLabel);
+  });
+
+  it('does not invent an owner role when only canonical seller access exists', () => {
+    const contexts = buildWorkspaceContexts({
+      ...empty,
+      persons: [{
+        id: 'supplier-person',
+        personType: 'STAFF',
+        organization: {
+          id: 'supplier-org',
+          name: 'Dental Supply',
+          type: 'SUPPLIER_COMPANY',
+          originalId: 'supplier-1',
+        },
+        personRoles: [{
+          scopeType: 'organization',
+          scopeId: 'supplier-org',
+          role: { key: 'seller' },
+        }],
+      }],
+    });
+
+    expect(contexts).toHaveLength(1);
+    expect(contexts[0].roleKey).toBe('seller');
+    expect(contexts[0].roleLabel).toBe('Продавец');
+  });
+});
+
 describe('workspace contexts', () => {
   it('returns one row for a clinic that exists in both halves', () => {
     // The #174/#175 backfill mirrors every ClinicMember into a Person, so this

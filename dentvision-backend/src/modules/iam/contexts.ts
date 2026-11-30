@@ -269,6 +269,18 @@ export function buildWorkspaceContexts(sources: ContextSources): WorkspaceContex
     byIdentity.set(entry.id, entry);
   };
 
+  // SupplierMember stores an additional operational role (owner/manager/seller)
+  // that is not represented by the generic canonical "seller" permission role.
+  // Keep it alongside the canonical role so the frontend can render owner-only
+  // team management and owner/manager finance navigation without changing API
+  // authorization, which continues to use the verified SupplierMember row.
+  const supplierRoleByEntityId = new Map(
+    sources.supplierMemberships.map((membership) => [
+      membership.supplierId,
+      `supplier.${String(membership.role || 'seller').trim().toLowerCase()}`,
+    ]),
+  );
+
   // Canonical PersonRole is the source of truth for partner role identity.
   // Legacy membership rows intentionally store coarse operational roles, so
   // using them directly can lose the scoped application role.
@@ -377,10 +389,14 @@ export function buildWorkspaceContexts(sources: ContextSources): WorkspaceContex
         ? p.originalId || org.originalId || org.id
         : org.originalId || org.id;
 
-    const roleKey = (p.personRoles || [])
+    const canonicalRoleKeys = (p.personRoles || [])
       .filter((pr) => pr.scopeType === 'organization' && pr.scopeId === org.id)
-      .map((pr) => pr.role.key)
-      .join(',') || p.personType.toLowerCase();
+      .map((pr) => pr.role.key);
+    const supplierMembershipRole = scopeType === 'SUPPLIER' ? supplierRoleByEntityId.get(entityId) : undefined;
+    const roleKey = [
+      supplierMembershipRole,
+      ...canonicalRoleKeys,
+    ].filter((key): key is string => Boolean(key)).join(',') || p.personType.toLowerCase();
 
     const memberBranchId = shouldAttachMemberPartnerBranchHint(roleKey)
       ? (p.branchMemberships || []).find((membership) =>
