@@ -131,7 +131,7 @@ describe('auth store - clinics', () => {
   it('stores memberships on login', async () => {
     vi.mocked(api.login).mockResolvedValue({
       user: { id: '1', name: 'Doc' },
-      tokens: { accessToken: 'at', refreshToken: 'rt' },
+      tokens: { accessToken: accessTokenFor({ clinicId: 'c1', organizationId: 'clinic-org', organizationType: 'CLINIC' }), refreshToken: 'rt' },
       memberships: [
         { clinicId: 'c1', role: 'doctor' },
         { clinicId: 'c2', role: 'assistant' },
@@ -251,6 +251,17 @@ describe('auth store - clinic settings visibility', () => {
         role: 'OWNER',
         clinic: { id: 'c1', name: 'Demo' },
       },
+    } as any)
+    vi.mocked(api.getMyContexts).mockResolvedValue({
+      contexts: [{
+        id: 'clinic-workspace',
+        scopeType: 'CLINIC',
+        scopeId: 'c1',
+        organizationId: 'clinic-org',
+        name: 'Demo',
+        roleKey: 'owner',
+        roleLabel: 'Владелец',
+      }],
     } as any)
 
     await useAuthStore.getState().login('owner@dentvision.kz', 'Demo1234!')
