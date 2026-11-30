@@ -92,6 +92,31 @@ describe('resolveAuthContext — preferred clinic', () => {
     expect(ctx.clinicId).toBe(CLINIC_ID);
   });
 
+  it('accepts an organization-scoped accountant PersonRole without a global accountant UserRole', async () => {
+    organizationFindFirst.mockResolvedValueOnce({ id: ORG_ID });
+    personFindFirst.mockResolvedValueOnce({
+      personType: 'STAFF',
+      organizationId: ORG_ID,
+      organization: clinicOrg,
+      personRoles: [{
+        scopeType: 'organization',
+        scopeId: ORG_ID,
+        role: { key: 'accountant' },
+      }],
+    });
+
+    const ctx = await resolveAuthContext(USER_ID, { clinicId: CLINIC_ID });
+
+    expect(ctx).toMatchObject({
+      organizationId: ORG_ID,
+      organizationOriginalId: CLINIC_ID,
+      organizationType: 'CLINIC',
+      personType: 'STAFF',
+      clinicId: CLINIC_ID,
+    });
+    expect(clinicMemberFindUnique).not.toHaveBeenCalled();
+  });
+
   it('does not fall back to a legacy membership for an archived organization', async () => {
     organizationFindFirst.mockResolvedValueOnce({ id: ORG_ID, archivedAt: new Date() });
     const ctx = await resolveAuthContext(USER_ID, { clinicId: CLINIC_ID });
