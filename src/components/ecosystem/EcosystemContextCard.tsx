@@ -28,10 +28,6 @@ export const EcosystemContextCard: React.FC<Props> = ({ user, collapsed = false,
   const navigate = useNavigate();
   const { activeWorkspace, workspaceContexts, pages } = useAuth();
   const hasUnselectedWorkspaces = workspaceContexts.length > 0 && !activeWorkspace;
-  const globalRole = [((user as any)?.platformRole || ''), ((user as any)?.role || '')]
-    .filter(Boolean)
-    .join(' ')
-    .toLowerCase();
   const personalHome = getPersonalWorkspaceHomeTarget({
     platformRole: (user as any)?.platformRole,
     role: (user as any)?.role,

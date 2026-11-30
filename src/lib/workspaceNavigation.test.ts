@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  getPersonalWorkspaceHomeTarget,
   getWorkspaceHomeTarget,
   getWorkspaceNavigationGroups,
   isPartnerWorkspaceType,
