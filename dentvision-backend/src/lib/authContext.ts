@@ -59,7 +59,7 @@ function contextFromPerson(person: PersonWithContextRole, organizationId: string
     organizationName: org.name,
     personType: person.personType || undefined,
     clinicId: org.type === 'CLINIC' ? org.originalId || undefined : undefined,
-    supplierId: org.originalType === 'Supplier' ? org.originalId || undefined : undefined,
+    supplierId: org.type === 'SUPPLIER_COMPANY' ? org.originalId || undefined : undefined,
     lecturerId: person.originalType === 'Lecturer' ? person.originalId || undefined : undefined,
   };
 }
@@ -184,8 +184,10 @@ export async function resolveAuthContext(
     if (preferred?.supplierId && context.supplierId !== preferred.supplierId) return false;
     if (preferred?.lecturerId && context.lecturerId !== preferred.lecturerId) return false;
     const actualType = String(context.organizationType || '').toUpperCase();
+    const supplierTypes = new Set(['SUPPLIER', 'SUPPLIER_COMPANY']);
     if (preferredType && actualType && preferredType !== actualType
-      && !(preferredType === 'LECTURER' && actualType === 'ACADEMY')) return false;
+      && !(preferredType === 'LECTURER' && actualType === 'ACADEMY')
+      && !(supplierTypes.has(preferredType) && supplierTypes.has(actualType))) return false;
     return true;
   };
   const hasPreferredIdentity = Boolean(
@@ -319,6 +321,7 @@ export async function resolveAuthContext(
       const ctx = await contextForClinic(userId, branch.clinic_id);
       if (!ctx) return {};
       if (preferred.organizationId && ctx.organizationId !== preferred.organizationId) return {};
+      if (!typeMatches(ctx)) return {};
       if (!branch.active) return ctx;
 
       const membership = await prisma.clinicMember.findUnique({
@@ -331,7 +334,7 @@ export async function resolveAuthContext(
 
     if (!branch.organization_id) return {};
     const ctx = await contextForOrganization(userId, preferred.organizationId || branch.organization_id);
-    if (!ctx || ctx.organizationId !== branch.organization_id) return {};
+    if (!ctx || ctx.organizationId !== branch.organization_id || !typeMatches(ctx)) return {};
     // Preserve organization access while removing the stale archived branch claim.
     if (!branch.active) return ctx;
     const person = await prisma.person.findFirst({
