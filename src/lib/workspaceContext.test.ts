@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { beginWorkspaceRequest, contextRequestHeaders, filterWorkspaceContexts, isWorkspaceRequestCurrent, resolveGlobalRoleLabel, selectWorkspaceContext, workflowContext, workspaceContextFrom } from './workspaceContext'
+import { beginWorkspaceRequest, contextRequestHeaders, filterWorkspaceContexts, isWorkspaceRequestCurrent, resolveActiveWorkspaceContext, resolveGlobalRoleLabel, selectWorkspaceContext, workflowContext, workspaceContextFrom } from './workspaceContext'
 
 describe('workspace context contract', () => {
   const source = {
@@ -102,6 +102,37 @@ describe('workspace context contract', () => {
       { scopeId: 'supplier-b', organizationId: 'org-b' },
     ]
     expect(selectWorkspaceContext(contexts, { scopeId: 'missing', organizationId: 'missing' })).toBeNull()
+  })
+
+  it('does not let a matching workspace id bypass a mismatched organization identity', () => {
+    const contexts = [
+      { id: 'workspace-a', scopeId: 'supplier-a', organizationId: 'org-a' },
+    ]
+    expect(resolveActiveWorkspaceContext(contexts, {
+      id: 'workspace-a',
+      scopeId: 'supplier-a',
+      organizationId: 'org-b',
+    })).toBeNull()
+  })
+
+  it('uses the exact scoped identity before a stale workspace id', () => {
+    const contexts = [
+      { id: 'workspace-a', scopeId: 'supplier-a', organizationId: 'org-a' },
+      { id: 'workspace-b', scopeId: 'supplier-b', organizationId: 'org-b' },
+    ]
+    expect(resolveActiveWorkspaceContext(contexts, {
+      id: 'workspace-a',
+      scopeId: 'supplier-b',
+      organizationId: 'org-b',
+    })?.id).toBe('workspace-b')
+  })
+
+  it('uses an id-only fallback only when no canonical identity is available', () => {
+    const contexts = [
+      { id: 'workspace-a', scopeId: 'supplier-a', organizationId: 'org-a' },
+    ]
+    expect(resolveActiveWorkspaceContext(contexts, { id: 'workspace-a' })?.id).toBe('workspace-a')
+    expect(resolveActiveWorkspaceContext(contexts, { id: 'missing' })).toBeNull()
   })
 
   it('can require explicit selection even when only one membership exists', () => {
