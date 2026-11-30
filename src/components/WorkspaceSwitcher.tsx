@@ -47,7 +47,7 @@ function workspaceTypeLabel(workspace: WorkspaceContext): string {
     scopeType: workspace.scopeType,
     roleKey: workspace.roleKey || workspace.role,
   })?.label
-  if (label) return label.replace(/^(?:Кабинет|Рабочее место)\s+/i, '')
+  if (label) return label
   const fallback: Record<string, string> = {
     CLINIC: 'Стоматологическая клиника',
     DIAGNOSTIC_CENTER: 'Диагностический центр',
@@ -324,6 +324,10 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
                     type="button"
                     disabled={!!busyId}
                     onClick={() => void pick(ws)}
+                    data-workspace-id={ws.id}
+                    data-workspace-scope={ws.scopeType}
+                    data-workspace-role={ws.roleKey || ws.role || ''}
+                    title={`${ws.name} · ${workspaceTypeLabel(ws)} · ${workspaceRoleLabel(ws)}`}
                     aria-current={active ? 'true' : undefined}
                     className={cn('w-full flex items-center gap-2.5 px-2.5 py-2 min-h-12 rounded-xl text-left border transition-[background-color,border-color,color] duration-150 disabled:opacity-60', active ? 'border-dv-gold/50 bg-dv-gold/10 text-txt-primary' : 'border-transparent text-txt-primary hover:border-bdr-subtle hover:bg-surface-2')}
                   >
@@ -383,7 +387,7 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
         }
         setOpen((v) => !v)
       }}
-        className={cn('group flex items-center gap-2 max-w-[8.5rem] xs:max-w-[10rem] sm:max-w-[16rem] min-h-11 px-2.5 py-1.5 rounded-xl', 'bg-surface-raised border border-bdr-strong text-txt-primary shadow-elev-1 hover:bg-surface-raised-hover hover:border-dv-gold/60 hover:shadow-elev-2 transition-[background-color,border-color,box-shadow] duration-150', open && 'border-dv-gold/70 shadow-elev-2')}
+        className={cn('group flex items-center gap-2 max-w-[8.5rem] xs:max-w-[10rem] sm:max-w-[18rem] lg:max-w-[20rem] min-h-11 px-2.5 py-1.5 rounded-xl', 'bg-surface-raised border border-bdr-strong text-txt-primary shadow-elev-1 hover:bg-surface-raised-hover hover:border-dv-gold/60 hover:shadow-elev-2 transition-[background-color,border-color,box-shadow] duration-150', open && 'border-dv-gold/70 shadow-elev-2')}
         aria-label={activeRoleLabel ? `Переключить рабочее пространство: ${current?.name || t('platform.workspace_choose', { defaultValue: 'Выберите рабочее пространство' })} — ${activeRoleLabel}` : 'Переключить рабочее пространство'}
         aria-expanded={open}
         aria-haspopup="menu"

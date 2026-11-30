@@ -74,10 +74,10 @@ const ROLES: readonly Role[] = [
   { id:'manager', email:'manager-a@test.com', label:'Менеджер', family:'clinic', pages:[...AUTHENTICATED_BASE_PAGES,...CLINIC_MANAGER_PAGES], mustNotContain:[/Super Admin/i], entry:/\/ai|\/crm/ },
   { id:'regular', email:'regular@test.com', label:'Студент', family:'platform', pages:['shop','school','profile'], mustNotContain:[/CRM|Клиника|Super Admin/i], entry:/\/school|\/profile/ },
   { id:'lecturer', email:'lecturer@test.com', label:'Лектор', family:'academy', pages:['school','profile'], mustNotContain:[/Кабинет студента|Super Admin/i], entry:/\/school|\/profile/ },
-  { id:'supplier-owner', email:'supplier-owner@test.com', label:'Владелец', family:'supplier', pages:['supplier','shop','profile'], mustNotContain:[/Кабинет студента|CRM|Диагностический центр|Медицинская лаборатория|Зуботехническая лаборатория|Super Admin/i], entry:/\/school|\/profile/ },
-  { id:'employer-owner', email:'employer-owner@test.com', label:'Владелец работодателя', family:'employer', pages:['employer','jobs','profile'], mustNotContain:[/Кабинет студента|CRM|Клиника|Super Admin/i], entry:/\/school|\/profile/ },
-  { id:'employer-recruiter', email:'employer-recruiter@test.com', label:'Рекрутер', family:'employer', pages:['employer','jobs','profile'], mustNotContain:[/Кабинет студента|CRM|Клиника|Super Admin/i], entry:/\/school|\/profile/ },
-  { id:'employer-viewer', email:'employer-viewer@test.com', label:'Наблюдатель работодателя', family:'employer', pages:['employer','jobs','profile'], mustNotContain:[/Кабинет студента|CRM|Клиника|Super Admin/i], entry:/\/school|\/profile/ },
+  { id:'supplier-owner', email:'supplier-owner@test.com', label:'Владелец', family:'supplier', pages:['supplier','shop','profile'], mustNotContain:[/Кабинет студента|CRM|Диагностический центр|Медицинская лаборатория|Зуботехническая лаборатория|Super Admin/i], entry:/\/supplier/ },
+  { id:'employer-owner', email:'employer-owner@test.com', label:'Владелец работодателя', family:'employer', pages:['employer','jobs','profile'], mustNotContain:[/Кабинет студента|CRM|Клиника|Super Admin/i], entry:/\/employer/ },
+  { id:'employer-recruiter', email:'employer-recruiter@test.com', label:'Рекрутер', family:'employer', pages:['employer','jobs','profile'], mustNotContain:[/Кабинет студента|CRM|Клиника|Super Admin/i], entry:/\/employer/ },
+  { id:'employer-viewer', email:'employer-viewer@test.com', label:'Наблюдатель работодателя', family:'employer', pages:['employer','jobs','profile'], mustNotContain:[/Кабинет студента|CRM|Клиника|Super Admin/i], entry:/\/employer/ },
   { id:'patient', email:'patient@dentvision.kz', label:'Пациент', family:'patient', pages:['patient-portal','profile','shop','school'], mustNotContain:[/CRM|Клиника|Super Admin|Диагностический центр|Медицинская лаборатория|зуботехническая/i], entry:/\/patient-portal/ },
   { id:'diagnostic-owner', email:'diagnostic-owner@test.com', label:'Владелец диагностического центра', family:'diagnostic', pages:[...AUTHENTICATED_BASE_PAGES,'diagnostics','diagnostics-referrals','diagnostics-centers','diagnostics-results','diagnostics-calendar','diagnostics-statistics','diagnostics-settings','profile'], mustNotContain:[/Врач|Стоматологическая клиника|Зуботехническая лаборатория/i], entry:/\/diagnostics\/center/ },
   { id:'diagnostic-operator', email:'diagnostic-operator@test.com', label:'Оператор диагностического центра', family:'diagnostic', pages:[...AUTHENTICATED_BASE_PAGES,'diagnostics','diagnostics-referrals','diagnostics-centers','diagnostics-results','diagnostics-calendar','profile'], mustNotContain:[/Настройки диагностического центра/i], entry:/\/diagnostics\/center/ },
@@ -234,7 +234,7 @@ async function activatePartnerWorkspace(page: Page, role: Role) {
     : role.family === 'medical-lab' || role.family === 'dental-lab'
       ? 'LABORATORY'
       : role.family === 'academy'
-        ? 'ACADEMY'
+        ? 'LECTURER'
         : role.family === 'supplier'
           ? 'SUPPLIER_COMPANY'
           : role.family === 'employer'
@@ -251,7 +251,7 @@ async function activatePartnerWorkspace(page: Page, role: Role) {
   await trigger.click();
   const menu = page.getByTestId('workspace-switcher-menu');
   await expect(menu).toBeVisible({ timeout: 10000 });
-  const option = menu.getByRole('button').filter({ hasText: role.label });
+  const option = menu.locator(`button[data-workspace-scope="${expectedScope}"]`).filter({ hasText: role.label });
   await expect(option, role.id + ': scoped organization role not offered in workspace menu').toHaveCount(1);
   await option.click();
   await expect(menu).toBeHidden({ timeout: 15000 });
