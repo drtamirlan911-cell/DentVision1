@@ -259,7 +259,44 @@ describe('auth store - logout', () => {
     expect(state.user).toBeNull()
     expect(state.token).toBeNull()
     expect(state.clinic).toBeNull()
+    expect(state.activeWorkspace).toBeNull()
+    expect(state.workspaceContexts).toEqual([])
     expect(api.clearTokens).toHaveBeenCalled()
+    expect(api.setWorkspaceContext).toHaveBeenCalledWith(null)
+  })
+
+  it('clears scoped workspace state when refresh fails', async () => {
+    useAuthStore.setState({
+      user: { id: 'person-1', role: 'OWNER' } as any,
+      token: accessTokenFor({ clinicId: 'c1', organizationId: 'clinic-org', organizationType: 'CLINIC' }),
+      refreshToken: 'invalid-refresh',
+      activeWorkspace: {
+        id: 'clinic-workspace', scopeType: 'CLINIC', scopeId: 'c1',
+        organizationId: 'clinic-org', name: 'Demo', roleKey: 'owner',
+      } as any,
+      workspaceContexts: [{
+        id: 'clinic-workspace', scopeType: 'CLINIC', scopeId: 'c1',
+        organizationId: 'clinic-org', name: 'Demo', roleKey: 'owner',
+      }] as any,
+      permissions: ['patients.read', 'billing.manage'],
+      pages: ['patients', 'finance'],
+      effectiveRole: 'owner',
+    })
+    vi.mocked(api.loadTokens).mockReturnValue({ refreshToken: 'invalid-refresh' } as any)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }))
+
+    try {
+      await expect(useAuthStore.getState().refresh()).rejects.toThrow('Refresh failed')
+      const state = useAuthStore.getState()
+      expect(state.user).toBeNull()
+      expect(state.activeWorkspace).toBeNull()
+      expect(state.workspaceContexts).toEqual([])
+      expect(state.permissions).toEqual([])
+      expect(state.pages).toEqual([])
+      expect(api.setWorkspaceContext).toHaveBeenCalledWith(null)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
 
