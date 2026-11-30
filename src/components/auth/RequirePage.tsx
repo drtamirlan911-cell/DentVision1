@@ -4,7 +4,7 @@ import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '@/store/auth.store'
 import { useIam } from '@/iam'
 import { firstAllowedCrmPath, pageIdFromPath } from '@/lib/roleAccess'
-import { getWorkspaceNavigationGroups, isWorkspaceNavigationActive } from '@/lib/workspaceNavigation'
+import { getWorkspaceNavigationGroups, isClinicAccountantOnlyRole, isWorkspaceNavigationActive } from '@/lib/workspaceNavigation'
 import Welcome from '@/pages/Welcome'
 
 /**
@@ -81,6 +81,11 @@ export function RequirePage({
   }
 
   const pageId = page || pageIdFromPath(location.pathname)
+  const accountantOnlyClinicContext = String(activeWorkspace?.scopeType || '').toUpperCase() === 'CLINIC'
+    && isClinicAccountantOnlyRole(activeWorkspace?.roleKey || activeWorkspace?.role)
+  if (accountantOnlyClinicContext && pageId === 'cashier') {
+    return <Navigate to="/crm/finance" replace />
+  }
   const allowed = iam.pages
 
   // Supplier is a workspace, not a clinic/platform role. It must be reachable only
