@@ -20,6 +20,14 @@ import { canAcceptPayment, canManageClinicSettings, getRoleDisplayLabel, resolve
 import { useWorkspaceStore } from './workspace.store'
 import * as api from '@/utils/api'
 
+function accessTokenFor(claims: Record<string, unknown>): string {
+  const payload = btoa(JSON.stringify(claims))
+    .replace(/=/g, '')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+  return `header.${payload}.signature`
+}
+
 beforeEach(() => {
   vi.mocked(api.getMyContexts).mockResolvedValue({ contexts: [] } as any)
   useAuthStore.setState({
@@ -126,6 +134,44 @@ describe('auth store - initial state', () => {
 })
 
 describe('auth store - login', () => {
+  it('does not fall back to a clinic membership when partner token organization claims conflict', async () => {
+    const clinic = {
+      id: 'clinic-workspace', scopeType: 'CLINIC', scopeId: 'clinic-1',
+      organizationId: 'clinic-org', name: 'Clinic One', roleKey: 'owner',
+    }
+    const supplier = {
+      id: 'supplier-workspace', scopeType: 'SUPPLIER', scopeId: 'supplier-1',
+      organizationId: 'supplier-org', name: 'Supplier One', roleKey: 'supplier_owner',
+    }
+    vi.mocked(api.login).mockResolvedValue({
+      user: { id: 'person-1', role: 'STUDENT' },
+      tokens: {
+        accessToken: accessTokenFor({
+          supplierId: 'supplier-1',
+          organizationId: 'wrong-org',
+          organizationType: 'SUPPLIER',
+        }),
+        refreshToken: 'refresh',
+      },
+      memberships: [{ clinicId: 'clinic-1', role: 'OWNER' }],
+      activeMembership: { clinicId: 'clinic-1', role: 'OWNER' },
+      permissions: ['patients.read', 'billing.manage'],
+      pages: ['patients', 'finance', 'cashier'],
+      effectiveRole: 'owner',
+    } as any)
+    vi.mocked(api.getMyContexts).mockResolvedValue({ contexts: [clinic, supplier] } as any)
+
+    await useAuthStore.getState().login('person', 'pass')
+
+    const state = useAuthStore.getState()
+    expect(state.activeWorkspace).toBeNull()
+    expect(state.activeMembership).toBeNull()
+    expect(state.clinic).toBeNull()
+    expect(state.pages).toEqual([])
+    expect(state.permissions).toEqual([])
+    expect(state.effectiveRole).toBeNull()
+  })
+
   it('sets user on success', async () => {
     vi.mocked(api.login).mockResolvedValue({
       user: { id: '1', name: 'Doctor' },
@@ -200,6 +246,58 @@ describe('auth store - workspace switching', () => {
     expect(useAuthStore.getState().clinic).toBeNull()
   })
 
+  it('rejects a workspace switch when server identity claims resolve to another organization', async () => {
+    const requested = {
+      id: 'supplier-workspace',
+      scopeType: 'SUPPLIER',
+      scopeId: 'supplier-1',
+      organizationId: 'supplier-org',
+      name: 'Supplier One',
+      roleKey: 'supplier_owner',
+    } as any
+    const previousToken = accessTokenFor({ sub: 'person-1' })
+    useAuthStore.setState({
+      user: { id: 'person-1', role: 'STUDENT' } as any,
+      token: previousToken,
+      refreshToken: 'previous-refresh',
+      workspaceContexts: [requested],
+      activeWorkspace: null,
+      permissions: [],
+      pages: [],
+    })
+    vi.mocked(api.switchWorkspace).mockResolvedValue({
+      accessToken: accessTokenFor({
+        supplierId: 'supplier-1',
+        organizationId: 'different-org',
+        organizationType: 'SUPPLIER',
+      }),
+      refreshToken: 'wrong-refresh',
+      permissions: ['supplier.manage'],
+      pages: ['supplier'],
+      effectiveRole: 'supplier_owner',
+    } as any)
+    vi.mocked(api.getMe).mockResolvedValue({
+      user: { id: 'person-1', role: 'STUDENT' },
+      memberships: [],
+      activeMembership: null,
+      permissions: ['supplier.manage'],
+      pages: ['supplier'],
+      effectiveRole: 'supplier_owner',
+      capabilities: {},
+    } as any)
+    vi.mocked(api.getMyContexts).mockResolvedValue({ contexts: [requested] } as any)
+
+    await expect(useAuthStore.getState().switchWorkspace(requested))
+      .rejects.toThrow('Не удалось подтвердить активную организацию по серверному контексту')
+
+    expect(useAuthStore.getState().activeWorkspace).toBeNull()
+    expect(useAuthStore.getState().token).toBe(previousToken)
+    expect(useAuthStore.getState().refreshToken).toBe('previous-refresh')
+    expect(api.setTokens).toHaveBeenCalledTimes(2)
+    expect(api.setTokens).toHaveBeenLastCalledWith(previousToken, 'previous-refresh')
+    expect(api.setWorkspaceContext).not.toHaveBeenCalled()
+  })
+
   it('does not restore a pending workspace switch after logout', async () => {
     const workspace = {
       id: 'supplier-pending', scopeType: 'SUPPLIER', scopeId: 'supplier-pending',
@@ -244,7 +342,7 @@ describe('auth store - workspace switching', () => {
       () => new Promise((resolve) => { resolveClinic = resolve }),
     )
     vi.mocked(api.switchWorkspace).mockResolvedValue({
-      accessToken: 'supplier-token', refreshToken: 'supplier-refresh',
+      accessToken: accessTokenFor({ supplierId: 'supplier-1', organizationId: 'supplier-org', organizationType: 'SUPPLIER' }), refreshToken: 'supplier-refresh',
       permissions: ['supplier.orders.read'], pages: ['supplier'],
       effectiveRole: 'supplier_owner',
     } as any)
@@ -297,7 +395,7 @@ describe('auth store - workspace switching', () => {
     const firstSwitch = useAuthStore.getState().switchWorkspace(firstWorkspace)
     const secondSwitch = useAuthStore.getState().switchWorkspace(secondWorkspace)
 
-    resolveSecond({ accessToken: 'second-token', refreshToken: 'second-refresh', permissions: ['supplier.orders.read'], pages: ['supplier'], effectiveRole: 'supplier_owner' })
+    resolveSecond({ accessToken: accessTokenFor({ supplierId: 'supplier-2', organizationId: 'org-2', organizationType: 'SUPPLIER' }), refreshToken: 'second-refresh', permissions: ['supplier.orders.read'], pages: ['supplier'], effectiveRole: 'supplier_owner' })
     await expect(secondSwitch).resolves.toBe(true)
 
     resolveFirst({ accessToken: 'first-token', refreshToken: 'first-refresh', permissions: ['supplier.products.read'], pages: ['supplier'], effectiveRole: 'supplier_manager' })
@@ -306,7 +404,7 @@ describe('auth store - workspace switching', () => {
     expect(useAuthStore.getState().activeWorkspace?.id).toBe('supplier-second')
     expect(useAuthStore.getState().activeWorkspace?.roleKey).toBe('supplier_owner')
     expect(api.setTokens).toHaveBeenCalledTimes(1)
-    expect(api.setTokens).toHaveBeenCalledWith('second-token', 'second-refresh')
+    expect(api.setTokens).toHaveBeenCalledWith(accessTokenFor({ supplierId: 'supplier-2', organizationId: 'org-2', organizationType: 'SUPPLIER' }), 'second-refresh')
   })
 
   it('switches the selected partner workspace through one canonical context path', async () => {
@@ -324,7 +422,7 @@ describe('auth store - workspace switching', () => {
     } as any
 
     vi.mocked(api.switchWorkspace).mockResolvedValue({
-      accessToken: 'new-access-token',
+      accessToken: accessTokenFor({ supplierId: 'supplier-1', organizationId: 'organization-1', organizationType: 'SUPPLIER', branchId: 'branch-1' }),
       refreshToken: 'new-refresh-token',
       permissions: ['supplier.orders.read', 'supplier.shipments.write'],
       pages: ['supplier'],
@@ -348,7 +446,7 @@ describe('auth store - workspace switching', () => {
 
       expect(switched).toBe(true)
       expect(api.switchWorkspace).toHaveBeenCalledWith('SUPPLIER', 'supplier-1', 'branch-1')
-      expect(api.setTokens).toHaveBeenCalledWith('new-access-token', 'new-refresh-token')
+      expect(api.setTokens).toHaveBeenCalledWith(accessTokenFor({ supplierId: 'supplier-1', organizationId: 'organization-1', organizationType: 'SUPPLIER', branchId: 'branch-1' }), 'new-refresh-token')
       expect(useAuthStore.getState().activeWorkspace?.id).toBe('supplier-workspace')
       expect(useAuthStore.getState().activeWorkspace?.roleKey).toBe('supplier_manager')
       expect(useAuthStore.getState().activeWorkspace?.branchId).toBe('branch-1')
