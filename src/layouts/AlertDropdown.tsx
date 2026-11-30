@@ -121,7 +121,11 @@ export const AlertDropdown: React.FC<AlertDropdownProps> = ({ alerts, isOpen, se
     }
 
     void loadNotifications();
-    const refreshForWorkspace = () => { void loadNotifications(); };
+    const refreshForWorkspace = () => {
+      clearNotifications();
+      setSelectedNotification(null);
+      void loadNotifications();
+    };
     window.addEventListener('dentvision:workspace-switched', refreshForWorkspace);
     return () => window.removeEventListener('dentvision:workspace-switched', refreshForWorkspace);
   }, [clearNotifications, loadNotifications, isAuthenticated, isGuest]);
