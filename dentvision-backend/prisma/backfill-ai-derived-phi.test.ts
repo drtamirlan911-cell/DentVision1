@@ -35,6 +35,7 @@ describe('AI-derived PHI backfill scope and target gates', () => {
       rotateKeys: false,
       includeAiTranscripts: true,
       includePatientConversations: true,
+      includeAiEvents: false,
     });
   });
 
