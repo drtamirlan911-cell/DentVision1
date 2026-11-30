@@ -144,7 +144,6 @@ const ROLE_LABELS: Record<string, string> = {
   orthodontic_technician: 'Ортодонтический техник',
   qc_specialist: 'Контроль качества лаборатории',
   lab_finance: 'Финансы лаборатории',
-  cashier: 'Кассир',
   seller: 'Продавец',
   supplier: 'Поставщик',
   lecturer: 'Лектор',
