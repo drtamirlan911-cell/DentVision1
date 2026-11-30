@@ -106,8 +106,35 @@ export interface WorkspaceSelectionCandidate {
 }
 
 export interface WorkspaceSelectionIdentity {
+  id?: string | null
   scopeId?: string | null
   organizationId?: string | null
+}
+
+/**
+ * Resolve an authenticated active workspace against the current membership
+ * read model. When canonical scope information exists it always wins over a
+ * coincidentally matching workspace id; ID-only fallback is reserved for old
+ * snapshots that contain no scope/organization identity at all.
+ */
+export function resolveActiveWorkspaceContext<T extends WorkspaceSelectionCandidate & { id: string }>(
+  contexts: readonly T[],
+  active: WorkspaceSelectionIdentity = {},
+): T | null {
+  const activeScopeId = normalize(active.scopeId)
+  const activeOrganizationId = normalize(active.organizationId)
+
+  if (activeScopeId || activeOrganizationId) {
+    return selectWorkspaceContext(contexts, {
+      scopeId: activeScopeId,
+      organizationId: activeOrganizationId,
+    }, { allowSingleFallback: false })
+  }
+
+  const activeId = normalize(active.id)
+  if (!activeId) return null
+  const idMatches = contexts.filter((context) => context.id === activeId)
+  return idMatches.length === 1 ? idMatches[0] : null
 }
 
 /**
