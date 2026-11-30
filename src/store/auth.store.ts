@@ -496,7 +496,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   login: async (loginStr, password) => { invalidateWorkspaceSwitches(); set({ loading: true, error: null }); try { await applySignIn(set, await api.login(loginStr, password)); return true } catch (err) { set({ loading: false, error: (err as Error).message || 'Login failed' }); return false } },
   loginWithGoogle: async (idToken) => { invalidateWorkspaceSwitches(); set({ loading: true, error: null }); try { await applySignIn(set, await api.googleSignIn(idToken)); return true } catch (err) { set({ loading: false, error: (err as Error).message || 'Google sign-in failed' }); return false } },
-  logout: () => { invalidateWorkspaceSwitches(); try { useAIStore.getState().resetAI() } catch { /* ignore */ }; api.clearTokens(); syncWorkspaceReadModel(null); set({ user: null, token: null, refreshToken: null, clinic: null, clinics: [], activeMembership: null, activeClinic: null, permissions: [], pages: [], effectiveRole: null, workspaceContexts: [], activeWorkspace: null, capabilities: { canSeeSalary: false, canAddStaff: false, canSeeAudit: false, canBackup: false, canSeeReports: false, canSeeExpenses: false, canManageClinicSettings: false, canManageFinance: false, ownDataOnly: false, readOnly: false }, loading: false, error: null }) },
+  logout: () => { invalidateWorkspaceSwitches(); try { useAIStore.getState().resetAI() } catch { /* ignore */ }; api.clearTokens(); api.setWorkspaceContext(null); syncWorkspaceReadModel(null); set({ user: null, token: null, refreshToken: null, clinic: null, clinics: [], activeMembership: null, activeClinic: null, permissions: [], pages: [], effectiveRole: null, workspaceContexts: [], activeWorkspace: null, capabilities: { canSeeSalary: false, canAddStaff: false, canSeeAudit: false, canBackup: false, canSeeReports: false, canSeeExpenses: false, canManageClinicSettings: false, canManageFinance: false, ownDataOnly: false, readOnly: false }, loading: false, error: null }) },
   register: async (formData) => {
     invalidateWorkspaceSwitches()
     set({ loading: true, error: null })
@@ -567,7 +567,23 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (!res.ok) throw new Error('Refresh failed')
       const raw = await res.json(); const data = raw.data || raw
       api.setTokens(data.accessToken, data.refreshToken); set({ token: data.accessToken, refreshToken: data.refreshToken })
-    } catch (err) { api.clearTokens(); set({ user: null, token: null, refreshToken: null, clinic: null, clinics: [], activeMembership: null, activeClinic: null, permissions: [] }); throw err }
+    } catch (err) {
+      api.clearTokens()
+      api.setWorkspaceContext(null)
+      syncWorkspaceReadModel(null)
+      set({
+        user: null, token: null, refreshToken: null, clinic: null, clinics: [],
+        activeMembership: null, activeClinic: null, workspaceContexts: [],
+        activeWorkspace: null, permissions: [], pages: [], effectiveRole: null,
+        capabilities: {
+          canSeeSalary: false, canAddStaff: false, canSeeAudit: false, canBackup: false,
+          canSeeReports: false, canSeeExpenses: false, canManageClinicSettings: false,
+          canManageFinance: false, ownDataOnly: false, readOnly: false,
+        },
+        loading: false, error: null,
+      })
+      throw err
+    }
   },
 
   switchClinic: async (clinicId) => {
