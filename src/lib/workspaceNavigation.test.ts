@@ -99,6 +99,7 @@ describe('clinic role home resolution', () => {
 describe('workspace home navigation', () => {
   it.each([
     ['CLINIC', 'doctor', '/crm/schedule'],
+    ['CLINIC', 'clinic.accountant', '/crm/finance'],
     ['DIAGNOSTIC_CENTER', 'diagnostic_operator', '/diagnostics/center?tab=worklist'],
     ['SUPPLIER', 'manager', '/supplier'],
     ['LECTURER', 'lecturer', '/school/workspace'],
@@ -258,9 +259,17 @@ describe('role-aware workspace navigation', () => {
     ]))
   })
 
-  it('keeps a clinic cashier in the finance workflow', () => {
+  it('keeps a clinic cashier in the cashier workflow', () => {
     const items = getWorkspaceNavigationGroups('CLINIC', 'clinic.cashier').flatMap((entry) => entry.items)
     expect(items.map((entry) => entry.id)).toEqual(['cashier', 'billing'])
+  })
+
+  it('gives a clinic accountant finance, reporting and price-list access without clinic administration', () => {
+    const items = getWorkspaceNavigationGroups('CLINIC', 'clinic.accountant').flatMap((entry) => entry.items)
+    expect(items.map((entry) => entry.id)).toEqual(['finance', 'analytics', 'pricelist', 'cashier', 'billing'])
+    expect(items.some((entry) => ['staff', 'inventory', 'clinic-settings', 'medical-card'].includes(entry.id))).toBe(false)
+    expect(items.find((entry) => entry.id === 'finance')?.path).toBe('/crm/finance')
+    expect(items.find((entry) => entry.id === 'analytics')?.path).toBe('/analytics')
   })
 
   it('gives a diagnostic finance employee direct access to settlements without operational clutter', () => {
