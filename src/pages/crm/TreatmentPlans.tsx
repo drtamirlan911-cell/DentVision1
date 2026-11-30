@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ListSkeleton } from '@/components/ui/ds';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
-  ClipboardList, Plus, Search, ArrowRight, User, Trash2, Pencil, Printer, Sparkles,
+  AlertCircle, ClipboardList, Plus, Search, ArrowRight, User, Trash2, Pencil, Printer, RefreshCw, Sparkles,
 } from 'lucide-react';
 import { useAuth } from '@/store/auth.store';
 import { useDataQuery } from '@/queries/useDataQuery';
@@ -45,6 +45,8 @@ export default function TreatmentPlans() {
   const [search, setSearch] = useState('');
   const [plans, setPlans] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loadRequestGeneration = useRef(0);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingPlan, setEditingPlan] = useState<any | null>(null);
   const [presentationPlanId, setPresentationPlanId] = useState<string | null>(null);
@@ -52,19 +54,33 @@ export default function TreatmentPlans() {
   const [deletePlanId, setDeletePlanId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!clinicId) { setLoading(false); return; }
+    const generation = ++loadRequestGeneration.current;
+    if (!clinicId) {
+      setPlans([]);
+      setLoadError('Выберите рабочее место клиники, чтобы открыть планы лечения.');
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
+    setLoadError(null);
     try {
       const rows = await api.getTreatmentPlans(clinicId);
+      if (generation !== loadRequestGeneration.current) return;
       setPlans(Array.isArray(rows) ? rows : []);
     } catch {
+      if (generation !== loadRequestGeneration.current) return;
       setPlans([]);
+      setLoadError('Не удалось загрузить планы лечения. Проверьте соединение и повторите попытку.');
     } finally {
-      setLoading(false);
+      if (generation === loadRequestGeneration.current) setLoading(false);
     }
   }, [clinicId]);
 
-  useEffect(() => { load(); }, [clinicId, load]);
+  useEffect(() => {
+    void load();
+    return () => { loadRequestGeneration.current += 1; };
+  }, [load]);
 
   useEffect(() => {
     const patientId = params.get('patient');
@@ -168,6 +184,9 @@ export default function TreatmentPlans() {
 
   return (
     <motion.div
+      data-testid="treatment-plans-page"
+      data-loading={loading ? 'true' : 'false'}
+      data-state={loading ? 'loading' : loadError ? 'error' : combined.length === 0 ? 'empty' : 'ready'}
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       className="dv-page max-w-full overflow-x-hidden space-y-6 py-4 md:py-6"
@@ -203,6 +222,19 @@ export default function TreatmentPlans() {
 
       {loading ? (
         <ListSkeleton count={4} />
+      ) : loadError ? (
+        <div role="alert" aria-live="polite" className="flex flex-col gap-4 rounded-2xl border border-error/25 bg-error/5 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-start gap-3">
+            <AlertCircle size={20} className="mt-0.5 shrink-0 text-error" />
+            <div>
+              <p className="font-medium text-txt-primary">Не удалось загрузить планы лечения</p>
+              <p className="mt-1 text-sm text-txt-secondary">{loadError}</p>
+            </div>
+          </div>
+          <Button size="sm" variant="secondary" className="min-h-11 shrink-0" onClick={() => void load()} icon={<RefreshCw size={14} />}>
+            Повторить загрузку
+          </Button>
+        </div>
       ) : combined.length === 0 ? (
         <EmptyState
           icon={<ClipboardList size={28} />}
