@@ -173,6 +173,8 @@ export async function resolveAuthContext(
   // preference. Omitted preference selects the default workspace; clearContext
   // must return a global token without falling back to any membership.
   if (preferred?.clearContext) return {};
+  if (preferred?.supplierId && preferred?.organizationOriginalId
+    && preferred.supplierId !== preferred.organizationOriginalId) return {};
 
   const preferredOriginalId = preferred?.supplierId || preferred?.organizationOriginalId || null;
   const preferredType = String(preferred?.organizationType || '').trim().toUpperCase();
