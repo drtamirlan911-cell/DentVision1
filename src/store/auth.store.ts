@@ -357,17 +357,53 @@ async function applySignIn(set: (partial: Partial<AuthState>) => void, result: a
   const { accessToken, refreshToken } = result.tokens || result
   api.setTokens(accessToken, refreshToken)
   let workspaceContexts: WorkspaceContext[] = []
-  try { workspaceContexts = (await api.getMyContexts()).contexts || [] } catch { /* workspace list is non-blocking */ }
-  let user = normalizeUser(result.user); let memberships = mapMemberships(result.memberships || []); let activeMembership = pickActiveMembership(mapActiveMembership(result.activeMembership), memberships)
-  let permissions: string[] = Array.isArray(result.permissions) ? result.permissions : []; let pages: string[] = Array.isArray(result.pages) ? result.pages : []; let effectiveRole: string | null = result.effectiveRole || null
+  try { workspaceContexts = (await api.getMyContexts()).contexts || [] } catch { /* workspace list is non-blocking; identity still fails closed */ }
+  let user = normalizeUser(result.user)
+  let memberships = mapMemberships(result.memberships || [])
+  let activeMembership = pickActiveMembership(mapActiveMembership(result.activeMembership), memberships)
+  let permissions: string[] = Array.isArray(result.permissions) ? result.permissions : []
+  let pages: string[] = Array.isArray(result.pages) ? result.pages : []
+  let effectiveRole: string | null = result.effectiveRole || null
   let capabilities = result.capabilities || { canSeeSalary: false, canAddStaff: false, canSeeAudit: false, canBackup: false, canSeeReports: false, canSeeExpenses: false, canManageClinicSettings: false, canManageFinance: false, ownDataOnly: false, readOnly: false }
-  if (!user || result.memberships === undefined) { const me = await hydrateAuthFromMe(); user = me.user; memberships = me.memberships; activeMembership = pickActiveMembership(me.activeMembership, memberships); permissions = me.permissions; pages = me.pages; effectiveRole = me.effectiveRole; capabilities = me.capabilities }
+  if (!user || result.memberships === undefined) {
+    const me = await hydrateAuthFromMe()
+    user = me.user
+    memberships = me.memberships
+    activeMembership = pickActiveMembership(me.activeMembership, memberships)
+    permissions = me.permissions
+    pages = me.pages
+    effectiveRole = me.effectiveRole
+    capabilities = me.capabilities
+  }
+
+  const hasIdentityClaims = hasWorkspaceIdentityClaims(accessToken)
   const activeWorkspace = resolveWorkspaceFromToken(workspaceContexts, accessToken)
-    || workspaceContexts.find((w) => w.scopeType === 'CLINIC' && w.scopeId === activeMembership?.clinicId)
-    || selectWorkspaceContext(workspaceContexts, {})
+    || (!hasIdentityClaims
+      ? workspaceContexts.find((workspace) => workspace.scopeType === 'CLINIC' && workspace.scopeId === activeMembership?.clinicId)
+        || selectWorkspaceContext(workspaceContexts, {})
+      : null)
+
+  if (hasIdentityClaims && !activeWorkspace) {
+    // A token-bound organization that cannot be reconciled with the caller's
+    // current memberships must not fall back to a stale clinic membership or
+    // retain pages from another context.
+    activeMembership = null
+    permissions = []
+    pages = []
+    effectiveRole = null
+    capabilities = { canSeeSalary: false, canAddStaff: false, canSeeAudit: false, canBackup: false, canSeeReports: false, canSeeExpenses: false, canManageClinicSettings: false, canManageFinance: false, ownDataOnly: false, readOnly: false }
+  } else if (activeWorkspace?.scopeType !== 'CLINIC') {
+    activeMembership = null
+  }
+
+  const clinic = activeWorkspace?.scopeType === 'CLINIC' ? buildClinicFromMembership(activeMembership) : null
   if (activeWorkspace) api.setWorkspaceContext(workspaceContextFrom(activeWorkspace, permissions))
   syncWorkspaceReadModel(activeWorkspace, permissions)
-  set({ user, token: accessToken, refreshToken, clinic: buildClinicFromMembership(activeMembership), clinics: memberships, workspaceContexts, activeWorkspace, activeMembership, activeClinic: buildClinicFromMembership(activeMembership), permissions, pages, effectiveRole, capabilities, loading: false, error: null })
+  set({
+    user, token: accessToken, refreshToken, clinic, clinics: memberships,
+    workspaceContexts, activeWorkspace, activeMembership, activeClinic: clinic,
+    permissions, pages, effectiveRole, capabilities, loading: false, error: null,
+  })
   useGuestStore.getState().clearGuest()
 }
 
