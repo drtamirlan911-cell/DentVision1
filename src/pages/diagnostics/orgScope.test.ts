@@ -26,6 +26,17 @@ describe('diagnostics organization scope', () => {
     })
   })
 
+  it.each(['LABORATORY', 'MEDICAL_LAB', 'MEDICAL_LABORATORY', 'DENTAL_LAB', 'DENTAL_LABORATORY'])(
+    'uses the same receiving-organization scope for %s',
+    (scopeType) => {
+      expect(resolveDiagnosticsOrgScope({ scopeType, scopeId: 'partner-lab-1' })).toEqual({
+        clinicId: '',
+        orgKind: 'LAB',
+        orgId: 'partner-lab-1',
+      });
+    },
+  )
+
   it('fails closed when there is no selected workspace', () => {
     expect(resolveDiagnosticsOrgScope(null)).toEqual({ clinicId: '', orgKind: null, orgId: '' })
   })

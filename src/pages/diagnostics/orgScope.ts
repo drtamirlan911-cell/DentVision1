@@ -14,7 +14,9 @@ export function resolveDiagnosticsOrgScope(activeWorkspace: Pick<WorkspaceContex
 
   if (scopeType === 'CLINIC') return { clinicId: scopeId, orgKind: null, orgId: '' }
   if (scopeType === 'DIAGNOSTIC_CENTER') return { clinicId: '', orgKind: 'CENTER', orgId: scopeId }
-  if (scopeType === 'LABORATORY') return { clinicId: '', orgKind: 'LAB', orgId: scopeId }
+  if (['LABORATORY', 'MEDICAL_LAB', 'MEDICAL_LABORATORY', 'DENTAL_LAB', 'DENTAL_LABORATORY'].includes(scopeType)) {
+    return { clinicId: '', orgKind: 'LAB', orgId: scopeId }
+  }
 
   return { clinicId: '', orgKind: null, orgId: '' }
 }
