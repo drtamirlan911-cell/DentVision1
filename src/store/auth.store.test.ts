@@ -138,6 +138,41 @@ describe('auth store - initial state', () => {
 })
 
 describe('auth store - login', () => {
+  it('keeps an explicitly global session global even when clinic memberships exist', async () => {
+    const clinic = {
+      id: 'clinic-workspace',
+      scopeType: 'CLINIC',
+      scopeId: 'clinic-1',
+      organizationId: 'clinic-org',
+      name: 'Clinic One',
+      roleKey: 'owner',
+    }
+    vi.mocked(api.login).mockResolvedValue({
+      user: { id: 'person-1', role: 'STUDENT' },
+      tokens: {
+        accessToken: accessTokenFor({ sub: 'person-1', role: 'STUDENT', globalContext: true }),
+        refreshToken: 'global-refresh',
+      },
+      memberships: [{ clinicId: 'clinic-1', role: 'OWNER' }],
+      activeMembership: { clinicId: 'clinic-1', role: 'OWNER' },
+      permissions: ['shop.read', 'academy.read'],
+      pages: ['shop', 'school', 'profile'],
+      effectiveRole: 'STUDENT',
+    } as any)
+    vi.mocked(api.getMyContexts).mockResolvedValue({ contexts: [clinic] } as any)
+
+    await useAuthStore.getState().login('person', 'pass')
+
+    const state = useAuthStore.getState()
+    expect(state.activeWorkspace).toBeNull()
+    expect(state.activeMembership).toBeNull()
+    expect(state.clinic).toBeNull()
+    expect(state.permissions).toEqual(['shop.read', 'academy.read'])
+    expect(state.pages).toEqual(['shop', 'school', 'profile'])
+    expect(state.effectiveRole).toBe('STUDENT')
+    expect(api.setWorkspaceContext).toHaveBeenCalledWith(null)
+  })
+
   it('does not fall back to a clinic membership when partner token organization claims conflict', async () => {
     const clinic = {
       id: 'clinic-workspace', scopeType: 'CLINIC', scopeId: 'clinic-1',
