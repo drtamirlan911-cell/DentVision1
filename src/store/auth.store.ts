@@ -454,19 +454,28 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         }
         let workspaceContexts: WorkspaceContext[] = [];
         try { workspaceContexts = (await api.getMyContexts()).contexts || []; } catch { workspaceContexts = get().workspaceContexts; }
-        const finalClaims = getTokenContext(accessToken);
-        const hasWorkspaceIdentityClaim = Boolean(
-          finalClaims.clinicId || finalClaims.organizationId || finalClaims.organizationOriginalId
-          || finalClaims.supplierId || finalClaims.lecturerId || finalClaims.organizationType,
-        );
+        const hasIdentityClaims = hasWorkspaceIdentityClaims(accessToken);
         const activeWorkspace = resolveWorkspaceFromToken(workspaceContexts, accessToken)
-          || (!hasWorkspaceIdentityClaim
-            ? workspaceContexts.find((w) => w.scopeType === 'CLINIC' && w.scopeId === me.activeMembership?.clinicId)
+          || (!hasIdentityClaims
+            ? workspaceContexts.find((workspace) => workspace.scopeType === 'CLINIC' && workspace.scopeId === me.activeMembership?.clinicId)
               || selectWorkspaceContext(workspaceContexts, {})
             : null);
-        if (activeWorkspace) api.setWorkspaceContext(workspaceContextFrom(activeWorkspace, me.permissions));
-        syncWorkspaceReadModel(activeWorkspace, me.permissions);
-        set({ user: me.user, token: accessToken, refreshToken, clinic: activeWorkspace?.scopeType === 'CLINIC' ? buildClinicFromMembership(me.activeMembership) : null, clinics: me.memberships, workspaceContexts, activeWorkspace, activeMembership: activeWorkspace?.scopeType === 'CLINIC' ? me.activeMembership : null, activeClinic: activeWorkspace?.scopeType === 'CLINIC' ? buildClinicFromMembership(me.activeMembership) : null, permissions: me.permissions, pages: me.pages, effectiveRole: me.effectiveRole || null, capabilities: me.capabilities });
+        const unresolvedIdentity = hasIdentityClaims && !activeWorkspace;
+        const activeMembership = activeWorkspace?.scopeType === 'CLINIC' ? me.activeMembership : null;
+        const permissions = unresolvedIdentity ? [] : me.permissions;
+        const pages = unresolvedIdentity ? [] : me.pages;
+        const effectiveRole = unresolvedIdentity ? null : me.effectiveRole || null;
+        const capabilities = unresolvedIdentity
+          ? { canSeeSalary: false, canAddStaff: false, canSeeAudit: false, canBackup: false, canSeeReports: false, canSeeExpenses: false, canManageClinicSettings: false, canManageFinance: false, ownDataOnly: false, readOnly: false }
+          : me.capabilities;
+        const clinic = activeWorkspace?.scopeType === 'CLINIC' ? buildClinicFromMembership(activeMembership) : null;
+        if (activeWorkspace) api.setWorkspaceContext(workspaceContextFrom(activeWorkspace, permissions));
+        syncWorkspaceReadModel(activeWorkspace, permissions);
+        set({
+          user: me.user, token: accessToken, refreshToken, clinic, clinics: me.memberships,
+          workspaceContexts, activeWorkspace, activeMembership, activeClinic: clinic,
+          permissions, pages, effectiveRole, capabilities,
+        });
       } catch {
         api.clearTokens();
         set({ user: null, token: null, refreshToken: null, clinic: null, clinics: [], workspaceContexts: [], activeWorkspace: null, activeMembership: null, activeClinic: null, permissions: [], pages: [], effectiveRole: null });
