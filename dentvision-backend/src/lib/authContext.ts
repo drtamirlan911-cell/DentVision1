@@ -151,8 +151,13 @@ async function contextForClinic(userId: string, clinicId: string): Promise<AuthT
  */
 export async function resolveAuthContext(
   userId: string,
-  preferred?: { organizationId?: string | null; clinicId?: string | null; branchId?: string | null },
+  preferred?: { organizationId?: string | null; clinicId?: string | null; branchId?: string | null; clearContext?: boolean },
 ): Promise<AuthTokenContext> {
+  // Explicitly leaving an organization/clinic is different from omitting a
+  // preference. Omitted preference selects the default workspace; clearContext
+  // must return a global token without falling back to any membership.
+  if (preferred?.clearContext) return {};
+
   if (preferred?.organizationId && !preferred?.branchId) {
     const ctx = await contextForOrganization(userId, preferred.organizationId);
     if (ctx) return ctx;
