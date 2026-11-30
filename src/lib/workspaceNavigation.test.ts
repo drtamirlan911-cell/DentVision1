@@ -98,6 +98,19 @@ describe('clinic role home resolution', () => {
   })
 })
 
+describe('receptionist workspace navigation', () => {
+  it('shows only front-desk work and the price list, not finance or management', () => {
+    const items = getWorkspaceNavigationGroups('CLINIC', 'clinic.receptionist')
+      .flatMap((entry) => entry.items)
+    const ids = items.map((entry) => entry.id)
+
+    expect(ids).toEqual(expect.arrayContaining(['schedule', 'patients', 'visits', 'pricelist']))
+    for (const id of ['medical-card', 'dental-chart', 'treatment-plans', 'documents', 'icd10', 'staff', 'inventory', 'clinic-settings', 'finance', 'cashier', 'billing']) {
+      expect(ids).not.toContain(id)
+    }
+  })
+})
+
 describe('workspace home navigation', () => {
   it.each([
     ['CLINIC', 'doctor', '/crm/schedule'],
