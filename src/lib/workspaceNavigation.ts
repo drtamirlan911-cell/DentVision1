@@ -219,6 +219,8 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
       groups.push(group('clinic-accounting', 'Учёт и отчёты', [
         item('finance', 'Финансы клиники', '/crm/finance', 'finance'),
         item('analytics', 'Финансовая аналитика', '/analytics', 'analytics'),
+        item('bi', 'BI-показатели', '/bi', 'bi'),
+        item('audit', 'Журнал действий', '/audit', 'audit'),
         item('pricelist', 'Прайс и услуги', '/crm/pricelist', 'pricelist'),
       ]))
     }
