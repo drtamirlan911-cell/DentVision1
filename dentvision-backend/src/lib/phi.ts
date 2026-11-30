@@ -46,7 +46,7 @@ export function encryptField(plain: string | null): string | null {
   if (plain == null) return null;
   if (!canEncrypt()) {
     if (process.env.NODE_ENV === 'production' || process.env.ENCRYPTION_V2_WRITE_ENABLED === 'true') {
-      throw new Error('[phi] Encryption unavailable for the configured environment');
+      throw new Error('[phi] Encryption unavailable in production (configured environment)');
     }
     return plain;
   }
@@ -83,7 +83,7 @@ export function decryptField(value: string | null): string | null {
   if (!value.startsWith(MARKER)) return value;
   if (!canEncrypt()) {
     if (process.env.NODE_ENV === 'production' || value.startsWith('ENC:v2:')) {
-      throw new Error('[phi] Decryption unavailable for the configured ciphertext');
+      throw new Error('[phi] Decryption unavailable in production (configured ciphertext)');
     }
     return value;
   }
