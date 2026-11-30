@@ -247,11 +247,10 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
       toast.success(`Активно рабочее пространство: ${ws.name}`)
       setOpen(false)
 
-      void queryClient.invalidateQueries({ queryKey: queryKeys.appointments })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.patients })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.receipts })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.waitingList })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.chairs })
+      // Legacy feature keys are not all tenant/branch-qualified. Invalidate
+      // every query after the new IAM context is active: active views refetch
+      // with the new workspace headers and inactive caches become stale.
+      void queryClient.invalidateQueries()
 
       if (home) navigate(home.path)
       else if (ws.scopeType === 'CLINIC' && !location.pathname.startsWith('/crm')) navigate('/crm/schedule')
@@ -279,11 +278,10 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
       toast.success(`Филиал: ${branch.name}`)
       setOpen(false)
       setWorkspaceSearch('')
-      void queryClient.invalidateQueries({ queryKey: queryKeys.appointments })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.patients })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.receipts })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.waitingList })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.chairs })
+      // Legacy feature keys are not all tenant/branch-qualified. Invalidate
+      // every query after the new IAM context is active: active views refetch
+      // with the new workspace headers and inactive caches become stale.
+      void queryClient.invalidateQueries()
     } catch (e) {
       toast.error((e as Error)?.message || 'Не удалось переключить филиал')
     } finally {
