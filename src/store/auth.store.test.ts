@@ -60,6 +60,25 @@ describe('auth store - active workspace role resolution', () => {
     expect(resolveRoleInfoForAuthContext(null, student, workspace).label).toBe(label);
   });
 
+  it('keeps the accountant fallback scoped to financial pages and out of salary/admin surfaces', () => {
+    const workspace = {
+      id: 'clinic-workspace',
+      scopeType: 'CLINIC',
+      scopeId: 'clinic-1',
+      organizationId: 'clinic-org',
+      roleKey: 'clinic.accountant',
+      roleLabel: 'Бухгалтер',
+      name: 'Clinic One',
+    } as any;
+    const info = resolveRoleInfoForAuthContext(null, student, workspace);
+
+    expect(info.pages).toEqual(expect.arrayContaining(['finance', 'analytics', 'bi', 'audit', 'pricelist']));
+    expect(info.pages).not.toContain('cashier');
+    expect(info.canSeeSalary).toBe(false);
+    expect(info.canSeeAudit).toBe(true);
+    expect(info.canManageClinicSettings).not.toBe(true);
+  });
+
   it('prefers the active workspace role over a stale legacy ClinicMember role', () => {
     const workspace = {
       id: 'clinic-workspace',
