@@ -16,7 +16,7 @@ vi.mock('@/utils/api', () => ({
   forgotPassword: vi.fn(),
 }))
 
-import { getRoleDisplayLabel, useAuthStore, ORG_ROLES, PLATFORM_ROLES } from './auth.store'
+import { canAcceptPayment, canManageClinicSettings, getRoleDisplayLabel, resolveRoleForAuthContext, resolveRoleInfoForAuthContext, useAuthStore, ORG_ROLES, PLATFORM_ROLES } from './auth.store'
 import { useWorkspaceStore } from './workspace.store'
 import * as api from '@/utils/api'
 
@@ -36,6 +36,65 @@ beforeEach(() => {
   })
   vi.clearAllMocks()
 })
+
+
+describe('auth store - active workspace role resolution', () => {
+  const student = { id: 'user-1', role: 'STUDENT' } as any;
+
+  it.each([
+    ['clinic.receptionist', 'receptionist', 'Регистратор'],
+    ['clinic.accountant', 'accountant', 'Бухгалтер'],
+    ['clinic.cashier', 'cashier', 'Кассир'],
+  ])('uses %s from the selected workspace instead of the global platform role', (roleKey, expectedRole, label) => {
+    const workspace = {
+      id: 'clinic-workspace',
+      scopeType: 'CLINIC',
+      scopeId: 'clinic-1',
+      organizationId: 'clinic-org',
+      roleKey,
+      roleLabel: label,
+      name: 'Clinic One',
+    } as any;
+
+    expect(resolveRoleForAuthContext(null, student, workspace)).toBe(expectedRole);
+    expect(resolveRoleInfoForAuthContext(null, student, workspace).label).toBe(label);
+  });
+
+  it('prefers the active workspace role over a stale legacy ClinicMember role', () => {
+    const workspace = {
+      id: 'clinic-workspace',
+      scopeType: 'CLINIC',
+      scopeId: 'clinic-1',
+      roleKey: 'clinic.cashier',
+      roleLabel: 'Кассир',
+    } as any;
+
+    expect(resolveRoleForAuthContext({ id: 'legacy', clinicId: 'clinic-1', role: 'OWNER' } as any, student, workspace))
+      .toBe('cashier');
+    expect(resolveRoleInfoForAuthContext({ id: 'legacy', clinicId: 'clinic-1', role: 'OWNER' } as any, student, workspace).pages)
+      .toEqual(['cashier', 'profile']);
+  });
+
+  it('fails closed for an unrecognized scoped role instead of inheriting the global admin/student menu', () => {
+    const workspace = {
+      id: 'clinic-workspace',
+      scopeType: 'CLINIC',
+      scopeId: 'clinic-1',
+      roleKey: 'clinic.unknown_role',
+      roleLabel: 'Сотрудник',
+    } as any;
+
+    expect(resolveRoleInfoForAuthContext(null, student, workspace)).toMatchObject({
+      label: 'Сотрудник',
+      pages: [],
+    });
+  });
+
+  it('keeps clinic cashiers able to accept payments without granting clinic settings administration', () => {
+    expect(canAcceptPayment('cashier')).toBe(true);
+    expect(canManageClinicSettings('cashier')).toBe(false);
+  });
+});
 
 describe('auth store - initial state', () => {
   it('has correct defaults', () => {
