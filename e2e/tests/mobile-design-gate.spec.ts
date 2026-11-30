@@ -212,6 +212,11 @@ test.describe('DentVision responsive design release gate', () => {
     test.skip(!['desktop-1280', 'laptop-1440', 'desktop-1920'].includes(testInfo.project.name), 'Desktop-only sidebar interaction');
 
     await login(page);
+    // The first-run Jarvis greeting intentionally hides the global sidebar.
+    // Enter a real clinic workflow first so the shell completes its first-run
+    // transition and the test exercises the ordinary collapsed navigation.
+    await gotoStable(page, `${BASE_URL}/crm/schedule`);
+    await expect(page.getByTestId('schedule-page')).toBeVisible({ timeout: 15000 });
     const moreTrigger = page.getByTestId('sidebar-more-trigger');
     await expect(moreTrigger).toBeVisible({ timeout: 10000 });
 
