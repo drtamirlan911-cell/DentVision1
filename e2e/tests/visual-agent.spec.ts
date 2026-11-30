@@ -23,7 +23,7 @@ const ROLES: readonly AgentRole[] = [
   { id: 'manager', email: 'manager-a@test.com', entry: /\/ai|\/crm/, journeys: ['/ai','/crm/staff','/analytics'] },
   { id: 'regular', email: 'regular@test.com', entry: /\/school(?:$|[?#])/, journeys: ['/school','/profile'] },
   { id: 'lecturer', email: 'lecturer@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'ACADEMY', label: 'Лектор' }, journeys: ['/school/workspace','/school/workspace?tab=courses','/school/workspace?tab=analytics'] },
-  { id: 'supplier-owner', email: 'supplier-owner@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'SUPPLIER', label: 'Владелец' }, journeys: ['/supplier','/supplier?tab=team','/supplier?tab=finance'] },
+  { id: 'supplier-owner', email: 'supplier-owner@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'SUPPLIER_COMPANY', label: 'Владелец' }, journeys: ['/supplier','/supplier?tab=team','/supplier?tab=finance'] },
   { id: 'employer-owner', email: 'employer-owner@test.com', entry: /\\/school|\\/profile/, scopedWorkspace: { scopeType: 'EMPLOYER', label: 'Владелец работодателя' }, journeys: ['/employer','/jobs','/profile'] },
   { id: 'employer-recruiter', email: 'employer-recruiter@test.com', entry: /\\/school|\\/profile/, scopedWorkspace: { scopeType: 'EMPLOYER', label: 'Рекрутер' }, journeys: ['/employer','/jobs','/profile'] },
   { id: 'employer-viewer', email: 'employer-viewer@test.com', entry: /\\/school|\\/profile/, scopedWorkspace: { scopeType: 'EMPLOYER', label: 'Наблюдатель работодателя' }, journeys: ['/employer','/jobs','/profile'] },
