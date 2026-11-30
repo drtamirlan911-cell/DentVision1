@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 import { getRoleDisplayLabel, useAuth, type WorkspaceContext as AuthWorkspaceContext } from '@/store/auth.store'
 import { useToast } from '@/components/ui/ds/Toast'
 import { queryKeys } from '@/queries/keys'
-import { resolveGlobalRoleLabel, selectWorkspaceContext } from '@/lib/workspaceContext'
+import { resolveActiveWorkspaceContext, resolveGlobalRoleLabel } from '@/lib/workspaceContext'
 import { getWorkspaceHomeTarget, matchesWorkspaceSearch, resolveWorkspaceRoleLabel } from '@/lib/workspaceNavigation'
 import * as api from '@/utils/api'
 
@@ -141,15 +141,15 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
   }, [open, workspacesLoading])
 
   const current = useMemo(() => {
-    // A membership list is not proof of an active session. Resolve only the
-    // server-confirmed workspace identity; never reconstruct it from user-profile
-    // organization/clinic/supplier fields that may belong to a previous session.
+    // A membership list is not proof of an active session. Prefer the full
+    // server-confirmed scope + organization identity. A stale workspace id
+    // must never bypass a mismatched or ambiguous canonical identity.
     if (!activeWorkspace) return null
-    return workspaces.find((workspace) => workspace.id === activeWorkspace.id)
-      || selectWorkspaceContext(workspaces, {
-        scopeId: activeWorkspace.scopeId,
-        organizationId: activeWorkspace.organizationId,
-      }, { allowSingleFallback: false })
+    return resolveActiveWorkspaceContext(workspaces, {
+      id: activeWorkspace.id,
+      scopeId: activeWorkspace.scopeId,
+      organizationId: activeWorkspace.organizationId,
+    })
   }, [workspaces, activeWorkspace])
   const isGenericRoleLabel = (label?: string | null) =>
     !label?.trim() || /^(?:участник(?: экосистемы)?|member|participant|user|пользователь)$/i.test(label.trim())
