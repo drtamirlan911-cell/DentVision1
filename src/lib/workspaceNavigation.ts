@@ -223,10 +223,12 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
       ]))
     }
 
-    if (finance || management) {
+    // An accountant does not work at the cash desk. A user with an additional
+    // cashier or management role keeps the corresponding operational entry.
+    if ((finance && !has('accountant')) || management || has('cashier')) {
       groups.push(group('clinic-finance', 'Финансы', [
         item('cashier', 'Касса и оплаты', '/crm/cashier', 'cashier'),
-        item('billing', 'Тариф и оплата DentVision', '/crm/billing', 'billing'),
+        ...(management ? [item('billing', 'Тариф и оплата DentVision', '/crm/billing', 'billing')] : []),
       ]))
     }
 
@@ -541,7 +543,7 @@ export function resolveWorkspaceTab(
   return requestedTab && availableTabs.includes(requestedTab) ? requestedTab : fallbackTab
 }
 
-/** Finance-only clinic employees return to the cashier, not the first broad JWT page. */
+/** Finance-only clinic employees keep a role-specific, stable workspace home. */
 export function isClinicFinanceOnlyRole(roleKey?: string | null): boolean {
   const roles = roleTokens(String(roleKey || '')).map((token) => token.split('.').pop() || token)
   const finance = roles.some((role) => ['cashier', 'finance', 'accountant'].includes(role))
@@ -549,6 +551,14 @@ export function isClinicFinanceOnlyRole(roleKey?: string | null): boolean {
     ['owner', 'director', 'admin', 'manager', 'doctor', 'assistant', 'reception'].includes(role),
   )
   return finance && !hasOperationalOrManagementRole
+}
+
+export function isClinicAccountantOnlyRole(roleKey?: string | null): boolean {
+  const roles = roleTokens(String(roleKey || '')).map((token) => token.split('.').pop() || token)
+  return isClinicFinanceOnlyRole(roleKey)
+    && roles.includes('accountant')
+    && !roles.includes('cashier')
+    && !roles.includes('finance')
 }
 
 export function isPartnerWorkspaceType(scopeType?: string | null): boolean {
