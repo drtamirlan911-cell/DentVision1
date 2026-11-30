@@ -358,9 +358,15 @@ export function pagesForPermissions(permissions: readonly string[]): string[] {
       continue;
     }
     if (mod === 'billing') {
-      // Read-only billing grants price-list visibility, not cashier or finance access.
-      if (action === 'read') pages.add('pricelist');
-      else if (action === 'write' || action === 'delete' || action === 'manage') {
+      // Read-only billing grants price-list visibility. Write/delete may open
+      // the invoice workspace, but only billing.manage unlocks clinic-wide
+      // Finance and Cashier workspaces.
+      if (action === 'read') {
+        pages.add('pricelist');
+      } else if (action === 'write' || action === 'delete') {
+        pages.add('billing');
+        pages.add('pricelist');
+      } else if (action === 'manage') {
         modPages.forEach((p) => pages.add(p));
       }
       continue;
