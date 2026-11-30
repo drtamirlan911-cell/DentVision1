@@ -59,6 +59,105 @@ describe('auth store - initial state', () => {
   })
 })
 
+describe('auth store - restore global workspace', () => {
+  it('does not auto-select a clinic while restoring an explicitly global session', async () => {
+    const clinic = {
+      id: 'clinic-workspace',
+      scopeType: 'CLINIC',
+      scopeId: 'clinic-1',
+      organizationId: 'clinic-org',
+      name: 'Clinic One',
+      roleKey: 'owner',
+    }
+    const globalToken = accessTokenFor({
+      sub: 'person-1',
+      role: 'STUDENT',
+      globalContext: true,
+    })
+    vi.mocked(api.loadTokens).mockReturnValue({
+      accessToken: globalToken,
+      refreshToken: 'global-refresh',
+    } as any)
+    vi.mocked(api.getMe).mockResolvedValue({
+      user: { id: 'person-1', role: 'STUDENT' },
+      memberships: [{
+        id: 'membership-1',
+        clinicId: 'clinic-1',
+        role: 'OWNER',
+        clinic: { id: 'clinic-1', name: 'Clinic One' },
+      }],
+      activeMembership: {
+        id: 'membership-1',
+        clinicId: 'clinic-1',
+        role: 'OWNER',
+        clinic: { id: 'clinic-1', name: 'Clinic One' },
+      },
+      permissions: ['shop.read', 'academy.read'],
+      pages: ['shop', 'school', 'profile'],
+      effectiveRole: 'STUDENT',
+      capabilities: {},
+    } as any)
+    vi.mocked(api.getMyContexts).mockResolvedValue({ contexts: [clinic] } as any)
+
+    await useAuthStore.getState().restoreSession()
+
+    const state = useAuthStore.getState()
+    expect(api.switchClinic).not.toHaveBeenCalled()
+    expect(state.activeWorkspace).toBeNull()
+    expect(state.activeMembership).toBeNull()
+    expect(state.clinic).toBeNull()
+    expect(state.permissions).toEqual(['shop.read', 'academy.read'])
+    expect(state.pages).toEqual(['shop', 'school', 'profile'])
+    expect(state.effectiveRole).toBe('STUDENT')
+    expect(api.setWorkspaceContext).toHaveBeenCalledWith(null)
+  })
+
+  it('clears stale API workspace state when session restoration cannot hydrate', async () => {
+    useAuthStore.setState({
+      user: { id: 'person-1', role: 'OWNER' } as any,
+      token: accessTokenFor({ clinicId: 'clinic-1', organizationId: 'clinic-org', organizationType: 'CLINIC' }),
+      activeWorkspace: {
+        id: 'clinic-workspace',
+        scopeType: 'CLINIC',
+        scopeId: 'clinic-1',
+        organizationId: 'clinic-org',
+        name: 'Clinic One',
+        roleKey: 'owner',
+      } as any,
+      workspaceContexts: [{
+        id: 'clinic-workspace',
+        scopeType: 'CLINIC',
+        scopeId: 'clinic-1',
+        organizationId: 'clinic-org',
+        name: 'Clinic One',
+        roleKey: 'owner',
+      }] as any,
+      permissions: ['patients.read', 'billing.manage'],
+      pages: ['patients', 'finance'],
+      effectiveRole: 'owner',
+      capabilities: { canManageClinicSettings: true } as any,
+    })
+    vi.mocked(api.loadTokens).mockReturnValue({
+      accessToken: accessTokenFor({ clinicId: 'clinic-1', organizationId: 'clinic-org', organizationType: 'CLINIC' }),
+      refreshToken: null,
+    } as any)
+    vi.mocked(api.getMe).mockRejectedValue(new Error('backend unavailable'))
+
+    await useAuthStore.getState().restoreSession()
+
+    const state = useAuthStore.getState()
+    expect(state.user).toBeNull()
+    expect(state.activeWorkspace).toBeNull()
+    expect(state.workspaceContexts).toEqual([])
+    expect(state.permissions).toEqual([])
+    expect(state.pages).toEqual([])
+    expect(state.effectiveRole).toBeNull()
+    expect(state.capabilities?.canManageClinicSettings).toBe(false)
+    expect(api.clearTokens).toHaveBeenCalled()
+    expect(api.setWorkspaceContext).toHaveBeenCalledWith(null)
+  })
+})
+
 describe('auth store - login', () => {
   it('keeps an explicitly global session global even when clinic memberships exist', async () => {
     const clinic = {
