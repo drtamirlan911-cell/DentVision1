@@ -59,6 +59,8 @@ export interface JwtPayload {
   organizationType?: string;
   personType?: string;
   branchId?: string;
+  /** Explicitly selected personal/global workspace; prevents default-membership reactivation on refresh. */
+  globalContext?: boolean;
   isGuest?: boolean;
 }
 
