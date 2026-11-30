@@ -561,6 +561,14 @@ export function isClinicAccountantOnlyRole(roleKey?: string | null): boolean {
     && !roles.includes('finance')
 }
 
+export function isClinicCashierOnlyRole(roleKey?: string | null): boolean {
+  const roles = roleTokens(String(roleKey || '')).map((token) => token.split('.').pop() || token)
+  return isClinicFinanceOnlyRole(roleKey)
+    && roles.includes('cashier')
+    && !roles.includes('accountant')
+    && !roles.includes('finance')
+}
+
 export function isPartnerWorkspaceType(scopeType?: string | null): boolean {
   const value = String(scopeType || '').trim().toUpperCase()
   return Boolean(value && value !== 'CLINIC')
