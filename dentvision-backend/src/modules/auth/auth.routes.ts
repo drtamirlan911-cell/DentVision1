@@ -97,7 +97,18 @@ async function buildSignInPayload(user: SignInUser, req: any, res: any, requeste
         return nextSession;
       })
     : await createSession(user.id, req.ip, req.headers['user-agent']);
-  const tokens = generateTokens({ sub: user.id, email: user.email, role: scopedRole as UserRole, ...authContext, sessionId: session.id });
+  const hasScopedContext = Boolean(
+    authContext.organizationId || authContext.organizationOriginalId || authContext.organizationType
+    || authContext.clinicId || authContext.supplierId || authContext.lecturerId || authContext.branchId,
+  );
+  const tokens = generateTokens({
+    sub: user.id,
+    email: user.email,
+    role: scopedRole as UserRole,
+    ...authContext,
+    ...(!hasScopedContext ? { globalContext: true } : {}),
+    sessionId: session.id,
+  });
   const { password: _password, memberships, ...userWithoutPassword } = user;
   setAuthCookies(res, tokens.accessToken, tokens.refreshToken);
   return {
@@ -525,17 +536,35 @@ authRouter.post('/refresh', async (req, res) => {
     // at a revoked/deleted context, fail closed instead of silently falling
     // back to the global User.role or another workspace.
     const requestedOrganizationId = typeof payload.organizationId === 'string' ? payload.organizationId : undefined;
+    const requestedOrganizationOriginalId = typeof payload.organizationOriginalId === 'string' ? payload.organizationOriginalId : undefined;
+    const requestedOrganizationType = typeof payload.organizationType === 'string' ? payload.organizationType : undefined;
     const requestedClinicId = typeof payload.clinicId === 'string' ? payload.clinicId : undefined;
+    const requestedSupplierId = typeof payload.supplierId === 'string' ? payload.supplierId : undefined;
+    const requestedLecturerId = typeof payload.lecturerId === 'string' ? payload.lecturerId : undefined;
     const requestedBranchId = typeof (payload as any).branchId === 'string' ? (payload as any).branchId : undefined;
-    const hadScopedContext = Boolean(requestedOrganizationId || requestedClinicId || requestedBranchId);
+    const hadScopedContext = Boolean(
+      requestedOrganizationId || requestedOrganizationOriginalId || requestedOrganizationType
+      || requestedClinicId || requestedSupplierId || requestedLecturerId || requestedBranchId,
+    );
+    if (payload.globalContext === true && hadScopedContext) {
+      return res.status(401).json({ ok: false, error: 'Некорректное сочетание глобального и организационного контекста' });
+    }
     const authContext = hadScopedContext
       ? await resolveAuthContext(user.id, {
           organizationId: requestedOrganizationId,
+          organizationOriginalId: requestedOrganizationOriginalId,
+          organizationType: requestedOrganizationType,
           clinicId: requestedClinicId,
+          supplierId: requestedSupplierId,
+          lecturerId: requestedLecturerId,
           branchId: requestedBranchId,
         })
       : await resolveAuthContext(user.id, { clearContext: true });
-    if (hadScopedContext && !authContext.organizationId && !authContext.clinicId) {
+    const hasResolvedContext = Boolean(
+      authContext.organizationId || authContext.organizationOriginalId || authContext.organizationType
+      || authContext.clinicId || authContext.supplierId || authContext.lecturerId || authContext.branchId,
+    );
+    if (hadScopedContext && !hasResolvedContext) {
       return res.status(401).json({ ok: false, error: 'Контекст организации больше недействителен' });
     }
 
@@ -545,11 +574,13 @@ authRouter.post('/refresh', async (req, res) => {
     const scopedRole = authContext.organizationId
       ? await resolveOrganizationRoleKey(user.id, authContext.organizationId)
       : undefined;
+    const refreshRole = scopedRole || (hadScopedContext ? payload.role : user.role) || user.role;
     const tokens = generateTokens({
       sub: user.id,
       email: user.email,
-      role: (scopedRole || user.role) as UserRole,
+      role: refreshRole as UserRole,
       ...authContext,
+      ...(!hasResolvedContext ? { globalContext: true } : {}),
       sessionId: newSession.id,
     });
     setAuthCookies(res, tokens.accessToken, tokens.refreshToken);
