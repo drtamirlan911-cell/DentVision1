@@ -630,20 +630,49 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
   switchWorkspace: async (workspace) => {
     const generation = ++activeWorkspaceSwitchGeneration;
+    const previousToken = get().token;
+    const previousRefreshToken = get().refreshToken;
+    let replacedToken = false;
     try {
       const scopeId = ['SUPPLIER', 'LECTURER'].includes(normalizeWorkspaceScopeType(workspace.scopeType))
         ? workspace.scopeId
         : (workspace.organizationId || workspace.scopeId);
       const result = await api.switchWorkspace(workspace.scopeType, scopeId, workspace.branchId);
       if (generation !== activeWorkspaceSwitchGeneration) return false;
-      if (result?.accessToken) api.setTokens(result.accessToken, result.refreshToken ?? null);
+      if (result?.accessToken) {
+        api.setTokens(result.accessToken, result.refreshToken ?? null);
+        replacedToken = true;
+      }
+      const activeToken = result?.accessToken || get().token;
       const me = await hydrateAuthFromMe();
       if (generation !== activeWorkspaceSwitchGeneration) return false;
-      const latestContexts = ((await api.getMyContexts().catch(() => ({ contexts: [] }))).contexts || []) as WorkspaceContext[];
+
+      let latestContexts: WorkspaceContext[];
+      try {
+        latestContexts = ((await api.getMyContexts()).contexts || []) as WorkspaceContext[];
+      } catch {
+        // A transient read failure may use the last membership snapshot, but
+        // it must still pass the same full token-identity reconciliation.
+        latestContexts = get().workspaceContexts;
+      }
       if (generation !== activeWorkspaceSwitchGeneration) return false;
-      const activeWorkspace = resolveWorkspaceFromToken(latestContexts, result?.accessToken || get().token)
-        || latestContexts.find((candidate) => candidate.id === workspace.id)
-        || workspace;
+
+      const activeWorkspace = resolveWorkspaceFromToken(latestContexts, activeToken);
+      if (!activeWorkspace) {
+        throw new Error('Не удалось подтвердить активную организацию по серверному контексту');
+      }
+
+      const requestedScopeType = normalizeWorkspaceScopeType(workspace.scopeType);
+      const requestedOrganizationId = String(workspace.organizationId || '').trim();
+      if (
+        normalizeWorkspaceScopeType(activeWorkspace.scopeType) !== requestedScopeType
+        || activeWorkspace.scopeId !== workspace.scopeId
+        || (requestedOrganizationId && activeWorkspace.organizationId !== requestedOrganizationId)
+        || (workspace.branchId && activeWorkspace.branchId !== workspace.branchId)
+      ) {
+        throw new Error('Сервер вернул рабочее пространство, отличающееся от выбранного');
+      }
+
       const activeMembership = activeWorkspace.scopeType === 'CLINIC'
         ? me.memberships.find((membership) => membership.clinicId === activeWorkspace.scopeId) || null
         : null;
@@ -654,9 +683,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       syncWorkspaceReadModel(activeWorkspace, permissions);
       set({
         user: me.user,
-        token: result?.accessToken || get().token,
+        token: activeToken,
         refreshToken: result?.refreshToken ?? get().refreshToken,
-        workspaceContexts: latestContexts.length ? latestContexts : get().workspaceContexts,
+        workspaceContexts: latestContexts,
         clinics: me.memberships,
         activeMembership,
         clinic: activeWorkspace.scopeType === 'CLINIC' ? buildClinicFromMembership(activeMembership) : null,
@@ -686,6 +715,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return true;
     } catch (err) {
       if (generation !== activeWorkspaceSwitchGeneration) return false;
+      if (replacedToken) {
+        if (previousToken) api.setTokens(previousToken, previousRefreshToken ?? null);
+        else api.clearTokens();
+      }
       set({ error: (err as Error).message || 'Failed to switch workspace' });
       throw err;
     }
