@@ -478,13 +478,67 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   login: async (loginStr, password) => { invalidateWorkspaceSwitches(); set({ loading: true, error: null }); try { await applySignIn(set, await api.login(loginStr, password)); return true } catch (err) { set({ loading: false, error: (err as Error).message || 'Login failed' }); return false } },
   loginWithGoogle: async (idToken) => { invalidateWorkspaceSwitches(); set({ loading: true, error: null }); try { await applySignIn(set, await api.googleSignIn(idToken)); return true } catch (err) { set({ loading: false, error: (err as Error).message || 'Google sign-in failed' }); return false } },
   logout: () => { invalidateWorkspaceSwitches(); try { useAIStore.getState().resetAI() } catch { /* ignore */ }; api.clearTokens(); syncWorkspaceReadModel(null); set({ user: null, token: null, refreshToken: null, clinic: null, clinics: [], activeMembership: null, activeClinic: null, permissions: [], pages: [], effectiveRole: null, workspaceContexts: [], activeWorkspace: null, capabilities: { canSeeSalary: false, canAddStaff: false, canSeeAudit: false, canBackup: false, canSeeReports: false, canSeeExpenses: false, canManageClinicSettings: false, canManageFinance: false, ownDataOnly: false, readOnly: false }, loading: false, error: null }) },
-  register: async (formData) => { invalidateWorkspaceSwitches(); set({ loading: true, error: null }); try { const result = await api.register(formData); const { accessToken, refreshToken } = result.tokens || result; if (accessToken) api.setTokens(accessToken, refreshToken); let user = normalizeUser(result.user); let memberships = mapMemberships(result.memberships || []); let activeMembership = pickActiveMembership(mapActiveMembership(result.activeMembership), memberships); let permissions: string[] = Array.isArray(result.permissions) ? result.permissions : []; if (accessToken && (!user || result.memberships === undefined)) { const me = await hydrateAuthFromMe(); user = me.user; memberships = me.memberships; activeMembership = pickActiveMembership(me.activeMembership, memberships); permissions = me.permissions } const workspaceContexts = ((await api.getMyContexts().catch(() => ({ contexts: [] }))).contexts || []) as WorkspaceContext[]
+  register: async (formData) => {
+    invalidateWorkspaceSwitches()
+    set({ loading: true, error: null })
+    try {
+      const result = await api.register(formData)
+      const { accessToken, refreshToken } = result.tokens || result
+      if (accessToken) api.setTokens(accessToken, refreshToken)
+
+      let user = normalizeUser(result.user)
+      let memberships = mapMemberships(result.memberships || [])
+      let activeMembership = pickActiveMembership(mapActiveMembership(result.activeMembership), memberships)
+      let permissions: string[] = Array.isArray(result.permissions) ? result.permissions : []
+      let pages: string[] = Array.isArray(result.pages) ? result.pages : []
+      let effectiveRole: string | null = result.effectiveRole || null
+      let capabilities = result.capabilities || { canSeeSalary: false, canAddStaff: false, canSeeAudit: false, canBackup: false, canSeeReports: false, canSeeExpenses: false, canManageClinicSettings: false, canManageFinance: false, ownDataOnly: false, readOnly: false }
+
+      if (accessToken && (!user || result.memberships === undefined)) {
+        const me = await hydrateAuthFromMe()
+        user = me.user
+        memberships = me.memberships
+        activeMembership = pickActiveMembership(me.activeMembership, memberships)
+        permissions = me.permissions
+        pages = me.pages
+        effectiveRole = me.effectiveRole
+        capabilities = me.capabilities
+      }
+
+      const workspaceContexts = ((await api.getMyContexts().catch(() => ({ contexts: [] }))).contexts || []) as WorkspaceContext[]
+      const hasIdentityClaims = hasWorkspaceIdentityClaims(accessToken)
       const activeWorkspace = resolveWorkspaceFromToken(workspaceContexts, accessToken)
-        || workspaceContexts.find((w) => w.scopeType === 'CLINIC' && w.scopeId === activeMembership?.clinicId)
-        || selectWorkspaceContext(workspaceContexts, {})
+        || (!hasIdentityClaims
+          ? workspaceContexts.find((workspace) => workspace.scopeType === 'CLINIC' && workspace.scopeId === activeMembership?.clinicId)
+            || selectWorkspaceContext(workspaceContexts, {})
+          : null)
+
+      if (hasIdentityClaims && !activeWorkspace) {
+        activeMembership = null
+        permissions = []
+        pages = []
+        effectiveRole = null
+        capabilities = { canSeeSalary: false, canAddStaff: false, canSeeAudit: false, canBackup: false, canSeeReports: false, canSeeExpenses: false, canManageClinicSettings: false, canManageFinance: false, ownDataOnly: false, readOnly: false }
+      } else if (activeWorkspace?.scopeType !== 'CLINIC') {
+        activeMembership = null
+      }
+
+      const clinic = activeWorkspace?.scopeType === 'CLINIC' ? buildClinicFromMembership(activeMembership) : null
       if (activeWorkspace) api.setWorkspaceContext(workspaceContextFrom(activeWorkspace, permissions))
       syncWorkspaceReadModel(activeWorkspace, permissions)
-      set({ user, token: accessToken || null, refreshToken: refreshToken || null, clinic: buildClinicFromMembership(activeMembership), clinics: memberships, workspaceContexts, activeWorkspace, activeMembership, activeClinic: buildClinicFromMembership(activeMembership), permissions, loading: false, error: null }); useGuestStore.getState().clearGuest(); return true } catch (err) { set({ loading: false, error: (err as Error).message || 'Registration failed' }); return false } },
+      set({
+        user, token: accessToken || null, refreshToken: refreshToken || null,
+        clinic, clinics: memberships, workspaceContexts, activeWorkspace, activeMembership,
+        activeClinic: clinic, permissions, pages, effectiveRole, capabilities,
+        loading: false, error: null,
+      })
+      useGuestStore.getState().clearGuest()
+      return true
+    } catch (err) {
+      set({ loading: false, error: (err as Error).message || 'Registration failed' })
+      return false
+    }
+  },
   forgotPassword: async (loginStr) => { try { return await api.forgotPassword(loginStr) } catch { return { error: 'Ошибка соединения' } } },
 
   refresh: async () => {
