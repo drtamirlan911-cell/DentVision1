@@ -226,7 +226,7 @@ function resolveWorkspaceFromToken(contexts: WorkspaceContext[], token: string |
   if (orgOriginalId) {
     const originalMatches = contexts.filter((workspace) =>
       workspace.scopeId === orgOriginalId
-      && (!orgType || normalizeWorkspaceScopeType(workspace.scopeType) === orgType),
+      && workspaceOrganizationTypeMatches(workspace.scopeType, orgType),
     );
     if (originalMatches.length === 1) return { ...originalMatches[0], ...(branchId ? { branchId } : {}) };
   }
