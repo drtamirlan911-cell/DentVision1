@@ -75,9 +75,8 @@ export function useDataQuery(clinicId?: string | null): UseDataQueryReturn {
   const queryClient = useQueryClient();
   const enabled = !!clinicId;
 
-  // Чеки и расходы закрыты правом finance.manage. Без этой проверки браузер
-  // врача и ассистента слал два заведомо отказных запроса на каждой странице
-  // CRM: данные всё равно не приходили, а консоль была постоянно красной.
+  // Invoice history is available to billing managers (including cashiers);
+  // expenses and clinic-wide reports remain behind the finance capability.
   const { roleInfo, permissions } = useAuth();
   const granted = new Set(permissions || []);
   const can = (...keys: string[]) => granted.has('*') || keys.some((key) => granted.has(key));
