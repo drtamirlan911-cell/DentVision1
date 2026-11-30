@@ -62,8 +62,9 @@ export function resolveBottomNavWorkspaceHomePath(
   })
   if (!target) return null
   if (target.scopeType === 'CLINIC') {
-    if (isClinicFinanceOnlyRole(workspace.roleKey || workspace.role)
-      && (pages.includes('cashier') || pages.includes('finance'))) return '/crm/cashier'
+    // Finance-only roles keep the canonical role home. Accountants land in
+    // the clinic ledger; cashiers land in the cash desk.
+    if (isClinicFinanceOnlyRole(workspace.roleKey || workspace.role)) return target.path
     if (pages.length > 0) {
       const allowedPath = firstAllowedCrmPath([...pages])
       if (allowedPath !== '/') return allowedPath
