@@ -309,6 +309,12 @@ async function seedE2EPartnerFixtures() {
   }
 }
 
+// E2E-only compatibility: RECEPTIONIST is represented by the canonical
+// organization-scoped Role/PersonRole graph, not the legacy UserRole enum.
+const E2E_CLINIC_ROLE_OVERRIDES: Readonly<Record<string, string>> = {
+  'receptionist-a@test.com': 'receptionist',
+};
+
 function resolveClinicRoleKey(role: string | null | undefined): string | null {
   const normalized = String(role || '').trim().toUpperCase();
   const aliases: Record<string, string> = {
@@ -377,7 +383,8 @@ async function seedE2EClinicCanonicalContexts() {
       },
     });
 
-    const roleKey = resolveClinicRoleKey(member.role);
+    const roleKey = E2E_CLINIC_ROLE_OVERRIDES[member.user.email]
+      ?? resolveClinicRoleKey(member.role);
     if (!roleKey) {
       console.warn('  ⚠ canonical clinic role not recognized for ' + member.user.email + '; skipping');
       continue;
