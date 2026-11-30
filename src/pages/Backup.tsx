@@ -106,7 +106,7 @@ export default function Backup() {
               <p className="text-xs text-txt-muted">Данные разрешённых активных филиалов</p>
             </div>
           </div>
-          <label className="mb-3 flex items-start gap-2 text-xs leading-4 text-txt-secondary">
+          <label className="mb-3 flex min-h-9 cursor-pointer items-center gap-2 py-1 text-xs leading-4 text-txt-secondary">
             <input
               type="checkbox"
               checked={exportConfirmed}
