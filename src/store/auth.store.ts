@@ -498,7 +498,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         });
       } catch {
         api.clearTokens();
-        set({ user: null, token: null, refreshToken: null, clinic: null, clinics: [], workspaceContexts: [], activeWorkspace: null, activeMembership: null, activeClinic: null, permissions: [], pages: [], effectiveRole: null });
+        api.setWorkspaceContext(null);
+        syncWorkspaceReadModel(null, []);
+        set({
+          user: null, token: null, refreshToken: null, clinic: null, clinics: [],
+          workspaceContexts: [], activeWorkspace: null, activeMembership: null,
+          activeClinic: null, permissions: [], pages: [], effectiveRole: null,
+          capabilities: {
+            canSeeSalary: false, canAddStaff: false, canSeeAudit: false, canBackup: false,
+            canSeeReports: false, canSeeExpenses: false, canManageClinicSettings: false,
+            canManageFinance: false, ownDataOnly: false, readOnly: false,
+          },
+        });
       } finally { set({ loading: false, _restoring: false, _restorePromise: null }) }
     })();
     set({ _restorePromise: run }); return run
