@@ -158,6 +158,16 @@ function normalizeWorkspaceScopeType(value: unknown): string {
   return scope;
 }
 
+function workspaceOrganizationTypeMatches(workspaceScopeType: unknown, tokenOrganizationType: unknown): boolean {
+  const workspaceType = normalizeWorkspaceScopeType(workspaceScopeType);
+  const organizationType = normalizeWorkspaceScopeType(tokenOrganizationType);
+  if (!organizationType) return true;
+  // A lecturer is a person-scoped workspace inside an ACADEMY organization.
+  // The scope type and organization type intentionally differ in this one case.
+  return workspaceType === organizationType
+    || (workspaceType === 'LECTURER' && organizationType === 'ACADEMY');
+}
+
 function hasWorkspaceIdentityClaims(token: string | null | undefined): boolean {
   const claims = getTokenContext(token);
   return Boolean(
@@ -198,7 +208,7 @@ function resolveWorkspaceFromToken(contexts: WorkspaceContext[], token: string |
     );
     const exactMatches = scopeMatches.filter((workspace) =>
       (!orgId || workspace.organizationId === orgId)
-      && (!orgType || normalizeWorkspaceScopeType(workspace.scopeType) === orgType),
+      && workspaceOrganizationTypeMatches(workspace.scopeType, orgType),
     );
     if (exactMatches.length === 1) return { ...exactMatches[0], ...(branchId ? { branchId } : {}) };
     return null;
@@ -207,7 +217,7 @@ function resolveWorkspaceFromToken(contexts: WorkspaceContext[], token: string |
   if (orgId) {
     const organizationMatches = contexts.filter((workspace) =>
       workspace.organizationId === orgId
-      && (!orgType || normalizeWorkspaceScopeType(workspace.scopeType) === orgType),
+      && workspaceOrganizationTypeMatches(workspace.scopeType, orgType),
     );
     if (organizationMatches.length === 1) return { ...organizationMatches[0], ...(branchId ? { branchId } : {}) };
     return null;
