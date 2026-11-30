@@ -49,6 +49,7 @@ function routeReadySelector(route: string): string | null {
   const pathname = new URL(route, BASE_URL).pathname;
   if (pathname === '/crm/patients') return '[data-testid="patients-page"]';
   if (pathname === '/crm/schedule') return '[data-testid="schedule-page"]';
+  if (pathname === '/crm/treatment-plans') return '[data-testid="treatment-plans-page"]';
   if (pathname === '/shop') return '[data-testid="shop-page"]';
   if (pathname === '/school') return '[data-testid="academy-page"]';
   return null;
@@ -60,6 +61,7 @@ function routeAnimationSelector(route: string): string | null {
   if (pathname === '/shop') return '[data-testid="shop-product-card"]';
   if (pathname === '/school') return '[data-testid="academy-content"]';
   if (pathname === '/crm/schedule') return '[data-testid="schedule-page"]';
+  if (pathname === '/crm/treatment-plans') return '[data-testid="treatment-plan-card"]';
   return null;
 }
 
