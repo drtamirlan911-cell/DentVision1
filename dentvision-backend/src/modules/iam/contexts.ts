@@ -147,6 +147,7 @@ const ROLE_LABELS: Record<string, string> = {
   seller: 'Продавец',
   supplier: 'Поставщик',
   lecturer: 'Лектор',
+  accountant: 'Бухгалтер',
   student: 'Студент',
   support: 'Поддержка',
   superadmin: 'Платформа',
