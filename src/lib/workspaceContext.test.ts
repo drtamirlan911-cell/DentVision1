@@ -58,6 +58,44 @@ describe('workspace context contract', () => {
     expect(selectWorkspaceContext(contexts, { organizationId: 'org-b' })?.scopeId).toBe('lecturer-b')
   })
 
+  it('matches the active scope and organization as one identity', () => {
+    const contexts = [
+      { scopeId: 'shared-supplier', organizationId: 'org-a' },
+      { scopeId: 'shared-supplier', organizationId: 'org-b' },
+    ]
+    expect(selectWorkspaceContext(contexts, {
+      scopeId: 'shared-supplier',
+      organizationId: 'org-b',
+    })?.organizationId).toBe('org-b')
+  })
+
+  it('does not bind a stale scope claim to a different organization', () => {
+    const contexts = [
+      { scopeId: 'shared-supplier', organizationId: 'org-a' },
+      { scopeId: 'supplier-b', organizationId: 'org-b' },
+    ]
+    expect(selectWorkspaceContext(contexts, {
+      scopeId: 'shared-supplier',
+      organizationId: 'org-b',
+    })).toBeNull()
+  })
+
+  it('fails closed when organization-only matching is ambiguous', () => {
+    const contexts = [
+      { scopeId: 'clinic-owner', organizationId: 'org-a' },
+      { scopeId: 'clinic-doctor', organizationId: 'org-a' },
+    ]
+    expect(selectWorkspaceContext(contexts, { organizationId: 'org-a' })).toBeNull()
+  })
+
+  it('fails closed when a legacy scope matches more than one context', () => {
+    const contexts = [
+      { scopeId: 'shared-scope', organizationId: 'org-a' },
+      { scopeId: 'shared-scope', organizationId: 'org-b' },
+    ]
+    expect(selectWorkspaceContext(contexts, { scopeId: 'shared-scope' })).toBeNull()
+  })
+
   it('fails closed when the active identity does not match an available membership', () => {
     const contexts = [
       { scopeId: 'supplier-a', organizationId: 'org-a' },
