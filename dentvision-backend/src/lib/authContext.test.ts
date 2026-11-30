@@ -18,7 +18,7 @@ vi.mock('./prisma.js', () => ({
   },
 }));
 
-import { resolveAuthContext } from './authContext.js';
+import { resolveAuthContext, selectEffectiveAuthRoleKey } from './authContext.js';
 
 const USER_ID = 'user-1';
 const CLINIC_ID = 'clinic-1';
@@ -33,6 +33,19 @@ beforeEach(() => {
   clinicMemberFindUnique.mockReset().mockResolvedValue(null);
   clinicMemberFindFirst.mockReset().mockResolvedValue(null);
   queryRaw.mockReset().mockResolvedValue([]);
+});
+
+describe('selectEffectiveAuthRoleKey', () => {
+  it('prefers a verified organization PersonRole over legacy clinic and global roles', () => {
+    expect(selectEffectiveAuthRoleKey('ACCOUNTANT', 'STUDENT', 'STUDENT')).toBe('ACCOUNTANT');
+    expect(selectEffectiveAuthRoleKey('DOCTOR', 'DOCTOR', 'OWNER')).toBe('DOCTOR');
+  });
+
+  it('preserves legacy clinic and global fallback when no canonical role exists', () => {
+    expect(selectEffectiveAuthRoleKey(undefined, 'CASHIER', 'OWNER')).toBe('CASHIER');
+    expect(selectEffectiveAuthRoleKey(undefined, undefined, 'STUDENT')).toBe('STUDENT');
+    expect(selectEffectiveAuthRoleKey(null, null, null)).toBe('USER');
+  });
 });
 
 describe('resolveAuthContext — preferred organization', () => {
