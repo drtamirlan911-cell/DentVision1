@@ -71,14 +71,17 @@ describe('pagesForPermissions', () => {
     );
   });
 
-  it('keeps billing write access inside invoice work and reserves finance/cashier for manage', () => {
-    const writePages = pagesForPermissions(['billing.write']);
-    expect(writePages).toEqual(expect.arrayContaining(['billing', 'pricelist', 'profile']));
-    expect(writePages).not.toContain('finance');
-    expect(writePages).not.toContain('cashier');
+  it('keeps billing writes as embedded actions rather than navigation grants', () => {
+    expect(pagesForPermissions(['billing.write'])).toEqual(['profile']);
+    expect(pagesForPermissions(['billing.read'])).toEqual(expect.arrayContaining(['pricelist', 'profile']));
+    expect(pagesForPermissions(['billing.read'])).not.toContain('billing');
+    expect(pagesForPermissions(['billing.write'])).not.toContain('cashier');
+    expect(pagesForPermissions(['billing.manage'])).toEqual(
+      expect.arrayContaining(['finance', 'cashier', 'billing', 'pricelist']),
+    );
   })
 
-  it('does not turn receptionist billing write into finance or cashier workspace access', () => {
+  it('limits receptionist to front-desk pages and keeps billing writes out of finance', () => {
     const pages = pagesForCaller([
       'patients.read', 'patients.write',
       'appointments.read', 'appointments.write',
@@ -86,8 +89,12 @@ describe('pagesForPermissions', () => {
       'shop.read', 'diagnostics.read', 'academy.read',
     ], 'RECEPTIONIST');
 
-    expect(pages).toEqual(expect.arrayContaining(['schedule', 'patients', 'billing', 'shop', 'school']));
-    for (const page of ['finance', 'cashier', 'clinic-settings', 'staff', 'inventory']) {
+    expect(pages).toEqual(expect.arrayContaining(['schedule', 'reminders', 'patients', 'visits', 'pricelist', 'shop', 'school']));
+    for (const page of [
+      'medical-card', 'dental-chart', 'documents', 'treatment-plans', 'icd10',
+      'finance', 'cashier', 'billing', 'clinic-settings', 'staff', 'inventory',
+      'diagnostics-calendar', 'diagnostics-statistics', 'diagnostics-settings',
+    ]) {
       expect(pages).not.toContain(page);
     }
   });
