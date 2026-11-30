@@ -190,6 +190,17 @@ describe('resolveAuthContext — archived preferred branch', () => {
   });
 });
 
+describe('resolveAuthContext — explicit context clearing', () => {
+  it('does not fall back to a default clinic or partner when the active context is explicitly cleared', async () => {
+    const ctx = await resolveAuthContext(USER_ID, { clearContext: true })
+    expect(ctx).toEqual({})
+    expect(personFindFirst).not.toHaveBeenCalled()
+    expect(personFindMany).not.toHaveBeenCalled()
+    expect(clinicMemberFindFirst).not.toHaveBeenCalled()
+    expect(clinicMemberFindUnique).not.toHaveBeenCalled()
+  })
+})
+
 describe('resolveAuthContext — default scope', () => {
   it('prefers a clinic organization over other org types', async () => {
     personFindMany.mockResolvedValueOnce([{ personType: 'CLINIC_STAFF', organizationId: ORG_ID, organization: clinicOrg, personRoles: activeClinicRole }]);
