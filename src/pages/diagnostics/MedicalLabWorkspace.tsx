@@ -460,6 +460,7 @@ export default function MedicalLabWorkspace() {
           ) : null}
           {billingOrganizationId && (
             <PartnerBranchSubscriptionBilling
+              key={billingOrganizationId}
               organizationId={billingOrganizationId}
               canReadBilling={canReadFinance}
               canManageBilling={canManageFinance}
