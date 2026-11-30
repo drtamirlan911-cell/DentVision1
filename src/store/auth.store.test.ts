@@ -619,11 +619,21 @@ describe('auth store - clinic settings visibility', () => {
         joinedAt: new Date().toISOString(),
         clinic: { id: 'c1', name: 'Demo' } as any,
       },
+      workspaceContexts: [{
+        id: 'clinic-workspace',
+        scopeType: 'CLINIC',
+        scopeId: 'c1',
+        organizationId: 'clinic-org',
+        name: 'Demo',
+        roleKey: 'owner',
+        roleLabel: 'Владелец',
+      }] as any,
+      activeWorkspace: null,
       clinic: { id: 'c1', name: 'Demo' } as any,
     })
 
     vi.mocked(api.switchClinic).mockResolvedValue({
-      accessToken: 'at2',
+      accessToken: accessTokenFor({ clinicId: 'c1', organizationId: 'clinic-org', organizationType: 'CLINIC' }),
       refreshToken: 'rt2',
       // legacy: no activeMembership
     } as any)
