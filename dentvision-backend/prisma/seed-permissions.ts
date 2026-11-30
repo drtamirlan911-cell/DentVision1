@@ -67,6 +67,9 @@ const E2E_PARTNER_FIXTURES = [
   { email: 'dental-technician@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', role: 'dental_technician' },
   { email: 'lecturer@test.com', organizationType: 'ACADEMY', organizationName: 'E2E Academy', role: 'lecturer' },
   { email: 'supplier-owner@test.com', organizationType: 'SUPPLIER_COMPANY', organizationName: 'E2E Supplier', role: 'seller' },
+  { email: 'employer-owner@test.com', organizationType: 'EMPLOYER', organizationName: 'E2E Employer', role: 'employer_owner' },
+  { email: 'employer-recruiter@test.com', organizationType: 'EMPLOYER', organizationName: 'E2E Employer', role: 'employer_recruiter' },
+  { email: 'employer-viewer@test.com', organizationType: 'EMPLOYER', organizationName: 'E2E Employer', role: 'employer_viewer' },
 ] as const;
 
 async function seedE2EPartnerFixtures() {
@@ -194,6 +197,25 @@ async function seedE2EPartnerFixtures() {
       });
     }
 
+    if (fixture.organizationType === 'EMPLOYER') {
+      await prisma.organization.update({
+        where: { id: organization.id },
+        data: {
+          type: 'EMPLOYER',
+          originalType: 'JobEmployer',
+          originalId: organization.id,
+          settings: {
+            lifecycle: 'PENDING_VERIFICATION',
+            verification: 'PENDING',
+            ecosystemVisible: false,
+            legal: { status: 'PENDING' },
+            selfServiceType: 'employer',
+            hiringEnabled: false,
+          },
+        },
+      });
+    }
+
     // Branch-scoped partner roles need a real organization BranchMember.
     // The context API intentionally does not substitute the organization default
     // branch for an operator/technician; the isolated E2E fixture must model the
@@ -261,7 +283,9 @@ async function seedE2EPartnerFixtures() {
         ? await prisma.laboratoryMember.findFirst({ where: { userId: user.id }, select: { id: true } })
         : fixture.organizationType === 'SUPPLIER_COMPANY'
           ? await prisma.supplierMember.findFirst({ where: { userId: user.id }, select: { id: true } })
-          : await prisma.lecturer.findFirst({ where: { userId: user.id, academyId: organization.originalId || undefined }, select: { id: true } });
+          : fixture.organizationType === 'EMPLOYER'
+            ? await prisma.organization.findFirst({ where: { id: organization.id, type: 'EMPLOYER' }, select: { id: true } })
+            : await prisma.lecturer.findFirst({ where: { userId: user.id, academyId: organization.originalId || undefined }, select: { id: true } });
     if (!persistedUser || !persistedPerson || !persistedPersonRole || !persistedMembership) {
       throw new Error(`E2E partner graph incomplete for ${fixture.email}: user=${Boolean(persistedUser)} person=${Boolean(persistedPerson)} personRole=${Boolean(persistedPersonRole)} membership=${Boolean(persistedMembership)}`);
     }

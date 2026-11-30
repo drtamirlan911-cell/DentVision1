@@ -24,6 +24,9 @@ const ROLES: readonly AgentRole[] = [
   { id: 'regular', email: 'regular@test.com', entry: /\/school(?:$|[?#])/, journeys: ['/school','/profile'] },
   { id: 'lecturer', email: 'lecturer@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'ACADEMY', label: 'Лектор' }, journeys: ['/school/workspace','/school/workspace?tab=courses','/school/workspace?tab=analytics'] },
   { id: 'supplier-owner', email: 'supplier-owner@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'SUPPLIER', label: 'Владелец' }, journeys: ['/supplier','/supplier?tab=team','/supplier?tab=finance'] },
+  { id: 'employer-owner', email: 'employer-owner@test.com', entry: /\\/school|\\/profile/, scopedWorkspace: { scopeType: 'EMPLOYER', label: 'Владелец работодателя' }, journeys: ['/employer','/jobs','/profile'] },
+  { id: 'employer-recruiter', email: 'employer-recruiter@test.com', entry: /\\/school|\\/profile/, scopedWorkspace: { scopeType: 'EMPLOYER', label: 'Рекрутер' }, journeys: ['/employer','/jobs','/profile'] },
+  { id: 'employer-viewer', email: 'employer-viewer@test.com', entry: /\\/school|\\/profile/, scopedWorkspace: { scopeType: 'EMPLOYER', label: 'Наблюдатель работодателя' }, journeys: ['/employer','/jobs','/profile'] },
   { id: 'patient', email: 'patient@dentvision.kz', entry: /\/patient-portal/, journeys: ['/patient-portal','/shop'] },
   { id: 'diagnostic-owner', email: 'diagnostic-owner@test.com', entry: /\/diagnostics\/center/, journeys: ['/diagnostics/center','/diagnostics/results','/diagnostics/settings'] },
   { id: 'diagnostic-operator', email: 'diagnostic-operator@test.com', entry: /\/diagnostics\/center/, journeys: ['/diagnostics/center','/diagnostics/results'] },
@@ -234,7 +237,7 @@ async function inspect(page: Page, role: AgentRole, route: string, viewportId: s
 async function exerciseHands(page: Page, role: AgentRole, route: string, viewportId: string) {
   // Lecturer workflows create course and cohort records; keep this visual pass
   // read-only. Role-design E2E verifies the navigation and scoped entry contract.
-  if (role.id === 'lecturer' || role.id === 'supplier-owner') {
+  if (role.id === 'lecturer' || role.id === 'supplier-owner' || role.id.startsWith('employer-')) {
     await writeEvidence(page, role, viewportId, '02_' + route + '_read_only');
     return;
   }

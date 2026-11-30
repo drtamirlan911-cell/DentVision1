@@ -45,7 +45,7 @@ const AUTH_COMMON_ROUTES = ['/', '/ai', '/help', '/notifications', '/profile'];
 const AUTHENTICATED_BASE_PAGES = ['shop','school','profile','settings','diagnostics','diagnostics-centers','diagnostics-labs','diagnostics-laboratories'] as const;
 const ROUTES = [
   '/ai','/analytics','/settings','/help','/notifications','/admin','/bi','/security','/audit','/agent-activity','/ai-approvals','/backup','/profile',
-  '/supplier','/jobs','/community','/quality','/platform-finance','/ai-governance','/support',
+  '/supplier','/jobs','/community','/quality','/platform-finance','/ai-governance','/support','/employer',
   '/crm/schedule','/crm/patients','/crm/cashier','/crm/pricelist','/crm/lab','/crm/inventory','/crm/stock-rules','/crm/marketing','/crm/promotions','/crm/staff',
   '/crm/medical-card','/crm/icd10','/crm/visits','/crm/documents','/crm/reminders','/crm/workflow','/crm/dental-chart','/crm/treatment-plans','/crm/clinic-settings','/crm/billing','/crm/patient-inbox','/crm/integrations/messaging','/crm/finance',
   '/shop','/shop/checkout','/shop/orders','/shop/favorites','/shop/suppliers',
@@ -55,7 +55,7 @@ const ROUTES = [
 
 type Role = {
   id: string; email: string; label: string;
-  family: 'clinic' | 'patient' | 'diagnostic' | 'medical-lab' | 'dental-lab' | 'academy' | 'supplier' | 'platform';
+  family: 'clinic' | 'patient' | 'diagnostic' | 'medical-lab' | 'dental-lab' | 'academy' | 'supplier' | 'employer' | 'platform';
   pages: string[]; mustNotContain: RegExp[]; entry: RegExp;
 };
 
@@ -75,6 +75,9 @@ const ROLES: readonly Role[] = [
   { id:'regular', email:'regular@test.com', label:'Студент', family:'platform', pages:['shop','school','profile'], mustNotContain:[/CRM|Клиника|Super Admin/i], entry:/\/school|\/profile/ },
   { id:'lecturer', email:'lecturer@test.com', label:'Лектор', family:'academy', pages:['school','profile'], mustNotContain:[/Кабинет студента|Super Admin/i], entry:/\/school|\/profile/ },
   { id:'supplier-owner', email:'supplier-owner@test.com', label:'Владелец', family:'supplier', pages:['supplier','shop','profile'], mustNotContain:[/Кабинет студента|CRM|Диагностический центр|Медицинская лаборатория|Зуботехническая лаборатория|Super Admin/i], entry:/\/school|\/profile/ },
+  { id:'employer-owner', email:'employer-owner@test.com', label:'Владелец работодателя', family:'employer', pages:['employer','jobs','profile'], mustNotContain:[/Кабинет студента|CRM|Клиника|Super Admin/i], entry:/\\/school|\\/profile/ },
+  { id:'employer-recruiter', email:'employer-recruiter@test.com', label:'Рекрутер', family:'employer', pages:['employer','jobs','profile'], mustNotContain:[/Кабинет студента|CRM|Клиника|Super Admin/i], entry:/\\/school|\\/profile/ },
+  { id:'employer-viewer', email:'employer-viewer@test.com', label:'Наблюдатель работодателя', family:'employer', pages:['employer','jobs','profile'], mustNotContain:[/Кабинет студента|CRM|Клиника|Super Admin/i], entry:/\\/school|\\/profile/ },
   { id:'patient', email:'patient@dentvision.kz', label:'Пациент', family:'patient', pages:['patient-portal','profile','shop','school'], mustNotContain:[/CRM|Клиника|Super Admin|Диагностический центр|Медицинская лаборатория|зуботехническая/i], entry:/\/patient-portal/ },
   { id:'diagnostic-owner', email:'diagnostic-owner@test.com', label:'Владелец диагностического центра', family:'diagnostic', pages:[...AUTHENTICATED_BASE_PAGES,'diagnostics','diagnostics-referrals','diagnostics-centers','diagnostics-results','diagnostics-calendar','diagnostics-statistics','diagnostics-settings','profile'], mustNotContain:[/Врач|Стоматологическая клиника|Зуботехническая лаборатория/i], entry:/\/diagnostics\/center/ },
   { id:'diagnostic-operator', email:'diagnostic-operator@test.com', label:'Оператор диагностического центра', family:'diagnostic', pages:[...AUTHENTICATED_BASE_PAGES,'diagnostics','diagnostics-referrals','diagnostics-centers','diagnostics-results','diagnostics-calendar','profile'], mustNotContain:[/Настройки диагностического центра/i], entry:/\/diagnostics\/center/ },
@@ -100,6 +103,9 @@ const RESPONSIVE_ROUTES_BY_ROLE: Record<string, string[]> = {
   regular: ['/school','/profile'],
   lecturer: ['/school/workspace','/school/workspace?tab=courses','/school/workspace?tab=analytics'],
   'supplier-owner': ['/supplier','/supplier?tab=team','/supplier?tab=finance'],
+  'employer-owner': ['/employer','/jobs','/profile'],
+  'employer-recruiter': ['/employer','/jobs','/profile'],
+  'employer-viewer': ['/employer','/jobs','/profile'],
   patient: ['/patient-portal','/profile','/shop'],
   'diagnostic-owner': ['/diagnostics/center','/diagnostics/referrals','/diagnostics/results'],
   'diagnostic-operator': ['/diagnostics/center','/diagnostics/referrals','/diagnostics/results'],
@@ -120,7 +126,7 @@ function pageId(route: string, role?: Role): string | null {
     '/ai':'ai','/crm/schedule':'schedule','/crm/patients':'patients','/crm/medical-card':'medical-card','/crm/finance':'finance','/crm/cashier':'cashier',
     '/crm/clinic-settings':'clinic-settings','/crm/billing':'billing','/crm/patient-inbox':'patient-inbox','/crm/visits':'visits','/crm/dental-chart':'dental-chart','/crm/treatment-plans':'treatment-plans',
     '/crm/pricelist':'pricelist','/crm/lab':'lab','/crm/inventory':'inventory','/crm/stock-rules':'inventory','/crm/documents':'documents','/crm/staff':'staff','/crm/reminders':'reminders','/crm/promotions':'promotions','/crm/marketing':'promotions','/crm/icd10':'icd10','/crm/workflow':'workflow','/crm/integrations/messaging':'clinic-settings',
-    '/analytics':'analytics','/admin':'admin','/audit':'audit','/agent-activity':'agent-activity','/ai-approvals':'ai-approvals','/backup':'backup','/shop':'shop','/school':'school','/settings':'settings','/bi':'bi','/security':'security','/quality':'quality','/platform-finance':'platform-finance','/ai-governance':'ai-governance','/support':'support','/diagnostics':'diagnostics','/supplier':'supplier',
+    '/analytics':'analytics','/admin':'admin','/audit':'audit','/agent-activity':'agent-activity','/ai-approvals':'ai-approvals','/backup':'backup','/shop':'shop','/school':'school','/settings':'settings','/bi':'bi','/security':'security','/quality':'quality','/platform-finance':'platform-finance','/ai-governance':'ai-governance','/support':'support','/diagnostics':'diagnostics','/supplier':'supplier','/employer':'employer','/jobs':'jobs',
     '/diagnostics/referrals':'diagnostics-referrals','/diagnostics/referrals/new':'diagnostics-referral-create','/diagnostics/patients':'diagnostics-referrals','/diagnostics/centers':'diagnostics-centers','/diagnostics/labs':'diagnostics-labs','/diagnostics/laboratories':'diagnostics-labs','/diagnostics/results':'diagnostics-results','/diagnostics/calendar':'diagnostics-calendar','/diagnostics/statistics':'diagnostics-statistics','/diagnostics/settings':'diagnostics-settings',
     '/diagnostics/center':'diagnostics','/diagnostics/lab':'diagnostics','/community':'community','/patient-portal':'patient-portal','/diagnostics/workspace':'diagnostics','/diagnostics/center-dashboard':'diagnostics','/diagnostics/lab-dashboard':'diagnostics','/diagnostics/registrations':'admin','/diagnostics/registration-requests':'admin',
   };
@@ -230,8 +236,10 @@ async function activatePartnerWorkspace(page: Page, role: Role) {
       : role.family === 'academy'
         ? 'ACADEMY'
         : role.family === 'supplier'
-          ? 'SUPPLIER'
-          : null;
+          ? 'SUPPLIER_COMPANY'
+          : role.family === 'employer'
+            ? 'EMPLOYER'
+            : null;
   if (!expectedScope) return;
 
   // Partner-only test users have a base STUDENT account and a separate scoped
