@@ -539,3 +539,40 @@ export function isPartnerWorkspaceType(scopeType?: string | null): boolean {
   const value = String(scopeType || '').trim().toUpperCase()
   return Boolean(value && value !== 'CLINIC')
 }
+
+
+/** Personal workspace destinations for authenticated global roles without an active organization context. */
+export interface PersonalWorkspaceHomeTarget {
+  title: string
+  subtitle: string
+  path: string
+}
+
+export interface PersonalWorkspaceRoleSource {
+  platformRole?: string | null
+  role?: string | null
+}
+
+export function getPersonalWorkspaceHomeTarget(source: PersonalWorkspaceRoleSource): PersonalWorkspaceHomeTarget | null {
+  const globalRole = [source.platformRole, source.role]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+
+  if (/superadmin/.test(globalRole)) {
+    return { title: 'Панель администратора', subtitle: 'Управление платформой и экосистемой', path: '/admin' }
+  }
+  if (/support/.test(globalRole)) {
+    return { title: 'Очередь поддержки', subtitle: 'Обращения пользователей и помощь', path: '/help?view=queue' }
+  }
+  if (/patient|пациент/.test(globalRole)) {
+    return { title: 'Кабинет пациента', subtitle: 'Запись, лечение и медицинские документы', path: '/patient-portal' }
+  }
+  if (/student|студент/.test(globalRole)) {
+    return { title: 'Кабинет студента', subtitle: 'Курсы, обучение и сертификаты', path: '/school' }
+  }
+  if (/job_seeker|job-seeker|соискател/.test(globalRole)) {
+    return { title: 'Карьерный кабинет', subtitle: 'Резюме, отклики и вакансии', path: '/career' }
+  }
+  return null
+}

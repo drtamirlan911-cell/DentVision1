@@ -2,10 +2,10 @@ import React, { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Stethoscope, ShoppingCart, Bot, Activity, MoreHorizontal, Building2, Store, GraduationCap, BriefcaseBusiness, FlaskConical } from 'lucide-react';
+import { Stethoscope, ShoppingCart, Bot, Activity, MoreHorizontal, Building2, Store, GraduationCap, BriefcaseBusiness, FlaskConical, UserRound } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth, type WorkspaceContext } from '@/store/auth.store';
-import { getWorkspaceHomeTarget, isClinicFinanceOnlyRole, isWorkspaceNavigationActive } from '@/lib/workspaceNavigation';
+import { getPersonalWorkspaceHomeTarget, getWorkspaceHomeTarget, isClinicFinanceOnlyRole, isWorkspaceNavigationActive } from '@/lib/workspaceNavigation';
 import { firstAllowedCrmPath } from '@/lib/roleAccess';
 import { useGuestStore } from '@/store/guest.store';
 import { useUIStore } from '@/store/ui.store';
@@ -116,7 +116,7 @@ export function shouldShowClinicWorkspaceTab(
 export function BottomNav() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { isAuthenticated, activeWorkspace, pages } = useAuth();
+  const { isAuthenticated, activeWorkspace, pages, user, workspaceContexts } = useAuth();
   const { isGuest, setRegistrationModal } = useGuestStore();
   const toggleSidebar = useUIStore((state) => state.toggleSidebar);
   const { t } = useTranslation();
@@ -124,7 +124,11 @@ export function BottomNav() {
 
   const ITEMS: BottomNavItem[] = useMemo(() => {
     const activeScope = String(activeWorkspace?.scopeType || '').toUpperCase();
-    const hasUnselectedMemberships = isAuthenticated && !isGuest && !activeWorkspace;
+    const personalHome = getPersonalWorkspaceHomeTarget({
+      platformRole: (user as any)?.platformRole,
+      role: (user as any)?.role,
+    });
+    const hasUnselectedMemberships = isAuthenticated && !isGuest && !activeWorkspace && workspaceContexts.length > 0;
     const hasPartnerWorkspace = Boolean(activeWorkspace && activeScope !== 'CLINIC');
     const canAccessClinicWorkspace = shouldShowClinicWorkspaceTab(
       isAuthenticated,
@@ -147,14 +151,23 @@ export function BottomNav() {
         requiresAuth: true,
         onClick: homePath ? undefined : () => window.dispatchEvent(new CustomEvent('dentvision:open-workspace-switcher')),
       });
+    } else if (personalHome) {
+      items.push({
+        id: 'cabinet',
+        label: 'Кабинет',
+        icon: <UserRound size={19} />,
+        path: personalHome.path,
+        color: '#A47B35',
+        requiresAuth: true,
+      });
     } else if (hasUnselectedMemberships) {
       items.push({
         id: 'cabinet',
         label: 'Кабинет',
         icon: <Building2 size={19} />,
-        path: '/workspaces',
         color: '#A47B35',
         requiresAuth: true,
+        onClick: () => window.dispatchEvent(new CustomEvent('dentvision:open-workspace-switcher')),
       });
     } else if (canAccessClinicWorkspace) {
       items.push({
@@ -169,7 +182,7 @@ export function BottomNav() {
 
     // A partner cabinet already provides its own return destination. Do not
     // add clinic or diagnostic shortcuts from stale global permissions.
-    if (shouldShowDiagnosticWorkspaceTab(isAuthenticated, isGuest, hasUnselectedMemberships, hasPartnerWorkspace, iam.canAccessPage('diagnostics'))) {
+    if (shouldShowDiagnosticWorkspaceTab(isAuthenticated, isGuest, hasUnselectedMemberships || Boolean(personalHome), hasPartnerWorkspace, iam.canAccessPage('diagnostics'))) {
       const clinicTabIndex = items.findIndex((item) => item.id === 'crm' || item.id === 'cabinet');
       items.splice(clinicTabIndex >= 0 ? clinicTabIndex + 1 : 1, 0, {
         id: 'diagnostics',
@@ -186,7 +199,7 @@ export function BottomNav() {
       { id: 'more', label: t('nav.more', 'Ещё'), icon: <MoreHorizontal size={20} />, color: '#A47B35' },
     );
     return items;
-  }, [activeWorkspace, pages, iam, isAuthenticated, isGuest, t]);
+  }, [activeWorkspace, pages, iam, isAuthenticated, isGuest, t, user, workspaceContexts]);
 
   const handleNavClick = useCallback((item: BottomNavItem) => {
     if (item.onClick) {

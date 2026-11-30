@@ -348,3 +348,27 @@ describe('role-aware workspace navigation', () => {
     expect(isWorkspaceNavigationActive('/diagnostics/center', '?tab=finance', '/diagnostics/center?tab=finance')).toBe(true)
   })
 })
+
+
+describe('personal workspace home navigation', () => {
+  it.each([
+    ['superadmin', 'Панель администратора', '/admin'],
+    ['support', 'Очередь поддержки', '/help?view=queue'],
+    ['patient', 'Кабинет пациента', '/patient-portal'],
+    ['student', 'Кабинет студента', '/school'],
+    ['job_seeker', 'Карьерный кабинет', '/career'],
+    ['соискатель', 'Карьерный кабинет', '/career'],
+  ])('resolves the personal destination for %s', (role, title, path) => {
+    expect(getPersonalWorkspaceHomeTarget({ role })).toMatchObject({ title, path })
+  })
+
+  it('prioritizes the platform role while accepting the user role as a fallback', () => {
+    expect(getPersonalWorkspaceHomeTarget({ platformRole: 'support', role: 'patient' })?.path)
+      .toBe('/help?view=queue')
+    expect(getPersonalWorkspaceHomeTarget({ role: 'patient' })?.path).toBe('/patient-portal')
+  })
+
+  it('does not invent a personal destination for ordinary organization users', () => {
+    expect(getPersonalWorkspaceHomeTarget({ role: 'doctor' })).toBeNull()
+  })
+})

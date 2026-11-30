@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resolveBottomNavWorkspaceHomePath, resolveBottomNavWorkspaceLabel, shouldShowClinicWorkspaceTab, shouldShowDiagnosticWorkspaceTab } from './BottomNav';
+import { getPersonalWorkspaceHomeTarget } from '@/lib/workspaceNavigation';
 
 describe('resolveBottomNavWorkspaceLabel', () => {
   it.each([
@@ -109,3 +110,16 @@ describe('shouldShowClinicWorkspaceTab', () => {
     expect(shouldShowClinicWorkspaceTab(true, false, false)).toBe(false);
   });
 });
+
+
+describe('personal mobile cabinet destinations', () => {
+  it.each([
+    ['patient', '/patient-portal'],
+    ['student', '/school'],
+    ['support', '/help?view=queue'],
+    ['superadmin', '/admin'],
+    ['job_seeker', '/career'],
+  ])('returns %s users to their personal workspace', (role, path) => {
+    expect(getPersonalWorkspaceHomeTarget({ role })?.path).toBe(path)
+  })
+})

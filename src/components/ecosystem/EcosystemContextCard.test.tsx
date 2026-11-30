@@ -80,7 +80,8 @@ describe('EcosystemContextCard active workspace shortcut', () => {
 
     expect(screen.getByText('Подключить рабочее пространство')).toBeInTheDocument()
     expect(screen.queryByText('Старая организация')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Подключить рабочий контекст' }))
+    expect(screen.queryByRole('button', { name: 'Подключить рабочий контекст' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть рабочий кабинет' }))
     expect(screen.getByTestId('location')).toHaveTextContent('/workspaces')
   })
 

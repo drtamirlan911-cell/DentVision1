@@ -2,7 +2,7 @@ import React from 'react';
 import { Building2, ChevronRight, Globe2, UserRound } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { getRoleDisplayLabel, useAuth } from '@/store/auth.store';
-import { getWorkspaceHomeTarget, isClinicFinanceOnlyRole, resolveWorkspaceRoleLabel } from '@/lib/workspaceNavigation';
+import { getPersonalWorkspaceHomeTarget, getWorkspaceHomeTarget, isClinicFinanceOnlyRole, resolveWorkspaceRoleLabel } from '@/lib/workspaceNavigation';
 import { firstAllowedCrmPath } from '@/lib/roleAccess';
 import { cn } from '@/lib/utils';
 import type { User as UserType } from '@/types';
@@ -32,17 +32,10 @@ export const EcosystemContextCard: React.FC<Props> = ({ user, collapsed = false,
     .filter(Boolean)
     .join(' ')
     .toLowerCase();
-  const personalHome = /superadmin/.test(globalRole)
-    ? { title: 'Панель администратора', subtitle: 'Управление платформой и экосистемой', path: '/admin' }
-    : /support/.test(globalRole)
-      ? { title: 'Очередь поддержки', subtitle: 'Обращения пользователей и помощь', path: '/help?view=queue' }
-      : /patient|пациент/.test(globalRole)
-        ? { title: 'Кабинет пациента', subtitle: 'Запись, лечение и медицинские документы', path: '/patient-portal' }
-    : /student|студент/.test(globalRole)
-      ? { title: 'Кабинет студента', subtitle: 'Курсы, обучение и сертификаты', path: '/school' }
-      : /job_seeker|job-seeker|соискател/.test(globalRole)
-        ? { title: 'Карьерный кабинет', subtitle: 'Резюме, отклики и вакансии', path: '/career' }
-        : null;
+  const personalHome = getPersonalWorkspaceHomeTarget({
+    platformRole: (user as any)?.platformRole,
+    role: (user as any)?.role,
+  });
   const needsWorkspace = workspaceContexts.length === 0 && !activeWorkspace && !personalHome;
   const org = activeWorkspace?.name || null;
   const label = hasUnselectedWorkspaces
@@ -86,8 +79,7 @@ export const EcosystemContextCard: React.FC<Props> = ({ user, collapsed = false,
       </span>
       <ChevronRight size={14} className="shrink-0 text-[var(--dv-muted)]" />
     </button>
-    {!isGuest && needsWorkspace && !hasOrg && <button type="button" onClick={() => navigate('/workspaces')} className="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--dv-border)] px-2 py-1.5 text-[10px] font-medium text-[var(--dv-muted)] hover:bg-[var(--dv-nav-hover)] hover:text-[var(--dv-text)]"><UserRound size={12} /> Подключить рабочий контекст</button>}
-  </div>;
+   </div>;
 };
 
 export default EcosystemContextCard;
