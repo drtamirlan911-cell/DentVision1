@@ -72,6 +72,17 @@ const PARTNER_ROLE_PRIORITY: Record<string, number> = {
   EMPLOYER_VIEWER: 40,
 };
 
+export function selectEffectiveAuthRoleKey(
+  organizationRoleKey?: string | null,
+  legacyClinicRole?: string | null,
+  globalRole?: string | null,
+): string {
+  return organizationRoleKey?.trim()
+    || legacyClinicRole?.trim()
+    || globalRole?.trim()
+    || 'USER';
+}
+
 export async function resolveOrganizationRoleKey(userId: string, organizationId: string): Promise<string | undefined> {
   const person = await prisma.person.findFirst({
     where: { userId, organizationId, organization: { archivedAt: null } },
