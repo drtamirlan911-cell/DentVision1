@@ -772,7 +772,7 @@ export default function Patients() {
   // ── List View ──────────────────────────────────────────────
   if (!selected) {
     return (
-      <div className="dv-page max-w-full px-3 sm:px-4 lg:px-6 py-4 md:py-6">
+      <div data-testid="patients-page" data-loading={crmLoading ? 'true' : 'false'} className="dv-page max-w-full px-3 sm:px-4 lg:px-6 py-4 md:py-6">
         <PageHeader
           title="Пациенты"
           subtitle={`База пациентов клиники · ${patients.length} чел.`}
@@ -890,6 +890,7 @@ export default function Patients() {
           />
         ) : (
           <motion.div
+            data-testid="patients-results"
             className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
             variants={stagger}
             initial="hidden"
@@ -905,7 +906,7 @@ export default function Patients() {
                 .sort((a, b) => String(b.date).localeCompare(String(a.date)))[0]
 
               return (
-                <motion.div key={p.id} variants={fadeUp}>
+                <motion.div data-testid="patient-card" key={p.id} variants={fadeUp}>
                   <Card
                     hover
                     className="cursor-pointer group"

@@ -1053,7 +1053,7 @@ export default function Schedule() {
   ]
 
   return (
-    <motion.div variants={stagger} initial="hidden" animate="show" className="dv-page max-w-7xl mx-auto space-y-4 px-3 sm:px-4 lg:px-6 py-4 md:py-6">
+    <motion.div data-testid="schedule-page" data-loading={crmLoading ? 'true' : 'false'} variants={stagger} initial="hidden" animate="show" className="dv-page max-w-7xl mx-auto space-y-4 px-3 sm:px-4 lg:px-6 py-4 md:py-6">
       {crmLoading && (
         <div className="rounded-xl border border-bdr-subtle bg-surface-2/60 px-4 py-3 text-sm text-txt-secondary flex items-center gap-2">
           <Loader2 size={16} className="animate-spin text-dv-gold shrink-0" />

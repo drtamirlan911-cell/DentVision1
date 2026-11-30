@@ -45,7 +45,25 @@ async function login(page: Page) {
   await page.waitForURL(/\/ai(?:$|[?#])/, { timeout: 30000 });
 }
 
-async function waitForVisualReady(page: Page) {
+function routeReadySelector(route: string): string | null {
+  const pathname = new URL(route, BASE_URL).pathname;
+  if (pathname === '/crm/patients') return '[data-testid="patients-page"]';
+  if (pathname === '/crm/schedule') return '[data-testid="schedule-page"]';
+  if (pathname === '/shop') return '[data-testid="shop-page"]';
+  if (pathname === '/school') return '[data-testid="academy-page"]';
+  return null;
+}
+
+function routeAnimationSelector(route: string): string | null {
+  const pathname = new URL(route, BASE_URL).pathname;
+  if (pathname === '/crm/patients') return '[data-testid="patient-card"]';
+  if (pathname === '/shop') return '[data-testid="shop-product-card"]';
+  if (pathname === '/school') return '[data-testid="academy-content"]';
+  if (pathname === '/crm/schedule') return '[data-testid="schedule-page"]';
+  return null;
+}
+
+async function waitForVisualReady(page: Page, route: string) {
   await page.waitForFunction(() => {
     const root = document.getElementById('root');
     if (!root) return false;
@@ -63,9 +81,31 @@ async function waitForVisualReady(page: Page) {
     });
     return !hasFullscreenSpinner;
   }, undefined, { timeout: 10000 });
+
+  const selector = routeReadySelector(route);
+  if (selector) {
+    await expect(page.locator(selector)).toHaveAttribute('data-loading', 'false', { timeout: 25000 });
+  }
 }
 
-async function waitForVisualStable(page: Page) {
+async function waitForVisualStable(page: Page, route: string) {
+  const rootSelector = routeReadySelector(route);
+  const animationSelector = routeAnimationSelector(route);
+  if (rootSelector && animationSelector) {
+    await page.waitForFunction(({ rootSelector, animationSelector }) => {
+      const root = document.querySelector(rootSelector) as HTMLElement | null;
+      if (!root || root.getAttribute('data-loading') === 'true') return false;
+      const candidates = Array.from(root.querySelectorAll(animationSelector)) as HTMLElement[];
+      const targets = candidates.length ? candidates : [root];
+      return targets.every((element) => {
+        const rect = element.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return true;
+        return Number.parseFloat(getComputedStyle(element).opacity || '1') >= 0.99;
+      });
+    }, { rootSelector, animationSelector }, { timeout: 15000 });
+    return;
+  }
+
   await page.waitForFunction(() => {
     const candidates = Array.from(document.querySelectorAll('main, section, [role="main"], [role="dialog"]')) as HTMLElement[];
     if (!candidates.length) return document.body.innerText.trim().length >= 20;
@@ -78,7 +118,7 @@ async function waitForVisualStable(page: Page) {
 }
 
 async function auditLayout(page: Page, route: string, device: string) {
-  await waitForVisualStable(page);
+  await waitForVisualStable(page, route);
   const result = await page.evaluate(() => {
     const doc = document.documentElement;
     const visible = (el: Element) => {
@@ -172,12 +212,12 @@ test.describe('DentVision responsive design release gate', () => {
 
     for (const route of CRITICAL_ROUTES) {
       await gotoStable(page, `${BASE_URL}${route}`);
-      await waitForVisualReady(page);
+      await waitForVisualReady(page, route);
 
       if (new URL(page.url()).pathname === '/login') {
         await login(page);
         await gotoStable(page, `${BASE_URL}${route}`);
-        await waitForVisualReady(page);
+        await waitForVisualReady(page, route);
       }
 
       expect(new URL(page.url()).pathname, `${device} ${route}: unexpectedly redirected to login`).not.toBe('/login');
