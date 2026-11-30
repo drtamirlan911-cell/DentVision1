@@ -644,6 +644,94 @@ describe('auth store - clinic settings visibility', () => {
     expect(state.can('canManageClinicSettings')).toBe(true)
   })
 
+  it('clears the organization and scoped permissions when switching to the global workspace', async () => {
+    const clinicWorkspace = {
+      id: 'clinic-workspace',
+      scopeType: 'CLINIC',
+      scopeId: 'c1',
+      organizationId: 'clinic-org',
+      name: 'Demo',
+      roleKey: 'owner',
+    } as any
+    const previousToken = accessTokenFor({
+      clinicId: 'c1',
+      organizationId: 'clinic-org',
+      organizationType: 'CLINIC',
+    })
+    useAuthStore.setState({
+      user: { id: 'person-1', role: 'OWNER', platformRole: 'STUDENT' } as any,
+      token: previousToken,
+      refreshToken: 'clinic-refresh',
+      workspaceContexts: [clinicWorkspace],
+      activeWorkspace: clinicWorkspace,
+      clinics: [{
+        id: 'm1', clinicId: 'c1', role: 'owner', status: 'active',
+        joinedAt: new Date().toISOString(), clinic: { id: 'c1', name: 'Demo' } as any,
+      }],
+      activeMembership: {
+        id: 'm1', clinicId: 'c1', role: 'owner', status: 'active',
+        joinedAt: new Date().toISOString(), clinic: { id: 'c1', name: 'Demo' } as any,
+      } as any,
+      clinic: { id: 'c1', name: 'Demo' } as any,
+      activeClinic: { id: 'c1', name: 'Demo' } as any,
+      permissions: ['patients.read', 'billing.manage'],
+      pages: ['patients', 'finance', 'cashier'],
+      effectiveRole: 'owner',
+      capabilities: { canManageClinicSettings: true } as any,
+    })
+    const globalToken = accessTokenFor({ sub: 'person-1', role: 'STUDENT' })
+    vi.mocked(api.switchClinic).mockResolvedValue({
+      accessToken: globalToken,
+      refreshToken: 'global-refresh',
+      permissions: ['shop.read', 'academy.read'],
+      pages: ['shop', 'school', 'profile'],
+      effectiveRole: 'STUDENT',
+      capabilities: {},
+    } as any)
+
+    await useAuthStore.getState().switchClinic(null)
+
+    const state = useAuthStore.getState()
+    expect(state.token).toBe(globalToken)
+    expect(state.activeWorkspace).toBeNull()
+    expect(state.activeMembership).toBeNull()
+    expect(state.clinic).toBeNull()
+    expect(state.activeClinic).toBeNull()
+    expect(state.permissions).toEqual(['shop.read', 'academy.read'])
+    expect(state.pages).toEqual(['shop', 'school', 'profile'])
+    expect(state.effectiveRole).toBe('STUDENT')
+    expect(useWorkspaceStore.getState().activeWorkspace).toBeNull()
+    expect(api.setWorkspaceContext).toHaveBeenCalledWith(null)
+  })
+
+  it('rejects a global switch when the server returns an organization-bound token', async () => {
+    const previousToken = accessTokenFor({ sub: 'person-1' })
+    useAuthStore.setState({
+      token: previousToken,
+      refreshToken: 'previous-refresh',
+      activeWorkspace: null,
+      workspaceContexts: [{
+        id: 'clinic-workspace', scopeType: 'CLINIC', scopeId: 'c1',
+        organizationId: 'clinic-org', name: 'Demo', roleKey: 'owner',
+      }] as any,
+    })
+    vi.mocked(api.switchClinic).mockResolvedValue({
+      accessToken: accessTokenFor({
+        clinicId: 'c1',
+        organizationId: 'clinic-org',
+        organizationType: 'CLINIC',
+      }),
+      refreshToken: 'unexpected-refresh',
+    } as any)
+
+    await expect(useAuthStore.getState().switchClinic(null))
+      .rejects.toThrow('Сервер не очистил активный контекст организации')
+
+    expect(api.setTokens).not.toHaveBeenCalled()
+    expect(useAuthStore.getState().token).toBe(previousToken)
+    expect(useAuthStore.getState().activeWorkspace).toBeNull()
+  })
+
   it('switchClinic without activeMembership in response keeps clinic role', async () => {
     useAuthStore.setState({
       user: { id: '1', name: 'Owner', role: 'owner' } as any,
