@@ -176,6 +176,48 @@ describe('auth store - login', () => {
     expect(state.effectiveRole).toBeNull()
   })
 
+  it('resolves a lecturer workspace inside its canonical academy organization', async () => {
+    const lecturerWorkspace = {
+      id: 'LECTURER:lecturer-1',
+      scopeType: 'LECTURER',
+      scopeId: 'lecturer-1',
+      organizationId: 'academy-org',
+      name: 'DentVision Academy',
+      roleKey: 'lecturer',
+      roleLabel: 'Лектор',
+    }
+    vi.mocked(api.login).mockResolvedValue({
+      user: { id: 'lecturer-user', role: 'STUDENT' },
+      tokens: {
+        accessToken: accessTokenFor({
+          lecturerId: 'lecturer-1',
+          organizationId: 'academy-org',
+          organizationOriginalId: 'academy-1',
+          organizationType: 'ACADEMY',
+          personType: 'LECTURER',
+        }),
+        refreshToken: 'lecturer-refresh',
+      },
+      memberships: [],
+      permissions: ['academy.read'],
+      pages: ['school', 'profile'],
+      effectiveRole: 'lecturer',
+    } as any)
+    vi.mocked(api.getMyContexts).mockResolvedValue({ contexts: [lecturerWorkspace] } as any)
+
+    await useAuthStore.getState().login('lecturer', 'pass')
+
+    expect(useAuthStore.getState().activeWorkspace).toMatchObject({
+      id: 'LECTURER:lecturer-1',
+      scopeType: 'LECTURER',
+      scopeId: 'lecturer-1',
+      organizationId: 'academy-org',
+      roleKey: 'lecturer',
+    })
+    expect(useAuthStore.getState().activeMembership).toBeNull()
+    expect(useAuthStore.getState().clinic).toBeNull()
+  })
+
   it('sets user on success', async () => {
     vi.mocked(api.login).mockResolvedValue({
       user: { id: '1', name: 'Doctor' },
