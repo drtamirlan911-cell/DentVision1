@@ -9,7 +9,7 @@ import { uid } from '../../lib/helpers.js';
 import { onboardPartner } from '../legal/legal.service.js';
 import { syncPersonFromClinicMember } from '../../lib/syncMembership.js';
 import { resolveUserPermissions } from '../../lib/resolvePermissions.js';
-import { resolveAuthContext, resolveOrganizationRoleKey } from '../../lib/authContext.js';
+import { resolveAuthContext, resolveOrganizationRoleKey, selectEffectiveAuthRoleKey } from '../../lib/authContext.js';
 import { pagesForCaller, capabilitiesForPermissions } from '../../lib/permissions.js';
 import { resolveClinicAccess } from '../../lib/orgContext.js';
 import { sendEmail } from '../../services/email.js';
@@ -74,9 +74,13 @@ async function buildSignInPayload(user: SignInUser, req: any, res: any, requeste
   if (clinicId && !activeMembership) throw new AuthContextSwitchError('Вы не являетесь участником выбранной клиники', 403);
 
   const effectivePermissions = await resolveUserPermissions(user.id, authContext.organizationId);
-  const scopedRole = clinicId
-    ? (await resolveClinicAccess(user.id, clinicId))?.role || user.role
-    : authContext.organizationId ? await resolveOrganizationRoleKey(user.id, authContext.organizationId) || user.role : user.role;
+  const organizationRoleKey = authContext.organizationId
+    ? await resolveOrganizationRoleKey(user.id, authContext.organizationId)
+    : undefined;
+  const legacyClinicRole = clinicId && !organizationRoleKey
+    ? (await resolveClinicAccess(user.id, clinicId))?.role
+    : undefined;
+  const scopedRole = selectEffectiveAuthRoleKey(organizationRoleKey, legacyClinicRole, user.role);
   const session = rotateSessionId
     ? await prisma.$transaction(async (tx) => {
         const nextSession = await createSession(user.id, req.ip, req.headers['user-agent'], tx);
