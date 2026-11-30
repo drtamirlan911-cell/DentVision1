@@ -167,7 +167,7 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
     const has = (...keys: string[]) => keys.some((key) => roles.has(key))
     const management = has('owner', 'director', 'admin', 'manager')
     const doctor = has('doctor')
-    const assistant = has('assistant', 'reception')
+    const assistant = has('assistant', 'reception', 'receptionist')
     const laboratory = has('lab')
     const finance = has('cashier', 'accountant', 'finance')
     const financeOnly = finance && !management && !doctor && !assistant && !laboratory

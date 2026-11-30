@@ -225,6 +225,12 @@ describe('role-aware workspace navigation', () => {
     expect(items.map((entry) => entry.id)).toEqual(['schedule', 'patients', 'visits'])
   })
 
+  it('gives the canonical clinic receptionist role a front-desk menu without clinical or management controls', () => {
+    const items = getWorkspaceNavigationGroups('CLINIC', 'clinic.receptionist').flatMap((entry) => entry.items)
+    expect(items.map((entry) => entry.id)).toEqual(['schedule', 'patients', 'visits'])
+    expect(items.some((entry) => ['medical-card', 'dental-chart', 'treatment-plans', 'staff', 'inventory', 'clinic-settings', 'cashier'].includes(entry.id))).toBe(false)
+  })
+
   it('exposes clinic administration and finance sections to an owner', () => {
     const items = getWorkspaceNavigationGroups('CLINIC', 'clinic.owner').flatMap((entry) => entry.items)
     expect(items.map((entry) => entry.id)).toEqual(expect.arrayContaining([
