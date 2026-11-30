@@ -41,7 +41,9 @@ function isAnonymousPublicRoute(route: string): boolean {
   return PUBLIC_ROUTES.includes(pathname) || /^\/school\/course\/[^/]+$/.test(pathname);
 }
 
-const AUTH_COMMON_ROUTES = ['/', '/ai', '/help', '/notifications', '/profile'];
+// /settings is the personal profile/security/preferences surface. Organization and
+// clinic-management tabs inside it are independently hidden by the active role.
+const AUTH_COMMON_ROUTES = ['/', '/ai', '/help', '/notifications', '/profile', '/settings'];
 const AUTHENTICATED_BASE_PAGES = ['shop','school','profile','settings','diagnostics','diagnostics-centers','diagnostics-labs','diagnostics-laboratories'] as const;
 const ROUTES = [
   '/ai','/analytics','/settings','/help','/notifications','/admin','/bi','/security','/audit','/agent-activity','/ai-approvals','/backup','/profile',
