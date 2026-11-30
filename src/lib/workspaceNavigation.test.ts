@@ -6,6 +6,7 @@ import {
   isPartnerWorkspaceType,
   isWorkspaceNavigationActive,
   isClinicFinanceOnlyRole,
+  isClinicAccountantOnlyRole,
   matchesWorkspaceSearch,
   resolveWorkspaceTab,
   resolveWorkspaceRoleLabel,
