@@ -7,6 +7,7 @@ import { useIam } from '@/iam';
 import EcosystemContextBridge from '@/components/ecosystem/EcosystemContextBridge';
 import EcosystemCaseFlow from '@/components/ecosystem/EcosystemCaseFlow';
 import { useEcosystemUrlContext } from '@/hooks/useEcosystemUrlContext';
+import { resolveDiagnosticsWorkspacePresentation, isDiagnosticsLaboratoryScope } from '@/lib/diagnosticsWorkspacePresentation';
 
 const CLINIC_ONLY_ITEMS = new Set(['centers', 'laboratories', 'register']);
 
@@ -37,15 +38,22 @@ export default function DiagnosticsLayout() {
   const orgType = activeWorkspace?.scopeType || '';
   const [moreOpen, setMoreOpen] = useState(false);
 
-  const isReceivingOrg = orgType === 'DIAGNOSTIC_CENTER' || orgType === 'LABORATORY';
+  const isLaboratoryOrg = isDiagnosticsLaboratoryScope(orgType);
+  const presentation = resolveDiagnosticsWorkspacePresentation({
+    scopeType: orgType,
+    roleKey: activeWorkspace?.roleKey || activeWorkspace?.role,
+    effectiveRole: user?.effectiveRole || user?.role,
+  });
+  const isReceivingOrg = orgType === 'DIAGNOSTIC_CENTER' || isLaboratoryOrg;
   const hasBillingReadPermission = iam.permissions.includes('billing.read');
   const visibleItems = useMemo(() => DIAG_SUBNAV.filter(item => {
     if (item.platformRole) return item.platformRole === platformRole;
     if (item.orgType === 'PARTNER_FINANCE') return isReceivingOrg && hasBillingReadPermission;
+    if (item.orgType === 'LABORATORY') return isLaboratoryOrg;
     if (item.orgType) return item.orgType === orgType;
     if (isReceivingOrg && CLINIC_ONLY_ITEMS.has(item.id)) return false;
     return true;
-  }), [platformRole, orgType, isReceivingOrg, hasBillingReadPermission]);
+  }), [platformRole, orgType, isLaboratoryOrg, isReceivingOrg, hasBillingReadPermission]);
 
   if (authLoading) {
     return <div className="flex h-full min-h-64 items-center justify-center text-sm text-txt-muted">Загрузка рабочего контекста…</div>;
@@ -60,11 +68,14 @@ export default function DiagnosticsLayout() {
   }
 
   const inCenter = orgType === 'DIAGNOSTIC_CENTER';
-  const inLab = orgType === 'LABORATORY';
+  const inLab = isLaboratoryOrg;
   const isActive = (path: string) => path === '/diagnostics' ? location.pathname === '/diagnostics' : location.pathname.startsWith(path);
 
   const primaryIds = inCenter ? ['center-dashboard', 'results', 'calendar'] : inLab ? ['lab-dashboard', 'results', 'calendar'] : ['dashboard', 'referrals', 'results'];
-  const primaryItems = primaryIds.map(id => visibleItems.find(item => item.id === id)).filter(Boolean) as typeof visibleItems;
+  const primaryItems = primaryIds
+    .map(id => visibleItems.find(item => item.id === id))
+    .filter(Boolean)
+    .map(item => item?.id === 'lab-dashboard' ? { ...item, label: presentation.primaryWorkspaceLabel } : item) as typeof visibleItems;
   const secondaryItems = visibleItems.filter(item => !primaryIds.includes(item.id));
 
   const hasClinicalContext = Boolean(patientId || caseId);
@@ -74,8 +85,8 @@ export default function DiagnosticsLayout() {
       <header className="shrink-0 border-b border-bdr-subtle bg-surface-1/95 backdrop-blur-xl">
         <div className="flex min-h-14 items-center gap-2 px-3 sm:px-5">
           <div className="mr-1 shrink-0">
-            <div className="text-sm font-semibold text-txt-primary">Диагностика</div>
-            <div className="hidden text-[11px] text-txt-muted sm:block">Направления, результаты и диагностические центры</div>
+            <div className="text-sm font-semibold text-txt-primary">{presentation.title}</div>
+            <div className="hidden text-[11px] text-txt-muted sm:block">{presentation.subtitle}</div>
           </div>
 
           <nav className="ml-auto flex min-w-0 items-center gap-1 overflow-x-auto">

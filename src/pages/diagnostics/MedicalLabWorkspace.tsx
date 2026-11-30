@@ -14,6 +14,7 @@ import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail'
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
+import { isMedicalLabWorkspaceScope, resolveMedicalLabRoleGuide } from '@/lib/medicalLabWorkspaceRole';
 import { createMedicalLabAliquot, createMedicalLabOrder, createMedicalLabSpecimen, getMedicalLabCapabilities, getMedicalLabFinance, getMedicalLabOrder, listMedicalLabOrders, performMedicalLabQualityControl, requestMedicalLabPayout, saveMedicalLabInterpretation, saveMedicalLabResults, scanMedicalLabSpecimen, updateMedicalLabStatus, verifyMedicalLabOrder, type MedicalLabOrder, type MedicalLabStatus } from '@/utils/medicalLabApi';
 
 const STAGES: Array<{ id: MedicalLabStatus; label: string }> = [
@@ -41,7 +42,7 @@ export default function MedicalLabWorkspace() {
   const context = useEcosystemUrlContext();
   const { activeWorkspace } = useAuth();
   const activeScopeType = String(activeWorkspace?.scopeType || '').toUpperCase();
-  const isLaboratoryWorkspace = activeScopeType === 'LABORATORY';
+  const isLaboratoryWorkspace = isMedicalLabWorkspaceScope(activeScopeType);
   const medicalLabRoleTokens = String(activeWorkspace?.roleKey || activeWorkspace?.role || '')
     .toLowerCase().split(',').map((value) => value.trim()).filter(Boolean);
   const queryClient = useQueryClient();
@@ -181,20 +182,11 @@ export default function MedicalLabWorkspace() {
       : selected?.order.status === 'received' ? 'order.process' : null;
   const canAdvanceCurrentStage = Boolean(currentNext && currentNextCapability
     && (!activeLabScope || hasCapability(currentNextCapability)));
-  const medicalRoleTokens = medicalLabRoleTokens;
-  const isFinanceRole = medicalRoleTokens.some((value) => value.includes('finance') || value === 'accountant');
-  const isReceptionRole = medicalRoleTokens.some((value) => value.includes('reception') || value.includes('operator'));
-  const isQualityRole = medicalRoleTokens.some((value) => value.includes('validator') || value.includes('quality') || value.includes('doctor'));
-  const isTechnicianRole = medicalRoleTokens.some((value) => value.includes('technician') || value.includes('lab_tech'));
-  const roleGuide = isFinanceRole
-    ? { role: 'Финансовый специалист', heading: 'Проверяйте счета и выплаты лаборатории', description: 'Работайте с финансовым разделом: проверяйте начисления, доступный баланс и заявки на выплату. Лабораторные операции остаются у профильных сотрудников.', steps: ['Откройте финансовый раздел', 'Проверьте счета и доступный баланс', 'Отправьте заявку на выплату и отслеживайте статус'] }
-    : isReceptionRole
-      ? { role: 'Регистратура', heading: 'Принимайте направления и регистрируйте биоматериал', description: 'Ваш рабочий маршрут начинается с входящих заказов и приёмки. Проверяйте данные направления, маркировку и передачу образца.', steps: ['Откройте поток направлений', 'Проверьте заказ и зарегистрируйте образец', 'Передайте материал на следующий этап'] }
-      : isQualityRole
-        ? { role: 'Верификатор / контроль качества', heading: 'Проверяйте результаты перед выпуском', description: 'Сначала найдите исследования, ожидающие проверки. Фиксируйте решение и замечания, не изменяя опубликованный результат без сохранения истории.', steps: ['Найдите результаты, ожидающие проверки', 'Проверьте данные и QC', 'Подтвердите выпуск или верните на доработку'] }
-        : isTechnicianRole
-          ? { role: 'Лаборант', heading: 'Выполняйте исследования и отслеживайте образцы', description: 'Ваш основной рабочий участок — текущие заказы и биоматериалы. Обновляйте только свой этап и фиксируйте сканирование при приёмке.', steps: ['Откройте поток исследований', 'Проверьте статус и маркировку образца', 'Выполните исследование и сохраните результат'] }
-          : { role: 'Сотрудник медицинской лаборатории', heading: 'Продвигайте заказы по этапам лабораторного процесса', description: 'Поток показывает, какие исследования ожидают действия. Откройте заказ, выполните доступный этап и передайте его следующей ответственной роли.', steps: ['Проверьте очередь исследований', 'Откройте заказ и выполните свой этап', 'Передайте результат на проверку или выпуск'] };
+  const roleGuide = resolveMedicalLabRoleGuide(
+    activeWorkspace?.roleKey || activeWorkspace?.role,
+    canReadFinance,
+  );
+  const isFinanceRole = roleGuide.kind === 'finance';
   if (listQuery.isError) return <QueryError error={listQuery.error as Error} onRetry={() => listQuery.refetch()} />;
   return (
     <div className="space-y-6">
