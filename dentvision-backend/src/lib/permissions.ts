@@ -538,6 +538,15 @@ export interface RoleCapabilities {
  * Most flags fall out of the permissions; `canBackup`, `ownDataOnly` and
  * `readOnly` have no permission key behind them and stay keyed on the role.
  */
+/**
+ * Payroll/individual compensation is more sensitive than clinic-wide billing.
+ * Only a dedicated staff.read grant (or a platform wildcard) may include it
+ * in a clinic-wide report.
+ */
+export function canViewClinicPayroll(permissions: readonly string[]): boolean {
+  return permissions.includes('*') || permissions.includes('staff.read');
+}
+
 export function capabilitiesForPermissions(
   permissions: readonly string[],
   role: string,
