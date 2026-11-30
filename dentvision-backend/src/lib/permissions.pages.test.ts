@@ -71,6 +71,27 @@ describe('pagesForPermissions', () => {
     );
   });
 
+  it('keeps billing write access inside invoice work and reserves finance/cashier for manage', () => {
+    const writePages = pagesForPermissions(['billing.write']);
+    expect(writePages).toEqual(expect.arrayContaining(['billing', 'pricelist', 'profile']));
+    expect(writePages).not.toContain('finance');
+    expect(writePages).not.toContain('cashier');
+  })
+
+  it('does not turn receptionist billing write into finance or cashier workspace access', () => {
+    const pages = pagesForCaller([
+      'patients.read', 'patients.write',
+      'appointments.read', 'appointments.write',
+      'billing.read', 'billing.write',
+      'shop.read', 'diagnostics.read', 'academy.read',
+    ], 'RECEPTIONIST');
+
+    expect(pages).toEqual(expect.arrayContaining(['schedule', 'patients', 'billing', 'shop', 'school']));
+    for (const page of ['finance', 'cashier', 'clinic-settings', 'staff', 'inventory']) {
+      expect(pages).not.toContain(page);
+    }
+  });
+
   it('limits accountant pages to finance, analytics, BI, audit and price list', () => {
     const pages = pagesForCaller(
       ['billing.read', 'billing.write', 'billing.manage', 'analytics.read', 'bi.read', 'audit.read'],
