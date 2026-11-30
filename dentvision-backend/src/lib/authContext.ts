@@ -179,15 +179,18 @@ export async function resolveAuthContext(
   const typeMatches = (context: AuthTokenContext | null): context is AuthTokenContext => {
     if (!context) return false;
     if (preferred?.organizationId && context.organizationId !== preferred.organizationId) return false;
-    if (preferredOriginalId && context.organizationOriginalId !== preferredOriginalId) return false;
+    if (preferred?.organizationOriginalId && context.organizationOriginalId !== preferred.organizationOriginalId) return false;
     if (preferred?.clinicId && context.clinicId !== preferred.clinicId) return false;
     if (preferred?.supplierId && context.supplierId !== preferred.supplierId) return false;
     if (preferred?.lecturerId && context.lecturerId !== preferred.lecturerId) return false;
     const actualType = String(context.organizationType || '').toUpperCase();
-    const supplierTypes = new Set(['SUPPLIER', 'SUPPLIER_COMPANY']);
-    if (preferredType && actualType && preferredType !== actualType
-      && !(preferredType === 'LECTURER' && actualType === 'ACADEMY')
-      && !(supplierTypes.has(preferredType) && supplierTypes.has(actualType))) return false;
+    const normalizeType = (value: string) => {
+      if (['SUPPLIER', 'SUPPLIER_COMPANY'].includes(value)) return 'SUPPLIER';
+      if (['LABORATORY', 'DENTAL_LAB', 'MEDICAL_LAB', 'DENTAL_LABORATORY', 'MEDICAL_LABORATORY'].includes(value)) return 'LABORATORY';
+      if (value === 'LECTURER') return 'ACADEMY';
+      return value;
+    };
+    if (preferredType && actualType && normalizeType(preferredType) !== normalizeType(actualType)) return false;
     return true;
   };
   const hasPreferredIdentity = Boolean(
