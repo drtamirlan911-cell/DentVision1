@@ -185,3 +185,11 @@ The source-level coverage correction now present on PR #353 includes the recepti
 Visual coverage remains a sample of the role inventory, not proof of every specialist workflow. Academy-owner missing workflows and the unprovisioned job-seeker identity remain explicit release gaps.
 
 **Release status: NOT READY / ROLE CABINET ACCEPTANCE PARTIAL.** No production or staging database was modified by this audit.
+
+## Additional context-selection hardening — 2026-11-30
+
+A follow-up review of the authenticated workspace selector found that the client fallback resolver used the first matching legacy `scopeId` or canonical `organizationId`. That could misidentify the active cabinet when legacy scope IDs were reused, when multiple workspace contexts existed for one organization, or when a stale scope claim was paired with a different organization claim.
+
+**Correction on PR #353:** `selectWorkspaceContext` now treats a supplied scope ID and organization ID as one identity pair. It returns a context only when that pair uniquely matches; an organization-only match or legacy-scope match must also be unique. A stale/mismatched pair and ambiguous match fail closed instead of selecting the first membership. A unique legacy scope without a canonical organization ID remains a compatibility fallback.
+
+Regression tests cover duplicate scope IDs disambiguated by organization, stale scope / organization mismatch, ambiguous organization-only matching and duplicate legacy scope matching. Exact-head CI, browser UX, mobile, role/context, Visual Agent and Preview verification remain required after this commit. This source correction does not certify every specialized role workflow or close the release blockers above.
