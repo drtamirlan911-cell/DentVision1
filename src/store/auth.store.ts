@@ -154,8 +154,20 @@ function getTokenClinicId(token: string | null | undefined): string | null {
 function normalizeWorkspaceScopeType(value: unknown): string {
   const scope = String(value || '').trim().toUpperCase();
   if (scope === 'SUPPLIER_COMPANY') return 'SUPPLIER';
-  if (scope === 'DENTAL_LAB') return 'LABORATORY';
+  if (scope === 'DENTAL_LAB' || scope === 'DENTAL_LABORATORY' || scope === 'MEDICAL_LAB' || scope === 'MEDICAL_LABORATORY') return 'LABORATORY';
   return scope;
+}
+
+function hasWorkspaceIdentityClaims(token: string | null | undefined): boolean {
+  const claims = getTokenContext(token);
+  return Boolean(
+    claims.clinicId
+    || claims.organizationId
+    || claims.organizationOriginalId
+    || claims.supplierId
+    || claims.lecturerId
+    || claims.organizationType,
+  );
 }
 
 function resolveWorkspaceFromToken(contexts: WorkspaceContext[], token: string | null | undefined): WorkspaceContext | null {
@@ -168,28 +180,37 @@ function resolveWorkspaceFromToken(contexts: WorkspaceContext[], token: string |
   const lecturerId = claims.lecturerId ? String(claims.lecturerId) : null;
   const branchId = claims.branchId ? String(claims.branchId) : undefined;
 
-  // Legacy entity IDs are more specific than an organization ID and must win
-  // when a person belongs to several partner organizations.
-  const exactLegacy = supplierId
-    ? contexts.find((workspace) => workspace.scopeType === 'SUPPLIER' && workspace.scopeId === supplierId)
+  // Legacy entity scope and canonical Organization.id are one identity pair.
+  // Never choose the first legacy match and never fall through to a different
+  // organization when both claims are present but disagree.
+  const legacyScope = supplierId
+    ? { scopeType: 'SUPPLIER', scopeId: supplierId }
     : lecturerId
-      ? contexts.find((workspace) => workspace.scopeType === 'LECTURER' && workspace.scopeId === lecturerId)
+      ? { scopeType: 'LECTURER', scopeId: lecturerId }
       : clinicId
-        ? contexts.find((workspace) => workspace.scopeType === 'CLINIC' && workspace.scopeId === clinicId)
-        : undefined;
-  if (exactLegacy) return { ...exactLegacy, ...(branchId ? { branchId } : {}) };
+        ? { scopeType: 'CLINIC', scopeId: clinicId }
+        : null;
+
+  if (legacyScope) {
+    const scopeMatches = contexts.filter((workspace) =>
+      normalizeWorkspaceScopeType(workspace.scopeType) === legacyScope.scopeType
+      && workspace.scopeId === legacyScope.scopeId,
+    );
+    const exactMatches = scopeMatches.filter((workspace) =>
+      (!orgId || workspace.organizationId === orgId)
+      && (!orgType || normalizeWorkspaceScopeType(workspace.scopeType) === orgType),
+    );
+    if (exactMatches.length === 1) return { ...exactMatches[0], ...(branchId ? { branchId } : {}) };
+    return null;
+  }
 
   if (orgId) {
-    const typedMatches = contexts.filter((workspace) =>
-      normalizeWorkspaceScopeType(workspace.scopeType) === orgType
-      && (workspace.organizationId === orgId || workspace.scopeId === orgId),
+    const organizationMatches = contexts.filter((workspace) =>
+      workspace.organizationId === orgId
+      && (!orgType || normalizeWorkspaceScopeType(workspace.scopeType) === orgType),
     );
-    if (typedMatches.length === 1) return { ...typedMatches[0], ...(branchId ? { branchId } : {}) };
-    if (typedMatches.length > 1) return null;
-
-    const organizationMatches = contexts.filter((workspace) => workspace.organizationId === orgId);
     if (organizationMatches.length === 1) return { ...organizationMatches[0], ...(branchId ? { branchId } : {}) };
-    if (organizationMatches.length > 1) return null;
+    return null;
   }
 
   if (orgOriginalId) {
