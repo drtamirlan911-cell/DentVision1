@@ -35,6 +35,8 @@ export const E2E_USERS: E2EUser[] = [
   { email: 'superadmin@test.com', firstName: 'E2E', lastName: 'Superadmin', role: 'SUPERADMIN', clinic: null },
   { email: 'support@test.com', firstName: 'E2E', lastName: 'Support', role: 'SUPPORT', clinic: null },
   { email: 'cashier-a@test.com', firstName: 'Cashier', lastName: 'ClinicA', role: 'CASHIER', clinic: 'A' },
+  // ACCOUNTANT is an organization-scoped PersonRole, not a global UserRole.
+  { email: 'accountant-a@test.com', firstName: 'Accountant', lastName: 'ClinicA', role: 'STUDENT', clinic: 'A' },
   { email: 'lab-a@test.com', firstName: 'Lab', lastName: 'ClinicA', role: 'LAB', clinic: 'A' },
 ];
 
