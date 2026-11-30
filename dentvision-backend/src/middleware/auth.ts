@@ -17,6 +17,9 @@ const ROLE_KEY_MAP: Record<string, UserRole> = {
   CASHIER: 'CASHIER', cashier: 'CASHIER',
   LAB: 'LAB', lab: 'LAB',
   STUDENT: 'STUDENT', student: 'STUDENT',
+  // ACCOUNTANT is an organization-scoped PersonRole, not a global UserRole.
+  // STUDENT is only the compatibility identity used by legacy middleware.
+  ACCOUNTANT: 'STUDENT', accountant: 'STUDENT',
   SUPPORT: 'SUPPORT', support: 'SUPPORT',
   PATIENT: 'PATIENT', patient: 'PATIENT',
   // Partner-only roles live in the unified Role table but have no UserRole enum
