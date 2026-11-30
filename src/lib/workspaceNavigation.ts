@@ -186,6 +186,9 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
         item('schedule', 'Расписание приёма', '/crm/schedule', 'schedule'),
         item('patients', 'Пациенты', '/crm/patients', 'patients'),
         item('visits', 'Приёмы и посещения', '/crm/visits', 'visits'),
+        ...(has('receptionist', 'reception')
+          ? [item('pricelist', 'Прайс и услуги', '/crm/pricelist', 'pricelist')]
+          : []),
       ]))
     }
 
