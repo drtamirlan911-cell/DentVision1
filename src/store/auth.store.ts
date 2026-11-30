@@ -36,6 +36,7 @@ export const ORG_ROLES: Record<string, RoleConfig> = {
   assistant: { label: 'Ассистент', icon: '🤝', pages: ['community', 'schedule', 'patients', 'visits', 'documents', 'reminders', 'lab', 'shop', 'school', 'diagnostics-referrals', 'diagnostics-results', 'profile'], canSeeSalary: false, ownDataOnly: true, readOnly: true },
   reception: { label: 'Регистратор', icon: '📋', pages: ['schedule', 'patients', 'documents', 'reminders', 'shop', 'profile'], canAddStaff: false, readOnly: true },
   receptionist: { label: 'Регистратор', icon: '📋', pages: ['schedule', 'patients', 'documents', 'reminders', 'cashier', 'diagnostics-referrals', 'profile'] },
+  cashier: { label: 'Кассир', icon: '💳', pages: ['cashier', 'profile'], canManageFinance: false, readOnly: false },
   accountant: { label: 'Бухгалтер', icon: '📊', pages: ['analytics', 'finance', 'cashier', 'pricelist', 'dashboard', 'profile'], canSeeSalary: true, canSeeExpenses: true, canManageFinance: true },
   laboratory: { label: 'Лаборатория', icon: '🔬', pages: ['lab', 'shop', 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'profile'] },
   lab: { label: 'Лаборатория', icon: '🔬', pages: ['lab', 'shop', 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'profile'] },
@@ -104,11 +105,13 @@ export function canManageClinicSettings(role: string | null | undefined): boolea
   return r === 'owner' || r === 'director' || r === 'admin' || r === 'superadmin'
 }
 
-export function canAcceptPayment(role: string | null | undefined): boolean { return canManageClinicSettings(role) }
+export function canAcceptPayment(role: string | null | undefined): boolean {
+  const normalized = normalizeRole(role)
+  return normalized === 'cashier' || normalized === 'accountant' || canManageClinicSettings(normalized)
+}
 
 function normalizeRole(role: string | undefined | null): string {
-  const raw = String(role || 'user').toLowerCase()
-  if (raw === 'cashier') return 'admin'
+  const raw = String(role || 'user').trim().toLowerCase()
   if (raw === 'owner') return 'owner'
   return raw
 }
@@ -229,7 +232,31 @@ function syncWorkspaceReadModel(workspace: WorkspaceContext | null, fallbackPerm
   });
 }
 function buildClinicFromMembership(m: Membership | null): Clinic | null { if (!m) return null; if (m.clinic) return m.clinic as Clinic; if (m.clinicId) return { id: m.clinicId, name: 'Клиника' } as Clinic; return null }
-function resolveRole(activeMembership: Membership | null, user: User | null): string { return normalizeRole(activeMembership?.role || user?.platformRole || user?.role || 'user') }
+export function resolveRoleForAuthContext(
+  activeMembership: Membership | null,
+  user: User | null,
+  activeWorkspace: WorkspaceContext | null = null,
+): string {
+  // The active IAM workspace is authoritative. A legacy ClinicMember row or a
+  // global User.role may be stale, absent, or intentionally different (for
+  // example, an accountant whose platform identity is STUDENT).
+  const scopedRole = String(activeWorkspace?.roleKey || activeWorkspace?.role || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  if (scopedRole) {
+    const clinicRole = scopedRole.startsWith('clinic.') ? scopedRole.slice('clinic.'.length) : scopedRole;
+    const clinicAliases: Record<string, string> = {
+      org_owner: 'owner',
+      org_admin: 'admin',
+      nurse: 'assistant',
+      reception: 'receptionist',
+    };
+    return clinicAliases[clinicRole] || clinicRole;
+  }
+
+  return normalizeRole(activeMembership?.role || user?.platformRole || user?.role || 'user')
+}
 const LEGACY_ROLE_DISPLAY_LABELS: Record<string, string> = {
   cashier: 'Кассир',
   org_owner: 'Владелец',
@@ -265,11 +292,28 @@ export function getRoleDisplayLabel(role: string | null | undefined): string {
   return lookupRole === 'user' || !lookupRole ? 'Участник' : lookupRole;
 }
 
-function resolveRoleInfo(activeMembership: Membership | null, user: User | null): RoleConfig {
-  const resolvedRole = resolveRole(activeMembership, user);
+export function resolveRoleInfoForAuthContext(
+  activeMembership: Membership | null,
+  user: User | null,
+  activeWorkspace: WorkspaceContext | null = null,
+): RoleConfig {
+  const resolvedRole = resolveRoleForAuthContext(activeMembership, user, activeWorkspace);
   if (ORG_ROLES[resolvedRole]) return ORG_ROLES[resolvedRole];
+
   const partnerLabel = PARTNER_ROLE_LABELS[resolvedRole];
   if (partnerLabel) return { label: partnerLabel, icon: 'partner', pages: [] };
+
+  // Do not fall back to the global student's/admin's page set while an
+  // organization workspace is active but its scoped role is not recognized.
+  // Unknown scoped identities fail closed and retain the server's role label.
+  if (activeWorkspace) {
+    return {
+      label: activeWorkspace.roleLabel || resolvedRole || 'Участник',
+      icon: 'partner',
+      pages: [],
+    };
+  }
+
   if (activeMembership) return ORG_ROLES.doctor;
   return PLATFORM_ROLES[resolvedRole] || PLATFORM_ROLES.user;
 }
@@ -310,7 +354,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   user: null, token: null, refreshToken: null, clinic: null, clinics: [], workspaceContexts: [], activeWorkspace: null, activeMembership: null, activeClinic: null, permissions: [], pages: [], effectiveRole: null,
   capabilities: { canSeeSalary: false, canAddStaff: false, canSeeAudit: false, canBackup: false, canSeeReports: false, canSeeExpenses: false, canManageClinicSettings: false, canManageFinance: false, ownDataOnly: false, readOnly: false },
   loading: false, error: null, _restoring: false, _restorePromise: null,
-  can: (action: string) => { const s = get(); const ri = resolveRoleInfo(s.activeMembership, s.user); return ri ? !!ri[action] : false },
+  can: (action: string) => { const s = get(); const ri = resolveRoleInfoForAuthContext(s.activeMembership, s.user, s.activeWorkspace); return ri ? !!ri[action] : false },
   allClinics: [..._seedStore.clinics], allUsers: [..._seedStore.users],
 
   restoreSession: async () => {
@@ -512,6 +556,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
 export function useAuth() {
   const user = useAuthStore((s) => s.user); const workspaceContexts = useAuthStore((s) => s.workspaceContexts); const activeWorkspace = useAuthStore((s) => s.activeWorkspace); const clinic = useAuthStore((s) => s.clinic); const clinics = useAuthStore((s) => s.clinics); const activeMembership = useAuthStore((s) => s.activeMembership); const activeClinic = useAuthStore((s) => s.activeClinic); const permissions = useAuthStore((s) => s.permissions); const pages = useAuthStore((s) => s.pages); const effectiveRole = useAuthStore((s) => s.effectiveRole); const capabilities = useAuthStore((s) => s.capabilities); const loading = useAuthStore((s) => s.loading); const error = useAuthStore((s) => s.error); const login = useAuthStore((s) => s.login); const loginWithGoogle = useAuthStore((s) => s.loginWithGoogle); const logout = useAuthStore((s) => s.logout); const register = useAuthStore((s) => s.register); const forgotPassword = useAuthStore((s) => s.forgotPassword); const addStaffMember = useAuthStore((s) => s.addStaffMember); const getClinicStaff = useAuthStore((s) => s.getClinicStaff); const switchClinic = useAuthStore((s) => s.switchClinic); const switchWorkspace = useAuthStore((s) => s.switchWorkspace); const can = useAuthStore((s) => s.can); const allClinics = useAuthStore((s) => s.allClinics); const allUsers = useAuthStore((s) => s.allUsers)
-  const role = resolveRole(activeMembership, user) as UserRole; const roleInfo = resolveRoleInfo(activeMembership, user); const mode = activeMembership ? ('workspace' as const) : ('personal' as const)
+  const role = resolveRoleForAuthContext(activeMembership, user, activeWorkspace) as UserRole; const roleInfo = resolveRoleInfoForAuthContext(activeMembership, user, activeWorkspace); const mode = activeWorkspace || activeMembership ? ('workspace' as const) : ('personal' as const)
   return { user, clinic, clinics, workspaceContexts, activeWorkspace, activeMembership, activeClinic, mode, loading, error, login, loginWithGoogle, logout, register, forgotPassword, addStaffMember, getClinicStaff, switchClinic, switchWorkspace, isAuthenticated: !!user, role, roleInfo, pages, capabilities, effectiveRole, permissions, can, allClinics, allUsers }
 }
