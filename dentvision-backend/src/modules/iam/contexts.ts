@@ -99,6 +99,8 @@ const ROLE_LABELS: Record<string, string> = {
   radiology_technician: 'Рентген-лаборант',
   operator: 'Оператор',
   reception: 'Регистратура',
+  receptionist: 'Регистратор',
+  accountant: 'Бухгалтер',
   org_owner: 'Владелец',
   org_admin: 'Администратор',
   supplier_rep: 'Представитель поставщика',

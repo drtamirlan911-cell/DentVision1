@@ -16,7 +16,7 @@ vi.mock('@/utils/api', () => ({
   forgotPassword: vi.fn(),
 }))
 
-import { useAuthStore, ORG_ROLES, PLATFORM_ROLES } from './auth.store'
+import { getRoleDisplayLabel, useAuthStore, ORG_ROLES, PLATFORM_ROLES } from './auth.store'
 import { useWorkspaceStore } from './workspace.store'
 import * as api from '@/utils/api'
 
@@ -478,5 +478,19 @@ describe('PLATFORM_ROLES', () => {
 
   it('superadmin canSeeSuperAdmin', () => {
     expect(PLATFORM_ROLES.superadmin.canSeeSuperAdmin).toBe(true)
+  })
+})
+
+
+describe('canonical clinic role display labels', () => {
+  it('resolves dotted and plain receptionist/accountant role keys', () => {
+    expect(getRoleDisplayLabel('clinic.receptionist')).toBe('Регистратор')
+    expect(getRoleDisplayLabel('receptionist')).toBe('Регистратор')
+    expect(getRoleDisplayLabel('clinic.accountant')).toBe('Бухгалтер')
+    expect(getRoleDisplayLabel('accountant')).toBe('Бухгалтер')
+  })
+
+  it('uses the first canonical clinic role in a compound role context', () => {
+    expect(getRoleDisplayLabel('clinic.owner,clinic.doctor')).toBe('Владелец')
   })
 })

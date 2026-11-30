@@ -339,6 +339,13 @@ describe('roleLabelFor', () => {
     expect(roleLabelFor('OWNER')).toBe('Владелец');
   });
 
+  it('labels every canonical clinic role instead of returning the generic participant label', () => {
+    expect(roleLabelFor('clinic.receptionist')).toBe('Регистратор');
+    expect(roleLabelFor('receptionist')).toBe('Регистратор');
+    expect(roleLabelFor('clinic.accountant')).toBe('Бухгалтер');
+    expect(roleLabelFor('accountant')).toBe('Бухгалтер');
+  });
+
   it('takes the first of several roles', () => {
     expect(roleLabelFor('doctor,assistant')).toBe('Врач');
   });

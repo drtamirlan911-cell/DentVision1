@@ -35,6 +35,7 @@ export const ORG_ROLES: Record<string, RoleConfig> = {
   doctor: { label: 'Врач', icon: '👨‍⚕️', pages: ['community', 'schedule', 'patients', 'medical-card', 'visits', 'icd10', 'documents', 'lab', 'reminders', 'school', 'treatment-plans', 'dental-chart', 'diagnostics-referrals', 'diagnostics-results', 'profile', 'ai-approvals'], canSeeSalary: false, canSeeOwnSalary: true, ownDataOnly: true },
   assistant: { label: 'Ассистент', icon: '🤝', pages: ['community', 'schedule', 'patients', 'visits', 'documents', 'reminders', 'lab', 'shop', 'school', 'diagnostics-referrals', 'diagnostics-results', 'profile'], canSeeSalary: false, ownDataOnly: true, readOnly: true },
   reception: { label: 'Регистратор', icon: '📋', pages: ['schedule', 'patients', 'documents', 'reminders', 'shop', 'profile'], canAddStaff: false, readOnly: true },
+  receptionist: { label: 'Регистратор', icon: '📋', pages: ['schedule', 'patients', 'documents', 'reminders', 'cashier', 'diagnostics-referrals', 'profile'] },
   accountant: { label: 'Бухгалтер', icon: '📊', pages: ['analytics', 'finance', 'cashier', 'pricelist', 'dashboard', 'profile'], canSeeSalary: true, canSeeExpenses: true, canManageFinance: true },
   laboratory: { label: 'Лаборатория', icon: '🔬', pages: ['lab', 'shop', 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'profile'] },
   lab: { label: 'Лаборатория', icon: '🔬', pages: ['lab', 'shop', 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'profile'] },
@@ -221,10 +222,15 @@ function buildClinicFromMembership(m: Membership | null): Clinic | null { if (!m
 function resolveRole(activeMembership: Membership | null, user: User | null): string { return normalizeRole(activeMembership?.role || user?.platformRole || user?.role || 'user') }
 export function getRoleDisplayLabel(role: string | null | undefined): string {
   const resolvedRole = normalizeRole(role);
-  if (ORG_ROLES[resolvedRole]) return ORG_ROLES[resolvedRole].label;
-  if (PARTNER_ROLE_LABELS[resolvedRole]) return PARTNER_ROLE_LABELS[resolvedRole];
-  if (PLATFORM_ROLES[resolvedRole]) return PLATFORM_ROLES[resolvedRole].label;
-  return resolvedRole === 'user' ? 'Участник' : resolvedRole;
+  const firstRole = resolvedRole.split(',')[0].trim();
+  // Clinic IAM contexts can be stored as dotted keys (clinic.receptionist).
+  // Resolve their canonical role suffix for presentation, without changing the
+  // server-provided permissions or the identity of partner role keys.
+  const lookupRole = firstRole.startsWith('clinic.') ? firstRole.slice('clinic.'.length) : firstRole;
+  if (ORG_ROLES[lookupRole]) return ORG_ROLES[lookupRole].label;
+  if (PARTNER_ROLE_LABELS[lookupRole]) return PARTNER_ROLE_LABELS[lookupRole];
+  if (PLATFORM_ROLES[lookupRole]) return PLATFORM_ROLES[lookupRole].label;
+  return lookupRole === 'user' ? 'Участник' : lookupRole || 'Участник';
 }
 
 function resolveRoleInfo(activeMembership: Membership | null, user: User | null): RoleConfig {
