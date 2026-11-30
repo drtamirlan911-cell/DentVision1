@@ -37,7 +37,7 @@ export const ORG_ROLES: Record<string, RoleConfig> = {
   reception: { label: 'Регистратор', icon: '📋', pages: ['schedule', 'patients', 'documents', 'reminders', 'shop', 'profile'], canAddStaff: false, readOnly: true },
   receptionist: { label: 'Регистратор', icon: '📋', pages: ['schedule', 'patients', 'documents', 'reminders', 'cashier', 'diagnostics-referrals', 'profile'] },
   cashier: { label: 'Кассир', icon: '💳', pages: ['cashier', 'profile'], canManageFinance: false, readOnly: false },
-  accountant: { label: 'Бухгалтер', icon: '📊', pages: ['analytics', 'finance', 'cashier', 'pricelist', 'dashboard', 'profile'], canSeeSalary: true, canSeeExpenses: true, canManageFinance: true },
+  accountant: { label: 'Бухгалтер', icon: '📊', pages: ['analytics', 'finance', 'bi', 'audit', 'pricelist', 'dashboard', 'profile'], canSeeSalary: false, canSeeAudit: true, canSeeReports: true, canSeeExpenses: true, canManageFinance: true },
   laboratory: { label: 'Лаборатория', icon: '🔬', pages: ['lab', 'shop', 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'profile'] },
   lab: { label: 'Лаборатория', icon: '🔬', pages: ['lab', 'shop', 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'profile'] },
   manager: { label: 'Менеджер', icon: '🧭', pages: ['dashboard', 'schedule', 'patients', 'analytics', 'inventory', 'staff', 'shop', 'profile'], canSeeReports: true, canAddStaff: true },
