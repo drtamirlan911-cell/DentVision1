@@ -509,9 +509,10 @@ export function resolveWorkspaceRoleLabel(
 export function matchesWorkspaceSearch(
   values: readonly (string | null | undefined)[],
   query: string,
+  keepVisible = false,
 ): boolean {
   const normalizedQuery = query.trim().toLocaleLowerCase()
-  if (!normalizedQuery) return true
+  if (!normalizedQuery || keepVisible) return true
   return values.filter(Boolean).join(' ').toLocaleLowerCase().includes(normalizedQuery)
 }
 
