@@ -38,7 +38,11 @@ beforeEach(() => {
     clinics: [],
     activeMembership: null,
     activeClinic: null,
+    workspaceContexts: [],
+    activeWorkspace: null,
     permissions: [],
+    pages: [],
+    effectiveRole: null,
     loading: false,
     error: null,
   })
@@ -363,7 +367,7 @@ describe('auth store - workspace switching', () => {
     expect(useAuthStore.getState().activeWorkspace?.id).toBe('supplier-workspace')
     expect(useAuthStore.getState().activeWorkspace?.roleKey).toBe('supplier_owner')
     expect(api.setTokens).toHaveBeenCalledTimes(1)
-    expect(api.setTokens).toHaveBeenCalledWith('supplier-token', 'supplier-refresh')
+    expect(api.setTokens).toHaveBeenCalledWith(accessTokenFor({ supplierId: 'supplier-1', organizationId: 'supplier-org', organizationType: 'SUPPLIER' }), 'supplier-refresh')
   })
 
   it('keeps the last-started workspace selection when switch requests finish out of order', async () => {
