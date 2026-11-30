@@ -34,6 +34,7 @@ import { buildWaLink } from '../../utils/reminders'
 import { cn } from '../../lib/utils'
 import { isOnlineQrMethod } from '@/utils/payMethod'
 import { extractPaymentQrUrl } from '@/utils/paymentQr'
+import { isClinicAccountantOnlyRole } from '@/lib/workspaceNavigation'
 import { useNavigate } from 'react-router-dom'
 // type imports
 import type { Appointment, Clinic, User as UserType, RoleInfo } from '../../types'
@@ -46,6 +47,7 @@ const TABS = [
   { id: 'payroll', label: 'Зарплата', icon: <Wallet size={14} /> },
   { id: 'expenses', label: 'Расходы', icon: <ReceiptIcon size={14} /> },
 ]
+const ACCOUNTANT_TABS = TABS.filter((tab) => ['transactions', 'receivables', 'reports', 'expenses'].includes(tab.id))
 
 const EMPTY_FORM = {
   type: 'income', amount: '', patientId: '', patientName: '', service: '',
@@ -89,7 +91,11 @@ interface ExpenseForm {
 export default function Cashier() {
   const navigate = useNavigate()
   const outlet = useOutletContext<OutletContext>() || ({} as OutletContext)
-  const { user, clinic: authClinic } = useAuth()
+  const { user, clinic: authClinic, activeWorkspace } = useAuth()
+  const isAccountantWorkspace = String(activeWorkspace?.scopeType || '').toUpperCase() === 'CLINIC'
+    && isClinicAccountantOnlyRole(activeWorkspace?.roleKey || activeWorkspace?.role)
+  const visibleTabs = isAccountantWorkspace ? ACCOUNTANT_TABS : TABS
+  const defaultTab = isAccountantWorkspace ? 'reports' : 'unpaid'
   const clinicId = outlet.clinic?.id || authClinic?.id || user?.clinicId || ''
   const clinic = (outlet.clinic?.id ? outlet.clinic : authClinic) || ({ id: clinicId } as Clinic)
   const {
@@ -112,7 +118,7 @@ export default function Cashier() {
   }
   const tabFromUrl = searchParams.get('tab')
   const [activeTab, setActiveTab] = useState(
-    TABS.some((t) => t.id === tabFromUrl) ? String(tabFromUrl) : 'unpaid',
+    visibleTabs.some((t) => t.id === tabFromUrl) ? String(tabFromUrl) : defaultTab,
   )
   const [modalOpen, setModalOpen] = useState(false)
   const [pendingPay, setPendingPay] = useState<any>(null)
@@ -135,11 +141,24 @@ export default function Cashier() {
   const { currency } = getClinicCurrency(clinic)
 
   const setTab = (id: string) => {
+    if (!visibleTabs.some((tab) => tab.id === id)) return
     setActiveTab(id)
     const next = new URLSearchParams(searchParams)
     next.set('tab', id)
     setSearchParams(next, { replace: true })
   }
+
+  useEffect(() => {
+    if (tabFromUrl && !visibleTabs.some((tab) => tab.id === tabFromUrl)) {
+      setActiveTab(defaultTab)
+      const next = new URLSearchParams(searchParams)
+      next.set('tab', defaultTab)
+      setSearchParams(next, { replace: true })
+      return
+    }
+    if (tabFromUrl && tabFromUrl !== activeTab) setActiveTab(tabFromUrl)
+    if (!visibleTabs.some((tab) => tab.id === activeTab)) setActiveTab(defaultTab)
+  }, [activeTab, defaultTab, searchParams, setSearchParams, tabFromUrl, visibleTabs])
 
   useEffect(() => {
     if (!clinic?.id) return
@@ -431,29 +450,35 @@ export default function Cashier() {
   return (
     <div className="dv-page max-w-full overflow-x-hidden py-4 md:py-6">
       <PageHeader
-        title="Финансы"
-        subtitle="Касса, зарплаты, расходы и P&L клиники"
+        title={isAccountantWorkspace ? 'Финансовый учёт' : 'Финансы'}
+        subtitle={isAccountantWorkspace
+          ? 'Операции, расходы и отчётность клиники'
+          : 'Касса, зарплаты, расходы и P&L клиники'}
         icon={<DollarSign size={20} />}
         actions={
           <>
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={<Settings2 size={16} />}
-              className="min-h-11"
-              onClick={() => setShowSettings((v) => !v)}
-            >
-              Касса
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={<ExternalLink size={16} />}
-              className="min-h-11"
-              onClick={() => navigate('/crm/inventory')}
-            >
-              Склад
-            </Button>
+            {!isAccountantWorkspace && (
+              <>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={<Settings2 size={16} />}
+                  className="min-h-11"
+                  onClick={() => setShowSettings((v) => !v)}
+                >
+                  Касса
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={<ExternalLink size={16} />}
+                  className="min-h-11"
+                  onClick={() => navigate('/crm/inventory')}
+                >
+                  Склад
+                </Button>
+              </>
+            )}
             <Button variant="secondary" icon={<Plus size={16} />} className="min-h-11" onClick={() => setExpModalOpen(true)}>
               Расход
             </Button>
@@ -484,10 +509,11 @@ export default function Cashier() {
         profit={pnlProfit}
         debts={debtBalance}
         loading={reportLoading}
+        showPayroll={!isAccountantWorkspace}
       />
 
-      {/* Compact quick pay */}
-      <Card padding="md" className="mb-5">
+      {/* Cashier presets are intentionally hidden from the accountant workbench. */}
+      {!isAccountantWorkspace && <Card padding="md" className="mb-5">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <p className="text-sm font-bold text-txt-primary">Быстрая оплата</p>
           <div className="flex flex-wrap gap-2">
@@ -505,7 +531,7 @@ export default function Cashier() {
             ))}
           </div>
         </div>
-      </Card>
+      </Card>}
 
       {showSettings && (
         <Card padding="md" className="mb-5">
@@ -535,7 +561,7 @@ export default function Cashier() {
         </Card>
       )}
 
-      <Tabs tabs={TABS} active={activeTab} onChange={setTab} className="mb-5" />
+      <Tabs tabs={visibleTabs} active={activeTab} onChange={setTab} className="mb-5" />
 
       {/* Content */}
       <Card padding="none">
