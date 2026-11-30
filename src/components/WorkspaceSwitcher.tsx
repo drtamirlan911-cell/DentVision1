@@ -247,10 +247,6 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
       toast.success(`Активно рабочее пространство: ${ws.name}`)
       setOpen(false)
 
-      // Many legacy keys are not tenant/branch-qualified. Reset the cache
-      // after the new IAM context is active so previous-organization data is
-      // removed immediately; active views then refetch with the new headers.
-      void queryClient.resetQueries()
 
       if (home) navigate(home.path)
       else if (ws.scopeType === 'CLINIC' && !location.pathname.startsWith('/crm')) navigate('/crm/schedule')
@@ -278,10 +274,6 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
       toast.success(`Филиал: ${branch.name}`)
       setOpen(false)
       setWorkspaceSearch('')
-      // Many legacy keys are not tenant/branch-qualified. Reset the cache
-      // after the new IAM context is active so previous-organization data is
-      // removed immediately; active views then refetch with the new headers.
-      void queryClient.resetQueries()
     } catch (e) {
       toast.error((e as Error)?.message || 'Не удалось переключить филиал')
     } finally {
