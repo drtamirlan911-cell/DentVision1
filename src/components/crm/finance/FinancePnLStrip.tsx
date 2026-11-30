@@ -12,16 +12,17 @@ interface Props {
   profit: number
   debts: number
   loading?: boolean
+  showPayroll?: boolean
 }
 
 const stagger = { hidden: { opacity: 0 }, show: { opacity: 1, transition: { staggerChildren: 0.04 } } }
 const fadeUp = { hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0 } }
 
-export function FinancePnLStrip({ money, revenue, expenses, payroll, profit, debts, loading }: Props) {
+export function FinancePnLStrip({ money, revenue, expenses, payroll, profit, debts, loading, showPayroll = true }: Props) {
   const { t } = useTranslation()
   return (
     <motion.div
-      className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-5"
+      className={`grid grid-cols-2 ${showPayroll ? 'lg:grid-cols-5' : 'lg:grid-cols-4'} gap-3 mb-5`}
       variants={stagger}
       initial="hidden"
       animate="show"
@@ -40,13 +41,15 @@ export function FinancePnLStrip({ money, revenue, expenses, payroll, profit, deb
           icon={<TrendingDown size={18} />}
         />
       </motion.div>
-      <motion.div variants={fadeUp}>
-        <StatCard
-          label={t('finance.payroll')}
-          value={loading ? '…' : money(payroll)}
-          icon={<Wallet size={18} />}
-        />
-      </motion.div>
+      {showPayroll && (
+        <motion.div variants={fadeUp}>
+          <StatCard
+            label={t('finance.payroll')}
+            value={loading ? '…' : money(payroll)}
+            icon={<Wallet size={18} />}
+          />
+        </motion.div>
+      )}
       <motion.div variants={fadeUp}>
         <StatCard
           label={t('finance.profit')}
