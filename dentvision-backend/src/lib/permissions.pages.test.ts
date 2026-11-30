@@ -71,6 +71,28 @@ describe('pagesForPermissions', () => {
     );
   });
 
+  it('limits accountant pages to finance, analytics, BI, audit and price list', () => {
+    const pages = pagesForCaller(
+      ['billing.read', 'billing.write', 'billing.manage', 'analytics.read', 'bi.read', 'audit.read'],
+      'ACCOUNTANT',
+    );
+    expect(pages).toEqual(expect.arrayContaining(['profile', 'finance', 'analytics', 'bi', 'audit', 'pricelist']));
+    for (const page of ['cashier', 'billing', 'clinic-settings', 'staff', 'schedule', 'patients', 'inventory']) {
+      expect(pages).not.toContain(page);
+    }
+  });
+
+  it('limits cashier pages to the cash desk and base account pages', () => {
+    const pages = pagesForCaller(
+      ['patients.read', 'appointments.read', 'billing.read', 'billing.write', 'billing.manage', 'shop.read'],
+      'CASHIER',
+    );
+    expect(pages).toContain('cashier');
+    for (const page of ['finance', 'billing', 'clinic-settings', 'staff', 'schedule', 'patients', 'inventory', 'shop']) {
+      expect(pages).not.toContain(page);
+    }
+  });
+
   it('keeps Supplier separate from the global SUPERADMIN context', () => {
     expect(pagesForCaller(['*'], 'SUPERADMIN')).not.toContain('supplier');
     expect(pagesForCaller(['shop.manage'], 'SELLER')).toContain('supplier');
