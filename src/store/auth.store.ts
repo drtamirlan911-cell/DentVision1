@@ -6,6 +6,7 @@ import { useGuestStore } from './guest.store'
 import { useAIStore } from './ai.store'
 import { INIT_CLINICS, INIT_USERS, gid } from '@/utils/constants'
 import { selectWorkspaceContext, workspaceContextFrom } from '@/lib/workspaceContext'
+import { getTokenContext, getTokenClinicId, normalizeWorkspaceScopeType, isExplicitGlobalWorkspaceToken, hasWorkspaceIdentityClaims } from '@/lib/authTokenContext'
 import { useWorkspaceStore } from './workspace.store'
 
 // ─── Role config (moved from AuthContext) ───
@@ -141,23 +142,6 @@ function normalizeUser(raw: any) { if (!raw) return raw; const name = raw.name |
 function mapMemberships(raw: any[]): Membership[] { return (raw || []).map((m: any) => ({ id: m.id || m.clinicId, clinicId: m.clinicId, role: normalizeRole(m.role), spec: m.spec || null, department: m.department || null, status: m.status || 'active', joinedAt: m.joinedAt || new Date().toISOString(), clinic: m.clinic ? { ...m.clinic, type: m.clinic.type || 'clinic' } : null })) }
 function mapActiveMembership(raw: any): Membership | null { if (!raw) return null; return mapMemberships([raw])[0] || null }
 async function hydrateAuthFromMe() { const me = await api.getMe() as any; const user = normalizeUser(me.user); const memberships = mapMemberships(me.memberships || []); const activeMembership = pickActiveMembership(mapActiveMembership(me.activeMembership), memberships); return { user, memberships, activeMembership, permissions: me.permissions || [], pages: me.pages || [], effectiveRole: me.effectiveRole || null, capabilities: me.capabilities || { canSeeSalary: false, canAddStaff: false, canSeeAudit: false, canBackup: false, canSeeReports: false, canSeeExpenses: false, canManageClinicSettings: false, canManageFinance: false, ownDataOnly: false, readOnly: false } } }
-function getTokenContext(token: string | null | undefined): Record<string, any> {
-  try {
-    const payload = token?.split('.')[1];
-    if (!payload) return {};
-    return JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(payload.length / 4) * 4, '='))) || {};
-  } catch { return {} }
-}
-function getTokenClinicId(token: string | null | undefined): string | null {
-  return getTokenContext(token).clinicId || null;
-}
-function normalizeWorkspaceScopeType(value: unknown): string {
-  const scope = String(value || '').trim().toUpperCase();
-  if (scope === 'SUPPLIER_COMPANY') return 'SUPPLIER';
-  if (scope === 'DENTAL_LAB' || scope === 'DENTAL_LABORATORY' || scope === 'MEDICAL_LAB' || scope === 'MEDICAL_LABORATORY') return 'LABORATORY';
-  return scope;
-}
-
 function workspaceOrganizationTypeMatches(workspaceScopeType: unknown, tokenOrganizationType: unknown): boolean {
   const workspaceType = normalizeWorkspaceScopeType(workspaceScopeType);
   const organizationType = normalizeWorkspaceScopeType(tokenOrganizationType);
@@ -166,22 +150,6 @@ function workspaceOrganizationTypeMatches(workspaceScopeType: unknown, tokenOrga
   // The scope type and organization type intentionally differ in this one case.
   return workspaceType === organizationType
     || (workspaceType === 'LECTURER' && organizationType === 'ACADEMY');
-}
-
-function isExplicitGlobalWorkspaceToken(token: string | null | undefined): boolean {
-  return getTokenContext(token).globalContext === true;
-}
-
-function hasWorkspaceIdentityClaims(token: string | null | undefined): boolean {
-  const claims = getTokenContext(token);
-  return Boolean(
-    claims.clinicId
-    || claims.organizationId
-    || claims.organizationOriginalId
-    || claims.supplierId
-    || claims.lecturerId
-    || claims.organizationType,
-  );
 }
 
 function resolveWorkspaceFromToken(contexts: WorkspaceContext[], token: string | null | undefined): WorkspaceContext | null {
