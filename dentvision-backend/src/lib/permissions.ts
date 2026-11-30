@@ -412,6 +412,10 @@ const ROLE_PAGE_ALLOWLIST: Record<string, string[]> = {
   LAB: [...BASE_PAGES, 'lab', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results'],
   CASHIER: [...BASE_PAGES, 'cashier'],
   ACCOUNTANT: [...BASE_PAGES, 'finance', 'analytics', 'bi', 'audit', 'pricelist'],
+  // Registration staff can handle bookings, patient intake and view the price
+  // list. Their billing.write permission is action-scoped, not a Finance,
+  // Cashier or clinic-subscription workspace grant.
+  RECEPTIONIST: [...BASE_PAGES, 'schedule', 'reminders', 'patients', 'visits', 'pricelist', 'diagnostics-referrals'],
 };
 
 export function pagesForCaller(permissions: readonly string[], role: string | null | undefined): string[] {
