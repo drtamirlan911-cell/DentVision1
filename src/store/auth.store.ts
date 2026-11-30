@@ -220,17 +220,30 @@ function syncWorkspaceReadModel(workspace: WorkspaceContext | null, fallbackPerm
 }
 function buildClinicFromMembership(m: Membership | null): Clinic | null { if (!m) return null; if (m.clinic) return m.clinic as Clinic; if (m.clinicId) return { id: m.clinicId, name: 'Клиника' } as Clinic; return null }
 function resolveRole(activeMembership: Membership | null, user: User | null): string { return normalizeRole(activeMembership?.role || user?.platformRole || user?.role || 'user') }
+const LEGACY_ROLE_DISPLAY_LABELS: Record<string, string> = {
+  cashier: 'Кассир',
+  nurse: 'Ассистент / медсестра',
+  intern: 'Стажёр',
+  laboratory_owner: 'Владелец лаборатории',
+  laboratory_admin: 'Администратор лаборатории',
+  laboratory_manager: 'Управляющий лаборатории',
+  laboratory_technician: 'Лаборант',
+  lab_diagnostic: 'Диагностическая лаборатория',
+  developer: 'Разработчик',
+  platform_admin: 'Платформа',
+};
+
 export function getRoleDisplayLabel(role: string | null | undefined): string {
-  const resolvedRole = normalizeRole(role);
-  const firstRole = resolvedRole.split(',')[0].trim();
-  // Clinic IAM contexts can be stored as dotted keys (clinic.receptionist).
-  // Resolve their canonical role suffix for presentation, without changing the
-  // server-provided permissions or the identity of partner role keys.
+  const rawRole = String(role || 'user').trim().toLowerCase();
+  const firstRole = rawRole.split(',')[0].trim();
+  // Clinic IAM contexts may use dotted keys (clinic.receptionist). Resolve
+  // only the clinic namespace; preserve supplier/partner-specific identities.
   const lookupRole = firstRole.startsWith('clinic.') ? firstRole.slice('clinic.'.length) : firstRole;
+  if (LEGACY_ROLE_DISPLAY_LABELS[lookupRole]) return LEGACY_ROLE_DISPLAY_LABELS[lookupRole];
   if (ORG_ROLES[lookupRole]) return ORG_ROLES[lookupRole].label;
   if (PARTNER_ROLE_LABELS[lookupRole]) return PARTNER_ROLE_LABELS[lookupRole];
   if (PLATFORM_ROLES[lookupRole]) return PLATFORM_ROLES[lookupRole].label;
-  return lookupRole === 'user' ? 'Участник' : lookupRole || 'Участник';
+  return lookupRole === 'user' || !lookupRole ? 'Участник' : lookupRole;
 }
 
 function resolveRoleInfo(activeMembership: Membership | null, user: User | null): RoleConfig {

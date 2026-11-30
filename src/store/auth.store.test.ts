@@ -494,3 +494,19 @@ describe('canonical clinic role display labels', () => {
     expect(getRoleDisplayLabel('clinic.owner,clinic.doctor')).toBe('Владелец')
   })
 })
+
+describe('legacy and scoped role display labels', () => {
+  it.each([
+    ['cashier', 'Кассир'],
+    ['nurse', 'Ассистент / медсестра'],
+    ['intern', 'Стажёр'],
+    ['laboratory_technician', 'Лаборант'],
+    ['laboratory_manager', 'Управляющий лаборатории'],
+    ['lab_diagnostic', 'Диагностическая лаборатория'],
+    ['developer', 'Разработчик'],
+    ['platform_admin', 'Платформа'],
+    ['patient', 'Пациент'],
+  ])('labels %s as %s', (role, label) => {
+    expect(getRoleDisplayLabel(role)).toBe(label)
+  })
+})

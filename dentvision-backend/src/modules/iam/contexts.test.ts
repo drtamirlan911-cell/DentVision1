@@ -346,6 +346,23 @@ describe('roleLabelFor', () => {
     expect(roleLabelFor('accountant')).toBe('Бухгалтер');
   });
 
+  it('labels legacy roles and laboratory membership fallbacks without generic participant labels', () => {
+    const cases: Array<[string, string]> = [
+      ['nurse', 'Ассистент / медсестра'],
+      ['intern', 'Стажёр'],
+      ['lab', 'Лаборант'],
+      ['laboratory', 'Лаборатория'],
+      ['laboratory_owner', 'Владелец лаборатории'],
+      ['laboratory_admin', 'Администратор лаборатории'],
+      ['laboratory_manager', 'Управляющий лаборатории'],
+      ['laboratory_technician', 'Лаборант'],
+      ['lab_diagnostic', 'Диагностическая лаборатория'],
+      ['developer', 'Разработчик'],
+      ['patient', 'Пациент'],
+    ];
+    for (const [role, label] of cases) expect(roleLabelFor(role)).toBe(label);
+  });
+
   it('takes the first of several roles', () => {
     expect(roleLabelFor('doctor,assistant')).toBe('Врач');
   });
