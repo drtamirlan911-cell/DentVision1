@@ -205,7 +205,7 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
           workspaceTypeLabel(workspace),
           workspaceRoleLabel(workspace),
           workspace.scopeId,
-        ], query)
+        ], query, workspace.id === current?.id)
       }),
     })).filter((g) => g.items.length > 0)
   }, [workspaces, workspaceSearch])
