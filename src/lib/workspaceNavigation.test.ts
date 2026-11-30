@@ -264,12 +264,19 @@ describe('role-aware workspace navigation', () => {
     expect(items.map((entry) => entry.id)).toEqual(['cashier', 'billing'])
   })
 
-  it('gives a clinic accountant finance, reporting and price-list access without clinic administration', () => {
+  it('gives a clinic accountant finance, reporting and price-list access without clinic administration or cashier controls', () => {
     const items = getWorkspaceNavigationGroups('CLINIC', 'clinic.accountant').flatMap((entry) => entry.items)
-    expect(items.map((entry) => entry.id)).toEqual(['finance', 'analytics', 'pricelist', 'cashier', 'billing'])
-    expect(items.some((entry) => ['staff', 'inventory', 'clinic-settings', 'medical-card'].includes(entry.id))).toBe(false)
+    expect(items.map((entry) => entry.id)).toEqual(['finance', 'analytics', 'pricelist'])
+    expect(items.some((entry) => ['staff', 'inventory', 'clinic-settings', 'medical-card', 'cashier', 'billing'].includes(entry.id))).toBe(false)
     expect(items.find((entry) => entry.id === 'finance')?.path).toBe('/crm/finance')
     expect(items.find((entry) => entry.id === 'analytics')?.path).toBe('/analytics')
+  })
+
+  it('recognizes accountant-only clinic contexts without stripping an additional cashier role', () => {
+    expect(isClinicAccountantOnlyRole('clinic.accountant')).toBe(true)
+    expect(isClinicAccountantOnlyRole('accountant,cashier')).toBe(false)
+    expect(isClinicAccountantOnlyRole('clinic.cashier')).toBe(false)
+    expect(isClinicAccountantOnlyRole('clinic.owner,accountant')).toBe(false)
   })
 
   it('gives a diagnostic finance employee direct access to settlements without operational clutter', () => {
