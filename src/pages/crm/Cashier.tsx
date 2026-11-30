@@ -34,7 +34,7 @@ import { buildWaLink } from '../../utils/reminders'
 import { cn } from '../../lib/utils'
 import { isOnlineQrMethod } from '@/utils/payMethod'
 import { extractPaymentQrUrl } from '@/utils/paymentQr'
-import { isClinicAccountantOnlyRole } from '@/lib/workspaceNavigation'
+import { isClinicAccountantOnlyRole, isClinicCashierOnlyRole } from '@/lib/workspaceNavigation'
 import { useNavigate } from 'react-router-dom'
 // type imports
 import type { Appointment, Clinic, User as UserType, RoleInfo } from '../../types'
@@ -92,9 +92,13 @@ export default function Cashier() {
   const navigate = useNavigate()
   const outlet = useOutletContext<OutletContext>() || ({} as OutletContext)
   const { user, clinic: authClinic, activeWorkspace } = useAuth()
-  const isAccountantWorkspace = String(activeWorkspace?.scopeType || '').toUpperCase() === 'CLINIC'
+  const isClinicFinanceWorkspace = String(activeWorkspace?.scopeType || '').toUpperCase() === 'CLINIC'
+  const isAccountantWorkspace = isClinicFinanceWorkspace
     && isClinicAccountantOnlyRole(activeWorkspace?.roleKey || activeWorkspace?.role)
-  const visibleTabs = isAccountantWorkspace ? ACCOUNTANT_TABS : TABS
+  const isCashierWorkspace = isClinicFinanceWorkspace
+    && isClinicCashierOnlyRole(activeWorkspace?.roleKey || activeWorkspace?.role)
+  const cashierTabs = TABS.filter((tab) => ['unpaid', 'transactions', 'receivables'].includes(tab.id))
+  const visibleTabs = isAccountantWorkspace ? ACCOUNTANT_TABS : isCashierWorkspace ? cashierTabs : TABS
   const defaultTab = isAccountantWorkspace ? 'reports' : 'unpaid'
   const clinicId = outlet.clinic?.id || authClinic?.id || user?.clinicId || ''
   const clinic = (outlet.clinic?.id ? outlet.clinic : authClinic) || ({ id: clinicId } as Clinic)
@@ -163,6 +167,11 @@ export default function Cashier() {
   useEffect(() => {
     if (!clinic?.id) return
     let cancelled = false
+    if (isCashierWorkspace) {
+      setFinanceReport(null)
+      setReportLoading(false)
+      return () => { cancelled = true }
+    }
     ;(async () => {
       setReportLoading(true)
       try {
@@ -175,7 +184,7 @@ export default function Cashier() {
       }
     })()
     return () => { cancelled = true }
-  }, [clinic?.id, period.from, period.to])
+  }, [clinic?.id, isCashierWorkspace, period.from, period.to])
 
   useEffect(() => {
     const patientId = searchParams.get('patient')
@@ -457,7 +466,7 @@ export default function Cashier() {
         icon={<DollarSign size={20} />}
         actions={
           <>
-            {!isAccountantWorkspace && (
+            {!isAccountantWorkspace && !isCashierWorkspace && (
               <>
                 <Button
                   variant="ghost"
@@ -479,9 +488,11 @@ export default function Cashier() {
                 </Button>
               </>
             )}
-            <Button variant="secondary" icon={<Plus size={16} />} className="min-h-11" onClick={() => setExpModalOpen(true)}>
-              Расход
-            </Button>
+            {!isCashierWorkspace && (
+              <Button variant="secondary" icon={<Plus size={16} />} className="min-h-11" onClick={() => setExpModalOpen(true)}>
+                Расход
+              </Button>
+            )}
             <Button icon={<Plus size={16} />} className="min-h-11" onClick={handleNewTransaction}>
               Оплата
             </Button>
@@ -501,16 +512,18 @@ export default function Cashier() {
         <FinancePeriodBar period={period} onChange={setPeriod} />
       </div>
 
-      <FinancePnLStrip
-        money={money}
-        revenue={pnlRevenue}
-        expenses={pnlExpenses}
-        payroll={pnlPayroll}
-        profit={pnlProfit}
-        debts={debtBalance}
-        loading={reportLoading}
-        showPayroll={!isAccountantWorkspace}
-      />
+      {!isCashierWorkspace && (
+        <FinancePnLStrip
+          money={money}
+          revenue={pnlRevenue}
+          expenses={pnlExpenses}
+          payroll={pnlPayroll}
+          profit={pnlProfit}
+          debts={debtBalance}
+          loading={reportLoading}
+          showPayroll={!isAccountantWorkspace}
+        />
+      )}
 
       {/* Cashier presets are intentionally hidden from the accountant workbench. */}
       {!isAccountantWorkspace && <Card padding="md" className="mb-5">
