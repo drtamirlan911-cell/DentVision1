@@ -82,7 +82,7 @@ const ROLES: readonly Role[] = [
   { id:'dental-technician', email:'dental-technician@test.com', label:'Зубной техник', family:'dental-lab', pages:[...AUTHENTICATED_BASE_PAGES,'diagnostics','diagnostics-referrals','diagnostics-laboratories','diagnostics-results','profile'], mustNotContain:[/Настройки диагностического центра/i], entry:/\/diagnostics\/lab/ },
   { id:'superadmin', email:'superadmin@test.com', label:'Super Admin', family:'platform', pages:[...AUTHENTICATED_BASE_PAGES,...PLATFORM_SUPERADMIN_PAGES], mustNotContain:[/Пациент|Зубной техник/i], entry:/\/admin|\/ai/ },
   { id:'support', email:'support@test.com', label:'Поддержка', family:'platform', pages:[...AUTHENTICATED_BASE_PAGES,'admin','analytics'], mustNotContain:[/Врач|Пациент/i], entry:/\/admin|\/analytics|\/help|\/profile/ },
-  { id:'laboratory', email:'lab-a@test.com', label:'Лаборатория', family:'clinic', pages:[...AUTHENTICATED_BASE_PAGES,'lab','diagnostics-referrals','diagnostics-laboratories','diagnostics-results'], mustNotContain:[/Super Admin/i], entry:/\/ai|\/crm|\/diagnostics/ },
+  { id:'clinic-lab-tech', email:'lab-a@test.com', label:'Лаборант', family:'clinic', pages:[...AUTHENTICATED_BASE_PAGES,'lab','diagnostics-referrals','diagnostics-laboratories','diagnostics-results'], mustNotContain:[/Super Admin/i], entry:/\/ai|\/crm|\/diagnostics/ },
 ] as const;
 
 
@@ -105,7 +105,7 @@ const RESPONSIVE_ROUTES_BY_ROLE: Record<string, string[]> = {
   'dental-technician': ['/diagnostics/lab','/diagnostics/laboratories','/diagnostics/results'],
   superadmin: ['/admin','/quality','/platform-finance'],
   support: ['/help','/analytics','/profile'],
-  laboratory: ['/crm/lab','/diagnostics/referrals','/diagnostics/laboratories'],
+  'clinic-lab-tech': ['/crm/lab','/diagnostics/referrals','/diagnostics/laboratories'],
 };
 
 function pageId(route: string, role?: Role): string | null {

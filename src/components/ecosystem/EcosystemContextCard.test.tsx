@@ -101,6 +101,78 @@ describe('EcosystemContextCard active workspace shortcut', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/patient-portal');
   })
 
+  it('keeps the active diagnostic-center cabinet ahead of a global student role', () => {
+    useAuthStore.setState({
+      activeWorkspace: {
+        id: 'diagnostic-workspace',
+        scopeType: 'DIAGNOSTIC_CENTER',
+        scopeId: 'diagnostic-1',
+        organizationId: 'diagnostic-org',
+        name: 'Diagnostic Center',
+        roleKey: 'diagnostic_owner',
+        roleLabel: 'Владелец диагностического центра',
+        switchedAt: 4,
+      } as any,
+      workspaceContexts: [{
+        id: 'diagnostic-workspace',
+        scopeType: 'DIAGNOSTIC_CENTER',
+        scopeId: 'diagnostic-1',
+        organizationId: 'diagnostic-org',
+        name: 'Diagnostic Center',
+        roleKey: 'diagnostic_owner',
+        roleLabel: 'Владелец диагностического центра',
+      }] as any,
+    });
+    render(
+      <MemoryRouter initialEntries={['/diagnostics/results']}>
+        <EcosystemContextCard user={{ role: 'student' } as any} />
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Кабинет диагностического центра')).toBeInTheDocument();
+    expect(screen.queryByText('Кабинет студента')).not.toBeInTheDocument();
+    expect(screen.getByText('Diagnostic Center · Владелец диагностического центра')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть рабочий кабинет' }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/diagnostics/center?tab=worklist');
+  })
+
+  it('keeps the active medical-laboratory cabinet ahead of a global superadmin role', () => {
+    useAuthStore.setState({
+      activeWorkspace: {
+        id: 'medical-lab-workspace',
+        scopeType: 'MEDICAL_LABORATORY',
+        scopeId: 'medical-lab-1',
+        organizationId: 'medical-lab-org',
+        name: 'Medical Laboratory',
+        roleKey: 'medical_lab_owner',
+        roleLabel: 'Владелец медицинской лаборатории',
+        switchedAt: 5,
+      } as any,
+      workspaceContexts: [{
+        id: 'medical-lab-workspace',
+        scopeType: 'MEDICAL_LABORATORY',
+        scopeId: 'medical-lab-1',
+        organizationId: 'medical-lab-org',
+        name: 'Medical Laboratory',
+        roleKey: 'medical_lab_owner',
+        roleLabel: 'Владелец медицинской лаборатории',
+      }] as any,
+    });
+    render(
+      <MemoryRouter initialEntries={['/diagnostics/lab?workspace=medical-lab']}>
+        <EcosystemContextCard user={{ platformRole: 'superadmin', role: 'superadmin' } as any} />
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Кабинет медицинской лаборатории')).toBeInTheDocument();
+    expect(screen.queryByText('Панель администратора')).not.toBeInTheDocument();
+    expect(screen.getByText('Medical Laboratory · Владелец медицинской лаборатории')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть рабочий кабинет' }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/diagnostics/lab?workspace=medical-lab');
+  })
+
   it('opens platform administration for superadmin without offering organization onboarding', () => {
     useAuthStore.setState({
       activeWorkspace: null,

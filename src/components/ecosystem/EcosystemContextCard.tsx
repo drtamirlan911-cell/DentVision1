@@ -28,7 +28,11 @@ export const EcosystemContextCard: React.FC<Props> = ({ user, collapsed = false,
   const navigate = useNavigate();
   const { activeWorkspace, workspaceContexts, pages } = useAuth();
   const hasUnselectedWorkspaces = workspaceContexts.length > 0 && !activeWorkspace;
-  const personalHome = getPersonalWorkspaceHomeTarget({
+  // An active organization membership is the authoritative workspace.
+  // Global personal roles (for example student/patient) apply only when no
+  // organization context is active; otherwise they can mislabel the cabinet
+  // shortcut even though the click itself correctly returns to the organization.
+  const personalHome = activeWorkspace ? null : getPersonalWorkspaceHomeTarget({
     platformRole: (user as any)?.platformRole,
     role: (user as any)?.role,
   });
@@ -70,8 +74,8 @@ export const EcosystemContextCard: React.FC<Props> = ({ user, collapsed = false,
     <button type="button" aria-label="Открыть рабочий кабинет" data-testid="active-workspace-link" onClick={openWorkspace} className="flex min-h-11 w-full items-center gap-2.5 text-left">
       <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[var(--dv-accent-soft)] text-[var(--dv-accent)]">{hasOrg ? <Building2 size={15} /> : <Globe2 size={15} />}</span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[11px] font-semibold text-[var(--dv-text)]">{personalHome?.title || (hasUnselectedWorkspaces ? 'Выберите рабочее пространство' : needsWorkspace ? 'Подключить рабочее пространство' : 'Открыть рабочий кабинет')}</span>
-        <span className="mt-0.5 block truncate text-[10px] text-[var(--dv-muted)]">{personalHome?.subtitle || (hasUnselectedWorkspaces ? 'Организация и роль пока не выбраны' : needsWorkspace ? 'Клиника, лаборатория или партнёрская организация' : [org || home?.label || 'Личный контекст', label, home?.label].filter(Boolean).join(' · '))}</span>
+        <span className="block truncate text-[11px] font-semibold text-[var(--dv-text)]">{personalHome?.title || (hasUnselectedWorkspaces ? 'Выберите рабочее пространство' : needsWorkspace ? 'Подключить рабочее пространство' : home?.label || 'Открыть рабочий кабинет')}</span>
+        <span className="mt-0.5 block truncate text-[10px] text-[var(--dv-muted)]">{personalHome?.subtitle || (hasUnselectedWorkspaces ? 'Организация и роль пока не выбраны' : needsWorkspace ? 'Клиника, лаборатория или партнёрская организация' : [org, label].filter(Boolean).join(' · '))}</span>
       </span>
       <ChevronRight size={14} className="shrink-0 text-[var(--dv-muted)]" />
     </button>
