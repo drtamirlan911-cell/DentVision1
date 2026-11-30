@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { isScopedWorkspaceRouteAllowed } from './RequirePage'
+import { getClinicFinanceRoleRedirect, isScopedWorkspaceRouteAllowed } from './RequirePage'
+
+describe('clinic finance role destinations', () => {
+  it('keeps accountant and cashier entry points distinct', () => {
+    expect(getClinicFinanceRoleRedirect('cashier', 'CLINIC', 'clinic.accountant')).toBe('/crm/finance')
+    expect(getClinicFinanceRoleRedirect('finance', 'CLINIC', 'clinic.cashier')).toBe('/crm/cashier')
+    expect(getClinicFinanceRoleRedirect('cashier', 'CLINIC', 'clinic.cashier')).toBeNull()
+    expect(getClinicFinanceRoleRedirect('finance', 'CLINIC', 'clinic.accountant')).toBeNull()
+  })
+
+  it('does not apply clinic finance redirects outside a clinic workspace', () => {
+    expect(getClinicFinanceRoleRedirect('cashier', 'SUPPLIER', 'clinic.accountant')).toBeNull()
+    expect(getClinicFinanceRoleRedirect('finance', 'ACADEMY', 'clinic.cashier')).toBeNull()
+  })
+})
 
 describe('partner workspace route authorization', () => {
   it('allows a supplier cabinet only in the active supplier organization', () => {
