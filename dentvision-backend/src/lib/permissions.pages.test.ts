@@ -3,10 +3,20 @@ import { describe, expect, it } from 'vitest';
 import {
   MODULE_PAGES,
   capabilitiesForPermissions,
+  canViewClinicPayroll,
   pagesForPermissions,
   pagesForCaller,
   permissionsForRole,
 } from './permissions.js';
+
+describe('clinic payroll visibility', () => {
+  it('requires staff.read or the platform wildcard', () => {
+    expect(canViewClinicPayroll(['billing.manage', 'analytics.read', 'audit.read'])).toBe(false);
+    expect(canViewClinicPayroll(['staff.read'])).toBe(true);
+    expect(canViewClinicPayroll(['*'])).toBe(true);
+    expect(canViewClinicPayroll([])).toBe(false);
+  });
+});
 
 describe('pagesForPermissions', () => {
   it('keeps STUDENT on learner pages instead of inheriting global partner pages', () => {
