@@ -11,7 +11,7 @@ export interface MedicalLabRoleGuide {
 function roleTokens(roleKey?: string | null): string[] {
   return String(roleKey || '')
     .toLowerCase()
-    .split(/[\\s,]+/)
+    .split(/[\s,]+/)
     .map((value) => value.trim())
     .filter(Boolean);
 }

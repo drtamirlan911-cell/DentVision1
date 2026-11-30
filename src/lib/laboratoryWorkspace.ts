@@ -31,7 +31,10 @@ export function resolveLaboratoryWorkspaceKind(identity: LaboratoryWorkspaceIden
   if (identity.workspaceParam === 'medical-lab') return 'medical';
 
   const organizationType = String(identity.organizationType || '').trim().toUpperCase();
-  if (organizationType === 'LABORATORY' || organizationType === 'MEDICAL_LABORATORY' || organizationType === 'DENTAL_LABORATORY') {
+  if (organizationType === 'MEDICAL_LAB' || organizationType === 'MEDICAL_LABORATORY') {
+    return 'medical';
+  }
+  if (organizationType === 'LABORATORY' || organizationType === 'DENTAL_LAB' || organizationType === 'DENTAL_LABORATORY') {
     return 'dental';
   }
 

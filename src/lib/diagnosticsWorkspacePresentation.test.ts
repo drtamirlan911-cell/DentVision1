@@ -38,6 +38,24 @@ describe('diagnostics workspace presentation', () => {
     expect(presentation.primaryWorkspaceLabel).toBe('Производство');
   });
 
+  it('keeps the MEDICAL_LAB alias on the medical workflow', () => {
+    const presentation = resolveDiagnosticsWorkspacePresentation({
+      scopeType: 'MEDICAL_LAB',
+      roleKey: 'owner',
+    });
+    expect(presentation.title).toBe('Медицинская лаборатория');
+    expect(presentation.primaryWorkspaceLabel).toBe('Заказы и образцы');
+  });
+
+  it('keeps the DENTAL_LAB alias on the dental production workflow', () => {
+    const presentation = resolveDiagnosticsWorkspacePresentation({
+      scopeType: 'DENTAL_LAB',
+      roleKey: 'owner',
+    });
+    expect(presentation.title).toBe('Зуботехническая лаборатория');
+    expect(presentation.primaryWorkspaceLabel).toBe('Производство');
+  });
+
   it('keeps the general diagnostic discovery label outside partner contexts', () => {
     const presentation = resolveDiagnosticsWorkspacePresentation({ scopeType: 'CLINIC' });
     expect(presentation.title).toBe('Диагностика');

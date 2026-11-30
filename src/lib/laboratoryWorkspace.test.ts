@@ -47,6 +47,20 @@ describe('resolveLaboratoryWorkspaceKind', () => {
     })).toBe('medical');
   });
 
+  it('uses MEDICAL_LAB organization type when only a generic owner role is available', () => {
+    expect(resolveLaboratoryWorkspaceKind({
+      roleKey: 'owner',
+      organizationType: 'MEDICAL_LAB',
+    })).toBe('medical');
+  });
+
+  it('uses DENTAL_LAB organization type when only a generic owner role is available', () => {
+    expect(resolveLaboratoryWorkspaceKind({
+      roleKey: 'owner',
+      organizationType: 'DENTAL_LAB',
+    })).toBe('dental');
+  });
+
   it('does not classify unrelated organizations as a laboratory cabinet', () => {
     expect(resolveLaboratoryWorkspaceKind({
       roleKey: 'employer_owner',
