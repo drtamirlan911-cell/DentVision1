@@ -21,7 +21,10 @@ interface NotificationState {
   markAllAsRead: () => Promise<void>
   loadPreferences: () => Promise<void>
   updatePreference: (type: string, enabled: boolean) => Promise<void>
+  clearNotifications: () => void
 }
+
+let notificationLoadGeneration = 0
 
 function mapNotification(n: any): Notification {
   const title = n.title || n.message || ''
@@ -44,8 +47,9 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
   preferences: [],
 
   loadNotifications: async () => {
+    const generation = ++notificationLoadGeneration
     if (!api.getAccessToken()) {
-      set({ loading: false })
+      set({ notifications: [], unread: 0, loading: false })
       return
     }
     set({ loading: true })
@@ -54,14 +58,22 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
         api.getNotifications({ limit: 50 }),
         api.getUnreadCount(),
       ])
+      // A slower request from the previous workspace must never overwrite the
+      // result fetched after the active IAM context has changed.
+      if (generation !== notificationLoadGeneration) return
       set({
         notifications: (notifications || []).map(mapNotification),
         unread,
         loading: false,
       })
     } catch {
-      set({ loading: false })
+      if (generation === notificationLoadGeneration) set({ loading: false })
     }
+  },
+
+  clearNotifications: () => {
+    notificationLoadGeneration += 1
+    set({ notifications: [], unread: 0, loading: false })
   },
 
   markAsRead: async (id) => {
