@@ -59,7 +59,7 @@ function contextFromPerson(person: PersonWithContextRole, organizationId: string
     organizationName: org.name,
     personType: person.personType || undefined,
     clinicId: org.type === 'CLINIC' ? org.originalId || undefined : undefined,
-    supplierId: org.type === 'SUPPLIER_COMPANY' ? org.originalId || undefined : undefined,
+    supplierId: ['SUPPLIER_COMPANY', 'SUPPLIER'].includes(org.type) ? org.originalId || undefined : undefined,
     lecturerId: person.originalType === 'Lecturer' ? person.originalId || undefined : undefined,
   };
 }
