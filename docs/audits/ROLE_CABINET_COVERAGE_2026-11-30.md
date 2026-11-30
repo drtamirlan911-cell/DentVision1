@@ -16,7 +16,7 @@ The source contains substantially more roles than the current browser role fixtu
 - additional supplier, academy, lecturer, employer, patient, student and platform identities;
 - **11 legacy/global `UserRole` enum values**, with aliases and organization-scoped roles layered on top.
 
-The browser role-design gate and Visual Agent each declare **16 sample profiles**. They are valuable regression suites, but they do not represent every canonical role. In particular, supplier-owner/manager/seller, academy owner, employer owner/recruiter/viewer, most specialist diagnostic/laboratory roles, clinic receptionist/cashier/accountant and a job-seeker identity are not all exercised as real organization contexts in the browser matrix.
+The browser role-design gate and Visual Agent each currently declare **21 sample identities**. Both include the clinic owner/admin/doctor/assistant/manager, student, lecturer, supplier owner, employer owner/recruiter/viewer, patient, diagnostic-center owner/operator, medical-lab owner/technician, dental-lab owner/technician, superadmin, support and a clinic-lab technician. This is materially broader than the earlier 16-profile snapshot, but it is still a sample rather than the full canonical role inventory. The lecturer Visual Agent now selects the dedicated `LECTURER` scope rather than `ACADEMY`; employer and supplier initial-entry patterns intentionally represent the base student context before the explicit scoped-workspace switch.
 
 The audit therefore classifies the ecosystem as **PARTIAL / NOT RELEASE-READY**. Existing routes, menus and role-matrix unit tests are not equivalent to full workflow, privacy, mobile and visual acceptance for every role.
 
@@ -137,14 +137,13 @@ The Prisma `UserRole` enum currently contains 11 values: `OWNER`, `DOCTOR`, `ASS
 
 ### 3.1 Browser role-design gate
 
-The current `e2e/tests/role-design-gate.spec.ts` declares 16 profiles:
-`owner`, `admin`, `doctor`, `assistant`, `manager`, `regular/student`, `patient`, `diagnostic-owner`, `diagnostic-operator`, `medical-lab-owner`, `medical-lab-tech`, `dental-lab-owner`, `dental-technician`, `superadmin`, `support`, and legacy `laboratory`.
+The current `e2e/tests/role-design-gate.spec.ts` declares **21 seeded identities**: `owner`, `admin`, `doctor`, `assistant`, `manager`, `regular/student`, `lecturer`, `supplier-owner`, `employer-owner`, `employer-recruiter`, `employer-viewer`, `patient`, `diagnostic-owner`, `diagnostic-operator`, `medical-lab-owner`, `medical-lab-tech`, `dental-lab-owner`, `dental-technician`, `superadmin`, `support`, and `clinic-lab-tech`.
 
-The matrix performs exhaustive route/authorization checks for these fixtures at its main desktop project and samples responsive journeys at other sizes. It does **not** cover every role in the 8 + 28 scoped-role registries.
+The gate checks declared/discovered routes and security boundaries at its main desktop project, and samples responsive journeys at other sizes. It includes the supplier owner and all three employer roles, but not supplier manager/seller, academy owner, job seeker or all specialist roles in the 8 + 28 scoped-role registries.
 
 ### 3.2 Visual Agent
 
-`e2e/tests/visual-agent.spec.ts` separately declares the same 16-role sample family. It collects screenshots and runtime checks for its declared journeys and viewports, but does not instantiate supplier, academy-owner, employer or the omitted specialist roles as active organization contexts. Therefore it is not a complete visual acceptance of every cabinet.
+`e2e/tests/visual-agent.spec.ts` also declares **21 identities**, including supplier owner, lecturer, employer owner/recruiter/viewer, diagnostic and laboratory representatives. It captures screenshots and runtime checks for declared journeys at desktop, tablet and mobile viewports. The lecturer uses the dedicated `LECTURER` context; supplier/employer profiles start in their global student identity and explicitly switch into the scoped organization. The current matrix still does not cover supplier manager/seller, academy owner, job seeker, most diagnostic/laboratory specialists or all canonical clinic roles.
 
 ### 3.3 Business and organization-owner journeys
 
@@ -158,11 +157,10 @@ The matrix performs exhaustive route/authorization checks for these fixtures at 
 | Priority | Finding | Evidence / impact | Required action |
 |---|---|---|---|
 | P1 | Canonical clinic `RECEPTIONIST` produced no sidebar groups | Resolver recognized `assistant` and `reception`, but not `receptionist` | **Fixed in `e1eb9df`**; regression test added. Verify exact-head CI. |
-| P1 | Role browser coverage is only 16 sample profiles | 8 clinic + 28 partner scoped roles exist, but role-design/visual arrays are smaller | Add seeded, isolated organization contexts for every canonical role and a data-driven browser role matrix. |
-| P1 | Dynamic supplier, academy owner, lecturer and employer cabinets lack visual evidence | Current Visual Agent fixtures do not select those organization contexts | Add owner/employee fixtures, capture visual evidence and test responsive navigation for each. |
-| P1 | Academy owner advertises sections not connected to the workspace | Page explicitly says content, assessments, certificates, schedule and finance are not fully connected | Implement each real workflow or clearly remove/disable the advertised entry until implemented. |
-| P1 | Employer owner/recruiter/viewer and career seeker are not browser-certified | No dedicated role profiles in current role-design/visual fixtures | Add provisioned employer/candidate identities and test vacancy → application → interview → offer → consent/signature/hire paths. |
-| P2 | Clinic cashier/accountant and receptionist lack separate browser journeys | Matrix tests owner/admin/doctor/assistant/manager but not all canonical clinic roles | Add role-specific fixtures, narrow-privacy checks and mobile screenshots. |
+| P1 | Role browser coverage is 21 sample identities, not the full registry | 8 canonical clinic roles and 28 diagnostic/lab scoped roles exist; many specialist profiles are not seeded in E2E | Add isolated seeded contexts for every canonical role and a data-driven browser matrix; keep navigation unit coverage separate from end-to-end certification. |
+| P1 | Academy owner workspace is only partially operational | Courses, students and team are connected; content, assessments, certificates, schedule and finance are not fully connected | Implement each real workflow or remove/disable the advertised entry until it is ready. |
+| P1 | Candidate/job-seeker path is not a first-class tested identity | `job_seeker` is presentation-level rather than a provisioned backend role in this snapshot | Define canonical candidate identity and test vacancy → application → interview → offer → consent/signature/hire. |
+| P2 | Clinic cashier/accountant/receptionist and most specialist employees lack separate browser journeys | Current 21-profile matrix samples owners and selected operators/technicians, not all 8 + 28 scoped roles | Add role-specific fixtures, narrow-privacy checks, direct-route denials, mutation tests and mobile screenshots. |
 | P2 | Diagnostic/medical/dental specialist roles are mostly represented by owners and one technician/operator | Unit tests cover portions of navigation, but most specialist roles have no browser run | Add full role-specific screens, direct URL denial, data-scope and mutation tests. |
 | P2 | Several Master Spec organization types are target-level only | `MEDICAL_ORGANIZATION`, `MANUFACTURER`, `EDUCATION_CENTER`, `PROFESSIONAL_GROUP` are specified, but are not currently first-class cases in IAM context resolution and workspace-home routing | Keep explicitly marked planned/unsupported until an organization context, role, route and workflow are implemented. |
 | P2 | Generic `PARTNER` still resolves to marketplace `/shop` | It does not create a vertical-specific operating environment | Do not count it as a substitute for a supplier, manufacturer, academy or other first-class business cabinet. |
@@ -182,8 +180,8 @@ These tests validate that each registered role has a navigation route. They do n
 
 ## 6. Evidence and release boundary
 
-The pre-fix baseline `825f00b` had 377 Vitest files / 3,651 tests passing, frontend/backend lint passing, Browser UX passing, Mobile Design passing, Quality Gate passing and RB-034 passing. Its full role-design E2E was still running when this audit was performed. These results do not certify source commit `e1eb9df` or any later documentation commit.
+The source-level coverage correction now present on PR #353 includes the receptionist navigation fix, the 21-profile role-design gate, explicit supplier/employer post-switch entry expectations, and scope-aware workspace selection. The Visual Agent lecturer scope/selector correction is recorded in this audit's paired source change. The exact current head at the time of this update is `eb93f1607587d93dd8f88f88b4ef8266584f38a1`; CI, Quality Gate, RB-034 and Vercel were still in progress at that snapshot. No older green SHA substitutes for a final exact-head result.
 
-After the receptionist correction and role-matrix test expansion, CI, Quality Gate, RB-034 and Vercel must be checked again on the final exact PR head. No older green SHA is a substitute. Visual coverage for dynamic organization roles and end-to-end workflows for the untested roles remain open.
+Visual coverage remains a sample of the role inventory, not proof of every specialist workflow. Academy-owner missing workflows and the unprovisioned job-seeker identity remain explicit release gaps.
 
 **Release status: NOT READY / ROLE CABINET ACCEPTANCE PARTIAL.** No production or staging database was modified by this audit.

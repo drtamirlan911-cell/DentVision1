@@ -22,7 +22,7 @@ const ROLES: readonly AgentRole[] = [
   { id: 'assistant', email: 'assistant-a@test.com', entry: /\/ai|\/crm/, journeys: ['/crm/schedule','/crm/visits','/diagnostics/referrals'] },
   { id: 'manager', email: 'manager-a@test.com', entry: /\/ai|\/crm/, journeys: ['/ai','/crm/staff','/analytics'] },
   { id: 'regular', email: 'regular@test.com', entry: /\/school(?:$|[?#])/, journeys: ['/school','/profile'] },
-  { id: 'lecturer', email: 'lecturer@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'ACADEMY', label: 'Лектор' }, journeys: ['/school/workspace','/school/workspace?tab=courses','/school/workspace?tab=analytics'] },
+  { id: 'lecturer', email: 'lecturer@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'LECTURER', label: 'Лектор' }, journeys: ['/school/workspace','/school/workspace?tab=courses','/school/workspace?tab=analytics'] },
   { id: 'supplier-owner', email: 'supplier-owner@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'SUPPLIER_COMPANY', label: 'Владелец' }, journeys: ['/supplier','/supplier?tab=team','/supplier?tab=finance'] },
   { id: 'employer-owner', email: 'employer-owner@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'EMPLOYER', label: 'Владелец работодателя' }, journeys: ['/employer','/jobs','/profile'] },
   { id: 'employer-recruiter', email: 'employer-recruiter@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'EMPLOYER', label: 'Рекрутер' }, journeys: ['/employer','/jobs','/profile'] },
@@ -154,7 +154,7 @@ async function activateScopedWorkspace(page: Page, role: AgentRole) {
   await trigger.click();
   const menu = page.getByTestId('workspace-switcher-menu');
   await expect(menu, role.id + ': workspace menu did not open').toBeVisible({ timeout: 10000 });
-  const option = menu.getByRole('button').filter({ hasText: role.scopedWorkspace.label });
+  const option = menu.locator(`button[data-workspace-scope="${role.scopedWorkspace.scopeType}"]`).filter({ hasText: role.scopedWorkspace.label });
   await expect(option, role.id + ': expected scoped role is missing from workspace selector').toHaveCount(1);
   await option.click();
   await expect(menu).toBeHidden({ timeout: 15000 });
