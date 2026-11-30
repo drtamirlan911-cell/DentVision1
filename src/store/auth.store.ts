@@ -407,7 +407,7 @@ async function applySignIn(set: (partial: Partial<AuthState>) => void, result: a
   }
 
   const clinic = activeWorkspace?.scopeType === 'CLINIC' ? buildClinicFromMembership(activeMembership) : null
-  if (activeWorkspace) api.setWorkspaceContext(workspaceContextFrom(activeWorkspace, permissions))
+  api.setWorkspaceContext(activeWorkspace ? workspaceContextFrom(activeWorkspace, permissions) : null)
   syncWorkspaceReadModel(activeWorkspace, permissions)
   set({
     user, token: accessToken, refreshToken, clinic, clinics: memberships,
@@ -479,7 +479,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           ? { canSeeSalary: false, canAddStaff: false, canSeeAudit: false, canBackup: false, canSeeReports: false, canSeeExpenses: false, canManageClinicSettings: false, canManageFinance: false, ownDataOnly: false, readOnly: false }
           : me.capabilities;
         const clinic = activeWorkspace?.scopeType === 'CLINIC' ? buildClinicFromMembership(activeMembership) : null;
-        if (activeWorkspace) api.setWorkspaceContext(workspaceContextFrom(activeWorkspace, permissions));
+        api.setWorkspaceContext(activeWorkspace ? workspaceContextFrom(activeWorkspace, permissions) : null);
         syncWorkspaceReadModel(activeWorkspace, permissions);
         set({
           user: me.user, token: accessToken, refreshToken, clinic, clinics: me.memberships,
@@ -593,6 +593,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           activeWorkspace = matches.length === 1 ? matches[0] : null;
           if (!activeWorkspace) throw new Error('Не удалось однозначно подтвердить выбранную клинику');
         }
+      } else if (hasIdentityClaims) {
+        // Explicit null means the global/personal context. The backend must
+        // actually remove organization claims; never display a cleared cabinet
+        // while retaining a scoped token.
+        throw new Error('Сервер не очистил активный контекст организации');
       }
       if (result?.accessToken) api.setTokens(result.accessToken, result.refreshToken ?? null);
       let activeMembership = activeWorkspace
@@ -603,8 +608,19 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           ? get().clinics.find((membership) => membership.clinicId === activeWorkspace?.scopeId) || null
           : null;
       }
-      const permissions = Array.isArray(result?.permissions) ? result.permissions : get().permissions;
-      if (activeWorkspace) api.setWorkspaceContext(workspaceContextFrom(activeWorkspace, permissions));
+      const clearingWorkspace = !clinicId;
+      const emptyCapabilities = {
+        canSeeSalary: false, canAddStaff: false, canSeeAudit: false, canBackup: false,
+        canSeeReports: false, canSeeExpenses: false, canManageClinicSettings: false,
+        canManageFinance: false, ownDataOnly: false, readOnly: false,
+      };
+      const permissions = Array.isArray(result?.permissions)
+        ? result.permissions
+        : clearingWorkspace ? [] : get().permissions;
+      const pages = Array.isArray(result?.pages)
+        ? result.pages
+        : clearingWorkspace ? [] : get().pages;
+      api.setWorkspaceContext(activeWorkspace ? workspaceContextFrom(activeWorkspace, permissions) : null);
       syncWorkspaceReadModel(activeWorkspace, permissions);
       set({
         token: result?.accessToken || get().token,
@@ -613,9 +629,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         clinic: buildClinicFromMembership(activeMembership),
         activeClinic: buildClinicFromMembership(activeMembership),
         permissions,
-        pages: Array.isArray(result?.pages) ? result.pages : get().pages,
-        effectiveRole: result?.effectiveRole || get().effectiveRole,
-        capabilities: result.capabilities || get().capabilities,
+        pages,
+        effectiveRole: result?.effectiveRole || (clearingWorkspace
+          ? get().user?.platformRole || get().user?.role || null
+          : get().effectiveRole),
+        capabilities: result.capabilities || (clearingWorkspace ? emptyCapabilities : get().capabilities),
         activeWorkspace,
       });
       if (typeof window !== 'undefined') {
