@@ -47,7 +47,7 @@ const TABS = [
   { id: 'payroll', label: 'Зарплата', icon: <Wallet size={14} /> },
   { id: 'expenses', label: 'Расходы', icon: <ReceiptIcon size={14} /> },
 ]
-const ACCOUNTANT_TABS = TABS.filter((tab) => ['transactions', 'receivables', 'reports', 'payroll', 'expenses'].includes(tab.id))
+const ACCOUNTANT_TABS = TABS.filter((tab) => ['transactions', 'receivables', 'reports', 'expenses'].includes(tab.id))
 
 const EMPTY_FORM = {
   type: 'income', amount: '', patientId: '', patientName: '', service: '',
@@ -525,7 +525,7 @@ export default function Cashier() {
           profit={pnlProfit}
           debts={debtBalance}
           loading={reportLoading}
-          showPayroll
+          showPayroll={!isAccountantWorkspace}
         />
       )}
 
