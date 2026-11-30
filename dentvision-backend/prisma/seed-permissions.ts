@@ -466,6 +466,82 @@ async function seedE2EClinicCanonicalContexts() {
   }
 }
 
+async function seedE2EClinicAccountantContext() {
+  const user = await prisma.user.findUnique({
+    where: { email: 'accountant-a@test.com' },
+    select: { id: true, email: true, firstName: true, lastName: true },
+  });
+  if (!user) throw new Error('E2E accountant user is missing; run seed-e2e.ts first.');
+
+  const member = await prisma.clinicMember.findFirst({
+    where: { userId: user.id },
+    include: { clinic: { select: { id: true, name: true } } },
+  });
+  if (!member) throw new Error('E2E accountant clinic membership is missing.');
+
+  const organization = await prisma.organization.upsert({
+    where: { originalType_originalId: { originalType: 'Clinic', originalId: member.clinicId } },
+    update: { name: member.clinic.name, type: 'CLINIC' },
+    create: {
+      id: randomUUID(),
+      name: member.clinic.name,
+      type: 'CLINIC',
+      originalType: 'Clinic',
+      originalId: member.clinicId,
+    },
+  });
+
+  const person = await prisma.person.upsert({
+    where: { userId_organizationId: { userId: user.id, organizationId: organization.id } },
+    update: {
+      fullName: 'Accountant ClinicA',
+      email: user.email,
+      personType: 'STAFF',
+    },
+    create: {
+      id: randomUUID(),
+      fullName: 'Accountant ClinicA',
+      email: user.email,
+      personType: 'STAFF',
+      organizationId: organization.id,
+      userId: user.id,
+      originalType: 'ClinicMember',
+      originalId: member.id,
+    },
+  });
+
+  const role = await prisma.role.findUnique({ where: { key: 'accountant' }, select: { id: true } });
+  if (!role) throw new Error('Canonical accountant role is missing; seed clinic roles first.');
+
+  const scopeKey = 'organization:' + organization.id;
+  await prisma.personRole.upsert({
+    where: { personId_roleId_scopeKey: { personId: person.id, roleId: role.id, scopeKey } },
+    update: { scopeType: 'organization', scopeId: organization.id },
+    create: {
+      id: randomUUID(),
+      personId: person.id,
+      roleId: role.id,
+      scopeType: 'organization',
+      scopeId: organization.id,
+      scopeKey,
+    },
+  });
+
+  const persisted = await prisma.personRole.findFirst({
+    where: {
+      personId: person.id,
+      roleId: role.id,
+      scopeType: 'organization',
+      scopeId: organization.id,
+      scopeKey,
+    },
+    select: { id: true },
+  });
+  if (!persisted) throw new Error('Canonical accountant PersonRole verification failed.');
+
+  console.log('  ✓ clinic ' + user.email + ' -> accountant -> organization:' + organization.id);
+}
+
 export async function seedPermissions() {
   console.log('[SEED] Seeding permissions...');
 
@@ -525,6 +601,7 @@ export async function seedPermissions() {
   // Production must never acquire test users or synthetic partner organizations.
   if (process.env.NODE_ENV !== 'production' && process.env.SEED_E2E_FIXTURES === 'true') {
     await seedE2EClinicCanonicalContexts();
+    await seedE2EClinicAccountantContext();
     await seedE2EPartnerFixtures();
   } else {
     console.log('[SEED] Skipping E2E clinic/partner fixtures outside an explicit test seed.');
