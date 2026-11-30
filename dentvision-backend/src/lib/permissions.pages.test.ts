@@ -82,13 +82,18 @@ describe('pagesForPermissions', () => {
     }
   });
 
-  it('limits cashier pages to the cash desk and base account pages', () => {
+  it('limits cashier pages to the cash desk and public ecosystem surfaces', () => {
     const pages = pagesForCaller(
       ['patients.read', 'appointments.read', 'billing.read', 'billing.write', 'billing.manage', 'shop.read'],
       'CASHIER',
     );
     expect(pages).toContain('cashier');
-    for (const page of ['finance', 'billing', 'clinic-settings', 'staff', 'schedule', 'patients', 'inventory', 'shop']) {
+
+    // Shop and Academy are platform-wide discovery surfaces, not clinic
+    // management capabilities. A cashier may browse them without gaining
+    // access to patient, financial, inventory or staff workspaces.
+    expect(pages).toEqual(expect.arrayContaining(['shop', 'school', 'profile']));
+    for (const page of ['finance', 'billing', 'clinic-settings', 'staff', 'schedule', 'patients', 'inventory']) {
       expect(pages).not.toContain(page);
     }
   });
