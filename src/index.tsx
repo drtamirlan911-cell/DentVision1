@@ -351,7 +351,7 @@ if (container) {
                 <Route path="crm/workflow" element={guarded('workflow', <Workflows />)} />
                 <Route path="crm/dental-chart" element={guarded('dental-chart', <DentalChart />)} />
                 <Route path="crm/treatment-plans" element={guarded('treatment-plans', <TreatmentPlans />)} />
-                <Route path="crm/finance" element={<Navigate to="/crm/cashier" replace />} />
+                <Route path="crm/finance" element={guarded('finance', <Cashier />)} />
                 <Route path="crm/clinic-settings" element={guarded('clinic-settings', <ClinicSettings />)} />
                 <Route path="crm/billing" element={guarded('billing', <ClinicBilling />)} />
                 <Route path="crm/patient-inbox" element={guarded('patient-inbox', <PatientInbox />)} />
