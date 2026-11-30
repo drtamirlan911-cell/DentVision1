@@ -92,6 +92,9 @@ export function useDataQuery(clinicId?: string | null): UseDataQueryReturn {
   const canWaitingList = can('appointment.read', 'appointments.read');
   const canStaff = can('staff.read', 'staff.write', 'staff.manage');
   const canFinance = Boolean(roleInfo?.canManageFinance);
+  // Cashiers can read invoices needed at their till through billing.manage,
+  // but this does not grant the accountant's clinic-wide finance view.
+  const canReadReceipts = canFinance || can('billing.manage', 'finance.manage');
 
   // ─── Queries ───
   const patientsQ = useQuery({
@@ -109,7 +112,7 @@ export function useDataQuery(clinicId?: string | null): UseDataQueryReturn {
   const receiptsQ = useQuery({
     queryKey: [...queryKeys.receipts, safeClinicId],
     queryFn: () => api.getReceipts(safeClinicId),
-    enabled: enabled && canFinance,
+    enabled: enabled && canReadReceipts,
   });
 
   const labOrdersQ = useQuery({
