@@ -225,6 +225,23 @@ describe('role-aware workspace navigation', () => {
     expect(items.map((entry) => entry.id)).toEqual(['schedule', 'patients', 'visits'])
   })
 
+  it('keeps the seeded legacy nurse role on the assistant front-desk workflow', () => {
+    const items = getWorkspaceNavigationGroups('CLINIC', 'nurse').flatMap((entry) => entry.items)
+    expect(items.map((entry) => entry.id)).toEqual(['schedule', 'patients', 'visits'])
+  })
+
+  it.each(['org_owner', 'org_admin'])('provides a management menu for legacy clinic role %s', (role) => {
+    const items = getWorkspaceNavigationGroups('CLINIC', role).flatMap((entry) => entry.items)
+    expect(items.map((entry) => entry.id)).toContain('staff')
+    expect(items.map((entry) => entry.id)).toContain('clinic-settings')
+  })
+
+  it.each(['org_owner', 'org_admin'])('provides a management worklist for legacy diagnostic role %s', (role) => {
+    const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', role).flatMap((entry) => entry.items)
+    expect(items.map((entry) => entry.id)).toContain('queue')
+    expect(items.map((entry) => entry.id)).toContain('settings')
+  })
+
   it('gives the canonical clinic receptionist role a front-desk menu without clinical or management controls', () => {
     const items = getWorkspaceNavigationGroups('CLINIC', 'clinic.receptionist').flatMap((entry) => entry.items)
     expect(items.map((entry) => entry.id)).toEqual(['schedule', 'patients', 'visits'])

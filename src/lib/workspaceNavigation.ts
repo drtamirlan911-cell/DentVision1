@@ -103,7 +103,7 @@ export function getWorkspaceHomeTarget(source: WorkspaceHomeSource): WorkspaceHo
         : tokens.some((token) => token === 'supplier' || token.startsWith('supplier_')) ? 'SUPPLIER'
           : tokens.some((token) => token.startsWith('lecturer')) ? 'LECTURER'
             : tokens.some((token) => token.startsWith('academy_')) ? 'ACADEMY'
-              : tokens.some((token) => ['owner', 'director', 'doctor', 'admin', 'assistant', 'reception'].includes(token)) ? (source.hasClinic ? 'CLINIC' : '')
+              : tokens.some((token) => ['owner', 'org_owner', 'director', 'doctor', 'admin', 'org_admin', 'assistant', 'nurse', 'reception', 'receptionist', 'cashier', 'accountant'].includes(token)) ? (source.hasClinic ? 'CLINIC' : '')
                 : ''
   )
 
@@ -165,9 +165,9 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
     // grouping; IAM page checks below remain the authorization boundary.
     const roles = new Set(tokens.map((token) => token.split('.').pop() || token))
     const has = (...keys: string[]) => keys.some((key) => roles.has(key))
-    const management = has('owner', 'director', 'admin', 'manager')
+    const management = has('owner', 'org_owner', 'director', 'admin', 'org_admin', 'manager')
     const doctor = has('doctor')
-    const assistant = has('assistant', 'reception', 'receptionist')
+    const assistant = has('assistant', 'nurse', 'reception', 'receptionist')
     const laboratory = has('lab')
     const finance = has('cashier', 'accountant', 'finance')
     const financeOnly = finance && !management && !doctor && !assistant && !laboratory
@@ -219,10 +219,10 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
 
   if (scope === 'DIAGNOSTIC_CENTER') {
     const managementRoles = tokens.some((token) =>
-      ['owner', 'admin', 'manager', 'director', 'diagnostic_owner', 'diagnostic_admin', 'diagnostic_manager'].includes(token),
+      ['owner', 'org_owner', 'admin', 'org_admin', 'manager', 'director', 'diagnostic_owner', 'diagnostic_admin', 'diagnostic_manager'].includes(token),
     )
-    const ownerRoles = tokens.some((token) => ['owner', 'diagnostic_owner'].includes(token))
-    const ownerOrAdmin = ownerRoles || tokens.some((token) => ['admin', 'diagnostic_admin'].includes(token))
+    const ownerRoles = tokens.some((token) => ['owner', 'org_owner', 'diagnostic_owner'].includes(token))
+    const ownerOrAdmin = ownerRoles || tokens.some((token) => ['admin', 'org_admin', 'diagnostic_admin'].includes(token))
     const financeRoles = tokens.some((token) =>
       token.includes('finance') || token === 'cashier' || token === 'accountant' || token.endsWith('_reception') || token === 'reception',
     )
