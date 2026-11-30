@@ -163,7 +163,7 @@ export default function AcademyOwnerWorkspace() {
 
   return (
     <RequireWorkspaceScope scopeType="ACADEMY">
-      <AcademyManagement />
+      <AcademyManagement key={`${activeWorkspace?.scopeId || ''}:${activeWorkspace?.organizationId || ''}`} />
     </RequireWorkspaceScope>
   );
 }
