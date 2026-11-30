@@ -108,8 +108,16 @@ export function getWorkspaceHomeTarget(source: WorkspaceHomeSource): WorkspaceHo
   )
 
   switch (scopeType) {
-    case 'CLINIC':
-      return { scopeType, path: isClinicFinanceOnlyRole(roleKey) ? '/crm/cashier' : '/crm/schedule', label: 'Рабочее место клиники' }
+    case 'CLINIC': {
+      const clinicRoles = new Set(tokens.map((token) => token.split('.').pop() || token))
+      const financeOnly = isClinicFinanceOnlyRole(roleKey)
+      const homePath = financeOnly && clinicRoles.has('accountant')
+        ? '/crm/finance'
+        : financeOnly
+          ? '/crm/cashier'
+          : '/crm/schedule'
+      return { scopeType, path: homePath, label: 'Рабочее место клиники' }
+    }
     case 'DIAGNOSTIC_CENTER': {
       const financeOnlyRole = tokens.some((token) => token.includes('finance') || token === 'accountant')
         && !tokens.some((token) => /(?:^|_)(owner|admin|manager|director|reception|operator|radiologist|technician|quality)$/.test(token))
@@ -204,6 +212,14 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
         item('pricelist', 'Прайс и услуги', '/crm/pricelist', 'pricelist'),
         item('clinic-settings', 'Настройки клиники', '/crm/clinic-settings', 'clinic-settings'),
         item('analytics', 'Аналитика клиники', '/analytics', 'analytics'),
+      ]))
+    }
+
+    if (has('accountant')) {
+      groups.push(group('clinic-accounting', 'Учёт и отчёты', [
+        item('finance', 'Финансы клиники', '/crm/finance', 'finance'),
+        item('analytics', 'Финансовая аналитика', '/analytics', 'analytics'),
+        item('pricelist', 'Прайс и услуги', '/crm/pricelist', 'pricelist'),
       ]))
     }
 
