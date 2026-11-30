@@ -53,7 +53,7 @@ export const EcosystemContextCard: React.FC<Props> = ({ user, collapsed = false,
     && (pages.includes('cashier') || pages.includes('finance'));
   const firstClinicPath = pages.length ? firstAllowedCrmPath(pages) : home?.path;
   const openSwitcher = () => window.dispatchEvent(new CustomEvent('dentvision:open-workspace-switcher'));
-  const homePath = clinicFinanceHome ? '/crm/cashier'
+  const homePath = clinicFinanceHome ? home?.path
     : home?.scopeType === 'CLINIC' ? (firstClinicPath && firstClinicPath !== '/' ? firstClinicPath : home.path) : home?.path;
   const openWorkspace = () => {
     if (activeWorkspace && homePath) navigate(homePath);
