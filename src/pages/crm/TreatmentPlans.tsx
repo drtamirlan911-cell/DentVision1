@@ -252,7 +252,7 @@ export default function TreatmentPlans() {
             const total = planTotalDisplay(p);
             const stages = normalizeStages(p.stages || []);
             return (
-              <Card key={p.id}>
+              <Card key={p.id} data-testid="treatment-plan-card">
                 <CardContent className="p-4 flex flex-col md:flex-row md:items-start gap-3 justify-between">
                   <motion.div className="space-y-1 min-w-0 flex-1">
                     <motion.div className="flex items-center gap-2 flex-wrap">

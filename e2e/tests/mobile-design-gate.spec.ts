@@ -208,6 +208,23 @@ test.describe('DentVision responsive design release gate', () => {
     await auditLayout(page, '/login?role=doctor', device);
   });
 
+  test('collapsed desktop sidebar keeps secondary destinations reachable', async ({ page }, testInfo) => {
+    test.skip(!['desktop-1280', 'laptop-1440', 'desktop-1920'].includes(testInfo.project.name), 'Desktop-only sidebar interaction');
+
+    await login(page);
+    const moreTrigger = page.getByTestId('sidebar-more-trigger');
+    await expect(moreTrigger).toBeVisible({ timeout: 10000 });
+
+    if ((await moreTrigger.innerText()).trim() !== '···') {
+      await page.getByRole('button', { name: 'Свернуть меню' }).click();
+      await expect(moreTrigger).toHaveText('···');
+    }
+
+    await moreTrigger.click();
+    await expect(moreTrigger).toHaveText('Ещё в DentVision');
+    await expect(page.getByRole('button', { name: 'Профиль' })).toBeVisible();
+  });
+
   test('critical authenticated screens are responsive', async ({ page }, testInfo) => {
     const device = testInfo.project.name;
     await login(page);
