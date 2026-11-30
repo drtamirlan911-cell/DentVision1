@@ -543,7 +543,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
 
       const clinic = activeWorkspace?.scopeType === 'CLINIC' ? buildClinicFromMembership(activeMembership) : null
-      if (activeWorkspace) api.setWorkspaceContext(workspaceContextFrom(activeWorkspace, permissions))
+      api.setWorkspaceContext(activeWorkspace ? workspaceContextFrom(activeWorkspace, permissions) : null)
       syncWorkspaceReadModel(activeWorkspace, permissions)
       set({
         user, token: accessToken || null, refreshToken: refreshToken || null,
