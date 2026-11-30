@@ -208,7 +208,7 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
         ], query, workspace.id === current?.id)
       }),
     })).filter((g) => g.items.length > 0)
-  }, [workspaces, workspaceSearch])
+  }, [workspaces, workspaceSearch, current?.id])
 
   if (!isAuthenticated) return null
   if (workspacesLoading) return null
