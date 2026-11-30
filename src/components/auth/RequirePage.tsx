@@ -4,7 +4,7 @@ import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '@/store/auth.store'
 import { useIam } from '@/iam'
 import { firstAllowedCrmPath, pageIdFromPath } from '@/lib/roleAccess'
-import { getWorkspaceNavigationGroups, isClinicAccountantOnlyRole, isWorkspaceNavigationActive } from '@/lib/workspaceNavigation'
+import { getWorkspaceNavigationGroups, isClinicAccountantOnlyRole, isClinicCashierOnlyRole, isWorkspaceNavigationActive } from '@/lib/workspaceNavigation'
 import Welcome from '@/pages/Welcome'
 
 /**
@@ -41,6 +41,17 @@ export function isScopedWorkspaceRouteAllowed(
     ))
   }
   return false
+}
+
+export function getClinicFinanceRoleRedirect(
+  pageId: string | null | undefined,
+  scopeType?: string | null,
+  roleKey?: string | null,
+): string | null {
+  if (String(scopeType || '').toUpperCase() !== 'CLINIC') return null
+  if (pageId === 'cashier' && isClinicAccountantOnlyRole(roleKey)) return '/crm/finance'
+  if (pageId === 'finance' && isClinicCashierOnlyRole(roleKey)) return '/crm/cashier'
+  return null
 }
 
 export function RequirePage({
@@ -81,11 +92,12 @@ export function RequirePage({
   }
 
   const pageId = page || pageIdFromPath(location.pathname)
-  const accountantOnlyClinicContext = String(activeWorkspace?.scopeType || '').toUpperCase() === 'CLINIC'
-    && isClinicAccountantOnlyRole(activeWorkspace?.roleKey || activeWorkspace?.role)
-  if (accountantOnlyClinicContext && pageId === 'cashier') {
-    return <Navigate to="/crm/finance" replace />
-  }
+  const financeRoleRedirect = getClinicFinanceRoleRedirect(
+    pageId,
+    activeWorkspace?.scopeType,
+    activeWorkspace?.roleKey || activeWorkspace?.role,
+  )
+  if (financeRoleRedirect) return <Navigate to={financeRoleRedirect} replace />
   const allowed = iam.pages
 
   // Supplier is a workspace, not a clinic/platform role. It must be reachable only
