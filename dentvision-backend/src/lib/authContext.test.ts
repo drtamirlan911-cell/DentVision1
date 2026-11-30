@@ -237,6 +237,37 @@ describe('resolveAuthContext — legacy partner token claims', () => {
     expect(clinicMemberFindFirst).not.toHaveBeenCalled();
   });
 
+  it('rejects supplier claims when supplierId and organizationOriginalId disagree', async () => {
+    organizationFindFirst.mockResolvedValueOnce({ id: 'supplier-org' });
+    personFindFirst.mockResolvedValueOnce({
+      personType: 'SUPPLIER_REP',
+      organizationId: 'supplier-org',
+      originalType: 'Supplier',
+      originalId: 'supplier-1',
+      organization: {
+        id: 'supplier-org',
+        type: 'SUPPLIER_COMPANY',
+        originalId: 'supplier-1',
+        name: 'Supplier One',
+        archivedAt: null,
+      },
+      personRoles: [{
+        scopeType: 'organization',
+        scopeId: 'supplier-org',
+        role: { key: 'seller' },
+      }],
+    });
+
+    const ctx = await resolveAuthContext(USER_ID, {
+      supplierId: 'supplier-1',
+      organizationOriginalId: 'different-supplier',
+      organizationType: 'SUPPLIER',
+    });
+
+    expect(ctx).toEqual({});
+    expect(supplierMemberFindUnique).not.toHaveBeenCalled();
+  });
+
   it('resolves a legacy lecturer token only through the caller-owned lecturer record', async () => {
     lecturerFindFirst.mockResolvedValueOnce({ id: 'lecturer-1', academyId: 'academy-1' });
     const ctx = await resolveAuthContext(USER_ID, {
