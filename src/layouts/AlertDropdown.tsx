@@ -104,6 +104,7 @@ export const AlertDropdown: React.FC<AlertDropdownProps> = ({ alerts, isOpen, se
   const markRead = useNotificationStore((s) => s.markAsRead);
   const markAll = useNotificationStore((s) => s.markAllAsRead);
   const loadNotifications = useNotificationStore((s) => s.loadNotifications);
+  const clearNotifications = useNotificationStore((s) => s.clearNotifications);
   const [selectedNotification, setSelectedNotification] = useState<{
     id: string;
     type: string;
@@ -114,9 +115,16 @@ export const AlertDropdown: React.FC<AlertDropdownProps> = ({ alerts, isOpen, se
   } | null>(null);
 
   useEffect(() => {
-    if (!isAuthenticated || isGuest) return;
+    if (!isAuthenticated || isGuest) {
+      clearNotifications();
+      return;
+    }
+
     void loadNotifications();
-  }, [loadNotifications, isAuthenticated, isGuest]);
+    const refreshForWorkspace = () => { void loadNotifications(); };
+    window.addEventListener('dentvision:workspace-switched', refreshForWorkspace);
+    return () => window.removeEventListener('dentvision:workspace-switched', refreshForWorkspace);
+  }, [clearNotifications, loadNotifications, isAuthenticated, isGuest]);
 
   useEffect(() => {
     if (!isOpen) return;
