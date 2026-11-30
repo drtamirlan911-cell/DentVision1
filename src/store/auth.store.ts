@@ -566,12 +566,33 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const result = await api.switchClinic(clinicId);
       if (generation !== activeWorkspaceSwitchGeneration) return
+      const token = result?.accessToken || get().token;
+      const hasIdentityClaims = hasWorkspaceIdentityClaims(token);
+      const resolvedWorkspace = resolveWorkspaceFromToken(get().workspaceContexts, token);
+      let activeWorkspace: WorkspaceContext | null = null;
+      if (clinicId) {
+        if (hasIdentityClaims) {
+          if (resolvedWorkspace?.scopeType !== 'CLINIC' || resolvedWorkspace.scopeId !== clinicId) {
+            throw new Error('Серверный контекст клиники не совпадает с выбранной клиникой');
+          }
+          activeWorkspace = resolvedWorkspace;
+        } else {
+          const matches = get().workspaceContexts.filter(
+            (workspace) => workspace.scopeType === 'CLINIC' && workspace.scopeId === clinicId,
+          );
+          activeWorkspace = matches.length === 1 ? matches[0] : null;
+          if (!activeWorkspace) throw new Error('Не удалось однозначно подтвердить выбранную клинику');
+        }
+      }
       if (result?.accessToken) api.setTokens(result.accessToken, result.refreshToken ?? null);
-      let activeMembership = mapActiveMembership(result?.activeMembership);
-      if (!activeMembership && clinicId) activeMembership = get().clinics.find((m) => m.clinicId === clinicId) || null;
-      const activeWorkspace = clinicId
-        ? get().workspaceContexts.find((workspace) => workspace.scopeType === 'CLINIC' && workspace.scopeId === clinicId) || null
+      let activeMembership = activeWorkspace
+        ? mapActiveMembership(result?.activeMembership)
         : null;
+      if (activeMembership?.clinicId !== activeWorkspace?.scopeId) {
+        activeMembership = activeWorkspace
+          ? get().clinics.find((membership) => membership.clinicId === activeWorkspace?.scopeId) || null
+          : null;
+      }
       const permissions = Array.isArray(result?.permissions) ? result.permissions : get().permissions;
       if (activeWorkspace) api.setWorkspaceContext(workspaceContextFrom(activeWorkspace, permissions));
       syncWorkspaceReadModel(activeWorkspace, permissions);
