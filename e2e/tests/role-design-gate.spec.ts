@@ -906,6 +906,41 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
           await inspectDialogsAndMenus(page, role, route);
           await inspectVisualSemantics(page, role, route);
 
+          if (
+            role.id === 'dental-lab-owner'
+            && info.project.name === 'mobile-390'
+            && new URL(route, BASE_URL).pathname === '/diagnostics/lab'
+          ) {
+            const tablist = page.getByRole('tablist').last();
+            const expectedTabs = [
+              'Контроль качества',
+              'Производство',
+              'Приоритет',
+              'Материалы',
+              'Команда',
+              'Услуги и цены',
+              'Выдача и доставка',
+              'Финансы',
+            ];
+            await expect(tablist.getByRole('tab'), 'dental lab mobile navigation must expose every owner workflow').toHaveCount(expectedTabs.length);
+            for (const label of expectedTabs) {
+              await expect(tablist.getByRole('tab', { name: label, exact: true }), 'mobile tab must be visible: ' + label).toBeVisible();
+            }
+            const bounds = await tablist.evaluate((element) => {
+              const parent = element.getBoundingClientRect();
+              return Array.from(element.querySelectorAll('[role="tab"]')).map((node) => {
+                const rect = node.getBoundingClientRect();
+                return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, parentLeft: parent.left, parentRight: parent.right };
+              });
+            });
+            expect(bounds, 'all dental lab tabs must wrap inside the viewport-width tablist').toHaveLength(expectedTabs.length);
+            for (const bound of bounds) {
+              expect(bound.left).toBeGreaterThanOrEqual(bound.parentLeft - 1);
+              expect(bound.right).toBeLessThanOrEqual(bound.parentRight + 1);
+              expect(bound.right).toBeLessThanOrEqual(390 + 1);
+            }
+          }
+
           // Shared route-level DOM/text snapshots are written by the exhaustive role-1280 matrix.
           // Viewport projects retain their independent screenshot and runtime evidence.
         }
