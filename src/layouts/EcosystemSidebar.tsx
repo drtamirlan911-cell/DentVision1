@@ -71,7 +71,7 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
     && (iam.pages.includes('cashier') || iam.pages.includes('finance'));
   const firstClinicPath = iam.pages.length ? firstAllowedCrmPath(iam.pages) : workspaceHome?.path;
   const homeTarget = workspaceHome?.scopeType === 'CLINIC'
-    ? { ...workspaceHome, path: clinicFinanceHome ? '/crm/cashier' : firstClinicPath || workspaceHome.path }
+    ? { ...workspaceHome, path: clinicFinanceHome ? workspaceHome.path : firstClinicPath || workspaceHome.path }
     : workspaceHome;
   const partnerWorkspace = Boolean(homeTarget && isPartnerWorkspaceType(homeTarget.scopeType));
    const requiresWorkspaceSelection = Boolean(user) && !isGuest && !activeWorkspace;
