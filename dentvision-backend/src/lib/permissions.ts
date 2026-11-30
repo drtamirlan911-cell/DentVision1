@@ -358,13 +358,11 @@ export function pagesForPermissions(permissions: readonly string[]): string[] {
       continue;
     }
     if (mod === 'billing') {
-      // Read-only billing grants price-list visibility. Write/delete may open
-      // the invoice workspace, but only billing.manage unlocks clinic-wide
-      // Finance and Cashier workspaces.
+      // Billing writes are embedded workflow capabilities (for example,
+      // recording a payment against a visit); they are not navigation grants.
+      // Only billing.manage opens the clinic-wide Finance, Cashier and SaaS
+      // subscription workspaces. Read access may expose the price list.
       if (action === 'read') {
-        pages.add('pricelist');
-      } else if (action === 'write' || action === 'delete') {
-        pages.add('billing');
         pages.add('pricelist');
       } else if (action === 'manage') {
         modPages.forEach((p) => pages.add(p));
