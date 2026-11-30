@@ -71,6 +71,7 @@ const PLATFORM_SUPERADMIN_PAGES = ['admin','audit','agent-activity','ai-approval
 const ROLES: readonly Role[] = [
   { id:'owner', email:'owner-a@test.com', label:'Владелец', family:'clinic', pages:[...AUTHENTICATED_BASE_PAGES,...CLINIC_OWNER_PAGES], mustNotContain:[/Владелец диагностического центра/i,/Владелец медицинской лаборатории/i,/Владелец зуботехнической лаборатории/i], entry:/\/ai(?:$|[?#])/ },
   { id:'admin', email:'admin-a@test.com', label:'Администратор', family:'clinic', pages:[...AUTHENTICATED_BASE_PAGES,...CLINIC_ADMIN_PAGES], mustNotContain:[], entry:/\/ai|\/crm/ },
+  { id:'cashier', email:'cashier-a@test.com', label:'Кассир', family:'clinic', pages:[...AUTHENTICATED_BASE_PAGES,'cashier'], mustNotContain:[/Super Admin|Настройки клиники|Тариф и оплата DentVision/i], entry:/\/ai|\/crm/ },
   { id:'doctor', email:'doctor-a@test.com', label:'Врач', family:'clinic', pages:[...AUTHENTICATED_BASE_PAGES,...CLINIC_DOCTOR_PAGES], mustNotContain:[/Super Admin/i], entry:/\/ai|\/crm/ },
   { id:'assistant', email:'assistant-a@test.com', label:'Ассистент', family:'clinic', pages:[...AUTHENTICATED_BASE_PAGES,...CLINIC_ASSISTANT_PAGES], mustNotContain:[/Super Admin/i], entry:/\/ai|\/crm/ },
   { id:'manager', email:'manager-a@test.com', label:'Менеджер', family:'clinic', pages:[...AUTHENTICATED_BASE_PAGES,...CLINIC_MANAGER_PAGES], mustNotContain:[/Super Admin/i], entry:/\/ai|\/crm/ },
@@ -99,6 +100,7 @@ const RESPONSIVE_ROUTES_BY_ROLE: Record<string, string[]> = {
   // and Visual Agent gates retain their own responsive journey coverage and screenshots.
   owner: ['/ai','/crm/schedule','/crm/patients'],
   admin: ['/crm/schedule','/crm/patients','/crm/cashier'],
+  cashier: ['/crm/cashier'],
   doctor: ['/crm/schedule','/crm/patients','/crm/visits'],
   assistant: ['/crm/schedule','/crm/patients','/crm/documents'],
   manager: ['/crm/schedule','/crm/patients','/analytics'],
