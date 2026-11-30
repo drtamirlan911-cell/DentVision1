@@ -123,15 +123,37 @@ export function selectWorkspaceContext<T extends WorkspaceSelectionCandidate>(
   if (contexts.length === 0) return null
 
   const activeScopeId = normalize(active.scopeId)
+  const activeOrganizationId = normalize(active.organizationId)
+
   if (activeScopeId) {
-    const byScope = contexts.find((context) => context.scopeId === activeScopeId)
-    if (byScope) return byScope
+    const scopeMatches = contexts.filter((context) => normalize(context.scopeId) === activeScopeId)
+
+    // When both identifiers are available they describe one identity, not
+    // independent fallbacks. Prefer the exact pair; never let a stale scope
+    // claim bind the session to another organization.
+    if (activeOrganizationId) {
+      const exactMatches = scopeMatches.filter(
+        (context) => normalize(context.organizationId) === activeOrganizationId,
+      )
+      if (exactMatches.length === 1) return exactMatches[0]
+      if (exactMatches.length > 1) return null
+
+      // Older contexts may not carry a canonical organization ID. A legacy
+      // scope is acceptable only when it identifies exactly one such context.
+      if (scopeMatches.length === 1 && !normalize(scopeMatches[0].organizationId)) {
+        return scopeMatches[0]
+      }
+      return null
+    }
+
+    return scopeMatches.length === 1 ? scopeMatches[0] : null
   }
 
-  const activeOrganizationId = normalize(active.organizationId)
   if (activeOrganizationId) {
-    const byOrganization = contexts.find((context) => context.organizationId === activeOrganizationId)
-    if (byOrganization) return byOrganization
+    const organizationMatches = contexts.filter(
+      (context) => normalize(context.organizationId) === activeOrganizationId,
+    )
+    return organizationMatches.length === 1 ? organizationMatches[0] : null
   }
 
   const hasActiveIdentity = Boolean(activeScopeId || activeOrganizationId)
