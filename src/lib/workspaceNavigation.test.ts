@@ -268,7 +268,7 @@ describe('role-aware workspace navigation', () => {
 
   it('gives a clinic accountant finance, reporting and price-list access without clinic administration or cashier controls', () => {
     const items = getWorkspaceNavigationGroups('CLINIC', 'clinic.accountant').flatMap((entry) => entry.items)
-    expect(items.map((entry) => entry.id)).toEqual(['finance', 'analytics', 'pricelist'])
+    expect(items.map((entry) => entry.id)).toEqual(['finance', 'analytics', 'bi', 'audit', 'pricelist'])
     expect(items.some((entry) => ['staff', 'inventory', 'clinic-settings', 'medical-card', 'cashier', 'billing'].includes(entry.id))).toBe(false)
     expect(items.find((entry) => entry.id === 'finance')?.path).toBe('/crm/finance')
     expect(items.find((entry) => entry.id === 'analytics')?.path).toBe('/analytics')
