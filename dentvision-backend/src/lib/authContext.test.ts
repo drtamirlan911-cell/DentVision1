@@ -1,12 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { personFindFirst, personFindMany, organizationFindFirst, clinicMemberFindUnique, clinicMemberFindFirst, queryRaw } = vi.hoisted(() => ({
+const {
+  personFindFirst, personFindMany, organizationFindFirst,
+  clinicMemberFindUnique, clinicMemberFindFirst, queryRaw,
+  supplierMemberFindUnique, diagnosticMemberFindUnique, laboratoryMemberFindUnique, lecturerFindFirst,
+} = vi.hoisted(() => ({
   personFindFirst: vi.fn(),
   personFindMany: vi.fn(),
   organizationFindFirst: vi.fn(),
   clinicMemberFindUnique: vi.fn(),
   clinicMemberFindFirst: vi.fn(),
   queryRaw: vi.fn(),
+  supplierMemberFindUnique: vi.fn(),
+  diagnosticMemberFindUnique: vi.fn(),
+  laboratoryMemberFindUnique: vi.fn(),
+  lecturerFindFirst: vi.fn(),
 }));
 
 vi.mock('./prisma.js', () => ({
@@ -14,6 +22,10 @@ vi.mock('./prisma.js', () => ({
     person: { findFirst: personFindFirst, findMany: personFindMany },
     organization: { findFirst: organizationFindFirst },
     clinicMember: { findUnique: clinicMemberFindUnique, findFirst: clinicMemberFindFirst },
+    supplierMember: { findUnique: supplierMemberFindUnique },
+    diagnosticCenterMember: { findUnique: diagnosticMemberFindUnique },
+    laboratoryMember: { findUnique: laboratoryMemberFindUnique },
+    lecturer: { findFirst: lecturerFindFirst },
     $queryRaw: queryRaw,
   },
 }));
@@ -32,6 +44,10 @@ beforeEach(() => {
   organizationFindFirst.mockReset().mockResolvedValue(null);
   clinicMemberFindUnique.mockReset().mockResolvedValue(null);
   clinicMemberFindFirst.mockReset().mockResolvedValue(null);
+  supplierMemberFindUnique.mockReset().mockResolvedValue(null);
+  diagnosticMemberFindUnique.mockReset().mockResolvedValue(null);
+  laboratoryMemberFindUnique.mockReset().mockResolvedValue(null);
+  lecturerFindFirst.mockReset().mockResolvedValue(null);
   queryRaw.mockReset().mockResolvedValue([]);
 });
 
@@ -189,6 +205,83 @@ describe('resolveAuthContext — archived preferred branch', () => {
     expect(ctx).toEqual({ clinicId: CLINIC_ID, branchId: 'legacy-branch' });
   });
 });
+
+describe('resolveAuthContext — legacy partner token claims', () => {
+  it('refreshes a legacy supplier claim only through that exact supplier membership', async () => {
+    supplierMemberFindUnique.mockResolvedValueOnce({ supplierId: 'supplier-1', role: 'owner' });
+    const ctx = await resolveAuthContext(USER_ID, {
+      supplierId: 'supplier-1',
+      organizationOriginalId: 'supplier-1',
+      organizationType: 'SUPPLIER',
+    });
+    expect(supplierMemberFindUnique).toHaveBeenCalledWith({
+      where: { userId_supplierId: { userId: USER_ID, supplierId: 'supplier-1' } },
+      select: { supplierId: true, role: true },
+    });
+    expect(ctx).toMatchObject({
+      supplierId: 'supplier-1',
+      supplierRole: 'owner',
+      organizationOriginalId: 'supplier-1',
+      organizationType: 'SUPPLIER',
+    });
+  });
+
+  it('rejects a legacy supplier token after its exact membership is revoked', async () => {
+    supplierMemberFindUnique.mockResolvedValueOnce(null);
+    expect(await resolveAuthContext(USER_ID, {
+      supplierId: 'supplier-1',
+      organizationOriginalId: 'supplier-1',
+      organizationType: 'SUPPLIER',
+    })).toEqual({});
+    expect(personFindMany).not.toHaveBeenCalled();
+    expect(clinicMemberFindFirst).not.toHaveBeenCalled();
+  });
+
+  it('resolves a legacy lecturer token only through the caller-owned lecturer record', async () => {
+    lecturerFindFirst.mockResolvedValueOnce({ id: 'lecturer-1', academyId: 'academy-1' });
+    const ctx = await resolveAuthContext(USER_ID, {
+      lecturerId: 'lecturer-1',
+      organizationOriginalId: 'academy-1',
+      organizationType: 'LECTURER',
+    });
+    expect(lecturerFindFirst).toHaveBeenCalledWith({
+      where: { id: 'lecturer-1', userId: USER_ID },
+      select: { id: true, academyId: true },
+    });
+    expect(ctx).toMatchObject({
+      lecturerId: 'lecturer-1',
+      organizationOriginalId: 'academy-1',
+      organizationType: 'LECTURER',
+      personType: 'LECTURER',
+    });
+  });
+
+  it('does not treat an old diagnostic-center claim as a global account', async () => {
+    diagnosticMemberFindUnique.mockResolvedValueOnce({ centerId: 'center-1' });
+    const ctx = await resolveAuthContext(USER_ID, {
+      organizationOriginalId: 'center-1',
+      organizationType: 'DIAGNOSTIC_CENTER',
+    });
+    expect(diagnosticMemberFindUnique).toHaveBeenCalledWith({
+      where: { centerId_userId: { centerId: 'center-1', userId: USER_ID } },
+      select: { centerId: true },
+    });
+    expect(ctx).toMatchObject({
+      organizationOriginalId: 'center-1',
+      organizationType: 'DIAGNOSTIC_CENTER',
+    });
+  });
+
+  it('does not fall back to another organization when a typed original-id claim is stale', async () => {
+    diagnosticMemberFindUnique.mockResolvedValueOnce(null);
+    expect(await resolveAuthContext(USER_ID, {
+      organizationOriginalId: 'center-1',
+      organizationType: 'DIAGNOSTIC_CENTER',
+    })).toEqual({});
+    expect(personFindMany).not.toHaveBeenCalled();
+    expect(clinicMemberFindFirst).not.toHaveBeenCalled();
+  });
+})
 
 describe('resolveAuthContext — explicit context clearing', () => {
   it('does not fall back to a default clinic or partner when the active context is explicitly cleared', async () => {
