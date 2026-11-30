@@ -49,17 +49,10 @@ export function canAccessPage(allowedPages: string[] | null | undefined, pageId:
 export function firstAllowedCrmPath(allowedPages: string[] | null | undefined): string {
   const pages = allowedPages || []
   for (const id of CRM_NAV_PAGE_IDS) {
-    // Finance and cashier overlap in legacy page grants, but are separate
-    // workspaces for accountant and cashier roles. Do not collapse them here.
-    if (id === 'finance') {
-      if (pages.includes('finance')) return '/crm/finance'
-      continue
+    if (canAccessPage(pages, id)) {
+      if (id === 'finance' || id === 'cashier') return '/crm/cashier'
+      return `/crm/${id}`
     }
-    if (id === 'cashier') {
-      if (pages.includes('cashier')) return '/crm/cashier'
-      continue
-    }
-    if (canAccessPage(pages, id)) return `/crm/${id}`
   }
   return '/'
 }
