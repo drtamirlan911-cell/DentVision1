@@ -526,6 +526,7 @@ export default function Cashier() {
           debts={debtBalance}
           loading={reportLoading}
           showPayroll={!isAccountantWorkspace}
+          showProfit={!isAccountantWorkspace}
         />
       )}
 
