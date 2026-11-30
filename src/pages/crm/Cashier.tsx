@@ -47,7 +47,7 @@ const TABS = [
   { id: 'payroll', label: 'Зарплата', icon: <Wallet size={14} /> },
   { id: 'expenses', label: 'Расходы', icon: <ReceiptIcon size={14} /> },
 ]
-const ACCOUNTANT_TABS = TABS.filter((tab) => ['transactions', 'receivables', 'reports', 'expenses'].includes(tab.id))
+const ACCOUNTANT_TABS = TABS.filter((tab) => ['transactions', 'receivables', 'reports', 'payroll', 'expenses'].includes(tab.id))
 
 const EMPTY_FORM = {
   type: 'income', amount: '', patientId: '', patientName: '', service: '',
@@ -459,10 +459,12 @@ export default function Cashier() {
   return (
     <div className="dv-page max-w-full overflow-x-hidden py-4 md:py-6">
       <PageHeader
-        title={isAccountantWorkspace ? 'Финансовый учёт' : 'Финансы'}
+        title={isAccountantWorkspace ? 'Финансовый учёт' : isCashierWorkspace ? 'Касса' : 'Финансы'}
         subtitle={isAccountantWorkspace
-          ? 'Операции, расходы и отчётность клиники'
-          : 'Касса, зарплаты, расходы и P&L клиники'}
+          ? 'Операции, расходы, зарплата и отчётность клиники'
+          : isCashierWorkspace
+            ? 'Приём оплат, история операций и задолженности'
+            : 'Касса, зарплаты, расходы и P&L клиники'}
         icon={<DollarSign size={20} />}
         actions={
           <>
@@ -508,9 +510,11 @@ export default function Cashier() {
         </div>
       )}
 
-      <div className="mb-4">
-        <FinancePeriodBar period={period} onChange={setPeriod} />
-      </div>
+      {!isCashierWorkspace && (
+        <div className="mb-4">
+          <FinancePeriodBar period={period} onChange={setPeriod} />
+        </div>
+      )}
 
       {!isCashierWorkspace && (
         <FinancePnLStrip
@@ -521,7 +525,7 @@ export default function Cashier() {
           profit={pnlProfit}
           debts={debtBalance}
           loading={reportLoading}
-          showPayroll={!isAccountantWorkspace}
+          showPayroll
         />
       )}
 
@@ -697,14 +701,16 @@ export default function Cashier() {
                               +{money(r.total || r.amount || 0)}
                             </td>
                             <td className="py-2.5 px-3 text-right">
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-label="Удалить операцию"
-                                icon={<Trash2 size={14} />}
-                                className="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 text-error/60 hover:text-error"
-                                onClick={() => setVoidReceiptId(r.id)}
-                              />
+                              {!isCashierWorkspace && (
+                                <Button
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  aria-label="Удалить операцию"
+                                  icon={<Trash2 size={14} />}
+                                  className="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 text-error/60 hover:text-error"
+                                  onClick={() => setVoidReceiptId(r.id)}
+                                />
+                              )}
                             </td>
                           </tr>
                         )
