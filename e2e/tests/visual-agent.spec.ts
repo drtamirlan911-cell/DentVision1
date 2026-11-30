@@ -12,6 +12,7 @@ type AgentRole = {
   email: string;
   entry: RegExp;
   journeys: string[];
+  scopedWorkspace?: { scopeType: string; label: string };
 };
 
 const ROLES: readonly AgentRole[] = [
@@ -21,6 +22,7 @@ const ROLES: readonly AgentRole[] = [
   { id: 'assistant', email: 'assistant-a@test.com', entry: /\/ai|\/crm/, journeys: ['/crm/schedule','/crm/visits','/diagnostics/referrals'] },
   { id: 'manager', email: 'manager-a@test.com', entry: /\/ai|\/crm/, journeys: ['/ai','/crm/staff','/analytics'] },
   { id: 'regular', email: 'regular@test.com', entry: /\/school(?:$|[?#])/, journeys: ['/school','/profile'] },
+  { id: 'lecturer', email: 'lecturer@test.com', entry: /\/school\/workspace/, scopedWorkspace: { scopeType: 'ACADEMY', label: 'Лектор' }, journeys: ['/school/workspace','/school/workspace?tab=courses','/school/workspace?tab=analytics'] },
   { id: 'patient', email: 'patient@dentvision.kz', entry: /\/patient-portal/, journeys: ['/patient-portal','/shop'] },
   { id: 'diagnostic-owner', email: 'diagnostic-owner@test.com', entry: /\/diagnostics\/center/, journeys: ['/diagnostics/center','/diagnostics/results','/diagnostics/settings'] },
   { id: 'diagnostic-operator', email: 'diagnostic-operator@test.com', entry: /\/diagnostics\/center/, journeys: ['/diagnostics/center','/diagnostics/results'] },
@@ -30,7 +32,7 @@ const ROLES: readonly AgentRole[] = [
   { id: 'dental-technician', email: 'dental-technician@test.com', entry: /\/diagnostics\/lab/, journeys: ['/diagnostics/lab','/diagnostics/labs','/diagnostics/results'] },
   { id: 'superadmin', email: 'superadmin@test.com', entry: /\/admin|\/ai/, journeys: ['/admin','/security','/admin?tab=ai-governance'] },
   { id: 'support', email: 'support@test.com', entry: /\/help(?:$|[?#])/, journeys: ['/help','/analytics','/settings'] },
-  { id: 'laboratory', email: 'lab-a@test.com', entry: /\/ai|\/crm|\/diagnostics/, journeys: ['/diagnostics','/diagnostics/labs','/crm/lab'] },
+  { id: 'clinic-lab-tech', email: 'lab-a@test.com', entry: /\/ai|\/crm|\/diagnostics/, journeys: ['/diagnostics','/diagnostics/laboratories','/crm/lab'] },
 ];
 
 const VIEWPORTS = [
@@ -141,6 +143,39 @@ async function login(page: Page, role: AgentRole) {
   await waitForRenderedPage(page, role.id + ': authenticated entry');
 }
 
+async function activateScopedWorkspace(page: Page, role: AgentRole) {
+  if (!role.scopedWorkspace) return;
+  const trigger = page.getByTestId('workspace-switcher-trigger');
+  await expect(trigger, role.id + ': workspace selector missing').toBeVisible({ timeout: 15000 });
+  await trigger.click();
+  const menu = page.getByTestId('workspace-switcher-menu');
+  await expect(menu, role.id + ': workspace menu did not open').toBeVisible({ timeout: 10000 });
+  const option = menu.getByRole('button').filter({ hasText: role.scopedWorkspace.label });
+  await expect(option, role.id + ': expected scoped role is missing from workspace selector').toHaveCount(1);
+  await option.click();
+  await expect(menu).toBeHidden({ timeout: 15000 });
+  await expect.poll(() => page.evaluate(() => {
+    try {
+      const stored = sessionStorage.getItem('dv_tokens');
+      const access = stored ? JSON.parse(stored)?.access : null;
+      const payload = access?.split('.')[1];
+      if (!payload) return { organizationType: null };
+      const normalized = payload.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(payload.length / 4) * 4, '=');
+      return { organizationType: JSON.parse(atob(normalized)).organizationType || null };
+    } catch {
+      return { organizationType: null };
+    }
+  }), {
+    timeout: 15000,
+    message: role.id + ': workspace switch did not persist a scoped token',
+  }).toMatchObject({ organizationType: role.scopedWorkspace.scopeType });
+  await expect.poll(() => page.locator('body').innerText().catch(() => ''), {
+    timeout: 15000,
+    message: role.id + ': lecturer workspace did not render',
+  }).toContain(role.scopedWorkspace.label);
+  await waitForRenderedPage(page, role.id + ': scoped workspace');
+}
+
 async function inspect(page: Page, role: AgentRole, route: string, viewportId: string) {
   await page.waitForFunction(() => document.body.innerText.trim().length >= 20, undefined, { timeout: 5000 });
   const problems = await page.evaluate(() => {
@@ -196,6 +231,12 @@ async function inspect(page: Page, role: AgentRole, route: string, viewportId: s
 }
 
 async function exerciseHands(page: Page, role: AgentRole, route: string, viewportId: string) {
+  // Lecturer workflows create course and cohort records; keep this visual pass
+  // read-only. Role-design E2E verifies the navigation and scoped entry contract.
+  if (role.id === 'lecturer') {
+    await writeEvidence(page, role, viewportId, '02_' + route + '_read_only');
+    return;
+  }
   const before = page.url();
   const beforeUrl = new URL(before);
   const candidates = page.locator('button:visible, a:visible, [role="button"]:visible').filter({ hasText: /.+/ });
@@ -260,6 +301,7 @@ for (const viewport of VIEWPORTS) {
         });
 
         await login(page, role);
+        await activateScopedWorkspace(page, role);
         await writeEvidence(page, role, viewport.id, '00_entry');
 
         for (const route of role.journeys) {
