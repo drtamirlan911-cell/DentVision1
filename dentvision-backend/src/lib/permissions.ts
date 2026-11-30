@@ -406,6 +406,8 @@ const AI_APPROVAL_ROLES = new Set(['OWNER', 'DIRECTOR', 'ADMIN', 'DOCTOR', 'SUPE
 const ROLE_PAGE_ALLOWLIST: Record<string, string[]> = {
   MANAGER: [...BASE_PAGES, 'dashboard', 'schedule', 'patients', 'analytics', 'inventory', 'staff', 'pricelist'],
   LAB: [...BASE_PAGES, 'lab', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results'],
+  CASHIER: [...BASE_PAGES, 'cashier'],
+  ACCOUNTANT: [...BASE_PAGES, 'finance', 'analytics', 'bi', 'audit', 'pricelist'],
 };
 
 export function pagesForCaller(permissions: readonly string[], role: string | null | undefined): string[] {
