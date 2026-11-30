@@ -61,6 +61,12 @@ describe('workspace switcher search', () => {
     expect(matchesWorkspaceSearch(['Dental Clinic'], '')).toBe(true)
     expect(matchesWorkspaceSearch(['Dental Clinic'], 'employer')).toBe(false)
   })
+
+  it('keeps the active organization visible when another organization is searched', () => {
+    expect(matchesWorkspaceSearch(['Current Dental Clinic', 'Клиника'], 'supplier', true)).toBe(true)
+    expect(matchesWorkspaceSearch(['Another Supplier', 'Поставщик'], 'supplier', false)).toBe(true)
+    expect(matchesWorkspaceSearch(['Unrelated Academy', 'Академия'], 'supplier', false)).toBe(false)
+  })
 })
 
 describe('workspace tab resolution', () => {
