@@ -53,6 +53,12 @@ describe('resolveBottomNavWorkspaceHomePath', () => {
     }, ['cashier', 'billing'])).toBe('/crm/cashier');
   });
 
+  it('returns a clinic accountant to the finance ledger instead of the cashier', () => {
+    expect(resolveBottomNavWorkspaceHomePath({
+      scopeType: 'CLINIC', roleKey: 'clinic.accountant',
+    }, ['analytics', 'finance', 'cashier', 'pricelist'])).toBe('/crm/finance');
+  });
+
   it('does not invent a destination when no active workspace is selected', () => {
     expect(resolveBottomNavWorkspaceHomePath(null, ['schedule'])).toBeNull();
   });
