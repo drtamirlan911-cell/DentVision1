@@ -275,10 +275,12 @@ export function buildWorkspaceContexts(sources: ContextSources): WorkspaceContex
   // team management and owner/manager finance navigation without changing API
   // authorization, which continues to use the verified SupplierMember row.
   const supplierRoleByEntityId = new Map(
-    sources.supplierMemberships.map((membership) => [
-      membership.supplierId,
-      `supplier.${String(membership.role || 'seller').trim().toLowerCase()}`,
-    ]),
+    sources.supplierMemberships.map((membership) => {
+      const role = String(membership.role || 'seller').trim().toLowerCase();
+      // "seller" already exists as the canonical PersonRole. Preserve it once;
+      // owner/manager are additional operational roles needed by the workspace.
+      return [membership.supplierId, role === 'seller' ? 'seller' : `supplier.${role}`];
+    }),
   );
 
   // Canonical PersonRole is the source of truth for partner role identity.
@@ -393,10 +395,10 @@ export function buildWorkspaceContexts(sources: ContextSources): WorkspaceContex
       .filter((pr) => pr.scopeType === 'organization' && pr.scopeId === org.id)
       .map((pr) => pr.role.key);
     const supplierMembershipRole = scopeType === 'SUPPLIER' ? supplierRoleByEntityId.get(entityId) : undefined;
-    const roleKey = [
+    const roleKey = Array.from(new Set([
       supplierMembershipRole,
       ...canonicalRoleKeys,
-    ].filter((key): key is string => Boolean(key)).join(',') || p.personType.toLowerCase();
+    ].filter((key): key is string => Boolean(key)))).join(',') || p.personType.toLowerCase();
 
     const memberBranchId = shouldAttachMemberPartnerBranchHint(roleKey)
       ? (p.branchMemberships || []).find((membership) =>

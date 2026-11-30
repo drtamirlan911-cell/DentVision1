@@ -69,7 +69,7 @@ describe('canonical supplier workspaces preserve operational membership roles', 
   it.each([
     ['owner', 'supplier.owner,seller', 'Владелец'],
     ['manager', 'supplier.manager,seller', 'Управляющий'],
-    ['seller', 'supplier.seller,seller', 'Продавец'],
+    ['seller', 'seller', 'Продавец'],
   ])('combines SupplierMember %s with canonical seller permissions', (membershipRole, expectedRoleKey, expectedLabel) => {
     const contexts = buildWorkspaceContexts({
       ...empty,
