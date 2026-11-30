@@ -318,6 +318,43 @@ describe('workspace contexts', () => {
     ]);
   });
 
+  it('builds a clinic accountant workspace from canonical PersonRole over a legacy STUDENT membership', () => {
+    const contexts = buildWorkspaceContexts({
+      ...empty,
+      memberships: [{
+        id: 'cm-accountant',
+        role: 'STUDENT',
+        clinicId: 'clinic-1',
+        clinic: { id: 'clinic-1', name: 'Улыбка' },
+      }],
+      persons: [{
+        id: 'p-accountant',
+        personType: 'STAFF',
+        organization: {
+          id: 'org-accountant',
+          name: 'Улыбка',
+          type: 'CLINIC',
+          originalId: 'clinic-1',
+        },
+        personRoles: [{
+          scopeType: 'organization',
+          scopeId: 'org-accountant',
+          role: { key: 'accountant' },
+        }],
+      }],
+    });
+
+    expect(contexts).toHaveLength(1);
+    expect(contexts[0]).toMatchObject({
+      id: 'CLINIC:clinic-1',
+      scopeType: 'CLINIC',
+      scopeId: 'clinic-1',
+      organizationId: 'org-accountant',
+      roleKey: 'accountant',
+      roleLabel: 'Бухгалтер',
+    });
+  });
+
   it('labels all partner roles without falling back to Участник', () => {
     const roles = [
       'diagnostic_owner', 'diagnostic_admin', 'diagnostic_manager', 'diagnostic_operator',
@@ -326,7 +363,7 @@ describe('workspace contexts', () => {
       'medical_lab_technician', 'medical_lab_validator', 'medical_lab_doctor', 'medical_lab_finance',
       'medical_lab_quality', 'dental_lab_owner', 'dental_lab_admin', 'dental_lab_manager',
       'lab_coordinator', 'dental_technician', 'cad_designer', 'ceramist', 'orthodontic_technician',
-      'qc_specialist', 'lab_finance',
+      'qc_specialist', 'lab_finance', 'accountant',
     ];
     for (const role of roles) expect(roleLabelFor(role)).not.toBe('Участник');
   });
