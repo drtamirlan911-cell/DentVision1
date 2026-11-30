@@ -55,7 +55,7 @@ const ROUTES = [
 
 type Role = {
   id: string; email: string; label: string;
-  family: 'clinic' | 'patient' | 'diagnostic' | 'medical-lab' | 'dental-lab' | 'academy' | 'platform';
+  family: 'clinic' | 'patient' | 'diagnostic' | 'medical-lab' | 'dental-lab' | 'academy' | 'supplier' | 'platform';
   pages: string[]; mustNotContain: RegExp[]; entry: RegExp;
 };
 
@@ -74,6 +74,7 @@ const ROLES: readonly Role[] = [
   { id:'manager', email:'manager-a@test.com', label:'Менеджер', family:'clinic', pages:[...AUTHENTICATED_BASE_PAGES,...CLINIC_MANAGER_PAGES], mustNotContain:[/Super Admin/i], entry:/\/ai|\/crm/ },
   { id:'regular', email:'regular@test.com', label:'Студент', family:'platform', pages:['shop','school','profile'], mustNotContain:[/CRM|Клиника|Super Admin/i], entry:/\/school|\/profile/ },
   { id:'lecturer', email:'lecturer@test.com', label:'Лектор', family:'academy', pages:['school','profile'], mustNotContain:[/Кабинет студента|Super Admin/i], entry:/\/school|\/profile/ },
+  { id:'supplier-owner', email:'supplier-owner@test.com', label:'Владелец', family:'supplier', pages:['supplier','shop','profile'], mustNotContain:[/Кабинет студента|CRM|Диагностический центр|Медицинская лаборатория|Зуботехническая лаборатория|Super Admin/i], entry:/\/supplier/ },
   { id:'patient', email:'patient@dentvision.kz', label:'Пациент', family:'patient', pages:['patient-portal','profile','shop','school'], mustNotContain:[/CRM|Клиника|Super Admin|Диагностический центр|Медицинская лаборатория|зуботехническая/i], entry:/\/patient-portal/ },
   { id:'diagnostic-owner', email:'diagnostic-owner@test.com', label:'Владелец диагностического центра', family:'diagnostic', pages:[...AUTHENTICATED_BASE_PAGES,'diagnostics','diagnostics-referrals','diagnostics-centers','diagnostics-results','diagnostics-calendar','diagnostics-statistics','diagnostics-settings','profile'], mustNotContain:[/Врач|Стоматологическая клиника|Зуботехническая лаборатория/i], entry:/\/diagnostics\/center/ },
   { id:'diagnostic-operator', email:'diagnostic-operator@test.com', label:'Оператор диагностического центра', family:'diagnostic', pages:[...AUTHENTICATED_BASE_PAGES,'diagnostics','diagnostics-referrals','diagnostics-centers','diagnostics-results','diagnostics-calendar','profile'], mustNotContain:[/Настройки диагностического центра/i], entry:/\/diagnostics\/center/ },
@@ -98,6 +99,7 @@ const RESPONSIVE_ROUTES_BY_ROLE: Record<string, string[]> = {
   manager: ['/crm/schedule','/crm/patients','/analytics'],
   regular: ['/school','/profile'],
   lecturer: ['/school/workspace','/school/workspace?tab=courses','/school/workspace?tab=analytics'],
+  'supplier-owner': ['/supplier','/supplier?tab=team','/supplier?tab=finance'],
   patient: ['/patient-portal','/profile','/shop'],
   'diagnostic-owner': ['/diagnostics/center','/diagnostics/referrals','/diagnostics/results'],
   'diagnostic-operator': ['/diagnostics/center','/diagnostics/referrals','/diagnostics/results'],
@@ -227,7 +229,9 @@ async function activatePartnerWorkspace(page: Page, role: Role) {
       ? 'LABORATORY'
       : role.family === 'academy'
         ? 'ACADEMY'
-        : null;
+        : role.family === 'supplier'
+          ? 'SUPPLIER'
+          : null;
   if (!expectedScope) return;
 
   // Partner-only test users have a base STUDENT account and a separate scoped
