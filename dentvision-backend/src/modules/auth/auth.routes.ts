@@ -65,9 +65,11 @@ async function buildSignInPayload(user: SignInUser, req: any, res: any, requeste
   // resolver available to non-clinic participants. Explicit null is only used
   // when the caller intentionally clears an active clinic context.
   const contextClinicId = requestedClinicId === undefined ? user.memberships[0]?.clinicId : requestedClinicId;
-  const authContext = contextClinicId === undefined
-    ? await resolveAuthContext(user.id)
-    : await resolveAuthContext(user.id, { clinicId: contextClinicId });
+  const authContext = requestedClinicId === null
+    ? await resolveAuthContext(user.id, { clearContext: true })
+    : contextClinicId === undefined
+      ? await resolveAuthContext(user.id)
+      : await resolveAuthContext(user.id, { clinicId: contextClinicId });
   const clinicId = authContext.clinicId ?? undefined;
   if (contextClinicId && clinicId !== contextClinicId) throw new AuthContextSwitchError('Нет доступа к выбранной клинике', 403);
   const activeMembership = clinicId ? user.memberships.find((m) => m.clinicId === clinicId) || null : null;
