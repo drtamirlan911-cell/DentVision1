@@ -222,6 +222,15 @@ function buildClinicFromMembership(m: Membership | null): Clinic | null { if (!m
 function resolveRole(activeMembership: Membership | null, user: User | null): string { return normalizeRole(activeMembership?.role || user?.platformRole || user?.role || 'user') }
 const LEGACY_ROLE_DISPLAY_LABELS: Record<string, string> = {
   cashier: 'Кассир',
+  org_owner: 'Владелец',
+  org_admin: 'Администратор',
+  supplier_rep: 'Представитель поставщика',
+  seller: 'Продавец',
+  supplier: 'Поставщик',
+  lecturer: 'Лектор',
+  member: 'Участник',
+  operator: 'Оператор',
+  lab: 'Лаборант',
   nurse: 'Ассистент / медсестра',
   intern: 'Стажёр',
   laboratory_owner: 'Владелец лаборатории',

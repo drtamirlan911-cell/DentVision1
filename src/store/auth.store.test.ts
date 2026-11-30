@@ -506,6 +506,15 @@ describe('legacy and scoped role display labels', () => {
     ['developer', 'Разработчик'],
     ['platform_admin', 'Платформа'],
     ['patient', 'Пациент'],
+    ['org_owner', 'Владелец'],
+    ['org_admin', 'Администратор'],
+    ['supplier_rep', 'Представитель поставщика'],
+    ['seller', 'Продавец'],
+    ['supplier', 'Поставщик'],
+    ['lecturer', 'Лектор'],
+    ['member', 'Участник'],
+    ['operator', 'Оператор'],
+    ['lab', 'Лаборант'],
   ])('labels %s as %s', (role, label) => {
     expect(getRoleDisplayLabel(role)).toBe(label)
   })
