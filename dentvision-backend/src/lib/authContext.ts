@@ -25,6 +25,9 @@ import { resolveActivePersonRole } from '../middleware/auth.js';
 
 export interface AuthTokenContext {
   clinicId?: string;
+  supplierId?: string;
+  supplierRole?: string;
+  lecturerId?: string;
   organizationId?: string;
   /** Source entity id mirrored by the unified organization (clinic/center/lab). */
   organizationOriginalId?: string;
@@ -38,7 +41,9 @@ type PersonWithContextRole = {
   userId: string;
   organizationId: string | null;
   personType: string;
-  organization: { id: string; type: string; originalId: string | null; name: string; archivedAt: Date | null } | null;
+  originalType?: string | null;
+  originalId?: string | null;
+  organization: { id: string; type: string; originalType?: string | null; originalId: string | null; name: string; archivedAt: Date | null } | null;
   personRoles: Array<{ scopeType: string | null; scopeId: string | null; role: { key: string } }>;
 };
 
@@ -54,6 +59,8 @@ function contextFromPerson(person: PersonWithContextRole, organizationId: string
     organizationName: org.name,
     personType: person.personType || undefined,
     clinicId: org.type === 'CLINIC' ? org.originalId || undefined : undefined,
+    supplierId: org.originalType === 'Supplier' ? org.originalId || undefined : undefined,
+    lecturerId: person.originalType === 'Lecturer' ? person.originalId || undefined : undefined,
   };
 }
 
