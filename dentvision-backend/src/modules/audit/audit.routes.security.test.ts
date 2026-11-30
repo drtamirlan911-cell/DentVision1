@@ -19,7 +19,7 @@ describe('clinic backup export security boundary', () => {
     expect(route).toContain('organizationId: req.user!.organizationId');
     expect(route).toContain("access.roleScope !== 'ORGANIZATION'");
     expect(route).toContain('access.allowedBranchIds.length === 0');
-    expect(route).toContain("String(req.body?.clinicId");
+    expect(route).toContain("const requestedClinicId = typeof req.body?.clinicId === 'string' ? req.body.clinicId.trim() : '';");
     expect(route).toContain('? (requestedClinicId || String(req.user!.clinicId || \'\').trim())');
 
   });
