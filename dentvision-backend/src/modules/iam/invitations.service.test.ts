@@ -329,7 +329,8 @@ describe('acceptInvitation', () => {
       code: 'ABCD1234',
       role: 'radiologist',
       email: null,
-      expiresAt: new Date('2026-12-01T00:00:00Z'),
+      // Acceptance tests must remain valid beyond the calendar date of the run.
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
       usedAt: null,
       organization: CENTER_ORG,
       ...overrides,
