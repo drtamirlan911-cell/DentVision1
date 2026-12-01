@@ -147,6 +147,7 @@ const ROLE_LABELS: Record<string, string> = {
   seller: 'Продавец',
   supplier: 'Поставщик',
   lecturer: 'Лектор',
+  academy_owner: 'Владелец академии',
   student: 'Студент',
   support: 'Поддержка',
   superadmin: 'Платформа',
@@ -173,7 +174,7 @@ const PARTNER_ROLE_TO_USER_ROLE: Record<string, UserRole> = {
   finance: 'ADMIN', diagnostic_finance: 'ADMIN', medical_lab_finance: 'ADMIN', lab_finance: 'ADMIN',
   quality: 'ADMIN', diagnostic_quality: 'ADMIN', medical_lab_quality: 'ADMIN', qc_specialist: 'ADMIN',
   cashier: 'CASHIER', seller: 'ASSISTANT', supplier_rep: 'ASSISTANT', supplier: 'ASSISTANT', support: 'SUPPORT',
-  student: 'STUDENT', lecturer: 'STUDENT', member: 'PATIENT',
+  student: 'STUDENT', lecturer: 'STUDENT', academy_owner: 'STUDENT', member: 'PATIENT',
   employer_owner: 'OWNER', employer_recruiter: 'MANAGER', employer_viewer: 'ASSISTANT',
 };
 
