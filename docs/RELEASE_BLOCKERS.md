@@ -1,3 +1,21 @@
+## Current release checkpoint — 2026-12-01 (Academy owner / supplier role coverage, PR #353)
+
+- **Main baseline:** `88ac207cefad1ba42e3b272b3e4a868662eb91bb`. **Candidate:** [PR #353](https://github.com/drtamirlan911-cell/DentVision1/pull/353), branch `integrate/jarvis-product-knowledge-20261125`, target `main`; OPEN / not merged. PR #351 remains separate and is not a wholesale merge target.
+- **Source HEAD before this checkpoint:** `ca5f251ea267e8a0309ff580453771777007b69d`. The release-blocker document update advances the branch again; all checks and Preview must be re-read on the post-documentation HEAD.
+- **Previous exact-head evidence:** at `a5be366725008b9a8d4208657bc0e1042a830ab3`, backend lint, frontend lint, unit tests, Quality Gate and RB-034 all passed. E2E was cancelled after later commits superseded that head. This does not certify the current candidate.
+- **Current candidate at checkpoint time:** CI (backend lint, frontend lint, unit tests and E2E), Quality Gate and RB-034 were in progress on `ca5f251`. Vercel Preview was QUEUED, not READY. A queued/building/limited Preview is not deployment verification.
+- **Academy owner:** self-service organization creation now assigns `academy_owner`, returns to `/academy/workspace`, and repairs legacy generic `owner` / `lecturer` assignments on idempotent retries. The scoped role receives only `academy.read`; course, learner and team operations also check immutable `Academy.ownerId` and the active Academy organization. It does not receive clinic `OWNER` rights or platform-wide `academy.manage`.
+- **Supplier staff:** E2E identities now represent supplier owner, manager and seller as real `SupplierMember.role` values. Their UI/Visual Agent journeys are distinct; team is owner-only and finance is owner/manager. No clinic-wide `MANAGER` role is granted to a supplier manager.
+- **Role sample:** role-design and Visual Agent matrices now each contain 27 identities. This is still a sample, not certification of all 8 clinic + 28 specialized diagnostic/laboratory role definitions. `job_seeker` remains a presentation alias; candidate lifecycle is exercised under the existing `STUDENT` account, not a distinct backend IAM role.
+- **Academy partial scope:** courses, students and team are connected in the owner workspace. Content, assessments, certificates, schedule and finance remain partial and must not be represented as completed.
+- **Remaining release blockers:** RB-029 historical PHI inventory/backfill, key lifecycle/rotation, retention/deletion and verified restore/rollback remain OPEN / P0; RB-031 WebKit/CORS/WebSocket and RB-033 branch-protection evidence remain OPEN; RB-035 full route × role × tenant × organization × clinic × branch × session authorization matrix remains OPEN. D1/D2 staging and restore, legal/EDS, official Kaspi evidence, Android runtime, DICOM/PACS/LIS, Dental Lab settlement, Marketplace/Supplier returns/payouts, Academy/Community completion, employer lifecycle and odontogram clinical/browser acceptance remain OPEN or PARTIAL.
+- **Commercial policy unchanged:** partner branch subscriptions plus transaction commissions remain active for diagnostic/3D centers, medical analysis laboratories and dental laboratories. Clinic CRM SaaS remains separate.
+- **Environment boundary:** no production/staging database, PHI, secrets/keys, payment provider, legal signature or production deployment was accessed or modified.
+
+**Release classification: NOT READY.** Cabinet-role improvements and green source checks do not establish complete role certification, operational readiness, regulatory compliance or production readiness.
+
+---
+
 ## Current release checkpoint — 2026-11-30 (RBAC / clinic cabinet coverage follow-up, PR #353)
 
 - **Main baseline:** `88ac207cefad1ba42e3b272b3e4a868662eb91bb`. **Candidate:** [PR #353](https://github.com/drtamirlan911-cell/DentVision1/pull/353), branch `integrate/jarvis-product-knowledge-20261125`, target `main`; OPEN / not merged. PR #351 remains OPEN/DRAFT and is not a wholesale merge target.
