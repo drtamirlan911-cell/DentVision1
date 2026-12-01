@@ -28,6 +28,8 @@ const ROLES: readonly AgentRole[] = [
   { id: 'lecturer', email: 'lecturer@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'LECTURER', label: 'Лектор' }, journeys: ['/school/workspace','/school/workspace?tab=courses','/school/workspace?tab=profile'] },
   { id: 'academy-owner', email: 'academy-owner@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'ACADEMY', label: 'Владелец академии' }, journeys: ['/academy/workspace','/academy/workspace?tab=courses','/academy/workspace?tab=students','/academy/workspace?section=team'] },
   { id: 'supplier-owner', email: 'supplier-owner@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'SUPPLIER', label: 'Владелец' }, journeys: ['/supplier','/supplier?tab=team','/supplier?tab=finance'] },
+  { id: 'supplier-manager', email: 'supplier-manager@test.com', entry: /\\/school|\\/profile/, scopedWorkspace: { scopeType: 'SUPPLIER', label: 'Управляющий' }, journeys: ['/supplier','/supplier?tab=sales','/supplier?tab=finance'] },
+  { id: 'supplier-seller', email: 'supplier-seller@test.com', entry: /\\/school|\\/profile/, scopedWorkspace: { scopeType: 'SUPPLIER', label: 'Продавец' }, journeys: ['/supplier','/supplier?tab=sales','/supplier?tab=stock','/supplier?tab=returns'] },
   { id: 'employer-owner', email: 'employer-owner@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'EMPLOYER', label: 'Владелец работодателя' }, journeys: ['/employer','/jobs','/profile'] },
   { id: 'employer-recruiter', email: 'employer-recruiter@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'EMPLOYER', label: 'Рекрутер' }, journeys: ['/employer','/jobs','/profile'] },
   { id: 'employer-viewer', email: 'employer-viewer@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'EMPLOYER', label: 'Наблюдатель работодателя' }, journeys: ['/employer','/jobs','/profile'] },
@@ -241,7 +243,7 @@ async function inspect(page: Page, role: AgentRole, route: string, viewportId: s
 async function exerciseHands(page: Page, role: AgentRole, route: string, viewportId: string) {
   // Lecturer workflows create course and cohort records; keep this visual pass
   // read-only. Role-design E2E verifies the navigation and scoped entry contract.
-  if (role.id === 'lecturer' || role.id === 'academy-owner' || role.id === 'supplier-owner' || role.id.startsWith('employer-')) {
+  if (role.id === 'lecturer' || role.id === 'academy-owner' || role.id.startsWith('supplier-') || role.id.startsWith('employer-')) {
     await writeEvidence(page, role, viewportId, '02_' + route + '_read_only');
     return;
   }
