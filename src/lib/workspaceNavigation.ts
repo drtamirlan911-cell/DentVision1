@@ -46,6 +46,12 @@ const roleTokens = (role: string) => role
   .map((token) => token.trim().toLowerCase())
   .filter(Boolean)
 
+export function isCandidatePersonalRole(roleKey: string | null | undefined): boolean {
+  return roleTokens(String(roleKey || '')).some((token) =>
+    ['student', 'job_seeker', 'job-seeker', 'jobseeker'].includes(token),
+  )
+}
+
 /**
  * Stable return route for the currently authenticated workspace.
  * The source is the selected IAM context; this helper never selects a
