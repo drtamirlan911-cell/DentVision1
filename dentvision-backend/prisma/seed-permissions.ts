@@ -68,7 +68,9 @@ const E2E_PARTNER_FIXTURES = [
   { email: 'dental-technician@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', role: 'dental_technician' },
   { email: 'lecturer@test.com', organizationType: 'ACADEMY', organizationName: 'E2E Academy', role: 'lecturer' },
   { email: 'academy-owner@test.com', organizationType: 'ACADEMY', organizationName: 'E2E Academy', role: 'academy_owner' },
-  { email: 'supplier-owner@test.com', organizationType: 'SUPPLIER_COMPANY', organizationName: 'E2E Supplier', role: 'seller' },
+  { email: 'supplier-owner@test.com', organizationType: 'SUPPLIER_COMPANY', organizationName: 'E2E Supplier', role: 'seller', supplierMemberRole: 'owner' },
+  { email: 'supplier-manager@test.com', organizationType: 'SUPPLIER_COMPANY', organizationName: 'E2E Supplier', role: 'seller', supplierMemberRole: 'manager' },
+  { email: 'supplier-seller@test.com', organizationType: 'SUPPLIER_COMPANY', organizationName: 'E2E Supplier', role: 'seller', supplierMemberRole: 'seller' },
   { email: 'employer-owner@test.com', organizationType: 'EMPLOYER', organizationName: 'E2E Employer', role: 'employer_owner' },
   { email: 'employer-recruiter@test.com', organizationType: 'EMPLOYER', organizationName: 'E2E Employer', role: 'employer_recruiter' },
   { email: 'employer-viewer@test.com', organizationType: 'EMPLOYER', organizationName: 'E2E Employer', role: 'employer_viewer' },
@@ -192,10 +194,11 @@ async function seedE2EPartnerFixtures() {
           },
         },
       });
+      const supplierMemberRole = 'supplierMemberRole' in fixture ? fixture.supplierMemberRole : 'owner';
       await prisma.supplierMember.upsert({
         where: { userId_supplierId: { userId: user.id, supplierId: supplier.id } },
-        update: { role: 'owner' },
-        create: { id: randomUUID(), userId: user.id, supplierId: supplier.id, role: 'owner' },
+        update: { role: supplierMemberRole },
+        create: { id: randomUUID(), userId: user.id, supplierId: supplier.id, role: supplierMemberRole },
       });
     }
 
