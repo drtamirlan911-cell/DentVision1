@@ -369,8 +369,8 @@ test.describe('Academy / Course Workflow', () => {
       expect.objectContaining({
         scopeType: 'ACADEMY',
         organizationId,
-        roleKey: 'owner',
-        roleLabel: 'Владелец',
+        roleKey: 'academy_owner',
+        roleLabel: 'Владелец академии',
       }),
     ]));
 
