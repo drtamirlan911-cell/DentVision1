@@ -78,7 +78,8 @@ const ROLES: readonly Role[] = [
   { id:'assistant', email:'assistant-a@test.com', label:'Ассистент', family:'clinic', pages:[...AUTHENTICATED_BASE_PAGES,...CLINIC_ASSISTANT_PAGES], mustNotContain:[/Super Admin/i], entry:/\/ai|\/crm/ },
   { id:'manager', email:'manager-a@test.com', label:'Менеджер', family:'clinic', pages:[...AUTHENTICATED_BASE_PAGES,...CLINIC_MANAGER_PAGES], mustNotContain:[/Super Admin/i], entry:/\/ai|\/crm/ },
   { id:'regular', email:'regular@test.com', label:'Студент', family:'platform', pages:['shop','school','profile'], mustNotContain:[/CRM|Клиника|Super Admin/i], entry:/\/school|\/profile/ },
-  { id:'lecturer', email:'lecturer@test.com', label:'Лектор', family:'academy', pages:['school','profile'], mustNotContain:[/Кабинет студента|Super Admin/i], entry:/\/school|\/profile/ },
+  { id:'lecturer', email:'lecturer@test.com', label:'Лектор', family:'academy', pages:['school','profile'], mustNotContain:[/Кабинет студента|Super Admin/i], entry:/\/school/ },
+  { id:'academy-owner', email:'academy-owner@test.com', label:'Владелец академии', family:'academy', pages:['school','profile'], mustNotContain:[/Кабинет студента|Super Admin|CRM|Клиника/i], entry:/\/academy\/workspace/ },
   { id:'supplier-owner', email:'supplier-owner@test.com', label:'Владелец', family:'supplier', pages:['supplier','shop','profile'], mustNotContain:[/Кабинет студента|CRM|Диагностический центр|Медицинская лаборатория|Зуботехническая лаборатория|Super Admin/i], entry:/\/supplier/ },
   { id:'employer-owner', email:'employer-owner@test.com', label:'Владелец работодателя', family:'employer', pages:['employer','jobs','profile'], mustNotContain:[/Кабинет студента|CRM|Клиника|Super Admin/i], entry:/\/employer/ },
   { id:'employer-recruiter', email:'employer-recruiter@test.com', label:'Рекрутер', family:'employer', pages:['employer','jobs','profile'], mustNotContain:[/Кабинет студента|CRM|Клиника|Super Admin/i], entry:/\/employer/ },
@@ -109,7 +110,8 @@ const RESPONSIVE_ROUTES_BY_ROLE: Record<string, string[]> = {
   assistant: ['/crm/schedule','/crm/patients','/crm/documents'],
   manager: ['/crm/schedule','/crm/patients','/analytics'],
   regular: ['/school','/profile'],
-  lecturer: ['/academy/workspace','/academy/workspace?tab=courses','/academy/workspace?tab=students'],
+  lecturer: ['/school/workspace','/school/workspace?tab=courses','/school/workspace?tab=profile'],
+  'academy-owner': ['/academy/workspace','/academy/workspace?tab=courses','/academy/workspace?tab=students','/academy/workspace?section=team'],
   'supplier-owner': ['/supplier','/supplier?tab=team','/supplier?tab=finance'],
   'employer-owner': ['/employer','/jobs','/profile'],
   'employer-recruiter': ['/employer','/jobs','/profile'],
@@ -242,7 +244,7 @@ async function activatePartnerWorkspace(page: Page, role: Role) {
     : role.family === 'medical-lab' || role.family === 'dental-lab'
       ? 'LABORATORY'
       : role.family === 'academy'
-        ? 'LECTURER'
+        ? role.id === 'academy-owner' ? 'ACADEMY' : 'LECTURER'
         : role.family === 'supplier'
           ? 'SUPPLIER_COMPANY'
           : role.family === 'employer'
@@ -780,6 +782,7 @@ test('partner context switch applies the scoped application role to the session 
     { email: 'diagnostic-operator@test.com', roleKey: 'diagnostic_operator', expectedRole: 'ASSISTANT' },
     { email: 'medical-lab-tech@test.com', roleKey: 'medical_lab_technician', expectedRole: 'LAB' },
     { email: 'dental-technician@test.com', roleKey: 'dental_technician', expectedRole: 'LAB' },
+    { email: 'academy-owner@test.com', roleKey: 'academy_owner', expectedRole: 'STUDENT' }
   ] as const;
 
   for (const item of cases) {
