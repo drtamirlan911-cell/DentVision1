@@ -129,6 +129,13 @@ async function auditLayout(page: Page, route: string, device: string) {
       return r.width > 0 && r.height > 0 && r.right > 0 && r.left < window.innerWidth && s.visibility !== 'hidden' && s.display !== 'none';
     };
 
+    const sidebar = document.querySelector('[data-testid="ecosystem-sidebar"]') as HTMLElement | null;
+    const mobileDrawerOpen = sidebar?.getAttribute('data-mobile-open') === 'true';
+    const mobileDrawerHidden = window.innerWidth >= 1024
+      || !sidebar
+      || mobileDrawerOpen
+      || sidebar.getBoundingClientRect().right <= 1;
+
     const interactive = Array.from(document.querySelectorAll('button, a, input, select, textarea'))
       .filter(visible)
       .map((el) => {
@@ -163,6 +170,7 @@ async function auditLayout(page: Page, route: string, device: string) {
       clientWidth: doc.clientWidth,
       bodyWidth: document.body.scrollWidth,
       visibleContent: Array.from(document.querySelectorAll('body *')).some(visible),
+      mobileDrawerHidden,
       interactive,
       clipped,
     };
@@ -183,6 +191,7 @@ async function auditLayout(page: Page, route: string, device: string) {
   await page.screenshot({ path: evidenceBase + '.png', fullPage: true });
   await fs.writeFile(evidenceBase + '.json', JSON.stringify(result, null, 2), 'utf8');
   expect(result.visibleContent, `${device} ${route}: no visible page content`).toBeTruthy();
+  expect(result.mobileDrawerHidden, `${device} ${route}: closed mobile sidebar remains visible`).toBeTruthy();
   expect(result.scrollWidth, `${device} ${route}: horizontal overflow ${result.scrollWidth}px > ${result.clientWidth}px`).toBeLessThanOrEqual(result.clientWidth + 2);
   expect(result.bodyWidth, `${device} ${route}: body overflow ${result.bodyWidth}px > ${result.clientWidth}px`).toBeLessThanOrEqual(result.clientWidth + 2);
 
