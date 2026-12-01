@@ -28,7 +28,7 @@ const SELF_SERVICE_TYPES = {
   dental_lab: { orgType: 'LABORATORY', nextPath: '/diagnostics/lab' },
   medical_lab: { orgType: 'LABORATORY', nextPath: '/diagnostics/lab?workspace=medical-lab' },
   diagnostic_center: { orgType: 'DIAGNOSTIC_CENTER', nextPath: '/diagnostics/center' },
-  academy: { orgType: 'ACADEMY', nextPath: '/school' },
+  academy: { orgType: 'ACADEMY', nextPath: '/academy/workspace' },
   supplier: { orgType: 'SUPPLIER_COMPANY', nextPath: '/supplier' },
   employer: { orgType: 'EMPLOYER', nextPath: '/employer' },
 } as const;
@@ -42,7 +42,7 @@ function selfServiceRoleKey(type: SelfServiceType): string {
     case 'medical_lab': return 'medical_lab_owner';
     case 'dental_lab': return 'dental_lab_owner';
     case 'supplier': return 'seller';
-    case 'academy': return 'lecturer';
+    case 'academy': return 'academy_owner';
     case 'employer': return 'employer_owner';
   }
 }
@@ -76,6 +76,29 @@ async function ensurePersonRole(
     create: { personId: person.id, roleId: role.id, scopeType: 'organization', scopeId: organizationId, scopeKey },
   });
   return person.id;
+}
+
+/** Upgrade a legacy self-service Academy assignment without granting platform-wide academy.manage. */
+async function ensureAcademyOwnerPersonRole(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  academyId: string,
+  organizationId: string,
+  personId: string,
+) {
+  const academy = await tx.academy.findFirst({ where: { id: academyId, ownerId: userId }, select: { id: true } });
+  if (!academy) throw new Error('Только зарегистрированный владелец может управлять этой академией');
+  const role = await tx.role.findUnique({ where: { key: 'academy_owner' } });
+  if (!role) throw new Error('Роль academy_owner не найдена. Выполните обновление ролей IAM.');
+  const scopeKey = `organization:${organizationId}`;
+  await tx.personRole.deleteMany({
+    where: { personId, scopeType: 'organization', scopeId: organizationId, role: { key: { in: ['owner', 'lecturer'] } } },
+  });
+  await tx.personRole.upsert({
+    where: { personId_roleId_scopeKey: { personId, roleId: role.id, scopeKey } },
+    update: { scopeType: 'organization', scopeId: organizationId },
+    create: { personId, roleId: role.id, scopeType: 'organization', scopeId: organizationId, scopeKey },
+  });
 }
 
 /** Expired clinic trials retain read access but cannot mutate the canonical organization context. */
@@ -160,6 +183,7 @@ organizationsRouter.post('/self-service', async (req: AuthRequest, res) => {
         const org = existing.organization;
         const settings = (org.settings && typeof org.settings === 'object' && !Array.isArray(org.settings)) ? org.settings as Record<string, unknown> : {};
         const originalId = String(org.originalId || '');
+        if (type === 'academy' && originalId) await ensureAcademyOwnerPersonRole(tx, req.user!.id, originalId, org.id, existing.id);
         // Repair a legacy self-service clinic that predates trial bootstrap
         // without resetting the clock on idempotent retries.
         if (type === 'clinic' && originalId && settings.selfServiceType === 'clinic') {
