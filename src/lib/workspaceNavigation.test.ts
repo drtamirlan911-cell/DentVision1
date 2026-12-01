@@ -4,6 +4,7 @@ import {
   getWorkspaceHomeTarget,
   getWorkspaceNavigationGroups,
   isPartnerWorkspaceType,
+  isCandidatePersonalRole,
   isWorkspaceNavigationActive,
   isClinicFinanceOnlyRole,
   isClinicAccountantOnlyRole,
@@ -12,6 +13,17 @@ import {
   resolveWorkspaceTab,
   resolveWorkspaceRoleLabel,
 } from './workspaceNavigation'
+
+describe('personal candidate navigation role', () => {
+  it('recognizes student and job-seeker platform identities only', () => {
+    expect(isCandidatePersonalRole('STUDENT')).toBe(true)
+    expect(isCandidatePersonalRole('job_seeker')).toBe(true)
+    expect(isCandidatePersonalRole('job-seeker')).toBe(true)
+    expect(isCandidatePersonalRole('clinic.doctor')).toBe(false)
+    expect(isCandidatePersonalRole('employer_owner')).toBe(false)
+    expect(isCandidatePersonalRole('supplier.manager')).toBe(false)
+  })
+})
 
 describe('selected workspace role labels', () => {
   const labels: Record<string, string> = {
