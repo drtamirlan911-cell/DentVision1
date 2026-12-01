@@ -11,7 +11,8 @@ const LEGACY_ROLES: { key: string; name: string; description: string; permission
   { key: 'org_admin', name: 'Организация — администратор', description: 'Full access within one organization', permissionKeys: ROLE_PERMISSIONS['ADMIN'] },
   { key: 'nurse', name: 'Ассистент / Медсестра', description: 'Support clinical access', permissionKeys: ROLE_PERMISSIONS['ASSISTANT'] },
   { key: 'seller', name: 'Продавец (поставщик)', description: 'Supplier management access', permissionKeys: ['supplier.manage', 'shop.manage', 'shop.read', 'inventory.read'] },
-  { key: 'lecturer', name: 'Лектор', description: 'Academy course management', permissionKeys: ['academy.manage', 'academy.read'] },
+  { key: 'lecturer', name: 'Лектор', description: 'Platform-managed lecturer verification and Academy registry permissions', permissionKeys: ['academy.manage', 'academy.read'] },
+  { key: 'academy_owner', name: 'Владелец академии', description: 'Owns one Academy workspace; management is checked against Academy.ownerId and active organization scope', permissionKeys: ['academy.read'] },
   { key: 'employer_owner', name: 'Работодатель — владелец', description: 'Owns employer workspace, vacancies and hiring pipeline', permissionKeys: [PERMISSIONS.JOBS_READ, PERMISSIONS.JOBS_WRITE, PERMISSIONS.JOBS_MANAGE] },
   { key: 'employer_recruiter', name: 'Работодатель — рекрутер', description: 'Manages assigned vacancies and candidate pipeline within the employer workspace', permissionKeys: [PERMISSIONS.JOBS_READ, PERMISSIONS.JOBS_WRITE] },
   { key: 'employer_viewer', name: 'Работодатель — наблюдатель', description: 'Read-only access to employer vacancies and hiring activity', permissionKeys: [PERMISSIONS.JOBS_READ] },
@@ -66,6 +67,7 @@ const E2E_PARTNER_FIXTURES = [
   { email: 'dental-lab-owner@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', role: 'dental_lab_owner' },
   { email: 'dental-technician@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', role: 'dental_technician' },
   { email: 'lecturer@test.com', organizationType: 'ACADEMY', organizationName: 'E2E Academy', role: 'lecturer' },
+  { email: 'academy-owner@test.com', organizationType: 'ACADEMY', organizationName: 'E2E Academy', role: 'academy_owner' },
   { email: 'supplier-owner@test.com', organizationType: 'SUPPLIER_COMPANY', organizationName: 'E2E Supplier', role: 'seller' },
   { email: 'employer-owner@test.com', organizationType: 'EMPLOYER', organizationName: 'E2E Employer', role: 'employer_owner' },
   { email: 'employer-recruiter@test.com', organizationType: 'EMPLOYER', organizationName: 'E2E Employer', role: 'employer_recruiter' },
@@ -257,15 +259,23 @@ async function seedE2EPartnerFixtures() {
         where: { id: organization.id },
         data: { originalType: 'Academy', originalId: academyRecord.id },
       });
-      const lecturer = await prisma.lecturer.upsert({
-        where: { userId: user.id },
-        update: { academyId: academyRecord.id },
-        create: { id: randomUUID(), userId: user.id, academyId: academyRecord.id, level: 'new' },
-      });
-      await prisma.person.update({
-        where: { id: person.id },
-        data: { personType: 'LECTURER', originalType: 'Lecturer', originalId: lecturer.id },
-      });
+      if (fixture.role === 'academy_owner') {
+        await prisma.academy.update({ where: { id: academyRecord.id }, data: { ownerId: user.id } });
+        await prisma.person.update({
+          where: { id: person.id },
+          data: { personType: 'STAFF', originalType: 'AcademyOwner', originalId: academyRecord.id + ':' + user.id },
+        });
+      } else {
+        const lecturer = await prisma.lecturer.upsert({
+          where: { userId: user.id },
+          update: { academyId: academyRecord.id },
+          create: { id: randomUUID(), userId: user.id, academyId: academyRecord.id, level: 'new' },
+        });
+        await prisma.person.update({
+          where: { id: person.id },
+          data: { personType: 'LECTURER', originalType: 'Lecturer', originalId: lecturer.id },
+        });
+      }
     }
 
     const persistedUser = await prisma.user.findUnique({ where: { email: fixture.email }, select: { id: true } });
@@ -285,7 +295,9 @@ async function seedE2EPartnerFixtures() {
           ? await prisma.supplierMember.findFirst({ where: { userId: user.id }, select: { id: true } })
           : fixture.organizationType === 'EMPLOYER'
             ? await prisma.organization.findFirst({ where: { id: organization.id, type: 'EMPLOYER' }, select: { id: true } })
-            : await prisma.lecturer.findFirst({ where: { userId: user.id, academyId: organization.originalId || undefined }, select: { id: true } });
+            : fixture.organizationType === 'ACADEMY' && fixture.role === 'academy_owner'
+              ? await prisma.academy.findFirst({ where: { name: fixture.organizationName, ownerId: user.id }, select: { id: true } })
+              : await prisma.lecturer.findFirst({ where: { userId: user.id, academyId: organization.originalId || undefined }, select: { id: true } });
     if (!persistedUser || !persistedPerson || !persistedPersonRole || !persistedMembership) {
       throw new Error(`E2E partner graph incomplete for ${fixture.email}: user=${Boolean(persistedUser)} person=${Boolean(persistedPerson)} personRole=${Boolean(persistedPersonRole)} membership=${Boolean(persistedMembership)}`);
     }
