@@ -27,6 +27,7 @@ const ROLE_KEY_MAP: Record<string, UserRole> = {
   // actual seller/lecturer permissions remain authoritative in PersonRole.
   SELLER: 'STUDENT', seller: 'STUDENT',
   LECTURER: 'STUDENT', lecturer: 'STUDENT',
+  ACADEMY_OWNER: 'STUDENT', academy_owner: 'STUDENT',
   EMPLOYER_OWNER: 'OWNER', employer_owner: 'OWNER',
   EMPLOYER_RECRUITER: 'MANAGER', employer_recruiter: 'MANAGER',
   EMPLOYER_VIEWER: 'ASSISTANT', employer_viewer: 'ASSISTANT',
