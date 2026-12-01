@@ -243,6 +243,9 @@ async function login(page: Page, email: string) {
 }
 
 async function activatePartnerWorkspace(page: Page, role: Role) {
+  // The switcher exposes the participant scope; JWT organizationType is the
+  // canonical organization type. They intentionally differ for legacy-backed
+  // supplier and lecturer contexts.
   const expectedScope = role.family === 'diagnostic'
     ? 'DIAGNOSTIC_CENTER'
     : role.family === 'medical-lab' || role.family === 'dental-lab'
@@ -250,11 +253,16 @@ async function activatePartnerWorkspace(page: Page, role: Role) {
       : role.family === 'academy'
         ? role.id === 'academy-owner' ? 'ACADEMY' : 'LECTURER'
         : role.family === 'supplier'
-          ? 'SUPPLIER_COMPANY'
+          ? 'SUPPLIER'
           : role.family === 'employer'
             ? 'EMPLOYER'
             : null;
   if (!expectedScope) return;
+  const expectedOrganizationType = role.family === 'supplier'
+    ? 'SUPPLIER_COMPANY'
+    : role.family === 'academy' && role.id === 'lecturer'
+      ? 'ACADEMY'
+      : expectedScope;
 
   // Partner-only test users have a base STUDENT account and a separate scoped
   // organization role. Merely displaying the first available workspace is not
@@ -285,7 +293,7 @@ async function activatePartnerWorkspace(page: Page, role: Role) {
   }), {
     timeout: 15000,
     message: role.id + ': workspace switch did not persist a scoped token',
-  }).toMatchObject({ organizationType: expectedScope });
+  }).toMatchObject({ organizationType: expectedOrganizationType });
 
   await expect.poll(() => page.locator('body').innerText().catch(() => ''), {
     timeout: 15000,
