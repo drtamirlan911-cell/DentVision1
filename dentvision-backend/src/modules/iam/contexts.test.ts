@@ -363,7 +363,7 @@ describe('workspace contexts', () => {
       'medical_lab_technician', 'medical_lab_validator', 'medical_lab_doctor', 'medical_lab_finance',
       'medical_lab_quality', 'dental_lab_owner', 'dental_lab_admin', 'dental_lab_manager',
       'lab_coordinator', 'dental_technician', 'cad_designer', 'ceramist', 'orthodontic_technician',
-      'qc_specialist', 'lab_finance', 'accountant',
+      'qc_specialist', 'lab_finance', 'accountant', 'academy_owner',
     ];
     for (const role of roles) expect(roleLabelFor(role)).not.toBe('Участник');
   });
@@ -425,6 +425,7 @@ describe('userRoleForPartnerRole', () => {
     expect(userRoleForPartnerRole('support', 'OWNER')).toBe('SUPPORT');
     expect(userRoleForPartnerRole('student', 'OWNER')).toBe('STUDENT');
     expect(userRoleForPartnerRole('member', 'OWNER')).toBe('PATIENT');
+    expect(userRoleForPartnerRole('academy_owner', 'OWNER')).toBe('STUDENT');
   });
 
   it('fails closed to the current role for an unknown partner role', () => {
@@ -444,6 +445,7 @@ describe('roleLabelFor', () => {
     expect(roleLabelFor('receptionist')).toBe('Регистратор');
     expect(roleLabelFor('clinic.accountant')).toBe('Бухгалтер');
     expect(roleLabelFor('accountant')).toBe('Бухгалтер');
+    expect(roleLabelFor('academy_owner')).toBe('Владелец академии');
   });
 
   it('labels legacy roles and laboratory membership fallbacks without generic participant labels', () => {
