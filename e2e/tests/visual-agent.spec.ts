@@ -12,7 +12,7 @@ type AgentRole = {
   email: string;
   entry: RegExp;
   journeys: string[];
-  scopedWorkspace?: { scopeType: string; label: string };
+  scopedWorkspace?: { scopeType: string; organizationType?: string; label: string };
 };
 
 const ROLES: readonly AgentRole[] = [
@@ -25,11 +25,11 @@ const ROLES: readonly AgentRole[] = [
   { id: 'assistant', email: 'assistant-a@test.com', entry: /\/ai|\/crm/, journeys: ['/crm/schedule','/crm/visits','/diagnostics/referrals'] },
   { id: 'manager', email: 'manager-a@test.com', entry: /\/ai|\/crm/, journeys: ['/ai','/crm/staff','/analytics'] },
   { id: 'regular', email: 'regular@test.com', entry: /\/school(?:$|[?#])/, journeys: ['/school','/profile'] },
-  { id: 'lecturer', email: 'lecturer@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'LECTURER', label: 'Лектор' }, journeys: ['/school/workspace','/school/workspace?tab=courses','/school/workspace?tab=profile'] },
+  { id: 'lecturer', email: 'lecturer@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'LECTURER', organizationType: 'ACADEMY', label: 'Лектор' }, journeys: ['/school/workspace','/school/workspace?tab=courses','/school/workspace?tab=profile'] },
   { id: 'academy-owner', email: 'academy-owner@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'ACADEMY', label: 'Владелец академии' }, journeys: ['/academy/workspace','/academy/workspace?tab=courses','/academy/workspace?tab=students','/academy/workspace?section=team'] },
-  { id: 'supplier-owner', email: 'supplier-owner@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'SUPPLIER', label: 'Владелец' }, journeys: ['/supplier','/supplier?tab=team','/supplier?tab=finance'] },
-  { id: 'supplier-manager', email: 'supplier-manager@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'SUPPLIER', label: 'Управляющий' }, journeys: ['/supplier','/supplier?tab=sales','/supplier?tab=finance'] },
-  { id: 'supplier-seller', email: 'supplier-seller@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'SUPPLIER', label: 'Продавец' }, journeys: ['/supplier','/supplier?tab=sales','/supplier?tab=stock','/supplier?tab=returns'] },
+  { id: 'supplier-owner', email: 'supplier-owner@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'SUPPLIER', organizationType: 'SUPPLIER_COMPANY', label: 'Владелец' }, journeys: ['/supplier','/supplier?tab=team','/supplier?tab=finance'] },
+  { id: 'supplier-manager', email: 'supplier-manager@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'SUPPLIER', organizationType: 'SUPPLIER_COMPANY', label: 'Управляющий' }, journeys: ['/supplier','/supplier?tab=sales','/supplier?tab=finance'] },
+  { id: 'supplier-seller', email: 'supplier-seller@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'SUPPLIER', organizationType: 'SUPPLIER_COMPANY', label: 'Продавец' }, journeys: ['/supplier','/supplier?tab=sales','/supplier?tab=stock','/supplier?tab=returns'] },
   { id: 'employer-owner', email: 'employer-owner@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'EMPLOYER', label: 'Владелец работодателя' }, journeys: ['/employer','/jobs','/profile'] },
   { id: 'employer-recruiter', email: 'employer-recruiter@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'EMPLOYER', label: 'Рекрутер' }, journeys: ['/employer','/jobs','/profile'] },
   { id: 'employer-viewer', email: 'employer-viewer@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'EMPLOYER', label: 'Наблюдатель работодателя' }, journeys: ['/employer','/jobs','/profile'] },
@@ -178,7 +178,7 @@ async function activateScopedWorkspace(page: Page, role: AgentRole) {
   }), {
     timeout: 15000,
     message: role.id + ': workspace switch did not persist a scoped token',
-  }).toMatchObject({ organizationType: role.scopedWorkspace.scopeType });
+  }).toMatchObject({ organizationType: role.scopedWorkspace.organizationType || role.scopedWorkspace.scopeType });
   await expect.poll(() => page.locator('body').innerText().catch(() => ''), {
     timeout: 15000,
     message: role.id + ': lecturer workspace did not render',
