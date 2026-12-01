@@ -1,6 +1,6 @@
 # DentVision1 — Full Role & Cabinet Coverage Audit
 
-**Audit date:** 2026-11-30  
+**Audit date:** 2026-12-01 (follow-up snapshot)  
 **Repository:** `drtamirlan911-cell/DentVision1`  
 **Integration branch:** `integrate/jarvis-product-knowledge-20261125`  
 **Audit baseline:** `825f00bb2f6d02b0747a4fc5cbb630f48653a321`  
@@ -16,7 +16,7 @@ The source contains substantially more roles than the current browser role fixtu
 - additional supplier, academy, lecturer, employer, patient, student and platform identities;
 - **11 legacy/global `UserRole` enum values**, with aliases and organization-scoped roles layered on top.
 
-The browser role-design gate and Visual Agent each now declare **24 sample identities**. Both cover all eight canonical clinic roles (owner, admin, manager, doctor, assistant, receptionist, cashier and accountant), plus student, lecturer, supplier owner, all three employer roles, patient, diagnostic-center owner/operator, medical-lab owner/technician, dental-lab owner/technician, superadmin, support and a clinic-lab technician. This is still a sample rather than the full canonical role inventory. Supplier manager/seller, academy owner, job seeker and most diagnostic/laboratory specialists remain outside the browser matrix. Lecturer uses the dedicated `LECTURER` scope; employer and supplier profiles intentionally start in a base student identity before explicit scoped-workspace switching.
+The browser role-design gate and Visual Agent each now declare **27 sample identities**. Both cover all eight canonical clinic roles (owner, admin, manager, doctor, assistant, receptionist, cashier and accountant), student, lecturer, academy owner, supplier owner/manager/seller, all three employer roles, patient, diagnostic-center owner/operator, medical-lab owner/technician, dental-lab owner/technician, superadmin, support and a clinic-lab technician. This remains a sample, not the full canonical role inventory: most of the 28 specialized diagnostic / medical-lab / dental-lab roles still lack individual browser profiles. Lecturer uses `LECTURER` as its switcher scope but receives an `ACADEMY` organization claim; suppliers use `SUPPLIER` as their switcher scope and `SUPPLIER_COMPANY` in the canonical JWT organization type. Employer and supplier profiles start in a base student identity before explicit scoped-workspace switching.
 
 The audit therefore classifies the ecosystem as **PARTIAL / NOT RELEASE-READY**. Existing routes, menus and role-matrix unit tests are not equivalent to full workflow, privacy, mobile and visual acceptance for every role.
 
@@ -99,7 +99,7 @@ Current source recognizes:
 - `supplier.seller` / `seller` — seller; operational sales/catalog/stock/returns views without owner-only team controls;
 - `supplier_rep` — supplier representative compatibility identity.
 
-The `SupplierWorkspace` has URL-backed tabs for orders, stock, returns, ads, analytics, catalog, profile, finance and team. The route validates the requested tab after the role is loaded; finance is limited to owner/manager, team to owner, and write capability to owner/manager. Supplier owner is now a browser/Visual Agent sample and exercises explicit scoped-workspace switching. Supplier manager and seller still lack dedicated end-to-end identities, so their real organization switch, tab rendering, mutation restrictions, finance restrictions and mobile layout remain unverified.
+The `SupplierWorkspace` has URL-backed tabs for orders, stock, returns, ads, analytics, catalog, profile, finance and team. The route validates the requested tab after the role is loaded; finance is limited to owner/manager, team to owner, and write capability to owner/manager. The browser and Visual Agent matrices now seed and separately exercise owner, manager and seller identities through the real `SUPPLIER` context switch. This is sampled UI/route evidence only: full mutation, data-isolation, payout, returns, permission-denial and responsive acceptance for every supplier action remains pending exact-head E2E.
 
 ### 2.6 Academy / lecturer / student
 
@@ -107,7 +107,7 @@ The `SupplierWorkspace` has URL-backed tabs for orders, stock, returns, ads, ana
 - `lecturer`: separate `LECTURER` workspace; invitation-based academy membership and its own courses, analytics, finance and profile tabs.
 - `STUDENT`: global learning identity; personal `/school` surface and course entitlements.
 
-Lecturer is now present in both browser matrices and uses its dedicated `LECTURER` organization context. Academy owner is still absent as a browser role. The academy owner page currently exposes three operational tabs: **courses, students and team**. Other advertised sections (content, assessments, certificates, schedule and finance) display a message that they are not fully connected to the workspace. They must remain classified as **partial**, not as completed merely because their names appear in navigation or section-title metadata. Student has a role fixture and Visual Agent journey.
+Lecturer and academy owner are now separate profiles in both browser matrices. Lecturer selects the `LECTURER` switcher context; the academy owner selects the `ACADEMY` context and uses a dedicated, minimally privileged `academy_owner` assignment. The academy owner page currently exposes three operational tabs: **courses, students and team**. Other advertised sections (content, assessments, certificates, schedule and finance) display a message that they are not fully connected to the workspace. They must remain classified as **partial**, not as completed merely because their names appear in navigation or section-title metadata. Student has its own role fixture and Visual Agent journey.
 
 ### 2.7 Employer / candidate
 
@@ -115,9 +115,9 @@ Lecturer is now present in both browser matrices and uses its dedicated `LECTURE
 - `employer_recruiter`: candidate pipeline and assigned-vacancy work;
 - `employer_viewer`: read-only vacancy / hiring monitoring.
 
-The employer route has role-specific guidance and publication checks. Unit tests cover recruiter and viewer navigation. **None of the three employer roles has a dedicated profile in the current role-design or Visual Agent arrays.** The business-owner tests exercise organization onboarding, not the complete owner/recruiter/viewer hiring journey.
+The employer route has role-specific guidance and publication checks. All three employer roles have separate role-design and Visual Agent profiles that exercise explicit organization switching and owner/recruiter/viewer routes. `career-lifecycle.spec.ts` separately exercises one candidate-origin hiring lifecycle. These are complementary samples, not full role-by-role authorization of every vacancy, pipeline, finance and legal-signature action.
 
-`CareerWorkspace` exists with overview, applications, invitations, interviews, offers and resume views. However, `job_seeker` is only recognized by the presentation-level personal-home helper; it is not a value in the backend `UserRole` enum, the scoped role-label map or the seeded canonical role definitions in this snapshot. There is no dedicated job-seeker E2E/visual identity. Treat the career surface as implemented for an authenticated professional profile, but its role provisioning and candidate-specific acceptance as **not yet proven**.
+`CareerWorkspace` exists with overview, applications, invitations, interviews, offers and resume views. The candidate-origin lifecycle E2E registers its candidate as `STUDENT` and verifies resume → invitation → application → interview → offer. `job_seeker` remains a presentation-level alias, not a value in the backend `UserRole` enum or a seeded canonical organization-scoped role. Therefore the candidate workflow is exercised, but a separate job-seeker IAM identity, its permission model and its dedicated role-browser profile remain **not yet implemented/proven**.
 
 ### 2.8 Patient, buyer, community and platform staff
 
@@ -137,13 +137,13 @@ The Prisma `UserRole` enum currently contains 11 values: `OWNER`, `DOCTOR`, `ASS
 
 ### 3.1 Browser role-design gate
 
-The current `e2e/tests/role-design-gate.spec.ts` declares **24 seeded identities**: `owner`, `admin`, `cashier`, `accountant`, `receptionist`, `doctor`, `assistant`, `manager`, `regular/student`, `lecturer`, `supplier-owner`, `employer-owner`, `employer-recruiter`, `employer-viewer`, `patient`, `diagnostic-owner`, `diagnostic-operator`, `medical-lab-owner`, `medical-lab-tech`, `dental-lab-owner`, `dental-technician`, `superadmin`, `support`, and `clinic-lab-tech`.
+The current `e2e/tests/role-design-gate.spec.ts` declares **27 seeded identities**: the eight clinic roles, `regular/student`, `lecturer`, `academy-owner`, `supplier-owner`, `supplier-manager`, `supplier-seller`, all three employer roles, `patient`, diagnostic owner/operator, medical-lab owner/technician, dental-lab owner/technician, `superadmin`, `support` and `clinic-lab-tech`.
 
-The gate checks declared/discovered routes and security boundaries at its main desktop project, and samples responsive journeys at other sizes. It includes the supplier owner and all three employer roles, but not supplier manager/seller, academy owner, job seeker or all specialist roles in the 8 + 28 scoped-role registries.
+The gate checks declared/discovered routes and security boundaries at its main desktop project, and samples responsive journeys at other sizes. It now includes supplier owner/manager/seller and academy owner, as well as all three employer roles. It still does not include a distinct `job_seeker` IAM identity or all specialist roles in the 8 + 28 scoped-role registries.
 
 ### 3.2 Visual Agent
 
-`e2e/tests/visual-agent.spec.ts` now declares **24 identities**, including separate cashier, accountant and receptionist journeys, supplier owner, lecturer, all three employer roles, patient, diagnostic and laboratory representatives. It captures screenshots and runtime checks for declared journeys at desktop, tablet and mobile viewports. The lecturer uses the dedicated `LECTURER` context; supplier/employer profiles start in their global student identity and explicitly switch into the scoped organization. The current matrix still does not cover supplier manager/seller, academy owner, job seeker or most diagnostic/laboratory specialists.
+`e2e/tests/visual-agent.spec.ts` now declares **27 identities**, including separate cashier, accountant and receptionist journeys, supplier owner/manager/seller, lecturer, academy owner, all three employer roles, patient, diagnostic and laboratory representatives. It captures screenshots and runtime checks for declared journeys at desktop, tablet and mobile viewports. The lecturer uses `LECTURER` switcher scope but `ACADEMY` in its JWT organization claim; supplier profiles use `SUPPLIER` switcher scope and `SUPPLIER_COMPANY` in the JWT organization claim. The matrix still does not cover a distinct `job_seeker` IAM role or most diagnostic/laboratory specialists.
 
 ### 3.3 Business and organization-owner journeys
 
@@ -157,7 +157,7 @@ The gate checks declared/discovered routes and security boundaries at its main d
 | Priority | Finding | Evidence / impact | Required action |
 |---|---|---|---|
 | P1 | Canonical clinic `RECEPTIONIST` produced no sidebar groups | Resolver recognized `assistant` and `reception`, but not `receptionist` | **Fixed**; the receptionist now receives front-desk navigation plus price-list access, an explicit page allowlist, and browser/unit regression coverage. Exact-head CI remains required. |
-| P1 | Role browser coverage is 24 sample identities, not the full registry | 8 canonical clinic roles and 28 diagnostic/lab scoped roles exist; many specialist profiles are not seeded in E2E | Continue adding isolated identities for every specialist role and expand privacy, direct-route, mutation and mobile acceptance. The current sample is not full role certification. |
+| P1 | Role browser coverage is 27 sample identities, not the full registry | 8 canonical clinic roles and 28 diagnostic/lab scoped roles exist; most specialist profiles are not seeded in browser E2E | Continue adding isolated identities for every specialist role and expand privacy, direct-route, mutation, branch/data-scope and mobile acceptance. The current sample is not full role certification. |
 | P1 | Academy owner workspace is only partially operational | Courses, students and team are connected; content, assessments, certificates, schedule and finance are not fully connected | Implement each real workflow or remove/disable the advertised entry until it is ready. |
 | P1 | Candidate/job-seeker path is not a first-class tested identity | `job_seeker` is presentation-level rather than a provisioned backend role in this snapshot | Define canonical candidate identity and test vacancy → application → interview → offer → consent/signature/hire. |
 | P2 | Clinic cashier/accountant/receptionist and most specialist employees lack separate browser journeys | Cashier, accountant and receptionist now have dedicated role-design profiles; cashier and receptionist also have dedicated Visual Agent journeys. Specialist employee roles remain incomplete. | **Clinic-role sample coverage added.** Continue specialist identities, direct-route denial, mutation, data-scope and mobile acceptance; do not classify all roles as certified. |
@@ -207,3 +207,18 @@ The clinic front-desk role was completed as a distinct scoped identity rather th
 These are source and automated-coverage improvements, not full operational acceptance. Supplier manager/seller, academy owner, job seeker, and the specialist diagnostic/medical-lab/dental-lab role families still require independent seeded identities, live scoped switching, allowed/denied route checks, mutations, branch/data-isolation checks and desktop/tablet/mobile evidence.
 
 The previous exact-head npm suite exposed one stale receptionist menu expectation (the new price-list item was absent from the expected array); that expectation has been updated. The resulting latest-head CI must complete before this follow-up can be marked green.
+
+
+## 8. 2026-12-01 follow-up — Academy founder and supplier staff role separation
+
+**Source snapshot before this audit update:** PR #353, branch `integrate/jarvis-product-knowledge-20261125`, head `ca5f251ea267e8a0309ff580453771777007b69d`. This documentation commit advances the branch again; exact-head CI, RB-034 and Preview must be re-read after it.
+
+- **Academy founder onboarding:** universal self-service registration now assigns the dedicated organization-scoped `academy_owner` role and returns the owner to `/academy/workspace`. The legacy Academy registration path and idempotent self-service retry repair generic `owner` / `lecturer` assignments to the founder role. `academy_owner` receives only `academy.read`; actual course, learner and team operations are additionally checked against `Academy.ownerId` and the active Academy organization. It does not receive clinic `OWNER` permissions or platform-wide `academy.manage`.
+- **Lecturer separation:** the lecturer remains a `LECTURER` switcher context and a separately seeded identity. Its token's canonical organization type is `ACADEMY`; this is distinct from the UI switcher scope and is asserted separately.
+- **Supplier employee separation:** isolated E2E identities now use real `SupplierMember.role` values: owner, manager and seller. Their canonical organization-scoped permission identity remains the narrow seller capability; operational owner/manager/seller visibility is derived from the SupplierMember record. No generic clinic `MANAGER` role is minted for a supplier manager. The browser and Visual Agent matrices cover all three, with negative assertions for owner-only team and finance tabs.
+- **Context claim contract:** tests now distinguish switcher scope from JWT organization type. Supplier uses `SUPPLIER` as the switcher scope and `SUPPLIER_COMPANY` as the canonical organization type; Academy lecturer uses `LECTURER` as the switcher scope and `ACADEMY` as the canonical organization type.
+- **Career / candidate boundary:** the Career OS lifecycle test covers one candidate flow using the existing `STUDENT` account. `job_seeker` is not a canonical backend IAM role yet. Do not treat its presentation label as role provisioning or as a separate candidate authorization profile.
+- **Remaining Academy partial workflows:** the owner workspace currently connects courses, students and team. Content, assessments, certificates, schedule and finance remain explicitly partial.
+- **Current evidence boundary:** on the preceding head `a5be366725008b9a8d4208657bc0e1042a830ab3`, backend lint, frontend lint, unit tests, Quality Gate and RB-034 passed; E2E was cancelled when later commits landed. On `ca5f251`, CI / Quality / RB-034 were running and the Vercel Preview was queued when this source review began. This audit update does not claim successful E2E, a READY Preview or release certification.
+
+**Release status remains NOT READY / ROLE CABINET ACCEPTANCE PARTIAL.**
