@@ -64,6 +64,29 @@ describe('Organization model', () => {
   });
 });
 
+describe('Academy owner onboarding contract', () => {
+  it('routes self-service Academy owners to their own workspace with a narrow IAM role', async () => {
+    const fs = await import('node:fs/promises');
+    const organizationRoutes = await fs.readFile(
+      resolve(process.cwd(), 'dentvision-backend/src/modules/organizations/organizations.routes.ts'),
+      'utf8',
+    );
+    const academyRoutes = await fs.readFile(
+      resolve(process.cwd(), 'dentvision-backend/src/modules/academy/academy.routes.ts'),
+      'utf8',
+    );
+    const seed = await fs.readFile(
+      resolve(process.cwd(), 'dentvision-backend/prisma/seed-permissions.ts'),
+      'utf8',
+    );
+    expect(organizationRoutes).toContain("academy: { orgType: 'ACADEMY', nextPath: '/academy/workspace' }");
+    expect(organizationRoutes).toContain("case 'academy': return 'academy_owner'");
+    expect(academyRoutes).toContain("where: { key: 'academy_owner' }");
+    expect(seed).toContain("key: 'academy_owner'");
+    expect(seed).toContain("permissionKeys: ['academy.read']");
+  });
+});
+
 describe('canonical partner organization identity', () => {
   it('persists the Organization id returned by Diagnostic/Laboratory upsert', async () => {
     const fs = await import('node:fs/promises');
