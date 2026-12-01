@@ -113,7 +113,7 @@ const RESPONSIVE_ROUTES_BY_ROLE: Record<string, string[]> = {
   manager: ['/crm/schedule','/crm/patients','/analytics'],
   regular: ['/school','/profile','/career','/career/applications','/career/invitations','/career/interviews','/career/offers','/career/resumes'],
   lecturer: ['/school/workspace','/school/workspace?tab=courses','/school/workspace?tab=profile'],
-  'academy-owner': ['/academy/workspace','/academy/workspace?tab=courses','/academy/workspace?tab=students','/academy/workspace?section=team'],
+  'academy-owner': ['/academy/workspace','/academy/workspace?tab=courses','/academy/workspace?tab=students','/academy/workspace?section=content','/academy/workspace?section=team'],
   'supplier-owner': ['/supplier','/supplier?tab=team','/supplier?tab=finance'],
   'supplier-manager': ['/supplier','/supplier?tab=sales','/supplier?tab=finance'],
   'supplier-seller': ['/supplier','/supplier?tab=sales','/supplier?tab=stock','/supplier?tab=returns'],

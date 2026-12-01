@@ -331,7 +331,7 @@ test.describe('Academy / Course Workflow', () => {
     }
   });
 
-  async function createAcademyHistoryFixture(courseTitle: string) {
+  async function createAcademyHistoryFixture(courseTitle: string, createLearningHistory = true) {
     const registration = await api.post(`${BASE_URL}/api/academies/register`, {
       headers: auth(ownerToken),
       data: { name: `E2E Academy ${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, city: 'Taraz' },
@@ -434,20 +434,24 @@ test.describe('Academy / Course Workflow', () => {
     expect(firstLesson?.type).toBe('text');
     expect(firstLesson?.content).toBe('Исходное содержание урока');
 
-    const learner = await prisma.user.findUniqueOrThrow({
-      where: { email: OWNER.email },
-      select: { id: true },
-    });
-    const enrollment = await prisma.schoolEnrollment.create({
-      data: {
-        userId: learner.id,
-        courseId: course.id,
-        acquisitionType: 'free',
-        accessStatus: 'active',
-      },
-    });
-    academyHistoryEnrollmentIds.push(enrollment.id);
-    return { academyToken, courseId: course.id, enrollmentId: enrollment.id };
+    let enrollmentId = '';
+    if (createLearningHistory) {
+      const learner = await prisma.user.findUniqueOrThrow({
+        where: { email: OWNER.email },
+        select: { id: true },
+      });
+      const enrollment = await prisma.schoolEnrollment.create({
+        data: {
+          userId: learner.id,
+          courseId: course.id,
+          acquisitionType: 'free',
+          accessStatus: 'active',
+        },
+      });
+      enrollmentId = enrollment.id;
+      academyHistoryEnrollmentIds.push(enrollment.id);
+    }
+    return { academyToken, courseId: course.id, enrollmentId };
   }
 
   test('ACADEMY-010: academy owner cannot replace lesson history for enrolled learners', async () => {
@@ -608,6 +612,43 @@ test.describe('Academy / Course Workflow', () => {
     const republishedCatalogBody = await republishedCatalog.json();
     const republishedRows = republishedCatalogBody.data || republishedCatalogBody;
     expect(republishedRows.some((course: any) => course.id === fixture.courseId)).toBe(true);
+  });
+
+  test('ACADEMY-011: owner can edit modules and lessons before learner history exists', async () => {
+    const fixture = await createAcademyHistoryFixture('Editable course content regression', false);
+    const modules = [{
+      title: 'Основной модуль',
+      lessons: [
+        { title: 'Теория — обновлённая', type: 'text', contentUrl: 'Обновлённый учебный материал', duration: 15, order: 0 },
+        { title: 'Видеоразбор', type: 'video', contentUrl: 'https://example.test/academy/video.mp4', duration: 20, order: 1 },
+      ],
+    }];
+
+    const updated = await api.put(`${BASE_URL}/api/school/courses/${fixture.courseId}`, {
+      headers: auth(fixture.academyToken),
+      data: { modules },
+    });
+    const updatedText = await updated.text();
+    expect(updated.status(), updatedText).toBe(200);
+
+    const lessons = await prisma.lesson.findMany({
+      where: { courseId: fixture.courseId },
+      orderBy: { order: 'asc' },
+      select: { title: true, content: true, videoUrl: true, duration: true, order: true },
+    });
+    expect(lessons).toEqual([
+      { title: 'Теория — обновлённая', content: 'Обновлённый учебный материал', videoUrl: null, duration: 15, order: 0 },
+      { title: 'Видеоразбор', content: 'https://example.test/academy/video.mp4', videoUrl: 'https://example.test/academy/video.mp4', duration: 20, order: 1 },
+    ]);
+
+    const managed = await api.get(`${BASE_URL}/api/school/courses/managed`, {
+      headers: auth(fixture.academyToken),
+    });
+    expect(managed.status()).toBe(200);
+    const managedBody = await managed.json();
+    const managedRows = managedBody.data || managedBody;
+    const savedCourse = managedRows.find((row: any) => row.id === fixture.courseId);
+    expect(savedCourse.modules).toMatchObject(modules);
   });
 
 });

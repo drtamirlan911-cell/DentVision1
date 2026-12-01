@@ -559,6 +559,7 @@ schoolRouter.get('/courses/managed', authenticate, requireAcademyOwner, async (r
     const courses = await prisma.course.findMany({
       where: { academyId: academyScope.academyId },
       include: {
+        lessons: { orderBy: { order: 'asc' } },
         _count: { select: { lessons: true, enrollments: true, assessmentAttempts: true, certificates: true } },
         academy: { select: { id: true, name: true } },
         lecturer: { select: { id: true, level: true } },
@@ -571,9 +572,23 @@ schoolRouter.get('/courses/managed', authenticate, requireAcademyOwner, async (r
         ...mapCourse(course),
         publicationStatus: course.publicationStatus,
         _count: course._count,
-        modules: course.meta && typeof course.meta === 'object' && !Array.isArray(course.meta)
-          ? (course.meta as Record<string, unknown>).modules || []
-          : [],
+        modules: (() => {
+          const stored = course.meta && typeof course.meta === 'object' && !Array.isArray(course.meta)
+            ? (course.meta as Record<string, unknown>).modules
+            : null;
+          if (Array.isArray(stored) && stored.length > 0) return stored;
+          if (course.lessons.length === 0) return [];
+          return [{
+            title: 'Модуль 1',
+            lessons: course.lessons.map((lesson, index) => ({
+              title: lesson.title,
+              type: lesson.videoUrl ? 'video' : 'text',
+              contentUrl: lesson.videoUrl || lesson.content || '',
+              duration: lesson.duration || 0,
+              order: index,
+            })),
+          }];
+        })(),
       })),
     });
   } catch (error) {
