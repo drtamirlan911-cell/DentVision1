@@ -57,7 +57,7 @@ test.describe('Universal organization self-service onboarding', () => {
           medical_lab: '/diagnostics/lab?workspace=medical-lab',
           diagnostic_center: '/diagnostics/center',
           supplier: '/supplier',
-          academy: '/school',
+          academy: '/academy/workspace',
           employer: '/employer',
         }[type];
         expect(body.data.nextPath, type + ' workspace').toBe(expectedNextPath);
@@ -83,7 +83,7 @@ test.describe('Universal organization self-service onboarding', () => {
           medical_lab: 'medical_lab_owner',
           diagnostic_center: 'diagnostic_owner',
           supplier: 'seller',
-          academy: 'lecturer',
+          academy: 'academy_owner',
           employer: 'employer_owner',
         }[type];
         const scopedOwner = await prisma.personRole.findFirst({
