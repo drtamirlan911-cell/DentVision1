@@ -65,6 +65,7 @@ function contextFromPerson(person: PersonWithContextRole, organizationId: string
 }
 
 const PARTNER_ROLE_PRIORITY: Record<string, number> = {
+  ACADEMY_OWNER: 120,
   DIAGNOSTIC_OWNER: 100,
   MEDICAL_LAB_OWNER: 100,
   DENTAL_LAB_OWNER: 100,
