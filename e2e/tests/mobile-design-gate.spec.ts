@@ -130,8 +130,9 @@ async function auditLayout(page: Page, route: string, device: string) {
     };
 
     const sidebar = document.querySelector('[data-testid="ecosystem-sidebar"]') as HTMLElement | null;
+    const compactShell = window.innerWidth < 768 || window.innerHeight < 520;
     const mobileDrawerOpen = sidebar?.getAttribute('data-mobile-open') === 'true';
-    const mobileDrawerHidden = window.innerWidth >= 1024
+    const mobileDrawerHidden = !compactShell
       || !sidebar
       || mobileDrawerOpen
       || sidebar.getBoundingClientRect().right <= 1;
