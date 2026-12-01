@@ -94,13 +94,19 @@ describe('permissionsForRole', () => {
     expect(p).not.toContain('inventory.read');
   });
 
-  it('STUDENT has academy read but no clinic-data access', () => {
+  it('STUDENT can use personal learning/career surfaces without clinic or employer-management grants', () => {
     const p = permissionsForRole('STUDENT');
     expect(p).toContain('academy.read');
     expect(p).not.toContain('patients.read');
     expect(p).not.toContain('patients.write');
     expect(p).not.toContain('medical.read');
     expect(p).not.toContain('appointments.read');
+    // CareerWorkspace reads/writes only the authenticated user's own resume,
+    // applications, invitations, interviews and offers. Employer vacancy and
+    // hiring-pipeline actions stay behind explicit jobs.* permissions.
+    expect(p).not.toContain('jobs.read');
+    expect(p).not.toContain('jobs.write');
+    expect(p).not.toContain('jobs.manage');
   });
 
   it('unknown/empty role yields no permissions', () => {
