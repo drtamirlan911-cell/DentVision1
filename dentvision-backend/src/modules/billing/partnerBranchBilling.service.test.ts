@@ -346,8 +346,10 @@ describe('partner invoice payment settlement', () => {
       currency: 'KZT',
       status: options.invoiceStatus ?? 'payment_pending',
       paymentId: options.linkedPaymentId === undefined ? 'payment-1' : options.linkedPaymentId,
-      periodStart: new Date('2026-12-01T00:00:00.000Z'),
-      periodEnd: new Date('2027-01-01T00:00:00.000Z'),
+      // This test exercises a future/scheduled billing period. Keep it ahead of the
+      // actual CI clock so settlement does not correctly activate it as already started.
+      periodStart: new Date('2027-01-01T00:00:00.000Z'),
+      periodEnd: new Date('2027-02-01T00:00:00.000Z'),
       subscription: {
         id: 'subscription-1',
         ownerType: 'PARTNER',
