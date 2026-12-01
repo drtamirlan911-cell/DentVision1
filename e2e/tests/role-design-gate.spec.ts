@@ -52,7 +52,7 @@ const ROUTES = [
   '/crm/medical-card','/crm/icd10','/crm/visits','/crm/documents','/crm/reminders','/crm/workflow','/crm/dental-chart','/crm/treatment-plans','/crm/clinic-settings','/crm/billing','/crm/patient-inbox','/crm/integrations/messaging','/crm/finance',
   '/shop','/shop/checkout','/shop/orders','/shop/favorites','/shop/suppliers',
   '/diagnostics','/diagnostics/referrals','/diagnostics/referrals/new','/diagnostics/centers','/diagnostics/labs','/diagnostics/laboratories','/diagnostics/patients','/diagnostics/results','/diagnostics/calendar','/diagnostics/statistics','/diagnostics/settings','/diagnostics/center','/diagnostics/lab','/diagnostics/workspace','/diagnostics/center-dashboard','/diagnostics/lab-dashboard','/diagnostics/registrations','/diagnostics/registration-requests',
-  '/school','/school/workspace','/academy/workspace','/school/course/e2e','/school/courses','/patient-portal',
+  '/school','/school/workspace','/academy/workspace','/school/course/e2e','/school/courses','/career','/career/applications','/career/invitations','/career/interviews','/career/offers','/career/resumes','/patient-portal',
 ] as const;
 
 type Role = {
@@ -111,7 +111,7 @@ const RESPONSIVE_ROUTES_BY_ROLE: Record<string, string[]> = {
   doctor: ['/crm/schedule','/crm/patients','/crm/visits'],
   assistant: ['/crm/schedule','/crm/patients','/crm/documents'],
   manager: ['/crm/schedule','/crm/patients','/analytics'],
-  regular: ['/school','/profile'],
+  regular: ['/school','/profile','/career','/career/applications','/career/invitations','/career/interviews','/career/offers','/career/resumes'],
   lecturer: ['/school/workspace','/school/workspace?tab=courses','/school/workspace?tab=profile'],
   'academy-owner': ['/academy/workspace','/academy/workspace?tab=courses','/academy/workspace?tab=students','/academy/workspace?section=team'],
   'supplier-owner': ['/supplier','/supplier?tab=team','/supplier?tab=finance'],
@@ -134,6 +134,8 @@ const RESPONSIVE_ROUTES_BY_ROLE: Record<string, string[]> = {
 
 function pageId(route: string, role?: Role): string | null {
   const p = new URL(route, BASE_URL).pathname.replace(/\/$/,'') || '/';
+  // CareerWorkspace is a personal, authenticated profile surface. It does not grant jobs.read/write/manage.
+  if (p === '/career' || p.startsWith('/career/')) return 'profile';
   // Partner labs use their canonical IAM page key, distinct from the clinic labs route.
   if (p === '/diagnostics/laboratories' && role?.pages.includes('diagnostics-laboratories') && !role.pages.includes('diagnostics-labs')) return 'diagnostics-laboratories';
   const map: Record<string,string> = {
