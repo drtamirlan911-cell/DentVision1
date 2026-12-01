@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { useIam } from '@/iam';
 import { getRoleDisplayLabel, useAuth } from '@/store/auth.store';
 import { firstAllowedCrmPath, pageIdFromPath } from '@/lib/roleAccess';
-import { getWorkspaceHomeTarget, getWorkspaceNavigationGroups, isClinicFinanceOnlyRole, isPartnerWorkspaceType, isWorkspaceNavigationActive, resolveWorkspaceRoleLabel } from '@/lib/workspaceNavigation';
+import { getWorkspaceHomeTarget, getWorkspaceNavigationGroups, isCandidatePersonalRole, isClinicFinanceOnlyRole, isPartnerWorkspaceType, isWorkspaceNavigationActive, resolveWorkspaceRoleLabel } from '@/lib/workspaceNavigation';
 
 export interface EcosystemSidebarProps { collapsed: boolean; setCollapsed: (value: boolean) => void; sidebarVisible: boolean; isMobile: boolean; sidebarOpen: boolean; user: UserType | null; logout: () => void; toggleSidebar: () => void; isGuest?: boolean; pendingApprovals?: number; isAdmin?: boolean; }
 type Item = { id: string; label: string; path: string; icon: React.ReactNode; page?: string; guest?: boolean };
@@ -26,6 +26,7 @@ const groups: Group[] = [
 ];
 const moreItems: Item[] = [
   { id: 'profile', label: 'Профиль', path: '/profile', icon: <UserRound /> },
+  { id: 'career', label: 'Карьерный кабинет', path: '/career', icon: <BriefcaseBusiness />, page: 'profile' },
   { id: 'settings', label: 'Настройки', path: '/settings', icon: <Settings /> },
   { id: 'help', label: 'Помощь', path: '/help', icon: <CircleHelp />, guest: true },
   { id: 'clinic-settings', label: 'Настройки клиники', path: '/crm/clinic-settings', icon: <Settings /> },
@@ -78,9 +79,12 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
   const [openGroups, setOpenGroups] = React.useState<Record<string, boolean>>({ core: true, care: true, partners: false, market: false, business: false });
   const text = (key: string, fallback: string) => { const v = t(key); return v && v !== key ? v : fallback; };
   const isPatient = String(iam.role || '').toLowerCase() === 'patient';
+  const isCandidate = isCandidatePersonalRole(String((user as any)?.platformRole || user?.role || ''));
   const canSee = (item: Item) => {
     if (item.id === 'active-workspace') return true;
     if (isGuest) return Boolean(item.guest);
+    if (item.id === 'career') return isCandidate && iam.canAccessPage('profile');
+    if (item.id === 'jobs' && isCandidate) return true;
     // Partner navigation is built from the active organization-scoped role.
     // Do not filter those items through a legacy/global clinic page list: it
     // can hide a valid lab/supplier/academy route after an organization switch.
@@ -127,13 +131,13 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
     ? groups.find((group) => group.id === 'market')?.items || []
     : [];
   const visibleMore = (requiresWorkspaceSelection
-    ? moreItems.filter((item) => ['profile', 'settings', 'help'].includes(item.id))
+    ? moreItems.filter((item) => ['profile', 'career', 'settings', 'help'].includes(item.id))
     : partnerWorkspace
-      ? moreItems.filter((item) => ['profile', 'settings', 'help'].includes(item.id))
+      ? moreItems.filter((item) => ['profile', 'career', 'settings', 'help'].includes(item.id))
       : clinicWorkspace
         ? moreItems.filter((item) => clinicFinanceOnly
-          ? ['profile', 'help'].includes(item.id)
-          : ['profile', 'settings', 'help', 'integrations'].includes(item.id))
+          ? ['profile', 'career', 'help'].includes(item.id)
+          : ['profile', 'career', 'settings', 'help', 'integrations'].includes(item.id))
         : moreItems
   ).filter(canSee).concat(contextualMoreItems.filter(canSee));
   const visibleAdmin = isAdmin ? adminItems.filter(canSee) : [];
@@ -150,7 +154,7 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
   const width = collapsed && !isMobile ? 76 : isMobile ? Math.min(320, Math.max(272, window.innerWidth - 24)) : 272;
   return <>
     {isMobile && sidebarOpen && <button type="button" aria-label={text('common.close','Закрыть')} className="fixed inset-0 z-[55] min-h-11 bg-black/50 backdrop-blur-[1px]" onClick={toggleSidebar} />}
-    <motion.aside role={isMobile && sidebarOpen ? 'dialog' : undefined} aria-modal={isMobile && sidebarOpen ? true : undefined} aria-label="Навигация DentVision" initial={false} animate={{ width, x: isMobile && !sidebarOpen ? -300 : 0 }} transition={{ type: 'spring', stiffness: 360, damping: 34 }} className="fixed inset-y-0 left-0 z-[60] flex flex-col overflow-hidden border-r border-[var(--dv-border)] bg-[var(--dv-sidebar)]">
+    <motion.aside role={isMobile && sidebarOpen ? 'dialog' : undefined} aria-modal={isMobile && sidebarOpen ? true : undefined} aria-label="Навигация DentVision" data-testid="ecosystem-sidebar" data-mobile-open={isMobile ? (sidebarOpen ? 'true' : 'false') : undefined} initial={false} animate={{ width, x: isMobile && !sidebarOpen ? -width - 8 : 0 }} transition={{ type: 'spring', stiffness: 360, damping: 34 }} className="fixed inset-y-0 left-0 z-[60] flex flex-col overflow-hidden border-r border-[var(--dv-border)] bg-[var(--dv-sidebar)]">
       <div className={cn('flex h-16 shrink-0 items-center border-b border-[var(--dv-border)] px-3', collapsed && !isMobile ? 'justify-center' : 'justify-between')}><button type="button" onClick={() => go('/')} aria-label="DentVision — главная" className="flex min-h-11 min-w-0 items-center gap-2.5"><Logo variant="compact" height={30} /></button>{isMobile ? <button type="button" onClick={toggleSidebar} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-[var(--dv-muted)]" aria-label={text('common.close','Закрыть')}><X size={18}/></button> : <button type="button" onClick={() => setCollapsed(!collapsed)} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-[var(--dv-muted)]" aria-label="Свернуть меню"><ChevronRight className={cn('transition-transform', !collapsed && 'rotate-180')} size={17}/></button>}</div>
       <div className="px-3 pt-3">{!isPatient && <button type="button" onClick={() => setOpen(true)} className={cn('flex w-full items-center gap-2.5 rounded-xl border border-[var(--dv-border)] bg-[var(--dv-surface)] px-2.5 py-2 text-left', collapsed && !isMobile && 'justify-center')}><span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[var(--dv-accent-soft)] text-[var(--dv-accent)]"><Command size={14}/></span>{(!collapsed || isMobile) && <><span className="flex-1 text-xs font-medium">Поиск</span><kbd className="rounded-md border px-1.5 py-0.5 text-[10px]">⌘K</kbd></>}</button>}</div>
       <div className={cn((collapsed && !isMobile) ? 'pt-2' : 'pt-3')}><EcosystemContextCard user={user} collapsed={collapsed && !isMobile} isGuest={isGuest} /></div>
