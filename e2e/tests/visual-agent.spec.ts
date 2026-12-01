@@ -24,7 +24,7 @@ const ROLES: readonly AgentRole[] = [
   { id: 'doctor', email: 'doctor-a@test.com', entry: /\/ai|\/crm/, journeys: ['/ai','/crm/dental-chart','/diagnostics/referrals'] },
   { id: 'assistant', email: 'assistant-a@test.com', entry: /\/ai|\/crm/, journeys: ['/crm/schedule','/crm/visits','/diagnostics/referrals'] },
   { id: 'manager', email: 'manager-a@test.com', entry: /\/ai|\/crm/, journeys: ['/ai','/crm/staff','/analytics'] },
-  { id: 'regular', email: 'regular@test.com', entry: /\/school(?:$|[?#])/, journeys: ['/school','/profile'] },
+  { id: 'regular', email: 'regular@test.com', entry: /\/school(?:$|[?#])/, journeys: ['/school','/profile','/career','/career/applications','/career/invitations','/career/interviews','/career/offers','/career/resumes'] },
   { id: 'lecturer', email: 'lecturer@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'LECTURER', organizationType: 'ACADEMY', label: 'Лектор' }, journeys: ['/school/workspace','/school/workspace?tab=courses','/school/workspace?tab=profile'] },
   { id: 'academy-owner', email: 'academy-owner@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'ACADEMY', label: 'Владелец академии' }, journeys: ['/academy/workspace','/academy/workspace?tab=courses','/academy/workspace?tab=students','/academy/workspace?section=team'] },
   { id: 'supplier-owner', email: 'supplier-owner@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'SUPPLIER', organizationType: 'SUPPLIER_COMPANY', label: 'Владелец' }, journeys: ['/supplier','/supplier?tab=team','/supplier?tab=finance'] },
@@ -243,7 +243,7 @@ async function inspect(page: Page, role: AgentRole, route: string, viewportId: s
 async function exerciseHands(page: Page, role: AgentRole, route: string, viewportId: string) {
   // Lecturer workflows create course and cohort records; keep this visual pass
   // read-only. Role-design E2E verifies the navigation and scoped entry contract.
-  if (role.id === 'lecturer' || role.id === 'academy-owner' || role.id.startsWith('supplier-') || role.id.startsWith('employer-')) {
+  if (role.id === 'regular' || role.id === 'lecturer' || role.id === 'academy-owner' || role.id.startsWith('supplier-') || role.id.startsWith('employer-')) {
     await writeEvidence(page, role, viewportId, '02_' + route + '_read_only');
     return;
   }
