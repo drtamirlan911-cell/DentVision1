@@ -99,6 +99,38 @@ const ROLES: readonly Role[] = [
 ] as const;
 
 
+const SPECIALIST_PARTNER_ROLES: readonly (Role & {
+  home: string;
+  primarySidebarLabel: string;
+  forbiddenSidebarLabels?: string[];
+  deniedTabPath?: string;
+})[] = [
+  { id: 'diagnostic-admin', email: 'diagnostic-admin@test.com', label: 'Администратор диагностического центра', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-results', 'diagnostics-calendar', 'diagnostics-statistics', 'diagnostics-settings', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=worklist', primarySidebarLabel: 'Рабочая очередь', forbiddenSidebarLabels: ['Касса'] },
+  { id: 'diagnostic-manager', email: 'diagnostic-manager@test.com', label: 'Управляющий диагностического центра', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-results', 'diagnostics-calendar', 'diagnostics-statistics', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=worklist', primarySidebarLabel: 'Рабочая очередь', forbiddenSidebarLabels: ['Настройки центра', 'Касса'] },
+  { id: 'radiologist', email: 'radiologist@test.com', label: 'Рентгенолог', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-results', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=worklist', primarySidebarLabel: 'Назначенные исследования', forbiddenSidebarLabels: ['Сотрудники', 'Финансы и расчёты'], deniedTabPath: '/diagnostics/center?tab=team' },
+  { id: 'radiology-technician', email: 'radiology-technician@test.com', label: 'Рентген-лаборант', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=worklist', primarySidebarLabel: 'Назначенные исследования', forbiddenSidebarLabels: ['Сотрудники', 'Финансы и расчёты', 'Настройки центра'], deniedTabPath: '/diagnostics/center?tab=team' },
+  { id: 'diagnostic-reception', email: 'diagnostic-reception@test.com', label: 'Регистратура диагностического центра', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=worklist', primarySidebarLabel: 'Входящая очередь', forbiddenSidebarLabels: ['Касса', 'Сотрудники'], deniedTabPath: '/diagnostics/center?tab=team' },
+  { id: 'diagnostic-finance', email: 'diagnostic-finance@test.com', label: 'Финансы диагностического центра', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-statistics', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=cashier', primarySidebarLabel: 'Касса и оплаты', forbiddenSidebarLabels: ['Рабочая очередь', 'Назначенные исследования', 'Результаты'], deniedTabPath: '/diagnostics/center?tab=team' },
+  { id: 'diagnostic-quality', email: 'diagnostic-quality@test.com', label: 'Контроль качества диагностики', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-results', 'diagnostics-statistics', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/results', primarySidebarLabel: 'Результаты на проверку', forbiddenSidebarLabels: ['Сотрудники', 'Финансы и расчёты'], deniedTabPath: '/diagnostics/center?tab=team' },
+
+  { id: 'medical-lab-admin', email: 'medical-lab-admin@test.com', label: 'Администратор медицинской лаборатории', family: 'medical-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=medical-lab', primarySidebarLabel: 'Заказы и образцы' },
+  { id: 'medical-lab-manager', email: 'medical-lab-manager@test.com', label: 'Управляющий медицинской лаборатории', family: 'medical-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=medical-lab', primarySidebarLabel: 'Заказы и образцы' },
+  { id: 'medical-lab-reception', email: 'medical-lab-reception@test.com', label: 'Регистратура медицинской лаборатории', family: 'medical-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=medical-lab', primarySidebarLabel: 'Заказы и образцы' },
+  { id: 'medical-lab-validator', email: 'medical-lab-validator@test.com', label: 'Валидатор результатов', family: 'medical-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=medical-lab', primarySidebarLabel: 'Заказы и образцы', forbiddenSidebarLabels: ['Финансы'], deniedTabPath: '/diagnostics/lab?workspace=medical-lab&tab=finance' },
+  { id: 'medical-lab-doctor', email: 'medical-lab-doctor@test.com', label: 'Врач лаборатории', family: 'medical-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=medical-lab', primarySidebarLabel: 'Заказы и образцы', forbiddenSidebarLabels: ['Финансы'], deniedTabPath: '/diagnostics/lab?workspace=medical-lab&tab=finance' },
+  { id: 'medical-lab-finance', email: 'medical-lab-finance@test.com', label: 'Финансы медицинской лаборатории', family: 'medical-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=medical-lab&tab=finance', primarySidebarLabel: 'Расчёты и выплаты', forbiddenSidebarLabels: ['Заказы и образцы'], deniedTabPath: '/diagnostics/lab?workspace=medical-lab&tab=operations' },
+  { id: 'medical-lab-quality', email: 'medical-lab-quality@test.com', label: 'Контроль качества лаборатории', family: 'medical-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=medical-lab', primarySidebarLabel: 'Заказы и образцы', forbiddenSidebarLabels: ['Финансы'], deniedTabPath: '/diagnostics/lab?workspace=medical-lab&tab=finance' },
+
+  { id: 'dental-lab-admin', email: 'dental-lab-admin@test.com', label: 'Администратор зуботехнической лаборатории', family: 'dental-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=dental-lab', primarySidebarLabel: 'Мои приоритетные задачи' },
+  { id: 'dental-lab-manager', email: 'dental-lab-manager@test.com', label: 'Управляющий зуботехнической лаборатории', family: 'dental-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=dental-lab', primarySidebarLabel: 'Мои приоритетные задачи' },
+  { id: 'lab-coordinator', email: 'lab-coordinator@test.com', label: 'Координатор лаборатории', family: 'dental-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=dental-lab&tab=priority', primarySidebarLabel: 'Мои приоритетные задачи', forbiddenSidebarLabels: ['Команда и назначения', 'Услуги и цены', 'Отправка и доставка', 'Финансы'], deniedTabPath: '/diagnostics/lab?workspace=dental-lab&tab=finance' },
+  { id: 'cad-designer', email: 'cad-designer@test.com', label: 'CAD-дизайнер', family: 'dental-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=dental-lab&tab=priority', primarySidebarLabel: 'Мои приоритетные задачи', forbiddenSidebarLabels: ['Команда и назначения', 'Услуги и цены', 'Отправка и доставка', 'Финансы'], deniedTabPath: '/diagnostics/lab?workspace=dental-lab&tab=finance' },
+  { id: 'ceramist', email: 'ceramist@test.com', label: 'Керамист', family: 'dental-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=dental-lab&tab=priority', primarySidebarLabel: 'Мои приоритетные задачи', forbiddenSidebarLabels: ['Команда и назначения', 'Услуги и цены', 'Отправка и доставка', 'Финансы'], deniedTabPath: '/diagnostics/lab?workspace=dental-lab&tab=finance' },
+  { id: 'orthodontic-technician', email: 'orthodontic-technician@test.com', label: 'Ортодонтический техник', family: 'dental-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=dental-lab&tab=priority', primarySidebarLabel: 'Мои приоритетные задачи', forbiddenSidebarLabels: ['Команда и назначения', 'Услуги и цены', 'Отправка и доставка', 'Финансы'], deniedTabPath: '/diagnostics/lab?workspace=dental-lab&tab=finance' },
+  { id: 'qc-specialist', email: 'qc-specialist@test.com', label: 'Контроль качества лаборатории', family: 'dental-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=dental-lab&tab=quality', primarySidebarLabel: 'Очередь QC', forbiddenSidebarLabels: ['Команда и назначения', 'Услуги и цены', 'Отправка и доставка', 'Финансы'], deniedTabPath: '/diagnostics/lab?workspace=dental-lab&tab=finance' },
+  { id: 'lab-finance', email: 'lab-finance@test.com', label: 'Финансы лаборатории', family: 'dental-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=dental-lab&tab=finance', primarySidebarLabel: 'Счета и выплаты', forbiddenSidebarLabels: ['Мои приоритетные задачи', 'Очередь QC', 'Команда и назначения'], deniedTabPath: '/diagnostics/lab?workspace=dental-lab&tab=team' },
+];
+
 const RESPONSIVE_ROUTES_BY_ROLE: Record<string, string[]> = {
   // Full role × route authorization and screen audit remains exhaustive in role-1280.
   // Other viewports sample the highest-value workflows; the independent Mobile Design
@@ -1169,4 +1201,72 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
       }).toBe('/login');
     }
   });
+});
+
+
+test.describe('Specialist partner workspace role acceptance', () => {
+  test.describe.configure({ mode: 'default', timeout: 120000 });
+
+  for (const role of SPECIALIST_PARTNER_ROLES) {
+    test(role.id + ': scoped cabinet, operational menu and denied tab', async ({ page }, info) => {
+      test.skip(
+        info.project.name !== 'role-1280',
+        'The specialist role journeys run once at desktop; the main role matrix owns the responsive release gate.',
+      );
+      const problems = collectors(page);
+      await login(page, role.email);
+      await activatePartnerWorkspace(page, role);
+      await expect.poll(() => page.locator('body').innerText().catch(() => ''), {
+        timeout: 12000,
+        message: role.id + ': specialist cabinet did not render after context switch',
+      }).toMatch(/.{20,}/s);
+      await expect(page.getByTestId('workspace-switcher-trigger'), role.id + ': scoped role label missing')
+        .toContainText(role.label);
+      expect(role.entry.test(page.url()), role.id + ': wrong post-switch cabinet ' + page.url()).toBeTruthy();
+
+      await page.goto(BASE_URL + role.home, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await waitForRouteReady(page, role, role.home);
+      await waitForRouteActivity(page, role.id, role.home);
+      await shellAudit(page, role, role.home);
+      await inspectForms(page, role, role.home);
+      await inspectDialogsAndMenus(page, role, role.home);
+      await inspectVisualSemantics(page, role, role.home);
+
+      const sidebar = page.getByTestId('ecosystem-sidebar');
+      await expect(sidebar, role.id + ': contextual sidebar missing').toBeVisible();
+      const sidebarText = await sidebar.innerText();
+      expect(sidebarText, role.id + ': role-specific primary work is missing').toContain(role.primarySidebarLabel);
+      for (const forbidden of role.forbiddenSidebarLabels || []) {
+        expect(sidebarText, role.id + ': forbidden sidebar action visible: ' + forbidden).not.toContain(forbidden);
+      }
+
+      if (role.deniedTabPath) {
+        await page.goto(BASE_URL + role.deniedTabPath, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        await waitForRouteReady(page, role, role.deniedTabPath);
+        await waitForRouteActivity(page, role.id, role.deniedTabPath);
+        const requestedTab = new URL(role.deniedTabPath, BASE_URL).searchParams.get('tab');
+        await expect.poll(() => new URL(page.url()).searchParams.get('tab'), {
+          timeout: 10000,
+          intervals: [100, 250, 500, 1000],
+          message: role.id + ': unauthorized deep-linked tab was not normalized to an allowed destination',
+        }).not.toBe(requestedTab);
+      }
+
+      await page.goto(BASE_URL + role.home, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await waitForRouteReady(page, role, role.home);
+      await waitForRouteActivity(page, role.id, role.home);
+      const evidenceDir = path.join(VISUAL_EVIDENCE_ROOT, 'partner-specialists', role.id);
+      await fs.mkdir(evidenceDir, { recursive: true });
+      await page.screenshot({ path: path.join(evidenceDir, 'role-1280.png'), fullPage: true });
+      await fs.writeFile(
+        path.join(evidenceDir, 'runtime.json'),
+        JSON.stringify({ role: role.id, home: role.home, deniedTabPath: role.deniedTabPath || null, sidebarText }, null, 2),
+        'utf8',
+      );
+      expect(problems.console, role.id + ': browser console errors').toEqual([]);
+      expect(problems.page, role.id + ': page runtime errors').toEqual([]);
+      expect(problems.requests, role.id + ': failed browser requests').toEqual([]);
+      expect(problems.server, role.id + ': server errors').toEqual([]);
+    });
+  }
 });
