@@ -3175,5 +3175,6 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - Investigated exact-head run `46895174420` on `a9220057b0cc06dd10709baf35651766bc25e874`. Backend lint, frontend lint, lint/test/build, core E2E, Browser UX and Mobile Design succeeded; Role/Context was cancelled and all later visual/owner gates were skipped.
 - The E2E job had `timeout-minutes: 60` but sequentially executed the full role, visual-agent, business-owner and organization-owner matrix. The cancelled job reached the one-hour boundary.
 - Increased the same job timeout to 180 minutes; did not remove, skip or reorder any release gate.
+- Follow-up: the GitHub REST ref update started Quality Gate on `push`, but the full CI workflow did not start because its push filter covered only `main`. Added `integrate/**` to the CI push trigger and unified push/PR concurrency by source branch, so connector-updated integration branches receive the full release matrix without retaining duplicate runs.
 - Verification so far: Prettier check and `git diff --check` pass. A new exact-head workflow run is required before claiming full CI success or changing release status.
 - No production/staging database, PHI, secrets, provider payment, legal signature or deployment was touched.

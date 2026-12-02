@@ -2,13 +2,15 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - 'integrate/**'
   pull_request:
     branches: [main]
 
 concurrency:
-  # Clean restart marker: every push supersedes the previous CI execution.
-  group: dentvision-ci-${{ github.workflow }}-${{ github.ref }}
+  # Coalesce push and pull_request runs against the same source branch.
+  group: dentvision-ci-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:

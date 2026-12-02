@@ -923,4 +923,5 @@ PARTNER-003 verifies only the current basic handoff and production path. It does
 - Exact-head CI run `46895174420`: backend lint, frontend lint, full lint/test/build gate, core E2E, Browser UX and Mobile Design completed successfully. The E2E job ended as `cancelled` at approximately the 60-minute boundary during Role/Context; Visual Agent and business/organization-owner gates were skipped.
 - Root cause: `.github/workflows/ci.yml` gave one sequential job a 60-minute timeout while it ran core E2E, Browser UX, Mobile, Role/Context, Visual Agent and owner journeys.
 - Candidate correction: raise that job budget to 180 minutes, keeping all release gates enabled. This is a CI-capacity correction, not a test pass or release approval.
+- GitHub API ref update triggered a push/Quality Gate run but not the CI workflow because its push filter was main-only. The workflow now also runs on `integrate/**` pushes; push and pull-request events use the same branch-based concurrency key.
 - Pre-push verification: Prettier check and `git diff --check` pass; exact-head CI on the corrected workflow is still required. Release remains NOT READY.
