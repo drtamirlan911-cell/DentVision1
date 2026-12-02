@@ -1,3 +1,13 @@
+## Continuation checkpoint — 2026-12-02 (deterministic CRM visual evidence)
+
+- Continue on PR #353 / `integrate/jarvis-product-knowledge-20261125`; no new branch, merge to main, force push, or production/staging writes.
+- Mobile design gate now selects `E2E Clinic A` through the workspace switcher and verifies the seeded patient + appointment render before visual snapshots. This avoids capturing a different, empty clinic membership for the owner test account.
+- E2E seed now assigns `Appointment.branchId` to the same active default branch as the seeded patient, for both upsert update and create paths.
+- Previous parent: `01aa386c364f1a598cdf48563baaaf0fa2239f4b`. Core E2E, browser UX, mobile layout, Quality Gate and RB-034 passed; role/context gate was still running. The new head must have its own exact-SHA checks.
+- RB-035 remains open for route × role × tenant × organization × clinic × branch × session allow/deny and mutation/lifecycle evidence. Vite entry bundle warning remains an independent performance follow-up.
+
+---
+
 ## Continuation checkpoint — 2026-12-02 (canonical IAM role parity, PR #353)
 
 - Canonical repo: `drtamirlan911-cell/DentVision1`; continue only on PR #353 / `integrate/jarvis-product-knowledge-20261125`; main baseline `88ac207cefad1ba42e3b272b3e4a868662eb91bb`; do not merge or create parallel branches. PR #351 remains OPEN/DRAFT and is not a wholesale target.

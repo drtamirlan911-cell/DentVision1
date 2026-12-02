@@ -1,3 +1,13 @@
+## 2026-12-02 — Stabilize CRM E2E branch and workspace evidence (PR #353)
+
+- Mobile-design screenshots previously showed a different clinic membership for `owner-a@test.com` than the static test-data clinic; the responsive gate did not explicitly choose the seeded tenant. It now switches to and asserts `E2E Clinic A` through the real WorkspaceSwitcher.
+- The mobile gate now requires the deterministic patient card and matching schedule appointment to render before CRM screenshots are saved; geometry checks alone were insufficient to prove representative data was visible.
+- `seed-e2e.ts` assigns `branchId` to appointment records on both upsert paths, aligned with the already branch-assigned patient and the appointments list API filter.
+- This is test-fixture and evidence determinism work only. It does not change production data, authorize access, or close RB-035.
+- The previous exact-head CI run passed core E2E, browser UX and mobile geometry; role/context gate was still running. The new exact head needs full fresh CI/Quality/RB-034/Preview verification.
+
+---
+
 ## 2026-12-02 — Canonical IAM role/browser matrix parity (PR #353)
 
 - Continued only on `integrate/jarvis-product-knowledge-20261125`; no new branch, main merge or force update.

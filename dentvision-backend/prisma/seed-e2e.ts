@@ -251,6 +251,7 @@ async function ensureE2EPatientFixture(clinicId: string, patientUser: { id: stri
     },
     update: {
       doctorId: doctor.id,
+      branchId: defaultBranch[0].id,
       duration: 45,
       status: 'confirmed',
       type: 'Консультация',
@@ -261,6 +262,7 @@ async function ensureE2EPatientFixture(clinicId: string, patientUser: { id: stri
       clinicId,
       patientId: patient.id,
       doctorId: doctor.id,
+      branchId: defaultBranch[0].id,
       date: appointmentDate,
       time: '11:30',
       duration: 45,

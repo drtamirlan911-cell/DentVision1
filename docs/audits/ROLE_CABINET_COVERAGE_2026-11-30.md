@@ -1,3 +1,15 @@
+## 2026-12-02 follow-up — deterministic Clinic A CRM visual evidence
+
+- Review of `visual-evidence-mobile` showed the mobile gate logged in as `owner-a@test.com` but did not explicitly select the seeded Clinic A workspace. Its screenshot could therefore reflect another available clinic membership with zero seeded patients, even while the switcher correctly displayed a clinic-owner role.
+- The mobile login helper now selects the exact `E2E Clinic A` scope via the real workspace switcher and asserts it is active. Before saving screenshots it requires the seeded `Иван Петров` patient card and matching appointment to render on the Patients and Schedule routes.
+- `seed-e2e.ts` already assigns the patient to the active default branch; the appointment upsert previously omitted `branchId`. Both create and update paths now assign the same branch, matching the appointment API's selected-branch query filter.
+- This closes a visual-fixture determinism gap, not the complete RB-035 permission/data-isolation matrix. All roles, unauthorized routes, mutations, branch/session combinations and complete domain lifecycles still require independent evidence.
+- Previous parent `01aa386` passed core E2E, browser UX, mobile layout gate, Quality Gate and RB-034; role/context gate had not finished when this follow-up was authored. Re-run exact-head checks after this change.
+
+**Cabinet evidence quality improved; role and release acceptance remain PARTIAL.**
+
+---
+
 ## 2026-12-02 source follow-up — full canonical role identity parity
 
 - Reviewed PR #353 parent `55d2797e2196b73bf3e5972494cb9caa20f1d3c3`; the branch is still OPEN / not merged and the main baseline remains `88ac207cefad1ba42e3b272b3e4a868662eb91bb`.

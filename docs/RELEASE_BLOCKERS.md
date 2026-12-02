@@ -1,3 +1,16 @@
+## Current release checkpoint — 2026-12-02 (deterministic CRM visual fixtures, PR #353)
+
+- Mobile visual evidence now explicitly activates `E2E Clinic A` after login and asserts that the seeded patient and appointment are rendered before saving CRM screenshots. The former mobile gate checked layout geometry but could capture another first-listed clinic membership with no seeded CRM records.
+- E2E appointment fixture now sets `Appointment.branchId` to the same active default branch already assigned to the patient. The appointments API filters by active branch; a branchless fixture could disappear after a branch was selected.
+- This change corrects the E2E validation context and seed consistency; it does not imply a production CRM data defect or certify tenant authorization. RB-035 remains OPEN.
+- Previous exact-head parent `01aa386c364f1a598cdf48563baaaf0fa2239f4b`: Quality Gate and RB-034 succeeded; core E2E, browser UX and mobile geometry gate succeeded; role/context gate was still running when this follow-up was prepared. All checks must run again on the new exact head.
+- Performance follow-up remains OPEN: Vite build reported the main entry chunk at 741.68 KB minified / 233.47 KB gzip and vendor-charts at 432.22 KB / 123 KB gzip. Do not raise or suppress the chunk warning threshold; evaluate route/feature lazy loading in a separate verified change.
+- Existing legal/EDS, PHI retention/restore, branch-protection, complete RB-035, official payment provider, DICOM/PACS/LIS, mobile clinical odontogram and partner lifecycle blockers remain OPEN or PARTIAL.
+
+**Release classification: NOT READY.**
+
+---
+
 ## Current release checkpoint — 2026-12-02 (canonical role/browser matrix parity, PR #353)
 
 - **Canonical repository:** drtamirlan911-cell/DentVision1. Continue only on PR #353 / branch integrate/jarvis-product-knowledge-20261125; target main remains 88ac207cefad1ba42e3b272b3e4a868662eb91bb. PR #353 is OPEN / not merged. PR #351 remains separate and is not a wholesale merge target.

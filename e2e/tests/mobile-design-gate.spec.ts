@@ -37,12 +37,28 @@ async function gotoStable(page: Page, url: string, attempts = 3) {
   throw lastError;
 }
 
+async function activateSeededClinicWorkspace(page: Page) {
+  const trigger = page.getByTestId('workspace-switcher-trigger');
+  await expect(trigger, 'workspace switcher must finish hydration before visual evidence').toBeVisible({ timeout: 15000 });
+  const activeLabel = await trigger.getAttribute('aria-label') || '';
+  if (activeLabel.includes('E2E Clinic A')) return;
+
+  await trigger.click();
+  const menu = page.getByTestId('workspace-switcher-menu');
+  await expect(menu, 'workspace menu must open before selecting the seeded clinic').toBeVisible({ timeout: 10000 });
+  const clinic = menu.locator('button[data-workspace-scope="CLINIC"]').filter({ hasText: 'E2E Clinic A' });
+  await expect(clinic, 'the canonical E2E Clinic A workspace must be unique').toHaveCount(1);
+  await clinic.click();
+  await expect(menu).toBeHidden({ timeout: 15000 });
+  await expect(trigger, 'the visual gate must use the seeded Clinic A context').toHaveAttribute('aria-label', /E2E Clinic A/);
+}
 async function login(page: Page) {
   await gotoStable(page, `${BASE_URL}/login?role=owner`);
   await page.locator('input[autocomplete="username"]').fill(E2E_USER);
   await page.locator('input[autocomplete="current-password"]').fill(E2E_PASSWORD);
   await page.getByRole('button', { name: 'Войти в DentVision' }).click();
   await page.waitForURL(/\/ai(?:$|[?#])/, { timeout: 30000 });
+  await activateSeededClinicWorkspace(page);
 }
 
 function routeReadySelector(route: string): string | null {
@@ -247,6 +263,17 @@ test.describe('DentVision responsive design release gate', () => {
     for (const route of CRITICAL_ROUTES) {
       await gotoStable(page, `${BASE_URL}${route}`);
       await waitForVisualReady(page, route);
+
+      // Keep CRM evidence on the deterministic seeded tenant and prove
+      // the patient and appointment are loaded before capturing screenshots.
+      if (route === '/crm/patients') {
+        await expect(page.getByTestId('patient-card').filter({ hasText: 'Иван Петров' }).first(),
+          'Clinic A patient fixture must be visible before capturing the patient cabinet').toBeVisible({ timeout: 15000 });
+      }
+      if (route === '/crm/schedule') {
+        await expect(page.getByText('Иван Петров', { exact: true }).first(),
+          'Clinic A appointment fixture must be visible before capturing the schedule').toBeVisible({ timeout: 15000 });
+      }
 
       if (new URL(page.url()).pathname === '/login') {
         await login(page);

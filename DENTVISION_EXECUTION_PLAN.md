@@ -1,3 +1,13 @@
+## 2026-12-02 — Keep visual evidence on a seeded clinic context (PR #353)
+
+- Use the real workspace switcher to select `E2E Clinic A` before mobile screenshots. Never infer that the first visible clinic membership is the canonical seeded test tenant.
+- Require a deterministic patient card and schedule appointment on CRM visual routes; assert branch-consistent fixture data so a green layout gate also proves representative CRM data is visible.
+- Keep branch/session security, negative authorization combinations and all domain mutation/lifecycle tests in RB-035; profile identity parity and screenshot geometry are not authorization certification.
+- Re-check every CI gate, Quality Gate, RB-034 and Vercel Preview on the new exact PR head. Do not reuse old-SHA statuses.
+- Continue with bundle splitting only after the CRM visual run is stable; preserve existing chunk budgets rather than suppressing the warning.
+
+---
+
 ## 2026-12-02 — Lock canonical role inventory to browser acceptance (PR #353)
 
 - Keep the 49 role identities synchronized with the 8 clinic + 28 diagnostic/medical-lab/dental-lab canonical registry entries. The new E2E parity test is the source-level guard for both role-design and Visual Agent.
