@@ -42,11 +42,12 @@ export default function DiagnosticsLayout() {
     scopeType: orgType,
     roleKey: activeWorkspace?.roleKey || activeWorkspace?.role,
     effectiveRole: user?.effectiveRole || user?.role,
-  }  const visibleItems = useMemo(() => DIAG_SUBNAV.filter(item => canShowDiagnosticsNavigationItem(item, {
+  });
+  const visibleItems = useMemo(() => DIAG_SUBNAV.filter(item => canShowDiagnosticsNavigationItem(item, {
     scopeType: orgType,
     platformRole,
     permissions: iam.permissions,
-  })), [platformRole, orgType, iam.permissions]);]);
+  })), [platformRole, orgType, iam.permissions]);
 
   if (authLoading) {
     return <div className="flex h-full min-h-64 items-center justify-center text-sm text-txt-muted">Загрузка рабочего контекста…</div>;
