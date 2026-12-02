@@ -951,8 +951,13 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
     try { await fs.access(runtimePath); } catch { await fs.writeFile(runtimePath, JSON.stringify({ testStatus: info.status, testError: info.error?.message || null }, null, 2), 'utf8'); }
   });
 
+  const ROLE_ACCEPTANCE_PROJECTS = new Set(['role-1280', 'role-tablet-820', 'role-mobile']);
   for(const role of ROLES){
     test(role.id+': every declared and discovered screen plus security boundary',async({page},info)=>{
+      test.skip(
+        !ROLE_ACCEPTANCE_PROJECTS.has(info.project.name),
+        'Canonical role/route acceptance runs on desktop 1280, tablet 820 and mobile 390; Visual Agent and Mobile Design cover the additional desktop, mobile and WebKit viewports.',
+      );
       const problems=collectors(page);
       await login(page,role.email);
       await activatePartnerWorkspace(page, role);

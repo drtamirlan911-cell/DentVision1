@@ -1,3 +1,11 @@
+## 2026-12-02 follow-up — remove duplicate responsive role-gate runs
+
+- The exhaustive role/context suite enumerates 49 role identities across eight Playwright projects, while the full route × role authorization audit itself executes only in `role-1280`; other projects perform responsive route sampling and screenshots.
+- The role acceptance matrix is being constrained to three canonical geometry profiles: desktop 1280, tablet 820 and mobile 390. The dedicated Visual Agent still covers all roles across desktop/tablet/mobile, and Mobile Design still owns the additional widths and WebKit/iPhone coverage. No role identity, primary/forbidden action assertion, tenant isolation check or route authorization assertion is removed.
+- This is a CI de-duplication, not a relaxation of the authorization model. Exact-head CI must verify the new test selection before it is accepted.
+
+---
+
 ## 2026-12-02 follow-up — permission-aware nested diagnostics navigation
 
 - Source review found a second navigation layer in `DiagnosticsLayout`. Its previous filter used organization type and the broad `diagnostics` page grant, so finance-only diagnostic-center and laboratory roles could see clinical work links such as Results and Calendar.
