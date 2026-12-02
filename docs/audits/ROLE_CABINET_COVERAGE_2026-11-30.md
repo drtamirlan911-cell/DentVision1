@@ -1,9 +1,21 @@
+## 2026-12-02 source follow-up — full canonical role identity parity
+
+- Reviewed PR #353 parent `55d2797e2196b73bf3e5972494cb9caa20f1d3c3`; the branch is still OPEN / not merged and the main baseline remains `88ac207cefad1ba42e3b272b3e4a868662eb91bb`.
+- Confirmed 49 distinct identities in `role-design-gate.spec.ts` (27 base + 22 specialist) and 49 in `visual-agent.spec.ts`; Visual Agent runs desktop, tablet and mobile journeys.
+- Confirmed the canonical registries still contain 8 clinic and 28 diagnostic/medical-lab/dental-lab roles. Added a regression test that parses those registries and checks all 36 keys have a role-design and Visual Agent identity; it explicitly maps MEDICAL_LAB_TECHNICIAN to medical-lab-tech.
+- The test is a coverage-integrity guard, not a replacement for RB-035. Direct route/action/tenant/clinic/branch/session authorization and full domain mutation/lifecycle acceptance remain open.
+- On the reviewed parent: CI run 6624 CANCELLED; Quality Gate 11259 SUCCESS; RB-034 1650 SUCCESS; Vercel commit status SUCCESS. A new commit requires all exact-head checks again.
+
+**Role cabinet acceptance remains PARTIAL; release remains NOT READY.**
+
+---
+
 # DentVision1 — Full Role & Cabinet Coverage Audit
 
-**Audit date:** 2026-12-01 (follow-up snapshot)  
+**Audit date:** 2026-12-02 (source follow-up)  
 **Repository:** `drtamirlan911-cell/DentVision1`  
 **Integration branch:** `integrate/jarvis-product-knowledge-20261125`  
-**Audit baseline:** `825f00bb2f6d02b0747a4fc5cbb630f48653a321`  
+**Audit baseline:** `55d2797e2196b73bf3e5972494cb9caa20f1d3c3` (reviewed parent before parity-gate commit)  
 **Source correction:** `e1eb9df2e1779def79378051912b05775664a5d4`  
 **Normative sources:** `docs/DENTVISION_MASTER_SPEC.md` v5.0 and `docs/PRODUCT/CABINET_UX_AND_WORKFLOW_STANDARD.md`
 
@@ -16,7 +28,7 @@ The source contains substantially more roles than the current browser role fixtu
 - additional supplier, academy, lecturer, employer, patient, student and platform identities;
 - **11 legacy/global `UserRole` enum values**, with aliases and organization-scoped roles layered on top.
 
-The browser role-design gate and Visual Agent each now declare **27 sample identities**. Both cover all eight canonical clinic roles (owner, admin, manager, doctor, assistant, receptionist, cashier and accountant), student, lecturer, academy owner, supplier owner/manager/seller, all three employer roles, patient, diagnostic-center owner/operator, medical-lab owner/technician, dental-lab owner/technician, superadmin, support and a clinic-lab technician. This remains a sample, not the full canonical role inventory: most of the 28 specialized diagnostic / medical-lab / dental-lab roles still lack individual browser profiles. Lecturer uses `LECTURER` as its switcher scope but receives an `ACADEMY` organization claim; suppliers use `SUPPLIER` as their switcher scope and `SUPPLIER_COMPANY` in the canonical JWT organization type. Employer and supplier profiles start in a base student identity before explicit scoped-workspace switching.
+The current source candidate has an expanded browser identity matrix: role-design declares 27 base profiles plus 22 specialist partner profiles (49 unique identities), and Visual Agent represents the same 49 identities at desktop, tablet and mobile. Together the role matrices cover all 8 canonical clinic roles and all 28 canonical diagnostic / medical-lab / dental-lab roles, plus patient/student, lecturer, academy owner, supplier, employer and platform identities. MEDICAL_LAB_TECHNICIAN has an explicit mapping to the medical-lab-tech test profile. A new parity regression reads the canonical role registries and asserts every one of the 36 clinic/partner role keys has a matching role-design and Visual Agent profile. This closes the earlier missing-profile enumeration gap, but not full authorization, workflow or release certification.
 
 The audit therefore classifies the ecosystem as **PARTIAL / NOT RELEASE-READY**. Existing routes, menus and role-matrix unit tests are not equivalent to full workflow, privacy, mobile and visual acceptance for every role.
 
@@ -137,13 +149,15 @@ The Prisma `UserRole` enum currently contains 11 values: `OWNER`, `DOCTOR`, `ASS
 
 ### 3.1 Browser role-design gate
 
-The current `e2e/tests/role-design-gate.spec.ts` declares **27 seeded identities**: the eight clinic roles, `regular/student`, `lecturer`, `academy-owner`, `supplier-owner`, `supplier-manager`, `supplier-seller`, all three employer roles, `patient`, diagnostic owner/operator, medical-lab owner/technician, dental-lab owner/technician, `superadmin`, `support` and `clinic-lab-tech`.
+At reviewed source parent 55d2797, the gate declares **49 unique role identities** in two arrays: 27 general / base profiles plus 22 specialist partner profiles. The specialist array contains seven diagnostic-center, seven medical-laboratory and eight dental-laboratory employees. The combined arrays cover the full canonical registry: all 8 clinic roles and all 28 diagnostic / medical-lab / dental-lab roles.
 
-The gate checks declared/discovered routes and security boundaries at its main desktop project, and samples responsive journeys at other sizes. It now includes supplier owner/manager/seller and academy owner, as well as all three employer roles. The Student profile covers personal `/career/*` routes through the profile page grant, without adding employer `jobs.*` permissions. It still does not include a distinct `job_seeker` IAM identity or all specialist roles in the 8 + 28 scoped-role registries.
+The gate performs role-aware sign-in, active workspace selection, expected-entry and role-label assertions, route discovery, screen/security checks and responsive sampling. The 22 specialist profiles receive a dedicated workspace acceptance journey for primary/forbidden navigation and selected denied deep-link normalization. That specialist acceptance journey is intentionally desktop-only; its existence does not prove every specialist mutation or branch-level workflow.
+
+A new parity test reads `clinicRoleAccessRegistry.ts` and `roleAccessRegistry.ts`, checks the expected 8 + 28 canonical counts, and maps every canonical key to a role-design identity. The one deliberate alias is `MEDICAL_LAB_TECHNICIAN` → `medical-lab-tech`. It also checks that the same canonical roles exist in Visual Agent. This keeps the browser fixture synchronized with future registry changes.
 
 ### 3.2 Visual Agent
 
-`e2e/tests/visual-agent.spec.ts` now declares **27 identities**, including separate cashier, accountant and receptionist journeys, supplier owner/manager/seller, lecturer, academy owner, all three employer roles, patient, diagnostic and laboratory representatives. The Student profile also samples `/career` overview, applications, invitations, interviews, offers and resumes. It captures screenshots and runtime checks for declared journeys at desktop, tablet and mobile viewports. The lecturer uses `LECTURER` switcher scope but `ACADEMY` in its JWT organization claim; supplier profiles use `SUPPLIER` switcher scope and `SUPPLIER_COMPANY` in the JWT organization claim. The matrix still does not cover a distinct `job_seeker` IAM role or most diagnostic/laboratory specialists.
+`e2e/tests/visual-agent.spec.ts` now declares the same **49 role identities**. It executes each identity's declared journeys at desktop, tablet and mobile viewports and records screenshots plus runtime checks. Scoped profiles switch to their intended organization context before inspecting the cabinet. The Visual Agent covers responsive rendering and selected task journeys; it is not proof of every screen, API mutation, access-control combination or live-created organization lifecycle.
 
 ### 3.3 Business and organization-owner journeys
 
@@ -157,7 +171,7 @@ The gate checks declared/discovered routes and security boundaries at its main d
 | Priority | Finding | Evidence / impact | Required action |
 |---|---|---|---|
 | P1 | Canonical clinic `RECEPTIONIST` produced no sidebar groups | Resolver recognized `assistant` and `reception`, but not `receptionist` | **Fixed**; the receptionist now receives front-desk navigation plus price-list access, an explicit page allowlist, and browser/unit regression coverage. Exact-head CI remains required. |
-| P1 | Role browser coverage is 27 sample identities, not the full registry | 8 canonical clinic roles and 28 diagnostic/lab scoped roles exist; most specialist profiles are not seeded in browser E2E | Continue adding isolated identities for every specialist role and expand privacy, direct-route, mutation, branch/data-scope and mobile acceptance. The current sample is not full role certification. |
+| P1 | Browser identity inventory covers the 36 canonical clinic/partner roles, but complete authorization certification is still open | 49 role identities now map to all 8 clinic and 28 diagnostic/lab registry roles; selected browser journeys do not cover every route, mutation, branch/session combination or lifecycle | Keep RB-035 open until the route × role × tenant × organization × clinic × branch × session matrix, negative tests and authorized mutation workflows pass on the exact candidate head. |
 | P1 | Academy owner workspace is only partially operational | Courses, students, team and pre-enrollment module/lesson editing are connected; content versioning for courses with learner history, assessments, certificates, schedule and finance remain incomplete | Implement versioned course revisions and the remaining owner workflows; keep protected learning history read-only until revisions are supported. |
 | P1 | Candidate identity is not yet a distinct canonical IAM role | Personal CareerWorkspace and candidate lifecycle are now sampled under `STUDENT`; `job_seeker` remains presentation-only | Decide whether candidate status should be a first-class scoped identity without conflating it with employer vacancy-management permissions; keep contract/signature/hire acceptance separate. |
 | P2 | Clinic cashier/accountant/receptionist and most specialist employees lack separate browser journeys | Cashier, accountant and receptionist now have dedicated role-design profiles; cashier and receptionist also have dedicated Visual Agent journeys. Specialist employee roles remain incomplete. | **Clinic-role sample coverage added.** Continue specialist identities, direct-route denial, mutation, data-scope and mobile acceptance; do not classify all roles as certified. |
@@ -166,6 +180,8 @@ The gate checks declared/discovered routes and security boundaries at its main d
 | P2 | Generic `PARTNER` still resolves to marketplace `/shop` | It does not create a vertical-specific operating environment | Do not count it as a substitute for a supplier, manufacturer, academy or other first-class business cabinet. |
 
 ## 5. Role/menu unit-coverage expansion
+
+A separate E2E parity check now complements the navigation unit matrix: it compares all 8 clinic and 28 partner role definitions directly with the role-design and Visual Agent identity arrays. The identity check prevents a canonical registry role from silently disappearing from browser coverage; it does not elevate the role to release-certified status.
 
 In addition to the receptionist regression, this audit adds a data-driven unit matrix that asserts a non-empty contextual navigation surface for:
 - all 8 clinic roles;

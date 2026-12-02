@@ -1,3 +1,14 @@
+## 2026-12-02 — Canonical IAM role/browser matrix parity (PR #353)
+
+- Continued only on `integrate/jarvis-product-knowledge-20261125`; no new branch, main merge or force update.
+- Compared the current browser fixtures with the source of truth: 8 `CLINIC_ROLE_DEFINITIONS` + 28 `PARTNER_ROLE_DEFINITIONS`; role-design has 27 base + 22 specialist identities, and Visual Agent has the same 49 role identities.
+- Added an E2E parity regression that reads the clinic and partner role registries and verifies every canonical role maps to an identity in both role-design and Visual Agent. The medical-laboratory technician naming difference is explicit rather than silently ignored.
+- Reconciled the role coverage audit, release blockers, context checkpoint and execution plan with the current source. The previous Dec 1 statement that only 27 profiles existed is historical and superseded by this source snapshot.
+- Verification boundary on parent `55d2797`: Quality Gate and RB-034 passed, CI run 6624 was cancelled, Vercel commit status was successful. This new commit must pass all required checks on its exact SHA; no prior-SHA result certifies it.
+- RB-035 remains open for complete route/tenant/organization/clinic/branch/session and mutation coverage. RB-029, legal/EDS, provider, DICOM/LIS, mobile and partner lifecycle blockers remain open/partial. No external data or production/staging systems were touched.
+
+---
+
 ## 2026-11-30 — RB-029 / RB-035 security remediation (PR #353)
 
 - Continued on the existing `DentVision1` PR #353 / `integrate/jarvis-product-knowledge-20261125`; no new branch, direct main commit or merge.

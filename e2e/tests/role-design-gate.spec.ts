@@ -132,6 +132,45 @@ const SPECIALIST_PARTNER_ROLES: readonly (Role & {
   { id: 'lab-finance', email: 'lab-finance@test.com', label: 'Финансы лаборатории', family: 'dental-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=dental-lab&tab=finance', primarySidebarLabel: 'Счета и выплаты', forbiddenSidebarLabels: ['Мои приоритетные задачи', 'Очередь QC', 'Команда и назначения'], deniedTabPath: '/diagnostics/lab?workspace=dental-lab&tab=team' },
 ];
 
+
+
+test('browser and visual role matrices cover every canonical clinic and partner IAM role', async () => {
+  const [clinicRegistry, partnerRegistry, roleDesignSource, visualAgentSource] = await Promise.all([
+    fs.readFile(new URL('../../dentvision-backend/src/lib/clinicRoleAccessRegistry.ts', import.meta.url), 'utf8'),
+    fs.readFile(new URL('../../dentvision-backend/src/lib/roleAccessRegistry.ts', import.meta.url), 'utf8'),
+    fs.readFile(new URL('./role-design-gate.spec.ts', import.meta.url), 'utf8'),
+    fs.readFile(new URL('./visual-agent.spec.ts', import.meta.url), 'utf8'),
+  ]);
+
+  const readDeclaredIds = (source: string, declaration: string): Set<string> => {
+    const start = source.indexOf(declaration);
+    expect(start, 'missing role profile declaration: ' + declaration).toBeGreaterThanOrEqual(0);
+    const end = source.indexOf('\n];', start);
+    expect(end, 'unterminated role profile declaration: ' + declaration).toBeGreaterThan(start);
+    return new Set([...source.slice(start, end).matchAll(/\bid\s*:\s*['"]([^'"]+)['"]/g)].map((match) => match[1]));
+  };
+
+  const clinicKeys = [...clinicRegistry.matchAll(/clinicRole\(\s*'([A-Z_]+)'/g)].map((match) => match[1]);
+  const partnerKeys = [...partnerRegistry.matchAll(/\brole\(\s*'([A-Z_]+)'/g)].map((match) => match[1]);
+  const roleDesignIds = new Set([
+    ...readDeclaredIds(roleDesignSource, 'const ROLES:'),
+    ...readDeclaredIds(roleDesignSource, 'const SPECIALIST_PARTNER_ROLES:'),
+  ]);
+  const visualIds = readDeclaredIds(visualAgentSource, 'const ROLES:');
+  const profileId = (key: string) => key === 'MEDICAL_LAB_TECHNICIAN'
+    ? 'medical-lab-tech'
+    : key.toLowerCase().replace(/_/g, '-');
+  const canonicalKeys = [...clinicKeys, ...partnerKeys];
+  const missingRoleDesign = canonicalKeys.filter((key) => !roleDesignIds.has(profileId(key)));
+  const missingVisual = canonicalKeys.filter((key) => !visualIds.has(profileId(key)));
+
+  expect(clinicKeys, 'canonical clinic role inventory changed; update this gate deliberately').toHaveLength(8);
+  expect(partnerKeys, 'canonical diagnostic/laboratory role inventory changed; update this gate deliberately').toHaveLength(28);
+  expect(roleDesignIds.size, 'unexpected role-design profile count; reconcile the role inventory').toBe(49);
+  expect(visualIds.size, 'unexpected Visual Agent profile count; reconcile the role inventory').toBe(49);
+  expect(missingRoleDesign, 'canonical roles without role-design browser profiles').toEqual([]);
+  expect(missingVisual, 'canonical roles without Visual Agent profiles').toEqual([]);
+});
 const RESPONSIVE_ROUTES_BY_ROLE: Record<string, string[]> = {
   // Full role × route authorization and screen audit remains exhaustive in role-1280.
   // Other viewports sample the highest-value workflows; the independent Mobile Design

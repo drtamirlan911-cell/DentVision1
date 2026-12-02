@@ -1,3 +1,14 @@
+## Continuation checkpoint — 2026-12-02 (canonical IAM role parity, PR #353)
+
+- Canonical repo: `drtamirlan911-cell/DentVision1`; continue only on PR #353 / `integrate/jarvis-product-knowledge-20261125`; main baseline `88ac207cefad1ba42e3b272b3e4a868662eb91bb`; do not merge or create parallel branches. PR #351 remains OPEN/DRAFT and is not a wholesale target.
+- Reviewed parent before this patch: `55d2797e2196b73bf3e5972494cb9caa20f1d3c3`. PR #353 has 49 role identities in role-design (27 base + 22 specialist) and 49 matching Visual Agent identities at desktop/tablet/mobile.
+- Added an E2E parity guard linking `CLINIC_ROLE_DEFINITIONS` and `PARTNER_ROLE_DEFINITIONS` to the browser role identities. It asserts 8 clinic + 28 partner definitions and checks all 36 canonical roles in both browser matrices; the medical-lab technician profile uses the explicit `medical-lab-tech` alias.
+- This resolves the previous mismatch in role-profile enumeration, not RB-035 authorization certification. Full route × role × tenant × organization × clinic × branch × active/revoked/expired-session matrix remains OPEN; specialist live mutations and complete partner lifecycles remain partial.
+- Exact-head parent status: CI run 6624 CANCELLED; Quality Gate 11259 SUCCESS; RB-034 1650 SUCCESS; Vercel commit status SUCCESS. This patch changes the head; re-check all gates on the resulting SHA. Do not use prior results as exact-head evidence.
+- Continue with Inspect → implement → test → verify → document. No staging/production DB, PHI, secrets/keys, real payments, legal signature or deployment writes.
+
+---
+
 ## Continuation checkpoint — 2026-11-30 (RB-029 / RB-035 source remediation, PR #353)
 
 - **Canonical repository:** `drtamirlan911-cell/DentVision1`. Continue only on the existing PR [#353](https://github.com/drtamirlan911-cell/DentVision1/pull/353), branch `integrate/jarvis-product-knowledge-20261125`, base `main` at `88ac207cefad1ba42e3b272b3e4a868662eb91bb`. PR remains OPEN / not merged. PR #351 remains OPEN/DRAFT and is not a wholesale merge target.

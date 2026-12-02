@@ -1,3 +1,13 @@
+## 2026-12-02 — Lock canonical role inventory to browser acceptance (PR #353)
+
+- Keep the 49 role identities synchronized with the 8 clinic + 28 diagnostic/medical-lab/dental-lab canonical registry entries. The new E2E parity test is the source-level guard for both role-design and Visual Agent.
+- Next: run the entire CI suite on the new exact PR head; inspect all 49 role results, screenshots, runtime logs and any skipped tests. Fix failures in the same PR branch and rerun the exact-head gates.
+- Then continue RB-035 with explicit route × role × tenant × organization × clinic × branch × session allow/deny cases and authorized mutations. A profile or visible menu is not an authorization proof.
+- Keep Academy content versioning/assessments/certificates/schedule/finance, full dental/medical diagnostics and lab integrations, supplier returns/payouts, employer lifecycle and the other release blockers classified as PARTIAL / OPEN until end-to-end evidence exists.
+- Do not merge PR #353 or mark DentVision production-ready while RB-029 P0, RB-031, RB-033, RB-035 and legal/provider/staging/mobile gates remain open.
+
+---
+
 ## 2026-11-29 — Workspace navigation usability correction (PR #353 candidate)
 
 - Authenticated users entering any non-AI workspace now reveal the sidebar immediately; the 15-second AI greeting fallback does not restart on every route change.

@@ -1,3 +1,16 @@
+## Current release checkpoint — 2026-12-02 (canonical role/browser matrix parity, PR #353)
+
+- **Canonical repository:** drtamirlan911-cell/DentVision1. Continue only on PR #353 / branch integrate/jarvis-product-knowledge-20261125; target main remains 88ac207cefad1ba42e3b272b3e4a868662eb91bb. PR #353 is OPEN / not merged. PR #351 remains separate and is not a wholesale merge target.
+- **Reviewed source parent:** 55d2797e2196b73bf3e5972494cb9caa20f1d3c3. At this parent, role-design E2E declares 27 base profiles plus 22 specialist partner profiles (49 unique role identities); Visual Agent declares the same 49 identities and runs responsive desktop/tablet/mobile journeys.
+- **Canonical inventory parity:** the source registries contain 8 clinic roles and 28 diagnostic / medical-lab / dental-lab scoped roles. The 49 browser identities include all 36 canonical roles. A new source-level E2E regression reads both canonical registries and asserts that every clinic/partner role has a matching role-design and Visual Agent identity. MEDICAL_LAB_TECHNICIAN maps explicitly to the seeded medical-lab-tech identity.
+- **Acceptance boundary:** profile enumeration is not full authorization certification. The specialist partner acceptance suite checks context switching, primary navigation, prohibited navigation and selected denied deep links; the Visual Agent checks sampled journeys at three viewports. The complete RB-035 route × role × tenant × organization × clinic × branch × session negative matrix, mutation workflows and full partner lifecycle acceptance remain OPEN.
+- **Exact-head evidence on reviewed parent 55d2797:** CI run 6624 was CANCELLED; Quality Gate run 11259 SUCCESS; RB-034 run 1650 SUCCESS; Vercel commit status SUCCESS. The code and documentation update in this commit advances the PR head. All required checks must be re-read on the new exact SHA; old green results do not certify it.
+- **Other OPEN gates:** RB-029 historical PHI inventory, retention/deletion, key rollout and verified restore/rollback; RB-031 WebKit/CORS/WebSocket; RB-033 branch-protection evidence; legal/EDS; official Kaspi provider; physical Android; DICOM/PACS/LIS; Dental Lab D10 settlement; Marketplace/Supplier returns and payouts; Academy/Community completion; employer lifecycle; public discovery; and clinical/mobile acceptance of the odontogram remain OPEN or PARTIAL.
+- **Commercial policy unchanged:** diagnostic/3D centers, medical-analysis laboratories and dental laboratories retain separate active-branch subscriptions plus settlement-based transaction commissions. Clinic CRM SaaS remains a separate revenue stream.
+- **Environment boundary:** no production/staging database, PHI, secrets/keys, live payment provider, legal signature or production deployment was accessed or modified.
+
+**Release classification: NOT READY.**
+
 ## Current release checkpoint — 2026-12-01 (Academy owner / supplier role coverage, PR #353)
 
 - **Main baseline:** `88ac207cefad1ba42e3b272b3e4a868662eb91bb`. **Candidate:** [PR #353](https://github.com/drtamirlan911-cell/DentVision1/pull/353), branch `integrate/jarvis-product-knowledge-20261125`, target `main`; OPEN / not merged. PR #351 remains separate and is not a wholesale merge target.
