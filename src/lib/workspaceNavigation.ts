@@ -348,6 +348,14 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
           item('finance', 'Расчёты и выплаты', '/diagnostics/lab?workspace=medical-lab&tab=finance', 'diagnostics'),
         ]))
       }
+      const canReadTeam = tokens.some((token) =>
+        ['medical_lab_owner', 'medical_lab_admin', 'medical_lab_manager'].includes(token),
+      )
+      if (canReadTeam) {
+        groups.push(group('medical-lab-management', 'Команда', [
+          item('team', 'Сотрудники лаборатории', '/diagnostics/workspace?tab=team', 'diagnostics'),
+        ]))
+      }
       return groups
     }
 

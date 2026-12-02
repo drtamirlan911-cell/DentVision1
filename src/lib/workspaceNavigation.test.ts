@@ -402,7 +402,21 @@ describe('role-aware workspace navigation', () => {
     const owner = getWorkspaceNavigationGroups('LABORATORY', 'medical_lab_owner').flatMap((entry) => entry.items)
     expect(technician.map((entry) => entry.id)).toEqual(['orders'])
     expect(finance.map((entry) => entry.id)).toEqual(['finance'])
-    expect(owner.map((entry) => entry.id)).toEqual(['orders', 'finance'])
+    expect(owner.map((entry) => entry.id)).toEqual(['orders', 'finance', 'team'])
+  })
+
+  it('exposes the shared staff workspace only to medical-lab management roles with staff.read', () => {
+    for (const role of ['medical_lab_owner', 'medical_lab_admin', 'medical_lab_manager']) {
+      const items = getWorkspaceNavigationGroups('LABORATORY', role).flatMap((entry) => entry.items)
+      expect(items.map((entry) => entry.path)).toContain('/diagnostics/workspace?tab=team')
+    }
+    for (const role of [
+      'medical_lab_reception', 'medical_lab_technician', 'medical_lab_validator',
+      'medical_lab_doctor', 'medical_lab_finance', 'medical_lab_quality',
+    ]) {
+      const items = getWorkspaceNavigationGroups('LABORATORY', role).flatMap((entry) => entry.items)
+      expect(items.some((entry) => entry.id === 'team'), role).toBe(false)
+    }
   })
 
   it('shows only implemented Academy courses, learner and team sections', () => {

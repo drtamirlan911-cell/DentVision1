@@ -1,4 +1,4 @@
-export type MedicalLabRoleGuideKind = 'finance' | 'reception' | 'quality' | 'technician' | 'management' | 'general';
+export type MedicalLabRoleGuideKind = 'finance' | 'reception' | 'validation' | 'interpretation' | 'quality' | 'technician' | 'management' | 'general';
 
 export interface MedicalLabRoleGuide {
   kind: MedicalLabRoleGuideKind;
@@ -38,9 +38,11 @@ export function resolveMedicalLabRoleGuide(
   const finance = has('finance', 'accountant');
   const management = has('owner', 'admin', 'manager', 'director');
   const reception = has('reception', 'operator');
-  const quality = has('validator', 'quality', 'doctor');
+  const validator = has('validator');
+  const doctor = has('doctor');
+  const quality = has('quality');
   const technician = has('technician', 'lab_tech');
-  const financeOnly = finance && !management && !reception && !quality && !technician;
+  const financeOnly = finance && !management && !reception && !validator && !doctor && !quality && !technician;
 
   if (financeOnly) {
     return {
@@ -62,13 +64,33 @@ export function resolveMedicalLabRoleGuide(
     };
   }
 
+  if (validator && !management) {
+    return {
+      kind: 'validation',
+      role: 'Валидатор результатов',
+      heading: 'Проверяйте результаты перед выпуском',
+      description: 'Проверяйте полноту показателей, референсные значения и флаги отклонений. Подтверждайте результат или возвращайте его ответственному сотруднику с замечанием.',
+      steps: ['Откройте результаты, ожидающие валидации', 'Сверьте показатели, единицы и референсные диапазоны', 'Подтвердите выпуск или верните результат на исправление'],
+    };
+  }
+
+  if (doctor && !management) {
+    return {
+      kind: 'interpretation',
+      role: 'Врач лаборатории',
+      heading: 'Интерпретируйте результаты исследований',
+      description: 'Изучайте показатели вместе с доступным клиническим контекстом. Вносите врачебную интерпретацию и заключение в пределах назначенных полномочий.',
+      steps: ['Откройте результаты, назначенные на интерпретацию', 'Оцените показатели и клинический контекст', 'Сохраните интерпретацию и передайте результат на следующий этап'],
+    };
+  }
+
   if (quality && !management) {
     return {
       kind: 'quality',
-      role: 'Верификатор / контроль качества',
-      heading: 'Проверяйте результаты перед выпуском',
-      description: 'Сначала найдите исследования, ожидающие проверки. Фиксируйте решение и замечания, не изменяя опубликованный результат без сохранения истории.',
-      steps: ['Найдите результаты, ожидающие проверки', 'Проверьте данные и QC', 'Подтвердите выпуск или верните на доработку'],
+      role: 'Специалист по качеству',
+      heading: 'Контролируйте качество лабораторного процесса',
+      description: 'Проверяйте выполнение контрольных процедур, полноту записей и отклонения процесса. Фиксируйте замечания и направляйте проблему на корректирующее действие.',
+      steps: ['Откройте очередь контроля качества', 'Проверьте контрольные записи и отклонения', 'Зафиксируйте результат проверки и корректирующее действие'],
     };
   }
 

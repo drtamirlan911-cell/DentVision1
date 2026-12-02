@@ -24,10 +24,26 @@ describe('medical laboratory workspace role guide', () => {
     expect(guide.steps[2]).toContain('передачу на верификацию');
   });
 
+  it('gives the laboratory doctor a clinical interpretation route distinct from validation and QC', () => {
+    const guide = resolveMedicalLabRoleGuide('medical_lab_doctor');
+    expect(guide.kind).toBe('interpretation');
+    expect(guide.role).toBe('Врач лаборатории');
+    expect(guide.heading).toContain('Интерпретируйте результаты');
+  });
+
+  it('gives the validator and quality specialist separate responsibilities', () => {
+    const validator = resolveMedicalLabRoleGuide('medical_lab_validator');
+    const quality = resolveMedicalLabRoleGuide('medical_lab_quality');
+    expect(validator.kind).toBe('validation');
+    expect(validator.role).toBe('Валидатор результатов');
+    expect(quality.kind).toBe('quality');
+    expect(quality.role).toBe('Специалист по качеству');
+  });
+
   it('keeps specialist guidance role-specific', () => {
     expect(resolveMedicalLabRoleGuide('medical_lab_technician').kind).toBe('technician');
     expect(resolveMedicalLabRoleGuide('medical_lab_reception').kind).toBe('reception');
-    expect(resolveMedicalLabRoleGuide('medical_lab_validator').kind).toBe('quality');
+    expect(resolveMedicalLabRoleGuide('medical_lab_validator').kind).toBe('validation');
     expect(resolveMedicalLabRoleGuide('medical_lab_finance').kind).toBe('finance');
   });
 });

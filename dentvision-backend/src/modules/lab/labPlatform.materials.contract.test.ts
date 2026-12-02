@@ -17,7 +17,7 @@ describe('Dental Lab organization vertical boundary', () => {
     const start = routes.indexOf('async function resolveLab(req: AuthRequest)');
     const end = routes.indexOf('function metaOf(', start);
     const resolver = routes.slice(start, end);
-    expect(resolver).toContain('user.organizationId');
+    expect(resolver).toContain('user?.organizationId');
     expect(resolver).toContain("type: 'LABORATORY'");
     expect(resolver).toContain('organization?.originalId');
     expect(resolver).toContain('isDentalLabWorkspaceOrganizationSettings(organization?.settings)');
