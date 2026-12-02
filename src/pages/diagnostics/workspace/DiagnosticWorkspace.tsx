@@ -110,6 +110,12 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
   const ownOrgId = activeWorkspace?.scopeType === config.organizationType
     ? activeWorkspace.scopeId
     : ''
+  // Work queues use the vertical's legacy center/lab ID (scopeId), while team
+  // invitations and branch membership APIs require the canonical Organization ID.
+  // Keep these identifiers separate instead of passing scopeId to TeamTab.
+  const teamOrganizationId = activeWorkspace?.scopeType === config.organizationType
+    ? String(activeWorkspace.organizationId || selectedDiagnosticContext?.organizationId || orgId)
+    : orgId
   const partnerBillingOrganizationId = activeWorkspace?.scopeType === config.organizationType
     ? String(activeWorkspace.organizationId || '')
     : ''
@@ -370,7 +376,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
           </div>}
           {activeTab === 'services' && <ServicesTab config={config} orgId={orgId} />}
           {activeTab === 'payments' && <PaymentsTab config={config} orgId={orgId} />}
-          {activeTab === 'team' && <TeamTab config={config} orgId={orgId} />}
+          {activeTab === 'team' && <TeamTab config={config} orgId={teamOrganizationId} />}
         </>
       )}
     </motion.div>
