@@ -14,7 +14,7 @@ export function canShowDiagnosticsNavigationItem(item: DiagnosticsNavigationItem
   const isReceivingOrganization = scopeType === 'DIAGNOSTIC_CENTER' || isLaboratory;
   const canReadDiagnostics = hasAny(permissions, 'diagnostics.read', 'diagnostics.manage');
   const canReadLaboratory = hasAny(permissions, 'lab.read', 'lab.manage');
-  const canReadWorkQueue = canReadDiagnostics || canReadLaboratory || permissions.has('patients.read');
+  const canReadWorkQueue = canReadDiagnostics || canReadLaboratory;
   if (item.platformRole) return item.platformRole.toLowerCase() === platformRole;
   if (item.orgType === 'PARTNER_FINANCE') return isReceivingOrganization && permissions.has('billing.read');
   if (item.orgType === 'LABORATORY') return isLaboratory && canReadLaboratory;

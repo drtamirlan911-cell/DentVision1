@@ -35,6 +35,10 @@ describe('diagnostics secondary navigation permission policy',()=>{
     expect(ids).toContain('statistics');
     for(const id of ['dashboard','referrals','results','calendar','settings'])expect(ids).not.toContain(id);
   });
+  it('does not infer diagnostic access from generic patient reads for a clinic cashier',()=>{
+    const ids=visible('CLINIC',['patients.read','appointments.read','billing.read','billing.manage']);
+    for(const id of ['dashboard','referrals','patients','results','calendar','settings'])expect(ids).not.toContain(id);
+  });
   it('shows clinic diagnostic settings only to a clinic manager with settings.manage',()=>{
     expect(visible('CLINIC',['diagnostics.read','settings.manage'])).toContain('settings');
     expect(visible('CLINIC',['diagnostics.read'])).not.toContain('settings');
