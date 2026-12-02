@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+import { canShowDiagnosticsNavigationItem, type DiagnosticsNavigationItem } from './diagnosticsNavigation';
+const items: DiagnosticsNavigationItem[] = [
+  {id:'dashboard'},{id:'referrals'},{id:'center-dashboard',orgType:'DIAGNOSTIC_CENTER'},
+  {id:'lab-dashboard',orgType:'LABORATORY'},{id:'settlements',orgType:'PARTNER_FINANCE'},
+  {id:'centers'},{id:'laboratories'},{id:'patients'},{id:'results'},{id:'calendar'},
+  {id:'statistics'},{id:'settings'},{id:'register'},{id:'registrations',platformRole:'superadmin'},
+];
+const visible=(scopeType:string,permissions:string[],platformRole?:string)=>items
+  .filter(item=>canShowDiagnosticsNavigationItem(item,{scopeType,permissions,platformRole}))
+  .map(item=>item.id);
+describe('diagnostics secondary navigation permission policy',()=>{
+  it('keeps diagnostic-center finance on settlements and analytics, not clinical work queues',()=>{
+    const ids=visible('DIAGNOSTIC_CENTER',['billing.read','billing.manage','analytics.read']);
+    expect(ids).toContain('settlements');expect(ids).toContain('statistics');
+    for(const id of ['center-dashboard','results','calendar','referrals','settings','centers','laboratories','register'])expect(ids).not.toContain(id);
+  });
+  it('keeps medical-laboratory finance on scoped finance and analytics only',()=>{
+    const ids=visible('MEDICAL_LABORATORY',['billing.read','billing.manage','analytics.read']);
+    expect(ids).toContain('settlements');expect(ids).toContain('statistics');
+    for(const id of ['lab-dashboard','referrals','results','calendar','settings'])expect(ids).not.toContain(id);
+  });
+  it('shows operational diagnostic-center work to an authorized operator',()=>{
+    const ids=visible('DIAGNOSTIC_CENTER',['diagnostics.read','diagnostics.write']);
+    for(const id of ['center-dashboard','dashboard','referrals','patients','results','calendar'])expect(ids).toContain(id);
+    expect(ids).not.toContain('settlements');expect(ids).not.toContain('statistics');
+  });
+  it('shows medical-lab workflows only with the laboratory read capability',()=>{
+    const ids=visible('MEDICAL_LABORATORY',['lab.read','lab.write']);
+    for(const id of ['lab-dashboard','dashboard','referrals','patients','results','calendar'])expect(ids).toContain(id);
+    expect(ids).not.toContain('settlements');expect(ids).not.toContain('statistics');
+  });
+  it('does not expose diagnostic work queues to a clinic finance-only role',()=>{
+    const ids=visible('CLINIC',['billing.read','billing.manage','analytics.read']);
+    expect(ids).toContain('statistics');
+    for(const id of ['dashboard','referrals','results','calendar','settings'])expect(ids).not.toContain(id);
+  });
+  it('shows clinic diagnostic settings only to a clinic manager with settings.manage',()=>{
+    expect(visible('CLINIC',['diagnostics.read','settings.manage'])).toContain('settings');
+    expect(visible('CLINIC',['diagnostics.read'])).not.toContain('settings');
+  });
+  it('keeps the platform registration queue exclusive to superadmin',()=>{
+    expect(visible('',[],'support')).not.toContain('registrations');
+    expect(visible('',[],'superadmin')).toContain('registrations');
+  });
+  it('hides all scoped operational links when no relevant read permission exists',()=>{
+    expect(visible('DIAGNOSTIC_CENTER',['billing.write'])).toEqual([]);
+  });
+});

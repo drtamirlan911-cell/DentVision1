@@ -8,8 +8,7 @@ import EcosystemContextBridge from '@/components/ecosystem/EcosystemContextBridg
 import EcosystemCaseFlow from '@/components/ecosystem/EcosystemCaseFlow';
 import { useEcosystemUrlContext } from '@/hooks/useEcosystemUrlContext';
 import { resolveDiagnosticsWorkspacePresentation, isDiagnosticsLaboratoryScope } from '@/lib/diagnosticsWorkspacePresentation';
-
-const CLINIC_ONLY_ITEMS = new Set(['centers', 'laboratories', 'register']);
+import { canShowDiagnosticsNavigationItem } from '@/lib/diagnosticsNavigation';
 
 const DIAG_SUBNAV = [
   { id: 'dashboard', label: 'Обзор', path: '/diagnostics', icon: LayoutDashboard },
@@ -43,17 +42,11 @@ export default function DiagnosticsLayout() {
     scopeType: orgType,
     roleKey: activeWorkspace?.roleKey || activeWorkspace?.role,
     effectiveRole: user?.effectiveRole || user?.role,
-  });
-  const isReceivingOrg = orgType === 'DIAGNOSTIC_CENTER' || isLaboratoryOrg;
-  const hasBillingReadPermission = iam.permissions.includes('billing.read');
-  const visibleItems = useMemo(() => DIAG_SUBNAV.filter(item => {
-    if (item.platformRole) return item.platformRole === platformRole;
-    if (item.orgType === 'PARTNER_FINANCE') return isReceivingOrg && hasBillingReadPermission;
-    if (item.orgType === 'LABORATORY') return isLaboratoryOrg;
-    if (item.orgType) return item.orgType === orgType;
-    if (isReceivingOrg && CLINIC_ONLY_ITEMS.has(item.id)) return false;
-    return true;
-  }), [platformRole, orgType, isLaboratoryOrg, isReceivingOrg, hasBillingReadPermission]);
+  }  const visibleItems = useMemo(() => DIAG_SUBNAV.filter(item => canShowDiagnosticsNavigationItem(item, {
+    scopeType: orgType,
+    platformRole,
+    permissions: iam.permissions,
+  })), [platformRole, orgType, iam.permissions]);]);
 
   if (authLoading) {
     return <div className="flex h-full min-h-64 items-center justify-center text-sm text-txt-muted">Загрузка рабочего контекста…</div>;

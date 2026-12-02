@@ -1,3 +1,14 @@
+## 2026-12-02 follow-up — permission-aware nested diagnostics navigation
+
+- Source review found a second navigation layer in `DiagnosticsLayout`. Its previous filter used organization type and the broad `diagnostics` page grant, so finance-only diagnostic-center and laboratory roles could see clinical work links such as Results and Calendar.
+- The clinic-specific Diagnostics Settings screen was also visible inside partner workspaces even though it reads and writes `Clinic.settings`.
+- The candidate adds a shared visibility policy based on active organization scope and current IAM permissions. Clinical/referral work requires the relevant diagnostics/lab read capability; statistics require `analytics.read`; partner settlements require `billing.read`; Clinic diagnostic settings require Clinic context plus `settings.manage`. Partner contexts no longer see clinic-only discovery, registration or settings links.
+- Eight focused unit scenarios cover diagnostic-center finance, medical-lab finance, diagnostic operator, medical-lab operator, clinic finance-only, clinic manager and superadmin registration visibility.
+- **Authorization boundary unchanged:** this helper controls navigation only. Backend permission, tenant and branch enforcement remains authoritative. RB-035 stays OPEN pending the full route × role × tenant × organization × clinic × branch × session negative matrix.
+- Prepared on top of `6bd04873931a41fd488f9a48a60d2b25bd2d7b82`; it remains detached until that parent's exact-head E2E run finishes.
+
+---
+
 ## 2026-12-02 follow-up — mobile return to the active workspace
 
 - Source review found that `EcosystemContextCard` navigated correctly to the active workspace home but did not notify the containing mobile sidebar to close. The user arrived at the right route while the drawer remained open over the work surface.
