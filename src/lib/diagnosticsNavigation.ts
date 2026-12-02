@@ -1,6 +1,6 @@
 export interface DiagnosticsNavigationItem { id: string; orgType?: string; platformRole?: string }
 export interface DiagnosticsNavigationContext { scopeType?: string | null; platformRole?: string | null; permissions: readonly string[] }
-const CLINIC_ONLY_ITEMS = new Set(['centers', 'laboratories', 'register', 'settings']);
+const PARTNER_HIDDEN_DISCOVERY_ITEMS = new Set(['centers', 'laboratories']);
 const WORK_QUEUE_ITEMS = new Set(['dashboard', 'referrals', 'patients', 'results', 'calendar']);
 function hasAny(permissions: ReadonlySet<string>, ...required: string[]): boolean {
   return required.some(permission => permissions.has(permission));
@@ -20,7 +20,11 @@ export function canShowDiagnosticsNavigationItem(item: DiagnosticsNavigationItem
   if (item.orgType === 'LABORATORY') return isLaboratory && canReadLaboratory;
   if (item.orgType === 'DIAGNOSTIC_CENTER') return scopeType === 'DIAGNOSTIC_CENTER' && canReadDiagnostics;
   if (item.orgType) return item.orgType === scopeType;
-  if (isReceivingOrganization && CLINIC_ONLY_ITEMS.has(item.id)) return false;
+  if (isReceivingOrganization && PARTNER_HIDDEN_DISCOVERY_ITEMS.has(item.id)) return false;
+  if (PARTNER_HIDDEN_DISCOVERY_ITEMS.has(item.id)) {
+    return (!scopeType || scopeType === 'CLINIC') && canReadDiagnostics;
+  }
+  if (item.id === 'register') return scopeType === 'CLINIC' && permissions.has('diagnostics.write');
   if (WORK_QUEUE_ITEMS.has(item.id)) return canReadWorkQueue;
   if (item.id === 'statistics') return permissions.has('analytics.read');
   if (item.id === 'settings') return scopeType === 'CLINIC' && permissions.has('settings.manage');

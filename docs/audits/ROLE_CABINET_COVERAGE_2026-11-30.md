@@ -1,3 +1,10 @@
+## 2026-12-02 follow-up — hide unused diagnostic discovery from clinic finance roles
+
+- Extended the nested diagnostics policy: clinic-only catalog discovery (`centers` / `laboratories`) requires `diagnostics.read`; the diagnostic registration action requires `diagnostics.write`; clinic settings require `settings.manage`.
+- Added these assertions to the cashier regression, so generic patient/billing permissions no longer reveal the diagnostic work queue or center/laboratory discovery actions.
+
+---
+
 ## 2026-12-02 follow-up — remove duplicate responsive role-gate runs
 
 - The exhaustive role/context suite enumerates 49 role identities across eight Playwright projects, while the full route × role authorization audit itself executes only in `role-1280`; other projects perform responsive route sampling and screenshots.
