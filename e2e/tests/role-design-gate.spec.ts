@@ -1292,6 +1292,40 @@ test.describe('Specialist partner workspace role acceptance', () => {
         expect(sidebarText, role.id + ': forbidden sidebar action visible: ' + forbidden).not.toContain(forbidden);
       }
 
+      if (compactMobile) {
+        // Return from a different section through the real pinned active-workspace
+        // shortcut. This is the mobile path used when the user cannot see the
+        // desktop sidebar after switching between ecosystem tabs.
+        await page.goto(BASE_URL + '/profile', { waitUntil: 'domcontentloaded', timeout: 30000 });
+        await waitForRouteActivity(page, role.id, '/profile');
+        const reopenMenu = page.getByRole('button', { name: 'Открыть меню' });
+        await expect(reopenMenu, role.id + ': mobile menu opener missing on profile').toBeVisible();
+        await reopenMenu.click();
+        const mobileDrawer = page.getByTestId('ecosystem-sidebar');
+        await expect(mobileDrawer, role.id + ': profile navigation drawer did not open').toHaveAttribute('data-mobile-open', 'true');
+        const returnToCabinet = mobileDrawer.getByRole('button', { name: 'Открыть рабочий кабинет' });
+        await expect(returnToCabinet, role.id + ': active workspace return shortcut missing').toBeVisible();
+        await returnToCabinet.click();
+
+        const expectedHome = new URL(role.home, BASE_URL);
+        await expect.poll(() => {
+          const current = new URL(page.url());
+          return current.pathname + current.search;
+        }, {
+          timeout: 10000,
+          intervals: [100, 250, 500, 1000],
+          message: role.id + ': active-workspace shortcut did not restore the exact cabinet home',
+        }).toBe(expectedHome.pathname + expectedHome.search);
+        await expect.poll(async () => {
+          const drawer = page.getByTestId('ecosystem-sidebar');
+          return (await drawer.count()) === 0 || (await drawer.getAttribute('data-mobile-open')) === 'false';
+        }, {
+          timeout: 5000,
+          intervals: [100, 250, 500],
+          message: role.id + ': mobile drawer remained open after returning to the active cabinet',
+        }).toBe(true);
+      }
+
       if (role.teamPath) {
         await page.goto(BASE_URL + role.teamPath, { waitUntil: 'domcontentloaded', timeout: 30000 });
         await waitForRouteReady(page, role, role.teamPath);

@@ -1,3 +1,12 @@
+## 2026-12-02 follow-up — mobile return to the active workspace
+
+- Source review found that `EcosystemContextCard` navigated correctly to the active workspace home but did not notify the containing mobile sidebar to close. The user arrived at the right route while the drawer remained open over the work surface.
+- The shared card now exposes an optional post-action callback. `EcosystemSidebar` wires it to the existing mobile drawer toggle only in compact mode; desktop navigation is unchanged. The callback also covers the no-active-context action that opens the workspace selector, so the selector is not stacked over an open drawer.
+- The focused component test verifies the callback after returning to the supplier cabinet. The specialist mobile gate now starts from a different section (`/profile`), opens the actual drawer, uses the real `Открыть рабочий кабинет` shortcut, checks the exact role-specific home URL including query parameters, and verifies that the drawer is closed.
+- **Scope:** this closes a mobile navigation handoff defect and adds role-driven regression coverage. It is not a complete workspace switch / tenant / branch / session authorization certification. RB-035 remains OPEN and overall release acceptance remains PARTIAL until all exact-head gates and the broader matrix are evidenced.
+
+---
+
 ## 2026-12-02 follow-up — responsive specialist cabinet navigation acceptance (PR #353)
 
 - Source change: `c755fb2d1a754820a91c0640178a00810fd55b04` on `integrate/jarvis-product-knowledge-20261125`.

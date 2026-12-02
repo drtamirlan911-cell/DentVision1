@@ -7,7 +7,7 @@ import { firstAllowedCrmPath } from '@/lib/roleAccess';
 import { cn } from '@/lib/utils';
 import type { User as UserType } from '@/types';
 
-interface Props { user: UserType | null; collapsed?: boolean; isGuest?: boolean }
+interface Props { user: UserType | null; collapsed?: boolean; isGuest?: boolean; onActionComplete?: () => void }
 
 const ROLE_LABELS: Record<string, string> = {
   doctor: 'Врач', owner: 'Руководитель', director: 'Директор', admin: 'Администратор', assistant: 'Ассистент',
@@ -24,7 +24,7 @@ function roleLabel(user: UserType | null) {
   return ROLE_LABELS[raw] || raw.replace(/_/g, ' ');
 }
 
-export const EcosystemContextCard: React.FC<Props> = ({ user, collapsed = false, isGuest = false }) => {
+export const EcosystemContextCard: React.FC<Props> = ({ user, collapsed = false, isGuest = false, onActionComplete }) => {
   const navigate = useNavigate();
   const { activeWorkspace, workspaceContexts, pages } = useAuth();
   const hasUnselectedWorkspaces = workspaceContexts.length > 0 && !activeWorkspace;
@@ -60,6 +60,7 @@ export const EcosystemContextCard: React.FC<Props> = ({ user, collapsed = false,
     else if (personalHome) navigate(personalHome.path);
     else if (workspaceContexts.length > 0) openSwitcher();
     else navigate('/workspaces');
+    onActionComplete?.();
   };
 
   if (collapsed) {

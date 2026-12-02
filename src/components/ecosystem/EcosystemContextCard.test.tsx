@@ -35,16 +35,18 @@ describe('EcosystemContextCard active workspace shortcut', () => {
     })
   })
 
-  it('returns to the active supplier cabinet from another section', () => {
+  it('returns to the active supplier cabinet and notifies its host after the action', () => {
+    const onActionComplete = vi.fn()
     render(
       <MemoryRouter initialEntries={['/crm/patients']}>
-        <EcosystemContextCard user={null} />
+        <EcosystemContextCard user={null} onActionComplete={onActionComplete} />
         <LocationProbe />
       </MemoryRouter>,
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Открыть рабочий кабинет' }))
     expect(screen.getByTestId('location')).toHaveTextContent('/supplier')
+    expect(onActionComplete).toHaveBeenCalledTimes(1)
   })
 
   it('uses the scoped membership role when roleKey is absent', () => {
