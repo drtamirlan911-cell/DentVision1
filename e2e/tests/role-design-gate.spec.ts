@@ -1249,9 +1249,10 @@ test.describe('Specialist partner workspace role acceptance', () => {
 
   for (const role of SPECIALIST_PARTNER_ROLES) {
     test(role.id + ': scoped cabinet, operational menu and denied tab', async ({ page }, info) => {
+      const specialistNavigationProjects = new Set(['role-1280', 'role-tablet-820', 'role-mobile']);
       test.skip(
-        info.project.name !== 'role-1280',
-        'The specialist role journeys run once at desktop; the main role matrix owns the responsive release gate.',
+        !specialistNavigationProjects.has(info.project.name),
+        'Specialist menu acceptance runs on desktop, tablet and compact mobile; full responsive role visuals run in Visual Agent.',
       );
       const problems = collectors(page);
       await login(page, role.email);
@@ -1272,8 +1273,19 @@ test.describe('Specialist partner workspace role acceptance', () => {
       await inspectDialogsAndMenus(page, role, role.home);
       await inspectVisualSemantics(page, role, role.home);
 
+      const compactMobile = info.project.name === 'role-mobile';
+      if (compactMobile) {
+        const openMenu = page.getByRole('button', { name: 'Открыть меню' });
+        await expect(openMenu, role.id + ': mobile navigation opener missing').toBeVisible();
+        await openMenu.click();
+      }
+
       const sidebar = page.getByTestId('ecosystem-sidebar');
       await expect(sidebar, role.id + ': contextual sidebar missing').toBeVisible();
+      if (compactMobile) {
+        await expect(sidebar, role.id + ': mobile cabinet drawer did not open').toHaveAttribute('data-mobile-open', 'true');
+        await expect(sidebar, role.id + ': mobile cabinet drawer must be announced as a dialog').toHaveAttribute('role', 'dialog');
+      }
       const sidebarText = await sidebar.innerText();
       expect(sidebarText, role.id + ': role-specific primary work is missing').toContain(role.primarySidebarLabel);
       for (const forbidden of role.forbiddenSidebarLabels || []) {
@@ -1304,10 +1316,10 @@ test.describe('Specialist partner workspace role acceptance', () => {
       await waitForRouteActivity(page, role.id, role.home);
       const evidenceDir = path.join(VISUAL_EVIDENCE_ROOT, 'partner-specialists', role.id);
       await fs.mkdir(evidenceDir, { recursive: true });
-      await page.screenshot({ path: path.join(evidenceDir, 'role-1280.png'), fullPage: true });
+      await page.screenshot({ path: path.join(evidenceDir, 'role-' + info.project.name + '.png'), fullPage: true });
       await fs.writeFile(
-        path.join(evidenceDir, 'runtime.json'),
-        JSON.stringify({ role: role.id, home: role.home, deniedTabPath: role.deniedTabPath || null, sidebarText }, null, 2),
+        path.join(evidenceDir, 'runtime-' + info.project.name + '.json'),
+        JSON.stringify({ role: role.id, project: info.project.name, home: role.home, deniedTabPath: role.deniedTabPath || null, sidebarText }, null, 2),
         'utf8',
       );
       expect(problems.console, role.id + ': browser console errors').toEqual([]);
