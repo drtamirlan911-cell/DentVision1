@@ -1,3 +1,13 @@
+## 2026-12-02 security follow-up — root dependency audit
+
+- Vercel's 2026-12-02 Preview install log reported **29 npm advisories**: 1 critical, 14 high, 13 moderate and 1 low. This is a package-install audit finding, not evidence of production exploitation.
+- The root lockfile contained one resolved `cross-spawn@7.0.6` package, pulled transitively by ESLint 9.39.5 (`cross-spawn: ^7.0.6`). The backend lockfile contains no `cross-spawn` entry.
+- GitHub-reviewed advisory `GHSA-ghv9-86vm-4v8m` / `CVE-2026-137199` marks `cross-spawn >=7.0.0 <7.1.0` as critical and lists 7.1.0 as the first patched version. The candidate moves the one root lock entry to **7.1.2**, which remains inside ESLint's declared `^7.0.6` range. The upstream v7.1.2 release also fixes a Windows batch-file path regression introduced by 7.1.0; the tarball integrity and three unchanged transitive dependencies were cross-checked against a separate v7.1.2 package lock.
+- No forced major upgrade, direct ESLint version change, backend package change or production/staging operation was made.
+- **Remaining security work:** the remaining 28 audit advisories still need package-level npm audit JSON and reachability review. A name-only scan of the latest 200 public GitHub high-severity npm advisories did not produce an exact lockfile match, but this does not prove that all high/moderate/low npm audit findings are absent; npm and GitHub advisory datasets may differ. Do not mark dependency risk closed until the exact post-install audit report is captured and each remaining item is classified.
+
+---
+
 ## Current release checkpoint — 2026-12-02 (deterministic CRM visual fixtures, PR #353)
 
 - Mobile visual evidence now explicitly activates `E2E Clinic A` after login and asserts that the seeded patient and appointment are rendered before saving CRM screenshots. The former mobile gate checked layout geometry but could capture another first-listed clinic membership with no seeded CRM records.
