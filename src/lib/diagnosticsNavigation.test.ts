@@ -20,6 +20,12 @@ describe('diagnostics secondary navigation permission policy',()=>{
     expect(ids).toContain('settlements');expect(ids).toContain('statistics');
     for(const id of ['lab-dashboard','referrals','results','calendar','settings'])expect(ids).not.toContain(id);
   });
+  it('keeps dental-laboratory finance on settlements and analytics only',()=>{
+    const ids=visible('DENTAL_LABORATORY',['billing.read','billing.manage','analytics.read']);
+    expect(ids).toContain('settlements');
+    expect(ids).toContain('statistics');
+    for(const id of ['lab-dashboard','referrals','results','calendar','settings'])expect(ids).not.toContain(id);
+  });
   it('shows operational diagnostic-center work to an authorized operator',()=>{
     const ids=visible('DIAGNOSTIC_CENTER',['diagnostics.read','diagnostics.write']);
     for(const id of ['center-dashboard','dashboard','referrals','patients','results','calendar'])expect(ids).toContain(id);
