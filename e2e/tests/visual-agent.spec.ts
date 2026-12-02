@@ -157,23 +157,33 @@ async function login(page: Page, role: AgentRole) {
   await page.locator('input[autocomplete="username"]').fill(role.email);
   await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
   await page.getByRole('button', { name: 'Войти в DentVision' }).click();
-  // Login may be an SPA transition; poll the real role-specific destination instead
-  // of paying an unconditional 700ms delay on each role/viewport.
-  await expect.poll(() => role.entry.test(page.url()), {
-    timeout: 30000,
-    message: role.id + ': login did not reach the expected workspace',
-  }).toBeTruthy().catch(() => undefined);
-  if (!role.entry.test(page.url())) {
-    const authProbe = await page.evaluate(async (apiBase: string) => {
-      try {
-        const response = await fetch(`${apiBase}/api/auth/me`, { credentials: 'include' });
-        const body = await response.json().catch(() => ({}));
-        return { status: response.status, effectiveRole: body?.data?.effectiveRole || body?.effectiveRole || null, organizationType: body?.data?.user?.organizationType || body?.user?.organizationType || null, organizationId: body?.data?.user?.organizationId || body?.user?.organizationId || null };
-      } catch (error) {
-        return { error: String(error) };
-      }
-    }, API_BASE_URL);
-    throw new Error(`${role.id}: unexpected post-login entry; actual=${page.url()}; auth=${JSON.stringify(authProbe)}`);
+
+  if (role.scopedWorkspace) {
+    // Partner-only fixtures begin in a base identity. The real work context is
+    // selected next via the persistent organization switcher; do not mistake
+    // the neutral entry route for the final role cabinet.
+    await expect.poll(() => new URL(page.url()).pathname, {
+      timeout: 30000,
+      message: role.id + ': authentication did not leave the login page',
+    }).not.toBe('/login');
+  } else {
+    // Non-partner roles enter their role-specific workspace directly.
+    await expect.poll(() => role.entry.test(page.url()), {
+      timeout: 30000,
+      message: role.id + ': login did not reach the expected workspace',
+    }).toBeTruthy().catch(() => undefined);
+    if (!role.entry.test(page.url())) {
+      const authProbe = await page.evaluate(async (apiBase: string) => {
+        try {
+          const response = await fetch(`${apiBase}/api/auth/me`, { credentials: 'include' });
+          const body = await response.json().catch(() => ({}));
+          return { status: response.status, effectiveRole: body?.data?.effectiveRole || body?.effectiveRole || null, organizationType: body?.data?.user?.organizationType || body?.user?.organizationType || null, organizationId: body?.data?.user?.organizationId || body?.user?.organizationId || null };
+        } catch (error) {
+          return { error: String(error) };
+        }
+      }, API_BASE_URL);
+      throw new Error(`${role.id}: unexpected post-login entry; actual=${page.url()}; auth=${JSON.stringify(authProbe)}`);
+    }
   }
   await waitForRenderedPage(page, role.id + ': authenticated entry');
 }
@@ -206,8 +216,12 @@ async function activateScopedWorkspace(page: Page, role: AgentRole) {
   }).toMatchObject({ organizationType: role.scopedWorkspace.organizationType || role.scopedWorkspace.scopeType });
   await expect.poll(() => page.locator('body').innerText().catch(() => ''), {
     timeout: 15000,
-    message: role.id + ': lecturer workspace did not render',
+    message: role.id + ': scoped workspace did not render',
   }).toContain(role.scopedWorkspace.label);
+  await expect.poll(() => role.entry.test(page.url()), {
+    timeout: 15000,
+    message: role.id + ': context switch did not enter its role-appropriate workspace route',
+  }).toBeTruthy();
   await waitForRenderedPage(page, role.id + ': scoped workspace');
 }
 
