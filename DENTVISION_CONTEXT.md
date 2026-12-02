@@ -917,3 +917,10 @@ PARTNER-003 verifies only the current basic handoff and production path. It does
 - The test avoids shared E2E Clinic A and has a finally-based restore attempt if an assertion fails.
 - Test commits: \`65e9c3d49959301d87f704a2216e6e8f6ab4139f\` and \`d062acd90082f6d1bcf3b406508418e32133d9c7\`.
 - Exact-head CI must verify the test. D2 remains OPEN pending E2E and approved staging migration/retention evidence; no database migration or live archive/restore was executed.
+## 2026-12-02 — PR #353 exact-head CI timeout correction
+
+- Current PR branch head before this correction: `a9220057b0cc06dd10709baf35651766bc25e874`.
+- Exact-head CI run `46895174420`: backend lint, frontend lint, full lint/test/build gate, core E2E, Browser UX and Mobile Design completed successfully. The E2E job ended as `cancelled` at approximately the 60-minute boundary during Role/Context; Visual Agent and business/organization-owner gates were skipped.
+- Root cause: `.github/workflows/ci.yml` gave one sequential job a 60-minute timeout while it ran core E2E, Browser UX, Mobile, Role/Context, Visual Agent and owner journeys.
+- Candidate correction: raise that job budget to 180 minutes, keeping all release gates enabled. This is a CI-capacity correction, not a test pass or release approval.
+- Pre-push verification: Prettier check and `git diff --check` pass; exact-head CI on the corrected workflow is still required. Release remains NOT READY.

@@ -3170,3 +3170,10 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - CRM gained the explicit clinical acceptance action and expandable prior-cycle history. Partner production roles receive feedback/history; logistics views do not receive feedback notes.
 - Added static contract coverage and extended PARTNER-003 E2E for first acceptance, remake reset, second acceptance, pre-delivery denial and idempotent retries.
 - Exact-head CI/Quality Gate/RB-034 must pass before considering the candidate verified. D10 remains PARTIAL/OPEN: financial settlement gates, CAD/CAM file lifecycle, material/lot traceability, case costs, tax/fiscal documents, warranties, refunds/chargebacks and desktop/mobile/operator acceptance remain open. No production/staging data, real payment provider, payout, migration or deployment was touched.
+## 2026-12-02 — PR #353 sequential release-gate timeout correction
+
+- Investigated exact-head run `46895174420` on `a9220057b0cc06dd10709baf35651766bc25e874`. Backend lint, frontend lint, lint/test/build, core E2E, Browser UX and Mobile Design succeeded; Role/Context was cancelled and all later visual/owner gates were skipped.
+- The E2E job had `timeout-minutes: 60` but sequentially executed the full role, visual-agent, business-owner and organization-owner matrix. The cancelled job reached the one-hour boundary.
+- Increased the same job timeout to 180 minutes; did not remove, skip or reorder any release gate.
+- Verification so far: Prettier check and `git diff --check` pass. A new exact-head workflow run is required before claiming full CI success or changing release status.
+- No production/staging database, PHI, secrets, provider payment, legal signature or deployment was touched.
