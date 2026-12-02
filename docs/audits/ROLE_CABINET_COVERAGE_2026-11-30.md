@@ -1,3 +1,14 @@
+## 2026-12-02 follow-up — responsive specialist cabinet navigation acceptance (PR #353)
+
+- Source change: `c755fb2d1a754820a91c0640178a00810fd55b04` on `integrate/jarvis-product-knowledge-20261125`.
+- The 22 diagnostic-center, medical-laboratory and dental-laboratory specialist role menu checks previously ran only in the desktop `role-1280` project. The same primary-work and forbidden-action assertions now run in three explicit browser contexts: desktop `role-1280`, narrow tablet `role-tablet-820`, and compact mobile `role-mobile`.
+- The mobile case opens the actual `Открыть меню` control and verifies the navigation drawer is open, has `data-mobile-open=true`, and is exposed as a dialog before role-specific menu assertions. This avoids treating a translated-offscreen drawer as visible mobile navigation.
+- Evidence filenames now include the Playwright project so desktop/tablet/mobile artifacts do not overwrite one another.
+- **Scope:** this improves role-specific navigation and responsive drawer acceptance. It does not certify every specialist endpoint, mutation, tenant/branch/session combination, complete domain lifecycle, or physical-device behavior. RB-035 remains OPEN; role cabinet acceptance remains PARTIAL until the exact-head CI/E2E gates and the full authorization matrix are evidenced.
+- Exact-head CI, Quality Gate, RB-034 and Vercel Preview must be rechecked after this source commit. No main merge or staging/production operation was performed.
+
+---
+
 ## 2026-12-02 follow-up — deterministic Clinic A CRM visual evidence
 
 - Review of `visual-evidence-mobile` showed the mobile gate logged in as `owner-a@test.com` but did not explicitly select the seeded Clinic A workspace. Its screenshot could therefore reflect another available clinic membership with zero seeded patients, even while the switcher correctly displayed a clinic-owner role.
