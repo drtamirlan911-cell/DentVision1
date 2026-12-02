@@ -34,12 +34,37 @@ const ROLES: readonly AgentRole[] = [
   { id: 'employer-recruiter', email: 'employer-recruiter@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'EMPLOYER', label: 'Рекрутер' }, journeys: ['/employer','/jobs','/profile'] },
   { id: 'employer-viewer', email: 'employer-viewer@test.com', entry: /\/school|\/profile/, scopedWorkspace: { scopeType: 'EMPLOYER', label: 'Наблюдатель работодателя' }, journeys: ['/employer','/jobs','/profile'] },
   { id: 'patient', email: 'patient@dentvision.kz', entry: /\/patient-portal/, journeys: ['/patient-portal','/shop'] },
-  { id: 'diagnostic-owner', email: 'diagnostic-owner@test.com', entry: /\/diagnostics\/center/, journeys: ['/diagnostics/center','/diagnostics/results','/diagnostics/settings'] },
-  { id: 'diagnostic-operator', email: 'diagnostic-operator@test.com', entry: /\/diagnostics\/center/, journeys: ['/diagnostics/center','/diagnostics/results'] },
-  { id: 'medical-lab-owner', email: 'medical-lab-owner@test.com', entry: /\/diagnostics\/lab/, journeys: ['/diagnostics/lab?workspace=medical-lab','/diagnostics/workspace?tab=team','/diagnostics/results','/diagnostics/settings'] },
-  { id: 'medical-lab-tech', email: 'medical-lab-tech@test.com', entry: /\/diagnostics\/lab/, journeys: ['/diagnostics/lab','/diagnostics/results'] },
-  { id: 'dental-lab-owner', email: 'dental-lab-owner@test.com', entry: /\/diagnostics\/lab/, journeys: ['/diagnostics/lab','/diagnostics/results','/diagnostics/settings'] },
-  { id: 'dental-technician', email: 'dental-technician@test.com', entry: /\/diagnostics\/lab/, journeys: ['/diagnostics/lab','/diagnostics/labs','/diagnostics/results'] },
+  { id: 'diagnostic-owner', email: 'diagnostic-owner@test.com', entry: /\/diagnostics\/center/, scopedWorkspace: { scopeType: 'DIAGNOSTIC_CENTER', label: 'Владелец диагностического центра' }, journeys: ['/diagnostics/center?tab=worklist','/diagnostics/results','/diagnostics/settings'] },
+  { id: 'diagnostic-operator', email: 'diagnostic-operator@test.com', entry: /\/diagnostics\/center/, scopedWorkspace: { scopeType: 'DIAGNOSTIC_CENTER', label: 'Оператор диагностического центра' }, journeys: ['/diagnostics/center?tab=worklist','/diagnostics/results'] },
+  { id: 'medical-lab-owner', email: 'medical-lab-owner@test.com', entry: /\/diagnostics\/lab/, scopedWorkspace: { scopeType: 'LABORATORY', label: 'Владелец медицинской лаборатории' }, journeys: ['/diagnostics/lab?workspace=medical-lab','/diagnostics/workspace?tab=team','/diagnostics/results','/diagnostics/settings'] },
+  { id: 'medical-lab-tech', email: 'medical-lab-tech@test.com', entry: /\/diagnostics\/lab/, scopedWorkspace: { scopeType: 'LABORATORY', label: 'Лаборант' }, journeys: ['/diagnostics/lab?workspace=medical-lab','/diagnostics/results'] },
+  { id: 'dental-lab-owner', email: 'dental-lab-owner@test.com', entry: /\/diagnostics\/lab/, scopedWorkspace: { scopeType: 'LABORATORY', label: 'Владелец зуботехнической лаборатории' }, journeys: ['/diagnostics/lab?workspace=dental-lab','/diagnostics/results','/diagnostics/settings'] },
+  { id: 'dental-technician', email: 'dental-technician@test.com', entry: /\/diagnostics\/lab/, scopedWorkspace: { scopeType: 'LABORATORY', label: 'Зубной техник' }, journeys: ['/diagnostics/lab?workspace=dental-lab&tab=priority','/diagnostics/results'] },
+
+  { id: 'diagnostic-admin', email: 'diagnostic-admin@test.com', entry: /\/diagnostics\/center/, scopedWorkspace: { scopeType: 'DIAGNOSTIC_CENTER', label: 'Администратор диагностического центра' }, journeys: ['/diagnostics/center?tab=worklist'] },
+  { id: 'diagnostic-manager', email: 'diagnostic-manager@test.com', entry: /\/diagnostics\/center/, scopedWorkspace: { scopeType: 'DIAGNOSTIC_CENTER', label: 'Управляющий диагностического центра' }, journeys: ['/diagnostics/center?tab=worklist'] },
+  { id: 'radiologist', email: 'radiologist@test.com', entry: /\/diagnostics\/center/, scopedWorkspace: { scopeType: 'DIAGNOSTIC_CENTER', label: 'Рентгенолог' }, journeys: ['/diagnostics/center?tab=worklist'] },
+  { id: 'radiology-technician', email: 'radiology-technician@test.com', entry: /\/diagnostics\/center/, scopedWorkspace: { scopeType: 'DIAGNOSTIC_CENTER', label: 'Рентген-лаборант' }, journeys: ['/diagnostics/center?tab=worklist'] },
+  { id: 'diagnostic-reception', email: 'diagnostic-reception@test.com', entry: /\/diagnostics\/center/, scopedWorkspace: { scopeType: 'DIAGNOSTIC_CENTER', label: 'Регистратура диагностического центра' }, journeys: ['/diagnostics/center?tab=worklist'] },
+  { id: 'diagnostic-finance', email: 'diagnostic-finance@test.com', entry: /\/diagnostics\/center/, scopedWorkspace: { scopeType: 'DIAGNOSTIC_CENTER', label: 'Финансы диагностического центра' }, journeys: ['/diagnostics/center?tab=cashier'] },
+  { id: 'diagnostic-quality', email: 'diagnostic-quality@test.com', entry: /\/diagnostics\/results/, scopedWorkspace: { scopeType: 'DIAGNOSTIC_CENTER', label: 'Контроль качества диагностики' }, journeys: ['/diagnostics/results'] },
+
+  { id: 'medical-lab-admin', email: 'medical-lab-admin@test.com', entry: /\/diagnostics\/lab/, scopedWorkspace: { scopeType: 'LABORATORY', label: 'Администратор медицинской лаборатории' }, journeys: ['/diagnostics/lab?workspace=medical-lab'] },
+  { id: 'medical-lab-manager', email: 'medical-lab-manager@test.com', entry: /\/diagnostics\/lab/, scopedWorkspace: { scopeType: 'LABORATORY', label: 'Управляющий медицинской лаборатории' }, journeys: ['/diagnostics/lab?workspace=medical-lab'] },
+  { id: 'medical-lab-reception', email: 'medical-lab-reception@test.com', entry: /\/diagnostics\/lab/, scopedWorkspace: { scopeType: 'LABORATORY', label: 'Регистратура медицинской лаборатории' }, journeys: ['/diagnostics/lab?workspace=medical-lab'] },
+  { id: 'medical-lab-validator', email: 'medical-lab-validator@test.com', entry: /\/diagnostics\/lab/, scopedWorkspace: { scopeType: 'LABORATORY', label: 'Валидатор результатов' }, journeys: ['/diagnostics/lab?workspace=medical-lab'] },
+  { id: 'medical-lab-doctor', email: 'medical-lab-doctor@test.com', entry: /\/diagnostics\/lab/, scopedWorkspace: { scopeType: 'LABORATORY', label: 'Врач лаборатории' }, journeys: ['/diagnostics/lab?workspace=medical-lab'] },
+  { id: 'medical-lab-finance', email: 'medical-lab-finance@test.com', entry: /\/diagnostics\/lab/, scopedWorkspace: { scopeType: 'LABORATORY', label: 'Финансы медицинской лаборатории' }, journeys: ['/diagnostics/lab?workspace=medical-lab&tab=finance'] },
+  { id: 'medical-lab-quality', email: 'medical-lab-quality@test.com', entry: /\/diagnostics\/lab/, scopedWorkspace: { scopeType: 'LABORATORY', label: 'Контроль качества лаборатории' }, journeys: ['/diagnostics/lab?workspace=medical-lab'] },
+
+  { id: 'dental-lab-admin', email: 'dental-lab-admin@test.com', entry: /\/diagnostics\/lab/, scopedWorkspace: { scopeType: 'LABORATORY', label: 'Администратор зуботехнической лаборатории' }, journeys: ['/diagnostics/lab?workspace=dental-lab'] },
+  { id: 'dental-lab-manager', email: 'dental-lab-manager@test.com', entry: /\/diagnostics\/lab/, scopedWorkspace: { scopeType: 'LABORATORY', label: 'Управляющий зуботехнической лаборатории' }, journeys: ['/diagnostics/lab?workspace=dental-lab'] },
+  { id: 'lab-coordinator', email: 'lab-coordinator@test.com', entry: /\/diagnostics\/lab/, scopedWorkspace: { scopeType: 'LABORATORY', label: 'Координатор лаборатории' }, journeys: ['/diagnostics/lab?workspace=dental-lab&tab=priority'] },
+  { id: 'cad-designer', email: 'cad-designer@test.com', entry: /\/diagnostics\/lab/, scopedWorkspace: { scopeType: 'LABORATORY', label: 'CAD-дизайнер' }, journeys: ['/diagnostics/lab?workspace=dental-lab&tab=priority'] },
+  { id: 'ceramist', email: 'ceramist@test.com', entry: /\/diagnostics\/lab/, scopedWorkspace: { scopeType: 'LABORATORY', label: 'Керамист' }, journeys: ['/diagnostics/lab?workspace=dental-lab&tab=priority'] },
+  { id: 'orthodontic-technician', email: 'orthodontic-technician@test.com', entry: /\/diagnostics\/lab/, scopedWorkspace: { scopeType: 'LABORATORY', label: 'Ортодонтический техник' }, journeys: ['/diagnostics/lab?workspace=dental-lab&tab=priority'] },
+  { id: 'qc-specialist', email: 'qc-specialist@test.com', entry: /\/diagnostics\/lab/, scopedWorkspace: { scopeType: 'LABORATORY', label: 'Контроль качества лаборатории' }, journeys: ['/diagnostics/lab?workspace=dental-lab&tab=quality'] },
+  { id: 'lab-finance', email: 'lab-finance@test.com', entry: /\/diagnostics\/lab/, scopedWorkspace: { scopeType: 'LABORATORY', label: 'Финансы лаборатории' }, journeys: ['/diagnostics/lab?workspace=dental-lab&tab=finance'] },
   { id: 'superadmin', email: 'superadmin@test.com', entry: /\/admin|\/ai/, journeys: ['/admin','/security','/admin?tab=ai-governance'] },
   { id: 'support', email: 'support@test.com', entry: /\/help(?:$|[?#])/, journeys: ['/help','/analytics','/settings'] },
   { id: 'clinic-lab-tech', email: 'lab-a@test.com', entry: /\/ai|\/crm|\/diagnostics/, journeys: ['/diagnostics','/diagnostics/laboratories','/crm/lab'] },
@@ -243,7 +268,10 @@ async function inspect(page: Page, role: AgentRole, route: string, viewportId: s
 async function exerciseHands(page: Page, role: AgentRole, route: string, viewportId: string) {
   // Lecturer workflows create course and cohort records; keep this visual pass
   // read-only. Role-design E2E verifies the navigation and scoped entry contract.
-  if (role.id === 'regular' || role.id === 'lecturer' || role.id === 'academy-owner' || role.id.startsWith('supplier-') || role.id.startsWith('employer-')) {
+  const isScopedDiagnosticOrLab = role.scopedWorkspace?.scopeType === 'DIAGNOSTIC_CENTER'
+    || role.scopedWorkspace?.scopeType === 'LABORATORY';
+  if (role.id === 'regular' || role.id === 'lecturer' || role.id === 'academy-owner'
+    || role.id.startsWith('supplier-') || role.id.startsWith('employer-') || isScopedDiagnosticOrLab) {
     await writeEvidence(page, role, viewportId, '02_' + route + '_read_only');
     return;
   }

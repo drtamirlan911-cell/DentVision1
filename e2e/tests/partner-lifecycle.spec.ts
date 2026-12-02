@@ -1762,6 +1762,10 @@ test.describe('Partner operational lifecycle', () => {
     expect((await buyerServiceList.json()).data).toEqual(expect.arrayContaining([expect.objectContaining({ id: dentalService.id, defaultPrice: 52000 })]));
     const clinicCannotReadPrivatePartnerCatalog = await api.get(`${BASE}/api/lab-orders/platform/services`, { headers: auth(ownerToken) });
     expect(clinicCannotReadPrivatePartnerCatalog.status()).toBe(403);
+    const medicalLabCannotReadDentalProduction = await api.get(`${BASE}/api/lab-orders/platform/services`, {
+      headers: auth(labOwnerToken),
+    });
+    expect(medicalLabCannotReadDentalProduction.status()).toBe(403);
     const clinicCannotCreatePartnerService = await api.post(`${BASE}/api/lab-orders/platform/services`, {
       headers: auth(ownerToken), data: { code: 'FOREIGN', name: 'Foreign service', category: 'crown', defaultPrice: 1 },
     });
@@ -2312,10 +2316,10 @@ test.describe('Partner operational lifecycle', () => {
     expect(clinicOrder.status).toBe('delivered');
     expect(clinicOrder.laboratoryId).toBe(fixtureDentalLabId);
 
-    const otherLabRead = await api.get(`${BASE}/api/lab-orders/platform/orders/${order.id}/lifecycle`, {
-      headers: auth(labOwnerToken),
+    const otherDentalLabRead = await api.get(`${BASE}/api/lab-orders/platform/orders/${order.id}/lifecycle`, {
+      headers: auth(alternativeDentalLabOwnerToken),
     });
-    expect(otherLabRead.status()).toBe(404);
+    expect(otherDentalLabRead.status()).toBe(404);
 
     for (const status of ['sent', 'in_progress', 'qc']) {
       const step = await api.patch(`${BASE}/api/lab-orders/platform/orders/${unrelatedOrder.id}/status`, {
