@@ -2092,8 +2092,11 @@ test.describe('Partner operational lifecycle', () => {
     });
     expect(clinicCannotDispatch.status()).toBe(403);
 
+    // Use a second Dental Lab owner here: the medical-lab owner is rejected
+    // earlier by the vertical boundary (403), while a valid but foreign Dental
+    // Lab must not be able to discover or dispatch this tenant's order (404).
     const crossTenantDispatch = await api.post(`${BASE}/api/lab-orders/platform/orders/${order.id}/shipment`, {
-      headers: auth(labOwnerToken),
+      headers: auth(alternativeDentalLabOwnerToken),
       data: { method: 'PICKUP' },
     });
     expect(crossTenantDispatch.status()).toBe(404);
