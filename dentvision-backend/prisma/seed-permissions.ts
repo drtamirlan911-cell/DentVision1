@@ -69,25 +69,25 @@ const E2E_PARTNER_FIXTURES = [
   { email: 'diagnostic-reception@test.com', organizationType: 'DIAGNOSTIC_CENTER', organizationName: 'E2E Diagnostic Center', role: 'diagnostic_reception', membershipRole: 'operator' },
   { email: 'diagnostic-finance@test.com', organizationType: 'DIAGNOSTIC_CENTER', organizationName: 'E2E Diagnostic Center', role: 'diagnostic_finance', membershipRole: 'operator' },
   { email: 'diagnostic-quality@test.com', organizationType: 'DIAGNOSTIC_CENTER', organizationName: 'E2E Diagnostic Center', role: 'diagnostic_quality', membershipRole: 'operator' },
-  { email: 'medical-lab-owner@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', role: 'medical_lab_owner' },
-  { email: 'medical-lab-tech@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', role: 'medical_lab_technician' },
-  { email: 'medical-lab-admin@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', role: 'medical_lab_admin', membershipRole: 'medical_lab_admin' },
-  { email: 'medical-lab-manager@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', role: 'medical_lab_manager', membershipRole: 'medical_lab_manager' },
-  { email: 'medical-lab-reception@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', role: 'medical_lab_reception', membershipRole: 'medical_lab_reception' },
-  { email: 'medical-lab-validator@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', role: 'medical_lab_validator', membershipRole: 'medical_lab_validator' },
-  { email: 'medical-lab-doctor@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', role: 'medical_lab_doctor', membershipRole: 'medical_lab_doctor' },
-  { email: 'medical-lab-finance@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', role: 'medical_lab_finance', membershipRole: 'medical_lab_finance' },
-  { email: 'medical-lab-quality@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', role: 'medical_lab_quality', membershipRole: 'medical_lab_quality' },
-  { email: 'dental-lab-owner@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', role: 'dental_lab_owner' },
-  { email: 'dental-technician@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', role: 'dental_technician' },
-  { email: 'dental-lab-admin@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', role: 'dental_lab_admin', membershipRole: 'admin' },
-  { email: 'dental-lab-manager@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', role: 'dental_lab_manager', membershipRole: 'manager' },
-  { email: 'lab-coordinator@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', role: 'lab_coordinator', membershipRole: 'lab_coordinator' },
-  { email: 'cad-designer@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', role: 'cad_designer', membershipRole: 'cad_designer' },
-  { email: 'ceramist@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', role: 'ceramist', membershipRole: 'ceramist' },
-  { email: 'orthodontic-technician@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', role: 'orthodontic_technician', membershipRole: 'orthodontic_technician' },
-  { email: 'qc-specialist@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', role: 'qc_specialist', membershipRole: 'qc_specialist' },
-  { email: 'lab-finance@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', role: 'lab_finance', membershipRole: 'lab_finance' },
+  { email: 'medical-lab-owner@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', laboratoryType: 'MEDICAL_LAB', role: 'medical_lab_owner' },
+  { email: 'medical-lab-tech@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', laboratoryType: 'MEDICAL_LAB', role: 'medical_lab_technician' },
+  { email: 'medical-lab-admin@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', laboratoryType: 'MEDICAL_LAB', role: 'medical_lab_admin', membershipRole: 'medical_lab_admin' },
+  { email: 'medical-lab-manager@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', laboratoryType: 'MEDICAL_LAB', role: 'medical_lab_manager', membershipRole: 'medical_lab_manager' },
+  { email: 'medical-lab-reception@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', laboratoryType: 'MEDICAL_LAB', role: 'medical_lab_reception', membershipRole: 'medical_lab_reception' },
+  { email: 'medical-lab-validator@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', laboratoryType: 'MEDICAL_LAB', role: 'medical_lab_validator', membershipRole: 'medical_lab_validator' },
+  { email: 'medical-lab-doctor@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', laboratoryType: 'MEDICAL_LAB', role: 'medical_lab_doctor', membershipRole: 'medical_lab_doctor' },
+  { email: 'medical-lab-finance@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', laboratoryType: 'MEDICAL_LAB', role: 'medical_lab_finance', membershipRole: 'medical_lab_finance' },
+  { email: 'medical-lab-quality@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', laboratoryType: 'MEDICAL_LAB', role: 'medical_lab_quality', membershipRole: 'medical_lab_quality' },
+  { email: 'dental-lab-owner@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', laboratoryType: 'DENTAL_LAB', role: 'dental_lab_owner' },
+  { email: 'dental-technician@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', laboratoryType: 'DENTAL_LAB', role: 'dental_technician' },
+  { email: 'dental-lab-admin@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', laboratoryType: 'DENTAL_LAB', role: 'dental_lab_admin', membershipRole: 'admin' },
+  { email: 'dental-lab-manager@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', laboratoryType: 'DENTAL_LAB', role: 'dental_lab_manager', membershipRole: 'manager' },
+  { email: 'lab-coordinator@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', laboratoryType: 'DENTAL_LAB', role: 'lab_coordinator', membershipRole: 'lab_coordinator' },
+  { email: 'cad-designer@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', laboratoryType: 'DENTAL_LAB', role: 'cad_designer', membershipRole: 'cad_designer' },
+  { email: 'ceramist@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', laboratoryType: 'DENTAL_LAB', role: 'ceramist', membershipRole: 'ceramist' },
+  { email: 'orthodontic-technician@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', laboratoryType: 'DENTAL_LAB', role: 'orthodontic_technician', membershipRole: 'orthodontic_technician' },
+  { email: 'qc-specialist@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', laboratoryType: 'DENTAL_LAB', role: 'qc_specialist', membershipRole: 'qc_specialist' },
+  { email: 'lab-finance@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', laboratoryType: 'DENTAL_LAB', role: 'lab_finance', membershipRole: 'lab_finance' },
   { email: 'lecturer@test.com', organizationType: 'ACADEMY', organizationName: 'E2E Academy', role: 'lecturer' },
   { email: 'academy-owner@test.com', organizationType: 'ACADEMY', organizationName: 'E2E Academy', role: 'academy_owner' },
   { email: 'supplier-owner@test.com', organizationType: 'SUPPLIER_COMPANY', organizationName: 'E2E Supplier', role: 'seller', supplierMemberRole: 'owner' },
@@ -118,8 +118,11 @@ async function seedE2EPartnerFixtures() {
     });
 
     const laboratoryType = fixture.organizationType === 'LABORATORY'
-      ? (fixture.role.startsWith('dental_') ? 'DENTAL_LAB' : 'MEDICAL_LAB')
+      ? ('laboratoryType' in fixture ? fixture.laboratoryType : null)
       : null;
+    if (fixture.organizationType === 'LABORATORY' && !laboratoryType) {
+      throw new Error(`[E2E] Explicit laboratoryType is required for ${fixture.email}`);
+    }
     const organizationSettings = laboratoryType
       ? { laboratoryType, selfServiceType: laboratoryType === 'DENTAL_LAB' ? 'dental_lab' : 'medical_lab' }
       : undefined;
