@@ -498,7 +498,7 @@ crmOpsRouter.get('/price-list', requirePermission('billing.read'), async (req: A
   }
 });
 
-crmOpsRouter.post('/price-list', requirePermission('patient.write'), async (req: AuthRequest, res) => {
+crmOpsRouter.post('/price-list', requirePermission('billing.manage'), async (req: AuthRequest, res) => {
   try {
     const clinicId = requireClinic(req, res);
     if (!clinicId) return;
