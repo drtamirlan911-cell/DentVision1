@@ -125,7 +125,8 @@ export async function getUserPersons(userId: string) {
 }
 
 export const PERSON_ROLE_MAP: Record<string, string> = {
-  org_admin: 'ADMIN', doctor: 'DOCTOR', nurse: 'ASSISTANT', cashier: 'ADMIN', lab: 'LAB',
+  org_admin: 'ADMIN', doctor: 'DOCTOR', nurse: 'ASSISTANT', cashier: 'CASHIER', lab: 'LAB',
+  receptionist: 'ASSISTANT', accountant: 'STUDENT',
   superadmin: 'SUPERADMIN', owner: 'OWNER', director: 'DIRECTOR', admin: 'ADMIN', manager: 'MANAGER',
   assistant: 'ASSISTANT', student: 'STUDENT', support: 'SUPPORT',
 };
