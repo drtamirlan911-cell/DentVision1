@@ -1356,3 +1356,12 @@ Recognition is an outcome of independently verifiable product quality and adopti
 - Public commercial terms read their version and effective date from the canonical Partner Economics policy (v1.3, effective 2026-11-27), preventing drift between the economic source and public price disclosure.
 - No public orders/bookings were created; only non-personal directory, catalogue and pricing metadata was read. No production/staging data, payments, PHI, secrets or deployment settings were modified.
 - These source changes require a full fresh exact-head CI, Quality Gate and RB-034 before merge/release decisions. The product remains NOT READY while RB-029, RB-035 and other release blockers remain open.
+
+
+## 2026-12-03 — Preview follow-up: bounded public catalog loading and account isolation (PR #353)
+
+- Read-only browser verification on Preview SHA `9018aef`: guest access to `/school` works and private learner/lecturer/AI-homework actions are hidden. Public catalogue APIs still fail in the Preview browser; the external Render API was not modified.
+- The same browser inspection found that Shop remained on skeleton placeholders when a public request did not settle. The source patch adds bounded 8-second catalogue reads, independent fallbacks, a real loading-error state and a retry action. A successful empty product list remains a distinct “catalogue is being populated” state.
+- Academy personal certificate/profile state and pending AI homework results are cleared on identity changes; an in-flight homework response is discarded after the active account changes.
+- Diagnostics discovery filters out centers with no currently active selectable studies on both server and client, and the empty state distinguishes “no published studies” from a failed search.
+- The preview still uses the deployed Render API. Do not claim backend public-price or diagnostics changes are live until an authorized backend release is completed. CORS/WebKit/WebSocket verification under RB-031 remains a separate release gate.

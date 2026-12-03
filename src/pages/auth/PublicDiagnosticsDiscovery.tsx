@@ -54,7 +54,7 @@ export default function PublicDiagnosticsDiscovery() {
     staleTime: 60_000,
   });
 
-  const centers = discovery.data?.data?.centers ?? [];
+  const centers = (discovery.data?.data?.centers ?? []).filter((center) => Array.isArray(center.studies) && center.studies.length > 0);
 
   const openOrder = (center: Center, study: Study) => {
     setSelected(center);

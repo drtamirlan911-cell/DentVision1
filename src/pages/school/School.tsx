@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CardSkeleton } from '@/components/ui/ds';
 import { useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -62,6 +62,7 @@ export default function School() {
   const navigate = useNavigate()
   const { user, isAuthenticated } = useAuth()
   const toast = useToast()
+  const identityEpochRef = useRef(0)
   const [tab, setTab] = useState<TabId>('overview')
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
@@ -77,6 +78,22 @@ export default function School() {
   const [hwForm, setHwForm] = useState({ title: '', notes: '', category: 'Эндодонтия', imageCount: '3' })
   const [hwResult, setHwResult] = useState<any>(null)
   const [hwSaving, setHwSaving] = useState(false)
+
+  // Clear personal Academy state before another account can render this workspace.
+  useLayoutEffect(() => {
+    identityEpochRef.current += 1
+    setHub(null)
+    setCerts([])
+    setPortfolio(null)
+    setHwResult(null)
+    setHwForm({ title: '', notes: '', category: 'Эндодонтия', imageCount: '3' })
+    setHwOpen(false)
+    setHwSaving(false)
+    setBuyingId(null)
+    setPendingPay(null)
+    setPayBusy(false)
+    setTab((current) => ['certs', 'portfolio', 'homework'].includes(current) ? 'overview' : current)
+  }, [isAuthenticated, user?.id])
 
   useEffect(() => {
     let cancelled = false
@@ -180,10 +197,20 @@ export default function School() {
   }
 
   const submitHomework = async () => {
+    if (!isAuthenticated) { navigate('/login'); return }
     if (!hwForm.notes.trim()) { toast.error('Опишите кейс'); return }
+    const requestEpoch = identityEpochRef.current
     setHwSaving(true)
-    try { const result = await api.reviewSchoolHomework({ title: hwForm.title, notes: hwForm.notes, category: hwForm.category, imageCount: Number(hwForm.imageCount) || 0 }); setHwResult(result); toast.success(result.verdict || 'Проверка завершена') }
-    catch (e: any) { toast.error(e?.message || 'Не удалось проверить') } finally { setHwSaving(false) }
+    try {
+      const result = await api.reviewSchoolHomework({ title: hwForm.title, notes: hwForm.notes, category: hwForm.category, imageCount: Number(hwForm.imageCount) || 0 })
+      if (identityEpochRef.current !== requestEpoch) return
+      setHwResult(result)
+      toast.success(result.verdict || 'Проверка завершена')
+    } catch (e: any) {
+      if (identityEpochRef.current === requestEpoch) toast.error(e?.message || 'Не удалось проверить')
+    } finally {
+      if (identityEpochRef.current === requestEpoch) setHwSaving(false)
+    }
   }
 
   return (
