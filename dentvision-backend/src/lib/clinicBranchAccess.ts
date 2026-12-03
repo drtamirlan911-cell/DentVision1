@@ -65,12 +65,12 @@ export function clinicBranchRoleScope(role: string): ClinicBranchScope | null {
     case 'MARKETING_MANAGER':
     case 'HR_MANAGER':
     case 'READ_ONLY':
-      return 'BRANCH';
-    case 'DOCTOR':
-    case 'ASSISTANT':
     case 'CASHIER':
     case 'RECEPTIONIST':
     case 'RECEPTION':
+      return 'BRANCH';
+    case 'DOCTOR':
+    case 'ASSISTANT':
       return 'ASSIGNED';
     default:
       return null;
