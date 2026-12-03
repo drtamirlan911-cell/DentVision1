@@ -33,7 +33,7 @@ type RequestLedger = {
 // from a previous page must not be attributed to the route loaded after goto().
 const pendingCriticalRequestsByPage = new WeakMap<Page, RequestLedger>();
 
-const PUBLIC_ROUTES = ['/', '/login', '/register', '/forgot-password', '/booking', '/demo', '/pricing', '/terms', '/privacy', '/jobs', '/help', '/community', '/shop'];
+const PUBLIC_ROUTES = ['/', '/login', '/register', '/forgot-password', '/booking', '/demo', '/pricing', '/terms', '/privacy', '/jobs', '/help', '/community', '/shop', '/school'];
 
 function isAnonymousPublicRoute(route: string): boolean {
   const pathname = new URL(route, BASE_URL).pathname.replace(/\/$/, '') || '/';
