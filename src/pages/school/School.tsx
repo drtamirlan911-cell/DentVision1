@@ -60,7 +60,7 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string)
 
 export default function School() {
   const navigate = useNavigate()
-  const { user, isAuthenticated } = useAuth()
+  const { user, isAuthenticated, activeWorkspace } = useAuth()
   const toast = useToast()
   const identityEpochRef = useRef(0)
   const [tab, setTab] = useState<TabId>('overview')
@@ -93,7 +93,7 @@ export default function School() {
     setPendingPay(null)
     setPayBusy(false)
     setTab((current) => ['certs', 'portfolio', 'homework'].includes(current) ? 'overview' : current)
-  }, [isAuthenticated, user?.id])
+  }, [isAuthenticated, user?.id, activeWorkspace?.id])
 
   useEffect(() => {
     let cancelled = false
@@ -158,7 +158,7 @@ export default function School() {
 
     void loadCatalog()
     return () => { cancelled = true }
-  }, [isAuthenticated, user?.id, reloadKey])
+  }, [isAuthenticated, user?.id, activeWorkspace?.id, reloadKey])
 
   const courses = useMemo(() => hub?.courses || [], [hub])
   const lecturers = useMemo(() => hub?.lecturers || [], [hub])

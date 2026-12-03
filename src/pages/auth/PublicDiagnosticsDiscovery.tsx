@@ -121,7 +121,7 @@ export default function PublicDiagnosticsDiscovery() {
 
         {discovery.isError ? <Card padding="lg" className="mt-6"><p className="text-sm text-txt-muted">Каталог временно недоступен. Повторите поиск.</p></Card>
           : discovery.isLoading ? <div className="mt-6 grid gap-4 md:grid-cols-2"><Skeleton className="h-52 rounded-2xl" /><Skeleton className="h-52 rounded-2xl" /></div>
-          : centers.length === 0 ? <Card padding="lg" className="mt-6"><div className="flex min-h-40 flex-col items-center justify-center text-center"><Activity size={36} className="opacity-20" /><p className="mt-3 text-sm text-txt-muted">По вашему запросу центры не найдены</p><p className="mt-1 text-xs text-txt-ghost">Измените город или название исследования.</p></div></Card>
+          : centers.length === 0 ? <Card padding="lg" className="mt-6"><div className="flex min-h-40 flex-col items-center justify-center text-center"><Activity size={36} className="opacity-20" /><p className="mt-3 text-sm text-txt-muted">{city.trim() || query.trim() ? 'По вашему запросу центры не найдены' : 'Пока нет опубликованных исследований'}</p><p className="mt-1 text-xs text-txt-ghost">{city.trim() || query.trim() ? 'Измените город или название исследования.' : 'Центры появятся здесь после публикации доступных исследований.'}</p></div></Card>
           : <div className="mt-6 grid gap-4 md:grid-cols-2">{centers.map(center => (
             <motion.div key={center.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
               <Card padding="md" className="h-full border-bdr-subtle">

@@ -1365,3 +1365,12 @@ Recognition is an outcome of independently verifiable product quality and adopti
 - Academy personal certificate/profile state and pending AI homework results are cleared on identity changes; an in-flight homework response is discarded after the active account changes.
 - Diagnostics discovery filters out centers with no currently active selectable studies on both server and client, and the empty state distinguishes “no published studies” from a failed search.
 - The preview still uses the deployed Render API. Do not claim backend public-price or diagnostics changes are live until an authorized backend release is completed. CORS/WebKit/WebSocket verification under RB-031 remains a separate release gate.
+
+
+## 2026-12-03 — Partner-context Academy refresh and canonical Shop category display (PR #353 follow-up)
+
+- Academy catalogue refresh now keys off the active workspace ID as well as account identity. Switching organizations/branches invalidates previous catalogue and personal-state responses; late AI homework results from a prior active context are discarded.
+- Public Shop category records can contain legacy/canonical aliases with the same displayed Russian label but different IDs/slugs (confirmed in the public category endpoint). The storefront groups exact normalized display labels for navigation while retaining every alias ID, slug and label for product matching. No category rows or historical product associations are deleted.
+- The Shop category query parameter is now restored on direct links and browser back/forward, so a category deep link survives reload and history navigation.
+- Diagnostics empty-state copy distinguishes a true absence of published active studies from a filtered search with no matches.
+- The changes are source-only and require fresh exact-head lint, unit, full E2E, role/context, Visual Agent, owner journeys, Quality Gate, RB-034 and Preview verification. Public production/staging resources remain untouched.
