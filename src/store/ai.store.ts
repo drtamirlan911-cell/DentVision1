@@ -84,11 +84,16 @@ export const useAIStore = create<AIState>((set, get) => ({
   },
 
   loadProactiveAlerts: async () => {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 6_000)
     try {
-      const res = await api.aiProactive(); const raw = res?.alerts || res || []; const list = Array.isArray(raw) ? raw : []
+      // Proactive signals are optional workspace decoration; never let a slow
+      // analytics/AI request stall route transitions or the user's chat.
+      const res = await api.aiProactive({ signal: controller.signal }); const raw = res?.alerts || res || []; const list = Array.isArray(raw) ? raw : []
       const alerts: ProactiveAlert[] = list.map((a:any)=>({ id:String(a.id||crypto.randomUUID()), type:normalizeAlertTone(a.type||a.category||'info'), category:a.type||a.category||'info', text:a.message||a.text||'', priority:typeof a.priority==='number'?a.priority:0, action:a.action?{type:a.action.type||a.action}:undefined })).filter((a:ProactiveAlert)=>!!a.text)
       set(state=>({proactiveAlerts:[...alerts,...state.proactiveAlerts.filter(e=>!alerts.some(f=>f.text===e.text))].sort((a,b)=>b.priority-a.priority).slice(0,8)}))
     } catch { /* proactive AI must never block the workspace */ }
+    finally { clearTimeout(timeout) }
   },
 
   startNewConversation: async (isAuthenticated, storageContext) => {
