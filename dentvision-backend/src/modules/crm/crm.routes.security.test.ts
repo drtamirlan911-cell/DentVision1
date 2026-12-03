@@ -10,6 +10,10 @@ describe('CRM treatment-plan route security contracts', () => {
     expect(source).toContain("crmRouter.patch('/treatment-plans/:id/stages/:stageId', requirePermission('patient.write', 'medical.read', 'medical.write')");
   });
 
+  it('exposes aggregate presentation funnel through analytics permission, not patient record access', () => {
+    expect(source).toContain("crmRouter.get('/presentation-funnel', requirePermission('analytics.read')");
+  });
+
   it('validates doctor and linked appointment/invoice references against the patient clinic', () => {
     expect(source).toContain('await assertTreatmentPlanDoctorInClinic(doctorId, patient.clinicId)');
     expect(source).toContain("await assertTreatmentPlanReferencesInClinic(plan.patient?.clinicId || '', { patientId: plan.patientId, appointmentId, invoiceId })");
