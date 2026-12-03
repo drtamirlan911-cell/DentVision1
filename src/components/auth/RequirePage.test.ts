@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getClinicFinanceRoleRedirect, isPartnerSharedPageAllowed, isScopedWorkspaceRouteAllowed } from './RequirePage'
+import { getClinicFinanceRoleRedirect, isPartnerSharedPageAllowed, isPublicGuestCatalogueRoute, isScopedWorkspaceRouteAllowed } from './RequirePage'
 
 describe('clinic finance role destinations', () => {
   it('keeps accountant and cashier entry points distinct', () => {
@@ -107,5 +107,16 @@ describe('partner workspace shared-page authorization', () => {
   it('keeps personal account surfaces available in partner contexts', () => {
     expect(isPartnerSharedPageAllowed('profile', 'EMPLOYER', [])).toBe(true)
     expect(isPartnerSharedPageAllowed('settings', 'SUPPLIER', [])).toBe(true)
+  })
+})
+
+
+describe('public Academy catalogue route', () => {
+  it('allows only the exact catalogue root for guests', () => {
+    expect(isPublicGuestCatalogueRoute('school', '/school')).toBe(true)
+    expect(isPublicGuestCatalogueRoute('school', '/school/')).toBe(true)
+    expect(isPublicGuestCatalogueRoute('school', '/school/my-learning')).toBe(false)
+    expect(isPublicGuestCatalogueRoute('school', '/school/workspace')).toBe(false)
+    expect(isPublicGuestCatalogueRoute('crm/patients', '/crm/patients')).toBe(false)
   })
 })

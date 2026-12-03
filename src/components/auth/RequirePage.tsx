@@ -85,6 +85,11 @@ export function getClinicFinanceRoleRedirect(
   return null
 }
 
+export function isPublicGuestCatalogueRoute(pageId: string | null | undefined, pathname: string): boolean {
+  const normalizedPath = pathname === '/school/' ? '/school' : pathname
+  return pageId === 'school' && normalizedPath === '/school'
+}
+
 export function RequirePage({
   page,
   children,
@@ -96,6 +101,7 @@ export function RequirePage({
   const location = useLocation()
   const { isAuthenticated, loading, activeWorkspace } = useAuth()
   const iam = useIam()
+  const pageId = page || pageIdFromPath(location.pathname)
 
   // `/` is public application entry. Authenticated users go directly to AI Workspace.
   if (page === 'dashboard' && !loading) {
@@ -115,14 +121,18 @@ export function RequirePage({
     )
   }
 
-  // Public routes are intentionally not wrapped by this guard in index.tsx.
+  // Academy's exact catalogue root is public for guest discovery. Nested
+  // personal learning history and lecturer workspaces remain protected.
+  if (!isAuthenticated && isPublicGuestCatalogueRoute(pageId, location.pathname)) {
+    return <>{children}</>
+  }
+
   // Never bypass authorization merely because a guest session exists: a guest
   // token grants anonymous capabilities, not access to CRM/platform data.
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />
   }
 
-  const pageId = page || pageIdFromPath(location.pathname)
   const financeRoleRedirect = getClinicFinanceRoleRedirect(
     pageId,
     activeWorkspace?.scopeType,

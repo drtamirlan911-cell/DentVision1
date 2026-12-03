@@ -387,9 +387,9 @@ if (container) {
                 </Route>
                 <Route path="school/courses" element={guarded('school', <Navigate to="/school" replace />)} />
                 <Route path="school" element={guarded('school', <School />)} />
-                <Route path="school/my-learning" element={<Suspense fallback={<PageLoader />}><MyLearning /></Suspense>} />
+                <Route path="school/my-learning" element={guarded('school', <MyLearning />)} />
                 <Route path="school/certificates/verify/:verificationCode" element={<Suspense fallback={<PageLoader />}><CertificateVerification /></Suspense>} />
-                <Route path="school/certificates" element={<Navigate to="/school/my-learning#certificates" replace />} />
+                <Route path="school/certificates" element={guarded('school', <Navigate to="/school/my-learning#certificates" replace />)} />
                 <Route path="school/course/:id" element={<Suspense fallback={<PageLoader />}><SchoolCourse /></Suspense>} />
                 <Route path="school/workspace" element={guarded('school', <SchoolWorkspace />)} />
                 <Route path="school-workspace" element={<Navigate to="/school/workspace" replace />} />
