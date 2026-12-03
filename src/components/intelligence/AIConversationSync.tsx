@@ -116,12 +116,13 @@ export function AIConversationSync() {
       // invalidated this generation while the request was in flight.
       let messages: StoredMessage[] = []
       if (sessionId) {
-        historyController = new AbortController()
-        const historyTimeout = setTimeout(() => historyController?.abort(), 8_000)
+        const controller = new AbortController()
+        historyController = controller
+        const historyTimeout = setTimeout(() => controller.abort(), 8_000)
         try {
           // Transcript hydration is a convenience read, not a workspace gate.
           // Bound it so a slow history service cannot keep navigation/E2E busy.
-          const history = await apiRequestOptional('/api/ai/history', { signal: historyController.signal })
+          const history = await apiRequestOptional('/api/ai/history', { signal: controller.signal })
           if (!isCurrent()) return
           const sessions = Array.isArray(history) ? history : history?.data || []
           const selected = Array.isArray(sessions)
@@ -133,7 +134,7 @@ export function AIConversationSync() {
           messages = []
         } finally {
           clearTimeout(historyTimeout)
-          historyController = null
+          if (historyController === controller) historyController = null
         }
       }
 
