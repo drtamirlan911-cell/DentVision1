@@ -20,6 +20,7 @@ export const IAM_PERMISSIONS = {
   INVENTORY_DELETE: 'inventory.delete',
   ACADEMY_MANAGE: 'academy.manage',
   ACADEMY_READ: 'academy.read',
+  SHOP_READ: 'shop.read',
   SUPPLIER_MANAGE: 'supplier.manage',
   COMPLIANCE_MANAGE: 'compliance.manage',
   PLATFORM_ANALYTICS: 'platform.analytics',
