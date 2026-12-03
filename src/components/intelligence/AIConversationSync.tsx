@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { apiRequest } from '@/utils/api'
+import { apiRequest, apiRequestOptional } from '@/utils/api'
 import { useAIStore } from '@/store/ai.store'
 import { useAuth } from '@/store/auth.store'
 import { useWorkspaceStore } from '@/store/workspace.store'
@@ -67,6 +67,7 @@ export function AIConversationSync() {
     const storageKey = workspaceSessionKey(user.id, workspaceId)
     const generation = useAIStore.getState().getConversationLoadGeneration()
     let cancelled = false
+    let historyController: AbortController | null = null
     const isCurrent = () => !cancelled
       && useAIStore.getState().getConversationLoadGeneration() === generation
 
@@ -115,8 +116,12 @@ export function AIConversationSync() {
       // invalidated this generation while the request was in flight.
       let messages: StoredMessage[] = []
       if (sessionId) {
+        historyController = new AbortController()
+        const historyTimeout = setTimeout(() => historyController?.abort(), 8_000)
         try {
-          const history = await apiRequest('/api/ai/history')
+          // Transcript hydration is a convenience read, not a workspace gate.
+          // Bound it so a slow history service cannot keep navigation/E2E busy.
+          const history = await apiRequestOptional('/api/ai/history', { signal: historyController.signal })
           if (!isCurrent()) return
           const sessions = Array.isArray(history) ? history : history?.data || []
           const selected = Array.isArray(sessions)
@@ -126,6 +131,9 @@ export function AIConversationSync() {
         } catch {
           if (!isCurrent()) return
           messages = []
+        } finally {
+          clearTimeout(historyTimeout)
+          historyController = null
         }
       }
 
@@ -139,6 +147,7 @@ export function AIConversationSync() {
 
     return () => {
       cancelled = true
+      historyController?.abort()
       if (loadingWorkspace.current === workspaceId) loadingWorkspace.current = null
     }
   }, [activeWorkspace, isAuthenticated, setMessagesIfGenerationCurrent, user])
