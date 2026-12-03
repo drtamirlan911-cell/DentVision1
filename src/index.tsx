@@ -279,7 +279,7 @@ if (container) {
                 <Route path="business/team" element={<Navigate to="/supplier" replace />} />
                 <Route path="business/settings" element={<Navigate to="/settings" replace />} />
 
-                <Route path="academy/workspace" element={<Suspense fallback={<PageLoader />}><AcademyOwnerWorkspace /></Suspense>} />
+                <Route path="academy/workspace" element={<RequireWorkspaceScope scopeType="ACADEMY"><Suspense fallback={<PageLoader />}><AcademyOwnerWorkspace /></Suspense></RequireWorkspaceScope>} />
                 <Route path="academy/courses" element={<Navigate to="/school" replace />} />
                 <Route path="academy/courses/:courseId" element={<Suspense fallback={<PageLoader />}><SchoolCourse /></Suspense>} />
                 <Route path="academy/students" element={<Navigate to="/academy/workspace?tab=students" replace />} />
