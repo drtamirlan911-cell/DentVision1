@@ -29,6 +29,7 @@ import type { User as UserType, Clinic, RoleInfo } from '../../types'
 const ROLE_OPTIONS = [
   { value: 'doctor', label: 'Врач' },
   { value: 'assistant', label: 'Ассистент' },
+  { value: 'cashier', label: 'Кассир' },
   { value: 'admin', label: 'Администратор' },
   { value: 'director', label: 'Руководитель' },
 ]
@@ -38,6 +39,7 @@ const isOwnerStaff = (role?: string) => ['owner', 'director'].includes(String(ro
 const INVITE_ROLE_OPTIONS = [
   { value: 'doctor', label: 'Врач' },
   { value: 'assistant', label: 'Ассистент' },
+  { value: 'cashier', label: 'Кассир' },
   { value: 'admin', label: 'Администратор' },
   { value: 'director', label: 'Руководитель' },
 ]
@@ -46,6 +48,7 @@ const ROLE_ICON: Record<string, React.ReactNode> = {
   owner: <Crown size={18} />,
   director: <Crown size={18} />,
   admin: <Briefcase size={18} />,
+  cashier: <Briefcase size={18} />,
   doctor: <Stethoscope size={18} />,
   assistant: <Shield size={18} />,
 }
@@ -54,6 +57,7 @@ const ROLE_BADGE: Record<string, string> = {
   owner: 'gold',
   director: 'gold',
   admin: 'info',
+  cashier: 'warning',
   doctor: 'success',
   assistant: 'default',
 }
@@ -62,6 +66,7 @@ const ROLE_LABELS: Record<string, string> = {
   owner: 'Руководитель',
   director: 'Руководитель',
   admin: 'Администратор',
+  cashier: 'Кассир',
   doctor: 'Врач',
   assistant: 'Ассистент',
 }
@@ -92,7 +97,8 @@ const PAGE_ICONS: Record<string, string> = {
 
 const ROLE_DESC: Record<string, string> = {
   director: 'Полный доступ: расписание, пациенты, финансы/касса, лаборатория, AI, персонал, настройки клиники.',
-  admin: 'Администратор выполняет кассу и запись: расписание, пациенты, финансы, склад, персонал, настройки клиники.',
+  admin: 'Администратор управляет расписанием, пациентами, сотрудниками и настройками клиники.',
+  cashier: 'Кассир принимает оплату и работает со счетами в пределах назначенного филиала. Медицинская карта и склад недоступны.',
   doctor: 'Доступ: своё расписание, пациенты, лаборатория, AI. Видит только свои записи.',
   assistant: 'Ограниченный доступ: расписание (только просмотр), базовая информация о пациентах. Не может редактировать данные.',
 }
