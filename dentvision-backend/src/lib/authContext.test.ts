@@ -133,6 +133,30 @@ describe('resolveAuthContext — preferred clinic', () => {
     expect(clinicMemberFindUnique).not.toHaveBeenCalled();
   });
 
+  it('accepts an organization-scoped receptionist PersonRole with the ASSISTANT compatibility enum', async () => {
+    organizationFindFirst.mockResolvedValueOnce({ id: ORG_ID });
+    personFindFirst.mockResolvedValueOnce({
+      personType: 'STAFF',
+      organizationId: ORG_ID,
+      organization: clinicOrg,
+      personRoles: [{
+        scopeType: 'organization',
+        scopeId: ORG_ID,
+        role: { key: 'receptionist' },
+      }],
+    });
+
+    const ctx = await resolveAuthContext(USER_ID, { clinicId: CLINIC_ID });
+
+    expect(ctx).toMatchObject({
+      organizationId: ORG_ID,
+      organizationOriginalId: CLINIC_ID,
+      organizationType: 'CLINIC',
+      clinicId: CLINIC_ID,
+    });
+    expect(clinicMemberFindUnique).not.toHaveBeenCalled();
+  });
+
   it('does not fall back to a legacy membership for an archived organization', async () => {
     organizationFindFirst.mockResolvedValueOnce({ id: ORG_ID, archivedAt: new Date() });
     const ctx = await resolveAuthContext(USER_ID, { clinicId: CLINIC_ID });
