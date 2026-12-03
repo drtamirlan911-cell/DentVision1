@@ -4,7 +4,7 @@ import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '@/store/auth.store'
 import { useIam } from '@/iam'
 import { firstAllowedCrmPath, pageIdFromPath } from '@/lib/roleAccess'
-import { getWorkspaceNavigationGroups, isClinicAccountantOnlyRole, isClinicCashierOnlyRole, isWorkspaceNavigationActive } from '@/lib/workspaceNavigation'
+import { getWorkspaceHomeTarget, getWorkspaceNavigationGroups, isClinicAccountantOnlyRole, isClinicCashierOnlyRole, isWorkspaceNavigationActive } from '@/lib/workspaceNavigation'
 import Welcome from '@/pages/Welcome'
 
 /**
@@ -40,6 +40,37 @@ export function isScopedWorkspaceRouteAllowed(
       isWorkspaceNavigationActive(pathname || '', search || '', item.path),
     ))
   }
+  return false
+}
+
+const PARTNER_CONTEXT_SCOPES = new Set([
+  'SUPPLIER', 'SUPPLIER_COMPANY', 'EMPLOYER', 'LECTURER', 'ACADEMY',
+  'DIAGNOSTIC_CENTER', 'LABORATORY', 'MEDICAL_LAB', 'MEDICAL_LABORATORY',
+  'DENTAL_LAB', 'DENTAL_LABORATORY',
+])
+
+/**
+ * Permissions from the user's global identity must not leak into a selected
+ * partner organization. Partner-specific work is authorized by its own route
+ * menu; shared ecosystem destinations require an explicit permission in the
+ * active workspace context.
+ */
+export function isPartnerSharedPageAllowed(
+  pageId: string | null | undefined,
+  scopeType?: string | null,
+  permissions: string[] = [],
+): boolean {
+  const scope = String(scopeType || '').trim().toUpperCase()
+  if (!PARTNER_CONTEXT_SCOPES.has(scope)) return true
+  if (!pageId) return false
+  if (['profile', 'settings', 'help', 'notifications'].includes(pageId)) return true
+
+  const grants = new Set(permissions.map((permission) => String(permission).trim().toLowerCase()))
+  const hasAny = (...keys: string[]) => keys.some((key) => grants.has(key))
+  if (pageId === 'shop') return hasAny('shop.read', 'shop.manage')
+  if (pageId === 'school') return hasAny('academy.read', 'academy.manage')
+  if (pageId === 'jobs') return hasAny('jobs.read', 'jobs.write', 'jobs.manage')
+  if (pageId === 'community') return hasAny('community.read', 'community.write')
   return false
 }
 
@@ -123,6 +154,22 @@ export function RequirePage({
     // Do not fall back to a clinic route: platform-wide permissions do not create
     // a clinic or supplier workspace.
     return <Navigate to="/ai" replace />
+  }
+
+  // Once a partner organization is active, its role grants are authoritative.
+  // Do not fall through to the platform identity's pages (for example STUDENT or
+  // SUPPORT) or to a generic clinic page just because the global token can open it.
+  const activeScope = String(activeWorkspace?.scopeType || '').trim().toUpperCase()
+  if (
+    PARTNER_CONTEXT_SCOPES.has(activeScope)
+    && !scopedPartnerRoute
+    && !isPartnerSharedPageAllowed(pageId, activeScope, activeWorkspace?.permissions || [])
+  ) {
+    const home = getWorkspaceHomeTarget({
+      scopeType: activeWorkspace?.scopeType,
+      roleKey: activeWorkspace?.roleKey || activeWorkspace?.role,
+    })
+    return <Navigate to={home?.path || '/ai'} replace />
   }
 
   if (scopedPartnerRoute) {

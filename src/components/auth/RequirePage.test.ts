@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getClinicFinanceRoleRedirect, isScopedWorkspaceRouteAllowed } from './RequirePage'
+import { getClinicFinanceRoleRedirect, isPartnerSharedPageAllowed, isScopedWorkspaceRouteAllowed } from './RequirePage'
 
 describe('clinic finance role destinations', () => {
   it('keeps accountant and cashier entry points distinct', () => {
@@ -88,5 +88,24 @@ describe('partner workspace route authorization', () => {
   it('does not turn partner context into access to unrelated pages', () => {
     expect(isScopedWorkspaceRouteAllowed('admin', 'SUPPLIER')).toBe(false)
     expect(isScopedWorkspaceRouteAllowed('crm/patients', 'EMPLOYER')).toBe(false)
+  })
+})
+describe('partner workspace shared-page authorization', () => {
+  it('does not inherit global or clinic inventory access inside a supplier workspace', () => {
+    expect(isPartnerSharedPageAllowed('inventory', 'SUPPLIER', ['inventory.read'])).toBe(false)
+    expect(isPartnerSharedPageAllowed('inventory', 'SUPPLIER', ['inventory.manage'])).toBe(false)
+  })
+
+  it('allows shared marketplace and learning only from active-workspace grants', () => {
+    expect(isPartnerSharedPageAllowed('shop', 'SUPPLIER', ['shop.read'])).toBe(true)
+    expect(isPartnerSharedPageAllowed('shop', 'EMPLOYER', ['jobs.read'])).toBe(false)
+    expect(isPartnerSharedPageAllowed('shop', 'LECTURER', ['academy.read'])).toBe(false)
+    expect(isPartnerSharedPageAllowed('school', 'ACADEMY', ['academy.read'])).toBe(true)
+    expect(isPartnerSharedPageAllowed('jobs', 'EMPLOYER', ['jobs.read'])).toBe(true)
+  })
+
+  it('keeps personal account surfaces available in partner contexts', () => {
+    expect(isPartnerSharedPageAllowed('profile', 'EMPLOYER', [])).toBe(true)
+    expect(isPartnerSharedPageAllowed('settings', 'SUPPLIER', [])).toBe(true)
   })
 })
