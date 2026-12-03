@@ -56,6 +56,13 @@ describe('clinic staff owner governance', () => {
     })).toEqual({ ok: true });
   });
 
+  it('does not normalize a cashier invite into an administrator role', async () => {
+    const source = await readFile(resolve(process.cwd(), 'dentvision-backend/src/modules/clinics/clinics.routes.ts'), 'utf8');
+    expect(source).toContain("if (raw === 'admin') return 'ADMIN';");
+    expect(source).toContain("if (raw === 'cashier') return 'CASHIER';");
+    expect(source).not.toContain("raw === 'admin' || raw === 'cashier'");
+  });
+
   it('allows administrators to manage non-owner staff', () => {
     expect(authorizeClinicStaffMutation({
       actorRole: 'ADMIN',
