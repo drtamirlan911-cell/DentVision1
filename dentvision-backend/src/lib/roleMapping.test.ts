@@ -13,8 +13,7 @@ import { ROLE_PERMISSIONS, permissionsForRole } from './permissions.js';
  * that does not exist, or to a wider one, compiles and ships.
  *
  * These assertions encode decisions, not preferences:
- *  - a cashier IS an administrator in this product (there is no separate
- *    cashier in the staff UI, and `normalizeStaffRole` folds one into ADMIN);
+ *  - the canonical clinic cashier role is a separate least-privilege role;
  *  - a marketplace or academy membership must never resolve to a clinical
  *    role, because clinical roles carry medical-record access.
  */
@@ -55,21 +54,15 @@ describe('PERSON_ROLE_MAP', () => {
     }
   });
 
-  it('treats a cashier as an administrator, the same as the staff UI does', () => {
-    expect(PERSON_ROLE_MAP.cashier).toBe('ADMIN');
+  it('keeps the canonical clinic cashier mapped to its separate permission role', () => {
+    expect(PERSON_ROLE_MAP.cashier).toBe('CASHIER');
+    expect(permissionsForRole('CASHIER')).not.toEqual(permissionsForRole('ADMIN'));
   });
 });
 
-describe('the CASHIER alias', () => {
-  it('grants exactly what ADMIN grants', () => {
-    // The product has no separate cashier, but the enum value still exists and
-    // the superadmin console could mint one. Before the alias, the same person
-    // resolved to a narrow five-module set through the matrix and to full ADMIN
-    // through the unified path — the answer depended on which resolver ran.
-    expect([...permissionsForRole('CASHIER')].sort()).toEqual([...permissionsForRole('ADMIN')].sort());
-  });
-
-  it('is still resolvable, so an existing CASHIER account is not locked out', () => {
+describe('the CASHIER role', () => {
+  it('has a smaller permission set than ADMIN and remains resolvable', () => {
+    expect([...permissionsForRole('CASHIER')].sort()).not.toEqual([...permissionsForRole('ADMIN')].sort());
     expect(ROLE_PERMISSIONS.CASHIER).toBeDefined();
     expect(permissionsForRole('CASHIER').length).toBeGreaterThan(0);
   });
