@@ -445,7 +445,7 @@ crmRouter.post(
  * releases made it through each step, ending in a request actually filed
  * from the presentation screen.
  */
-crmRouter.get('/presentation-funnel', requirePermission('patient.read'), async (req: AuthRequest, res) => {
+crmRouter.get('/presentation-funnel', requirePermission('analytics.read'), async (req: AuthRequest, res) => {
   try {
     const clinicId = req.user?.clinicId;
     if (!clinicId) {
