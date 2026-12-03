@@ -179,7 +179,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
           ? { role: 'Специалист контроля качества', heading: 'Проверяйте полноту и корректность результата', description: 'Работайте с результатами, ожидающими проверки. Не изменяйте исходные данные без зафиксированной причины.', steps: ['Откройте очередь результатов', 'Проверьте обязательные данные и вложения', 'Зафиксируйте проверку или замечание'] }
           : { role: roleKey.includes('owner') ? 'Владелец центра' : roleKey.includes('admin') || roleKey.includes('manager') ? 'Руководитель' : 'Сотрудник диагностики', heading: 'Сначала обработайте задачи, ожидающие действия', description: 'Рабочая очередь показывает незавершённые направления. Команда, оборудование, услуги и финансы находятся в отдельных разделах и открываются только при наличии соответствующих прав.', steps: ['Проверьте количество задач в очереди', 'Откройте направление и выполните доступное действие', 'Передайте работу следующему ответственному'] }
   const roleStartTab = isFinanceRole
-    ? (canManageBilling ? 'cashier' : canReadPartnerBilling ? 'finance' : kind === 'CENTER' ? 'worklist' : 'referrals')
+    ? (canReadOperations && canManageBilling ? 'cashier' : canReadPartnerBilling ? 'finance' : kind === 'CENTER' ? 'worklist' : 'referrals')
     : kind === 'CENTER' && canReadOperations ? 'worklist'
       : canReadOperations ? 'referrals' : canManageBilling ? 'cashier' : 'finance'
 
@@ -191,7 +191,9 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
     ...(kind === 'CENTER' && canManageCatalog ? [
       { id: 'modalities', label: 'Оборудование', icon: <FlaskConical size={14} /> },
     ] : []),
-    ...(canManageBilling ? [
+    // The patient payment queue contains referral/patient context. A finance-only
+    // partner role can read settlements but must not enter the clinical cashier queue.
+    ...(canReadOperations && canManageBilling ? [
       { id: 'cashier', label: 'Касса', icon: <Wallet size={14} /> },
     ] : []),
     ...(canReadOperations ? [
