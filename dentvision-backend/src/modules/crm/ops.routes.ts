@@ -484,7 +484,7 @@ crmOpsRouter.delete('/promotions/:id', requirePermission('patient.write'), async
 
 // ─── Price list ───
 
-crmOpsRouter.get('/price-list', requirePermission('patient.read'), async (req: AuthRequest, res) => {
+crmOpsRouter.get('/price-list', requirePermission('billing.read'), async (req: AuthRequest, res) => {
   try {
     const clinicId = requireClinic(req, res);
     if (!clinicId) return;
