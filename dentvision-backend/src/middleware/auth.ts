@@ -14,6 +14,7 @@ const ROLE_KEY_MAP: Record<string, UserRole> = {
   MANAGER: 'MANAGER', manager: 'MANAGER',
   DOCTOR: 'DOCTOR', doctor: 'DOCTOR',
   ASSISTANT: 'ASSISTANT', assistant: 'ASSISTANT',
+  RECEPTIONIST: 'ASSISTANT', receptionist: 'ASSISTANT',
   CASHIER: 'CASHIER', cashier: 'CASHIER',
   LAB: 'LAB', lab: 'LAB',
   STUDENT: 'STUDENT', student: 'STUDENT',
