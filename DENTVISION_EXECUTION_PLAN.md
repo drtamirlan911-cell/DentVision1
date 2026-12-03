@@ -1374,3 +1374,12 @@ Recognition is an outcome of independently verifiable product quality and adopti
 - The Shop category query parameter is now restored on direct links and browser back/forward, so a category deep link survives reload and history navigation.
 - Diagnostics empty-state copy distinguishes a true absence of published active studies from a filtered search with no matches.
 - The changes are source-only and require fresh exact-head lint, unit, full E2E, role/context, Visual Agent, owner journeys, Quality Gate, RB-034 and Preview verification. Public production/staging resources remain untouched.
+
+
+## 2026-12-03 — Public diagnostics search request boundary (PR #353 follow-up)
+
+- Public diagnostics discovery no longer sends a request for every keystroke. City/study inputs remain a local draft; the API query is applied only by the explicit `Найти` action or Enter.
+- Empty-state copy is based on the last applied filter, not unsent draft text. Reapplying the same filters triggers an explicit refresh.
+- Added pure parameter/empty-filter tests for trimmed and URL-encoded Russian city/study values.
+- The separate application-status lookup retains its own application ID + phone controls and does not share the discovery search action.
+- Candidate source work only; exact-head CI, full browser/role/owner gates and Preview verification are required before merge/release. No reservation or patient data was submitted during browser checks.
