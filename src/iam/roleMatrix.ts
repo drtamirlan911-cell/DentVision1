@@ -82,7 +82,7 @@ const BACKEND_ROLE_PERMISSIONS: Record<string, IamPermission[]> = {
     'inventory.read',
   ],
   ASSISTANT: ['patient.read', 'appointment.read', 'appointment.write', 'inventory.read'],
-  CASHIER: ['patient.read', 'appointment.read', 'inventory.read'],
+  CASHIER: ['patient.read', 'appointment.read', 'billing.read', 'billing.write', 'billing.manage', 'shop.read'],
   LAB: ['appointment.read', 'inventory.read'],
   STUDENT: [],
 }
