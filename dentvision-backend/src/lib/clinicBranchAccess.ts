@@ -1,5 +1,6 @@
 import prisma from './prisma.js';
 import { PERSON_ROLE_MAP } from './orgContext.js';
+import { CLINIC_ROLE_BY_KEY } from './clinicRoleAccessRegistry.js';
 import type { RoleScope } from './roleAccessRegistry.js';
 
 export type ClinicBranchScope = Extract<RoleScope, 'ORGANIZATION' | 'BRANCH' | 'ASSIGNED'>;
@@ -133,14 +134,30 @@ export function canonicalRoleMatchesEffectiveRole(canonicalRoleKey: string, effe
   return mapped === effectiveRole || (effectiveRole === 'OWNER' && mapped === 'DIRECTOR');
 }
 
+function canonicalClinicRoleScope(roleKeys: readonly string[], effectiveRole: string): ClinicBranchScope | null {
+  const scopes = roleKeys
+    .filter((key) => canonicalRoleMatchesEffectiveRole(key, effectiveRole))
+    .map((key) => CLINIC_ROLE_BY_KEY[key.toUpperCase()]?.defaultScope)
+    .filter((scope): scope is ClinicBranchScope =>
+      scope === 'ORGANIZATION' || scope === 'BRANCH' || scope === 'ASSIGNED'
+    );
+
+  // Multiple roles are cumulative. The broadest scope is selected only when
+  // an explicitly assigned canonical role grants it; each operation still
+  // passes its own permission check.
+  if (scopes.includes('ORGANIZATION')) return 'ORGANIZATION';
+  if (scopes.includes('BRANCH')) return 'BRANCH';
+  if (scopes.includes('ASSIGNED')) return 'ASSIGNED';
+  return null;
+}
+
 export async function resolveClinicBranchAccess(
   input: ClinicBranchAccessInput,
 ): Promise<ClinicBranchAccess | null> {
   const userId = String(input.userId || '').trim();
   const clinicId = String(input.clinicId || '').trim();
   const roleKey = String(input.role || '').trim().toUpperCase();
-  const roleScope = clinicBranchRoleScope(roleKey);
-  if (!userId || !clinicId || !roleScope) return null;
+  if (!userId || !clinicId) return null;
 
   // Include archived rows in the lookup so they cannot regain access through
   // a stale legacy ClinicMember record.
@@ -176,8 +193,10 @@ export async function resolveClinicBranchAccess(
     if (!person) return null;
 
     const roleKeys = person.personRoles.map((entry) => String(entry.role.key || '').trim().toLowerCase());
-    if (!roleKeys.some((key) => canonicalRoleMatchesEffectiveRole(key, roleKey))) return null;
-    // The historic cashier -> ADMIN UI alias is not organization authority.
+    const roleScope = canonicalClinicRoleScope(roleKeys, roleKey);
+    if (!roleScope) return null;
+    // ADMIN remains an organization-level compatibility role only for canonical
+    // clinic administrators. A cashier can never become an organization admin.
     if (roleKey === 'ADMIN' && !roleKeys.some((key) => key === 'admin' || key === 'org_admin')) return null;
 
     allowedBranchIds = await resolveOrganizationBranches(organization.id, roleScope, person);
@@ -185,6 +204,8 @@ export async function resolveClinicBranchAccess(
     // A non-canonical clinic must not be reached through an unrelated organization context.
     if (input.organizationId && input.organizationId !== clinicId) return null;
 
+    const roleScope = clinicBranchRoleScope(roleKey);
+    if (!roleScope) return null;
     const membership = await prisma.clinicMember.findUnique({
       where: { userId_clinicId: { userId, clinicId } },
       select: { role: true, branchId: true },
