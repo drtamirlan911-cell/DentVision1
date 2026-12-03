@@ -18,6 +18,16 @@ describe('clinic workspace role matrix', () => {
     }
   });
 
+  it('keeps the cashier financial-only and narrower than clinic administration', () => {
+    expect(CLINIC_ROLE_BY_KEY.CASHIER.permissions).toContain('billing.manage');
+    expect(CLINIC_ROLE_BY_KEY.CASHIER.permissions).not.toContain('medical.read');
+    expect(CLINIC_ROLE_BY_KEY.CASHIER.permissions).not.toContain('medical.manage');
+    expect(CLINIC_ROLE_BY_KEY.CASHIER.permissions).not.toContain('inventory.read');
+    expect(permissionsForRole('CASHIER')).not.toContain('medical.read');
+    expect(permissionsForRole('CASHIER')).not.toContain('settings.manage');
+    expect(permissionsForRole('CASHIER')).not.toEqual(permissionsForRole('ADMIN'));
+  });
+
   it('keeps financial administration separated from clinical roles', () => {
     expect(CLINIC_ROLE_BY_KEY.CASHIER.permissions).toContain('billing.manage');
     expect(CLINIC_ROLE_BY_KEY.ACCOUNTANT.permissions).toContain('billing.manage');
