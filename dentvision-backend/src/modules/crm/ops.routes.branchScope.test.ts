@@ -49,6 +49,11 @@ describe('CRM operations selected-branch authorization contract', () => {
     expect(replay).not.toContain('deleteIdempotencyKey');
   });
 
+  it('uses billing permissions for the clinic price list', () => {
+    expect(source).toContain("crmOpsRouter.get('/price-list', requirePermission('billing.read')");
+    expect(source).toContain("crmOpsRouter.post('/price-list', requirePermission('billing.manage')");
+  });
+
   it('persists booking and waiting-list branch IDs with a safe, idempotent backfill', () => {
     const schema = readFileSync(resolvePath(process.cwd(), 'dentvision-backend/prisma/schema.prisma'), 'utf8');
     const migration = readFileSync(resolvePath(
