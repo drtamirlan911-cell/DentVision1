@@ -167,6 +167,7 @@ export async function resolveClinicBranchAccess(
   });
 
   let allowedBranchIds: string[];
+  let roleScope: ClinicBranchScope;
   if (organization) {
     if (
       organization.archivedAt
@@ -193,8 +194,9 @@ export async function resolveClinicBranchAccess(
     if (!person) return null;
 
     const roleKeys = person.personRoles.map((entry) => String(entry.role.key || '').trim().toLowerCase());
-    const roleScope = canonicalClinicRoleScope(roleKeys, roleKey);
-    if (!roleScope) return null;
+    const canonicalScope = canonicalClinicRoleScope(roleKeys, roleKey);
+    if (!canonicalScope) return null;
+    roleScope = canonicalScope;
     // ADMIN remains an organization-level compatibility role only for canonical
     // clinic administrators. A cashier can never become an organization admin.
     if (roleKey === 'ADMIN' && !roleKeys.some((key) => key === 'admin' || key === 'org_admin')) return null;
@@ -204,8 +206,9 @@ export async function resolveClinicBranchAccess(
     // A non-canonical clinic must not be reached through an unrelated organization context.
     if (input.organizationId && input.organizationId !== clinicId) return null;
 
-    const roleScope = clinicBranchRoleScope(roleKey);
-    if (!roleScope) return null;
+    const legacyScope = clinicBranchRoleScope(roleKey);
+    if (!legacyScope) return null;
+    roleScope = legacyScope;
     const membership = await prisma.clinicMember.findUnique({
       where: { userId_clinicId: { userId, clinicId } },
       select: { role: true, branchId: true },
