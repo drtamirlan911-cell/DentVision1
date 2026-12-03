@@ -1346,3 +1346,13 @@ Recognition is an outcome of independently verifiable product quality and adopti
 - **Implemented candidate, subject to exact-head verification:** hourly idempotent monthly invoice issuance for active, legally activated Diagnostic Center and explicitly typed Laboratory organizations; scoped invoice notifications; platform Finance invoice issuance; partner invoice/Kaspi QR UI; provider-status polling and atomic settlement; prospective branch-status history and month-start billable-quantity snapshots. The scheduler issues invoices and notices only; it does not automatically debit a partner.
 - **Remaining / not release-complete:** paid/unpaid/expired entitlement enforcement across every partner API; dunning and automated retry/recovery; proration and credits; refunds/credit notes; VAT/tax invoices and EDS; accounting exports and bank reconciliation; official Kaspi merchant-contract/live-callback acceptance; and approved staging/operator evidence. Branch-history queries fail closed before the recorded baseline. Future-period settlements remain scheduled until their service period begins.
 - No production/staging migration, real provider payment, wallet movement, legal signature or main merge was performed. Exact-head CI/E2E, Quality Gate and RB-034 remain the verification gates.
+
+
+## 2026-12-03 — Public catalogue and tariff disclosure corrections (PR #353)
+
+- Guest access is limited to the exact Academy catalogue root. Personal learning, certificate history, lecturer workspace and AI homework remain authenticated; partner-context IAM checks are unchanged for signed-in users.
+- Shop distinguishes an empty public seller catalogue from a search with no matches. It does not inject sample products or unverified supplier inventory.
+- Public diagnostic discovery now lists only centers with at least one active selectable study. Directory cards cannot lead into an unbookable empty service list.
+- Public commercial terms read their version and effective date from the canonical Partner Economics policy (v1.3, effective 2026-11-27), preventing drift between the economic source and public price disclosure.
+- No public orders/bookings were created; only non-personal directory, catalogue and pricing metadata was read. No production/staging data, payments, PHI, secrets or deployment settings were modified.
+- These source changes require a full fresh exact-head CI, Quality Gate and RB-034 before merge/release decisions. The product remains NOT READY while RB-029, RB-035 and other release blockers remain open.

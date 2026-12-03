@@ -5,6 +5,7 @@
  * Source: docs/business/DENTVISION_PARTNER_ECONOMICS.md v1.3.
  */
 export const PARTNER_ECONOMICS_POLICY_VERSION = '1.3';
+export const PARTNER_ECONOMICS_POLICY_EFFECTIVE_DATE = '2026-11-27';
 
 export type PartnerBranchSubscriptionVertical = 'DIAGNOSTIC_3D' | 'MEDICAL_ANALYSIS' | 'DENTAL_LAB';
 

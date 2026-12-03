@@ -10,6 +10,7 @@ import { mergeClinicSettings } from '../clinics/clinicSettings.js';
 import { buildTimeSlots, filterAvailableSlots, isWorkingDay, splitPatientName } from './bookingSlots.js';
 import { getDocumentForSigning, signDocument } from '../files/documentSign.service.js';
 import { resolveClinicAccess } from '../billing/planEntitlements.js';
+import { hasPublicDiagnosticStudies } from './diagnosticDiscoveryVisibility.js';
 
 const publicBookingLimiter = rateLimit({ windowMs: 60 * 1000, max: 8, standardHeaders: true, legacyHeaders: false, message: { ok: false, error: 'Слишком много заявок. Подождите минуту.' } });
 const documentSignLimiter = rateLimit({ windowMs: 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { ok: false, error: 'Слишком много попыток. Подождите минуту.' } });
@@ -77,7 +78,7 @@ publicRouter.get('/diagnostics/discover', discoveryLimiter, async (req, res) => 
         studies: center.studies.filter((study) => !category || String(study.category || '').toLowerCase().includes(category)),
       }))
       .filter((center) => !q || [center.name, center.city, center.address, ...center.studies.map((study) => study.name)].map((value) => String(value || '').toLowerCase()).join(' ').includes(q))
-      .filter((center) => !category || center.studies.length > 0)
+      .filter((center) => hasPublicDiagnosticStudies(center))
       .slice(0, limit)
       .map((center) => ({ ...center, studies: center.studies.slice(0, 12) }));
 

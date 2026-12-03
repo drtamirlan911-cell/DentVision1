@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculatePartnerBranchSubscriptionQuote, calculatePartnerTransactionFee, resolveAcademyRevenueSplit } from './partnerEconomics.js';
+import { PARTNER_ECONOMICS_POLICY_EFFECTIVE_DATE, PARTNER_ECONOMICS_POLICY_VERSION, calculatePartnerBranchSubscriptionQuote, calculatePartnerTransactionFee, resolveAcademyRevenueSplit } from './partnerEconomics.js';
 
 describe('canonical partner economics v1.3', () => {
   it.each([[5_000, 500], [10_000, 700], [50_000, 3_000]])('calculates diagnostic fee', (gross, expected) => {
@@ -120,5 +120,13 @@ describe('partner branch subscription quote v1.3', () => {
       organizationActivated: true,
       activeBillableBranchCount: Number.MAX_SAFE_INTEGER,
     })).toThrow(/safe KZT amount range/);
+  });
+});
+
+
+describe('partner economics publication metadata', () => {
+  it('matches the approved policy release', () => {
+    expect(PARTNER_ECONOMICS_POLICY_VERSION).toBe('1.3');
+    expect(PARTNER_ECONOMICS_POLICY_EFFECTIVE_DATE).toBe('2026-11-27');
   });
 });
