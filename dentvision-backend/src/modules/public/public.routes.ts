@@ -11,6 +11,7 @@ import { buildTimeSlots, filterAvailableSlots, isWorkingDay, splitPatientName } 
 import { getDocumentForSigning, signDocument } from '../files/documentSign.service.js';
 import { resolveClinicAccess } from '../billing/planEntitlements.js';
 import { hasPublicDiagnosticStudies } from './diagnosticDiscoveryVisibility.js';
+import { PARTNER_ECONOMICS_POLICY_EFFECTIVE_DATE, PARTNER_ECONOMICS_POLICY_VERSION } from '../billing/partnerEconomics.js';
 
 const publicBookingLimiter = rateLimit({ windowMs: 60 * 1000, max: 8, standardHeaders: true, legacyHeaders: false, message: { ok: false, error: 'Слишком много заявок. Подождите минуту.' } });
 const documentSignLimiter = rateLimit({ windowMs: 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { ok: false, error: 'Слишком много попыток. Подождите минуту.' } });
@@ -166,8 +167,8 @@ const TERMS_OF_SERVICE = 'Пользовательское соглашение 
 publicRouter.get('/document/:token', documentSignLimiter, async (req, res) => { try { const data = await getDocumentForSigning(req.params.token as string); if (!data) return res.status(404).json({ ok: false, error: 'Document not found' }); res.json({ ok: true, data }); } catch (e) { res.status(500).json({ ok: false, error: 'Failed to load document' }); } });
 publicRouter.post('/document/:token/sign', documentSignLimiter, async (req, res) => { try { const token = req.params.token as string; const existing = await getDocumentForSigning(token); if (!existing) return res.status(404).json({ ok: false, error: 'Document not found' }); const linkedDocument = await prisma.document.findUnique({ where: { id: existing.documentId }, select: { clinicId: true } }); if (linkedDocument?.clinicId) { if (await isClinicOrganizationArchived(linkedDocument.clinicId)) return res.status(404).json({ ok: false, error: 'Document not found' }); const access = await resolveClinicAccess(linkedDocument.clinicId); if (!access) return res.status(404).json({ ok: false, error: 'Clinic not found' }); if (access.writeBlocked) return res.status(402).json({ ok: false, error: 'Clinic subscription expired. The document is available read-only until renewal.', code: 'SUBSCRIPTION_EXPIRED' }); } const { signatureData, signedByName } = req.body || {}; const updated = await signDocument({ documentId: existing.documentId, token, signatureData, signedByName }); res.json({ ok: true, data: updated }); } catch (e: any) { res.status(e?.status || 500).json({ ok: false, error: e instanceof Error ? e.message : 'Failed to sign document' }); } });
 
-const COMMERCIAL_TERMS_VERSION = '1.2';
-const COMMERCIAL_TERMS_EFFECTIVE_DATE = '2026-09-17';
+const COMMERCIAL_TERMS_VERSION = PARTNER_ECONOMICS_POLICY_VERSION;
+const COMMERCIAL_TERMS_EFFECTIVE_DATE = PARTNER_ECONOMICS_POLICY_EFFECTIVE_DATE;
 const COMMERCIAL_TERMS = [
   { type:'clinic', label:'Клиника / владелец', subscriptions:[
       {name:'START',priceKzt:19900,period:'month',note:'1–2 врача'},
