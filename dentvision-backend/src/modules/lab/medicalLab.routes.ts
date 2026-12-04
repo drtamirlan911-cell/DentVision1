@@ -1229,6 +1229,9 @@ medicalLabLifecycleRouter.post('/orders/:id/verify', async (req: AuthRequest, re
       || !(await requireMedicalLabCapability(req.user, 'result.verify'))) {
       return res.status(403).json({ ok: false, error: 'Выпуск результата доступен только лабораторному валидатору', code: 'MEDICAL_LAB_VALIDATOR_REQUIRED' });
     }
+    if (!order.labId || !(await hasMedicalLabOrderAssignment(order.id, order.labId, req.user!.id, ['validator'], true))) {
+      return res.status(403).json({ ok: false, error: 'Для выпуска результата требуется активное персональное назначение валидатора', code: 'MEDICAL_LAB_VALIDATOR_ASSIGNMENT_REQUIRED' });
+    }
     if (order.status !== 'result_ready') return res.status(409).json({ ok: false, error: 'Результат ещё не готов к верификации' });
 
     const tests = await prisma.$queryRawUnsafe<Array<{ id: string; name: string; result: string | null; resultText: string | null; metadata: unknown }>>(
@@ -1289,6 +1292,9 @@ medicalLabLifecycleRouter.post('/orders/:id/interpretation', async (req: AuthReq
     if (String(req.user?.organizationType || '').toUpperCase() !== 'LABORATORY'
       || !(await requireMedicalLabCapability(req.user, 'result.interpret'))) {
       return res.status(403).json({ ok: false, error: 'Клиническая интерпретация доступна только уполномоченному врачу лаборатории', code: 'MEDICAL_LAB_DOCTOR_REQUIRED' });
+    }
+    if (!order.labId || !(await hasMedicalLabOrderAssignment(order.id, order.labId, req.user!.id, ['doctor'], true))) {
+      return res.status(403).json({ ok: false, error: 'Для интерпретации требуется активное персональное назначение врача', code: 'MEDICAL_LAB_DOCTOR_ASSIGNMENT_REQUIRED' });
     }
     if (order.status !== 'verified') return res.status(409).json({ ok: false, error: 'Интерпретация выполняется только после верификации лабораторного результата' });
     const interpretation = String(req.body?.interpretation || '').trim();
