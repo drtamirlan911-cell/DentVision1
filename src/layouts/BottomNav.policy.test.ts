@@ -35,10 +35,10 @@ describe('resolveBottomNavWorkspaceHomePath', () => {
     })).toBe('/diagnostics/lab?workspace=dental-lab&tab=quality');
   });
 
-  it('returns diagnostic finance staff to the cashier tab', () => {
+  it('returns diagnostic finance staff to settlements, not the clinical cashier queue', () => {
     expect(resolveBottomNavWorkspaceHomePath({
       scopeType: 'DIAGNOSTIC_CENTER', roleKey: 'diagnostic_finance',
-    })).toBe('/diagnostics/center?tab=cashier');
+    })).toBe('/diagnostics/center?tab=finance');
   });
 
   it('returns medical-lab finance staff to the finance tab', () => {
