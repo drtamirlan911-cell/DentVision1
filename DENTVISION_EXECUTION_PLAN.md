@@ -2,8 +2,8 @@
 
 - PR #353 was merged to `main` by `2a2ad227fdbaa33dfc635eb633e45cb5b0c5428b`; old checklist items describing it as open are superseded.
 - Continue on `fix/role-journey-and-cabinet-gates-20261204`, based on that exact SHA. Keep Issue #311 open as the repository-wide branch/PR reconciliation ledger.
-- Repair and verify in this order: diagnostic-finance home/menu vs diagnostic-cashier; IAM-gated clinic price-list reads; expense-delete target geometry/accessibility; explicit E2E Clinic A selection; precise optional AI-history SPA-cancellation classification. Never grant extra permissions or weaken the failed-request assertion.
-- New unit and Playwright regressions are committed. Open a PR and run fresh exact-head frontend/backend lint, unit/build/type-check, all E2E role and Visual Agent matrices, visual-evidence completeness, Quality Gate, RB-034 and Preview. Inspect artifacts/screenshots and address new issues before moving to wider RB-035 coverage.
+- Repair and verify in this order: diagnostic-finance home/menu vs explicit cashier identity; IAM-gated clinic price-list reads; expense-delete target geometry/accessibility; explicit E2E Clinic A selection; precise optional AI-history SPA-cancellation classification. Never grant extra permissions or weaken the failed-request assertion.
+- New unit and Playwright regressions are committed. PR #356 is open. Run fresh exact-head frontend/backend lint, unit/build/type-check, all E2E role and Visual Agent matrices, visual-evidence completeness, Quality Gate, RB-034 and Preview. Inspect artifacts/screenshots and address new issues before moving to wider RB-035 coverage.
 - Do not merge this patch until all required exact-head checks and review evidence are satisfactory. Do not edit or delete historical branches/PRs, use force-push, touch production/staging data/PHI, execute migrations, rotate secrets/keys, trigger payments or deploy production.
 - Release classification remains **NOT READY**; RB-029 P0, RB-031, RB-033, RB-035 and legal/EDS, D1/D2 staging/restore, payment, DICOM/PACS/LIS, physical Android and partner-lifecycle evidence remain OPEN/PARTIAL.
 
