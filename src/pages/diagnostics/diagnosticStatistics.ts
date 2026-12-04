@@ -42,3 +42,27 @@ export function formatMinorCurrency(value: bigint): string {
   const fraction = String(absolute % 100n).padStart(2, '0');
   return `${value < 0n ? '−' : ''}${whole.toLocaleString('ru-RU')},${fraction} ₸`;
 }
+
+export type DiagnosticStatisticsMode = 'operations' | 'partner-finance' | 'denied';
+
+/** Resolve the statistics data class from active workspace permissions. */
+export function resolveDiagnosticStatisticsMode(
+  scope: 'CENTER' | 'LAB' | null,
+  isClinic: boolean,
+  permissions: readonly string[],
+): DiagnosticStatisticsMode {
+  const granted = new Set(permissions);
+  if (scope === 'CENTER' && (granted.has('diagnostics.read') || granted.has('diagnostics.manage'))) {
+    return 'operations';
+  }
+  if (scope === 'LAB' && (granted.has('lab.read') || granted.has('lab.manage'))) {
+    return 'operations';
+  }
+  if ((scope === 'CENTER' || scope === 'LAB') && granted.has('billing.read') && granted.has('analytics.read')) {
+    return 'partner-finance';
+  }
+  if (isClinic && (granted.has('diagnostics.read') || granted.has('diagnostics.manage'))) {
+    return 'operations';
+  }
+  return 'denied';
+}
