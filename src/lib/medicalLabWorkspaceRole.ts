@@ -247,7 +247,8 @@ export function filterMedicalLabOrdersByQueue<T extends { status: string; metada
   if (queue.id === 'quality') {
     return orders.filter((order) => {
       if (!queue.statuses?.includes(order.status)) return false;
-      return !qualityControlOf(order).performedAt;
+      const qualityControl = qualityControlOf(order);
+      return !qualityControl.decision && !qualityControl.performedByUserId && !qualityControl.performedAt;
     });
   }
   if (queue.id === 'validation') {
