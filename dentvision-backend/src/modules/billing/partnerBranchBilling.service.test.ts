@@ -335,7 +335,11 @@ describe('partner invoice payment settlement', () => {
     invoiceStatus?: string;
     linkedPaymentId?: string | null;
     subscriptionPeriodEnd?: Date | null;
+    periodStart?: Date;
+    periodEnd?: Date;
   } = {}) {
+    const nextPeriodStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 1));
+    const nextPeriodEnd = new Date(Date.UTC(nextPeriodStart.getUTCFullYear(), nextPeriodStart.getUTCMonth() + 1, 1));
     const invoice = {
       id: 'partner-invoice-1',
       subscriptionId: 'subscription-1',
@@ -346,8 +350,8 @@ describe('partner invoice payment settlement', () => {
       currency: 'KZT',
       status: options.invoiceStatus ?? 'payment_pending',
       paymentId: options.linkedPaymentId === undefined ? 'payment-1' : options.linkedPaymentId,
-      periodStart: new Date('2026-12-01T00:00:00.000Z'),
-      periodEnd: new Date('2027-01-01T00:00:00.000Z'),
+      periodStart: options.periodStart ?? nextPeriodStart,
+      periodEnd: options.periodEnd ?? nextPeriodEnd,
       subscription: {
         id: 'subscription-1',
         ownerType: 'PARTNER',
@@ -418,11 +422,13 @@ describe('partner invoice payment settlement', () => {
   });
 
   it('keeps an existing active period when the next paid invoice is settled in advance', async () => {
-    const currentPeriodEnd = new Date('2027-01-01T00:00:00.000Z');
-    const nextPeriodEnd = new Date('2027-02-01T00:00:00.000Z');
-    const { tx, invoice, calls } = makeSettlementDb({ subscriptionPeriodEnd: currentPeriodEnd });
-    invoice.periodStart = currentPeriodEnd;
-    invoice.periodEnd = nextPeriodEnd;
+    const currentPeriodEnd = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 1));
+    const nextPeriodEnd = new Date(Date.UTC(currentPeriodEnd.getUTCFullYear(), currentPeriodEnd.getUTCMonth() + 1, 1));
+    const { tx, invoice, calls } = makeSettlementDb({
+      subscriptionPeriodEnd: currentPeriodEnd,
+      periodStart: currentPeriodEnd,
+      periodEnd: nextPeriodEnd,
+    });
     const { settlePartnerBranchSubscriptionInvoicePayment } = await import('./partnerBranchBilling.service.js');
     await settlePartnerBranchSubscriptionInvoicePayment({
       id: 'payment-1',
