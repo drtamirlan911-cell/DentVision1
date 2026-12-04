@@ -425,6 +425,9 @@ medicalLabLifecycleRouter.post('/orders/:id/assignments', async (req: AuthReques
       if (order.status !== 'result_ready' || qualityControl.decision !== 'passed' || !qualityControl.performedByUserId) {
         return res.status(409).json({ ok: false, error: 'Валидатора можно назначить только после успешного независимого QC', code: 'MEDICAL_LAB_QC_REQUIRED' } satisfies ApiResponse);
       }
+      if (String(qualityControl.performedByUserId) === assigneeUserId) {
+        return res.status(409).json({ ok: false, error: 'Сотрудник, выполнивший QC, не может валидировать тот же результат', code: 'MEDICAL_LAB_VALIDATOR_SELF_QC' } satisfies ApiResponse);
+      }
     } else if (order.status !== 'verified' || String(order.interpretation || '').trim()) {
       return res.status(409).json({ ok: false, error: 'Врача можно назначить только на проверенный результат, ожидающий интерпретации', code: 'MEDICAL_LAB_INTERPRETATION_NOT_PENDING' } satisfies ApiResponse);
     }
@@ -441,6 +444,9 @@ medicalLabLifecycleRouter.post('/orders/:id/assignments', async (req: AuthReques
         const qc = jsonObject(jsonObject(locked[0].metadata).qualityControl);
         if (locked[0].status !== 'result_ready' || qc.decision !== 'passed' || !qc.performedByUserId) {
           throw new Error('QC изменился. Обновите направление перед назначением валидатора.');
+        }
+        if (String(qc.performedByUserId) === assigneeUserId) {
+          throw new Error('Валидатор не может быть назначен на результат, который он сам проверял в рамках QC.');
         }
       } else if (locked[0].status !== 'verified' || String(locked[0].interpretation || '').trim()) {
         throw new Error('Этап интерпретации уже завершён или больше не ожидает назначения.');
@@ -492,7 +498,7 @@ medicalLabLifecycleRouter.post('/orders/:id/assignments', async (req: AuthReques
     return res.status(201).json({ ok: true, data: assignment } satisfies ApiResponse);
   } catch (error: any) {
     const message = String(error?.message || 'Не удалось назначить специалиста');
-    return res.status(/уже не относится|QC изменился|Этап интерпретации/i.test(message) ? 409 : 400)
+    return res.status(/уже не относится|QC изменился|Этап интерпретации|Валидатор не может быть назначен/i.test(message) ? 409 : 400)
       .json({ ok: false, error: message } satisfies ApiResponse);
   }
 });
