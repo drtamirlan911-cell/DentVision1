@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, TrendingUp, Clock, CheckCircle } from 'lucide-react';
+import { BarChart3, TrendingUp, Clock, CheckCircle, Wallet } from 'lucide-react';
 import { Card } from '@/components/ui/ds/Card';
 import { Skeleton } from '@/components/ui/ds/Skeleton';
 import { QueryError } from '@/components/ui/ds/QueryError';
@@ -11,18 +11,117 @@ import { cn } from '@/lib/utils';
 import { queryKeys } from '@/queries/keys';
 import * as api from '@/utils/api';
 import { useDiagnosticsOrgScope } from './orgScope';
+import { useAuth } from '@/store/auth.store';
+import { useIam } from '@/iam';
+import { formatMinorCurrency, summarizePartnerSettlements } from './diagnosticStatistics';
 
 const COMPLETED_STATUSES = ['COMPLETED', 'REVIEWED', 'DELIVERED', 'CLOSED'];
 
+function PartnerFinanceAnalytics() {
+  const { activeWorkspace } = useAuth();
+  const workspaceKey = [
+    activeWorkspace?.scopeType ?? 'no-scope',
+    activeWorkspace?.scopeId ?? 'no-organization',
+    activeWorkspace?.organizationId ?? 'no-canonical-organization',
+    activeWorkspace?.branchId ?? 'all-branches',
+    activeWorkspace?.roleKey ?? 'no-role',
+  ].join(':');
+
+  const query = useQuery({
+    queryKey: ['diagnostics', 'finance-analytics', workspaceKey],
+    queryFn: () => api.getDiagnosticsSettlements(),
+  });
+  const summary = useMemo(
+    () => summarizePartnerSettlements(query.data?.items || []),
+    [query.data?.items],
+  );
+  const formatDate = (value: string) => new Date(value).toLocaleDateString('ru-RU');
+  const statusLabel: Record<string, string> = {
+    open: 'К оплате',
+    invoiced: 'Выставлен счёт',
+    paid: 'Оплачен',
+    void: 'Аннулирован',
+  };
+
+  return (
+    <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="p-4 sm:p-6 space-y-6 max-w-full overflow-x-hidden">
+      <PageHeader
+        title="Финансовая аналитика"
+        subtitle="Комиссии и расчёты по вашему активному партнёрскому кабинету"
+        icon={<Wallet size={22} />}
+      />
+      {query.isError && <QueryError what="финансовую аналитику" onRetry={() => void query.refetch()} />}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {query.isLoading
+          ? [0, 1, 2, 3].map((item) => <Skeleton key={item} className="h-28 rounded-xl" />)
+          : (
+            <>
+              <StatCard label="Начислено комиссии" value={formatMinorCurrency(summary.totalMinor)} icon={<Wallet size={18} />} />
+              <StatCard label="Оплачено" value={formatMinorCurrency(summary.paidMinor)} icon={<CheckCircle size={18} />} tone="success" />
+              <StatCard label="К оплате" value={formatMinorCurrency(summary.outstandingMinor)} icon={<Clock size={18} />} />
+              <StatCard label="Направлений в расчётах" value={summary.referralCount} icon={<BarChart3 size={18} />} />
+            </>
+          )}
+      </div>
+
+      <Card padding="md">
+        <h3 className="text-sm font-semibold text-txt-primary mb-4">Периоды расчётов</h3>
+        {query.isLoading ? (
+          <Skeleton className="h-36 rounded-xl" />
+        ) : summary.activeSettlementCount === 0 ? (
+          <p className="text-sm text-txt-muted text-center py-8">Пока нет сформированных расчётов</p>
+        ) : (
+          <div className="space-y-3">
+            {(query.data?.items || []).filter((item) => item.status !== 'void').map((item) => (
+              <div key={item.id} className="flex flex-col gap-2 border-b border-bdr-subtle pb-3 last:border-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-txt-primary">
+                    {formatDate(item.periodStart)} — {formatDate(item.periodEnd)}
+                  </p>
+                  <p className="text-xs text-txt-muted mt-1">
+                    {item.referralCount} направлений · {statusLabel[item.status] || item.status}
+                  </p>
+                </div>
+                <p className="text-sm font-semibold tabular-nums text-txt-primary">
+                  {formatMinorCurrency(BigInt(item.commissionMinor || '0'))}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+    </motion.div>
+  );
+}
+
 export default function DiagnosticStatistics() {
   const { clinicId, orgKind, orgId } = useDiagnosticsOrgScope();
+  const iam = useIam();
+  const { activeWorkspace } = useAuth();
+  const hasOperationalRead = orgKind === 'CENTER'
+    ? iam.hasPermission('diagnostics.read')
+    : orgKind === 'LAB'
+      ? iam.hasPermission('lab.read')
+      : false;
+  const isPartnerFinanceOnly = Boolean(orgKind && !hasOperationalRead && iam.hasPermission('billing.read'));
   const scopeParams: Record<string, string> = orgKind === 'LAB' ? { labId: orgId } : orgKind === 'CENTER' ? { centerId: orgId } : { clinicId };
   const scopeReady = orgKind ? !!orgId : !!clinicId;
 
+  // A finance role has analytics.read and billing.read, but deliberately does
+  // not have access to referral/patient records. Its analytics are aggregates
+  // from the active-scope settlement endpoint, never the clinical referral API.
+  const referralQueryKey = [
+    ...queryKeys.diagnostics.referrals({ ...scopeParams, limit: '500' }),
+    activeWorkspace?.scopeType || '',
+    activeWorkspace?.scopeId || '',
+    activeWorkspace?.organizationId || '',
+    activeWorkspace?.branchId || '',
+    activeWorkspace?.roleKey || '',
+  ];
   const { data: listData, isLoading, isError, refetch } = useQuery({
-    queryKey: queryKeys.diagnostics.referrals({ ...scopeParams, limit: '500' }),
+    queryKey: referralQueryKey,
     queryFn: () => api.getDiagnosticReferrals({ ...scopeParams, limit: '500' }),
-    enabled: scopeReady,
+    enabled: scopeReady && !isPartnerFinanceOnly,
   });
 
   const statusCounts = useMemo(() => {
@@ -33,10 +132,6 @@ export default function DiagnosticStatistics() {
     return counts;
   }, [listData]);
 
-  // Derived from the same scoped referral list the status breakdown below
-  // uses — the dedicated dashboard endpoint returns a different shape per org
-  // kind (revenue/commissions, not total/pending/completed), so it can't
-  // drive these cards directly for every caller.
   const dashData = useMemo(() => {
     const items: any[] = listData?.items || [];
     const todayStart = new Date();
@@ -49,6 +144,8 @@ export default function DiagnosticStatistics() {
     };
   }, [listData]);
 
+  if (isPartnerFinanceOnly) return <PartnerFinanceAnalytics />;
+
   const maxCount = Math.max(...Object.values(statusCounts), 1);
 
   return (
@@ -59,10 +156,7 @@ export default function DiagnosticStatistics() {
         icon={<BarChart3 size={22} />}
       />
 
-      {/* Все четыре плитки берут `?? 0`, поэтому упавший запрос показывал
-          «Всего 0 / За сегодня 0 / В работе 0 / Готово 0» — статистику,
-          которую невозможно отличить от настоящей. */}
-      {isError && <QueryError what="статистику" onRetry={() => refetch()} />}
+      {isError && <QueryError what="статистику" onRetry={() => void refetch()} />}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {isLoading
@@ -84,9 +178,6 @@ export default function DiagnosticStatistics() {
         ) : (
           <div className="space-y-3">
             {Object.entries(statusCounts).sort(([, a], [, b]) => b - a).map(([status, count]) => {
-              // Eighth copy of the status vocabulary lived here, with its own
-              // palette and only 8 of the 11 enum values — the missing three
-              // printed their raw enum name at the user.
               const info = statusInfo(status);
               return (
                 <div key={status}>
