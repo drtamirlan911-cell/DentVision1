@@ -430,6 +430,7 @@ medicalLabLifecycleRouter.post('/orders/:id/assignments', async (req: AuthReques
     }
 
     let assignment: Record<string, unknown> | null = null;
+    let assignmentChanged = false;
     await prisma.$transaction(async (tx) => {
       const locked = await tx.$queryRawUnsafe<Array<{ status: string; labId: string | null; metadata: unknown; interpretation: string | null; laboratoryBranchId: string | null }>>(
         'SELECT "status","labId","metadata","interpretation","laboratoryBranchId" FROM "medical_lab_orders" WHERE "id"=$1 FOR UPDATE',
@@ -471,18 +472,23 @@ medicalLabLifecycleRouter.post('/orders/:id/assignments', async (req: AuthReques
         uid(), order.id, labId, assignmentRole, assigneeUserId, req.user!.id, note,
       );
       assignment = rows[0] || null;
+      if (assignment) {
+        assignmentChanged = true;
+        await writeAuditLog({
+          userId: req.user!.id,
+          clinicId: order.clinicId,
+          action: 'MEDICAL_LAB_ORDER_ASSIGNED',
+          entity: 'medical_lab_order',
+          entityId: order.id,
+          details: { assignmentId: assignment.id, assignmentRole, assigneeUserId },
+        }, tx);
+      }
     });
 
     if (!assignment) return res.status(500).json({ ok: false, error: 'Не удалось сохранить назначение' } satisfies ApiResponse);
-    await writeAuditLog({
-      userId: req.user!.id,
-      clinicId: order.clinicId,
-      action: 'MEDICAL_LAB_ORDER_ASSIGNED',
-      entity: 'medical_lab_order',
-      entityId: order.id,
-      details: { assignmentId: assignment.id, assignmentRole, assigneeUserId },
-    });
-    publish('medicalLabOrder.assigned', { orderId: order.id, labId, assignmentRole, assigneeUserId, assignedByUserId: req.user!.id });
+    if (assignmentChanged) {
+      publish('medicalLabOrder.assigned', { orderId: order.id, labId, assignmentRole, assigneeUserId, assignedByUserId: req.user!.id });
+    }
     return res.status(201).json({ ok: true, data: assignment } satisfies ApiResponse);
   } catch (error: any) {
     const message = String(error?.message || 'Не удалось назначить специалиста');
@@ -501,22 +507,27 @@ medicalLabLifecycleRouter.post('/orders/:id/assignments/:assignmentId/revoke', a
       return res.status(403).json({ ok: false, error: 'Нет права снимать назначения в этом контексте лаборатории' } satisfies ApiResponse);
     }
     const note = String(req.body?.note || '').trim().slice(0, 500) || null;
-    const rows = await prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(
-      `UPDATE "medical_lab_order_assignments"
-          SET "status"='revoked',"revokedAt"=CURRENT_TIMESTAMP,"revokedByUserId"=$1,"note"=COALESCE($2,"note"),"updatedAt"=CURRENT_TIMESTAMP
-        WHERE "id"=$3 AND "orderId"=$4 AND "labId"=$5 AND "status"='active'
-        RETURNING *`,
-      req.user!.id, note, req.params.assignmentId, order.id, labId,
-    );
-    if (!rows[0]) return res.status(404).json({ ok: false, error: 'Активное назначение не найдено' } satisfies ApiResponse);
-    await writeAuditLog({
-      userId: req.user!.id,
-      clinicId: order.clinicId,
-      action: 'MEDICAL_LAB_ORDER_ASSIGNMENT_REVOKED',
-      entity: 'medical_lab_order',
-      entityId: order.id,
-      details: { assignmentId: req.params.assignmentId, assignmentRole: rows[0].assignmentRole, assigneeUserId: rows[0].assigneeUserId },
+    const rows = await prisma.$transaction(async (tx) => {
+      const changed = await tx.$queryRawUnsafe<Array<Record<string, unknown>>>(
+        `UPDATE "medical_lab_order_assignments"
+            SET "status"='revoked',"revokedAt"=CURRENT_TIMESTAMP,"revokedByUserId"=$1,"note"=COALESCE($2,"note"),"updatedAt"=CURRENT_TIMESTAMP
+          WHERE "id"=$3 AND "orderId"=$4 AND "labId"=$5 AND "status"='active'
+          RETURNING *`,
+        req.user!.id, note, req.params.assignmentId, order.id, labId,
+      );
+      if (changed[0]) {
+        await writeAuditLog({
+          userId: req.user!.id,
+          clinicId: order.clinicId,
+          action: 'MEDICAL_LAB_ORDER_ASSIGNMENT_REVOKED',
+          entity: 'medical_lab_order',
+          entityId: order.id,
+          details: { assignmentId: req.params.assignmentId, assignmentRole: changed[0].assignmentRole, assigneeUserId: changed[0].assigneeUserId },
+        }, tx);
+      }
+      return changed;
     });
+    if (!rows[0]) return res.status(404).json({ ok: false, error: 'Активное назначение не найдено' } satisfies ApiResponse);
     publish('medicalLabOrder.assignment_revoked', { orderId: order.id, labId, assignmentId: req.params.assignmentId, userId: req.user!.id });
     return res.json({ ok: true, data: rows[0] } satisfies ApiResponse);
   } catch (error) {
