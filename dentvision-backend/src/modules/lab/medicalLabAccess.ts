@@ -3,6 +3,7 @@ export type MedicalLabCapability =
   | 'specimen.receive'
   | 'order.process'
   | 'order.cancel'
+  | 'order.assign'
   | 'result.write'
   | 'result.verify'
   | 'result.interpret'
@@ -14,9 +15,9 @@ export type MedicalLabCapability =
   | 'staff.manage';
 
 const ROLE_CAPABILITIES: Record<string, readonly MedicalLabCapability[]> = {
-  medical_lab_owner: ['specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'quality.perform', 'finance.read', 'finance.manage', 'staff.read', 'staff.write', 'staff.manage'],
-  medical_lab_admin: ['specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'quality.perform', 'finance.read', 'staff.read', 'staff.write'],
-  medical_lab_manager: ['specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'quality.perform', 'finance.read', 'staff.read'],
+  medical_lab_owner: ['specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'order.assign', 'quality.perform', 'finance.read', 'finance.manage', 'staff.read', 'staff.write', 'staff.manage'],
+  medical_lab_admin: ['specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'order.assign', 'quality.perform', 'finance.read', 'staff.read', 'staff.write'],
+  medical_lab_manager: ['specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'order.assign', 'quality.perform', 'finance.read', 'staff.read'],
   medical_lab_reception: ['specimen.collect', 'specimen.receive', 'order.cancel', 'finance.read'],
   medical_lab_technician: ['specimen.collect', 'specimen.receive', 'order.process', 'result.write'],
   medical_lab_validator: ['result.verify'],
@@ -47,6 +48,7 @@ export const MEDICAL_LAB_CAPABILITIES: readonly MedicalLabCapability[] = [
   'specimen.receive',
   'order.process',
   'order.cancel',
+  'order.assign',
   'result.write',
   'result.verify',
   'result.interpret',
@@ -69,4 +71,68 @@ export function selectUniqueMedicalLabMembershipId(
   if (memberships.length !== 1) return null;
   const labId = String(memberships[0]?.labId || '').trim();
   return labId || null;
+}
+
+
+export type MedicalLabAssignmentRole = 'validator' | 'doctor';
+export type MedicalLabOrderAccessScope =
+  | { kind: 'organization' }
+  | { kind: 'branch'; branchId: string }
+  | { kind: 'assigned'; assignmentRoles: MedicalLabAssignmentRole[] }
+  | { kind: 'denied' };
+
+const ORGANIZATION_ORDER_ROLES = new Set([
+  'medical_lab_owner',
+  'medical_lab_admin',
+  'medical_lab_quality',
+]);
+const BRANCH_ORDER_ROLES = new Set([
+  'medical_lab_manager',
+  'medical_lab_reception',
+  'medical_lab_technician',
+]);
+
+export function medicalLabAssignmentRoleForWorkspaceRole(roleKey: string | null | undefined): MedicalLabAssignmentRole | null {
+  const key = String(roleKey || '').trim().toLowerCase();
+  if (key === 'medical_lab_validator') return 'validator';
+  if (key === 'medical_lab_doctor') return 'doctor';
+  return null;
+}
+
+export function medicalLabRoleKeysForAssignmentRole(role: MedicalLabAssignmentRole): string {
+  return role === 'validator' ? 'medical_lab_validator' : 'medical_lab_doctor';
+}
+
+/**
+ * The role registry uses ORGANIZATION / BRANCH / ASSIGNED scopes. Resolve the
+ * effective order scope from the union of explicit organization-scoped roles.
+ * Finance-only or unknown identities fail closed; branch roles require a live
+ * branch in the active laboratory context; clinical specialists require an
+ * explicit order assignment.
+ */
+export function resolveMedicalLabOrderAccessScope(
+  roleKeys: readonly string[],
+  activeBranchId: string | null | undefined,
+): MedicalLabOrderAccessScope {
+  const roles = medicalLabRolesForWorkspace(roleKeys);
+
+  if (roles.some((role) => ORGANIZATION_ORDER_ROLES.has(role))) {
+    return { kind: 'organization' };
+  }
+
+  if (roles.some((role) => BRANCH_ORDER_ROLES.has(role))) {
+    const branchId = String(activeBranchId || '').trim();
+    return branchId ? { kind: 'branch', branchId } : { kind: 'denied' };
+  }
+
+  const assignmentRoles = Array.from(new Set(
+    roles.map(medicalLabAssignmentRoleForWorkspaceRole).filter((role): role is MedicalLabAssignmentRole => role !== null),
+  ));
+  if (assignmentRoles.length) return { kind: 'assigned', assignmentRoles };
+
+  return { kind: 'denied' };
+}
+
+export function isMedicalLabAssignmentRole(value: unknown): value is MedicalLabAssignmentRole {
+  return value === 'validator' || value === 'doctor';
 }
