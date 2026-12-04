@@ -35,6 +35,20 @@ describe('diagnostics referral branch enforcement', () => {
     expect(resolver).toContain('WHERE "clinic_id" = ${clinicId} AND "active" = true');
   });
 
+
+  it('requires active clinic diagnostics permission before returning referral or dashboard data', () => {
+    expect(source).toContain("hasClinicScopedPermission(req.user, scope.clinicId, 'diagnostics.read')");
+    expect(source).toContain("hasClinicScopedPermission(req.user, requestedScope.clinicId, 'diagnostics.read')");
+  });
+
+  it('requires active clinic diagnostics permission for direct referral detail access', () => {
+    const start = source.indexOf('export function requireReferralAccess');
+    const end = source.indexOf('export async function authorizeReferralListScope', start);
+    const guard = source.slice(start, end);
+    expect(guard).toContain("hasClinicScopedPermission(req.user!, referral.clinicId, 'diagnostics.read')");
+    expect(guard).toContain('Доступ к направлениям диагностики требует diagnostics.read.');
+  });
+
   it('keeps signed diagnostic results behind referral access', () => {
     expect(source).toContain("/referrals/:id/results/sign");
     expect(source).toContain('requireReferralAccess()');
