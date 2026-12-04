@@ -15,10 +15,13 @@ import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js';
 import { resolveClinicAccess as resolveClinicSubscriptionAccess } from '../billing/planEntitlements.js';
 import { publish } from '../../lib/events.js';
 import {
+  isMedicalLabAssignmentRole,
   medicalLabCapabilitiesForRoles,
   medicalLabRoleAllows,
   medicalLabRolesForWorkspace,
+  resolveMedicalLabOrderAccessScope,
   selectUniqueMedicalLabMembershipId,
+  type MedicalLabAssignmentRole,
   type MedicalLabCapability,
 } from './medicalLabAccess.js';
 import { resetMedicalLabResultForRework, validateMedicalLabResultSet } from './medicalLabResults.js';
@@ -45,7 +48,7 @@ export function isMedicalLabTransitionAllowed(from: string, to: string): boolean
 
 type OrderRow = {
   id: string; clinicId: string; patientId: string | null; treatmentCaseId: string | null;
-  labId: string | null; orderedByUserId: string; status: string; priority: string;
+  labId: string | null; laboratoryBranchId: string | null; orderedByUserId: string; status: string; priority: string;
   notes: string | null; specimenType: string | null; collectedAt: Date | null;
   receivedAt: Date | null; resultReadyAt: Date | null; verifiedAt: Date | null;
   interpretation: string | null; metadata: unknown; accessionRequired: boolean; createdAt: Date; updatedAt: Date | null;
@@ -112,6 +115,74 @@ async function requireMedicalLabCapability(
   return medicalLabRoleAllows(roles, capability);
 }
 
+async function resolveActiveMedicalLabBranchId(
+  user: AuthRequest['user'],
+  labId: string,
+): Promise<string | null> {
+  const branchId = String(user?.branchId || '').trim();
+  if (!branchId || !user?.organizationId) return null;
+  const rows = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
+    `SELECT branch."id"
+       FROM "branches" AS branch
+       JOIN "organizations" AS organization ON organization."id" = branch."organization_id"
+      WHERE branch."id" = $1
+        AND branch."active" = true
+        AND organization."id" = $2
+        AND organization."type" = 'LABORATORY'
+        AND organization."originalId" = $3
+        AND organization."archivedAt" IS NULL
+      LIMIT 1`,
+    branchId,
+    String(user.organizationId),
+    labId,
+  );
+  return rows[0]?.id ?? null;
+}
+
+async function resolveDefaultMedicalLabBranchId(labId: string): Promise<string | null> {
+  const rows = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
+    `SELECT branch."id"
+       FROM "branches" AS branch
+       JOIN "organizations" AS organization ON organization."id" = branch."organization_id"
+      WHERE organization."type" = 'LABORATORY'
+        AND organization."originalId" = $1
+        AND organization."archivedAt" IS NULL
+        AND branch."active" = true
+      ORDER BY branch."isDefault" DESC, branch."created_at" ASC
+      LIMIT 1`,
+    labId,
+  );
+  return rows[0]?.id ?? null;
+}
+
+async function hasActiveMedicalLabOrderAssignment(
+  orderId: string,
+  labId: string,
+  userId: string,
+  assignmentRoles: readonly MedicalLabAssignmentRole[],
+): Promise<boolean> {
+  if (!assignmentRoles.length) return false;
+  const rows = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
+    `SELECT "id"
+       FROM "medical_lab_order_assignments"
+      WHERE "orderId" = $1
+        AND "labId" = $2
+        AND "assigneeUserId" = $3
+        AND "assignmentRole" = ANY($4::text[])
+        AND "status" = 'active'
+      LIMIT 1`,
+    orderId,
+    labId,
+    userId,
+    [...assignmentRoles],
+  );
+  return rows.length > 0;
+}
+
+async function canManageMedicalLabOrderAssignments(user: AuthRequest['user']): Promise<boolean> {
+  return requireMedicalLabCapability(user, 'order.assign');
+}
+
 function jsonObject(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown>
@@ -120,7 +191,7 @@ function jsonObject(value: unknown): Record<string, unknown> {
 
 async function getOrder(id: string): Promise<OrderRow | null> {
   const rows = await prisma.$queryRawUnsafe<OrderRow[]>(`
-    SELECT "id","clinicId","patientId","treatmentCaseId","labId","orderedByUserId","status","priority","notes","specimenType","collectedAt","receivedAt","resultReadyAt","verifiedAt","interpretation","metadata","accessionRequired","createdAt","updatedAt"
+    SELECT "id","clinicId","patientId","treatmentCaseId","labId","laboratoryBranchId","orderedByUserId","status","priority","notes","specimenType","collectedAt","receivedAt","resultReadyAt","verifiedAt","interpretation","metadata","accessionRequired","createdAt","updatedAt"
     FROM "medical_lab_orders" WHERE "id" = $1 LIMIT 1`, id);
   return rows[0] ?? null;
 }
