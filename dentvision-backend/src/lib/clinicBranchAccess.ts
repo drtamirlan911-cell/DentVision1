@@ -137,10 +137,14 @@ export function canonicalRoleMatchesEffectiveRole(canonicalRoleKey: string, effe
 function canonicalClinicRoleScope(roleKeys: readonly string[], effectiveRole: string): ClinicBranchScope | null {
   const scopes = roleKeys
     .filter((key) => canonicalRoleMatchesEffectiveRole(key, effectiveRole))
-    .map((key) => (
-      CLINIC_ROLE_BY_KEY[key.toUpperCase()]?.defaultScope
-      ?? clinicBranchRoleScope(PERSON_ROLE_MAP[key] || key.toUpperCase())
-    ))
+    .map((key) => {
+      const mappedRole = key === 'org_owner' ? 'OWNER' : (PERSON_ROLE_MAP[key] || key.toUpperCase());
+      return (
+        CLINIC_ROLE_BY_KEY[key.toUpperCase()]?.defaultScope
+        ?? CLINIC_ROLE_BY_KEY[mappedRole]?.defaultScope
+        ?? clinicBranchRoleScope(mappedRole)
+      );
+    })
     .filter((scope): scope is ClinicBranchScope =>
       scope === 'ORGANIZATION' || scope === 'BRANCH' || scope === 'ASSIGNED'
     );
