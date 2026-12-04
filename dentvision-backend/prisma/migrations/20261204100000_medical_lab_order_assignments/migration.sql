@@ -93,15 +93,15 @@ DO $$ BEGIN
     FOREIGN KEY ("assignedByUserId") REFERENCES "users"("id")
     ON DELETE RESTRICT ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
-DO $ BEGIN
+DO $$ BEGIN
   ALTER TABLE "medical_lab_order_assignments"
     ADD CONSTRAINT "medical_lab_order_assignments_revokedByUserId_fkey"
     FOREIGN KEY ("revokedByUserId") REFERENCES "users"("id")
     ON DELETE SET NULL ON UPDATE CASCADE;
-EXCEPTION WHEN duplicate_object THEN NULL; END $;
-DO $ BEGIN
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
   ALTER TABLE "medical_lab_order_assignments"
     ADD CONSTRAINT "medical_lab_order_assignments_completedByUserId_fkey"
     FOREIGN KEY ("completedByUserId") REFERENCES "users"("id")
     ON DELETE SET NULL ON UPDATE CASCADE;
-EXCEPTION WHEN duplicate_object THEN NULL; END $;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
