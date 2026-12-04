@@ -104,7 +104,8 @@ export default function DiagnosticStatistics() {
       ? iam.hasPermission('lab.read')
       : false;
   const isPartnerFinanceOnly = Boolean(orgKind && !hasOperationalRead && iam.hasPermission('billing.read'));
-  const isClinicWithoutDiagnosticsRead = Boolean(clinicId && !iam.hasPermission('diagnostics.read'));
+  const hasClinicDiagnosticsRead = iam.hasPermission('diagnostics.read') || iam.hasPermission('diagnostics.manage');
+  const isClinicWithoutDiagnosticsRead = Boolean(clinicId && !hasClinicDiagnosticsRead);
   const scopeParams: Record<string, string> = orgKind === 'LAB' ? { labId: orgId } : orgKind === 'CENTER' ? { centerId: orgId } : { clinicId };
   const scopeReady = orgKind ? !!orgId : !!clinicId;
 
