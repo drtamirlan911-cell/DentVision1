@@ -30,10 +30,18 @@ describe('partner workspace route authorization', () => {
     expect(isScopedWorkspaceRouteAllowed('school', 'CLINIC')).toBe(false)
   })
 
-  it('allows diagnostic finance only at the route granted to the active role', () => {
+  it('allows diagnostic finance only at settlements and analytics, not clinical cashier routes', () => {
+    expect(isScopedWorkspaceRouteAllowed(
+      'diagnostics', 'DIAGNOSTIC_CENTER', 'diagnostic_finance',
+      '/diagnostics/center', '?tab=finance',
+    )).toBe(true)
     expect(isScopedWorkspaceRouteAllowed(
       'diagnostics', 'DIAGNOSTIC_CENTER', 'diagnostic_finance',
       '/diagnostics/center', '?tab=cashier',
+    )).toBe(false)
+    expect(isScopedWorkspaceRouteAllowed(
+      'diagnostics-statistics', 'DIAGNOSTIC_CENTER', 'diagnostic_finance',
+      '/diagnostics/statistics', '',
     )).toBe(true)
     expect(isScopedWorkspaceRouteAllowed(
       'diagnostics', 'DIAGNOSTIC_CENTER', 'diagnostic_reception',
