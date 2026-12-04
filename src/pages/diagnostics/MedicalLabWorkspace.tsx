@@ -40,7 +40,7 @@ const statusLabel: Record<string, string> = { ordered: 'Направлено', s
 
 export default function MedicalLabWorkspace() {
   const context = useEcosystemUrlContext();
-  const { activeWorkspace } = useAuth();
+  const { activeWorkspace, user } = useAuth();
   const activeScopeType = String(activeWorkspace?.scopeType || '').toUpperCase();
   const isLaboratoryWorkspace = isMedicalLabWorkspaceScope(activeScopeType);
   const medicalLabRoleTokens = String(activeWorkspace?.roleKey || activeWorkspace?.role || '')
@@ -188,7 +188,7 @@ export default function MedicalLabWorkspace() {
   const hasCapability = (capability: string) => capabilities.includes(capability);
   const hasActiveAssignment = (role: MedicalLabAssignmentRole) =>
     (selected?.assignments || []).some((assignment) =>
-      assignment.assignmentRole === role && assignment.assigneeUserId === activeWorkspace?.userId,
+      assignment.assignmentRole === role && assignment.assigneeUserId === user?.id,
     );
   const activeLabScope = selected?.isLaboratoryWorkspace ?? isLaboratoryWorkspace;
   const qualityControl = selected?.order?.metadata && typeof selected.order.metadata === 'object'
