@@ -126,7 +126,7 @@ export function getWorkspaceHomeTarget(source: WorkspaceHomeSource): WorkspaceHo
     }
     case 'DIAGNOSTIC_CENTER': {
       const cashierRole = tokens.some((token) =>
-        token === 'cashier' || token.endsWith('_cashier') || token === 'diagnostic_finance',
+        token === 'cashier' || token.endsWith('_cashier'),
       )
       const financeOnlyRole = (tokens.some((token) => token.includes('finance') || token === 'accountant') || cashierRole)
         && !tokens.some((token) => /(?:^|_)(owner|admin|manager|director|reception|operator|radiologist|technician|quality)$/.test(token))
@@ -135,7 +135,7 @@ export function getWorkspaceHomeTarget(source: WorkspaceHomeSource): WorkspaceHo
       return {
         scopeType,
         path: financeOnlyRole
-          ? '/diagnostics/center?tab=cashier'
+          ? cashierRole ? '/diagnostics/center?tab=cashier' : '/diagnostics/center?tab=finance'
           : qualityRole
             ? '/diagnostics/results'
             : radiologyRole
@@ -256,7 +256,7 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
     const ownerRoles = tokens.some((token) => ['owner', 'org_owner', 'diagnostic_owner'].includes(token))
     const ownerOrAdmin = ownerRoles || tokens.some((token) => ['admin', 'org_admin', 'diagnostic_admin'].includes(token))
     const cashierRoles = tokens.some((token) =>
-      token === 'cashier' || token.endsWith('_cashier') || token === 'diagnostic_finance',
+      token === 'cashier' || token.endsWith('_cashier'),
     )
     const financeRoles = tokens.some((token) =>
       token.includes('finance') || token === 'accountant' || token.endsWith('_reception') || token === 'reception',
