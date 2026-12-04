@@ -105,6 +105,15 @@ describe('medical laboratory role work queues', () => {
     expect(filterMedicalLabOrdersByQueue(orders, validationViews[0]).map((order) => order.id)).toEqual(['qc-passed']);
   });
 
+  it('removes already interpreted results from the pending doctor queue', () => {
+    const orders = [
+      { id: 'pending', status: 'verified', interpretation: null },
+      { id: 'completed', status: 'verified', interpretation: 'Reviewed and signed' },
+    ];
+    const views = resolveMedicalLabQueueViews('medical_lab_doctor', ['result.interpret']);
+    expect(filterMedicalLabOrdersByQueue(orders, views[0]).map((order) => order.id)).toEqual(['pending']);
+  });
+
   it('filters intake and processing by persisted workflow statuses and leaves management overview intact', () => {
     const orders = [
       { id: 'a', status: 'ordered' },
