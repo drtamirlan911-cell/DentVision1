@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const routes = readFileSync(
+  resolve(process.cwd(), 'dentvision-backend/src/modules/lab/medicalLab.routes.ts'),
+  'utf8',
+);
+const migration = readFileSync(
+  resolve(process.cwd(), 'dentvision-backend/prisma/migrations/20261204100000_medical_lab_order_assignments/migration.sql'),
+  'utf8',
+);
+
+describe('medical laboratory assigned-work authorization contract', () => {
+  it('does not grant order access from laboratory membership alone', () => {
+    const access = routes.slice(
+      routes.indexOf('async function canAccessOrder'),
+      routes.indexOf('async function recordEvent'),
+    );
+    expect(access).toContain('resolveMedicalLabOrderAccessScope(roleKeys, activeBranchId)');
+    expect(access).toContain("if (scope.kind === 'organization') return true");
+    expect(access).toContain("if (scope.kind === 'branch') return order.laboratoryBranchId === scope.branchId");
+    expect(access).toContain("if (scope.kind === 'assigned')");
+    expect(access).toContain('hasMedicalLabOrderAssignment(order.id, order.labId, user.id, scope.assignmentRoles, write)');
+    expect(access).not.toContain('return Boolean(order.labId && (await resolveLaboratoryScopeId(user)) === order.labId)');
+  });
+
+  it('filters the laboratory order list by active branch or active user assignment', () => {
+    const listStart = routes.indexOf("medicalLabLifecycleRouter.get('/orders'");
+    const listEnd = routes.indexOf("medicalLabLifecycleRouter.post('/orders'", listStart);
+    const listRoute = routes.slice(listStart, listEnd);
+    expect(listRoute).toContain('resolveActiveMedicalLabBranchId(req.user, labId)');
+    expect(listRoute).toContain('o."laboratoryBranchId"');
+    expect(listRoute).toContain('"medical_lab_order_assignments"');
+    expect(listRoute).toContain('assignment."assigneeUserId"');
+    expect(listRoute).toContain("assignment." + '"status" = \'active\'');
+    expect(listRoute).toContain('assignment."assignmentRole" = ANY(');
+  });
+
+  it('offers only specialists with the matching organization-scoped canonical role', () => {
+    const start = routes.indexOf("medicalLabLifecycleRouter.get('/assignment-candidates'");
+    const end = routes.indexOf('async function canAccessOrder', start);
+    const route = routes.slice(start, end);
+    expect(route).toContain("canManageMedicalLabOrderAssignments(req.user)");
+    expect(route).toContain("role: { key: roleKey }");
+    expect(route).toContain("scopeType: 'organization'");
+    expect(route).toContain('scopeId: organization.id');
+    expect(route).toContain('person: { organizationId: organization.id, userId: { not: null } }');
+  });
+
+  it('validates the target role and stage before creating an assignment', () => {
+    const start = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/assignments'");
+    const end = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/assignments/:assignmentId/revoke'", start);
+    const route = routes.slice(start, end);
+    expect(route).toContain("medicalLabRoleAllows(roleKeys, 'order.assign')");
+    expect(route).toContain("role: { key: expectedRoleKey }");
+    expect(route).toContain("assignmentRole === 'validator'");
+    expect(route).toContain("qualityControl.decision !== 'passed'");
+    expect(route).toContain("locked[0].status !== 'verified'");
+    expect(route).toContain('await prisma.$transaction');
+    expect(route).toContain("SET "status"='revoked'");
+    expect(route).toContain('INSERT INTO "medical_lab_order_assignments"');
+    expect(route).toContain("action: 'MEDICAL_LAB_ORDER_ASSIGNED'");
+    expect(route).toContain("publish('medicalLabOrder.assigned'");
+  });
+
+  it('revokes by order, laboratory and assignment identity without deleting history', () => {
+    const start = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/assignments/:assignmentId/revoke'");
+    const end = routes.indexOf('async function recordEvent', start);
+    const route = routes.slice(start, end);
+    expect(route).toContain('"orderId"=$4 AND "labId"=$5 AND "status"=\'active\'');
+    expect(route).toContain("SET "status"='revoked'");
+    expect(route).toContain("action: 'MEDICAL_LAB_ORDER_ASSIGNMENT_REVOKED'");
+    expect(route).not.toContain('DELETE FROM "medical_lab_order_assignments"');
+  });
+
+  it('marks assigned review work completed when the reviewer releases or interprets the result', () => {
+    expect(routes).toContain("SET "status"='completed',"completedAt"=CURRENT_TIMESTAMP");
+    expect(routes).toContain("assignmentRole"='validator'");
+    expect(routes).toContain("assignmentRole"='doctor'");
+    expect(routes).toContain('"completedByUserId"=$1');
+  });
+
+  it('creates a distinct laboratory branch scope and a durable, single-active-role assignment history', () => {
+    expect(migration).toContain('ADD COLUMN IF NOT EXISTS "laboratoryBranchId" TEXT');
+    expect(migration).toContain('CREATE TABLE IF NOT EXISTS "medical_lab_order_assignments"');
+    expect(migration).toContain('CREATE UNIQUE INDEX IF NOT EXISTS "medical_lab_order_assignments_one_active_role_idx"');
+    expect(migration).toContain('WHERE "status" = \'active\'');
+    expect(migration).toContain('"status" IN (\'active\',\'revoked\',\'completed\')');
+    expect(migration).toContain('"completedAt" TIMESTAMP(3)');
+  });
+});
