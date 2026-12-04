@@ -96,6 +96,34 @@ describe('medical laboratory assigned-work authorization contract', () => {
     expect(interpretationRoute).toContain('MEDICAL_LAB_DOCTOR_ASSIGNMENT_REQUIRED');
   });
 
+  it('serializes result entry, review and assignment revocation on the order row', () => {
+    const resultStart = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/results'");
+    const resultEnd = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/quality-control'", resultStart);
+    const resultRoute = routes.slice(resultStart, resultEnd);
+    expect(resultRoute).toContain('SELECT "status" FROM "medical_lab_orders" WHERE "id"=$1 AND "labId"=$2 FOR UPDATE');
+    expect(resultRoute).toContain('WHERE "orderId"=$1 ORDER BY "createdAt" ASC FOR UPDATE');
+
+    const verifyStart = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/verify'");
+    const verifyEnd = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/interpretation'", verifyStart);
+    const verifyRoute = routes.slice(verifyStart, verifyEnd);
+    const verifyOrderLock = verifyRoute.indexOf('SELECT "status","metadata" FROM "medical_lab_orders"');
+    const verifyAssignmentLock = verifyRoute.indexOf('SELECT "id" FROM "medical_lab_order_assignments"');
+    expect(verifyOrderLock).toBeGreaterThanOrEqual(0);
+    expect(verifyAssignmentLock).toBeGreaterThan(verifyOrderLock);
+    expect(verifyRoute.slice(verifyAssignmentLock)).toContain('FOR UPDATE');
+    expect(verifyRoute).toContain('if (completed !== 1)');
+
+    const interpretationStart = verifyEnd;
+    const interpretationEnd = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/assignments'", interpretationStart);
+    const interpretationRoute = routes.slice(interpretationStart, interpretationEnd);
+    const interpretationOrderLock = interpretationRoute.indexOf('SELECT "status","interpretation" FROM "medical_lab_orders"');
+    const interpretationAssignmentLock = interpretationRoute.indexOf('SELECT "id" FROM "medical_lab_order_assignments"');
+    expect(interpretationOrderLock).toBeGreaterThanOrEqual(0);
+    expect(interpretationAssignmentLock).toBeGreaterThan(interpretationOrderLock);
+    expect(interpretationRoute.slice(interpretationAssignmentLock)).toContain('FOR UPDATE');
+    expect(interpretationRoute).toContain('if (completed !== 1)');
+  });
+
   it('revokes by order, laboratory and assignment identity without deleting history', () => {
     const start = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/assignments/:assignmentId/revoke'");
     const end = routes.indexOf('async function recordEvent', start);
