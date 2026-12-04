@@ -1,3 +1,19 @@
+## 2026-12-04 — Post-merge role, tenant and request-gate repair
+
+- Reconciled repository history: PR #353 is merged to main at `2a2ad227fdbaa33dfc635eb633e45cb5b0c5428b`. This supersedes old entries that still described #353 as OPEN. Work continues on a new branch based on that exact main head; no direct main commit or force-push.
+- Audited exact main CI run `47304888606`: frontend/backend lint, unit/build/type-check and Quality Gate passed, while Role/Context, Visual Agent and visual-evidence validation failed. The primary repeated signal was the optional AI-history GET being aborted during SPA navigation and then misreported by browser collectors. Separate real findings were a forbidden price-list 403 for assistant/partner-lab role contexts, an undersized 26px expense delete button, diagnostic finance navigation showing the cash desk, and a cross-tenant test that did not select the canonical seeded Clinic A.
+- On `fix/role-journey-and-cabinet-gates-20261204`:
+  - diagnostic-finance now opens finance and sees finance/analytics only; an explicitly assigned diagnostic cashier retains the cash-desk destination; added role-home/menu unit regressions;
+  - expense-delete hit target is now 36×36 with `aria-label`;
+  - clinic price-list query requires an active clinic and IAM `pricelist` access; a focused unit test pins allow/deny behavior;
+  - cross-tenant E2E now uses the real workspace switcher to choose `E2E Clinic A`;
+  - a shared narrow classifier recognizes only `GET /api/ai/history` on the configured API origin with `ERR_ABORTED` or `Load request cancelled`; Visual Agent and Role/Context retain failures for every other request, with cancellations separately recorded in runtime evidence.
+- Added a Playwright regression for the request-classifier and kept the existing failed-request expectations strict. No role permissions were expanded and no network-failure gate was broadly suppressed.
+- Source verification is pending on the new branch SHA; do not treat green checks on the old merged main SHA or any earlier parent as certification of this patch. The next step is an exact-head PR run plus review of all role and visual evidence, Quality Gate, RB-034 and Preview.
+- No production/staging database, real patient data, secret/key, migration, external payment, legal signature or deployment was modified. Release remains **NOT READY**; RB-029/RB-031/RB-033/RB-035 and domain/clinical/regulatory blockers remain open or partial.
+
+---
+
 ## 2026-12-02 — Stabilize CRM E2E branch and workspace evidence (PR #353)
 
 - Mobile-design screenshots previously showed a different clinic membership for `owner-a@test.com` than the static test-data clinic; the responsive gate did not explicitly choose the seeded tenant. It now switches to and asserts `E2E Clinic A` through the real WorkspaceSwitcher.
