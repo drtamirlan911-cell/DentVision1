@@ -1127,8 +1127,22 @@ medicalLabLifecycleRouter.post('/orders/:id/results', async (req: AuthRequest, r
 
     const submittedAt = new Date().toISOString();
     await prisma.$transaction(async (tx) => {
-      for (const result of validation.results) {
-        const existing = tests.find((test) => test.id === result.id);
+      const lockedOrders = await tx.$queryRawUnsafe<Array<{ status: string }>>(
+        `SELECT "status" FROM "medical_lab_orders" WHERE "id"=$1 AND "labId"=$2 FOR UPDATE`,
+        order.id, order.labId,
+      );
+      if (!lockedOrders[0] || lockedOrders[0].status !== 'processing') {
+        throw new Error('Направление изменилось до сохранения результатов. Обновите карточку.');
+      }
+      const lockedTests = await tx.$queryRawUnsafe<Array<{ id: string; name: string; result: string | null; resultText: string | null; metadata: unknown }>>(
+        `SELECT "id","name","result","resultText","metadata"
+           FROM "medical_lab_order_tests" WHERE "orderId"=$1 ORDER BY "createdAt" ASC FOR UPDATE`,
+        order.id,
+      );
+      const lockedValidation = validateMedicalLabResultSet(lockedTests, req.body?.results);
+      if (lockedValidation.ok === false) throw new Error(lockedValidation.message);
+      for (const result of lockedValidation.results) {
+        const existing = lockedTests.find((test) => test.id === result.id);
         const metadata = {
           ...jsonObject(existing?.metadata),
           resultEnteredByUserId: req.user!.id,
