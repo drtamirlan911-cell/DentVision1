@@ -278,9 +278,21 @@ medicalLabLifecycleRouter.get('/team', async (req: AuthRequest, res) => {
 async function canAccessOrder(user: AuthRequest['user'], order: OrderRow, _write = false): Promise<boolean> {
   if (user?.role === 'SUPERADMIN') return true;
 
-  // Laboratory organization is the authoritative tenant for a receiving lab.
+  // Laboratory work access is derived from the canonical role scope, not from
+  // laboratory membership alone. Branch roles and assigned specialists fail
+  // closed when their branch/work-item assignment is absent or revoked.
   if (String(user?.organizationType || '').toUpperCase() === 'LABORATORY') {
-    return Boolean(order.labId && (await resolveLaboratoryScopeId(user)) === order.labId);
+    if (!user?.id || !order.labId || (await resolveLaboratoryScopeId(user)) !== order.labId) return false;
+    const roleKeys = await resolveMedicalLabRoleKeys(user);
+    const activeBranchId = await resolveActiveMedicalLabBranchId(user, order.labId);
+    const scope = resolveMedicalLabOrderAccessScope(roleKeys, activeBranchId);
+
+    if (scope.kind === 'organization') return true;
+    if (scope.kind === 'branch') return order.laboratoryBranchId === scope.branchId;
+    if (scope.kind === 'assigned') {
+      return hasActiveMedicalLabOrderAssignment(order.id, order.labId, user.id, scope.assignmentRoles);
+    }
+    return false;
   }
 
   // A retained clinic membership cannot be used from a different active tenant.
