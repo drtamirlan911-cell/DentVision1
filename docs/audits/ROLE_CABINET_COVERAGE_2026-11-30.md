@@ -123,7 +123,7 @@ Additional compatibility identities:
 | `radiologist` | Assigned study interpretation | Assigned studies, referrals and results | Unit navigation coverage; no dedicated browser profile |
 | `radiology_technician` | Acquisition / technical work | Study worklist and technical handoff | No dedicated browser profile |
 | `diagnostic_reception` | Registration | Incoming referrals and read-only billing view | Unit navigation coverage; no dedicated browser profile |
-| `diagnostic_finance` | Settlements / finance | Finance, cashier and analytics; no clinical workload | Unit navigation coverage; no dedicated browser profile |
+| `diagnostic_finance` | Settlements / finance | Finance and analytics only; no clinical queue or patient-linked cashier context | Unit navigation coverage; no dedicated browser profile |
 | `diagnostic_quality` | Quality review | Results and quality analytics | Unit navigation coverage; no dedicated browser profile |
 
 The frontend has dedicated role guides, query-backed tabs and capability checks. The server role registry defines branch/assigned/organization scopes. The missing work is full role-specific browser, negative-permission, visual and mobile acceptance for the seven non-fixture roles.
