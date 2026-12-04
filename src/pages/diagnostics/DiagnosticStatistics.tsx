@@ -13,7 +13,7 @@ import * as api from '@/utils/api';
 import { useDiagnosticsOrgScope } from './orgScope';
 import { useAuth } from '@/store/auth.store';
 import { useIam } from '@/iam';
-import { formatMinorCurrency, summarizePartnerSettlements } from './diagnosticStatistics';
+import { formatMinorCurrency, resolveDiagnosticStatisticsMode, summarizePartnerSettlements } from './diagnosticStatistics';
 
 const COMPLETED_STATUSES = ['COMPLETED', 'REVIEWED', 'DELIVERED', 'CLOSED'];
 
@@ -98,17 +98,14 @@ export default function DiagnosticStatistics() {
   const { clinicId, orgKind, orgId } = useDiagnosticsOrgScope();
   const iam = useIam();
   const { activeWorkspace } = useAuth();
-  const hasOperationalRead = orgKind === 'CENTER'
-    ? iam.hasPermission('diagnostics.read') || iam.hasPermission('diagnostics.manage')
-    : orgKind === 'LAB'
-      ? iam.hasPermission('lab.read') || iam.hasPermission('lab.manage')
-      : false;
-  const hasFinanceAnalyticsRead = iam.hasPermission('billing.read') && iam.hasPermission('analytics.read');
-  const isPartnerFinanceOnly = Boolean(orgKind && !hasOperationalRead && hasFinanceAnalyticsRead);
-  const isPartnerWithoutStatisticsAccess = Boolean(orgKind && !hasOperationalRead && !hasFinanceAnalyticsRead);
-  const hasClinicDiagnosticsRead = iam.hasPermission('diagnostics.read') || iam.hasPermission('diagnostics.manage');
-  const isClinicWithoutDiagnosticsRead = Boolean(clinicId && !hasClinicDiagnosticsRead);
-  const isPartnerWithoutAnalyticsRead = Boolean(orgKind && !iam.hasPermission('analytics.read'));
+  const statisticsMode = resolveDiagnosticStatisticsMode(
+    orgKind,
+    Boolean(clinicId),
+    iam.permissions,
+  );
+  const isPartnerFinanceOnly = statisticsMode === 'partner-finance';
+  const isPartnerWithoutStatisticsAccess = Boolean(orgKind && statisticsMode === 'denied');
+  const isClinicWithoutDiagnosticsRead = Boolean(clinicId && statisticsMode === 'denied');
   const scopeParams: Record<string, string> = orgKind === 'LAB' ? { labId: orgId } : orgKind === 'CENTER' ? { centerId: orgId } : { clinicId };
   const scopeReady = orgKind ? !!orgId : !!clinicId;
 
@@ -126,7 +123,7 @@ export default function DiagnosticStatistics() {
   const { data: listData, isLoading, isError, refetch } = useQuery({
     queryKey: referralQueryKey,
     queryFn: () => api.getDiagnosticReferrals({ ...scopeParams, limit: '500' }),
-    enabled: scopeReady && !isPartnerFinanceOnly && !isPartnerWithoutStatisticsAccess && !isPartnerWithoutAnalyticsRead && !isClinicWithoutDiagnosticsRead,
+    enabled: scopeReady && statisticsMode === 'operations',
   });
 
   const statusCounts = useMemo(() => {
@@ -150,7 +147,7 @@ export default function DiagnosticStatistics() {
   }, [listData]);
 
   if (isPartnerFinanceOnly) return <PartnerFinanceAnalytics />;
-  if (isPartnerWithoutStatisticsAccess || isPartnerWithoutAnalyticsRead) {
+  if (isPartnerWithoutStatisticsAccess) {
     return (
       <Card padding="md">
         <PageHeader
