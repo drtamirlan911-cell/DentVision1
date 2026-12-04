@@ -297,3 +297,18 @@ The previous exact-head npm suite exposed one stale receptionist menu expectatio
 
 **Release status remains NOT READY / ROLE CABINET ACCEPTANCE PARTIAL.**
 - **Career browser follow-up:** role-design maps authenticated `/career/*` routes to the personal-profile grant; Visual Agent covers all six CareerWorkspace tabs under the Student identity. Employer vacancy and hiring-pipeline APIs remain behind explicit `jobs.*` permissions; candidate `/api/jobs/me/*` routes are authenticated and scoped to the caller's own records. The Student permission regression test asserts that it receives none of the employer grants. This covers the personal candidate experience, not a separate `job_seeker` role.
+
+
+## 2026-12-04 follow-up — medical-laboratory role-driven queues
+
+The medical-laboratory workspace now exposes URL-backed operational queues derived from the active membership's server-issued medical-lab capabilities:
+
+- Reception is routed to intake (ordered, sample_collected); technicians default to processing (received, processing) and can switch to intake when their capability set includes collection/receipt.
+- Quality staff receive a QC queue for result_ready orders without a recorded QC decision.
+- Validators receive only result_ready orders whose persisted qualityControl.decision is passed and whose QC performer is recorded. This matches the backend's independent-QC-before-release rule.
+- Laboratory doctors receive the interpretation queue for verified results.
+- Owners, admins and managers with multiple operational capabilities receive an overview plus only the stage queues supported by their capability set. Finance-only identities receive no operational queue.
+- The selected queue is stored in the queue URL parameter. A stale or unauthorized queue deep link falls back to the allowed role default after capability loading; the UI does not add or change API permissions.
+- Queue counts and filters use the existing laboratory order list and persisted lifecycle metadata. They do not claim per-employee assignment or SLA ownership, which requires separate backend workflow evidence.
+
+Regression tests cover role-to-queue mapping, default queues, stale/forged queue fallback, status filtering and QC/validation separation. Backend authorization remains authoritative for every read and mutation. **RB-035 and D10 remain OPEN/PARTIAL; this targeted workspace improvement does not certify the complete role × tenant × branch × session matrix or the full LIS lifecycle.**
