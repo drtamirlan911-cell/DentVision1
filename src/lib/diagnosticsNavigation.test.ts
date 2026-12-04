@@ -38,8 +38,12 @@ describe('diagnostics secondary navigation permission policy',()=>{
   });
   it('does not expose diagnostic work queues to a clinic finance-only role',()=>{
     const ids=visible('CLINIC',['billing.read','billing.manage','analytics.read']);
-    expect(ids).toContain('statistics');
+    expect(ids).not.toContain('statistics');
     for(const id of ['cashier','dashboard','referrals','results','calendar','settings'])expect(ids).not.toContain(id);
+  });
+  it('shows clinic diagnostic statistics only with both analytics and diagnostics read permissions',()=>{
+    expect(visible('CLINIC',['analytics.read','diagnostics.read'])).toContain('statistics');
+    expect(visible('CLINIC',['analytics.read'])).not.toContain('statistics');
   });
   it('does not infer diagnostic access from generic patient reads for a clinic cashier',()=>{
     const ids=visible('CLINIC',['patients.read','appointments.read','billing.read','billing.manage']);
