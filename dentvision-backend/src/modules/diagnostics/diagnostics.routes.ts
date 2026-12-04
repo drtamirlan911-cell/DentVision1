@@ -11,6 +11,7 @@ import { isAcceptedFilePayload } from '../files/fileValidation.js';
 import prisma from '../../lib/prisma.js';
 import { assertClinicOrgAccess, assertOrgAccess, resolveClinicAccess, resolveOrganizationIdForClinic } from '../../lib/orgContext.js';
 import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js';
+import { resolveUserPermissions } from '../../lib/resolvePermissions.js';
 import { CLINIC_ROLE_BY_KEY } from '../../lib/clinicRoleAccessRegistry.js';
 import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
 import { resolveClinicAccess as resolveClinicSubscriptionAccess } from '../billing/planEntitlements.js';
@@ -104,7 +105,24 @@ async function canManageDiagnosticCenterTeam(user: AuthRequest['user']): Promise
     /(?:^|_)(OWNER|ADMIN|MANAGER|DIRECTOR)$/.test(key.toUpperCase()),
   );
 }
-async function referralBranchAllowed(user: AuthRequest['user'], referral: { clinicId: string; branchId?: string | null }): Promise<boolean> { if (user.role === 'SUPERADMIN') return true; return canAccessReferralBranch(user, { clinicId: referral.clinicId, branchId: referral.branchId ?? null }); }
+async function hasClinicScopedPermission(
+  user: AuthRequest['user'],
+  clinicId: string,
+  permission: string,
+): Promise<boolean> {
+  if (!user || !clinicId) return false;
+  if (user.role === 'SUPERADMIN') return true;
+  const access = await resolveClinicAccess(user.id, clinicId);
+  if (!access) return false;
+  const organizationId = await resolveOrganizationIdForClinic(clinicId) || clinicId;
+  const permissions = await resolveUserPermissions(user.id, organizationId, access.role);
+  return permissions.includes(permission);
+}
+
+async function referralBranchAllowed(user: AuthRequest['user'], referral: { clinicId: string; branchId?: string | null }): Promise<boolean> {
+  if (user.role === 'SUPERADMIN') return true;
+  return canAccessReferralBranch(user, { clinicId: referral.clinicId, branchId: referral.branchId ?? null });
+}
 /**
  * Branch IDs are sourced from the authenticated active organization, active
  * PersonRole, active BranchMember and exact legacy clinic assignment.
@@ -154,7 +172,45 @@ async function referralListBranchIds(user: AuthRequest['user'], clinicId?: strin
   return branchIds;
 }
 
-export function requireReferralAccess(includeCenterLab = false) { return async (req: AuthRequest, res: any, next: any) => { try { const id = req.params.id || req.body?.referralId; if (!id) return res.status(400).json({ ok: false, error: 'Referral ID required' }); const referral = await (prisma as any).referral.findUnique({ where: { id }, select: { clinicId: true, branchId: true, doctorId: true, centerId: true, labId: true } }); if (!referral) return res.status(404).json({ ok: false, error: 'Referral not found' }); const isWriteRequest = !['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase()); if (req.user!.role === 'SUPERADMIN') return next(); if (referral.doctorId === req.user!.id) { if (await referralBranchAllowed(req.user!, referral)) { if (isWriteRequest && !(await ensureClinicSubscriptionWritableIfClinicActor(req, res, referral.clinicId))) return; return next(); } return res.status(403).json({ ok: false, error: 'Нет доступа к филиалу направления' }); } if (await assertClinicOrgAccess(req.user!, referral.clinicId)) { if (await referralBranchAllowed(req.user!, referral)) { if (isWriteRequest && !(await ensureClinicSubscriptionWritableIfClinicActor(req, res, referral.clinicId))) return; return next(); } return res.status(403).json({ ok: false, error: 'Нет доступа к филиалу направления' }); } if (includeCenterLab) { if (referral.centerId && sameOrgContext(req.user, 'DiagnosticCenter', referral.centerId)) return next(); if (referral.labId && sameOrgContext(req.user, 'Laboratory', referral.labId)) return next(); } return res.status(403).json({ ok: false, error: 'Нет доступа к направлению' }); } catch { return res.status(500).json({ ok: false, error: 'Access check failed' }); } }; }
+export function requireReferralAccess(includeCenterLab = false) {
+  return async (req: AuthRequest, res: any, next: any) => {
+    try {
+      const id = req.params.id || req.body?.referralId;
+      if (!id) return res.status(400).json({ ok: false, error: 'Referral ID required' });
+      const referral = await (prisma as any).referral.findUnique({
+        where: { id },
+        select: { clinicId: true, branchId: true, doctorId: true, centerId: true, labId: true },
+      });
+      if (!referral) return res.status(404).json({ ok: false, error: 'Referral not found' });
+      const isWriteRequest = !['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase());
+      if (req.user!.role === 'SUPERADMIN') return next();
+
+      const isClinicActor = referral.doctorId === req.user!.id
+        || await assertClinicOrgAccess(req.user!, referral.clinicId);
+      if (isClinicActor) {
+        if (!(await hasClinicScopedPermission(req.user!, referral.clinicId, 'diagnostics.read'))) {
+          return res.status(403).json({
+            ok: false,
+            error: 'Доступ к направлениям диагностики требует diagnostics.read.',
+          });
+        }
+        if (!(await referralBranchAllowed(req.user!, referral))) {
+          return res.status(403).json({ ok: false, error: 'Нет доступа к филиалу направления' });
+        }
+        if (isWriteRequest && !(await ensureClinicSubscriptionWritableIfClinicActor(req, res, referral.clinicId))) return;
+        return next();
+      }
+      if (includeCenterLab) {
+        if (referral.centerId && sameOrgContext(req.user, 'DiagnosticCenter', referral.centerId)) return next();
+        if (referral.labId && sameOrgContext(req.user, 'Laboratory', referral.labId)) return next();
+      }
+      return res.status(403).json({ ok: false, error: 'Нет доступа к направлению' });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'Access check failed' });
+    }
+  };
+}
+
 export async function authorizeReferralListScope(user: AuthRequest['user'], scope: { clinicId?: string; centerId?: string; labId?: string }): Promise<{ ok: boolean; status?: number; error?: string }> { if (user?.role === 'SUPERADMIN') return { ok: true }; const { clinicId, centerId, labId } = scope; if (!clinicId && !centerId && !labId) return { ok: false, status: 400, error: 'Укажите clinicId, centerId или labId' }; if (centerId && !sameOrgContext(user, 'DiagnosticCenter', centerId)) return { ok: false, status: 403, error: 'Нет доступа к центру' }; if (labId && !sameOrgContext(user, 'Laboratory', labId)) return { ok: false, status: 403, error: 'Нет доступа к лаборатории' }; if (clinicId && !centerId && !labId) {
   // A retained clinicId claim must not be usable from an active partner workspace.
   if (!isActiveClinicContext(user, clinicId)) return { ok: false, status: 403, error: 'Нет доступа к активному контексту клиники' };
@@ -1132,6 +1188,9 @@ diagnosticsRouter.get('/referrals', async (req: AuthRequest, res) => {
     });
     const scopeAccess = await authorizeReferralListScope(req.user, scope);
     if (scopeAccess.ok === false) return res.status(scopeAccess.status || 403).json({ ok: false, error: scopeAccess.error || 'Нет доступа' });
+    if (scope.clinicId && !(await hasClinicScopedPermission(req.user, scope.clinicId, 'diagnostics.read'))) {
+      return res.status(403).json({ ok: false, error: 'Операционные направления клиники доступны только сотрудникам с правом diagnostics.read.' } satisfies ApiResponse);
+    }
     const referralReadPermission = partnerReferralReadPermission(scope);
     if (referralReadPermission && !(await hasPartnerScopedPermission(req.user, referralReadPermission))) {
       return res.status(403).json({
@@ -1629,6 +1688,9 @@ diagnosticsRouter.get('/dashboard', async (req: AuthRequest, res) => {
     const requestedScope = { clinicId: q.clinicId, centerId: q.centerId, labId: q.labId };
     const scope = await authorizeReferralListScope(req.user, requestedScope);
     if (scope.ok === false) return res.status(scope.status || 403).json({ ok: false, error: scope.error || 'Нет доступа' });
+    if (requestedScope.clinicId && !(await hasClinicScopedPermission(req.user, requestedScope.clinicId, 'diagnostics.read'))) {
+      return res.status(403).json({ ok: false, error: 'Сводка диагностики клиники доступна только сотрудникам с правом diagnostics.read.' } satisfies ApiResponse);
+    }
     const dashboardReadPermission = partnerReferralReadPermission({ centerId: q.centerId, labId: q.labId });
     if (dashboardReadPermission && !(await hasPartnerScopedPermission(req.user, dashboardReadPermission))) {
       return res.status(403).json({
