@@ -99,13 +99,16 @@ export default function DiagnosticStatistics() {
   const iam = useIam();
   const { activeWorkspace } = useAuth();
   const hasOperationalRead = orgKind === 'CENTER'
-    ? iam.hasPermission('diagnostics.read')
+    ? iam.hasPermission('diagnostics.read') || iam.hasPermission('diagnostics.manage')
     : orgKind === 'LAB'
-      ? iam.hasPermission('lab.read')
+      ? iam.hasPermission('lab.read') || iam.hasPermission('lab.manage')
       : false;
-  const isPartnerFinanceOnly = Boolean(orgKind && !hasOperationalRead && iam.hasPermission('billing.read'));
+  const hasFinanceAnalyticsRead = iam.hasPermission('billing.read') && iam.hasPermission('analytics.read');
+  const isPartnerFinanceOnly = Boolean(orgKind && !hasOperationalRead && hasFinanceAnalyticsRead);
+  const isPartnerWithoutStatisticsAccess = Boolean(orgKind && !hasOperationalRead && !hasFinanceAnalyticsRead);
   const hasClinicDiagnosticsRead = iam.hasPermission('diagnostics.read') || iam.hasPermission('diagnostics.manage');
   const isClinicWithoutDiagnosticsRead = Boolean(clinicId && !hasClinicDiagnosticsRead);
+  const isPartnerWithoutAnalyticsRead = Boolean(orgKind && !iam.hasPermission('analytics.read'));
   const scopeParams: Record<string, string> = orgKind === 'LAB' ? { labId: orgId } : orgKind === 'CENTER' ? { centerId: orgId } : { clinicId };
   const scopeReady = orgKind ? !!orgId : !!clinicId;
 
@@ -123,7 +126,7 @@ export default function DiagnosticStatistics() {
   const { data: listData, isLoading, isError, refetch } = useQuery({
     queryKey: referralQueryKey,
     queryFn: () => api.getDiagnosticReferrals({ ...scopeParams, limit: '500' }),
-    enabled: scopeReady && !isPartnerFinanceOnly && !isClinicWithoutDiagnosticsRead,
+    enabled: scopeReady && !isPartnerFinanceOnly && !isPartnerWithoutStatisticsAccess && !isPartnerWithoutAnalyticsRead && !isClinicWithoutDiagnosticsRead,
   });
 
   const statusCounts = useMemo(() => {
@@ -147,6 +150,17 @@ export default function DiagnosticStatistics() {
   }, [listData]);
 
   if (isPartnerFinanceOnly) return <PartnerFinanceAnalytics />;
+  if (isPartnerWithoutStatisticsAccess || isPartnerWithoutAnalyticsRead) {
+    return (
+      <Card padding="md">
+        <PageHeader
+          title="Нет доступа к статистике"
+          subtitle="Для этой страницы требуется analytics.read и операционное или финансовое право активного кабинета."
+          icon={<Wallet size={22} />}
+        />
+      </Card>
+    );
+  }
   if (isClinicWithoutDiagnosticsRead) {
     return (
       <Card padding="md">
