@@ -285,7 +285,7 @@ export default function MedicalLabWorkspace() {
       {isLaboratoryWorkspace && canReadOperations && activeSection === 'operations' && queueViews.length > 0 && (
         <div role="group" aria-label="Рабочие очереди медицинской лаборатории" className="flex flex-wrap gap-2">
           {queueViews.map((view) => {
-            const count = filterMedicalLabOrdersByQueue(orders, view).length;
+            const count = filterMedicalLabOrdersByQueue(orders, view, user?.id).length;
             return (
               <Button
                 key={view.id}
