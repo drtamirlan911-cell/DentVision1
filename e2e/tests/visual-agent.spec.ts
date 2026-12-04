@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { isExpectedOptionalReadNavigationCancellation } from '../helpers/expected-navigation-cancellation';
 
 const BASE_URL = process.env.PLAYWRIGHT_UI_URL || 'http://127.0.0.1:3000';
 const API_BASE_URL = process.env.VITE_API_URL || 'http://127.0.0.1:3001';
@@ -346,10 +347,19 @@ for (const viewport of VIEWPORTS) {
         const consoleErrors: string[] = [];
         const pageErrors: string[] = [];
         const failedRequests: string[] = [];
+        const navigationCancellations: string[] = [];
         const httpErrors: string[] = [];
         page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
         page.on('pageerror', error => pageErrors.push(error.message));
-        page.on('requestfailed', request => failedRequests.push(request.method() + ' ' + request.url() + ' :: ' + (request.failure()?.errorText || 'failed')));
+        page.on('requestfailed', request => {
+          const errorText = request.failure()?.errorText || 'failed';
+          const label = request.method() + ' ' + request.url() + ' :: ' + errorText;
+          if (isExpectedOptionalReadNavigationCancellation(request.method(), request.url(), errorText, API_BASE_URL)) {
+            navigationCancellations.push(label);
+          } else {
+            failedRequests.push(label);
+          }
+        });
         page.on('response', response => {
           if (response.status() === 429) consoleErrors.push(`HTTP 429 ${response.url()}`);
           if (response.status() >= 400) httpErrors.push(`${response.status()} ${response.request().method()} ${response.url()}`);
@@ -368,7 +378,7 @@ for (const viewport of VIEWPORTS) {
 
         await fs.writeFile(
           path.join(EVIDENCE_ROOT, role.id, viewport.id, 'runtime.json'),
-          JSON.stringify({ role: role.id, viewport, consoleErrors, pageErrors, failedRequests, httpErrors }, null, 2),
+          JSON.stringify({ role: role.id, viewport, consoleErrors, pageErrors, failedRequests, navigationCancellations, httpErrors }, null, 2),
           'utf8',
         );
         expect(consoleErrors, role.id + ' ' + viewport.id + ': console errors\n' + consoleErrors.join('\n')).toEqual([]);

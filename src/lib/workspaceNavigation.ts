@@ -125,7 +125,10 @@ export function getWorkspaceHomeTarget(source: WorkspaceHomeSource): WorkspaceHo
       return { scopeType, path: homePath, label: 'Рабочее место клиники' }
     }
     case 'DIAGNOSTIC_CENTER': {
-      const financeOnlyRole = tokens.some((token) => token.includes('finance') || token === 'accountant')
+      const cashierRole = tokens.some((token) =>
+        token === 'cashier' || token.endsWith('_cashier') || token === 'diagnostic_finance',
+      )
+      const financeOnlyRole = (tokens.some((token) => token.includes('finance') || token === 'accountant') || cashierRole)
         && !tokens.some((token) => /(?:^|_)(owner|admin|manager|director|reception|operator|radiologist|technician|quality)$/.test(token))
       const qualityRole = tokens.some((token) => token.includes('quality'))
       const radiologyRole = tokens.some((token) => token.includes('radiologist') || token.includes('radiology_technician'))
@@ -252,9 +255,12 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
     )
     const ownerRoles = tokens.some((token) => ['owner', 'org_owner', 'diagnostic_owner'].includes(token))
     const ownerOrAdmin = ownerRoles || tokens.some((token) => ['admin', 'org_admin', 'diagnostic_admin'].includes(token))
-    const financeRoles = tokens.some((token) =>
-      token.includes('finance') || token === 'cashier' || token === 'accountant' || token.endsWith('_reception') || token === 'reception',
+    const cashierRoles = tokens.some((token) =>
+      token === 'cashier' || token.endsWith('_cashier') || token === 'diagnostic_finance',
     )
+    const financeRoles = tokens.some((token) =>
+      token.includes('finance') || token === 'accountant' || token.endsWith('_reception') || token === 'reception',
+    ) || cashierRoles
     const financeOnly = financeRoles && !managementRoles && !tokens.some((token) =>
       token.includes('radiologist') || token.includes('radiology_technician')
         || token.includes('operator') || token.includes('reception') || token.includes('quality'),
@@ -271,7 +277,7 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
 
     if (financeOnly) {
       groups.push(group('diagnostic-finance', 'Финансовая работа', [
-        item('cashier', 'Касса и оплаты', '/diagnostics/center?tab=cashier', 'diagnostics'),
+        ...(cashierRoles ? [item('cashier', 'Касса и оплаты', '/diagnostics/center?tab=cashier', 'diagnostics')] : []),
         item('finance', 'Расчёты и выплаты', '/diagnostics/center?tab=finance', 'diagnostics'),
         item('analytics', 'Финансовая аналитика', '/diagnostics/statistics', 'diagnostics-statistics'),
       ]))

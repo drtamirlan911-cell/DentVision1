@@ -1,3 +1,14 @@
+## 2026-12-04 — Main merge reconciliation and release-gate failures
+
+- PR #353 is merged into `main` at `2a2ad227fdbaa33dfc635eb633e45cb5b0c5428b`. Older entries below that still say PR #353 is OPEN/not merged are historical and superseded.
+- Exact main CI run `47304888606`: frontend/backend lint and unit/build/type-check/Quality Gate passed, but E2E and visual evidence did **not** pass. Role/Context and Visual Agent had mass false-fail noise because the optional `GET /api/ai/history` request is cancelled on SPA route changes and was treated as a hard failed request. The visual-evidence validator then correctly reported missing evidence because the Visual Agent suite had failed.
+- Other concrete issues from the same run: `403 GET /api/crm/price-list` for role contexts without price-list permission; expense-delete target measured 26×26 against the 36px minimum; the CI fixture initially reported diagnostic-finance cashier as unexpected, but the canonical standard explicitly requires diagnostic finance → cashier and its role registry grants `billing.manage`; the stale role-design expectation is corrected to the canonical behavior; cross-tenant Clinic A test used an arbitrary active clinic instead of selecting seeded Clinic A.
+- PR #356 on branch `fix/role-journey-and-cabinet-gates-20261204` contains source and regression changes for these findings. The request classifier is deliberately exact (GET + configured API origin + `/api/ai/history` + abort/cancel signal); it does not ignore other network failures. Price-list access is gated through server-backed IAM page visibility; no assistant/partner permission was added. Diagnostic cashier access remains available to an explicit cashier identity.
+- **Verification: PENDING on the new branch SHA.** No CI result from main or a previous SHA certifies this repair. Require exact-head CI, all 49-role browser and visual runs, visual-evidence completeness, Quality Gate, RB-034 and a READY Preview before closing the affected blockers.
+- **Release remains NOT READY.** RB-029 P0 historical PHI lifecycle/restore, RB-031 WebKit/CORS/WebSocket, RB-033 branch protection, RB-035 complete tenant/branch/session authorization and mutation lifecycle, legal/EDS, staging restore, official payment-provider, DICOM/PACS/LIS, Android hardware, settlements and partner lifecycle evidence remain OPEN/PARTIAL.
+
+---
+
 ## 2026-12-02 security follow-up — root dependency audit
 
 - Vercel's 2026-12-02 Preview install log reported **29 npm advisories**: 1 critical, 14 high, 13 moderate and 1 low. This is a package-install audit finding, not evidence of production exploitation.

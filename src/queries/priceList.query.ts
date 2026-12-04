@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useIam } from '@/iam/useIam'
 import * as api from '@/utils/api'
 import { mergePriceList, type PricedService } from '@/lib/clinicPrices'
 import { queryKeys } from './keys'
@@ -11,11 +12,19 @@ import { queryKeys } from './keys'
  * план лечения, правила списания. Раньше каждый брал справочную цену и
  * расходился с реальным прайсом клиники.
  */
+export function canLoadClinicPriceList(
+  clinicId: string | null | undefined,
+  canReadPriceList: boolean,
+): boolean {
+  return Boolean(clinicId && canReadPriceList)
+}
+
 export function useClinicPriceList(clinicId: string | null | undefined) {
+  const iam = useIam()
   const query = useQuery({
     queryKey: [...queryKeys.priceList, clinicId ?? ''],
     queryFn: () => api.getPriceList(),
-    enabled: !!clinicId,
+    enabled: canLoadClinicPriceList(clinicId, iam.canAccessPage('pricelist')),
     staleTime: 5 * 60_000,
   })
 
