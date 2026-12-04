@@ -210,14 +210,14 @@ export default function MedicalLabWorkspace() {
   // replaced with the active membership's safe default; API capabilities still
   // authorize every order read and mutation independently.
   useEffect(() => {
-    if (!isLaboratoryWorkspace || !requestedQueueId) return;
+    if (!isLaboratoryWorkspace || capabilitiesQuery.isPending || !requestedQueueId) return;
     const safeQueueId = activeQueue?.id || null;
     if (requestedQueueId === safeQueueId) return;
     const next = new URLSearchParams(searchParams);
     if (safeQueueId) next.set('queue', safeQueueId);
     else next.delete('queue');
     setSearchParams(next, { replace: true });
-  }, [isLaboratoryWorkspace, requestedQueueId, activeQueue?.id, searchParams, setSearchParams]);
+  }, [isLaboratoryWorkspace, capabilitiesQuery.isPending, requestedQueueId, activeQueue?.id, searchParams, setSearchParams]);
 
   useEffect(() => {
     setSelectedId(null);
