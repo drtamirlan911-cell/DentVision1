@@ -303,10 +303,10 @@ The previous exact-head npm suite exposed one stale receptionist menu expectatio
 
 The medical-laboratory workspace now exposes URL-backed operational queues derived from the active membership's server-issued medical-lab capabilities:
 
-- Reception is routed to intake (ordered, sample_collected); technicians default to processing (received, processing) and can switch to intake when their capability set includes collection/receipt.
+- Reception is routed to intake (ordered, sample_collected); technicians default to processing (received, processing) and can switch to intake when their capability set includes collection/receipt. Orders returned after a failed QC decision are also routed back to the processing/rework queue.
 - Quality staff receive a QC queue for result_ready orders without a recorded QC decision.
-- Validators receive only result_ready orders whose persisted qualityControl.decision is passed and whose QC performer is recorded. This matches the backend's independent-QC-before-release rule.
-- Laboratory doctors receive the interpretation queue for verified results.
+- Validators receive only result_ready orders whose persisted qualityControl.decision is passed and whose QC performer is recorded. The backend still re-checks the validator against the QC performer and result authors before release.
+- Laboratory doctors receive the interpretation queue for verified results that do not yet contain a saved interpretation.
 - Owners, admins and managers with multiple operational capabilities receive an overview plus only the stage queues supported by their capability set. Finance-only identities receive no operational queue.
 - The selected queue is stored in the queue URL parameter. A stale or unauthorized queue deep link falls back to the allowed role default after capability loading; the UI does not add or change API permissions.
 - Queue counts and filters use the existing laboratory order list and persisted lifecycle metadata. They do not claim per-employee assignment or SLA ownership, which requires separate backend workflow evidence.
