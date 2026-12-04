@@ -10,7 +10,7 @@ import { Badge } from '../../components/ui/ds/Badge';
 import { EmptyState } from '../../components/ui/ds/EmptyState';
 import { KZ_POPULAR_CITIES, KZ_CITY_OPTIONS } from '@/lib/kz-cities';
 import { cn } from '@/lib/utils';
-import { groupShopCategories, matchesShopCategory } from '@/lib/shopCategories';
+import { findShopCategoryGroup, groupShopCategories, matchesShopCategory } from '@/lib/shopCategories';
 import type { InventoryItem } from '@/types';
 
 interface ProductItem { id: string; name: string; brand: string; price: number; old_price?: number; rating: number | null; review_count: number; stock: number; min_stock: number; category_id: string; category_name: string; category_slug?: string; description?: string; tags?: string[]; supplier_id?: string; supplier_name?: string; supplier_status?: string; supplier_count?: number; own_brand?: boolean; image_url?: string | null; images?: string[]; unit?: string; specs?: Record<string, unknown>; created_at?: string; }
@@ -100,7 +100,7 @@ export default function Shop() {
   const updateCity=(nextCity:string)=>{setCity(nextCity);const next=new URLSearchParams(searchParams);if(nextCity)next.set('city',nextCity);else next.delete('city');setSearchParams(next,{replace:true});};
   const categoryGroups = useMemo(() => groupShopCategories(categories), [categories]);
   const selectedCategoryGroup = useMemo(
-    () => categoryGroups.find((group) => group.primary.slug === selectedCat) || null,
+    () => findShopCategoryGroup(categoryGroups, selectedCat),
     [categoryGroups, selectedCat],
   );
   const filteredProducts=useMemo(()=>{let result=[...products];if(selectedCategoryGroup)result=result.filter(p=>matchesShopCategory(p,selectedCategoryGroup));else if(selectedCat)result=result.filter(p=>p.category_id===selectedCat||p.category_slug===selectedCat);if(search){const q=search.toLowerCase();result=result.filter(p=>p.name.toLowerCase().includes(q)||p.brand?.toLowerCase().includes(q)||p.description?.toLowerCase().includes(q));}switch(sortBy){case'price_asc':result.sort((a,b)=>a.price-b.price);break;case'price_desc':result.sort((a,b)=>b.price-a.price);break;case'rating':result.sort((a,b)=>(b.rating??0)-(a.rating??0));break;default:result.sort((a,b)=>new Date(b.created_at||'').getTime()-new Date(a.created_at||'').getTime());}return result;},[products,selectedCat,selectedCategoryGroup,search,sortBy]);
