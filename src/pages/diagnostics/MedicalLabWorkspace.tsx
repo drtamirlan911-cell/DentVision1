@@ -193,10 +193,7 @@ export default function MedicalLabWorkspace() {
   const defaultQueue = resolveMedicalLabDefaultQueue(activeWorkspace?.roleKey || activeWorkspace?.role, queueViews);
   const requestedQueueId = searchParams.get('queue');
   const activeQueue = resolveMedicalLabQueueSelection(requestedQueueId, queueViews, defaultQueue?.id);
-  const visibleOrders = useMemo(
-    () => filterMedicalLabOrdersByQueue(orders, activeQueue),
-    [orders, activeQueue?.id],
-  );
+  const visibleOrders = filterMedicalLabOrdersByQueue(orders, activeQueue);
   const selectQueue = (queueId: string) => {
     if (!queueViews.some((view) => view.id === queueId)) return;
     setSelectedId(null);
