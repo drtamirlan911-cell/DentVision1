@@ -35,6 +35,11 @@ describe('medical laboratory assigned-work authorization contract', () => {
     expect(listRoute).toContain('assignment."assigneeUserId"');
     expect(listRoute).toContain("assignment." + '"status" = \'active\'');
     expect(listRoute).toContain('assignment."assignmentRole" = ANY(');
+    expect(listRoute).toContain('o."laboratoryBranchId" = $');
+    expect(listRoute).toContain('assignment."assigneeUserId" = $');
+    expect(listRoute).toContain('assignment."assignmentRole" = ANY($');
+    expect(listRoute).not.toContain('assignment."assigneeUserId" = ${assigneeParameter}');
+    expect(listRoute).not.toContain('assignment."assignmentRole" = ANY(${rolesParameter}::text[])');
   });
 
   it('offers only specialists with the matching organization-scoped canonical role', () => {
