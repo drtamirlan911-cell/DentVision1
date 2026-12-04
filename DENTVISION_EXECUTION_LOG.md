@@ -1,16 +1,12 @@
-## 2026-12-04 — Post-merge role, tenant and request-gate repair
+## Continuation checkpoint — 2026-12-04 (single integration branch)
 
-- Reconciled repository history: PR #353 is merged to main at `2a2ad227fdbaa33dfc635eb633e45cb5b0c5428b`. This supersedes old entries that still described #353 as OPEN. Work continues on a new branch based on that exact main head; no direct main commit or force-push.
-- Audited exact main CI run `47304888606`: frontend/backend lint, unit/build/type-check and Quality Gate passed, while Role/Context, Visual Agent and visual-evidence validation failed. The primary repeated signal was the optional AI-history GET being aborted during SPA navigation and then misreported by browser collectors. Separate real findings were a forbidden price-list 403 for assistant/partner-lab role contexts, an undersized 26px expense delete button, the diagnostic-finance CI expectation was stale: the canonical cabinet standard requires the cashier start route and the role registry grants `billing.manage`, and a cross-tenant test that did not select the canonical seeded Clinic A.
-- On `fix/role-journey-and-cabinet-gates-20261204`:
-  - diagnostic-finance now opens the cashier tab and sees cashier, settlements and financial analytics, matching the canonical cabinet standard and its `billing.manage` role grant; roles with read-only billing remain without cashier controls; added role-home/menu unit regressions;
-  - expense-delete hit target is now 36×36 with `aria-label`;
-  - clinic price-list query requires an active clinic and IAM `pricelist` access; a focused unit test pins allow/deny behavior;
-  - cross-tenant E2E now uses the real workspace switcher to choose `E2E Clinic A`;
-  - a shared narrow classifier recognizes only `GET /api/ai/history` on the configured API origin with `ERR_ABORTED` or `Load request cancelled`; Visual Agent and Role/Context retain failures for every other request, with cancellations separately recorded in runtime evidence.
-- Added a Playwright regression for the request-classifier and kept the existing failed-request expectations strict. No role permissions were expanded and no network-failure gate was broadly suppressed.
-- Source verification is pending on the latest branch SHA; PR #356 is open. Do not treat green checks on the old merged main SHA or any earlier parent as certification of this patch. Review all role and visual evidence, Quality Gate, RB-034 and Preview only against the latest exact SHA.
-- No production/staging database, real patient data, secret/key, migration, external payment, legal signature or deployment was modified. Release remains **NOT READY**; RB-029/RB-031/RB-033/RB-035 and domain/clinical/regulatory blockers remain open or partial.
+- **Canonical repository:** `drtamirlan911-cell/DentVision1`. The only active development branch is `feature/medical-lab-role-queues-20261204`; the only active PR is #355 → `main`.
+- PR #356 was merged **into this feature branch**, not into `main`, at merge commit `db5fe0b9e316e2bfcfe22503e52a73e42b53612f`. Its navigation, clinic price-list IAM, accessible expense action, deterministic Clinic A E2E and strict AI-history cancellation fixes are now part of PR #355. Keep the old #356 head branch as historical evidence; do not create a replacement working branch.
+- Current exact PR #355 head: `db5fe0b9e316e2bfcfe22503e52a73e42b53612f`; base: `2a2ad227fdbaa33dfc635eb633e45cb5b0c5428b`. No direct `main` write, history rewrite or force-push was performed.
+- The consolidated change now includes the medical-lab role-scoped queues, organization/branch/assigned authorization, receiving-lab branch binding, validator/doctor assignment history, protected result release, diagnostic-finance navigation, clinic price-list IAM gate, expense target accessibility, and strict SPA-navigation cancellation classification.
+- Latest P2 review fixes on the same branch: validator assignment now rejects the QC performer both before and under the order-row lock; the validation queue badge passes the authenticated user ID exactly as the result filter does. Contract and UI regression tests were added.
+- Fresh exact-head CI run `47372513280`, Quality Gate `47372513601`, RB-034 `47372513233` and Vercel Preview are **in progress/pending** for the merged head. Earlier results on ancestor SHAs are not certification. Inspect all role, visual and business-owner artifacts after completion; fix failures rather than weakening gates.
+- Release remains **NOT READY**. RB-029 PHI lifecycle/restore, RB-031 browser/network, RB-033 branch protection, RB-035 full route × role × tenant × organization × clinic × branch × session authorization, legal/EDS, staging restore, official payments, DICOM/PACS/LIS, Android hardware and partner lifecycle evidence remain OPEN/PARTIAL. Issue #311 remains the cross-scope release/integration ledger; code changes continue only on this branch.
 
 ---
 
