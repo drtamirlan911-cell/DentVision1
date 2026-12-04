@@ -74,6 +74,14 @@ describe('medical laboratory assigned-work authorization contract', () => {
 
   });
 
+  it('does not allow the generic status endpoint to bypass protected result release endpoints', () => {
+    const statusStart = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/status'");
+    const statusEnd = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/results'", statusStart);
+    const statusRoute = routes.slice(statusStart, statusEnd);
+    expect(statusRoute).toContain("if (next === 'result_ready' || next === 'verified')");
+    expect(statusRoute).toContain('LAB_RESULT_RELEASE_WORKFLOW_REQUIRED');
+  });
+
   it('requires an active personal assignment at the release and interpretation write endpoints', () => {
     const verifyStart = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/verify'");
     const verifyEnd = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/interpretation'", verifyStart);
