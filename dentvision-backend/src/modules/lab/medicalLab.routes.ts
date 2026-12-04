@@ -502,6 +502,7 @@ medicalLabLifecycleRouter.post('/orders', requirePermission('patient.read'), asy
       const lab = await prisma.laboratory.findUnique({ where: { id: String(labId) }, select: { id: true, active: true } });
       if (!lab?.active) return res.status(400).json({ ok: false, error: 'Медицинская лаборатория недоступна' });
     }
+    const laboratoryBranchId = labId ? await resolveDefaultMedicalLabBranchId(String(labId)) : null;
     const id = uid();
     const requestedTests = Array.isArray(tests) ? tests : [];
     const testIds = requestedTests.map((test: any) => test?.testId ? String(test.testId) : '').filter(Boolean);
@@ -514,7 +515,7 @@ medicalLabLifecycleRouter.post('/orders', requirePermission('patient.read'), asy
       const catalog = pricedById.get(String(test.testId));
       if (!catalog || (labId && catalog.labId !== String(labId))) return res.status(400).json({ ok: false, error: 'Анализ не принадлежит выбранной лаборатории' });
     }
-    await prisma.$executeRawUnsafe(`INSERT INTO "medical_lab_orders" ("id","clinicId","patientId","treatmentCaseId","labId","orderedByUserId","status","priority","notes","specimenType","metadata","accessionRequired","createdAt","updatedAt") VALUES ($1,$2,$3,$4,$5,$6,'ordered',$7,$8,$9,$10,$11,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`, id, clinicId, patientId ? String(patientId) : null, treatmentCaseId ? String(treatmentCaseId) : null, labId ? String(labId) : null, req.user!.id, String(priority), notes ? String(notes) : null, specimenType ? String(specimenType) : null, metadata ?? null, Boolean(labId));
+    await prisma.$executeRawUnsafe(`INSERT INTO "medical_lab_orders" ("id","clinicId","patientId","treatmentCaseId","labId","laboratoryBranchId","orderedByUserId","status","priority","notes","specimenType","metadata","accessionRequired","createdAt","updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$7,'ordered',$8,$9,$10,$11,$12,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`, id, clinicId, patientId ? String(patientId) : null, treatmentCaseId ? String(treatmentCaseId) : null, labId ? String(labId) : null, laboratoryBranchId, req.user!.id, String(priority), notes ? String(notes) : null, specimenType ? String(specimenType) : null, metadata ?? null, Boolean(labId));
     for (const test of requestedTests) {
       const catalog = test?.testId ? pricedById.get(String(test.testId)) : undefined;
       const priceMinor = catalog?.price != null ? tengeToMinor(Number(catalog.price) || 0) : null;
