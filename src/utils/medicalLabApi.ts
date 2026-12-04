@@ -15,13 +15,32 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export type MedicalLabStatus = 'draft' | 'ordered' | 'sample_collected' | 'received' | 'processing' | 'result_ready' | 'verified' | 'cancelled';
-export interface MedicalLabOrder { id: string; clinicId: string; patientId?: string | null; treatmentCaseId?: string | null; labId?: string | null; accessionRequired?: boolean; orderedByUserId: string; status: MedicalLabStatus; priority: string; notes?: string | null; specimenType?: string | null; collectedAt?: string | null; receivedAt?: string | null; resultReadyAt?: string | null; verifiedAt?: string | null; interpretation?: string | null; metadata?: unknown; createdAt: string; updatedAt?: string | null; }
+export interface MedicalLabOrder { id: string; clinicId: string; patientId?: string | null; treatmentCaseId?: string | null; labId?: string | null; laboratoryBranchId?: string | null; accessionRequired?: boolean; orderedByUserId: string; status: MedicalLabStatus; priority: string; notes?: string | null; specimenType?: string | null; collectedAt?: string | null; receivedAt?: string | null; resultReadyAt?: string | null; verifiedAt?: string | null; interpretation?: string | null; metadata?: unknown; createdAt: string; updatedAt?: string | null; }
 export interface MedicalLabTest { id: string; orderId: string; testId?: string | null; name: string; analyteCode?: string | null; result?: string | null; unit?: string | null; referenceRange?: string | null; flag?: string | null; resultText?: string | null; metadata?: unknown; verifiedAt?: string | null; verifiedByUserId?: string | null; }
 export interface MedicalLabEvent { id: string; orderId: string; clinicId: string; fromStatus?: string | null; toStatus: string; note?: string | null; actorUserId: string; createdAt: string; }
 export interface MedicalLabSpecimen { id: string; orderId: string; labId: string; accessionNumber: string; parentSpecimenId?: string | null; specimenType: string; containerType?: string | null; volume?: string | number | null; volumeUnit?: string | null; status: string; location?: string | null; collectedAt: string; receivedAt?: string | null; createdByUserId: string; receivedByUserId?: string | null; createdAt: string; }
 export interface MedicalLabSpecimenEvent { id: string; specimenId: string; orderId: string; labId: string; eventType: string; fromStatus?: string | null; toStatus?: string | null; location?: string | null; note?: string | null; actorUserId: string; createdAt: string; metadata?: unknown; }
+export type MedicalLabAssignmentRole = 'validator' | 'doctor';
+export interface MedicalLabOrderAssignment {
+  id: string;
+  assignmentRole: MedicalLabAssignmentRole;
+  assigneeUserId: string;
+  assignedByUserId: string;
+  assignedAt: string;
+  note?: string | null;
+  assigneeFirstName?: string | null;
+  assigneeLastName?: string | null;
+}
+export interface MedicalLabAssignmentCandidate {
+  userId: string;
+  firstName?: string | null;
+  lastName?: string | null;
+  role: MedicalLabAssignmentRole;
+}
+
 export interface MedicalLabDetail {
   order: MedicalLabOrder;
+  assignments?: MedicalLabOrderAssignment[];
   tests: MedicalLabTest[];
   events: MedicalLabEvent[];
   specimens?: MedicalLabSpecimen[];
@@ -66,6 +85,20 @@ export interface MedicalLabFinance {
     discrepancies: number;
   };
 }
+
+export const listMedicalLabAssignmentCandidates = (role: MedicalLabAssignmentRole) =>
+  request<MedicalLabAssignmentCandidate[]>(`/assignment-candidates?role=${encodeURIComponent(role)}`);
+export const assignMedicalLabOrder = (id: string, role: MedicalLabAssignmentRole, assigneeUserId: string, note?: string) =>
+  request<MedicalLabOrderAssignment>(`/orders/${encodeURIComponent(id)}/assignments`, {
+    method: 'POST',
+    body: JSON.stringify({ role, assigneeUserId, note }),
+  });
+export const revokeMedicalLabOrderAssignment = (id: string, assignmentId: string, note?: string) =>
+  request<MedicalLabOrderAssignment>(
+    `/orders/${encodeURIComponent(id)}/assignments/${encodeURIComponent(assignmentId)}/revoke`,
+    { method: 'POST', body: JSON.stringify({ note }) },
+  );
+
 export const getMedicalLabCapabilities = () => request<MedicalLabCapabilities>('/capabilities');
 export const getMedicalLabFinance = () => request<MedicalLabFinance>('/finance');
 export const requestMedicalLabPayout = (amount: string) =>
