@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs/promises';
-import path from 'node:path';
+import path from 'node:path'
+import { isExpectedOptionalReadNavigationCancellation } from '../helpers/expected-navigation-cancellation';
 
 const BASE_URL = process.env.PLAYWRIGHT_UI_URL || 'http://127.0.0.1:3000';
 const API_BASE_URL = process.env.VITE_API_URL || 'http://127.0.0.1:3001';
@@ -317,6 +318,22 @@ async function login(page: Page, email: string) {
   expect(guestSessionRequests, email + ': guest session must not race authenticated login').toEqual([]);
 }
 
+async function activateSeededClinicWorkspace(page: Page) {
+  const trigger = page.getByTestId('workspace-switcher-trigger')
+  await expect(trigger, 'workspace switcher must hydrate before tenant assertions').toBeVisible({ timeout: 15000 })
+  const activeLabel = await trigger.getAttribute('aria-label') || ''
+  if (activeLabel.includes('E2E Clinic A')) return
+
+  await trigger.click()
+  const menu = page.getByTestId('workspace-switcher-menu')
+  await expect(menu, 'workspace menu must open before choosing the seeded tenant').toBeVisible({ timeout: 10000 })
+  const clinic = menu.locator('button[data-workspace-scope="CLINIC"]').filter({ hasText: 'E2E Clinic A' })
+  await expect(clinic, 'the canonical E2E Clinic A workspace must be unique').toHaveCount(1)
+  await clinic.click()
+  await expect(menu).toBeHidden({ timeout: 15000 })
+  await expect(trigger, 'tenant isolation must run inside E2E Clinic A').toHaveAttribute('aria-label', /E2E Clinic A/)
+}
+
 async function activatePartnerWorkspace(page: Page, role: Role) {
   // The switcher exposes the participant scope; JWT organizationType is the
   // canonical organization type. They intentionally differ for legacy-backed
@@ -562,6 +579,11 @@ function collectors(page: Page) {
     const belongsToPreviousDocument = requestEpoch !== undefined && requestEpoch < ledger.epoch;
     const navigationAbort = /ERR_ABORTED|Load request cancelled/i.test(errorText);
     const failureLabel = request.method() + ' ' + request.url() + ' :: ' + errorText;
+
+    if (isExpectedOptionalReadNavigationCancellation(request.method(), request.url(), errorText, API_BASE_URL)) {
+      problems.navigationCancellations.push(failureLabel);
+      return;
+    }
 
     if (belongsToPreviousDocument) {
       if (navigationAbort) problems.navigationCancellations.push(failureLabel);
@@ -1126,6 +1148,7 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
     test.skip(info.project.name !== 'role-1280', 'Tenant isolation is a data-scope contract; execute once per CI run');
     const problems=collectors(page);
     await login(page,'owner-a@test.com');
+    await activateSeededClinicWorkspace(page);
     // Route changes can settle before the workspace context label is hydrated.
     // Wait for the active tenant identity before starting the isolation assertions.
     await expect.poll(() => page.locator('body').innerText().catch(() => ''), {
