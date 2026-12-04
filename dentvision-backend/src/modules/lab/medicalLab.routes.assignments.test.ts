@@ -67,6 +67,11 @@ describe('medical laboratory assigned-work authorization contract', () => {
     expect(route).toContain('INSERT INTO "medical_lab_order_assignments"');
     expect(route).toContain("action: 'MEDICAL_LAB_ORDER_ASSIGNED'");
     expect(route).toContain("publish('medicalLabOrder.assigned'");
+    expect(route).toContain("action: 'MEDICAL_LAB_ORDER_ASSIGNED'");
+    expect(route).toContain('details: { assignmentId: assignment.id, assignmentRole, assigneeUserId }');
+    expect(route).toContain('}, tx);');
+    expect(route).toContain('if (assignmentChanged)');
+
   });
 
   it('requires an active personal assignment at the release and interpretation write endpoints', () => {
@@ -90,6 +95,9 @@ describe('medical laboratory assigned-work authorization contract', () => {
     expect(route).toContain('"orderId"=$4 AND "labId"=$5 AND "status"=\'active\'');
     expect(route).toContain(`SET \"status\"='revoked'`);
     expect(route).toContain("action: 'MEDICAL_LAB_ORDER_ASSIGNMENT_REVOKED'");
+    expect(route).toContain('}, tx);');
+    expect(route).toContain('const rows = await prisma.$transaction(async (tx) =>');
+
     expect(route).not.toContain('DELETE FROM "medical_lab_order_assignments"');
   });
 
