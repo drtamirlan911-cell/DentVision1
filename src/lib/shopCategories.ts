@@ -65,3 +65,23 @@ export function matchesShopCategory(
     return ids.has(value) || slugs.has(value.toLowerCase()) || names.has(normalizeShopCategoryLabel(value));
   });
 }
+
+/**
+ * Resolve an incoming category identifier through every legacy and canonical
+ * row in a visible category group. Saved links may still point to a secondary
+ * alias after duplicate category rows have been grouped for display.
+ */
+export function findShopCategoryGroup(
+  groups: readonly ShopCategoryGroup[],
+  identifier: unknown,
+): ShopCategoryGroup | null {
+  const value = String(identifier ?? '').trim();
+  if (!value) return null;
+  const normalizedValue = value.toLocaleLowerCase('ru-RU');
+  const normalizedLabel = normalizeShopCategoryLabel(value);
+  return groups.find((group) => group.aliases.some((category) => (
+    String(category.id) === value
+    || String(category.slug || '').trim().toLocaleLowerCase('ru-RU') === normalizedValue
+    || normalizeShopCategoryLabel(category.name) === normalizedLabel
+  ))) ?? null;
+}
