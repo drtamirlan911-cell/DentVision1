@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { medicalLabRoleAllows, medicalLabRolesForWorkspace, selectUniqueMedicalLabMembershipId } from './medicalLabAccess.js';
+import { isMedicalLabAssignmentRole, medicalLabAssignmentRoleForWorkspaceRole, medicalLabRoleAllows, medicalLabRolesForWorkspace, resolveMedicalLabOrderAccessScope, selectUniqueMedicalLabMembershipId } from './medicalLabAccess.js';
 
 describe('medical laboratory scoped role capabilities', () => {
   it('allows technicians to record results but not validate or perform quality sign-off', () => {
@@ -81,5 +81,62 @@ describe('medical laboratory membership fallback', () => {
 
   it('rejects a blank membership identifier', () => {
     expect(selectUniqueMedicalLabMembershipId([{ labId: ' ' }])).toBeNull();
+  });
+});
+
+
+describe('medical laboratory work-item scope enforcement', () => {
+  it('requires an active branch for branch-scoped roles', () => {
+    expect(resolveMedicalLabOrderAccessScope(['medical_lab_manager'], null)).toEqual({ kind: 'denied' });
+    expect(resolveMedicalLabOrderAccessScope(['medical_lab_manager'], 'branch-1')).toEqual({ kind: 'branch', branchId: 'branch-1' });
+    expect(resolveMedicalLabOrderAccessScope(['medical_lab_technician'], 'branch-2')).toEqual({ kind: 'branch', branchId: 'branch-2' });
+    expect(resolveMedicalLabOrderAccessScope(['medical_lab_reception'], 'branch-3')).toEqual({ kind: 'branch', branchId: 'branch-3' });
+  });
+
+  it('keeps owner, admin and quality roles organization-scoped', () => {
+    for (const role of ['medical_lab_owner', 'medical_lab_admin', 'medical_lab_quality']) {
+      expect(resolveMedicalLabOrderAccessScope([role], null)).toEqual({ kind: 'organization' });
+    }
+  });
+
+  it('requires explicit work-item assignments for validators and laboratory doctors', () => {
+    expect(resolveMedicalLabOrderAccessScope(['medical_lab_validator'], 'branch-1')).toEqual({
+      kind: 'assigned',
+      assignmentRoles: ['validator'],
+    });
+    expect(resolveMedicalLabOrderAccessScope(['medical_lab_doctor'], null)).toEqual({
+      kind: 'assigned',
+      assignmentRoles: ['doctor'],
+    });
+  });
+
+  it('honors the broadest scope only when an explicit broader role is also assigned', () => {
+    expect(resolveMedicalLabOrderAccessScope(['medical_lab_validator', 'medical_lab_manager'], 'branch-1'))
+      .toEqual({ kind: 'branch', branchId: 'branch-1' });
+    expect(resolveMedicalLabOrderAccessScope(['medical_lab_validator', 'medical_lab_admin'], null))
+      .toEqual({ kind: 'organization' });
+  });
+
+  it('does not let finance-only or generic roles read operational orders', () => {
+    expect(resolveMedicalLabOrderAccessScope(['medical_lab_finance'], 'branch-1')).toEqual({ kind: 'denied' });
+    expect(resolveMedicalLabOrderAccessScope(['OWNER', 'LAB', 'doctor'], null)).toEqual({ kind: 'denied' });
+  });
+
+  it('maps assignment role names to canonical IAM keys and rejects unknown assignment roles', () => {
+    expect(medicalLabAssignmentRoleForWorkspaceRole('medical_lab_validator')).toBe('validator');
+    expect(medicalLabAssignmentRoleForWorkspaceRole('medical_lab_doctor')).toBe('doctor');
+    expect(medicalLabAssignmentRoleForWorkspaceRole('medical_lab_technician')).toBeNull();
+    expect(isMedicalLabAssignmentRole('validator')).toBe(true);
+    expect(isMedicalLabAssignmentRole('doctor')).toBe(true);
+    expect(isMedicalLabAssignmentRole('owner')).toBe(false);
+  });
+
+  it('grants assignment administration only to owner, admin and manager', () => {
+    for (const role of ['medical_lab_owner', 'medical_lab_admin', 'medical_lab_manager']) {
+      expect(medicalLabRoleAllows([role], 'order.assign')).toBe(true);
+    }
+    for (const role of ['medical_lab_reception', 'medical_lab_technician', 'medical_lab_validator', 'medical_lab_doctor', 'medical_lab_quality', 'medical_lab_finance']) {
+      expect(medicalLabRoleAllows([role], 'order.assign')).toBe(false);
+    }
   });
 });
