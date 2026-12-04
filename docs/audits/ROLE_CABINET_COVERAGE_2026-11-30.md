@@ -326,3 +326,10 @@ The medical-laboratory workspace now has server-side scope enforcement matching 
 - Release/E2E workflow explicitly applies the raw assignment migration to its isolated database. Unit/source-contract tests cover scope policy, branch/assigned SQL filters, candidate validation, stage gates, assignment history and the parameterized PostgreSQL predicates.
 
 **Acceptance boundary:** this closes the reviewed source-level medical-lab `ORGANIZATION` / `BRANCH` / `ASSIGNED` scope gap for the listed order routes. It does not close RB-035's full route × role × tenant × organization × clinic × branch × session negative matrix, nor certify the entire LIS/analyzer/PACS integration, clinical sign-off policy, PHI retention/restore, operator acceptance, or DICOM/LIS release readiness. RB-035 remains OPEN and Medical Laboratory remains PARTIAL until the full matrix and remaining release evidence pass.
+   
+## 2026-12-04 follow-up — independent validation and queue-count parity
+
+- Prevented assignment of a validator who performed the successful QC on the same result. The server applies this rule during preflight and repeats it after locking the order row, so a stale QC update cannot create a self-validation assignment.
+- Kept validation queue badges consistent with the visible list by passing the current authenticated user ID to the same queue filter. Self-QC orders are therefore excluded from both the list and its badge count.
+- Added source-contract coverage for both server-side self-QC checks and UI coverage ensuring the queue badge and list use the same identity-aware predicate.
+- These are targeted safeguards; they do not close the complete RB-035 matrix or certify the full LIS lifecycle.
