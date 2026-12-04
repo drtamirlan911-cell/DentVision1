@@ -222,7 +222,7 @@ export function resolveMedicalLabQueueSelection(
   return views.find((view) => view.id === fallbackId) || views[0] || null;
 }
 
-export function filterMedicalLabOrdersByQueue<T extends { status: string; metadata?: unknown }>(
+export function filterMedicalLabOrdersByQueue<T extends { status: string; metadata?: unknown; interpretation?: string | null }>(
   orders: readonly T[],
   queue: MedicalLabQueueView | null | undefined,
 ): T[] {
@@ -249,6 +249,9 @@ export function filterMedicalLabOrdersByQueue<T extends { status: string; metada
       const qualityControl = qualityControlOf(order);
       return qualityControl.decision === 'passed' && Boolean(qualityControl.performedByUserId);
     });
+  }
+  if (queue.id === 'interpretation') {
+    return orders.filter((order) => queue.statuses?.includes(order.status) && !order.interpretation?.trim());
   }
 
   const statuses = new Set(queue.statuses);
