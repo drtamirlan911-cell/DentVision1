@@ -630,3 +630,10 @@ For future DentVision work:
 10. Keep incomplete cabinets marked PARTIAL until their exact-head release and external readiness gates pass.
 
 **Persistent product priority:** every cabinet that exists in DentVision must be intuitive for its intended role, operationally complete for its domain, safe across organization boundaries and genuinely usable on mobile. This requirement remains active across future sessions and must be re-read before new cabinet work.
+
+### Diagnostic partner analytics and financial-only access (2026-12-04)
+
+- The `/diagnostics/statistics` destination is role-aware. Center operators with `diagnostics.read` and laboratory operators with `lab.read` may use scoped operational referral statistics.
+- A partner finance role with `billing.read` and `analytics.read`, but without the corresponding clinical read permission, must not call the referral-list endpoint to calculate analytics. It receives settlement aggregates from the active organization scope instead: accrued commission, paid commission, outstanding commission and referral counts by settlement period.
+- The finance-only view must not expose patient identifiers, referral details or clinical results. Backend `GET /diagnostics/settlements` is the authorization boundary and derives owner scope from the active workspace; client-supplied owner IDs must not widen access.
+- Query keys include active organization, branch and role context so cached data from a previous context cannot be reused after workspace switching.
