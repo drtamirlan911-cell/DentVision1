@@ -180,9 +180,9 @@ describe('workspace home navigation', () => {
       .toBe('/diagnostics/lab?workspace=dental-lab&tab=finance')
   })
 
-  it('returns diagnostic finance staff to the cashier workflow authorized by billing.manage', () => {
+  it('returns diagnostic finance staff to settlements, not the clinical cashier queue', () => {
     expect(getWorkspaceHomeTarget({ scopeType: 'DIAGNOSTIC_CENTER', roleKey: 'diagnostic_finance' })?.path)
-      .toBe('/diagnostics/center?tab=cashier')
+      .toBe('/diagnostics/center?tab=finance')
     expect(getWorkspaceHomeTarget({ scopeType: 'DIAGNOSTIC_CENTER', roleKey: 'cashier' })?.path)
       .toBe('/diagnostics/center?tab=cashier')
   })
@@ -318,11 +318,11 @@ describe('role-aware workspace navigation', () => {
     expect(isClinicCashierOnlyRole('clinic.accountant')).toBe(false)
   })
 
-  it('gives diagnostic finance the cashier and settlements workflow granted by billing.manage', () => {
+  it('gives diagnostic finance settlements and analytics without clinical cashier access', () => {
     const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', 'diagnostic_finance').flatMap((entry) => entry.items)
-    expect(items.map((entry) => entry.id)).toEqual(['cashier', 'finance', 'analytics'])
-    expect(items[0].path).toBe('/diagnostics/center?tab=cashier')
-    expect(items[1].path).toBe('/diagnostics/center?tab=finance')
+    expect(items.map((entry) => entry.id)).toEqual(['finance', 'analytics'])
+    expect(items[0].path).toBe('/diagnostics/center?tab=finance')
+    expect(items.some((entry) => entry.id === 'cashier')).toBe(false)
   })
 
   it('keeps an explicitly assigned diagnostic cashier in the cash-desk workflow', () => {
@@ -371,10 +371,10 @@ describe('role-aware workspace navigation', () => {
     expect(items.map((entry) => entry.id)).toEqual(['orders', 'finance'])
   })
 
-  it('keeps a diagnostic finance employee in cashier, settlements and analytics only', () => {
+  it('keeps a diagnostic finance employee in settlements and analytics without clinical work queues', () => {
     const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', 'diagnostic_finance').flatMap((entry) => entry.items)
-    expect(items.map((entry) => entry.id)).toEqual(['cashier', 'finance', 'analytics'])
-    expect(items.some((entry) => ['queue', 'referrals', 'results', 'calendar', 'settings'].includes(entry.id))).toBe(false)
+    expect(items.map((entry) => entry.id)).toEqual(['finance', 'analytics'])
+    expect(items.some((entry) => ['cashier', 'queue', 'referrals', 'results', 'calendar', 'settings'].includes(entry.id))).toBe(false)
   })
 
   it('keeps diagnostic reception on incoming registrations and permitted read-only finance', () => {
