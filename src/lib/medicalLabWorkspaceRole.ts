@@ -143,7 +143,7 @@ export interface MedicalLabQueueView {
 
 const MEDICAL_LAB_QUEUE_DEFINITIONS: Record<Exclude<MedicalLabQueueId, 'all'>, Omit<MedicalLabQueueView, 'id'>> = {
   intake: { label: 'Приёмка', statuses: ['ordered', 'sample_collected'] },
-  processing: { label: 'Исследования', statuses: ['received', 'processing'] },
+  processing: { label: 'Исследования и доработка', statuses: ['received', 'processing', 'result_ready'] },
   quality: { label: 'Контроль качества', statuses: ['result_ready'] },
   validation: { label: 'Валидация', statuses: ['result_ready'] },
   interpretation: { label: 'Интерпретация', statuses: ['verified'] },
@@ -237,6 +237,13 @@ export function filterMedicalLabOrdersByQueue<T extends { status: string; metada
       : {};
   };
 
+  if (queue.id === 'processing') {
+    return orders.filter((order) =>
+      order.status === 'received'
+      || order.status === 'processing'
+      || (order.status === 'result_ready' && qualityControlOf(order).decision === 'failed'),
+    );
+  }
   if (queue.id === 'quality') {
     return orders.filter((order) => {
       if (!queue.statuses?.includes(order.status)) return false;
