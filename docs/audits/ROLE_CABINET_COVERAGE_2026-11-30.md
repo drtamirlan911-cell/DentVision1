@@ -333,3 +333,12 @@ The medical-laboratory workspace now has server-side scope enforcement matching 
 - Kept validation queue badges consistent with the visible list by passing the current authenticated user ID to the same queue filter. Self-QC orders are therefore excluded from both the list and its badge count.
 - Added source-contract coverage for both server-side self-QC checks and UI coverage ensuring the queue badge and list use the same identity-aware predicate.
 - These are targeted safeguards; they do not close the complete RB-035 matrix or certify the full LIS lifecycle.
+
+
+## 2026-12-04 follow-up — clinical vs finance analytics boundary
+
+- Medical-lab assignment flow now rejects a validator who performed the same order's QC twice: before the assignment transaction and again after the order row is locked. The validation queue badge receives the same authenticated user ID as its displayed order filter, so self-QC exclusions do not cause badge/list drift.
+- Diagnostic finance-only roles no longer receive a clinical cashier deep link. `diagnostic_finance` returns to `/diagnostics/center?tab=finance`; the cashier queue requires both diagnostics-read and billing-manage capability because the queue contains patient/referral context.
+- Partner statistics use an explicit data mode: center operations require `diagnostics.read/manage`, laboratory operations require `lab.read/manage`, and partner finance statistics require both `billing.read` and `analytics.read` and read only active-scope settlement aggregates.
+- Clinic finance roles with `analytics.read` but no `diagnostics.read/manage` no longer see clinical diagnostics statistics. The page does not issue a referral query for them. Server routes for `GET /diagnostics/referrals`, `GET /diagnostics/dashboard`, and direct referral detail require the active clinic diagnostics permission, in addition to the existing org/branch authorization.
+- Added frontend statistics-mode matrix tests, navigation allow/deny tests, backend referral/dashboard/detail contract tests and settlement aggregation tests. These targeted fixes do not close the full RB-035 matrix.
