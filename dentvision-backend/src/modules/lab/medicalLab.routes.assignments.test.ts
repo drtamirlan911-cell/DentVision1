@@ -58,7 +58,7 @@ describe('medical laboratory assigned-work authorization contract', () => {
     expect(route).toContain("qualityControl.decision !== 'passed'");
     expect(route).toContain("locked[0].status !== 'verified'");
     expect(route).toContain('await prisma.$transaction');
-    expect(route).toContain("SET "status"='revoked'");
+    expect(route).toContain(`SET "status"='revoked'`);
     expect(route).toContain('INSERT INTO "medical_lab_order_assignments"');
     expect(route).toContain("action: 'MEDICAL_LAB_ORDER_ASSIGNED'");
     expect(route).toContain("publish('medicalLabOrder.assigned'");
@@ -75,9 +75,9 @@ describe('medical laboratory assigned-work authorization contract', () => {
   });
 
   it('marks assigned review work completed when the reviewer releases or interprets the result', () => {
-    expect(routes).toContain("SET "status"='completed',"completedAt"=CURRENT_TIMESTAMP");
-    expect(routes).toContain("assignmentRole"='validator'");
-    expect(routes).toContain("assignmentRole"='doctor'");
+    expect(routes).toContain(`SET "status"='completed',"completedAt"=CURRENT_TIMESTAMP`);
+    expect(routes).toContain(`"assignmentRole"='validator'`);
+    expect(routes).toContain(`"assignmentRole"='doctor'`);
     expect(routes).toContain('"completedByUserId"=$1');
   });
 
