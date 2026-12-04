@@ -346,10 +346,10 @@ describe('partner invoice payment settlement', () => {
       currency: 'KZT',
       status: options.invoiceStatus ?? 'payment_pending',
       paymentId: options.linkedPaymentId === undefined ? 'payment-1' : options.linkedPaymentId,
-      // This test exercises a future/scheduled billing period. Keep it ahead of the
-      // actual CI clock so settlement does not correctly activate it as already started.
-      periodStart: new Date('2027-01-01T00:00:00.000Z'),
-      periodEnd: new Date('2027-02-01T00:00:00.000Z'),
+      // Settlement uses the real clock; derive the fixture from the next
+      // calendar month so this remains a genuinely future/scheduled period.
+      periodStart: new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 1)),
+      periodEnd: new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 2, 1)),
       subscription: {
         id: 'subscription-1',
         ownerType: 'PARTNER',
@@ -420,8 +420,8 @@ describe('partner invoice payment settlement', () => {
   });
 
   it('keeps an existing active period when the next paid invoice is settled in advance', async () => {
-    const currentPeriodEnd = new Date('2027-01-01T00:00:00.000Z');
-    const nextPeriodEnd = new Date('2027-02-01T00:00:00.000Z');
+    const currentPeriodEnd = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 1));
+    const nextPeriodEnd = new Date(Date.UTC(currentPeriodEnd.getUTCFullYear(), currentPeriodEnd.getUTCMonth() + 1, 1));
     const { tx, invoice, calls } = makeSettlementDb({ subscriptionPeriodEnd: currentPeriodEnd });
     invoice.periodStart = currentPeriodEnd;
     invoice.periodEnd = nextPeriodEnd;
