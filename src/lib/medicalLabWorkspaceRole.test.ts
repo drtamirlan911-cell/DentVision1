@@ -105,6 +105,16 @@ describe('medical laboratory role work queues', () => {
     expect(filterMedicalLabOrdersByQueue(orders, validationViews[0]).map((order) => order.id)).toEqual(['qc-passed']);
   });
 
+  it('hides self-QC orders from the independent validation queue', () => {
+    const orders = [
+      { id: 'other-qc', status: 'result_ready', metadata: { qualityControl: { decision: 'passed', performedByUserId: 'qc-user-2' } } },
+      { id: 'self-qc', status: 'result_ready', metadata: { qualityControl: { decision: 'passed', performedByUserId: 'current-user' } } },
+    ];
+    const views = resolveMedicalLabQueueViews('medical_lab_validator', ['result.verify']);
+    expect(filterMedicalLabOrdersByQueue(orders, views[0], 'current-user').map((order) => order.id)).toEqual(['other-qc']);
+    expect(filterMedicalLabOrdersByQueue(orders, views[0]).map((order) => order.id)).toEqual(['other-qc', 'self-qc']);
+  });
+
   it('removes already interpreted results from the pending doctor queue', () => {
     const orders = [
       { id: 'pending', status: 'verified', interpretation: null },
