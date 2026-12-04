@@ -1,11 +1,12 @@
-## 2026-12-04 — Repair exact-head E2E and role discrepancies after #353 merge
+## Continuation checkpoint — 2026-12-04 (single integration branch)
 
-- PR #353 was merged to `main` by `2a2ad227fdbaa33dfc635eb633e45cb5b0c5428b`; old checklist items describing it as open are superseded.
-- Continue on `fix/role-journey-and-cabinet-gates-20261204`, based on that exact SHA. Keep Issue #311 open as the repository-wide branch/PR reconciliation ledger.
-- Repair and verify in this order: diagnostic-finance cashier home/menu per canonical cabinet standard and `billing.manage`; keep read-only diagnostic roles without cashier controls; IAM-gated clinic price-list reads; expense-delete target geometry/accessibility; explicit E2E Clinic A selection; precise optional AI-history SPA-cancellation classification. Never grant extra permissions or weaken the failed-request assertion.
-- New unit and Playwright regressions are committed. PR #356 is open. Run fresh exact-head frontend/backend lint, unit/build/type-check, all E2E role and Visual Agent matrices, visual-evidence completeness, Quality Gate, RB-034 and Preview. Inspect artifacts/screenshots and address new issues before moving to wider RB-035 coverage.
-- Do not merge this patch until all required exact-head checks and review evidence are satisfactory. Do not edit or delete historical branches/PRs, use force-push, touch production/staging data/PHI, execute migrations, rotate secrets/keys, trigger payments or deploy production.
-- Release classification remains **NOT READY**; RB-029 P0, RB-031, RB-033, RB-035 and legal/EDS, D1/D2 staging/restore, payment, DICOM/PACS/LIS, physical Android and partner-lifecycle evidence remain OPEN/PARTIAL.
+- **Canonical repository:** `drtamirlan911-cell/DentVision1`. The only active development branch is `feature/medical-lab-role-queues-20261204`; the only active PR is #355 → `main`.
+- PR #356 was merged **into this feature branch**, not into `main`, at merge commit `db5fe0b9e316e2bfcfe22503e52a73e42b53612f`. Its navigation, clinic price-list IAM, accessible expense action, deterministic Clinic A E2E and strict AI-history cancellation fixes are now part of PR #355. Keep the old #356 head branch as historical evidence; do not create a replacement working branch.
+- Current exact PR #355 head: `db5fe0b9e316e2bfcfe22503e52a73e42b53612f`; base: `2a2ad227fdbaa33dfc635eb633e45cb5b0c5428b`. No direct `main` write, history rewrite or force-push was performed.
+- The consolidated change now includes the medical-lab role-scoped queues, organization/branch/assigned authorization, receiving-lab branch binding, validator/doctor assignment history, protected result release, diagnostic-finance navigation, clinic price-list IAM gate, expense target accessibility, and strict SPA-navigation cancellation classification.
+- Latest P2 review fixes on the same branch: validator assignment now rejects the QC performer both before and under the order-row lock; the validation queue badge passes the authenticated user ID exactly as the result filter does. Contract and UI regression tests were added.
+- Fresh exact-head CI run `47372513280`, Quality Gate `47372513601`, RB-034 `47372513233` and Vercel Preview are **in progress/pending** for the merged head. Earlier results on ancestor SHAs are not certification. Inspect all role, visual and business-owner artifacts after completion; fix failures rather than weakening gates.
+- Release remains **NOT READY**. RB-029 PHI lifecycle/restore, RB-031 browser/network, RB-033 branch protection, RB-035 full route × role × tenant × organization × clinic × branch × session authorization, legal/EDS, staging restore, official payments, DICOM/PACS/LIS, Android hardware and partner lifecycle evidence remain OPEN/PARTIAL. Issue #311 remains the cross-scope release/integration ledger; code changes continue only on this branch.
 
 ---
 
