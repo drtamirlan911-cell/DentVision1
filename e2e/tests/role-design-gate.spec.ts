@@ -1157,6 +1157,7 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
     }).toContain('E2E Clinic A');
     for(const route of ['/crm/patients','/crm/schedule','/crm/finance','/crm/inventory']){
       await page.goto(BASE_URL+route,{waitUntil:'domcontentloaded',timeout:30000});
+      await waitForRouteActivity(page, 'owner', route);
       expect(await page.locator('body').innerText()).not.toContain('E2E Clinic B');
     }
     expect(problems.console).toEqual([]);
