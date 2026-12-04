@@ -251,7 +251,7 @@ describe('acceptInvitation', () => {
       code: 'ABCD1234',
       role: 'radiologist',
       email: null,
-      expiresAt: new Date('2026-12-01T00:00:00Z'),
+      expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
       usedAt: null,
       organization: CENTER_ORG,
       ...overrides,
