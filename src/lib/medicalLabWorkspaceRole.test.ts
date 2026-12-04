@@ -121,12 +121,13 @@ describe('medical laboratory role work queues', () => {
       { id: 'c', status: 'processing' },
       { id: 'd', status: 'result_ready', metadata: {} },
       { id: 'e', status: 'verified' },
+      { id: 'f', status: 'result_ready', metadata: { qualityControl: { decision: 'failed', performedByUserId: 'qc-user' } } },
     ];
     const views = resolveMedicalLabQueueViews('medical_lab_owner', [
       'specimen.collect', 'specimen.receive', 'order.process', 'result.write', 'quality.perform',
     ]);
     expect(filterMedicalLabOrdersByQueue(orders, views.find((view) => view.id === 'intake') || null).map((order) => order.id)).toEqual(['a', 'b']);
-    expect(filterMedicalLabOrdersByQueue(orders, views.find((view) => view.id === 'processing') || null).map((order) => order.id)).toEqual(['c']);
+    expect(filterMedicalLabOrdersByQueue(orders, views.find((view) => view.id === 'processing') || null).map((order) => order.id)).toEqual(['c', 'f']);
     expect(filterMedicalLabOrdersByQueue(orders, views.find((view) => view.id === 'all') || null)).toEqual(orders);
   });
 });
