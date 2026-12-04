@@ -180,9 +180,9 @@ describe('workspace home navigation', () => {
       .toBe('/diagnostics/lab?workspace=dental-lab&tab=finance')
   })
 
-  it('returns diagnostic finance staff to the finance workspace', () => {
+  it('returns diagnostic finance staff to the cashier workflow authorized by billing.manage', () => {
     expect(getWorkspaceHomeTarget({ scopeType: 'DIAGNOSTIC_CENTER', roleKey: 'diagnostic_finance' })?.path)
-      .toBe('/diagnostics/center?tab=finance')
+      .toBe('/diagnostics/center?tab=cashier')
     expect(getWorkspaceHomeTarget({ scopeType: 'DIAGNOSTIC_CENTER', roleKey: 'cashier' })?.path)
       .toBe('/diagnostics/center?tab=cashier')
   })
@@ -318,11 +318,11 @@ describe('role-aware workspace navigation', () => {
     expect(isClinicCashierOnlyRole('clinic.accountant')).toBe(false)
   })
 
-  it('keeps diagnostic finance employees in settlements and financial analytics, not at the cash desk', () => {
+  it('gives diagnostic finance the cashier and settlements workflow granted by billing.manage', () => {
     const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', 'diagnostic_finance').flatMap((entry) => entry.items)
-    expect(items.map((entry) => entry.id)).toEqual(['finance', 'analytics'])
-    expect(items.find((entry) => entry.id === 'finance')?.path).toBe('/diagnostics/center?tab=finance')
-    expect(items.map((entry) => entry.id)).not.toContain('cashier')
+    expect(items.map((entry) => entry.id)).toEqual(['cashier', 'finance', 'analytics'])
+    expect(items[0].path).toBe('/diagnostics/center?tab=cashier')
+    expect(items[1].path).toBe('/diagnostics/center?tab=finance')
   })
 
   it('keeps an explicitly assigned diagnostic cashier in the cash-desk workflow', () => {
