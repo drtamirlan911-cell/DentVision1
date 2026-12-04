@@ -540,7 +540,23 @@ medicalLabLifecycleRouter.get('/orders/:id', async (req: AuthRequest, res) => {
       resolveMedicalLabRoleKeys(req.user),
     ]);
     const capabilities = medicalLabCapabilitiesForRoles(roleKeys);
-    return res.json({ ok: true, data: { order, tests, events, specimens, specimenEvents, capabilities, isLaboratoryWorkspace: String(req.user?.organizationType || '').toUpperCase() === 'LABORATORY' } } satisfies ApiResponse);
+    const canManageAssignments = capabilities.includes('order.assign');
+    const assignments = order.labId && String(req.user?.organizationType || '').toUpperCase() === 'LABORATORY'
+      ? await prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(
+        `SELECT assignment."id", assignment."assignmentRole", assignment."assigneeUserId",
+                assignment."assignedByUserId", assignment."assignedAt", assignment."note",
+                assignee."firstName" AS "assigneeFirstName", assignee."lastName" AS "assigneeLastName"
+           FROM "medical_lab_order_assignments" AS assignment
+           JOIN "users" AS assignee ON assignee."id" = assignment."assigneeUserId"
+          WHERE assignment."orderId" = $1
+            AND assignment."labId" = $2
+            AND assignment."status" = 'active'
+            AND ($3::boolean = true OR assignment."assigneeUserId" = $4)
+          ORDER BY assignment."assignmentRole" ASC`,
+        order.id, order.labId, canManageAssignments, req.user!.id,
+      )
+      : [];
+    return res.json({ ok: true, data: { order, tests, events, specimens, specimenEvents, assignments, capabilities, isLaboratoryWorkspace: String(req.user?.organizationType || '').toUpperCase() === 'LABORATORY' } } satisfies ApiResponse);
   } catch (e: any) { return res.status(500).json({ ok: false, error: e.message || 'Ошибка направления' } satisfies ApiResponse); }
 });
 
