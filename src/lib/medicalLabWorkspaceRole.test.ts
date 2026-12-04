@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isMedicalLabWorkspaceScope, resolveMedicalLabRoleGuide } from './medicalLabWorkspaceRole';
+import { filterMedicalLabOrdersByQueue, isMedicalLabWorkspaceScope, resolveMedicalLabDefaultQueue, resolveMedicalLabQueueSelection, resolveMedicalLabQueueViews, resolveMedicalLabRoleGuide } from './medicalLabWorkspaceRole';
 
 describe('medical laboratory workspace role guide', () => {
   it.each(['LABORATORY', 'MEDICAL_LAB', 'MEDICAL_LABORATORY'])('recognizes %s as a medical-lab scope', (scope) => {
@@ -45,5 +45,67 @@ describe('medical laboratory workspace role guide', () => {
     expect(resolveMedicalLabRoleGuide('medical_lab_reception').kind).toBe('reception');
     expect(resolveMedicalLabRoleGuide('medical_lab_validator').kind).toBe('validation');
     expect(resolveMedicalLabRoleGuide('medical_lab_finance').kind).toBe('finance');
+  });
+});
+
+
+describe('medical laboratory role work queues', () => {
+  it('routes reception to intake and hides every unsupported queue', () => {
+    const views = resolveMedicalLabQueueViews('medical_lab_reception', ['specimen.collect', 'specimen.receive', 'order.cancel']);
+    expect(views.map((view) => view.id)).toEqual(['intake']);
+    expect(resolveMedicalLabDefaultQueue('medical_lab_reception', views)?.id).toBe('intake');
+  });
+
+  it('gives technicians intake and processing queues with processing as the default', () => {
+    const views = resolveMedicalLabQueueViews('medical_lab_technician', [
+      'specimen.collect', 'specimen.receive', 'order.process', 'result.write',
+    ]);
+    expect(views.map((view) => view.id)).toEqual(['intake', 'processing']);
+    expect(resolveMedicalLabDefaultQueue('medical_lab_technician', views)?.id).toBe('processing');
+  });
+
+  it.each([
+    ['medical_lab_quality', ['quality.perform'], 'quality'],
+    ['medical_lab_validator', ['result.verify'], 'validation'],
+    ['medical_lab_doctor', ['result.interpret'], 'interpretation'],
+  ] as const)('keeps %s on its authorized specialist queue', (role, capabilities, expected) => {
+    const views = resolveMedicalLabQueueViews(role, capabilities);
+    expect(views.map((view) => view.id)).toEqual([expected]);
+    expect(resolveMedicalLabDefaultQueue(role, views)?.id).toBe(expected);
+  });
+
+  it('gives management an overview plus only the queues supported by its capabilities', () => {
+    const views = resolveMedicalLabQueueViews('medical_lab_manager', [
+      'specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'quality.perform',
+    ]);
+    expect(views.map((view) => view.id)).toEqual(['all', 'intake', 'processing', 'quality']);
+    expect(resolveMedicalLabDefaultQueue('medical_lab_manager', views)?.id).toBe('all');
+  });
+
+  it('returns no operational queue to a finance-only identity', () => {
+    expect(resolveMedicalLabQueueViews('medical_lab_finance', ['finance.read', 'finance.manage'])).toEqual([]);
+    expect(resolveMedicalLabDefaultQueue('medical_lab_finance', [])).toBeNull();
+  });
+
+  it('fails closed to the allowed role default for a forged or stale queue deep link', () => {
+    const views = resolveMedicalLabQueueViews('medical_lab_validator', ['result.verify']);
+    expect(resolveMedicalLabQueueSelection('finance', views, 'validation')?.id).toBe('validation');
+    expect(resolveMedicalLabQueueSelection('quality', views, 'validation')?.id).toBe('validation');
+  });
+
+  it('filters only by persisted workflow statuses and leaves the full list intact for overview', () => {
+    const orders = [
+      { id: 'a', status: 'ordered' },
+      { id: 'b', status: 'sample_collected' },
+      { id: 'c', status: 'processing' },
+      { id: 'd', status: 'result_ready' },
+      { id: 'e', status: 'verified' },
+    ];
+    const views = resolveMedicalLabQueueViews('medical_lab_technician,medical_lab_validator', [
+      'specimen.collect', 'specimen.receive', 'order.process', 'result.write', 'result.verify',
+    ]);
+    expect(filterMedicalLabOrdersByQueue(orders, views.find((view) => view.id === 'intake') || null).map((order) => order.id)).toEqual(['a', 'b']);
+    expect(filterMedicalLabOrdersByQueue(orders, views.find((view) => view.id === 'validation') || null).map((order) => order.id)).toEqual(['d']);
+    expect(filterMedicalLabOrdersByQueue(orders, views.find((view) => view.id === 'all') || null)).toEqual(orders);
   });
 });
