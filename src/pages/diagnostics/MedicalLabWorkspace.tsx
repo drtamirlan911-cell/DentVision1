@@ -14,7 +14,7 @@ import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail'
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
-import { isMedicalLabWorkspaceScope, resolveMedicalLabRoleGuide } from '@/lib/medicalLabWorkspaceRole';
+import { filterMedicalLabOrdersByQueue, isMedicalLabWorkspaceScope, resolveMedicalLabDefaultQueue, resolveMedicalLabQueueSelection, resolveMedicalLabQueueViews, resolveMedicalLabRoleGuide } from '@/lib/medicalLabWorkspaceRole';
 import { createMedicalLabAliquot, createMedicalLabOrder, createMedicalLabSpecimen, getMedicalLabCapabilities, getMedicalLabFinance, getMedicalLabOrder, listMedicalLabOrders, performMedicalLabQualityControl, requestMedicalLabPayout, saveMedicalLabInterpretation, saveMedicalLabResults, scanMedicalLabSpecimen, updateMedicalLabStatus, verifyMedicalLabOrder, type MedicalLabOrder, type MedicalLabStatus } from '@/utils/medicalLabApi';
 
 const STAGES: Array<{ id: MedicalLabStatus; label: string }> = [
@@ -187,6 +187,42 @@ export default function MedicalLabWorkspace() {
     canReadFinance,
   );
   const isFinanceRole = roleGuide.kind === 'finance';
+  const queueViews = isLaboratoryWorkspace
+    ? resolveMedicalLabQueueViews(activeWorkspace?.roleKey || activeWorkspace?.role, medicalLabCapabilities)
+    : [];
+  const defaultQueue = resolveMedicalLabDefaultQueue(activeWorkspace?.roleKey || activeWorkspace?.role, queueViews);
+  const requestedQueueId = searchParams.get('queue');
+  const activeQueue = resolveMedicalLabQueueSelection(requestedQueueId, queueViews, defaultQueue?.id);
+  const visibleOrders = useMemo(
+    () => filterMedicalLabOrdersByQueue(orders, activeQueue),
+    [orders, activeQueue?.id],
+  );
+  const selectQueue = (queueId: string) => {
+    if (!queueViews.some((view) => view.id === queueId)) return;
+    setSelectedId(null);
+    const next = new URLSearchParams(searchParams);
+    next.delete('tab');
+    next.set('queue', queueId);
+    setSearchParams(next);
+  };
+
+  // Queue deep links are presentation-only. A stale or unauthorized value is
+  // replaced with the active membership's safe default; API capabilities still
+  // authorize every order read and mutation independently.
+  useEffect(() => {
+    if (!isLaboratoryWorkspace || !requestedQueueId) return;
+    const safeQueueId = activeQueue?.id || null;
+    if (requestedQueueId === safeQueueId) return;
+    const next = new URLSearchParams(searchParams);
+    if (safeQueueId) next.set('queue', safeQueueId);
+    else next.delete('queue');
+    setSearchParams(next, { replace: true });
+  }, [isLaboratoryWorkspace, requestedQueueId, activeQueue?.id, searchParams, setSearchParams]);
+
+  useEffect(() => {
+    setSelectedId(null);
+  }, [activeQueue?.id, workspaceCacheScope]);
+
   if (listQuery.isError) return <QueryError error={listQuery.error as Error} onRetry={() => listQuery.refetch()} />;
   return (
     <div className="space-y-6">
@@ -198,8 +234,12 @@ export default function MedicalLabWorkspace() {
           heading={roleGuide.heading}
           description={roleGuide.description}
           steps={roleGuide.steps}
-          actionLabel={isFinanceRole && canReadFinance ? 'Открыть финансы' : 'Открыть мои операции'}
-          onAction={() => selectSection(isFinanceRole && canReadFinance ? 'finance' : 'operations')}
+          actionLabel={isFinanceRole && canReadFinance ? 'Открыть финансы' : 'Открыть рабочую очередь'}
+          onAction={() => {
+            if (isFinanceRole && canReadFinance) selectSection('finance');
+            else if (defaultQueue) selectQueue(defaultQueue.id);
+            else selectSection('operations');
+          }}
         />
       )}
       {isLaboratoryWorkspace && (canReadOperations || canReadFinance) && (
@@ -216,6 +256,26 @@ export default function MedicalLabWorkspace() {
           )}
         </div>
       )}
+      {isLaboratoryWorkspace && canReadOperations && activeSection === 'operations' && queueViews.length > 0 && (
+        <div role="group" aria-label="Рабочие очереди медицинской лаборатории" className="flex flex-wrap gap-2">
+          {queueViews.map((view) => {
+            const count = filterMedicalLabOrdersByQueue(orders, view).length;
+            return (
+              <Button
+                key={view.id}
+                id={`medical-lab-queue-${view.id}`}
+                aria-pressed={activeQueue?.id === view.id}
+                variant={activeQueue?.id === view.id ? 'primary' : 'secondary'}
+                size="sm"
+                onClick={() => selectQueue(view.id)}
+              >
+                {view.label}
+                <span className="ml-2 rounded-full bg-surface-3 px-1.5 py-0.5 text-[10px] tabular-nums">{count}</span>
+              </Button>
+            );
+          })}
+        </div>
+      )}
       {(!isLaboratoryWorkspace || (canReadOperations && activeSection === 'operations')) && (
         <section id="medical-lab-operations-panel" aria-labelledby="medical-lab-operations-tab" tabIndex={0} className="space-y-6">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
@@ -225,19 +285,21 @@ export default function MedicalLabWorkspace() {
       </div>
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
         <Card className="overflow-hidden border-bdr-subtle bg-surface-1">
-          <div className="flex items-center justify-between border-b border-bdr-subtle px-5 py-4"><div><div className="text-sm font-semibold text-txt-primary">Поток исследований</div><div className="text-xs text-txt-muted">{orders.length} направлений в текущем контексте</div></div>{!isLaboratoryWorkspace && <Button onClick={() => setCreating((v) => !v)}><Plus className="mr-2 h-4 w-4" />Новое направление</Button>}</div>
+          <div className="flex items-center justify-between border-b border-bdr-subtle px-5 py-4"><div><div className="text-sm font-semibold text-txt-primary">{activeQueue && activeQueue.id !== 'all' ? activeQueue.label : 'Поток исследований'}</div><div className="text-xs text-txt-muted">{visibleOrders.length === orders.length ? orders.length : `${visibleOrders.length} из ${orders.length}`} направлений в текущем контексте</div></div>{!isLaboratoryWorkspace && <Button onClick={() => setCreating((v) => !v)}><Plus className="mr-2 h-4 w-4" />Новое направление</Button>}</div>
           {creating && <div className="border-b border-bdr-subtle bg-surface-2 p-5"><div className="grid gap-3 md:grid-cols-2"><input value={testName} onChange={(e) => setTestName(e.target.value)} placeholder="Название анализа" className="rounded-xl border border-bdr-subtle bg-surface-1 px-3 py-2 text-sm text-txt-primary" /><input value={specimenType} onChange={(e) => setSpecimenType(e.target.value)} placeholder="Тип биоматериала" className="rounded-xl border border-bdr-subtle bg-surface-1 px-3 py-2 text-sm text-txt-primary" /></div><div className="mt-3 flex justify-end"><Button disabled={!testName.trim() || createMutation.isPending} onClick={() => createMutation.mutate()}>Создать направление</Button></div></div>}
           <div className="divide-y divide-bdr-subtle">
-            {orders.length === 0 && (
+            {visibleOrders.length === 0 && (
               <EmptyState
                 icon={<TestTube2 size={22} />}
-                title="Нет направлений"
-                description="Создайте направление из текущего пациента или клинического кейса."
-                action={!isLaboratoryWorkspace ? <Button size="sm" onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" />Создать направление</Button> : undefined}
+                title={orders.length === 0 ? 'Нет направлений' : 'В этой очереди пока нет задач'}
+                description={orders.length === 0
+                  ? 'Создайте направление из текущего пациента или клинического кейса.'
+                  : 'На этом этапе сейчас нет направлений. Выберите другую разрешённую очередь или вернитесь позже.'}
+                action={!isLaboratoryWorkspace && orders.length === 0 ? <Button size="sm" onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" />Создать направление</Button> : undefined}
                 className="py-10"
               />
             )}
-            {orders.map((order) => <button key={order.id} type="button" onClick={() => setSelectedId(order.id)} className={`w-full px-5 py-4 text-left transition hover:bg-surface-2 ${selectedId === order.id ? 'bg-surface-2' : ''}`}><div className="flex items-start justify-between gap-4"><div className="min-w-0"><div className="truncate text-sm font-medium text-txt-primary">{order.specimenType || 'Биоматериал не указан'}</div><div className="mt-1 text-xs text-txt-muted">{order.patientId ? `Пациент ${order.patientId.slice(0, 8)}` : 'Без пациента'}{order.treatmentCaseId ? ` · Case ${order.treatmentCaseId.slice(0, 8)}` : ''}</div></div><Badge>{statusLabel[order.status] || order.status}</Badge></div><div className="mt-3 flex gap-1">{STAGES.map((stage) => <span key={stage.id} className={`h-1.5 flex-1 rounded-full ${STAGES.findIndex((s) => s.id === order.status) >= STAGES.findIndex((s) => s.id === stage.id) ? 'bg-dv-gold' : 'bg-surface-3'}`} />)}</div></button>)}
+            {visibleOrders.map((order) => <button key={order.id} type="button" onClick={() => setSelectedId(order.id)} className={`w-full px-5 py-4 text-left transition hover:bg-surface-2 ${selectedId === order.id ? 'bg-surface-2' : ''}`}><div className="flex items-start justify-between gap-4"><div className="min-w-0"><div className="truncate text-sm font-medium text-txt-primary">{order.specimenType || 'Биоматериал не указан'}</div><div className="mt-1 text-xs text-txt-muted">{order.patientId ? `Пациент ${order.patientId.slice(0, 8)}` : 'Без пациента'}{order.treatmentCaseId ? ` · Case ${order.treatmentCaseId.slice(0, 8)}` : ''}</div></div><Badge>{statusLabel[order.status] || order.status}</Badge></div><div className="mt-3 flex gap-1">{STAGES.map((stage) => <span key={stage.id} className={`h-1.5 flex-1 rounded-full ${STAGES.findIndex((s) => s.id === order.status) >= STAGES.findIndex((s) => s.id === stage.id) ? 'bg-dv-gold' : 'bg-surface-3'}`} />)}</div></button>)}
           </div>
         </Card>
         <div className="space-y-4">
