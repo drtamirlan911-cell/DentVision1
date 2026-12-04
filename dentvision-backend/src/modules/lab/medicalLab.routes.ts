@@ -426,10 +426,37 @@ medicalLabLifecycleRouter.get('/orders', async (req: AuthRequest, res) => {
     // Organization context takes precedence over any legacy clinicId carried
     // by the authentication payload. Medical-lab staff must never fall back to
     // clinic scoping for their own laboratory orders.
-    if ((req.user as any)?.organizationType === 'LABORATORY') {
+    if (String(req.user?.organizationType || '').toUpperCase() === 'LABORATORY') {
       const labId = await resolveLaboratoryScopeId(req.user);
       if (!labId) return res.status(403).json({ ok: false, error: 'Медицинская лаборатория не привязана к рабочему контексту' } satisfies ApiResponse);
-      args.push(String(labId)); where.push(`o."labId" = $1`);
+      args.push(labId); where.push(`o."labId" = $1`);
+
+      const roleKeys = await resolveMedicalLabRoleKeys(req.user);
+      const activeBranchId = await resolveActiveMedicalLabBranchId(req.user, labId);
+      const scope = resolveMedicalLabOrderAccessScope(roleKeys, activeBranchId);
+      if (scope.kind === 'denied') {
+        return res.status(403).json({ ok: false, error: 'Для этой роли нет доступа к операционным направлениям лаборатории' } satisfies ApiResponse);
+      }
+      if (scope.kind === 'branch') {
+        args.push(scope.branchId);
+        where.push(`o."laboratoryBranchId" = ${args.length}`);
+      } else if (scope.kind === 'assigned') {
+        args.push(req.user!.id);
+        const assigneeParameter = args.length;
+        args.push(scope.assignmentRoles);
+        const rolesParameter = args.length;
+        where.push(
+          `EXISTS (
+            SELECT 1
+              FROM "medical_lab_order_assignments" assignment
+             WHERE assignment."orderId" = o."id"
+               AND assignment."labId" = o."labId"
+               AND assignment."assigneeUserId" = ${assigneeParameter}
+               AND assignment."assignmentRole" = ANY(${rolesParameter}::text[])
+               AND assignment."status" = 'active'
+          )`,
+        );
+      }
     } else if (req.user?.clinicId) {
       const clinicId = req.user.clinicId;
       args.push(clinicId); where.push(`o."clinicId" = $1`);
