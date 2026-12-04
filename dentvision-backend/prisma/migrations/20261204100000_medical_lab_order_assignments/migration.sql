@@ -45,13 +45,15 @@ CREATE TABLE IF NOT EXISTS "medical_lab_order_assignments" (
   "assignedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "revokedAt" TIMESTAMP(3),
   "revokedByUserId" TEXT,
+  "completedAt" TIMESTAMP(3),
+  "completedByUserId" TEXT,
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "updatedAt" TIMESTAMP(3),
   CONSTRAINT "medical_lab_order_assignments_pkey" PRIMARY KEY ("id"),
   CONSTRAINT "medical_lab_order_assignments_role_check"
     CHECK ("assignmentRole" IN ('validator','doctor')),
   CONSTRAINT "medical_lab_order_assignments_status_check"
-    CHECK ("status" IN ('active','revoked'))
+    CHECK ("status" IN ('active','revoked','completed'))
 );
 
 CREATE INDEX IF NOT EXISTS "medical_lab_order_assignments_assignee_status_idx"
@@ -91,9 +93,15 @@ DO $$ BEGIN
     FOREIGN KEY ("assignedByUserId") REFERENCES "users"("id")
     ON DELETE RESTRICT ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
-DO $$ BEGIN
+DO $ BEGIN
   ALTER TABLE "medical_lab_order_assignments"
     ADD CONSTRAINT "medical_lab_order_assignments_revokedByUserId_fkey"
     FOREIGN KEY ("revokedByUserId") REFERENCES "users"("id")
     ON DELETE SET NULL ON UPDATE CASCADE;
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+EXCEPTION WHEN duplicate_object THEN NULL; END $;
+DO $ BEGIN
+  ALTER TABLE "medical_lab_order_assignments"
+    ADD CONSTRAINT "medical_lab_order_assignments_completedByUserId_fkey"
+    FOREIGN KEY ("completedByUserId") REFERENCES "users"("id")
+    ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL; END $;
