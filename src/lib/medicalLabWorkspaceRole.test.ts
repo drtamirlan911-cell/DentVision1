@@ -93,19 +93,31 @@ describe('medical laboratory role work queues', () => {
     expect(resolveMedicalLabQueueSelection('quality', views, 'validation')?.id).toBe('validation');
   });
 
-  it('filters only by persisted workflow statuses and leaves the full list intact for overview', () => {
+  it('separates work awaiting QC from work eligible for independent validation', () => {
+    const orders = [
+      { id: 'qc-pending', status: 'result_ready', metadata: {} },
+      { id: 'qc-passed', status: 'result_ready', metadata: { qualityControl: { decision: 'passed', performedByUserId: 'qc-user' } } },
+      { id: 'qc-failed', status: 'result_ready', metadata: { qualityControl: { decision: 'failed', performedByUserId: 'qc-user' } } },
+    ];
+    const qualityViews = resolveMedicalLabQueueViews('medical_lab_quality', ['quality.perform']);
+    const validationViews = resolveMedicalLabQueueViews('medical_lab_validator', ['result.verify']);
+    expect(filterMedicalLabOrdersByQueue(orders, qualityViews[0]).map((order) => order.id)).toEqual(['qc-pending']);
+    expect(filterMedicalLabOrdersByQueue(orders, validationViews[0]).map((order) => order.id)).toEqual(['qc-passed']);
+  });
+
+  it('filters intake and processing by persisted workflow statuses and leaves management overview intact', () => {
     const orders = [
       { id: 'a', status: 'ordered' },
       { id: 'b', status: 'sample_collected' },
       { id: 'c', status: 'processing' },
-      { id: 'd', status: 'result_ready' },
+      { id: 'd', status: 'result_ready', metadata: {} },
       { id: 'e', status: 'verified' },
     ];
-    const views = resolveMedicalLabQueueViews('medical_lab_technician,medical_lab_validator', [
-      'specimen.collect', 'specimen.receive', 'order.process', 'result.write', 'result.verify',
+    const views = resolveMedicalLabQueueViews('medical_lab_owner', [
+      'specimen.collect', 'specimen.receive', 'order.process', 'result.write', 'quality.perform',
     ]);
     expect(filterMedicalLabOrdersByQueue(orders, views.find((view) => view.id === 'intake') || null).map((order) => order.id)).toEqual(['a', 'b']);
-    expect(filterMedicalLabOrdersByQueue(orders, views.find((view) => view.id === 'validation') || null).map((order) => order.id)).toEqual(['d']);
+    expect(filterMedicalLabOrdersByQueue(orders, views.find((view) => view.id === 'processing') || null).map((order) => order.id)).toEqual(['c']);
     expect(filterMedicalLabOrdersByQueue(orders, views.find((view) => view.id === 'all') || null)).toEqual(orders);
   });
 });
