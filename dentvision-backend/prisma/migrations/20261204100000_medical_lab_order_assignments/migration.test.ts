@@ -24,7 +24,9 @@ describe('medical laboratory assigned-work and branch-scope migration', () => {
     expect(source).toContain('"assignedByUserId" TEXT NOT NULL');
     expect(source).toContain('"assignedAt" TIMESTAMP(3) NOT NULL');
     expect(source).toContain('"revokedByUserId" TEXT');
-    expect(source).toContain('"status" IN (\'active\',\'revoked\')');
+    expect(source).toContain('"completedAt" TIMESTAMP(3)');
+    expect(source).toContain('"completedByUserId" TEXT');
+    expect(source).toContain('"status" IN (\'active\',\'revoked\',\'completed\')');
   });
 
   it('preserves assignment history and prevents duplicate active assignees per role', () => {
@@ -39,5 +41,6 @@ describe('medical laboratory assigned-work and branch-scope migration', () => {
     expect(source).toContain('"medical_lab_order_assignments_labId_fkey"');
     expect(source).toContain('"medical_lab_order_assignments_assigneeUserId_fkey"');
     expect(source).toContain('"medical_lab_order_assignments_assignedByUserId_fkey"');
+    expect(source).toContain('"medical_lab_order_assignments_completedByUserId_fkey"');
   });
 });
