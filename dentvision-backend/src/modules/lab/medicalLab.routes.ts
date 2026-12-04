@@ -638,7 +638,7 @@ medicalLabLifecycleRouter.get('/orders', async (req: AuthRequest, res) => {
       }
       if (scope.kind === 'branch') {
         args.push(scope.branchId);
-        where.push(`o."laboratoryBranchId" = ${args.length}`);
+        where.push(`o."laboratoryBranchId" = $${args.length}`);
       } else if (scope.kind === 'assigned') {
         args.push(req.user!.id);
         const assigneeParameter = args.length;
@@ -650,8 +650,8 @@ medicalLabLifecycleRouter.get('/orders', async (req: AuthRequest, res) => {
               FROM "medical_lab_order_assignments" assignment
              WHERE assignment."orderId" = o."id"
                AND assignment."labId" = o."labId"
-               AND assignment."assigneeUserId" = ${assigneeParameter}
-               AND assignment."assignmentRole" = ANY(${rolesParameter}::text[])
+               AND assignment."assigneeUserId" = $${assigneeParameter}
+               AND assignment."assignmentRole" = ANY($${rolesParameter}::text[])
                AND assignment."status" = 'active'
           )`,
         );
@@ -663,7 +663,7 @@ medicalLabLifecycleRouter.get('/orders', async (req: AuthRequest, res) => {
       const branchIds = (req.user?.branchIds ?? []).filter(Boolean);
       if (!['SUPERADMIN', 'OWNER', 'ADMIN'].includes(role)) {
         if (branchIds.length === 0) return res.json({ ok: true, data: [] } satisfies ApiResponse);
-        args.push(branchIds); where.push(`EXISTS (SELECT 1 FROM "patients" p WHERE p."id" = o."patientId" AND p."branchId" = ANY(${args.length}::text[]))`);
+        args.push(branchIds); where.push(`EXISTS (SELECT 1 FROM "patients" p WHERE p."id" = o."patientId" AND p."branchId" = ANY($${args.length}::text[]))`);
       }
     } else {
       return res.status(403).json({ ok: false, error: 'Нет рабочего контекста' } satisfies ApiResponse);
