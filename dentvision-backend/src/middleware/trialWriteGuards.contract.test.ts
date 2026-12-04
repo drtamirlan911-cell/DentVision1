@@ -110,7 +110,11 @@ describe('D1 medical-lab clinic write boundary', () => {
   it('preserves laboratory-context processing after the originating clinic expires', async () => {
     const text = await source('dentvision-backend/src/modules/lab/medicalLab.routes.ts');
     expect(text).toContain("if (String(user?.organizationType || '').toUpperCase() === 'LABORATORY')");
-    expect(text).toContain('return Boolean(order.labId && (await resolveLaboratoryScopeId(user)) === order.labId);');
+    expect(text).toContain('const scope = resolveMedicalLabOrderAccessScope(roleKeys, activeBranchId)');
+    expect(text).toContain("if (scope.kind === 'organization') return true");
+    expect(text).toContain("if (scope.kind === 'branch') return order.laboratoryBranchId === scope.branchId");
+    expect(text).toContain("if (scope.kind === 'assigned')");
+    expect(text).toContain('hasMedicalLabOrderAssignment(order.id, order.labId, user.id, scope.assignmentRoles, write)');
     expect(text).toContain("if (req.user?.role === 'SUPERADMIN' || (req.user as any)?.organizationType === 'LABORATORY') return true;");
   });
 });
