@@ -101,7 +101,7 @@ describe('medical laboratory assigned-work authorization contract', () => {
     const end = routes.indexOf('async function recordEvent', start);
     const route = routes.slice(start, end);
     expect(route).toContain('"orderId"=$4 AND "labId"=$5 AND "status"=\'active\'');
-    expect(route).toContain(`SET \"status\"='revoked'`);
+    expect(route).toContain(`SET "status"='revoked'`);
     expect(route).toContain("action: 'MEDICAL_LAB_ORDER_ASSIGNMENT_REVOKED'");
     expect(route).toContain('}, tx);');
     expect(route).toContain('const rows = await prisma.$transaction(async (tx) =>');
