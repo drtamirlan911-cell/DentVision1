@@ -155,13 +155,15 @@ async function resolveDefaultMedicalLabBranchId(labId: string): Promise<string |
   return rows[0]?.id ?? null;
 }
 
-async function hasActiveMedicalLabOrderAssignment(
+async function hasMedicalLabOrderAssignment(
   orderId: string,
   labId: string,
   userId: string,
   assignmentRoles: readonly MedicalLabAssignmentRole[],
+  write = false,
 ): Promise<boolean> {
   if (!assignmentRoles.length) return false;
+  const statuses = write ? ['active'] : ['active', 'completed'];
   const rows = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
     `SELECT "id"
        FROM "medical_lab_order_assignments"
@@ -169,12 +171,13 @@ async function hasActiveMedicalLabOrderAssignment(
         AND "labId" = $2
         AND "assigneeUserId" = $3
         AND "assignmentRole" = ANY($4::text[])
-        AND "status" = 'active'
+        AND "status" = ANY($5::text[])
       LIMIT 1`,
     orderId,
     labId,
     userId,
     [...assignmentRoles],
+    statuses,
   );
   return rows.length > 0;
 }
@@ -324,7 +327,7 @@ medicalLabLifecycleRouter.get('/assignment-candidates', async (req: AuthRequest,
   }
 });
 
-async function canAccessOrder(user: AuthRequest['user'], order: OrderRow, _write = false): Promise<boolean> {
+async function canAccessOrder(user: AuthRequest['user'], order: OrderRow, write = false): Promise<boolean> {
   if (user?.role === 'SUPERADMIN') return true;
 
   // Laboratory work access is derived from the canonical role scope, not from
@@ -339,7 +342,7 @@ async function canAccessOrder(user: AuthRequest['user'], order: OrderRow, _write
     if (scope.kind === 'organization') return true;
     if (scope.kind === 'branch') return order.laboratoryBranchId === scope.branchId;
     if (scope.kind === 'assigned') {
-      return hasActiveMedicalLabOrderAssignment(order.id, order.labId, user.id, scope.assignmentRoles);
+      return hasMedicalLabOrderAssignment(order.id, order.labId, user.id, scope.assignmentRoles, write);
     }
     return false;
   }
@@ -1264,6 +1267,13 @@ medicalLabLifecycleRouter.post('/orders/:id/verify', async (req: AuthRequest, re
          VALUES ($1,$2,$3,'result_ready','verified',$4,$5,CURRENT_TIMESTAMP)`,
         uid(), order.id, order.clinicId, 'Результат прошёл QC и независимую клиническую верификацию.', req.user!.id,
       );
+      await tx.$executeRawUnsafe(
+        `UPDATE "medical_lab_order_assignments"
+            SET "status"='completed',"completedAt"=CURRENT_TIMESTAMP,"completedByUserId"=$1,"updatedAt"=CURRENT_TIMESTAMP
+          WHERE "orderId"=$2 AND "labId"=$3 AND "assignmentRole"='validator'
+            AND "assigneeUserId"=$1 AND "status"='active'`,
+        req.user!.id, order.id, order.labId,
+      );
     });
     publish('medicalLabResult.verified', { orderId: order.id, clinicId: order.clinicId, patientId: order.patientId, treatmentCaseId: order.treatmentCaseId, userId: req.user!.id });
     return res.json({ ok: true, data: await getOrder(order.id) } satisfies ApiResponse);
@@ -1289,6 +1299,13 @@ medicalLabLifecycleRouter.post('/orders/:id/interpretation', async (req: AuthReq
         `INSERT INTO "medical_lab_events" ("id","orderId","clinicId","fromStatus","toStatus","note","actorUserId","createdAt")
          VALUES ($1,$2,$3,'verified','interpreted',$4,$5,CURRENT_TIMESTAMP)`,
         uid(), order.id, order.clinicId, interpretation, req.user!.id,
+      );
+      await tx.$executeRawUnsafe(
+        `UPDATE "medical_lab_order_assignments"
+            SET "status"='completed',"completedAt"=CURRENT_TIMESTAMP,"completedByUserId"=$1,"updatedAt"=CURRENT_TIMESTAMP
+          WHERE "orderId"=$2 AND "labId"=$3 AND "assignmentRole"='doctor'
+            AND "assigneeUserId"=$1 AND "status"='active'`,
+        req.user!.id, order.id, order.labId,
       );
     });
     publish('medicalLabResult.interpreted', { orderId: order.id, clinicId: order.clinicId, patientId: order.patientId, treatmentCaseId: order.treatmentCaseId, userId: req.user!.id, source: 'human' });
