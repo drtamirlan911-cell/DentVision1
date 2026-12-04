@@ -104,6 +104,7 @@ export default function DiagnosticStatistics() {
       ? iam.hasPermission('lab.read')
       : false;
   const isPartnerFinanceOnly = Boolean(orgKind && !hasOperationalRead && iam.hasPermission('billing.read'));
+  const isClinicWithoutDiagnosticsRead = Boolean(clinicId && !iam.hasPermission('diagnostics.read'));
   const scopeParams: Record<string, string> = orgKind === 'LAB' ? { labId: orgId } : orgKind === 'CENTER' ? { centerId: orgId } : { clinicId };
   const scopeReady = orgKind ? !!orgId : !!clinicId;
 
@@ -121,7 +122,7 @@ export default function DiagnosticStatistics() {
   const { data: listData, isLoading, isError, refetch } = useQuery({
     queryKey: referralQueryKey,
     queryFn: () => api.getDiagnosticReferrals({ ...scopeParams, limit: '500' }),
-    enabled: scopeReady && !isPartnerFinanceOnly,
+    enabled: scopeReady && !isPartnerFinanceOnly && !isClinicWithoutDiagnosticsRead,
   });
 
   const statusCounts = useMemo(() => {
@@ -145,6 +146,20 @@ export default function DiagnosticStatistics() {
   }, [listData]);
 
   if (isPartnerFinanceOnly) return <PartnerFinanceAnalytics />;
+  if (isClinicWithoutDiagnosticsRead) {
+    return (
+      <Card padding="md">
+        <PageHeader
+          title="Нет доступа к клинической статистике"
+          subtitle="Для просмотра направлений требуется право diagnostics.read."
+          icon={<Wallet size={22} />}
+        />
+        <p className="mt-3 text-sm text-txt-muted">
+          Финансовые показатели доступны в разделе «Финансы». Данные направлений и пациентов доступны только сотрудникам с операционными полномочиями.
+        </p>
+      </Card>
+    );
+  }
 
   const maxCount = Math.max(...Object.values(statusCounts), 1);
 
