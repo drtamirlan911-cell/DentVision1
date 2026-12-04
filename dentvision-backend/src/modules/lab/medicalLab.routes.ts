@@ -275,6 +275,55 @@ medicalLabLifecycleRouter.get('/team', async (req: AuthRequest, res) => {
   }
 });
 
+medicalLabLifecycleRouter.get('/assignment-candidates', async (req: AuthRequest, res) => {
+  try {
+    const labId = await resolveLaboratoryScopeId(req.user);
+    const roleValue = String(req.query.role || '').trim().toLowerCase();
+    if (!labId || !req.user?.organizationId || !(await canManageMedicalLabOrderAssignments(req.user))) {
+      return res.status(403).json({ ok: false, error: 'Назначать специалистов могут только уполномоченные сотрудники лаборатории' } satisfies ApiResponse);
+    }
+    if (!isMedicalLabAssignmentRole(roleValue)) {
+      return res.status(400).json({ ok: false, error: 'Укажите роль validator или doctor' } satisfies ApiResponse);
+    }
+    const organization = await prisma.organization.findFirst({
+      where: {
+        id: String(req.user.organizationId),
+        type: 'LABORATORY',
+        originalId: labId,
+        archivedAt: null,
+      },
+      select: { id: true },
+    });
+    if (!organization) return res.status(403).json({ ok: false, error: 'Активный контекст лаборатории не подтверждён' } satisfies ApiResponse);
+
+    const roleKey = roleValue === 'validator' ? 'medical_lab_validator' : 'medical_lab_doctor';
+    const personRoles = await prisma.personRole.findMany({
+      where: {
+        scopeType: 'organization',
+        scopeId: organization.id,
+        role: { key: roleKey },
+        person: { organizationId: organization.id, userId: { not: null } },
+      },
+      select: { person: { select: { userId: true } } },
+    });
+    const userIds = Array.from(new Set(personRoles.map((row) => row.person.userId).filter((id): id is string => Boolean(id))));
+    const users = userIds.length
+      ? await prisma.user.findMany({
+        where: { id: { in: userIds } },
+        select: { id: true, firstName: true, lastName: true },
+        orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+      })
+      : [];
+    return res.json({
+      ok: true,
+      data: users.map((user) => ({ userId: user.id, firstName: user.firstName, lastName: user.lastName, role: roleValue })),
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[medical-lab] assignment candidates read failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить список специалистов для назначения' } satisfies ApiResponse);
+  }
+});
+
 async function canAccessOrder(user: AuthRequest['user'], order: OrderRow, _write = false): Promise<boolean> {
   if (user?.role === 'SUPERADMIN') return true;
 
