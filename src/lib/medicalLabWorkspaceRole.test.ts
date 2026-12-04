@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { filterMedicalLabOrdersByQueue, isMedicalLabWorkspaceScope, resolveMedicalLabDefaultQueue, resolveMedicalLabQueueSelection, resolveMedicalLabQueueViews, resolveMedicalLabRoleGuide } from './medicalLabWorkspaceRole';
 
 describe('medical laboratory workspace role guide', () => {
@@ -50,6 +52,14 @@ describe('medical laboratory workspace role guide', () => {
 
 
 describe('medical laboratory role work queues', () => {
+  it('uses the same identity-aware filter for validation results and queue badge counts', () => {
+    const workspace = readFileSync(
+      resolve(process.cwd(), 'src/pages/diagnostics/MedicalLabWorkspace.tsx'),
+      'utf8',
+    );
+    expect(workspace).toContain('filterMedicalLabOrdersByQueue(orders, activeQueue, user?.id)');
+    expect(workspace).toContain('filterMedicalLabOrdersByQueue(orders, view, user?.id).length');
+  });
   it('routes reception to intake and hides every unsupported queue', () => {
     const views = resolveMedicalLabQueueViews('medical_lab_reception', ['specimen.collect', 'specimen.receive', 'order.cancel']);
     expect(views.map((view) => view.id)).toEqual(['intake']);
