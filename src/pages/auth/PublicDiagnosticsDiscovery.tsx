@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/ds/Card';
 import { Button } from '@/components/ui/ds/Button';
 import { Skeleton } from '@/components/ui/ds/Skeleton';
 import { API_URL } from '@/utils/apiOrigin';
+import { buildPublicDiagnosticsSearchParams, hasPublicDiagnosticsSearch } from './publicDiagnosticsSearch';
 
 interface Study { id: string; name: string; category?: string | null; price?: number | null; durationMin?: number | null }
 interface Center { id: string; name: string; city?: string | null; address?: string | null; phone?: string | null; rating?: number | null; studies: Study[] }
@@ -21,6 +22,8 @@ export default function PublicDiagnosticsDiscovery() {
   const navigate = useNavigate();
   const [city, setCity] = useState('');
   const [query, setQuery] = useState('');
+  const [appliedCity, setAppliedCity] = useState('');
+  const [appliedQuery, setAppliedQuery] = useState('');
   const [selected, setSelected] = useState<Center | null>(null);
   const [selectedStudy, setSelectedStudy] = useState<Study | null>(null);
   const [orderOpen, setOrderOpen] = useState(false);
@@ -37,15 +40,13 @@ export default function PublicDiagnosticsDiscovery() {
   const [tracking, setTracking] = useState<any>(null);
   const [trackError, setTrackError] = useState('');
 
-  const params = useMemo(() => {
-    const p = new URLSearchParams();
-    if (city.trim()) p.set('city', city.trim());
-    if (query.trim()) p.set('q', query.trim());
-    return p.toString();
-  }, [city, query]);
+  const params = useMemo(
+    () => buildPublicDiagnosticsSearchParams(appliedCity, appliedQuery),
+    [appliedCity, appliedQuery],
+  );
 
   const discovery = useQuery({
-    queryKey: ['public-diagnostics', city, query],
+    queryKey: ['public-diagnostics', appliedCity, appliedQuery],
     queryFn: async () => {
       const response = await fetch(`${API_URL}/api/public/diagnostics/discover${params ? `?${params}` : ''}`);
       if (!response.ok) throw new Error('Не удалось загрузить каталог');
@@ -54,7 +55,18 @@ export default function PublicDiagnosticsDiscovery() {
     staleTime: 60_000,
   });
 
-  const centers = discovery.data?.data?.centers ?? [];
+  const centers = (discovery.data?.data?.centers ?? []).filter((center) => Array.isArray(center.studies) && center.studies.length > 0);
+
+  const applySearch = () => {
+    const nextCity = city.trim();
+    const nextQuery = query.trim();
+    if (nextCity === appliedCity && nextQuery === appliedQuery) {
+      void discovery.refetch();
+      return;
+    }
+    setAppliedCity(nextCity);
+    setAppliedQuery(nextQuery);
+  };
 
   const openOrder = (center: Center, study: Study) => {
     setSelected(center);
@@ -113,15 +125,15 @@ export default function PublicDiagnosticsDiscovery() {
 
         <Card padding="md" className="mt-8 border-bdr-subtle">
           <div className="grid gap-3 md:grid-cols-[1fr_1.5fr_auto]">
-            <label className="relative"><MapPin size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-txt-muted" /><input value={city} onChange={e => setCity(e.target.value)} onKeyDown={e => e.key === 'Enter' && discovery.refetch()} placeholder="Город" className="min-h-12 w-full rounded-xl border border-bdr-subtle bg-surface-1 pl-9 pr-3 text-sm outline-none focus:ring-1 focus:ring-dv-gold" /></label>
-            <label className="relative"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-txt-muted" /><input value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => e.key === 'Enter' && discovery.refetch()} placeholder="Исследование, категория или центр" className="min-h-12 w-full rounded-xl border border-bdr-subtle bg-surface-1 pl-9 pr-3 text-sm outline-none focus:ring-1 focus:ring-dv-gold" /></label>
-            <Button variant="primary" className="min-h-12" onClick={() => discovery.refetch()} icon={<Search size={15} />}>Найти</Button>
+            <label className="relative"><MapPin size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-txt-muted" /><input value={city} onChange={e => setCity(e.target.value)} onKeyDown={e => e.key === 'Enter' && applySearch()} placeholder="Город" className="min-h-12 w-full rounded-xl border border-bdr-subtle bg-surface-1 pl-9 pr-3 text-sm outline-none focus:ring-1 focus:ring-dv-gold" /></label>
+            <label className="relative"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-txt-muted" /><input value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => e.key === 'Enter' && applySearch()} placeholder="Исследование, категория или центр" className="min-h-12 w-full rounded-xl border border-bdr-subtle bg-surface-1 pl-9 pr-3 text-sm outline-none focus:ring-1 focus:ring-dv-gold" /></label>
+            <Button variant="primary" className="min-h-12" onClick={applySearch} icon={<Search size={15} />}>Найти</Button>
           </div>
         </Card>
 
         {discovery.isError ? <Card padding="lg" className="mt-6"><p className="text-sm text-txt-muted">Каталог временно недоступен. Повторите поиск.</p></Card>
           : discovery.isLoading ? <div className="mt-6 grid gap-4 md:grid-cols-2"><Skeleton className="h-52 rounded-2xl" /><Skeleton className="h-52 rounded-2xl" /></div>
-          : centers.length === 0 ? <Card padding="lg" className="mt-6"><div className="flex min-h-40 flex-col items-center justify-center text-center"><Activity size={36} className="opacity-20" /><p className="mt-3 text-sm text-txt-muted">По вашему запросу центры не найдены</p><p className="mt-1 text-xs text-txt-ghost">Измените город или название исследования.</p></div></Card>
+          : centers.length === 0 ? <Card padding="lg" className="mt-6"><div className="flex min-h-40 flex-col items-center justify-center text-center"><Activity size={36} className="opacity-20" /><p className="mt-3 text-sm text-txt-muted">{hasPublicDiagnosticsSearch(appliedCity, appliedQuery) ? 'По вашему запросу центры не найдены' : 'Пока нет опубликованных исследований'}</p><p className="mt-1 text-xs text-txt-ghost">{hasPublicDiagnosticsSearch(appliedCity, appliedQuery) ? 'Измените город или название исследования.' : 'Центры появятся здесь после публикации доступных исследований.'}</p></div></Card>
           : <div className="mt-6 grid gap-4 md:grid-cols-2">{centers.map(center => (
             <motion.div key={center.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
               <Card padding="md" className="h-full border-bdr-subtle">

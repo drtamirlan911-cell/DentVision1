@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs/promises';
+import path from 'node:path';
 
 const BASE_URL = process.env.PLAYWRIGHT_UI_URL || 'http://127.0.0.1:3000';
 const API_BASE_URL = process.env.VITE_API_URL || 'http://127.0.0.1:3001';
@@ -32,7 +33,7 @@ type RequestLedger = {
 // from a previous page must not be attributed to the route loaded after goto().
 const pendingCriticalRequestsByPage = new WeakMap<Page, RequestLedger>();
 
-const PUBLIC_ROUTES = ['/', '/login', '/register', '/forgot-password', '/booking', '/demo', '/pricing', '/terms', '/privacy', '/jobs', '/help', '/community', '/shop'];
+const PUBLIC_ROUTES = ['/', '/login', '/register', '/forgot-password', '/booking', '/demo', '/pricing', '/terms', '/privacy', '/jobs', '/help', '/community', '/shop', '/school'];
 
 function isAnonymousPublicRoute(route: string): boolean {
   const pathname = new URL(route, BASE_URL).pathname.replace(/\/$/, '') || '/';
@@ -41,21 +42,23 @@ function isAnonymousPublicRoute(route: string): boolean {
   return PUBLIC_ROUTES.includes(pathname) || /^\/school\/course\/[^/]+$/.test(pathname);
 }
 
-const AUTH_COMMON_ROUTES = ['/', '/ai', '/help', '/notifications', '/profile'];
+// /settings is the personal profile/security/preferences surface. Organization and
+// clinic-management tabs inside it are independently hidden by the active role.
+const AUTH_COMMON_ROUTES = ['/', '/ai', '/help', '/notifications', '/profile', '/settings'];
 const AUTHENTICATED_BASE_PAGES = ['shop','school','profile','settings','diagnostics','diagnostics-centers','diagnostics-labs','diagnostics-laboratories'] as const;
 const ROUTES = [
   '/ai','/analytics','/settings','/help','/notifications','/admin','/bi','/security','/audit','/agent-activity','/ai-approvals','/backup','/profile',
-  '/supplier','/jobs','/community','/quality','/platform-finance','/ai-governance','/support',
+  '/supplier','/jobs','/community','/quality','/platform-finance','/ai-governance','/support','/employer',
   '/crm/schedule','/crm/patients','/crm/cashier','/crm/pricelist','/crm/lab','/crm/inventory','/crm/stock-rules','/crm/marketing','/crm/promotions','/crm/staff',
   '/crm/medical-card','/crm/icd10','/crm/visits','/crm/documents','/crm/reminders','/crm/workflow','/crm/dental-chart','/crm/treatment-plans','/crm/clinic-settings','/crm/billing','/crm/patient-inbox','/crm/integrations/messaging','/crm/finance',
   '/shop','/shop/checkout','/shop/orders','/shop/favorites','/shop/suppliers',
   '/diagnostics','/diagnostics/referrals','/diagnostics/referrals/new','/diagnostics/centers','/diagnostics/labs','/diagnostics/laboratories','/diagnostics/patients','/diagnostics/results','/diagnostics/calendar','/diagnostics/statistics','/diagnostics/settings','/diagnostics/center','/diagnostics/lab','/diagnostics/workspace','/diagnostics/center-dashboard','/diagnostics/lab-dashboard','/diagnostics/registrations','/diagnostics/registration-requests',
-  '/school','/school/workspace','/school/course/e2e','/school/courses','/patient-portal',
+  '/school','/school/workspace','/academy/workspace','/school/course/e2e','/school/courses','/career','/career/applications','/career/invitations','/career/interviews','/career/offers','/career/resumes','/patient-portal',
 ] as const;
 
 type Role = {
   id: string; email: string; label: string;
-  family: 'clinic' | 'patient' | 'diagnostic' | 'medical-lab' | 'dental-lab' | 'platform';
+  family: 'clinic' | 'patient' | 'diagnostic' | 'medical-lab' | 'dental-lab' | 'academy' | 'supplier' | 'employer' | 'platform';
   pages: string[]; mustNotContain: RegExp[]; entry: RegExp;
 };
 
@@ -69,10 +72,21 @@ const PLATFORM_SUPERADMIN_PAGES = ['admin','audit','agent-activity','ai-approval
 const ROLES: readonly Role[] = [
   { id:'owner', email:'owner-a@test.com', label:'Владелец', family:'clinic', pages:[...AUTHENTICATED_BASE_PAGES,...CLINIC_OWNER_PAGES], mustNotContain:[/Владелец диагностического центра/i,/Владелец медицинской лаборатории/i,/Владелец зуботехнической лаборатории/i], entry:/\/ai(?:$|[?#])/ },
   { id:'admin', email:'admin-a@test.com', label:'Администратор', family:'clinic', pages:[...AUTHENTICATED_BASE_PAGES,...CLINIC_ADMIN_PAGES], mustNotContain:[], entry:/\/ai|\/crm/ },
+  { id:'cashier', email:'cashier-a@test.com', label:'Кассир', family:'clinic', pages:[...AUTHENTICATED_BASE_PAGES,'cashier'], mustNotContain:[/Super Admin|Настройки клиники|Тариф и оплата DentVision/i], entry:/\/ai|\/crm/ },
+  { id:'accountant', email:'accountant-a@test.com', label:'Бухгалтер', family:'clinic', pages:[...AUTHENTICATED_BASE_PAGES,'finance','pricelist','analytics','bi','audit'], mustNotContain:[/Super Admin|Касса и оплаты|Тариф и оплата DentVision|Настройки клиники|Зарплата/i], entry:/\/ai|\/crm/ },
+  { id:'receptionist', email:'receptionist-a@test.com', label:'Регистратор', family:'clinic', pages:[...AUTHENTICATED_BASE_PAGES,'schedule','reminders','patients','visits','pricelist','diagnostics-referrals'], mustNotContain:[/Super Admin|Касса и оплаты|Финансы клиники|Настройки клиники|Сотрудники|Склад и материалы|Зарплата/i], entry:/\/ai|\/crm/ },
   { id:'doctor', email:'doctor-a@test.com', label:'Врач', family:'clinic', pages:[...AUTHENTICATED_BASE_PAGES,...CLINIC_DOCTOR_PAGES], mustNotContain:[/Super Admin/i], entry:/\/ai|\/crm/ },
   { id:'assistant', email:'assistant-a@test.com', label:'Ассистент', family:'clinic', pages:[...AUTHENTICATED_BASE_PAGES,...CLINIC_ASSISTANT_PAGES], mustNotContain:[/Super Admin/i], entry:/\/ai|\/crm/ },
   { id:'manager', email:'manager-a@test.com', label:'Менеджер', family:'clinic', pages:[...AUTHENTICATED_BASE_PAGES,...CLINIC_MANAGER_PAGES], mustNotContain:[/Super Admin/i], entry:/\/ai|\/crm/ },
   { id:'regular', email:'regular@test.com', label:'Студент', family:'platform', pages:['shop','school','profile'], mustNotContain:[/CRM|Клиника|Super Admin/i], entry:/\/school|\/profile/ },
+  { id:'lecturer', email:'lecturer@test.com', label:'Лектор', family:'academy', pages:['school','profile'], mustNotContain:[/Кабинет студента|Super Admin/i], entry:/\/school/ },
+  { id:'academy-owner', email:'academy-owner@test.com', label:'Владелец академии', family:'academy', pages:['school','profile'], mustNotContain:[/Кабинет студента|Super Admin|CRM|Клиника/i], entry:/\/academy\/workspace/ },
+  { id:'supplier-owner', email:'supplier-owner@test.com', label:'Владелец', family:'supplier', pages:['supplier','shop','profile'], mustNotContain:[/Кабинет студента|CRM|Диагностический центр|Медицинская лаборатория|Зуботехническая лаборатория|Super Admin/i], entry:/\/supplier/ },
+  { id:'supplier-manager', email:'supplier-manager@test.com', label:'Управляющий', family:'supplier', pages:['supplier','shop','profile'], mustNotContain:[/Команда сотрудников|Кабинет студента|CRM|Диагностический центр|Медицинская лаборатория|Зуботехническая лаборатория|Super Admin/i], entry:/\/supplier/ },
+  { id:'supplier-seller', email:'supplier-seller@test.com', label:'Продавец', family:'supplier', pages:['supplier','shop','profile'], mustNotContain:[/Команда сотрудников|Финансы и выплаты|Кабинет студента|CRM|Диагностический центр|Медицинская лаборатория|Зуботехническая лаборатория|Super Admin/i], entry:/\/supplier/ },
+  { id:'employer-owner', email:'employer-owner@test.com', label:'Владелец работодателя', family:'employer', pages:['employer','jobs','profile'], mustNotContain:[/Кабинет студента|CRM|Клиника|Super Admin/i], entry:/\/employer/ },
+  { id:'employer-recruiter', email:'employer-recruiter@test.com', label:'Рекрутер', family:'employer', pages:['employer','jobs','profile'], mustNotContain:[/Кабинет студента|CRM|Клиника|Super Admin/i], entry:/\/employer/ },
+  { id:'employer-viewer', email:'employer-viewer@test.com', label:'Наблюдатель работодателя', family:'employer', pages:['employer','jobs','profile'], mustNotContain:[/Кабинет студента|CRM|Клиника|Super Admin/i], entry:/\/employer/ },
   { id:'patient', email:'patient@dentvision.kz', label:'Пациент', family:'patient', pages:['patient-portal','profile','shop','school'], mustNotContain:[/CRM|Клиника|Super Admin|Диагностический центр|Медицинская лаборатория|зуботехническая/i], entry:/\/patient-portal/ },
   { id:'diagnostic-owner', email:'diagnostic-owner@test.com', label:'Владелец диагностического центра', family:'diagnostic', pages:[...AUTHENTICATED_BASE_PAGES,'diagnostics','diagnostics-referrals','diagnostics-centers','diagnostics-results','diagnostics-calendar','diagnostics-statistics','diagnostics-settings','profile'], mustNotContain:[/Врач|Стоматологическая клиника|Зуботехническая лаборатория/i], entry:/\/diagnostics\/center/ },
   { id:'diagnostic-operator', email:'diagnostic-operator@test.com', label:'Оператор диагностического центра', family:'diagnostic', pages:[...AUTHENTICATED_BASE_PAGES,'diagnostics','diagnostics-referrals','diagnostics-centers','diagnostics-results','diagnostics-calendar','profile'], mustNotContain:[/Настройки диагностического центра/i], entry:/\/diagnostics\/center/ },
@@ -82,20 +96,103 @@ const ROLES: readonly Role[] = [
   { id:'dental-technician', email:'dental-technician@test.com', label:'Зубной техник', family:'dental-lab', pages:[...AUTHENTICATED_BASE_PAGES,'diagnostics','diagnostics-referrals','diagnostics-laboratories','diagnostics-results','profile'], mustNotContain:[/Настройки диагностического центра/i], entry:/\/diagnostics\/lab/ },
   { id:'superadmin', email:'superadmin@test.com', label:'Super Admin', family:'platform', pages:[...AUTHENTICATED_BASE_PAGES,...PLATFORM_SUPERADMIN_PAGES], mustNotContain:[/Пациент|Зубной техник/i], entry:/\/admin|\/ai/ },
   { id:'support', email:'support@test.com', label:'Поддержка', family:'platform', pages:[...AUTHENTICATED_BASE_PAGES,'admin','analytics'], mustNotContain:[/Врач|Пациент/i], entry:/\/admin|\/analytics|\/help|\/profile/ },
-  { id:'laboratory', email:'lab-a@test.com', label:'Лаборатория', family:'clinic', pages:[...AUTHENTICATED_BASE_PAGES,'lab','diagnostics-referrals','diagnostics-laboratories','diagnostics-results'], mustNotContain:[/Super Admin/i], entry:/\/ai|\/crm|\/diagnostics/ },
+  { id:'clinic-lab-tech', email:'lab-a@test.com', label:'Лаборант', family:'clinic', pages:[...AUTHENTICATED_BASE_PAGES,'lab','diagnostics-referrals','diagnostics-laboratories','diagnostics-results'], mustNotContain:[/Super Admin/i], entry:/\/ai|\/crm|\/diagnostics/ },
 ] as const;
 
 
+const SPECIALIST_PARTNER_ROLES: readonly (Role & {
+  home: string;
+  primarySidebarLabel: string;
+  forbiddenSidebarLabels?: string[];
+  deniedTabPath?: string;
+  teamPath?: string;
+})[] = [
+  { id: 'diagnostic-admin', email: 'diagnostic-admin@test.com', label: 'Администратор диагностического центра', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-results', 'diagnostics-calendar', 'diagnostics-statistics', 'diagnostics-settings', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=worklist', primarySidebarLabel: 'Рабочая очередь', forbiddenSidebarLabels: ['Касса'] },
+  { id: 'diagnostic-manager', email: 'diagnostic-manager@test.com', label: 'Управляющий диагностического центра', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-results', 'diagnostics-calendar', 'diagnostics-statistics', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=worklist', primarySidebarLabel: 'Рабочая очередь', forbiddenSidebarLabels: ['Настройки центра', 'Касса'] },
+  { id: 'radiologist', email: 'radiologist@test.com', label: 'Рентгенолог', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-results', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=worklist', primarySidebarLabel: 'Назначенные исследования', forbiddenSidebarLabels: ['Сотрудники', 'Финансы и расчёты'], deniedTabPath: '/diagnostics/center?tab=team' },
+  { id: 'radiology-technician', email: 'radiology-technician@test.com', label: 'Рентген-лаборант', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=worklist', primarySidebarLabel: 'Назначенные исследования', forbiddenSidebarLabels: ['Сотрудники', 'Финансы и расчёты', 'Настройки центра'], deniedTabPath: '/diagnostics/center?tab=team' },
+  { id: 'diagnostic-reception', email: 'diagnostic-reception@test.com', label: 'Регистратура диагностического центра', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=worklist', primarySidebarLabel: 'Входящая очередь', forbiddenSidebarLabels: ['Касса', 'Сотрудники'], deniedTabPath: '/diagnostics/center?tab=team' },
+  { id: 'diagnostic-finance', email: 'diagnostic-finance@test.com', label: 'Финансы диагностического центра', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-statistics', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=finance', primarySidebarLabel: 'Расчёты и выплаты', forbiddenSidebarLabels: ['Касса и оплаты', 'Рабочая очередь', 'Назначенные исследования', 'Результаты'], deniedTabPath: '/diagnostics/center?tab=team' },
+  { id: 'diagnostic-quality', email: 'diagnostic-quality@test.com', label: 'Контроль качества диагностики', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-results', 'diagnostics-statistics', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/results', primarySidebarLabel: 'Результаты на проверку', forbiddenSidebarLabels: ['Сотрудники', 'Финансы и расчёты'], deniedTabPath: '/diagnostics/center?tab=team' },
+
+  { id: 'medical-lab-admin', email: 'medical-lab-admin@test.com', label: 'Администратор медицинской лаборатории', family: 'medical-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=medical-lab', primarySidebarLabel: 'Заказы и образцы', teamPath: '/diagnostics/workspace?tab=team' },
+  { id: 'medical-lab-manager', email: 'medical-lab-manager@test.com', label: 'Управляющий медицинской лаборатории', family: 'medical-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=medical-lab', primarySidebarLabel: 'Заказы и образцы', teamPath: '/diagnostics/workspace?tab=team' },
+  { id: 'medical-lab-reception', email: 'medical-lab-reception@test.com', label: 'Регистратура медицинской лаборатории', family: 'medical-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=medical-lab', primarySidebarLabel: 'Заказы и образцы' },
+  { id: 'medical-lab-validator', email: 'medical-lab-validator@test.com', label: 'Валидатор результатов', family: 'medical-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=medical-lab', primarySidebarLabel: 'Заказы и образцы', forbiddenSidebarLabels: ['Финансы'], deniedTabPath: '/diagnostics/lab?workspace=medical-lab&tab=finance' },
+  { id: 'medical-lab-doctor', email: 'medical-lab-doctor@test.com', label: 'Врач лаборатории', family: 'medical-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=medical-lab', primarySidebarLabel: 'Заказы и образцы', forbiddenSidebarLabels: ['Финансы'], deniedTabPath: '/diagnostics/lab?workspace=medical-lab&tab=finance' },
+  { id: 'medical-lab-finance', email: 'medical-lab-finance@test.com', label: 'Финансы медицинской лаборатории', family: 'medical-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=medical-lab&tab=finance', primarySidebarLabel: 'Расчёты и выплаты', forbiddenSidebarLabels: ['Заказы и образцы'], deniedTabPath: '/diagnostics/lab?workspace=medical-lab&tab=operations' },
+  { id: 'medical-lab-quality', email: 'medical-lab-quality@test.com', label: 'Контроль качества лаборатории', family: 'medical-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=medical-lab', primarySidebarLabel: 'Заказы и образцы', forbiddenSidebarLabels: ['Финансы'], deniedTabPath: '/diagnostics/lab?workspace=medical-lab&tab=finance' },
+
+  { id: 'dental-lab-admin', email: 'dental-lab-admin@test.com', label: 'Администратор зуботехнической лаборатории', family: 'dental-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=dental-lab', primarySidebarLabel: 'Мои приоритетные задачи' },
+  { id: 'dental-lab-manager', email: 'dental-lab-manager@test.com', label: 'Управляющий зуботехнической лаборатории', family: 'dental-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=dental-lab', primarySidebarLabel: 'Мои приоритетные задачи' },
+  { id: 'lab-coordinator', email: 'lab-coordinator@test.com', label: 'Координатор лаборатории', family: 'dental-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=dental-lab&tab=priority', primarySidebarLabel: 'Мои приоритетные задачи', forbiddenSidebarLabels: ['Команда и назначения', 'Услуги и цены', 'Выдача и доставка', 'Отправка и выдача', 'Финансы'], deniedTabPath: '/diagnostics/lab?workspace=dental-lab&tab=finance' },
+  { id: 'cad-designer', email: 'cad-designer@test.com', label: 'CAD-дизайнер', family: 'dental-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=dental-lab&tab=priority', primarySidebarLabel: 'Мои приоритетные задачи', forbiddenSidebarLabels: ['Команда и назначения', 'Услуги и цены', 'Выдача и доставка', 'Отправка и выдача', 'Финансы'], deniedTabPath: '/diagnostics/lab?workspace=dental-lab&tab=finance' },
+  { id: 'ceramist', email: 'ceramist@test.com', label: 'Керамист', family: 'dental-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=dental-lab&tab=priority', primarySidebarLabel: 'Мои приоритетные задачи', forbiddenSidebarLabels: ['Команда и назначения', 'Услуги и цены', 'Выдача и доставка', 'Отправка и выдача', 'Финансы'], deniedTabPath: '/diagnostics/lab?workspace=dental-lab&tab=finance' },
+  { id: 'orthodontic-technician', email: 'orthodontic-technician@test.com', label: 'Ортодонтический техник', family: 'dental-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=dental-lab&tab=priority', primarySidebarLabel: 'Мои приоритетные задачи', forbiddenSidebarLabels: ['Команда и назначения', 'Услуги и цены', 'Выдача и доставка', 'Отправка и выдача', 'Финансы'], deniedTabPath: '/diagnostics/lab?workspace=dental-lab&tab=finance' },
+  { id: 'qc-specialist', email: 'qc-specialist@test.com', label: 'Контроль качества лаборатории', family: 'dental-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=dental-lab&tab=quality', primarySidebarLabel: 'Очередь QC', forbiddenSidebarLabels: ['Команда и назначения', 'Услуги и цены', 'Выдача и доставка', 'Отправка и выдача', 'Финансы'], deniedTabPath: '/diagnostics/lab?workspace=dental-lab&tab=finance' },
+  { id: 'lab-finance', email: 'lab-finance@test.com', label: 'Финансы лаборатории', family: 'dental-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=dental-lab&tab=finance', primarySidebarLabel: 'Счета и выплаты', forbiddenSidebarLabels: ['Мои приоритетные задачи', 'Очередь QC', 'Команда и назначения'], deniedTabPath: '/diagnostics/lab?workspace=dental-lab&tab=team' },
+];
+
+
+
+test('browser and visual role matrices cover every canonical clinic and partner IAM role', async () => {
+  const [clinicRegistry, partnerRegistry, roleDesignSource, visualAgentSource] = await Promise.all([
+    fs.readFile(new URL('../../dentvision-backend/src/lib/clinicRoleAccessRegistry.ts', import.meta.url), 'utf8'),
+    fs.readFile(new URL('../../dentvision-backend/src/lib/roleAccessRegistry.ts', import.meta.url), 'utf8'),
+    fs.readFile(new URL('./role-design-gate.spec.ts', import.meta.url), 'utf8'),
+    fs.readFile(new URL('./visual-agent.spec.ts', import.meta.url), 'utf8'),
+  ]);
+
+  const readDeclaredIds = (source: string, declaration: string): Set<string> => {
+    const start = source.indexOf(declaration);
+    expect(start, 'missing role profile declaration: ' + declaration).toBeGreaterThanOrEqual(0);
+    const end = source.indexOf('\n];', start);
+    expect(end, 'unterminated role profile declaration: ' + declaration).toBeGreaterThan(start);
+    return new Set([...source.slice(start, end).matchAll(/\bid\s*:\s*['"]([^'"]+)['"]/g)].map((match) => match[1]));
+  };
+
+  const clinicKeys = [...clinicRegistry.matchAll(/clinicRole\(\s*'([A-Z_]+)'/g)].map((match) => match[1]);
+  const partnerKeys = [...partnerRegistry.matchAll(/\brole\(\s*'([A-Z_]+)'/g)].map((match) => match[1]);
+  const roleDesignIds = new Set([
+    ...readDeclaredIds(roleDesignSource, 'const ROLES:'),
+    ...readDeclaredIds(roleDesignSource, 'const SPECIALIST_PARTNER_ROLES:'),
+  ]);
+  const visualIds = readDeclaredIds(visualAgentSource, 'const ROLES:');
+  const profileId = (key: string) => key === 'MEDICAL_LAB_TECHNICIAN'
+    ? 'medical-lab-tech'
+    : key.toLowerCase().replace(/_/g, '-');
+  const canonicalKeys = [...clinicKeys, ...partnerKeys];
+  const missingRoleDesign = canonicalKeys.filter((key) => !roleDesignIds.has(profileId(key)));
+  const missingVisual = canonicalKeys.filter((key) => !visualIds.has(profileId(key)));
+
+  expect(clinicKeys, 'canonical clinic role inventory changed; update this gate deliberately').toHaveLength(8);
+  expect(partnerKeys, 'canonical diagnostic/laboratory role inventory changed; update this gate deliberately').toHaveLength(28);
+  expect(roleDesignIds.size, 'unexpected role-design profile count; reconcile the role inventory').toBe(49);
+  expect(visualIds.size, 'unexpected Visual Agent profile count; reconcile the role inventory').toBe(49);
+  expect(missingRoleDesign, 'canonical roles without role-design browser profiles').toEqual([]);
+  expect(missingVisual, 'canonical roles without Visual Agent profiles').toEqual([]);
+});
 const RESPONSIVE_ROUTES_BY_ROLE: Record<string, string[]> = {
   // Full role × route authorization and screen audit remains exhaustive in role-1280.
   // Other viewports sample the highest-value workflows; the independent Mobile Design
   // and Visual Agent gates retain their own responsive journey coverage and screenshots.
   owner: ['/ai','/crm/schedule','/crm/patients'],
   admin: ['/crm/schedule','/crm/patients','/crm/cashier'],
+  cashier: ['/crm/cashier'],
+  accountant: ['/crm/finance','/crm/finance?tab=transactions','/crm/finance?tab=reports','/crm/finance?tab=expenses','/crm/pricelist','/analytics','/bi','/audit'],
+  receptionist: ['/crm/schedule','/crm/patients','/crm/visits','/crm/pricelist'],
   doctor: ['/crm/schedule','/crm/patients','/crm/visits'],
   assistant: ['/crm/schedule','/crm/patients','/crm/documents'],
   manager: ['/crm/schedule','/crm/patients','/analytics'],
-  regular: ['/school','/profile'],
+  regular: ['/school','/profile','/career','/career/applications','/career/invitations','/career/interviews','/career/offers','/career/resumes'],
+  lecturer: ['/school/workspace','/school/workspace?tab=courses','/school/workspace?tab=profile'],
+  'academy-owner': ['/academy/workspace','/academy/workspace?tab=courses','/academy/workspace?tab=students','/academy/workspace?section=content','/academy/workspace?section=team'],
+  'supplier-owner': ['/supplier','/supplier?tab=team','/supplier?tab=finance'],
+  'supplier-manager': ['/supplier','/supplier?tab=sales','/supplier?tab=finance'],
+  'supplier-seller': ['/supplier','/supplier?tab=sales','/supplier?tab=stock','/supplier?tab=returns'],
+  'employer-owner': ['/employer','/jobs','/profile'],
+  'employer-recruiter': ['/employer','/jobs','/profile'],
+  'employer-viewer': ['/employer','/jobs','/profile'],
   patient: ['/patient-portal','/profile','/shop'],
   'diagnostic-owner': ['/diagnostics/center','/diagnostics/referrals','/diagnostics/results'],
   'diagnostic-operator': ['/diagnostics/center','/diagnostics/referrals','/diagnostics/results'],
@@ -105,18 +202,20 @@ const RESPONSIVE_ROUTES_BY_ROLE: Record<string, string[]> = {
   'dental-technician': ['/diagnostics/lab','/diagnostics/laboratories','/diagnostics/results'],
   superadmin: ['/admin','/quality','/platform-finance'],
   support: ['/help','/analytics','/profile'],
-  laboratory: ['/crm/lab','/diagnostics/referrals','/diagnostics/laboratories'],
+  'clinic-lab-tech': ['/crm/lab','/diagnostics/referrals','/diagnostics/laboratories'],
 };
 
 function pageId(route: string, role?: Role): string | null {
   const p = new URL(route, BASE_URL).pathname.replace(/\/$/,'') || '/';
+  // CareerWorkspace is a personal, authenticated profile surface. It does not grant jobs.read/write/manage.
+  if (p === '/career' || p.startsWith('/career/')) return 'profile';
   // Partner labs use their canonical IAM page key, distinct from the clinic labs route.
   if (p === '/diagnostics/laboratories' && role?.pages.includes('diagnostics-laboratories') && !role.pages.includes('diagnostics-labs')) return 'diagnostics-laboratories';
   const map: Record<string,string> = {
     '/ai':'ai','/crm/schedule':'schedule','/crm/patients':'patients','/crm/medical-card':'medical-card','/crm/finance':'finance','/crm/cashier':'cashier',
     '/crm/clinic-settings':'clinic-settings','/crm/billing':'billing','/crm/patient-inbox':'patient-inbox','/crm/visits':'visits','/crm/dental-chart':'dental-chart','/crm/treatment-plans':'treatment-plans',
     '/crm/pricelist':'pricelist','/crm/lab':'lab','/crm/inventory':'inventory','/crm/stock-rules':'inventory','/crm/documents':'documents','/crm/staff':'staff','/crm/reminders':'reminders','/crm/promotions':'promotions','/crm/marketing':'promotions','/crm/icd10':'icd10','/crm/workflow':'workflow','/crm/integrations/messaging':'clinic-settings',
-    '/analytics':'analytics','/admin':'admin','/audit':'audit','/agent-activity':'agent-activity','/ai-approvals':'ai-approvals','/backup':'backup','/shop':'shop','/school':'school','/settings':'settings','/bi':'bi','/security':'security','/quality':'quality','/platform-finance':'platform-finance','/ai-governance':'ai-governance','/support':'support','/diagnostics':'diagnostics','/supplier':'supplier',
+    '/analytics':'analytics','/academy/workspace':'school','/admin':'admin','/audit':'audit','/agent-activity':'agent-activity','/ai-approvals':'ai-approvals','/backup':'backup','/shop':'shop','/school':'school','/settings':'settings','/bi':'bi','/security':'security','/quality':'quality','/platform-finance':'platform-finance','/ai-governance':'ai-governance','/support':'support','/diagnostics':'diagnostics','/supplier':'supplier','/employer':'employer','/jobs':'jobs',
     '/diagnostics/referrals':'diagnostics-referrals','/diagnostics/referrals/new':'diagnostics-referral-create','/diagnostics/patients':'diagnostics-referrals','/diagnostics/centers':'diagnostics-centers','/diagnostics/labs':'diagnostics-labs','/diagnostics/laboratories':'diagnostics-labs','/diagnostics/results':'diagnostics-results','/diagnostics/calendar':'diagnostics-calendar','/diagnostics/statistics':'diagnostics-statistics','/diagnostics/settings':'diagnostics-settings',
     '/diagnostics/center':'diagnostics','/diagnostics/lab':'diagnostics','/community':'community','/patient-portal':'patient-portal','/diagnostics/workspace':'diagnostics','/diagnostics/center-dashboard':'diagnostics','/diagnostics/lab-dashboard':'diagnostics','/diagnostics/registrations':'admin','/diagnostics/registration-requests':'admin',
   };
@@ -219,12 +318,26 @@ async function login(page: Page, email: string) {
 }
 
 async function activatePartnerWorkspace(page: Page, role: Role) {
+  // The switcher exposes the participant scope; JWT organizationType is the
+  // canonical organization type. They intentionally differ for legacy-backed
+  // supplier and lecturer contexts.
   const expectedScope = role.family === 'diagnostic'
     ? 'DIAGNOSTIC_CENTER'
     : role.family === 'medical-lab' || role.family === 'dental-lab'
       ? 'LABORATORY'
-      : null;
+      : role.family === 'academy'
+        ? role.id === 'academy-owner' ? 'ACADEMY' : 'LECTURER'
+        : role.family === 'supplier'
+          ? 'SUPPLIER'
+          : role.family === 'employer'
+            ? 'EMPLOYER'
+            : null;
   if (!expectedScope) return;
+  const expectedOrganizationType = role.family === 'supplier'
+    ? 'SUPPLIER_COMPANY'
+    : role.family === 'academy' && role.id === 'lecturer'
+      ? 'ACADEMY'
+      : expectedScope;
 
   // Partner-only test users have a base STUDENT account and a separate scoped
   // organization role. Merely displaying the first available workspace is not
@@ -235,7 +348,7 @@ async function activatePartnerWorkspace(page: Page, role: Role) {
   await trigger.click();
   const menu = page.getByTestId('workspace-switcher-menu');
   await expect(menu).toBeVisible({ timeout: 10000 });
-  const option = menu.getByRole('button').filter({ hasText: role.label });
+  const option = menu.locator(`button[data-workspace-scope="${expectedScope}"]`).filter({ hasText: role.label });
   await expect(option, role.id + ': scoped organization role not offered in workspace menu').toHaveCount(1);
   await option.click();
   await expect(menu).toBeHidden({ timeout: 15000 });
@@ -255,7 +368,7 @@ async function activatePartnerWorkspace(page: Page, role: Role) {
   }), {
     timeout: 15000,
     message: role.id + ': workspace switch did not persist a scoped token',
-  }).toMatchObject({ organizationType: expectedScope });
+  }).toMatchObject({ organizationType: expectedOrganizationType });
 
   await expect.poll(() => page.locator('body').innerText().catch(() => ''), {
     timeout: 15000,
@@ -756,6 +869,7 @@ test('partner context switch applies the scoped application role to the session 
     { email: 'diagnostic-operator@test.com', roleKey: 'diagnostic_operator', expectedRole: 'ASSISTANT' },
     { email: 'medical-lab-tech@test.com', roleKey: 'medical_lab_technician', expectedRole: 'LAB' },
     { email: 'dental-technician@test.com', roleKey: 'dental_technician', expectedRole: 'LAB' },
+    { email: 'academy-owner@test.com', roleKey: 'academy_owner', expectedRole: 'STUDENT' }
   ] as const;
 
   for (const item of cases) {
@@ -838,8 +952,13 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
     try { await fs.access(runtimePath); } catch { await fs.writeFile(runtimePath, JSON.stringify({ testStatus: info.status, testError: info.error?.message || null }, null, 2), 'utf8'); }
   });
 
+  const ROLE_ACCEPTANCE_PROJECTS = new Set(['role-1280', 'role-tablet-820', 'role-mobile']);
   for(const role of ROLES){
     test(role.id+': every declared and discovered screen plus security boundary',async({page},info)=>{
+      test.skip(
+        !ROLE_ACCEPTANCE_PROJECTS.has(info.project.name),
+        'Canonical role/route acceptance runs on desktop 1280, tablet 820 and mobile 390; Visual Agent and Mobile Design cover the additional desktop, mobile and WebKit viewports.',
+      );
       const problems=collectors(page);
       await login(page,role.email);
       await activatePartnerWorkspace(page, role);
@@ -901,6 +1020,41 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
           await inspectForms(page, role, route);
           await inspectDialogsAndMenus(page, role, route);
           await inspectVisualSemantics(page, role, route);
+
+          if (
+            role.id === 'dental-lab-owner'
+            && info.project.name === 'mobile-390'
+            && new URL(route, BASE_URL).pathname === '/diagnostics/lab'
+          ) {
+            const tablist = page.getByRole('tablist').last();
+            const expectedTabs = [
+              'Контроль качества',
+              'Производство',
+              'Приоритет',
+              'Материалы',
+              'Команда',
+              'Услуги и цены',
+              'Выдача и доставка',
+              'Финансы',
+            ];
+            await expect(tablist.getByRole('tab'), 'dental lab mobile navigation must expose every owner workflow').toHaveCount(expectedTabs.length);
+            for (const label of expectedTabs) {
+              await expect(tablist.getByRole('tab', { name: label, exact: true }), 'mobile tab must be visible: ' + label).toBeVisible();
+            }
+            const bounds = await tablist.evaluate((element) => {
+              const parent = element.getBoundingClientRect();
+              return Array.from(element.querySelectorAll('[role="tab"]')).map((node) => {
+                const rect = node.getBoundingClientRect();
+                return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, parentLeft: parent.left, parentRight: parent.right };
+              });
+            });
+            expect(bounds, 'all dental lab tabs must wrap inside the viewport-width tablist').toHaveLength(expectedTabs.length);
+            for (const bound of bounds) {
+              expect(bound.left).toBeGreaterThanOrEqual(bound.parentLeft - 1);
+              expect(bound.right).toBeLessThanOrEqual(bound.parentRight + 1);
+              expect(bound.right).toBeLessThanOrEqual(390 + 1);
+            }
+          }
 
           // Shared route-level DOM/text snapshots are written by the exhaustive role-1280 matrix.
           // Viewport projects retain their independent screenshot and runtime evidence.
@@ -1093,4 +1247,125 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
       }).toBe('/login');
     }
   });
+});
+
+
+test.describe('Specialist partner workspace role acceptance', () => {
+  test.describe.configure({ mode: 'default', timeout: 120000 });
+
+  for (const role of SPECIALIST_PARTNER_ROLES) {
+    test(role.id + ': scoped cabinet, operational menu and denied tab', async ({ page }, info) => {
+      const specialistNavigationProjects = new Set(['role-1280', 'role-tablet-820', 'role-mobile']);
+      test.skip(
+        !specialistNavigationProjects.has(info.project.name),
+        'Specialist menu acceptance runs on desktop, tablet and compact mobile; full responsive role visuals run in Visual Agent.',
+      );
+      const problems = collectors(page);
+      await login(page, role.email);
+      await activatePartnerWorkspace(page, role);
+      await expect.poll(() => page.locator('body').innerText().catch(() => ''), {
+        timeout: 12000,
+        message: role.id + ': specialist cabinet did not render after context switch',
+      }).toMatch(/.{20,}/s);
+      await expect(page.getByTestId('workspace-switcher-trigger'), role.id + ': scoped role label missing')
+        .toContainText(role.label);
+      expect(role.entry.test(page.url()), role.id + ': wrong post-switch cabinet ' + page.url()).toBeTruthy();
+
+      await page.goto(BASE_URL + role.home, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await waitForRouteReady(page, role, role.home);
+      await waitForRouteActivity(page, role.id, role.home);
+      await shellAudit(page, role, role.home);
+      await inspectForms(page, role, role.home);
+      await inspectDialogsAndMenus(page, role, role.home);
+      await inspectVisualSemantics(page, role, role.home);
+
+      const compactMobile = info.project.name === 'role-mobile';
+      if (compactMobile) {
+        const openMenu = page.getByRole('button', { name: 'Открыть меню' });
+        await expect(openMenu, role.id + ': mobile navigation opener missing').toBeVisible();
+        await openMenu.click();
+      }
+
+      const sidebar = page.getByTestId('ecosystem-sidebar');
+      await expect(sidebar, role.id + ': contextual sidebar missing').toBeVisible();
+      if (compactMobile) {
+        await expect(sidebar, role.id + ': mobile cabinet drawer did not open').toHaveAttribute('data-mobile-open', 'true');
+        await expect(sidebar, role.id + ': mobile cabinet drawer must be announced as a dialog').toHaveAttribute('role', 'dialog');
+      }
+      const sidebarText = await sidebar.innerText();
+      expect(sidebarText, role.id + ': role-specific primary work is missing').toContain(role.primarySidebarLabel);
+      for (const forbidden of role.forbiddenSidebarLabels || []) {
+        expect(sidebarText, role.id + ': forbidden sidebar action visible: ' + forbidden).not.toContain(forbidden);
+      }
+
+      if (compactMobile) {
+        // Return from a different section through the real pinned active-workspace
+        // shortcut. This is the mobile path used when the user cannot see the
+        // desktop sidebar after switching between ecosystem tabs.
+        await page.goto(BASE_URL + '/profile', { waitUntil: 'domcontentloaded', timeout: 30000 });
+        await waitForRouteActivity(page, role.id, '/profile');
+        const reopenMenu = page.getByRole('button', { name: 'Открыть меню' });
+        await expect(reopenMenu, role.id + ': mobile menu opener missing on profile').toBeVisible();
+        await reopenMenu.click();
+        const mobileDrawer = page.getByTestId('ecosystem-sidebar');
+        await expect(mobileDrawer, role.id + ': profile navigation drawer did not open').toHaveAttribute('data-mobile-open', 'true');
+        const returnToCabinet = mobileDrawer.getByRole('button', { name: 'Открыть рабочий кабинет' });
+        await expect(returnToCabinet, role.id + ': active workspace return shortcut missing').toBeVisible();
+        await returnToCabinet.click();
+
+        const expectedHome = new URL(role.home, BASE_URL);
+        await expect.poll(() => {
+          const current = new URL(page.url());
+          return current.pathname + current.search;
+        }, {
+          timeout: 10000,
+          intervals: [100, 250, 500, 1000],
+          message: role.id + ': active-workspace shortcut did not restore the exact cabinet home',
+        }).toBe(expectedHome.pathname + expectedHome.search);
+        await expect.poll(async () => {
+          const drawer = page.getByTestId('ecosystem-sidebar');
+          return (await drawer.count()) === 0 || (await drawer.getAttribute('data-mobile-open')) === 'false';
+        }, {
+          timeout: 5000,
+          intervals: [100, 250, 500],
+          message: role.id + ': mobile drawer remained open after returning to the active cabinet',
+        }).toBe(true);
+      }
+
+      if (role.teamPath) {
+        await page.goto(BASE_URL + role.teamPath, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        await waitForRouteReady(page, role, role.teamPath);
+        await waitForRouteActivity(page, role.id, role.teamPath);
+        await expect(page.getByRole('heading', { name: 'Сотрудники лаборатории' }), role.id + ': shared medical-lab team screen missing').toBeVisible();
+      }
+
+      if (role.deniedTabPath) {
+        await page.goto(BASE_URL + role.deniedTabPath, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        await waitForRouteReady(page, role, role.deniedTabPath);
+        await waitForRouteActivity(page, role.id, role.deniedTabPath);
+        const requestedTab = new URL(role.deniedTabPath, BASE_URL).searchParams.get('tab');
+        await expect.poll(() => new URL(page.url()).searchParams.get('tab'), {
+          timeout: 10000,
+          intervals: [100, 250, 500, 1000],
+          message: role.id + ': unauthorized deep-linked tab was not normalized to an allowed destination',
+        }).not.toBe(requestedTab);
+      }
+
+      await page.goto(BASE_URL + role.home, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await waitForRouteReady(page, role, role.home);
+      await waitForRouteActivity(page, role.id, role.home);
+      const evidenceDir = path.join(VISUAL_EVIDENCE_ROOT, 'partner-specialists', role.id);
+      await fs.mkdir(evidenceDir, { recursive: true });
+      await page.screenshot({ path: path.join(evidenceDir, 'role-' + info.project.name + '.png'), fullPage: true });
+      await fs.writeFile(
+        path.join(evidenceDir, 'runtime-' + info.project.name + '.json'),
+        JSON.stringify({ role: role.id, project: info.project.name, home: role.home, deniedTabPath: role.deniedTabPath || null, sidebarText }, null, 2),
+        'utf8',
+      );
+      expect(problems.console, role.id + ': browser console errors').toEqual([]);
+      expect(problems.page, role.id + ': page runtime errors').toEqual([]);
+      expect(problems.requests, role.id + ': failed browser requests').toEqual([]);
+      expect(problems.server, role.id + ': server errors').toEqual([]);
+    });
+  }
 });

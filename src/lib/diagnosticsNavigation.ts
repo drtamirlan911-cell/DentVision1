@@ -1,0 +1,33 @@
+export interface DiagnosticsNavigationItem { id: string; orgType?: string; platformRole?: string }
+export interface DiagnosticsNavigationContext { scopeType?: string | null; platformRole?: string | null; permissions: readonly string[] }
+const PARTNER_HIDDEN_DISCOVERY_ITEMS = new Set(['centers', 'laboratories']);
+const WORK_QUEUE_ITEMS = new Set(['dashboard', 'referrals', 'patients', 'results', 'calendar']);
+function hasAny(permissions: ReadonlySet<string>, ...required: string[]): boolean {
+  return required.some(permission => permissions.has(permission));
+}
+/** Permission-aware visibility for the secondary diagnostics navigation. */
+export function canShowDiagnosticsNavigationItem(item: DiagnosticsNavigationItem, context: DiagnosticsNavigationContext): boolean {
+  const scopeType = String(context.scopeType || '').trim().toUpperCase();
+  const platformRole = String(context.platformRole || '').trim().toLowerCase();
+  const permissions = new Set(context.permissions);
+  const isLaboratory = ['LABORATORY', 'MEDICAL_LAB', 'MEDICAL_LABORATORY', 'DENTAL_LAB', 'DENTAL_LABORATORY'].includes(scopeType);
+  const isReceivingOrganization = scopeType === 'DIAGNOSTIC_CENTER' || isLaboratory;
+  const canReadDiagnostics = hasAny(permissions, 'diagnostics.read', 'diagnostics.manage');
+  const canReadLaboratory = hasAny(permissions, 'lab.read', 'lab.manage');
+  const canReadWorkQueue = canReadDiagnostics || canReadLaboratory;
+  if (item.platformRole) return item.platformRole.toLowerCase() === platformRole;
+  if (item.id === 'cashier') return isReceivingOrganization && canReadDiagnostics && permissions.has('billing.manage');
+  if (item.orgType === 'PARTNER_FINANCE') return isReceivingOrganization && permissions.has('billing.read');
+  if (item.orgType === 'LABORATORY') return isLaboratory && canReadLaboratory;
+  if (item.orgType === 'DIAGNOSTIC_CENTER') return scopeType === 'DIAGNOSTIC_CENTER' && canReadDiagnostics;
+  if (item.orgType) return item.orgType === scopeType;
+  if (isReceivingOrganization && PARTNER_HIDDEN_DISCOVERY_ITEMS.has(item.id)) return false;
+  if (PARTNER_HIDDEN_DISCOVERY_ITEMS.has(item.id)) {
+    return (!scopeType || scopeType === 'CLINIC') && canReadDiagnostics;
+  }
+  if (item.id === 'register') return scopeType === 'CLINIC' && permissions.has('diagnostics.write');
+  if (WORK_QUEUE_ITEMS.has(item.id)) return canReadWorkQueue;
+  if (item.id === 'statistics') return permissions.has('analytics.read');
+  if (item.id === 'settings') return scopeType === 'CLINIC' && permissions.has('settings.manage');
+  return true;
+}

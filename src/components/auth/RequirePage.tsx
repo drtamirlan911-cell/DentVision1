@@ -4,12 +4,92 @@ import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '@/store/auth.store'
 import { useIam } from '@/iam'
 import { firstAllowedCrmPath, pageIdFromPath } from '@/lib/roleAccess'
+import { getWorkspaceHomeTarget, getWorkspaceNavigationGroups, isClinicAccountantOnlyRole, isClinicCashierOnlyRole, isWorkspaceNavigationActive } from '@/lib/workspaceNavigation'
 import Welcome from '@/pages/Welcome'
 
 /**
  * Application-entry and authorization gate.
  * Authentication is deliberately separate from the public application entry.
  */
+/**
+ * Partner cabinet routes are authorized from the active organization scope.
+ * Diagnostic subroutes are additionally matched against the active role's
+ * own sidebar destinations. Server APIs remain the final data authorization.
+ */
+export function isScopedWorkspaceRouteAllowed(
+  pageId: string | null | undefined,
+  scopeType?: string | null,
+  roleKey?: string | null,
+  pathname?: string,
+  search?: string,
+): boolean {
+  const scope = String(scopeType || '').trim().toUpperCase()
+  if (pageId === 'supplier') return scope === 'SUPPLIER' || scope === 'SUPPLIER_COMPANY'
+  if (pageId === 'employer') return scope === 'EMPLOYER' || scope === 'CLINIC'
+  if (pageId === 'school') return scope === 'LECTURER'
+  if (
+    scope === 'DIAGNOSTIC_CENTER' || scope === 'LABORATORY'
+    || scope === 'MEDICAL_LAB' || scope === 'MEDICAL_LABORATORY'
+    || scope === 'DENTAL_LAB' || scope === 'DENTAL_LABORATORY'
+  ) {
+    if (!String(pageId || '').startsWith('diagnostics')) return false
+    // Receiving partner workspaces may process existing referrals, but referral creation is a clinic-side action.
+    if (pageId === 'diagnostics-referral-create') return false
+    const groups = getWorkspaceNavigationGroups(scope, roleKey)
+    return groups.some((group) => group.items.some((item) =>
+      isWorkspaceNavigationActive(pathname || '', search || '', item.path),
+    ))
+  }
+  return false
+}
+
+const PARTNER_CONTEXT_SCOPES = new Set([
+  'SUPPLIER', 'SUPPLIER_COMPANY', 'EMPLOYER', 'LECTURER', 'ACADEMY',
+  'DIAGNOSTIC_CENTER', 'LABORATORY', 'MEDICAL_LAB', 'MEDICAL_LABORATORY',
+  'DENTAL_LAB', 'DENTAL_LABORATORY',
+])
+
+/**
+ * Permissions from the user's global identity must not leak into a selected
+ * partner organization. Partner-specific work is authorized by its own route
+ * menu; shared ecosystem destinations require an explicit permission in the
+ * active workspace context.
+ */
+export function isPartnerSharedPageAllowed(
+  pageId: string | null | undefined,
+  scopeType?: string | null,
+  permissions: string[] = [],
+): boolean {
+  const scope = String(scopeType || '').trim().toUpperCase()
+  if (!PARTNER_CONTEXT_SCOPES.has(scope)) return true
+  if (!pageId) return false
+  if (['profile', 'settings', 'help', 'notifications'].includes(pageId)) return true
+
+  const grants = new Set(permissions.map((permission) => String(permission).trim().toLowerCase()))
+  const hasAny = (...keys: string[]) => keys.some((key) => grants.has(key))
+  if (pageId === 'shop') return hasAny('shop.read', 'shop.manage')
+  if (pageId === 'school') return hasAny('academy.read', 'academy.manage')
+  if (pageId === 'jobs') return hasAny('jobs.read', 'jobs.write', 'jobs.manage')
+  if (pageId === 'community') return hasAny('community.read', 'community.write')
+  return false
+}
+
+export function getClinicFinanceRoleRedirect(
+  pageId: string | null | undefined,
+  scopeType?: string | null,
+  roleKey?: string | null,
+): string | null {
+  if (String(scopeType || '').toUpperCase() !== 'CLINIC') return null
+  if (pageId === 'cashier' && isClinicAccountantOnlyRole(roleKey)) return '/crm/finance'
+  if (pageId === 'finance' && isClinicCashierOnlyRole(roleKey)) return '/crm/cashier'
+  return null
+}
+
+export function isPublicGuestCatalogueRoute(pageId: string | null | undefined, pathname: string): boolean {
+  const normalizedPath = pathname === '/school/' ? '/school' : pathname
+  return pageId === 'school' && normalizedPath === '/school'
+}
+
 export function RequirePage({
   page,
   children,
@@ -21,6 +101,7 @@ export function RequirePage({
   const location = useLocation()
   const { isAuthenticated, loading, activeWorkspace } = useAuth()
   const iam = useIam()
+  const pageId = page || pageIdFromPath(location.pathname)
 
   // `/` is public application entry. Authenticated users go directly to AI Workspace.
   if (page === 'dashboard' && !loading) {
@@ -40,24 +121,38 @@ export function RequirePage({
     )
   }
 
-  // Public routes are intentionally not wrapped by this guard in index.tsx.
+  // Academy's exact catalogue root is public for guest discovery. Nested
+  // personal learning history and lecturer workspaces remain protected.
+  if (!isAuthenticated && isPublicGuestCatalogueRoute(pageId, location.pathname)) {
+    return <>{children}</>
+  }
+
   // Never bypass authorization merely because a guest session exists: a guest
   // token grants anonymous capabilities, not access to CRM/platform data.
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />
   }
 
-  const pageId = page || pageIdFromPath(location.pathname)
+  const financeRoleRedirect = getClinicFinanceRoleRedirect(
+    pageId,
+    activeWorkspace?.scopeType,
+    activeWorkspace?.roleKey || activeWorkspace?.role,
+  )
+  if (financeRoleRedirect) return <Navigate to={financeRoleRedirect} replace />
   const allowed = iam.pages
 
   // Supplier is a workspace, not a clinic/platform role. It must be reachable only
   // while the authenticated session is actually scoped to a supplier workspace;
   // otherwise /supplier becomes a cross-context data boundary bypass.
-  const supplierWorkspace = pageId === 'supplier' &&
-    String(activeWorkspace?.scopeType || '').toUpperCase() === 'SUPPLIER'
-
-  const employerWorkspace = pageId === 'employer' &&
-    ['EMPLOYER', 'CLINIC'].includes(String(activeWorkspace?.scopeType || '').toUpperCase())
+  const scopedPartnerRoute = isScopedWorkspaceRouteAllowed(
+    pageId,
+    activeWorkspace?.scopeType,
+    activeWorkspace?.roleKey || activeWorkspace?.role,
+    location.pathname,
+    location.search,
+  )
+  const supplierWorkspace = pageId === 'supplier' && scopedPartnerRoute
+  const employerWorkspace = pageId === 'employer' && scopedPartnerRoute
 
   // Supplier is a separate organization workspace. Never let a clinic,
   // platform, or generic role's page permissions accidentally expose it.
@@ -69,6 +164,26 @@ export function RequirePage({
     // Do not fall back to a clinic route: platform-wide permissions do not create
     // a clinic or supplier workspace.
     return <Navigate to="/ai" replace />
+  }
+
+  // Once a partner organization is active, its role grants are authoritative.
+  // Do not fall through to the platform identity's pages (for example STUDENT or
+  // SUPPORT) or to a generic clinic page just because the global token can open it.
+  const activeScope = String(activeWorkspace?.scopeType || '').trim().toUpperCase()
+  if (
+    PARTNER_CONTEXT_SCOPES.has(activeScope)
+    && !scopedPartnerRoute
+    && !isPartnerSharedPageAllowed(pageId, activeScope, activeWorkspace?.permissions || [])
+  ) {
+    const home = getWorkspaceHomeTarget({
+      scopeType: activeWorkspace?.scopeType,
+      roleKey: activeWorkspace?.roleKey || activeWorkspace?.role,
+    })
+    return <Navigate to={home?.path || '/ai'} replace />
+  }
+
+  if (scopedPartnerRoute) {
+    return <>{children}</>
   }
 
   if (iam.canAccessPage(pageId)) {

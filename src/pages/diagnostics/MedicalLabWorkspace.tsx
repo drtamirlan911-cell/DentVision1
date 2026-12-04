@@ -12,6 +12,9 @@ import { useEcosystemUrlContext } from '@/hooks/useEcosystemUrlContext';
 import { useAuth } from '@/store/auth.store';
 import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail';
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling';
+import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
+import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
+import { isMedicalLabWorkspaceScope, resolveMedicalLabRoleGuide } from '@/lib/medicalLabWorkspaceRole';
 import { createMedicalLabAliquot, createMedicalLabOrder, createMedicalLabSpecimen, getMedicalLabCapabilities, getMedicalLabFinance, getMedicalLabOrder, listMedicalLabOrders, performMedicalLabQualityControl, requestMedicalLabPayout, saveMedicalLabInterpretation, saveMedicalLabResults, scanMedicalLabSpecimen, updateMedicalLabStatus, verifyMedicalLabOrder, type MedicalLabOrder, type MedicalLabStatus } from '@/utils/medicalLabApi';
 
 const STAGES: Array<{ id: MedicalLabStatus; label: string }> = [
@@ -37,12 +40,15 @@ const statusLabel: Record<string, string> = { ordered: 'Направлено', s
 
 export default function MedicalLabWorkspace() {
   const context = useEcosystemUrlContext();
-  const { user, activeWorkspace } = useAuth();
-  const activeScopeType = String(activeWorkspace?.scopeType || user?.organizationType || '').toUpperCase();
-  const isLaboratoryWorkspace = activeScopeType === 'LABORATORY';
+  const { activeWorkspace } = useAuth();
+  const activeScopeType = String(activeWorkspace?.scopeType || '').toUpperCase();
+  const isLaboratoryWorkspace = isMedicalLabWorkspaceScope(activeScopeType);
+  const medicalLabRoleTokens = String(activeWorkspace?.roleKey || activeWorkspace?.role || '')
+    .toLowerCase().split(',').map((value) => value.trim()).filter(Boolean);
   const queryClient = useQueryClient();
-  const billingOrganizationId = String(activeWorkspace?.organizationId || user?.organizationId || context.organizationId || '');
-  const workspaceCacheScope = JSON.stringify([billingOrganizationId, String(activeWorkspace?.scopeId || ''), String(context.branchId || '')]);
+  const billingOrganizationId = String(activeWorkspace?.organizationId || '');
+  const workspaceRoleScope = String(activeWorkspace?.roleKey || activeWorkspace?.role || '');
+  const workspaceCacheScope = JSON.stringify([billingOrganizationId, String(activeWorkspace?.scopeId || ''), String(context.branchId || ''), workspaceRoleScope]);
   const capabilitiesQuery = useQuery({
     queryKey: ['medical-lab-capabilities', workspaceCacheScope],
     queryFn: getMedicalLabCapabilities,
@@ -51,6 +57,9 @@ export default function MedicalLabWorkspace() {
   const medicalLabCapabilities = capabilitiesQuery.data?.capabilities ?? [];
   const canReadFinance = medicalLabCapabilities.includes('finance.read');
   const canManageFinance = medicalLabCapabilities.includes('finance.manage');
+  const canReadOperations = medicalLabCapabilities.some((capability) =>
+    ['specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'result.write', 'result.verify', 'result.interpret', 'quality.perform'].includes(capability),
+  );
   const financeQuery = useQuery({
     queryKey: ['medical-lab-finance', workspaceCacheScope],
     queryFn: getMedicalLabFinance,
@@ -59,7 +68,7 @@ export default function MedicalLabWorkspace() {
   const [payoutAmount, setPayoutAmount] = useState('');
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeSection, setActiveSection] = useState<'operations' | 'finance'>(() =>
-    searchParams.get('tab') === 'finance' ? 'finance' : 'operations',
+    searchParams.get('tab') === 'finance' || (!canReadOperations && canReadFinance) ? 'finance' : 'operations',
   );
   const selectSection = (section: 'operations' | 'finance') => {
     setActiveSection(section);
@@ -68,6 +77,24 @@ export default function MedicalLabWorkspace() {
     else next.delete('tab');
     setSearchParams(next, { replace: true });
   };
+  useEffect(() => {
+    const availableSections = [
+      ...(canReadOperations ? ['operations'] : []),
+      ...(canReadFinance ? ['finance'] : []),
+    ];
+    const fallbackSection = canReadOperations ? 'operations' : canReadFinance ? 'finance' : 'operations';
+    const requestedSection = searchParams.get('tab') === 'finance' ? 'finance' : null;
+    const nextSection = resolveWorkspaceTab(requestedSection, availableSections, fallbackSection) as 'operations' | 'finance';
+    setActiveSection(nextSection);
+
+    const expectedTab = nextSection === 'finance' ? 'finance' : null;
+    if (searchParams.get('tab') !== expectedTab) {
+      const nextParams = new URLSearchParams(searchParams);
+      if (expectedTab) nextParams.set('tab', expectedTab);
+      else nextParams.delete('tab');
+      setSearchParams(nextParams, { replace: true });
+    }
+  }, [workspaceCacheScope, searchParams, canReadOperations, canReadFinance, setSearchParams]);
   const payoutAmountMinor = parsePayoutAmountMinor(payoutAmount);
   const payoutMutation = useMutation({
     mutationFn: () => requestMedicalLabPayout(payoutAmount.trim()),
@@ -96,8 +123,8 @@ export default function MedicalLabWorkspace() {
     setPayoutAmount('');
   }, [workspaceCacheScope]);
   const [creating, setCreating] = useState(false);
-  const listQuery = useQuery({ queryKey: ['medical-lab-orders', workspaceCacheScope, context.patientId, context.caseId], queryFn: () => listMedicalLabOrders({ patientId: context.patientId || undefined, caseId: context.caseId || undefined }), enabled: isLaboratoryWorkspace });
-  const detailQuery = useQuery({ queryKey: ['medical-lab-order', workspaceCacheScope, selectedId], queryFn: () => getMedicalLabOrder(selectedId!), enabled: isLaboratoryWorkspace && !!selectedId });
+  const listQuery = useQuery({ queryKey: ['medical-lab-orders', workspaceCacheScope, context.patientId, context.caseId], queryFn: () => listMedicalLabOrders({ patientId: context.patientId || undefined, caseId: context.caseId || undefined }), enabled: isLaboratoryWorkspace && canReadOperations });
+  const detailQuery = useQuery({ queryKey: ['medical-lab-order', workspaceCacheScope, selectedId], queryFn: () => getMedicalLabOrder(selectedId!), enabled: isLaboratoryWorkspace && canReadOperations && !!selectedId });
   const refresh = () => { queryClient.invalidateQueries({ queryKey: ['medical-lab-orders', workspaceCacheScope] }); if (selectedId) queryClient.invalidateQueries({ queryKey: ['medical-lab-order', workspaceCacheScope, selectedId] }); };
   const statusMutation = useMutation({ mutationFn: ({ id, status }: { id: string; status: MedicalLabStatus }) => updateMedicalLabStatus(id, status), onSuccess: refresh });
   const verifyMutation = useMutation({ mutationFn: (id: string) => verifyMedicalLabOrder(id), onSuccess: refresh });
@@ -155,21 +182,41 @@ export default function MedicalLabWorkspace() {
       : selected?.order.status === 'received' ? 'order.process' : null;
   const canAdvanceCurrentStage = Boolean(currentNext && currentNextCapability
     && (!activeLabScope || hasCapability(currentNextCapability)));
+  const roleGuide = resolveMedicalLabRoleGuide(
+    activeWorkspace?.roleKey || activeWorkspace?.role,
+    canReadFinance,
+  );
+  const isFinanceRole = roleGuide.kind === 'finance';
   if (listQuery.isError) return <QueryError error={listQuery.error as Error} onRetry={() => listQuery.refetch()} />;
   return (
     <div className="space-y-6">
       <PageHeader title="Медицинская лаборатория" subtitle="Направление → биоматериал → исследование → результат → верификация → клиническая интерпретация" />
-      {isLaboratoryWorkspace && canReadFinance && (
+      {isLaboratoryWorkspace && (
+        <WorkspaceRoleStart
+          compact
+          roleLabel={roleGuide.role}
+          heading={roleGuide.heading}
+          description={roleGuide.description}
+          steps={roleGuide.steps}
+          actionLabel={isFinanceRole && canReadFinance ? 'Открыть финансы' : 'Открыть мои операции'}
+          onAction={() => selectSection(isFinanceRole && canReadFinance ? 'finance' : 'operations')}
+        />
+      )}
+      {isLaboratoryWorkspace && (canReadOperations || canReadFinance) && (
         <div role="group" aria-label="Разделы медицинской лаборатории" className="flex flex-wrap gap-2 border-b border-bdr-subtle pb-3">
-          <Button id="medical-lab-operations-tab" aria-pressed={activeSection === 'operations'} variant={activeSection === 'operations' ? 'primary' : 'secondary'} size="sm" onClick={() => selectSection('operations')}>
-            Операции и образцы
-          </Button>
-          <Button id="medical-lab-finance-tab" aria-pressed={activeSection === 'finance'} variant={activeSection === 'finance' ? 'primary' : 'secondary'} size="sm" onClick={() => selectSection('finance')}>
-            Финансы
-          </Button>
+          {canReadOperations && (
+            <Button id="medical-lab-operations-tab" aria-pressed={activeSection === 'operations'} variant={activeSection === 'operations' ? 'primary' : 'secondary'} size="sm" onClick={() => selectSection('operations')}>
+              Операции и образцы
+            </Button>
+          )}
+          {canReadFinance && (
+            <Button id="medical-lab-finance-tab" aria-pressed={activeSection === 'finance'} variant={activeSection === 'finance' ? 'primary' : 'secondary'} size="sm" onClick={() => selectSection('finance')}>
+              Финансы
+            </Button>
+          )}
         </div>
       )}
-      {(!isLaboratoryWorkspace || !canReadFinance || activeSection === 'operations') && (
+      {(!isLaboratoryWorkspace || (canReadOperations && activeSection === 'operations')) && (
         <section id="medical-lab-operations-panel" aria-labelledby="medical-lab-operations-tab" tabIndex={0} className="space-y-6">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
         {[['ordered', 'Направлено', Activity], ['sample_collected', 'Материал', TestTube2], ['processing', 'В работе', FlaskConical], ['result_ready', 'Результаты', Clock3], ['verified', 'Проверено', ShieldCheck], ['cancelled', 'Отменено', XCircle]].map(([id, label, Icon]) => (
@@ -405,6 +452,7 @@ export default function MedicalLabWorkspace() {
           ) : null}
           {billingOrganizationId && (
             <PartnerBranchSubscriptionBilling
+              key={billingOrganizationId}
               organizationId={billingOrganizationId}
               canReadBilling={canReadFinance}
               canManageBilling={canManageFinance}

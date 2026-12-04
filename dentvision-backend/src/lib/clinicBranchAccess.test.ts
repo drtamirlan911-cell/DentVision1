@@ -23,7 +23,11 @@ vi.mock('./prisma.js', () => ({
   },
 }));
 
-import { canonicalRoleMatchesEffectiveRole, resolveClinicBranchAccess } from './clinicBranchAccess.js';
+import {
+  canonicalRoleMatchesEffectiveRole,
+  resolveClinicBranchAccess,
+  resolveUnambiguousWriteBranch,
+} from './clinicBranchAccess.js';
 
 const accessInput = (overrides: Record<string, unknown> = {}) => ({
   userId: 'user-1',
@@ -56,7 +60,9 @@ describe('canonical role normalization', () => {
     ['admin', 'ADMIN'],
     ['org_admin', 'ADMIN'],
     ['doctor', 'DOCTOR'],
-    ['cashier', 'ADMIN'],
+    ['cashier', 'CASHIER'],
+    ['receptionist', 'ASSISTANT'],
+    ['accountant', 'STUDENT'],
   ])('maps %s to the authenticated %s role', (canonicalRole, effectiveRole) => {
     expect(canonicalRoleMatchesEffectiveRole(canonicalRole, effectiveRole)).toBe(true);
   });
@@ -64,6 +70,7 @@ describe('canonical role normalization', () => {
   it('does not map unrelated canonical roles into owner or administrator scope', () => {
     expect(canonicalRoleMatchesEffectiveRole('manager', 'OWNER')).toBe(false);
     expect(canonicalRoleMatchesEffectiveRole('cashier', 'OWNER')).toBe(false);
+    expect(canonicalRoleMatchesEffectiveRole('cashier', 'ADMIN')).toBe(false);
     expect(canonicalRoleMatchesEffectiveRole('org_admin', 'OWNER')).toBe(false);
   });
 });
@@ -152,6 +159,44 @@ describe('resolveClinicBranchAccess — canonical IAM', () => {
     await expect(resolveClinicBranchAccess(accessInput({ role: 'ADMIN' }))).resolves.toBeNull();
   });
 
+  it('keeps canonical cashier access branch-scoped and separate from ADMIN', async () => {
+    personFindFirst.mockResolvedValue({
+      id: 'person-1',
+      personRoles: [{ role: { key: 'cashier' } }],
+    });
+    await expect(resolveClinicBranchAccess(accessInput({ role: 'CASHIER' }))).resolves.toEqual({
+      roleScope: 'BRANCH',
+      branchId: 'branch-1',
+      allowedBranchIds: ['branch-1'],
+    });
+    await expect(resolveClinicBranchAccess(accessInput({ role: 'ADMIN' }))).resolves.toBeNull();
+  });
+
+  it('resolves canonical receptionist through the least-privilege compatibility role', async () => {
+    personFindFirst.mockResolvedValue({
+      id: 'person-1',
+      personRoles: [{ role: { key: 'receptionist' } }],
+    });
+    await expect(resolveClinicBranchAccess(accessInput({ role: 'ASSISTANT' }))).resolves.toEqual({
+      roleScope: 'BRANCH',
+      branchId: 'branch-1',
+      allowedBranchIds: ['branch-1'],
+    });
+  });
+
+  it('resolves accountant organization scope from the canonical role, not the STUDENT enum fallback', async () => {
+    personFindFirst.mockResolvedValue({
+      id: 'person-1',
+      personRoles: [{ role: { key: 'accountant' } }],
+    });
+    branchFindMany.mockResolvedValue([{ id: 'branch-1' }, { id: 'branch-2' }]);
+    await expect(resolveClinicBranchAccess(accessInput({ role: 'STUDENT' }))).resolves.toEqual({
+      roleScope: 'ORGANIZATION',
+      branchId: null,
+      allowedBranchIds: ['branch-1', 'branch-2'],
+    });
+  });
+
   it('rejects archived organizations and revoked organization roles', async () => {
     organizationFindFirst.mockResolvedValueOnce({
       id: 'org-1', type: 'CLINIC', originalId: 'clinic-1', archivedAt: new Date(),
@@ -195,5 +240,37 @@ describe('resolveClinicBranchAccess — legacy ClinicMember compatibility', () =
     await expect(resolveClinicBranchAccess(accessInput({
       organizationId: 'clinic-1', role: 'ADMIN',
     }))).resolves.toBeNull();
+  });
+});
+
+
+describe('resolveUnambiguousWriteBranch', () => {
+  it('uses the only active branch already present in the verified allow-list', async () => {
+    await expect(resolveUnambiguousWriteBranch(['branch-only'])).resolves.toBe('branch-only');
+    expect(branchFindMany).not.toHaveBeenCalled();
+  });
+
+  it('uses an explicitly configured default when several authorized branches exist', async () => {
+    branchFindMany.mockResolvedValueOnce([{ id: 'branch-main' }]);
+
+    await expect(resolveUnambiguousWriteBranch(['branch-secondary', 'branch-main']))
+      .resolves.toBe('branch-main');
+    expect(branchFindMany).toHaveBeenCalledWith({
+      where: {
+        id: { in: ['branch-secondary', 'branch-main'] },
+        active: true,
+        isDefault: true,
+      },
+      select: { id: true },
+    });
+  });
+
+  it('fails closed when multiple authorized branches have zero or multiple defaults', async () => {
+    branchFindMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: 'branch-a' }, { id: 'branch-b' }]);
+
+    await expect(resolveUnambiguousWriteBranch(['branch-a', 'branch-b'])).resolves.toBeNull();
+    await expect(resolveUnambiguousWriteBranch(['branch-a', 'branch-b'])).resolves.toBeNull();
   });
 });

@@ -13,7 +13,7 @@ export const PATH_PAGE_ID: Record<string, string> = {
   '/analytics': 'analytics', '/admin': 'admin', '/audit': 'audit', '/agent-activity': 'agent-activity',
   '/ai-approvals': 'ai-approvals', '/backup': 'backup', '/shop': 'shop', '/school': 'school',
   '/settings': 'settings', '/bi': 'bi', '/diagnostics': 'diagnostics', '/supplier': 'supplier',
-  '/notifications': 'notifications', '/help': 'help', '/profile': 'profile', '/community': 'community',
+  '/notifications': 'notifications', '/help': 'help', '/profile': 'profile', '/community': 'community', '/career': 'profile',
   '/diagnostics/referrals': 'diagnostics-referrals', '/diagnostics/centers': 'diagnostics-centers',
   '/diagnostics/laboratories': 'diagnostics-labs', '/diagnostics/labs': 'diagnostics-labs',
   '/diagnostics/results': 'diagnostics-results', '/diagnostics/calendar': 'diagnostics-calendar',
@@ -33,6 +33,7 @@ export function pageIdFromPath(pathname: string): string | null {
   if (PATH_PAGE_ID[clean]) return PATH_PAGE_ID[clean]
   if (clean.startsWith('/shop')) return 'shop'
   if (clean.startsWith('/school')) return 'school'
+  if (clean.startsWith('/career/')) return 'profile'
   if (clean.startsWith('/crm/')) return clean.slice('/crm/'.length).split('/')[0] || null
   return null
 }

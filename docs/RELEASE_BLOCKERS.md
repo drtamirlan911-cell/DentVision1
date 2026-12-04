@@ -1,3 +1,135 @@
+## 2026-12-02 security follow-up — root dependency audit
+
+- Vercel's 2026-12-02 Preview install log reported **29 npm advisories**: 1 critical, 14 high, 13 moderate and 1 low. This is a package-install audit finding, not evidence of production exploitation.
+- The root lockfile contained one resolved `cross-spawn@7.0.6` package, pulled transitively by ESLint 9.39.5 (`cross-spawn: ^7.0.6`). The backend lockfile contains no `cross-spawn` entry.
+- GitHub-reviewed advisory `GHSA-ghv9-86vm-4v8m` / `CVE-2026-137199` marks `cross-spawn >=7.0.0 <7.1.0` as critical and lists 7.1.0 as the first patched version. The candidate moves the one root lock entry to **7.1.2**, which remains inside ESLint's declared `^7.0.6` range. The upstream v7.1.2 release also fixes a Windows batch-file path regression introduced by 7.1.0; the tarball integrity and three unchanged transitive dependencies were cross-checked against a separate v7.1.2 package lock.
+- No forced major upgrade, direct ESLint version change, backend package change or production/staging operation was made.
+- **Remaining security work:** the remaining 28 audit advisories still need package-level npm audit JSON and reachability review. A name-only scan of the latest 200 public GitHub high-severity npm advisories did not produce an exact lockfile match, but this does not prove that all high/moderate/low npm audit findings are absent; npm and GitHub advisory datasets may differ. Do not mark dependency risk closed until the exact post-install audit report is captured and each remaining item is classified.
+
+---
+
+## Current release checkpoint — 2026-12-02 (deterministic CRM visual fixtures, PR #353)
+
+- Mobile visual evidence now explicitly activates `E2E Clinic A` after login and asserts that the seeded patient and appointment are rendered before saving CRM screenshots. The former mobile gate checked layout geometry but could capture another first-listed clinic membership with no seeded CRM records.
+- E2E appointment fixture now sets `Appointment.branchId` to the same active default branch already assigned to the patient. The appointments API filters by active branch; a branchless fixture could disappear after a branch was selected.
+- This change corrects the E2E validation context and seed consistency; it does not imply a production CRM data defect or certify tenant authorization. RB-035 remains OPEN.
+- Previous exact-head parent `01aa386c364f1a598cdf48563baaaf0fa2239f4b`: Quality Gate and RB-034 succeeded; core E2E, browser UX and mobile geometry gate succeeded; role/context gate was still running when this follow-up was prepared. All checks must run again on the new exact head.
+- Performance follow-up remains OPEN: Vite build reported the main entry chunk at 741.68 KB minified / 233.47 KB gzip and vendor-charts at 432.22 KB / 123 KB gzip. Do not raise or suppress the chunk warning threshold; evaluate route/feature lazy loading in a separate verified change.
+- Existing legal/EDS, PHI retention/restore, branch-protection, complete RB-035, official payment provider, DICOM/PACS/LIS, mobile clinical odontogram and partner lifecycle blockers remain OPEN or PARTIAL.
+
+**Release classification: NOT READY.**
+
+---
+
+## Current release checkpoint — 2026-12-02 (canonical role/browser matrix parity, PR #353)
+
+- **Canonical repository:** drtamirlan911-cell/DentVision1. Continue only on PR #353 / branch integrate/jarvis-product-knowledge-20261125; target main remains 88ac207cefad1ba42e3b272b3e4a868662eb91bb. PR #353 is OPEN / not merged. PR #351 remains separate and is not a wholesale merge target.
+- **Reviewed source parent:** 55d2797e2196b73bf3e5972494cb9caa20f1d3c3. At this parent, role-design E2E declares 27 base profiles plus 22 specialist partner profiles (49 unique role identities); Visual Agent declares the same 49 identities and runs responsive desktop/tablet/mobile journeys.
+- **Canonical inventory parity:** the source registries contain 8 clinic roles and 28 diagnostic / medical-lab / dental-lab scoped roles. The 49 browser identities include all 36 canonical roles. A new source-level E2E regression reads both canonical registries and asserts that every clinic/partner role has a matching role-design and Visual Agent identity. MEDICAL_LAB_TECHNICIAN maps explicitly to the seeded medical-lab-tech identity.
+- **Acceptance boundary:** profile enumeration is not full authorization certification. The specialist partner acceptance suite checks context switching, primary navigation, prohibited navigation and selected denied deep links; the Visual Agent checks sampled journeys at three viewports. The complete RB-035 route × role × tenant × organization × clinic × branch × session negative matrix, mutation workflows and full partner lifecycle acceptance remain OPEN.
+- **Exact-head evidence on reviewed parent 55d2797:** CI run 6624 was CANCELLED; Quality Gate run 11259 SUCCESS; RB-034 run 1650 SUCCESS; Vercel commit status SUCCESS. The code and documentation update in this commit advances the PR head. All required checks must be re-read on the new exact SHA; old green results do not certify it.
+- **Other OPEN gates:** RB-029 historical PHI inventory, retention/deletion, key rollout and verified restore/rollback; RB-031 WebKit/CORS/WebSocket; RB-033 branch-protection evidence; legal/EDS; official Kaspi provider; physical Android; DICOM/PACS/LIS; Dental Lab D10 settlement; Marketplace/Supplier returns and payouts; Academy/Community completion; employer lifecycle; public discovery; and clinical/mobile acceptance of the odontogram remain OPEN or PARTIAL.
+- **Commercial policy unchanged:** diagnostic/3D centers, medical-analysis laboratories and dental laboratories retain separate active-branch subscriptions plus settlement-based transaction commissions. Clinic CRM SaaS remains a separate revenue stream.
+- **Environment boundary:** no production/staging database, PHI, secrets/keys, live payment provider, legal signature or production deployment was accessed or modified.
+
+**Release classification: NOT READY.**
+
+## Current release checkpoint — 2026-12-01 (Academy owner / supplier role coverage, PR #353)
+
+- **Main baseline:** `88ac207cefad1ba42e3b272b3e4a868662eb91bb`. **Candidate:** [PR #353](https://github.com/drtamirlan911-cell/DentVision1/pull/353), branch `integrate/jarvis-product-knowledge-20261125`, target `main`; OPEN / not merged. PR #351 remains separate and is not a wholesale merge target.
+- **Source HEAD before this checkpoint:** `ca5f251ea267e8a0309ff580453771777007b69d`. The release-blocker document update advances the branch again; all checks and Preview must be re-read on the post-documentation HEAD.
+- **Previous exact-head evidence:** at `a5be366725008b9a8d4208657bc0e1042a830ab3`, backend lint, frontend lint, unit tests, Quality Gate and RB-034 all passed. E2E was cancelled after later commits superseded that head. This does not certify the current candidate.
+- **Current candidate at checkpoint time:** CI (backend lint, frontend lint, unit tests and E2E), Quality Gate and RB-034 were in progress on `ca5f251`. Vercel Preview was QUEUED, not READY. A queued/building/limited Preview is not deployment verification.
+- **Academy owner:** self-service organization creation now assigns `academy_owner`, returns to `/academy/workspace`, and repairs legacy generic `owner` / `lecturer` assignments on idempotent retries. The scoped role receives only `academy.read`; course, learner and team operations also check immutable `Academy.ownerId` and the active Academy organization. It does not receive clinic `OWNER` rights or platform-wide `academy.manage`.
+- **Supplier staff:** E2E identities now represent supplier owner, manager and seller as real `SupplierMember.role` values. Their UI/Visual Agent journeys are distinct; team is owner-only and finance is owner/manager. No clinic-wide `MANAGER` role is granted to a supplier manager.
+- **Role sample:** role-design and Visual Agent matrices now each contain 27 identities. This is still a sample, not certification of all 8 clinic + 28 specialized diagnostic/laboratory role definitions. `job_seeker` remains a presentation alias; candidate lifecycle is exercised under the existing `STUDENT` account, not a distinct backend IAM role.
+- **Academy partial scope:** courses, students and team are connected in the owner workspace. Content, assessments, certificates, schedule and finance remain partial and must not be represented as completed.
+- **Remaining release blockers:** RB-029 historical PHI inventory/backfill, key lifecycle/rotation, retention/deletion and verified restore/rollback remain OPEN / P0; RB-031 WebKit/CORS/WebSocket and RB-033 branch-protection evidence remain OPEN; RB-035 full route × role × tenant × organization × clinic × branch × session authorization matrix remains OPEN. D1/D2 staging and restore, legal/EDS, official Kaspi evidence, Android runtime, DICOM/PACS/LIS, Dental Lab settlement, Marketplace/Supplier returns/payouts, Academy/Community completion, employer lifecycle and odontogram clinical/browser acceptance remain OPEN or PARTIAL.
+- **Commercial policy unchanged:** partner branch subscriptions plus transaction commissions remain active for diagnostic/3D centers, medical analysis laboratories and dental laboratories. Clinic CRM SaaS remains separate.
+- **Environment boundary:** no production/staging database, PHI, secrets/keys, payment provider, legal signature or production deployment was accessed or modified.
+
+**Release classification: NOT READY.** Cabinet-role improvements and green source checks do not establish complete role certification, operational readiness, regulatory compliance or production readiness.
+
+---
+
+## Current release checkpoint — 2026-11-30 (RBAC / clinic cabinet coverage follow-up, PR #353)
+
+- **Main baseline:** `88ac207cefad1ba42e3b272b3e4a868662eb91bb`. **Candidate:** [PR #353](https://github.com/drtamirlan911-cell/DentVision1/pull/353), branch `integrate/jarvis-product-knowledge-20261125`, target `main`; OPEN / not merged. PR #351 remains OPEN/DRAFT and is not a wholesale merge target.
+- **Source snapshot before this checkpoint:** `3939205282f66aae07becc9b57f11ec29dafd381`. The previous source SHA `fadf7d0dce118ddbb2470db185dd6b6484dbc9d7` passed Quality Gate and RB-034; CI was cancelled when later commits landed. The current candidate's CI, Quality Gate and RB-034 were running at this snapshot. The documentation commit changes the SHA again; exact-head checks must be re-read after it.
+- **Workspace identity:** `selectWorkspaceContext` now treats `scopeId` and `organizationId` as one identity pair and fails closed for stale or ambiguous matches. Tests cover reused scope IDs, mismatched organization claims, ambiguous organization-only matches and duplicate legacy scopes.
+- **Clinic RBAC:** `billing.write` is an action capability and no longer expands to the clinic Finance, Cashier or SaaS subscription navigation. `billing.manage` remains the elevated page grant. The canonical `RECEPTIONIST` role has an explicit page allowlist for front-desk workflows and the price list; medical charting, clinic administration, Finance, Cashier, inventory and subscription management remain excluded.
+- **Clinic browser/visual coverage:** role-design gate and Visual Agent now each declare 24 sample identities, including separate cashier, accountant and receptionist profiles. Receptionist browser journeys cover schedule, patients, visits and price list; cashier Visual Agent journeys cover the cash desk and public Shop. The sample still does not cover the full 8 clinic + 28 diagnostic/lab scoped-role inventory.
+- **Other role gaps remain:** supplier manager/seller, academy owner, job seeker and most diagnostic / medical-lab / dental-lab specialists still need independent identities, scoped switching, direct-route and mutation checks, tenant/branch isolation and responsive evidence. Academy owner workflows beyond courses, students and team remain partial.
+- **Vercel Preview:** combined status currently reports `failure` with `build-rate-limit`. This is a provider build-capacity limit, not proof of an application build failure and not a successful Preview. A deployment on the exact final PR SHA is still required.
+- **Commercial policy remains unchanged:** partner branch subscriptions plus transaction commissions remain active for Diagnostic / 3D centers, Medical Analysis laboratories and Dental laboratories. Clinic CRM SaaS remains separate.
+- **P0 / other OPEN release blockers:** RB-029 historical PHI inventory, key lifecycle/cutover, derivatives, retention/deletion and verified restore/rollback; RB-031 WebKit/CORS/WebSocket; RB-033 branch-protection evidence; RB-035 complete route × role × tenant × organization × clinic × branch × session authorization; D1/D2 staging and restore; Kazakhstan legal / EDS; official Kaspi provider evidence; physical Android acceptance; DICOM/PACS/LIS; Dental Lab D10 settlement; Marketplace/Supplier returns and payouts; Academy/Community; employer lifecycle; public discovery; and 32-tooth odontogram browser/clinical/mobile acceptance remain OPEN or PARTIAL.
+- **Environment boundary:** no production/staging database, PHI, secrets/keys, payment provider, legal signature or production deployment was accessed or modified.
+- **Release classification: NOT READY.** Navigation and scoped permission improvements do not certify all roles, partner workflows, production data lifecycle, legal/provider readiness or deployment readiness.
+
+---
+
+## Current release checkpoint — 2026-11-30 (RB-029 / RB-035 source remediation, PR #353)
+
+- **Main baseline:** `88ac207cefad1ba42e3b272b3e4a868662eb91bb`. **Candidate:** [PR #353](https://github.com/drtamirlan911-cell/DentVision1/pull/353), branch `integrate/jarvis-product-knowledge-20261125`, target `main`; OPEN / not merged. PR #351 remains OPEN/DRAFT and is not a wholesale merge target.
+- **Source HEAD before this documentation commit:** `87c3c5db2c741d8a543f34c9c3b48e8a735c9b74`. Exact-head CI and RB-034 were in progress/queued. Vercel READY Preview was not established. This documentation commit creates a new SHA; all gates and Preview must be rechecked on it.
+- **RB-029 source improvements:** versioned AES-256-GCM field cipher with key IDs and a reader-deployment write gate; backward-compatible legacy reads; PHI re-encryption helpers; guarded dry-run/target-bound backfill with `--rotate-keys` for structured medical history and encrypted IIN; count-only preflight; optimistic compare-and-set; stable IIN blind index explicitly preserved.
+- **RB-029 backup export:** explicit `backup.read` plus active IAM organization/branch authorization; branch-aware queries; per-type exclusion manifest; browser-side AES-256-GCM encrypted download with PBKDF2-derived key; local passphrase not sent to server; explicit user confirmation before data fetch. No restore/import rehearsal is implemented or claimed.
+- **RB-029 AI thread deletion:** authenticated server route already exists, deletes only caller-owned active-workspace session transactionally and creates a new session; transcript children cascade. Route/lifecycle/store tests cover foreign-scope denial. Earlier inventory note saying the route was missing is superseded. AI Memory/derived PHI retention, deletion and downstream copies remain open.
+- **RB-035 source improvement:** per-request active session check is centralized in `hasActiveSession`, binding the active session to both session ID and authenticated user and failing closed when missing/expired/revoked/unverifiable. Existing canonical IAM branch access and tests cover archived/revoked branch states, branch allow-lists and tenant mismatch. Complete route × role × tenant × branch × session matrix remains OPEN.
+- **HMAC/key boundary:** do not change `ENCRYPTION_KEY` until a separately versioned/dual-read HMAC blind-index migration for `Patient.iinHash` is designed and tested. V2 field-key rotation uses the separate keyring and does not reindex the blind index.
+- **No execution evidence:** no historical count/backfill, V2 key deployment, HMAC migration, staged snapshot, backup restore, rollback rehearsal or provider reconciliation was performed. All source safeguards remain unproven against staging data.
+- **Other OPEN/PARTIAL release gates:** RB-031 WebKit/CORS/WebSocket; RB-033 branch protection; D1/D2 staging and restore; legal/EDS; official Kaspi provider; physical Android; DICOM/PACS/LIS; Dental Lab D10 settlement; Marketplace/Supplier returns and seller settlement; Academy/Community; employer lifecycle; public discovery; 32-tooth odontogram browser/clinical/mobile acceptance.
+- **Commercial policy remains unchanged:** partner branch subscriptions plus transaction commissions remain active for Diagnostic / 3D centers, Medical Analysis laboratories and Dental laboratories. Clinic CRM SaaS remains separate.
+- **Environment boundary:** no production/staging DB, PHI, secrets/keys, payment provider, legal signature or production deployment was accessed or modified.
+- **Release classification: NOT READY.** Source remediation does not constitute deployed key management, historical PHI closure, restore evidence, complete route authorization acceptance or operational readiness.
+
+---
+
+## Current release checkpoint — 2026-11-29 (PR #353 platform-role context return)
+
+- **Main baseline:** `88ac207cefad1ba42e3b272b3e4a868662eb91bb`. **Candidate:** [PR #353](https://github.com/drtamirlan911-cell/DentVision1/pull/353), branch `integrate/jarvis-product-knowledge-20261125`, target `main`; OPEN / not merged. PR #351 remains OPEN/DRAFT and must not be merged wholesale.
+- **Source HEAD before this documentation commit:** `3111683cdee829204954c98c740de9eff97e92df`. The final documentation commit will change the PR HEAD again. Exact-head CI, Quality Gate and RB-034 were not yet available for `3111683` at checkpoint time; do not reuse prior SHA results as current certification.
+- **Previous verified source SHA only:** `e7fb325f8abada2f695b8c339809aa6c2d9de78b` passed CI [46277879563](https://github.com/drtamirlan911-cell/DentVision1/actions/runs/46277879563), Quality Gate [46277879584](https://github.com/drtamirlan911-cell/DentVision1/actions/runs/46277879584) and RB-034 [46277879561](https://github.com/drtamirlan911-cell/DentVision1/actions/runs/46277879561). E2E: core 263 passed / 5 skipped; Browser UX 4 passed; Mobile Design 16 passed; Role & Context 148 passed / 28 skipped; Visual Agent 48 passed; Business Owner 11 passed; Organization Owner 8 passed; Playwright CLI smoke and Visual Release Gate passed. This evidence belongs only to `e7fb325`.
+- **Navigation remediation:** Jobs header actions are width-bounded and wrap; Super Admin statistics use responsive grid breakpoints and wrap long values; patient/student users return to personal cabinets. A later visual review found the same incorrect organization-connect prompt for global `superadmin` and `support` roles. Current source maps those roles to `/admin` and `/help?view=queue`, respectively, and gives their personal/platform home priority when no organization is active. Regression tests include multiple membership contexts.
+- **Context-switch boundary:** authenticated server-side workspace switching remains the only way to activate an organization. The switch event resets the shared query cache and AI state; branch changes remain explicit. This is a navigation/data-cache correction, not permission expansion.
+- **Vercel Preview:** current combined status was PENDING at the time of this checkpoint (deployment target: [Vercel deployment](https://vercel.com/drtamirlan911-5163s-projects/dent-vision1/4TMveoxJUijMQ1SDa8vTbdDstUGi)). PENDING is not READY; no older deployment can certify the latest SHA.
+- **Release blockers remain OPEN:** RB-029 P0 historical PHI inventory/lifecycle, key rotation/old-key handling, legacy-worker drain, encrypted derivatives, retention/export/deletion, backup/restore and rollback; RB-031 WebKit/CORS/WebSocket; RB-033 branch-protection evidence; RB-035 full route × role × tenant × organization × clinic × branch × active/revoked/expired-session matrix; D1/D2 staging/restore; Kazakhstan legal / EDS; official Kaspi provider evidence; physical Android acceptance; DICOM/PACS/LIS; Dental Lab D10 settlement; Marketplace/Supplier returns and settlement; Academy/Community; employer lifecycle; public discovery; and browser/clinical/mobile acceptance of the 32-tooth odontogram.
+- **Commercial policy remains unchanged:** partner branch subscriptions **plus** transaction commissions remain active for Diagnostic / 3D centers, Medical Analysis laboratories and Dental laboratories. Clinic CRM SaaS remains separate. The withdrawn commission-only amendment is not active policy.
+- **Environment boundary:** no production/staging database, PHI, secrets/keys, payment provider, legal signature or production deployment was accessed or modified.
+- **Release classification: NOT READY.** Passing source gates on an earlier SHA and navigation improvements do not establish regulatory, data-lifecycle, preview, provider, mobile or operational readiness. Rerun exact-head CI, Quality Gate, RB-034 and Preview after this documentation commit.
+
+---
+
+## Previous release checkpoint — 2026-11-29 (before platform-role context return)
+
+- **Candidate:** [PR #353](https://github.com/drtamirlan911-cell/DentVision1/pull/353), branch `integrate/jarvis-product-knowledge-20261125`, target `main`. PR remains OPEN / not merged. PR #351 remains a separate draft and must not be merged wholesale.
+- **Code checkpoint before this documentation update:** `7e5cdce34a6b6e9f10c46c987effcd24dae49bd2`. Exact-head Quality Gate and RB-034 were in progress; CI was queued. Vercel Preview was pending at that time. These statuses are not a release pass; rerun/check all required gates on the final post-documentation head.
+- **Global navigation included:** active-context-only selection, one-click return to role-specific cabinet, organization type and scoped role labels, search by organization/type/role for larger memberships, shortened role-first sidebar with ecosystem destinations in a secondary area, and mobile bottom navigation returning to the active workspace.
+- **Protected route behavior:** supplier, employer, lecturer and diagnostic/lab deep links are scoped to the selected organization; diagnostic tab routes are matched to the active role's allowed sidebar destinations. Backend endpoints remain authoritative.
+- **Release blockers remain OPEN:** RB-029 P0 historical PHI lifecycle and verified backup/restore; RB-031 WebKit/CORS/WebSocket; RB-033 branch-protection evidence; RB-035 full patient/clinical/billing route × role × tenant × branch × session matrix; D1/D2 staging and restore; Kazakhstan legal / EDS; official Kaspi provider evidence; physical Android acceptance; diagnostics/PACS/DICOM and LIS; Dental Lab D10 settlement; Marketplace/Supplier returns and settlement; Academy/Community; employer lifecycle; public discovery; and WebGL odontogram browser/clinical acceptance.
+- **Commercial policy:** partner branch subscriptions plus transaction commissions remain active for Diagnostic / 3D centers, Medical Analysis laboratories and Dental laboratories. Clinic CRM SaaS remains separate. The withdrawn 2026-11-26 commission-only amendment is not active policy.
+- **Environment boundary:** no production/staging database, PHI, secrets, payment provider, legal signature or production deployment was accessed or modified.
+- **Release classification: NOT READY.** Navigation fixes and passing source checks do not establish production, legal, provider, mobile or operational readiness.
+
+---
+
+## Historical release checkpoint — 2026-11-26 (superseded by 2026-11-27 policy / source audit)
+
+- **Current main:** `88ac207cefad1ba42e3b272b3e4a868662eb91bb`; PR #352 is merged.
+- **Current candidate:** PR [#353](https://github.com/drtamirlan911-cell/DentVision1/pull/353), branch `integrate/jarvis-product-knowledge-20261125`, verified code SHA `96ef732508d3097ef0466018aa4831b129a4e895`. It is 100 commits ahead / 0 behind main, 126 changed files, OPEN / not merged. PR #351 remains OPEN/DRAFT; do not merge its older overlapping branch independently.
+- **Exact source gate results on `96ef732508d3097ef0466018aa4831b129a4e895`:** CI [45626319064] SUCCESS; Quality Gate [45626319150] SUCCESS; RB-034 [45626319094] SUCCESS. E2E detail: Core 262 passed / 5 skipped; Browser UX 4 passed; Mobile Design 16 passed; Role/Context 147 passed / 28 skipped; Visual Agent 48 passed; Business Owner 11 passed; Organization Owner 8 passed; Playwright CLI smoke and Visual Release Gate passed. Frontend lint, backend lint and lint-test jobs succeeded. PR review threads: 0 unresolved.
+- **Vercel Preview is still a blocker for this SHA:** no Vercel deployment was found for `96ef732508d3097ef0466018aa4831b129a4e895`; GitHub combined status links to the Vercel build-rate-limit gate. The last READY deployment found on the branch used older SHA `8133e87f0d5b69de4d1e8104157c7127122dcf31`; it is not current Preview evidence.
+- **Do not clear release blockers based on source CI.** The PR #353 changes add branch ownership and safer, read-only AI workspace projections but do not complete partner workflows, production integration, historical data protection or regulatory acceptance.
+- **RB-029 remains P0 / OPEN:** historical Patient/AI derivative PHI inventory and count/backfill; legacy worker drain and strict cutover; key versioning/rotation and old-key handling; retention/export/deletion; encryption of derived copies; verified backup/restore and rollback; exception reconciliation; approved staging dry-run/apply remain outstanding. No historical PHI operation was performed.
+- **RB-031 remains OPEN:** WebKit OPTIONS/CORS/WebSocket behavior and production-equivalent evidence are not closed.
+- **RB-033 remains OPEN / NOT VERIFIED:** required main-branch protection and required-check policy still need authoritative repository settings evidence.
+- **RB-035 remains OPEN:** full patient/clinical/billing route × role × tenant × organization × clinic × branch × active/revoked/expired-session matrix, partner-branch coverage and an explicitly authorized archive-history read policy remain outstanding.
+- **Other OPEN/PARTIAL release gates:** D1/D2 approved staging and verified backup/restore; legal templates and EDS/signature; official Kaspi merchant and callback/provider evidence; physical Android runtime; diagnostics/PACS/DICOM and complete medical-lab/LIS workflows; Dental Lab D10 logistics/settlement; Marketplace/Supplier returns and seller settlement; Academy/Community full workflows; employer lifecycle; public discovery; and true 32-tooth WebGL odontogram.
+- **Environment boundary:** migrations were exercised only in the isolated GitHub Actions E2E database. No production/staging database, PHI, secret/key, payment provider, legal signature or production deployment was accessed or modified.
+- **Release remains NOT READY.** The new documentation-only commit changes the PR head and must receive fresh exact-head CI, Quality Gate, RB-034 and Preview checks; the currently recorded green source checks refer to `96ef732508d3097ef0466018aa4831b129a4e895` before that documentation commit.
+
+---
+
 ## Current checkpoint — 2026-11-19 (RB-035 expanded source review)
 
 - **Current main remains** da1257fc650f536c76583bdff570906290b92bcd; PR #349 is merged with exact CI/Quality Gate/Vercel success. The next candidate is PR #350 / security/rb035-inactive-branch-access-main-20261119; it is not merged.
@@ -224,17 +356,7 @@ This entry supersedes stale source-level claims below where explicitly noted, bu
 
 ## Open
 
-### RB-037 — Clinical diagnostic confirmation/signing is not doctor-only
-- **Status:** OPEN — P0; current-main source review confirms non-clinical clinic roles can confirm or sign clinical diagnostic results. No code fix or regression gate is merged yet.
-- **Area:** Diagnostics / clinical authorship / patient medical record.
-- **Evidence (main at `2ff887f4944cb1eb8c0e05001fbcc44ef9abde09`):
-  - `POST /referrals/:id/confirm-ai-result` uses `requireReferralAccess()`; `confirmAiResult()` authorizes organization roles `owner`, `org_owner`, `admin`, `org_admin`, and `doctor`, with a legacy clinic-membership fallback.
-  - `POST /referrals/:id/results/sign` uses clinic referral access, and `saveAndSignResult()` accepts `DOCTOR`, `OWNER`, and `DIRECTOR` for clinic-side signing. For non-partner signers, it completes the referral and writes a Visit into the patient chart.
-  - Master Spec §12 states that AI diagnostic output remains assistive until the required professional confirmation step. Operational clinic membership must not itself confer clinical authorship.
-- **Required policy:** clinic-side AI-result confirmation and patient-record signing require an authenticated DOCTOR with active clinic and branch access (and assigned-referral/clinical assignment constraints where applicable). OWNER, ADMIN, DIRECTOR, MANAGER, ASSISTANT, CASHIER and SUPERADMIN must not gain clinical-signing authority from operational/platform privileges alone. Partner diagnostic-center/laboratory signers retain only their separately scoped signer roles and must not write into the clinic patient chart.
-- **Required regression matrix:** deny non-doctor clinic roles on both endpoints; allow an authorized doctor in the correct clinic/branch; deny another clinic/branch; deny SUPERADMIN without clinical assignment; preserve allowed partner signing without clinic-chart insertion.
-- **Release gate:** exact-head unit + E2E negative matrix, role/tenant/branch checks, audit attribution, and verification that rejected callers cannot complete referrals or create Visit rows. RB-037 stays OPEN until these pass.
-
+> RB-037 is resolved; its evidence is recorded in the exact-head checkpoint dated 2026-11-08 above. It is intentionally excluded from the active blocker list.
 
 ### RB-029 — Patient clinical history JSON is not encrypted at rest
 - **Status:** OPEN — versioned application-layer encrypted JSON envelope and compatibility paths implemented on the current candidate; staging dry run and release verification remain outstanding
@@ -776,7 +898,7 @@ Parallel-branch evidence retained during integration; reconcile against the curr
 
 - Added docs/MASTER_SPEC_COMPLIANCE_AUDIT.md, a section-by-section review of all 24 Master Spec 5.0 sections against source, schema, generated inventories, E2E tests and exact-head CI.
 - Audit outcome at HEAD 1284de604b638937ee2939f3f198f8674a5fa6d4: 18 PARTIAL, 4 OPEN, 2 GUIDANCE; no section is certified end-to-end. Release remains NOT READY; PR #330 stays Draft.
-- Explicit missing capability recorded: Shop order cancellation currently returns 404 in SHOP-013. The audit also records missing independent dental-lab owner E2E proof, public participant profile redirects, accepted-paid-settled / medical-analysis settlement gap, 32-tooth WebGL/3D odontogram, PHI transcript/backfill and Android runtime evidence.
+- Historical audit note at that older HEAD: Shop order cancellation was recorded as returning 404. This was subsequently implemented on PR #330 and is covered by the current `PATCH /api/shop/orders/:id/cancel` route, buyer-cancellation service tests and `e2e/tests/marketplace.spec.ts` SHOP-013 scenario. Current PR #353 still requires exact-head CI/E2E confirmation. The audit also records missing independent dental-lab owner E2E proof, public participant profile redirects, accepted-paid-settled / medical-analysis settlement gap, 32-tooth WebGL/3D odontogram, PHI transcript/backfill and Android runtime evidence.
 - Current exact-head CI 41183045451 is still running at Role/Context; core E2E, Browser UX and Mobile Design passed. Quality Gate 41183045517 and RB-034 diagnostic 41183045421 passed. This is not full release verification.
 - This is a source/test audit only. No staging/production migration, PHI backfill, payment-provider callback, branch-rule change, Android device test or merge was performed.
 
@@ -976,3 +1098,21 @@ ACADEMY-010/011 are not resolved: core E2E on ce6347e4 had 259 passed, 5 skipped
 - Academy protected update/delete still fail E2E on 404 despite route/handler/course-found/history-conflict markers matching; new response writer instrumentation records the actual status/JSON writer. Keep ACADEMY-010/011 OPEN until 409 is returned and learner course/lesson/enrollment records are proven unchanged.
 - On previous SHA b580006, core E2E 259 passed, 5 skipped, 2 failed; backend/frontend lint, full lint/test, Quality Gate, RB-034, Browser UX and Mobile Design succeeded. Role/context and later owner/visual gates were still running when checked. This does not satisfy merge/release gate.
 - Partner branch monthly invoicing/QR/payment initiation/settlement is present, not automatic recurring debit. Partner verticals remain PARTIAL; paid-entitlement enforcement across all APIs, dunning, proration, refunds/credit notes, tax/EDS, bank reconciliation and live Kaspi acceptance remain OPEN.
+
+
+
+## 2026-11-27 — Reaffirmed partner branch monetization policy (PR #353)
+
+The 2026-11-26 CRM-only / commission-only amendment was an incorrect interpretation and is withdrawn. The active authority is the corrected v1.3 of `docs/business/DENTVISION_PARTNER_ECONOMICS.md`.
+
+- Clinic CRM SaaS remains a distinct recurring subscription.
+- Diagnostic / 3D centers pay **₸49,900 per active billable branch / month plus 7%** on eligible settled transactions.
+- Medical-analysis laboratories pay **₸19,900 per active billable branch / month plus 6%** on eligible settled transactions.
+- Dental laboratories pay **₸29,900 per active billable branch / month plus the case commission** defined by the active volume tiers.
+- Marketplace sellers, academies / lecturers, employers and other partner types follow their separately defined economics. Do not invent a branch tariff for a vertical without one.
+- PR #353 restores partner branch-subscription invoice issuance, the monthly invoicing cron and in-app finance notifications, the partner Finance UI and Platform Finance visibility. Monthly invoicing is not an automatic recurring debit.
+- Branch subscriptions and transaction commissions are separate revenue streams. Commission is earned only on successful settlement; refunds and chargebacks use compensating ledger events.
+- Existing invoices, payments, subscription rows and revenue entries remain immutable. No automatic legacy re-pricing, deletion, refund or balance closure is authorized.
+- Partner verticals remain PARTIAL until paid-entitlement enforcement, dunning / recovery, proration / credits, refunds / credit notes, VAT / EDS, bank reconciliation, official Kaspi acceptance, payout and full operational lifecycle evidence are complete.
+
+**Release remains NOT READY.** This correction fixes commercial-policy alignment; it does not close staging, privacy, legal, provider, mobile, RB-029, RB-031, RB-033, RB-035 or product-completeness blockers.

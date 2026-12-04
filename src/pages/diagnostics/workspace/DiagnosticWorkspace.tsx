@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { useQuery } from '@tanstack/react-query'
 import { Building2, CalendarClock, DollarSign, FileText, FlaskConical, TrendingUp, Users, Wallet } from 'lucide-react'
@@ -10,6 +11,7 @@ import { Badge } from '@/components/ui/ds/Badge'
 import { Tabs } from '@/components/ui/ds/Misc'
 import { countAwaitingAction, countByPhase, type PhaseId } from '@/lib/referralStatus'
 import { selectWorkspaceContext } from '@/lib/workspaceContext'
+import { resolveWorkspaceTab } from '@/lib/workspaceNavigation'
 import { queryKeys } from '@/queries/keys'
 import { useAuth } from '@/store/auth.store'
 import { useIam } from '@/iam'
@@ -30,6 +32,7 @@ import { TeamTab } from './TeamTab'
 import { WorklistTab } from './WorklistTab'
 import { ModalitiesTab } from './ModalitiesTab'
 import { OrganizationOnboarding } from '@/components/OrganizationOnboarding'
+import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart'
 
 /**
  * One workspace for diagnostic centres and laboratories.
@@ -42,8 +45,12 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
   const { user, activeWorkspace, workspaceContexts } = useAuth()
   const iam = useIam()
   const ecosystem = useEcosystemUrlContext()
-  const isSuperadmin = user?.role === 'superadmin'
-  const activeScopeType = String(activeWorkspace?.scopeType || user?.organizationType || '').toUpperCase()
+  const isSuperadmin = String(user?.platformRole || user?.role || '').toLowerCase() === 'superadmin'
+  const activeScopeType = String(activeWorkspace?.scopeType || '').toUpperCase()
+  const roleKey = String(activeWorkspace?.roleKey || activeWorkspace?.role || (isSuperadmin ? user?.effectiveRole || user?.role : '') || '').toLowerCase()
+  const isFinanceRole = /(finance|cashier|accountant)/.test(roleKey)
+  const isRadiologyRole = /(radiologist|radiology_technician)/.test(roleKey)
+  const isReceptionRole = /(reception|operator)/.test(roleKey)
 
   const claimedKind: OrgKind | undefined =
     activeScopeType === 'LABORATORY' ? 'LAB'
@@ -51,7 +58,15 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
         : undefined
 
   const [orgId, setOrgId] = useState<string>('')
-  const [activeTab, setActiveTab] = useState('referrals')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const requestedTab = searchParams.get('tab')
+  const [activeTab, setActiveTabState] = useState(requestedTab || 'referrals')
+  const setActiveTab = (nextTab: string) => {
+    setActiveTabState(nextTab)
+    const next = new URLSearchParams(searchParams)
+    next.set('tab', nextTab)
+    setSearchParams(next, { replace: true })
+  }
   const [phaseFilter, setPhaseFilter] = useState<PhaseId | null>(null)
 
   const contextsQuery = useQuery({
@@ -68,13 +83,14 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
     [contextsData, workspaceContexts],
   )
 
-  const selectedDiagnosticContext = useMemo(
-    () => selectWorkspaceContext(diagnosticContexts, {
-      scopeId: activeWorkspace?.scopeId || user?.organizationOriginalId,
-      organizationId: activeWorkspace?.organizationId || user?.organizationId,
-    }),
-    [diagnosticContexts, activeWorkspace, user?.organizationOriginalId, user?.organizationId],
-  )
+  const selectedDiagnosticContext = useMemo(() => {
+    if (!activeWorkspace || !['DIAGNOSTIC_CENTER', 'LABORATORY'].includes(activeScopeType)) return null
+    return diagnosticContexts.find((context: any) => context.id === activeWorkspace.id)
+      || selectWorkspaceContext(diagnosticContexts, {
+        scopeId: activeWorkspace.scopeId,
+        organizationId: activeWorkspace.organizationId,
+      }, { allowSingleFallback: false })
+  }, [diagnosticContexts, activeWorkspace, activeScopeType])
   const inferredKind: OrgKind | undefined = selectedDiagnosticContext?.scopeType === 'LABORATORY'
     ? 'LAB'
     : selectedDiagnosticContext?.scopeType === 'DIAGNOSTIC_CENTER' ? 'CENTER' : undefined
@@ -93,15 +109,16 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
   const isOwnOrg = activeScopeType === config.organizationType
   const ownOrgId = activeWorkspace?.scopeType === config.organizationType
     ? activeWorkspace.scopeId
-    : user?.organizationOriginalId || user?.organizationId || ''
-  const partnerBillingOrganizationId = activeScopeType === config.organizationType
-    ? String(activeWorkspace?.organizationId || user?.organizationId || '')
     : ''
-
-  const myOrgs = useMemo(
-    () => diagnosticContexts.filter((c: any) => c.scopeType === config.organizationType),
-    [diagnosticContexts, config.organizationType],
-  )
+  // Work queues use the vertical's legacy center/lab ID (scopeId), while team
+  // invitations and branch membership APIs require the canonical Organization ID.
+  // Keep these identifiers separate instead of passing scopeId to TeamTab.
+  const teamOrganizationId = activeWorkspace?.scopeType === config.organizationType
+    ? String(activeWorkspace.organizationId || selectedDiagnosticContext?.organizationId || orgId)
+    : orgId
+  const partnerBillingOrganizationId = activeWorkspace?.scopeType === config.organizationType
+    ? String(activeWorkspace.organizationId || '')
+    : ''
 
   const { data: catalogueData } = useQuery({
     queryKey: ['diagnostics', 'orgs', kind],
@@ -112,7 +129,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
 
   const pickable = isSuperadmin
     ? catalogue.map((org: any) => ({ id: org.id, name: org.name, city: org.city }))
-    : myOrgs.map((ctx: any) => ({ id: ctx.scopeId, name: ctx.name, city: undefined }))
+    : []
 
   const contextualOrgId = ecosystem.organizationId
   const contextualOrgAuthorized =
@@ -129,8 +146,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
       return
     }
     if (isOwnOrg && ownOrgId) { setOrgId(ownOrgId); return }
-    if (!orgId && !isSuperadmin && myOrgs.length === 1) setOrgId(myOrgs[0].scopeId)
-  }, [contextualOrgId, contextualOrgAuthorized, isOwnOrg, ownOrgId, orgId, isSuperadmin, myOrgs])
+  }, [contextualOrgId, contextualOrgAuthorized, isOwnOrg, ownOrgId, orgId, isSuperadmin])
 
   // Membership in another organization does not activate that context.
   // Diagnostic API access is available only in the active authorized context;
@@ -138,13 +154,6 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
   const hasDiagnosticAccess = !requiresWorkspaceSelection && (isSuperadmin || (isOwnOrg && orgId === ownOrgId && (canReadOperations || canReadPartnerBilling)))
   const needsOnboarding = !pinnedKind && !claimedKind && !requiresWorkspaceSelection && !isOwnOrg && !isSuperadmin
     && !contextsLoading && !contextsError && diagnosticContexts.length === 0
-
-  useEffect(() => {
-    if (kind === 'CENTER' && canReadOperations) setActiveTab('worklist')
-    else if (canReadOperations) setActiveTab('referrals')
-    else if (canReadPartnerBilling) setActiveTab('finance')
-    else setActiveTab('')
-  }, [kind, canReadOperations, canReadPartnerBilling])
 
   const scope = config.referralScope(orgId)
   const { data: referralsData } = useQuery({
@@ -160,6 +169,20 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
   const counts = useMemo(() => countByPhase(referrals), [referrals])
   const awaiting = useMemo(() => countAwaitingAction(referrals), [referrals])
 
+  const roleGuide = isFinanceRole
+    ? { role: roleKey.includes('cashier') ? 'Кассир' : 'Финансовый специалист', heading: 'Принимайте оплату и следите за расчётами', description: 'Ваш рабочий раздел — касса и финансовые операции. Клинические и организационные настройки не нужны для ежедневной работы.', steps: ['Откройте кассу или расчёты', 'Найдите нужное направление и проверьте сумму', 'Зафиксируйте оплату и проверьте статус расчёта'] }
+    : isRadiologyRole
+      ? { role: roleKey.includes('technician') ? 'Рентген-лаборант' : 'Рентгенолог', heading: 'Выполняйте исследования и проверяйте результаты', description: 'Начинайте с рабочей очереди. В карточке направления проверяйте клинический контекст, выполняйте свой этап и передавайте результат следующему специалисту.', steps: ['Откройте рабочую очередь или направления', 'Проверьте данные и статус исследования', 'Завершите свой этап и передайте результат'] }
+      : isReceptionRole
+        ? { role: roleKey.includes('reception') ? 'Регистратор' : 'Оператор', heading: 'Принимайте новые направления и организуйте запись', description: 'Сначала обработайте новые входящие направления. Проверяйте, кто направил пациента, какие данные уже заполнены и какой следующий шаг требуется.', steps: ['Откройте входящие направления', 'Проверьте данные и назначьте следующий шаг', 'Передайте направление ответственному специалисту'] }
+        : roleKey.includes('quality')
+          ? { role: 'Специалист контроля качества', heading: 'Проверяйте полноту и корректность результата', description: 'Работайте с результатами, ожидающими проверки. Не изменяйте исходные данные без зафиксированной причины.', steps: ['Откройте очередь результатов', 'Проверьте обязательные данные и вложения', 'Зафиксируйте проверку или замечание'] }
+          : { role: roleKey.includes('owner') ? 'Владелец центра' : roleKey.includes('admin') || roleKey.includes('manager') ? 'Руководитель' : 'Сотрудник диагностики', heading: 'Сначала обработайте задачи, ожидающие действия', description: 'Рабочая очередь показывает незавершённые направления. Команда, оборудование, услуги и финансы находятся в отдельных разделах и открываются только при наличии соответствующих прав.', steps: ['Проверьте количество задач в очереди', 'Откройте направление и выполните доступное действие', 'Передайте работу следующему ответственному'] }
+  const roleStartTab = isFinanceRole
+    ? (canReadOperations && canManageBilling ? 'cashier' : canReadPartnerBilling ? 'finance' : kind === 'CENTER' ? 'worklist' : 'referrals')
+    : kind === 'CENTER' && canReadOperations ? 'worklist'
+      : canReadOperations ? 'referrals' : canManageBilling ? 'cashier' : 'finance'
+
   const tabs = [
     ...(kind === 'CENTER' && canReadOperations ? [
       { id: 'worklist', label: 'Рабочая очередь', icon: <FileText size={14} /> },
@@ -168,7 +191,9 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
     ...(kind === 'CENTER' && canManageCatalog ? [
       { id: 'modalities', label: 'Оборудование', icon: <FlaskConical size={14} /> },
     ] : []),
-    ...(canManageBilling ? [
+    // The patient payment queue contains referral/patient context. A finance-only
+    // partner role can read settlements but must not enter the clinical cashier queue.
+    ...(canReadOperations && canManageBilling ? [
       { id: 'cashier', label: 'Касса', icon: <Wallet size={14} /> },
     ] : []),
     ...(canReadOperations ? [
@@ -188,6 +213,32 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
     ] : []),
   ]
 
+  const primaryTabIds = new Set(['worklist', 'referrals', 'online-bookings'])
+  const primaryTabs = tabs.filter((tab) => primaryTabIds.has(tab.id))
+  const secondaryTabs = tabs.filter((tab) => !primaryTabIds.has(tab.id))
+  const activeSecondaryTab = secondaryTabs.find((tab) => tab.id === activeTab)
+
+  const availableTabIds = tabs.map((tab) => tab.id)
+  const fallbackTab = availableTabIds.includes(roleStartTab)
+    ? roleStartTab
+    : availableTabIds[0] || ''
+  const availableTabSignature = availableTabIds.join('|')
+
+  // The route is the source of truth for sidebar deep-links and browser
+  // back/forward. Invalid or unauthorized tab requests fall back to the
+  // first role-allowed workspace section instead of showing an empty panel.
+  useEffect(() => {
+    const allowedTabs = availableTabSignature ? availableTabSignature.split('|') : []
+    const nextTab = resolveWorkspaceTab(requestedTab, allowedTabs, fallbackTab)
+    setActiveTabState(nextTab)
+    if (requestedTab !== nextTab) {
+      const next = new URLSearchParams(searchParams)
+      if (nextTab) next.set('tab', nextTab)
+      else next.delete('tab')
+      setSearchParams(next, { replace: true })
+    }
+  }, [requestedTab, availableTabSignature, fallbackTab, searchParams, setSearchParams])
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
@@ -200,6 +251,18 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
         icon={<FlaskConical size={22} />}
         actions={<Badge variant="outline">{kind === 'CENTER' ? 'Центр' : 'Лаборатория'}</Badge>}
       />
+
+      {orgId && hasDiagnosticAccess && (canReadOperations || canReadPartnerBilling || canManageBilling) && (
+        <WorkspaceRoleStart
+          roleLabel={roleGuide.role}
+          compact
+          heading={roleGuide.heading}
+          description={roleGuide.description}
+          steps={roleGuide.steps}
+          actionLabel="Открыть мой рабочий раздел"
+          onAction={() => setActiveTab(roleStartTab)}
+        />
+      )}
 
       {(ecosystem.patientId || ecosystem.caseId) && (
         <EcosystemCaseFlow context={ecosystem} compact />
@@ -275,8 +338,31 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
             </Card>
           )}
 
-          <div className="-mx-4 px-4 sm:mx-0 sm:px-0">
-            <Tabs tabs={tabs} active={activeTab} onChange={setActiveTab} wrap />
+          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            {primaryTabs.length > 0 && (
+              <div className="-mx-4 min-w-0 px-4 sm:mx-0 sm:px-0">
+                <Tabs
+                  tabs={primaryTabs}
+                  active={primaryTabs.some((tab) => tab.id === activeTab) ? activeTab : ''}
+                  onChange={setActiveTab}
+                  wrap
+                />
+              </div>
+            )}
+            {secondaryTabs.length > 0 && (
+              <label className="flex min-w-0 items-center gap-2 sm:max-w-xs sm:shrink-0">
+                <span className="shrink-0 text-xs text-txt-muted">Дополнительно</span>
+                <select
+                  aria-label="Дополнительные разделы"
+                  value={activeSecondaryTab?.id || ''}
+                  onChange={(event) => setActiveTab(event.target.value)}
+                  className="min-h-11 min-w-0 flex-1 rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary focus:outline-none focus:ring-1 focus:ring-dv-gold"
+                >
+                  <option value="" disabled>Другие разделы</option>
+                  {secondaryTabs.map((tab) => <option key={tab.id} value={tab.id}>{tab.label}</option>)}
+                </select>
+              </label>
+            )}
           </div>
 
           {activeTab === 'worklist' && kind === 'CENTER' && <WorklistTab config={config} orgId={orgId} />}
@@ -288,11 +374,11 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
           )}
           {activeTab === 'finance' && <div className="space-y-4">
             <DiagnosticSettlements />
-            {partnerBillingOrganizationId && <PartnerBranchSubscriptionBilling organizationId={partnerBillingOrganizationId} canReadBilling={canReadPartnerBilling} canManageBilling={canManagePartnerBilling} />}
+            {partnerBillingOrganizationId && <PartnerBranchSubscriptionBilling key={partnerBillingOrganizationId} organizationId={partnerBillingOrganizationId} canReadBilling={canReadPartnerBilling} canManageBilling={canManagePartnerBilling} />}
           </div>}
           {activeTab === 'services' && <ServicesTab config={config} orgId={orgId} />}
           {activeTab === 'payments' && <PaymentsTab config={config} orgId={orgId} />}
-          {activeTab === 'team' && <TeamTab config={config} orgId={orgId} />}
+          {activeTab === 'team' && <TeamTab config={config} orgId={teamOrganizationId} />}
         </>
       )}
     </motion.div>

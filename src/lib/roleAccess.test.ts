@@ -14,6 +14,8 @@ describe('roleAccess', () => {
     expect(pageIdFromPath('/supplier')).toBe('supplier')
     expect(pageIdFromPath('/shop/orders')).toBe('shop')
     expect(pageIdFromPath('/community')).toBe('community')
+    expect(pageIdFromPath('/career')).toBe('profile')
+    expect(pageIdFromPath('/career/applications')).toBe('profile')
   })
 
   it('maps real diagnostics routes to their IAM page ids', () => {
@@ -44,6 +46,12 @@ describe('roleAccess', () => {
     expect(canAccessPage(assistant, 'medical-card')).toBe(false)
     expect(canAccessPage(assistant, 'lab')).toBe(false)
     expect(canAccessPage(assistant, 'schedule')).toBe(true)
+  })
+
+  it('keeps career URLs inside the authenticated personal-profile ACL', () => {
+    expect(canAccessPage(['profile'], pageIdFromPath('/career'))).toBe(true)
+    expect(canAccessPage(['profile'], pageIdFromPath('/career/offers'))).toBe(true)
+    expect(canAccessPage(['shop'], pageIdFromPath('/career'))).toBe(false)
   })
 
   it('maps community access to the unified page ACL', () => {

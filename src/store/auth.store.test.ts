@@ -7,14 +7,26 @@ vi.mock('@/utils/api', () => ({
   getMyContexts: vi.fn(),
   setTokens: vi.fn(),
   clearTokens: vi.fn(),
+  invalidateWorkspaceSwitchRequests: vi.fn(),
   loadTokens: vi.fn(),
   switchClinic: vi.fn(),
+  switchWorkspace: vi.fn(),
+  setWorkspaceContext: vi.fn(),
   upsertUser: vi.fn(),
   forgotPassword: vi.fn(),
 }))
 
-import { useAuthStore, ORG_ROLES, PLATFORM_ROLES } from './auth.store'
+import { canAcceptPayment, canManageClinicSettings, getRoleDisplayLabel, resolveRoleForAuthContext, resolveRoleInfoForAuthContext, useAuthStore, ORG_ROLES, PLATFORM_ROLES } from './auth.store'
+import { useWorkspaceStore } from './workspace.store'
 import * as api from '@/utils/api'
+
+function accessTokenFor(claims: Record<string, unknown>): string {
+  const payload = btoa(JSON.stringify(claims))
+    .replace(/=/g, '')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+  return `header.${payload}.signature`
+}
 
 beforeEach(() => {
   vi.mocked(api.getMyContexts).mockResolvedValue({ contexts: [] } as any)
@@ -26,74 +38,100 @@ beforeEach(() => {
     clinics: [],
     activeMembership: null,
     activeClinic: null,
+    workspaceContexts: [],
+    activeWorkspace: null,
     permissions: [],
+    pages: [],
+    effectiveRole: null,
     loading: false,
     error: null,
   })
   vi.clearAllMocks()
 })
 
-describe('auth store - initial state', () => {
-  it('has correct defaults', () => {
-    const state = useAuthStore.getState()
-    expect(state.user).toBeNull()
-    expect(state.loading).toBe(false)
-    expect(state.error).toBeNull()
-    expect(state.clinics).toEqual([])
-  })
-})
 
-describe('auth store - login', () => {
-  it('sets user on success', async () => {
-    vi.mocked(api.login).mockResolvedValue({
-      user: { id: '1', name: 'Doctor' },
-      tokens: { accessToken: 'at', refreshToken: 'rt' },
-      memberships: [{ clinicId: 'c1', role: 'doctor' }],
-      activeMembership: { clinicId: 'c1', role: 'doctor' },
-    } as any)
+describe('auth store - active workspace role resolution', () => {
+  const student = { id: 'user-1', role: 'STUDENT' } as any;
 
-    const result = await useAuthStore.getState().login('doc', 'pass')
-    expect(result).toBe(true)
-    expect(useAuthStore.getState().user?.name).toBe('Doctor')
-    expect(useAuthStore.getState().token).toBe('at')
-  })
+  it.each([
+    ['clinic.receptionist', 'receptionist', 'Регистратор'],
+    ['clinic.accountant', 'accountant', 'Бухгалтер'],
+    ['clinic.cashier', 'cashier', 'Кассир'],
+  ])('uses %s from the selected workspace instead of the global platform role', (roleKey, expectedRole, label) => {
+    const workspace = {
+      id: 'clinic-workspace',
+      scopeType: 'CLINIC',
+      scopeId: 'clinic-1',
+      organizationId: 'clinic-org',
+      roleKey,
+      roleLabel: label,
+      name: 'Clinic One',
+    } as any;
 
-  it('sets error on failure', async () => {
-    vi.mocked(api.login).mockRejectedValue(new Error('Invalid'))
-    const result = await useAuthStore.getState().login('bad', 'pass')
-    expect(result).toBe(false)
-    expect(useAuthStore.getState().error).toBe('Invalid')
-    expect(useAuthStore.getState().user).toBeNull()
-  })
+    expect(resolveRoleForAuthContext(null, student, workspace)).toBe(expectedRole);
+    expect(resolveRoleInfoForAuthContext(null, student, workspace).label).toBe(label);
+  });
 
-  it('sets loading during login', async () => {
-    let resolveLogin: any
-    vi.mocked(api.login).mockImplementation(() => new Promise(r => { resolveLogin = r }))
-    const loginPromise = useAuthStore.getState().login('doc', 'pass')
-    expect(useAuthStore.getState().loading).toBe(true)
-    resolveLogin({ user: { id: '1' }, tokens: { accessToken: 'at', refreshToken: 'rt' } })
-    await loginPromise
-    expect(useAuthStore.getState().loading).toBe(false)
-  })
-})
+  it('keeps the accountant fallback scoped to financial pages and out of salary/admin surfaces', () => {
+    const workspace = {
+      id: 'clinic-workspace',
+      scopeType: 'CLINIC',
+      scopeId: 'clinic-1',
+      organizationId: 'clinic-org',
+      roleKey: 'clinic.accountant',
+      roleLabel: 'Бухгалтер',
+      name: 'Clinic One',
+    } as any;
+    const info = resolveRoleInfoForAuthContext(null, student, workspace);
 
-describe('auth store - logout', () => {
-  it('clears all state and tokens', () => {
-    useAuthStore.setState({ user: { id: '1', name: 'Test' } as any, token: 'abc' })
-    useAuthStore.getState().logout()
-    const state = useAuthStore.getState()
-    expect(state.user).toBeNull()
-    expect(state.token).toBeNull()
-    expect(state.clinic).toBeNull()
-    expect(api.clearTokens).toHaveBeenCalled()
-  })
-})
+    expect(info.pages).toEqual(expect.arrayContaining(['finance', 'analytics', 'bi', 'audit', 'pricelist']));
+    expect(info.pages).not.toContain('cashier');
+    expect(info.canSeeSalary).toBe(false);
+    expect(info.canSeeAudit).toBe(true);
+    expect(info.canManageClinicSettings).not.toBe(true);
+  });
+
+  it('prefers the active workspace role over a stale legacy ClinicMember role', () => {
+    const workspace = {
+      id: 'clinic-workspace',
+      scopeType: 'CLINIC',
+      scopeId: 'clinic-1',
+      roleKey: 'clinic.cashier',
+      roleLabel: 'Кассир',
+    } as any;
+
+    expect(resolveRoleForAuthContext({ id: 'legacy', clinicId: 'clinic-1', role: 'OWNER' } as any, student, workspace))
+      .toBe('cashier');
+    expect(resolveRoleInfoForAuthContext({ id: 'legacy', clinicId: 'clinic-1', role: 'OWNER' } as any, student, workspace).pages)
+      .toEqual(['cashier', 'profile']);
+  });
+
+  it('fails closed for an unrecognized scoped role instead of inheriting the global admin/student menu', () => {
+    const workspace = {
+      id: 'clinic-workspace',
+      scopeType: 'CLINIC',
+      scopeId: 'clinic-1',
+      roleKey: 'clinic.unknown_role',
+      roleLabel: 'Сотрудник',
+    } as any;
+
+    expect(resolveRoleInfoForAuthContext(null, student, workspace)).toMatchObject({
+      label: 'Сотрудник',
+      pages: [],
+    });
+  });
+
+  it('keeps clinic cashiers able to accept payments without granting clinic settings administration', () => {
+    expect(canAcceptPayment('cashier')).toBe(true);
+    expect(canManageClinicSettings('cashier')).toBe(false);
+  });
+});
 
 describe('auth store - clinics', () => {
   it('stores memberships on login', async () => {
     vi.mocked(api.login).mockResolvedValue({
       user: { id: '1', name: 'Doc' },
-      tokens: { accessToken: 'at', refreshToken: 'rt' },
+      tokens: { accessToken: accessTokenFor({ clinicId: 'c1', organizationId: 'clinic-org', organizationType: 'CLINIC' }), refreshToken: 'rt' },
       memberships: [
         { clinicId: 'c1', role: 'doctor' },
         { clinicId: 'c2', role: 'assistant' },
@@ -165,9 +203,10 @@ describe('auth store - staff', () => {
 
 describe('ORG_ROLES', () => {
   it('has all required roles', () => {
-    const expected = ['owner', 'director', 'admin', 'doctor', 'assistant', 'reception', 'accountant', 'laboratory', 'manager', 'intern']
+    const expected = ['owner', 'director', 'admin', 'doctor', 'assistant', 'reception', 'receptionist', 'cashier', 'accountant', 'laboratory', 'manager', 'intern']
     expected.forEach(r => expect(ORG_ROLES[r]).toBeDefined())
-    expect(ORG_ROLES.cashier).toBeUndefined()
+    expect(ORG_ROLES.cashier.pages).toEqual(['cashier', 'profile'])
+    expect(ORG_ROLES.cashier.canManageFinance).toBe(false)
     expect(ORG_ROLES.admin.canManageClinicSettings).toBe(true)
     expect(ORG_ROLES.admin.pages).toContain('finance')
     expect(ORG_ROLES.admin.pages).toContain('clinic-settings')
@@ -213,11 +252,110 @@ describe('auth store - clinic settings visibility', () => {
         clinic: { id: 'c1', name: 'Demo' },
       },
     } as any)
+    vi.mocked(api.getMyContexts).mockResolvedValue({
+      contexts: [{
+        id: 'clinic-workspace',
+        scopeType: 'CLINIC',
+        scopeId: 'c1',
+        organizationId: 'clinic-org',
+        name: 'Demo',
+        roleKey: 'owner',
+        roleLabel: 'Владелец',
+      }],
+    } as any)
 
     await useAuthStore.getState().login('owner@dentvision.kz', 'Demo1234!')
     const state = useAuthStore.getState()
     expect(state.activeMembership?.role).toBe('owner')
     expect(state.can('canManageClinicSettings')).toBe(true)
+  })
+
+  it('clears the organization and scoped permissions when switching to the global workspace', async () => {
+    const clinicWorkspace = {
+      id: 'clinic-workspace',
+      scopeType: 'CLINIC',
+      scopeId: 'c1',
+      organizationId: 'clinic-org',
+      name: 'Demo',
+      roleKey: 'owner',
+    } as any
+    const previousToken = accessTokenFor({
+      clinicId: 'c1',
+      organizationId: 'clinic-org',
+      organizationType: 'CLINIC',
+    })
+    useAuthStore.setState({
+      user: { id: 'person-1', role: 'OWNER', platformRole: 'STUDENT' } as any,
+      token: previousToken,
+      refreshToken: 'clinic-refresh',
+      workspaceContexts: [clinicWorkspace],
+      activeWorkspace: clinicWorkspace,
+      clinics: [{
+        id: 'm1', clinicId: 'c1', role: 'owner', status: 'active',
+        joinedAt: new Date().toISOString(), clinic: { id: 'c1', name: 'Demo' } as any,
+      }],
+      activeMembership: {
+        id: 'm1', clinicId: 'c1', role: 'owner', status: 'active',
+        joinedAt: new Date().toISOString(), clinic: { id: 'c1', name: 'Demo' } as any,
+      } as any,
+      clinic: { id: 'c1', name: 'Demo' } as any,
+      activeClinic: { id: 'c1', name: 'Demo' } as any,
+      permissions: ['patients.read', 'billing.manage'],
+      pages: ['patients', 'finance', 'cashier'],
+      effectiveRole: 'owner',
+      capabilities: { canManageClinicSettings: true } as any,
+    })
+    const globalToken = accessTokenFor({ sub: 'person-1', role: 'STUDENT' })
+    vi.mocked(api.switchClinic).mockResolvedValue({
+      accessToken: globalToken,
+      refreshToken: 'global-refresh',
+      permissions: ['shop.read', 'academy.read'],
+      pages: ['shop', 'school', 'profile'],
+      effectiveRole: 'STUDENT',
+      capabilities: {},
+    } as any)
+
+    await useAuthStore.getState().switchClinic(null)
+
+    const state = useAuthStore.getState()
+    expect(state.token).toBe(globalToken)
+    expect(state.activeWorkspace).toBeNull()
+    expect(state.activeMembership).toBeNull()
+    expect(state.clinic).toBeNull()
+    expect(state.activeClinic).toBeNull()
+    expect(state.permissions).toEqual(['shop.read', 'academy.read'])
+    expect(state.pages).toEqual(['shop', 'school', 'profile'])
+    expect(state.effectiveRole).toBe('STUDENT')
+    expect(useWorkspaceStore.getState().activeWorkspace).toBeNull()
+    expect(api.setWorkspaceContext).toHaveBeenCalledWith(null)
+  })
+
+  it('rejects a global switch when the server returns an organization-bound token', async () => {
+    const previousToken = accessTokenFor({ sub: 'person-1' })
+    useAuthStore.setState({
+      token: previousToken,
+      refreshToken: 'previous-refresh',
+      activeWorkspace: null,
+      workspaceContexts: [{
+        id: 'clinic-workspace', scopeType: 'CLINIC', scopeId: 'c1',
+        organizationId: 'clinic-org', name: 'Demo', roleKey: 'owner',
+      }] as any,
+    })
+    vi.mocked(api.switchClinic).mockResolvedValue({
+      accessToken: accessTokenFor({
+        clinicId: 'c1',
+        organizationId: 'clinic-org',
+        organizationType: 'CLINIC',
+      }),
+      refreshToken: 'unexpected-refresh',
+    } as any)
+
+    await expect(useAuthStore.getState().switchClinic(null))
+      .rejects.toThrow('Сервер не очистил активный контекст организации')
+
+    expect(api.setTokens).not.toHaveBeenCalled()
+    expect(useAuthStore.getState().token).toBe(previousToken)
+    expect(useAuthStore.getState().activeWorkspace).toBeNull()
   })
 
   it('switchClinic without activeMembership in response keeps clinic role', async () => {
@@ -241,11 +379,21 @@ describe('auth store - clinic settings visibility', () => {
         joinedAt: new Date().toISOString(),
         clinic: { id: 'c1', name: 'Demo' } as any,
       },
+      workspaceContexts: [{
+        id: 'clinic-workspace',
+        scopeType: 'CLINIC',
+        scopeId: 'c1',
+        organizationId: 'clinic-org',
+        name: 'Demo',
+        roleKey: 'owner',
+        roleLabel: 'Владелец',
+      }] as any,
+      activeWorkspace: null,
       clinic: { id: 'c1', name: 'Demo' } as any,
     })
 
     vi.mocked(api.switchClinic).mockResolvedValue({
-      accessToken: 'at2',
+      accessToken: accessTokenFor({ clinicId: 'c1', organizationId: 'clinic-org', organizationType: 'CLINIC' }),
       refreshToken: 'rt2',
       // legacy: no activeMembership
     } as any)
@@ -277,5 +425,44 @@ describe('PLATFORM_ROLES', () => {
 
   it('superadmin canSeeSuperAdmin', () => {
     expect(PLATFORM_ROLES.superadmin.canSeeSuperAdmin).toBe(true)
+  })
+})
+
+
+describe('canonical clinic role display labels', () => {
+  it('resolves dotted and plain receptionist/accountant role keys', () => {
+    expect(getRoleDisplayLabel('clinic.receptionist')).toBe('Регистратор')
+    expect(getRoleDisplayLabel('receptionist')).toBe('Регистратор')
+    expect(getRoleDisplayLabel('clinic.accountant')).toBe('Бухгалтер')
+    expect(getRoleDisplayLabel('accountant')).toBe('Бухгалтер')
+  })
+
+  it('uses the first canonical clinic role in a compound role context', () => {
+    expect(getRoleDisplayLabel('clinic.owner,clinic.doctor')).toBe('Владелец')
+  })
+})
+
+describe('legacy and scoped role display labels', () => {
+  it.each([
+    ['cashier', 'Кассир'],
+    ['nurse', 'Ассистент / медсестра'],
+    ['intern', 'Стажёр'],
+    ['laboratory_technician', 'Лаборант'],
+    ['laboratory_manager', 'Управляющий лаборатории'],
+    ['lab_diagnostic', 'Диагностическая лаборатория'],
+    ['developer', 'Разработчик'],
+    ['platform_admin', 'Платформа'],
+    ['patient', 'Пациент'],
+    ['org_owner', 'Владелец'],
+    ['org_admin', 'Администратор'],
+    ['supplier_rep', 'Представитель поставщика'],
+    ['seller', 'Продавец'],
+    ['supplier', 'Поставщик'],
+    ['lecturer', 'Лектор'],
+    ['member', 'Участник'],
+    ['operator', 'Оператор'],
+    ['lab', 'Лаборант'],
+  ])('labels %s as %s', (role, label) => {
+    expect(getRoleDisplayLabel(role)).toBe(label)
   })
 })

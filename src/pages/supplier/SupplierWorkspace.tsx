@@ -4,10 +4,11 @@ import { motion, AnimatePresence } from 'framer-motion'
 import {
   Store, Package, Wallet, BarChart3, Plus, Trash2, CheckCircle2, Clock,
   ShieldCheck, Building2, Sparkles, TrendingUp, AlertTriangle, RotateCcw,
-  Megaphone, Tag, Star, Truck, ArrowRight, Box, Percent, Camera, ImageIcon,
+  Megaphone, Tag, Star, Truck, ArrowRight, Box, Percent, Camera, ImageIcon, Users,
 } from 'lucide-react'
 import * as api from '@/utils/api'
-import { useAuth } from '@/store/auth.store'
+import { useAuth, useAuthStore } from '@/store/auth.store'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { beginWorkspaceRequest, isWorkspaceRequestCurrent, selectWorkspaceContext } from '@/lib/workspaceContext'
 import { useToast } from '@/components/ui/ds/Toast'
 import { Button } from '@/components/ui/ds/Button'
@@ -19,8 +20,10 @@ import { EmptyState } from '@/components/ui/ds/EmptyState'
 import { PageHeader } from '@/components/ui/ds/StatCard'
 import { PROFILE_PHOTO_ACCEPT, readImageAsDataUrl } from '@/lib/image-upload'
 import { SUPPLIER_BENEFITS, PartnerBenefits } from '@/components/PartnerBenefits';
+import SupplierTeamTab from './SupplierTeamTab';
+import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 
-type TabId = 'overview' | 'sales' | 'stock' | 'returns' | 'ads' | 'analytics' | 'catalog' | 'profile'
+type TabId = 'overview' | 'sales' | 'stock' | 'returns' | 'ads' | 'analytics' | 'finance' | 'catalog' | 'team' | 'profile'
 type SupplierDisputeResponseType = 'ACKNOWLEDGE_RETURN_REQUEST' | 'CONTEST_RETURN_REQUEST'
 
 interface SupplierCtx {
@@ -85,15 +88,44 @@ const severityClass: Record<string, string> = {
 
 export default function SupplierWorkspace() {
   const toast = useToast()
+  const navigate = useNavigate()
   const { activeWorkspace } = useAuth()
   const [loading, setLoading] = useState(true)
   const [contexts, setContexts] = useState<SupplierCtx[]>([])
   const [token, setToken] = useState<string | null>(null)
   const [contextSwitching, setContextSwitching] = useState(false)
-  const [tab, setTab] = useState<TabId>('overview')
-
   const [me, setMe] = useState<any>(null)
   const [dash, setDash] = useState<any>(null)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const requestedTab = searchParams.get('tab')
+  const isSupplierTab = useCallback((value: string | null): value is TabId => {
+    const isBaseTab = value === 'overview' || value === 'sales' || value === 'stock' || value === 'returns'
+      || value === 'ads' || value === 'analytics' || value === 'catalog' || value === 'profile'
+    const canAccessFinance = me?.myRole === 'owner' || me?.myRole === 'manager'
+    return isBaseTab
+      || (value === 'finance' && canAccessFinance)
+      || (value === 'team' && me?.myRole === 'owner')
+  }, [me?.myRole])
+  const [tab, setTab] = useState<TabId>(() => isSupplierTab(requestedTab) ? requestedTab : 'overview')
+  useEffect(() => {
+    if (loading) return
+    const allowedTab = isSupplierTab(requestedTab) ? requestedTab : 'overview'
+    setTab(allowedTab)
+    if (requestedTab && requestedTab !== allowedTab) {
+      const next = new URLSearchParams(searchParams)
+      next.delete('tab')
+      setSearchParams(next, { replace: true })
+    }
+  }, [requestedTab, loading, isSupplierTab, searchParams, setSearchParams])
+  const selectTab = useCallback((nextTab: TabId) => {
+    if (nextTab === 'team' && me?.myRole !== 'owner') return
+    if (nextTab === 'finance' && me?.myRole !== 'owner' && me?.myRole !== 'manager') return
+    setTab(nextTab)
+    const next = new URLSearchParams(searchParams)
+    if (nextTab === 'overview') next.delete('tab')
+    else next.set('tab', nextTab)
+    setSearchParams(next, { replace: true })
+  }, [me?.myRole, searchParams, setSearchParams])
 
   const [addOpen, setAddOpen] = useState(false)
   const [promoOpen, setPromoOpen] = useState(false)
@@ -135,6 +167,7 @@ export default function SupplierWorkspace() {
     setToken(null)
     setMe(null)
     setDash(null)
+    setTab('overview')
     setCashbackRules([])
     setDefaultCb('1')
     setAddOpen(false)
@@ -184,15 +217,49 @@ export default function SupplierWorkspace() {
     setLoading(true)
     setContextSwitching(true)
     try {
-      const res = await api.switchContext('SUPPLIER', scopeId)
+      let auth = useAuthStore.getState()
+      let selectedContext = auth.workspaceContexts.find(
+        (workspace) => workspace.scopeType === 'SUPPLIER' && workspace.scopeId === scopeId,
+      )
+
+      // Contexts can be created in this page after onboarding, so refresh the
+      // membership list before failing. The actual switch always goes through
+      // the shared auth store; this page never writes a workspace token itself.
+      if (!selectedContext) {
+        const response = await api.getMyContexts()
+        if (!isWorkspaceRequestCurrent(requestGenerationRef, generation)) return
+        const supplierContexts = (response.contexts || []).filter(
+          (workspace: any) => workspace.scopeType === 'SUPPLIER',
+        ) as SupplierCtx[]
+        setContexts(supplierContexts)
+        selectedContext = supplierContexts.find((workspace) => workspace.scopeId === scopeId) as any
+      }
+
+      let accessToken = auth.activeWorkspace?.scopeType === 'SUPPLIER'
+        && auth.activeWorkspace.scopeId === scopeId
+        ? auth.token
+        : null
+
+      if (!accessToken) {
+        if (!selectedContext) {
+          throw new Error('Рабочее пространство поставщика не найдено. Обновите список доступных кабинетов.')
+        }
+        const switched = await auth.switchWorkspace(selectedContext as any)
+        if (!switched) return
+        if (!isWorkspaceRequestCurrent(requestGenerationRef, generation)) return
+        auth = useAuthStore.getState()
+        accessToken = auth.token
+      }
+
+      if (!accessToken) throw new Error('Не удалось определить активную сессию поставщика')
       if (!isWorkspaceRequestCurrent(requestGenerationRef, generation)) return
-      activeTokenRef.current = res.accessToken
-      setToken(res.accessToken)
-      await loadAll(res.accessToken, generation)
-    } catch {
+      activeTokenRef.current = accessToken
+      setToken(accessToken)
+      await loadAll(accessToken, generation)
+    } catch (error) {
       if (isWorkspaceRequestCurrent(requestGenerationRef, generation)) {
         clearWorkspaceData()
-        toast.error('Не удалось войти в выбранную организацию поставщика')
+        toast.error(error instanceof Error ? error.message : 'Не удалось открыть кабинет поставщика')
       }
     } finally {
       if (isWorkspaceRequestCurrent(requestGenerationRef, generation)) {
@@ -283,6 +350,10 @@ export default function SupplierWorkspace() {
   }
 
   const canWrite = me?.myRole === 'owner' || me?.myRole === 'manager'
+  const activeSupplierContext = contexts.find((context) => context.scopeId === String(me?.id || ''))
+  const supplierOrganizationId = activeSupplierContext?.organizationId
+    || (activeWorkspace?.scopeType === 'SUPPLIER' ? activeWorkspace.organizationId : '')
+    || ''
   const products = dash?.products || []
   const kpis = dash?.kpis || {}
   const insights = dash?.insights || []
@@ -553,30 +624,29 @@ export default function SupplierWorkspace() {
   }
 
   if (contexts.length > 0 && !token) {
+    const selectedSupplier = activeWorkspace?.scopeType === 'SUPPLIER'
     return (
       <div className="mx-auto max-w-[900px] space-y-4 overflow-x-hidden p-4 sm:p-6">
         <PageHeader
-          title="Выберите организацию"
-          subtitle="У вас есть доступ к нескольким рабочим пространствам поставщиков. Выберите, с каким бизнесом продолжить."
+          title={selectedSupplier ? 'Не удалось открыть кабинет поставщика' : 'Выберите рабочее пространство'}
+          subtitle={selectedSupplier
+            ? 'Рабочий контекст выбран, но данные кабинета не загрузились. Повторите загрузку или проверьте доступ.'
+            : 'Переключайте организации в общей панели DentVision. Здесь отображается только выбранный кабинет.'}
           icon={<Store size={22} />}
         />
-        <div className="grid gap-3">
-          {contexts.map((context) => (
-            <Card key={context.scopeId}>
-              <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-txt-primary">
-                    {context.name || context.supplier?.name || 'Организация поставщика'}
-                  </p>
-                  <p className="mt-1 text-xs text-txt-muted">{context.roleLabel || context.role || 'Участник'}</p>
-                </div>
-                <Button className="min-h-11" disabled={contextSwitching} onClick={() => void enterSupplier(context.scopeId)}>
-                  {contextSwitching ? 'Открываем…' : 'Открыть кабинет'}
-                </Button>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+        <Card>
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <p className="text-sm text-txt-muted">
+              {selectedSupplier ? activeWorkspace?.name || 'Активный поставщик' : 'Организации поставщиков доступны в списке рабочих пространств.'}
+            </p>
+            <Button className="min-h-11" disabled={contextSwitching} onClick={() => {
+              if (selectedSupplier && activeWorkspace?.scopeId) void enterSupplier(activeWorkspace.scopeId)
+              else navigate('/workspaces')
+            }}>
+              {selectedSupplier ? (contextSwitching ? 'Открываем…' : 'Повторить загрузку') : 'Открыть рабочие пространства'}
+            </Button>
+          </CardContent>
+        </Card>
       </div>
     )
   }
@@ -622,7 +692,9 @@ export default function SupplierWorkspace() {
     { id: 'returns', label: 'Возвраты', icon: <RotateCcw size={15} />, count: kpis.openReturns },
     { id: 'ads', label: 'Реклама', icon: <Megaphone size={15} /> },
     { id: 'analytics', label: 'Спрос', icon: <BarChart3 size={15} /> },
+    ...(canWrite ? [{ id: 'finance' as const, label: 'Финансы и выплаты', icon: <Wallet size={15} /> }] : []),
     { id: 'catalog', label: 'Каталог', icon: <Package size={15} /> },
+    ...(me?.myRole === 'owner' ? [{ id: 'team' as const, label: 'Команда', icon: <Users size={15} /> }] : []),
     { id: 'profile', label: 'Профиль', icon: <Building2 size={15} /> },
   ]
 
@@ -652,11 +724,28 @@ export default function SupplierWorkspace() {
         <StatCell icon={<RotateCcw size={16} />} label="Возвраты" value={String(kpis.openReturns || 0)} />
       </div>
 
+      {tab === 'overview' && (
+        <WorkspaceRoleStart
+          roleLabel={me?.myRole === 'owner' ? 'Владелец поставщика' : 'Менеджер поставщика'}
+          heading={me?.myRole === 'owner'
+            ? 'Контролируйте заказы, ассортимент и работу компании'
+            : 'Обрабатывайте заказы клиник и контролируйте отгрузки'}
+          description={me?.myRole === 'owner'
+            ? 'Начинайте с заказов, следите за остатками и возвратами, проверяйте выплаты. Управление сотрудниками находится в разделе «Команда».'
+            : 'Ваш основной рабочий маршрут: открыть заказ клиники, перевести его в сборку, оформить отгрузку и подтвердить вручение. Низкие остатки и претензии проверяйте в отдельных разделах.'}
+          steps={me?.myRole === 'owner'
+            ? ['Проверьте новые заказы и сроки отгрузки', 'Контролируйте остатки, возвраты и выплаты', 'Проверьте команду и актуальность профиля компании']
+            : ['Откройте «Продажи» и проверьте новые заказы клиник', 'Подготовьте заказ и зарегистрируйте отправку', 'Подтвердите вручение и сообщите о проблемах с остатками']}
+          actionLabel="Открыть заказы"
+          onAction={() => selectTab('sales')}
+        />
+      )}
+
       <div className="flex gap-1 overflow-x-auto border-b border-white/[0.06] pb-px">
         {TABS.map((t) => (
           <button
             key={t.id}
-            onClick={() => setTab(t.id)}
+            onClick={() => selectTab(t.id)}
             className={`flex items-center gap-1.5 px-3 py-2.5 min-h-11 text-sm font-medium border-b-2 -mb-px whitespace-nowrap transition-colors ${
               tab === t.id ? 'border-dv-gold text-dv-gold' : 'border-transparent text-txt-muted hover:text-txt-primary'
             }`}
@@ -709,7 +798,7 @@ export default function SupplierWorkspace() {
                           {ins.productName && (
                             <button
                               className="text-xs mt-2 underline underline-offset-2 opacity-80 hover:opacity-100"
-                              onClick={() => setTab('stock')}
+                              onClick={() => selectTab('stock')}
                             >
                               Открыть «{ins.productName}» <ArrowRight size={10} className="inline" />
                             </button>
@@ -1028,41 +1117,50 @@ export default function SupplierWorkspace() {
                   description="Когда клиники начнут чаще покупать ваши позиции, здесь появятся сигналы роста."
                 />
               )}
-              <Card padding="md" className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="text-xs text-txt-muted">Учётный баланс</p>
-                    <p className="mt-1 text-lg font-semibold text-txt-primary">{fmtMoney(kpis.accountingBalanceMinor)}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-txt-muted">Доступно к выплате</p>
-                    <p className="mt-1 text-lg font-semibold text-txt-primary">{fmtMoney(kpis.balanceMinor)}</p>
-                  </div>
-                  <Button variant="outline" className="min-h-11" icon={<Wallet size={15} />} disabled={!canWrite || !isPositiveMinor(kpis.balanceMinor)} onClick={handlePayout}>
-                    Запросить выплату ({fmtMoney(kpis.balanceMinor)})
-                  </Button>
-                </div>
-                <div className="border-t border-bdr-subtle pt-3">
-                  <h3 className="text-sm font-semibold text-txt-primary">История выплат</h3>
-                  {(dash?.payouts || []).length > 0 ? (
-                    <div className="mt-2 divide-y divide-bdr-subtle">
-                      {(dash.payouts as any[]).slice(0, 10).map((payout) => (
-                        <div key={payout.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                          <div>
-                            <p className="font-medium text-txt-primary">{fmtMoney(payout.amount)}</p>
-                            <p className="text-xs text-txt-muted">{new Date(payout.createdAt).toLocaleDateString('ru-RU')}</p>
-                          </div>
-                          <Badge variant={payout.status === 'paid' ? 'success' : payout.status === 'rejected' ? 'error' : 'outline'}>
-                            {({ requested: 'Заявлена', approved: 'Одобрена', paid: 'Выплачена', rejected: 'Отклонена' } as Record<string, string>)[payout.status] || payout.status}
-                          </Badge>
-                        </div>
-                      ))}
+            </div>
+          )}
+
+          {tab === 'finance' && (
+            <div className="space-y-4">
+              <div>
+                <h2 className="text-base font-semibold text-txt-primary">Финансы и выплаты</h2>
+                <p className="mt-1 text-sm text-txt-muted">Учётный баланс, доступные средства и история перечислений поставщику.</p>
+              </div>
+                <Card padding="md" className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs text-txt-muted">Учётный баланс</p>
+                      <p className="mt-1 text-lg font-semibold text-txt-primary">{fmtMoney(kpis.accountingBalanceMinor)}</p>
                     </div>
-                  ) : (
-                    <p className="mt-2 text-xs text-txt-muted">Запросов на выплату пока нет.</p>
-                  )}
-                </div>
-              </Card>
+                    <div>
+                      <p className="text-xs text-txt-muted">Доступно к выплате</p>
+                      <p className="mt-1 text-lg font-semibold text-txt-primary">{fmtMoney(kpis.balanceMinor)}</p>
+                    </div>
+                    <Button variant="outline" className="min-h-11" icon={<Wallet size={15} />} disabled={!canWrite || !isPositiveMinor(kpis.balanceMinor)} onClick={handlePayout}>
+                      Запросить выплату ({fmtMoney(kpis.balanceMinor)})
+                    </Button>
+                  </div>
+                  <div className="border-t border-bdr-subtle pt-3">
+                    <h3 className="text-sm font-semibold text-txt-primary">История выплат</h3>
+                    {(dash?.payouts || []).length > 0 ? (
+                      <div className="mt-2 divide-y divide-bdr-subtle">
+                        {(dash.payouts as any[]).slice(0, 10).map((payout) => (
+                          <div key={payout.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                            <div>
+                              <p className="font-medium text-txt-primary">{fmtMoney(payout.amount)}</p>
+                              <p className="text-xs text-txt-muted">{new Date(payout.createdAt).toLocaleDateString('ru-RU')}</p>
+                            </div>
+                            <Badge variant={payout.status === 'paid' ? 'success' : payout.status === 'rejected' ? 'error' : 'outline'}>
+                              {({ requested: 'Заявлена', approved: 'Одобрена', paid: 'Выплачена', rejected: 'Отклонена' } as Record<string, string>)[payout.status] || payout.status}
+                            </Badge>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="mt-2 text-xs text-txt-muted">Запросов на выплату пока нет.</p>
+                    )}
+                  </div>
+                </Card>
             </div>
           )}
 
@@ -1116,6 +1214,14 @@ export default function SupplierWorkspace() {
                 </div>
               )}
             </div>
+          )}
+
+          {tab === 'team' && me?.myRole === 'owner' && (
+            <SupplierTeamTab
+              token={token!}
+              supplierId={String(me.id)}
+              organizationId={supplierOrganizationId}
+            />
           )}
 
           {tab === 'profile' && me && (

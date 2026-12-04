@@ -54,19 +54,19 @@ describe('permissionsForRole', () => {
     expect(p).not.toContain('billing.read');
   });
 
-  it('CASHIER is an alias of ADMIN, not a narrower role', () => {
-    // This case used to assert a till-only set (`billing.write` without
-    // `patients.write`). That set is gone: the product has no separate cashier
-    // — the staff UI offers four roles and `normalizeStaffRole` folds a
-    // requested cashier into ADMIN — so the matrix row was a fiction that only
-    // the superadmin console could mint, and it disagreed with the unified path
-    // where `cashier` maps to ADMIN. Same permissions either way now.
+  it('CASHIER is a branch-scoped financial role, not an ADMIN alias', () => {
     const p = permissionsForRole('CASHIER');
-    expect([...p].sort()).toEqual([...permissionsForRole('ADMIN')].sort());
+    expect(p).toContain('patients.read');
+    expect(p).toContain('appointments.read');
+    expect(p).toContain('billing.read');
     expect(p).toContain('billing.write');
-    // Still resolvable: dropping the key outright would leave any existing
-    // CASHIER account with an empty set, which is a lock-out, not a denial.
-    expect(p.length).toBeGreaterThan(0);
+    expect(p).toContain('billing.manage');
+    expect(p).toContain('shop.read');
+    expect(p).not.toContain('medical.read');
+    expect(p).not.toContain('medical.write');
+    expect(p).not.toContain('inventory.read');
+    expect(p).not.toContain('settings.manage');
+    expect([...p].sort()).not.toEqual([...permissionsForRole('ADMIN')].sort());
   });
 
   it('SUPPORT is read-mostly', () => {
@@ -94,13 +94,19 @@ describe('permissionsForRole', () => {
     expect(p).not.toContain('inventory.read');
   });
 
-  it('STUDENT has academy read but no clinic-data access', () => {
+  it('STUDENT can use personal learning/career surfaces without clinic or employer-management grants', () => {
     const p = permissionsForRole('STUDENT');
     expect(p).toContain('academy.read');
     expect(p).not.toContain('patients.read');
     expect(p).not.toContain('patients.write');
     expect(p).not.toContain('medical.read');
     expect(p).not.toContain('appointments.read');
+    // CareerWorkspace reads/writes only the authenticated user's own resume,
+    // applications, invitations, interviews and offers. Employer vacancy and
+    // hiring-pipeline actions stay behind explicit jobs.* permissions.
+    expect(p).not.toContain('jobs.read');
+    expect(p).not.toContain('jobs.write');
+    expect(p).not.toContain('jobs.manage');
   });
 
   it('unknown/empty role yields no permissions', () => {

@@ -21,6 +21,9 @@ export const E2E_USERS: E2EUser[] = [
   { email: 'admin-a@test.com', firstName: 'Admin', lastName: 'ClinicA', role: 'ADMIN', clinic: 'A' },
   { email: 'doctor-a@test.com', firstName: 'Doctor', lastName: 'ClinicA', role: 'DOCTOR', clinic: 'A' },
   { email: 'assistant-a@test.com', firstName: 'Assistant', lastName: 'ClinicA', role: 'ASSISTANT', clinic: 'A' },
+  // RECEPTIONIST is a canonical organization-scoped PersonRole, not a global UserRole.
+  // Keep the legacy login identity as ASSISTANT and seed the precise scoped role below.
+  { email: 'receptionist-a@test.com', firstName: 'Receptionist', lastName: 'ClinicA', role: 'ASSISTANT', clinic: 'A' },
   { email: 'manager-a@test.com', firstName: 'Manager', lastName: 'ClinicA', role: 'MANAGER', clinic: 'A' },
   { email: 'owner-b@test.com', firstName: 'Owner', lastName: 'ClinicB', role: 'OWNER', clinic: 'B' },
   { email: 'doctor-b@test.com', firstName: 'Doctor', lastName: 'ClinicB', role: 'DOCTOR', clinic: 'B' },
@@ -35,6 +38,8 @@ export const E2E_USERS: E2EUser[] = [
   { email: 'superadmin@test.com', firstName: 'E2E', lastName: 'Superadmin', role: 'SUPERADMIN', clinic: null },
   { email: 'support@test.com', firstName: 'E2E', lastName: 'Support', role: 'SUPPORT', clinic: null },
   { email: 'cashier-a@test.com', firstName: 'Cashier', lastName: 'ClinicA', role: 'CASHIER', clinic: 'A' },
+  // ACCOUNTANT is an organization-scoped PersonRole, not a global UserRole.
+  { email: 'accountant-a@test.com', firstName: 'Accountant', lastName: 'ClinicA', role: 'STUDENT', clinic: 'A' },
   { email: 'lab-a@test.com', firstName: 'Lab', lastName: 'ClinicA', role: 'LAB', clinic: 'A' },
 ];
 
@@ -246,6 +251,7 @@ async function ensureE2EPatientFixture(clinicId: string, patientUser: { id: stri
     },
     update: {
       doctorId: doctor.id,
+      branchId: defaultBranch[0].id,
       duration: 45,
       status: 'confirmed',
       type: 'Консультация',
@@ -256,6 +262,7 @@ async function ensureE2EPatientFixture(clinicId: string, patientUser: { id: stri
       clinicId,
       patientId: patient.id,
       doctorId: doctor.id,
+      branchId: defaultBranch[0].id,
       date: appointmentDate,
       time: '11:30',
       duration: 45,

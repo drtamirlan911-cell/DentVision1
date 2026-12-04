@@ -18,7 +18,7 @@ export function normalizeBackendRole(role: string | null | undefined): BackendRo
     owner: 'OWNER',
     director: 'DIRECTOR',
     admin: 'ADMIN',
-    cashier: 'ADMIN',
+    cashier: 'CASHIER',
     manager: 'MANAGER',
     doctor: 'DOCTOR',
     assistant: 'ASSISTANT',
@@ -29,7 +29,8 @@ export function normalizeBackendRole(role: string | null | undefined): BackendRo
     laboratory: 'LAB',
     lab_diagnostic: 'LAB',
     diagnostic_center: 'DOCTOR',
-    accountant: 'ADMIN',
+    // Accountant is a scoped PersonRole, not a global UserRole. Fail closed in legacy fallback.
+    accountant: 'STUDENT',
     support: 'SUPPORT',
     developer: 'SUPPORT',
     verified: 'DOCTOR',
@@ -81,7 +82,7 @@ const BACKEND_ROLE_PERMISSIONS: Record<string, IamPermission[]> = {
     'inventory.read',
   ],
   ASSISTANT: ['patient.read', 'appointment.read', 'appointment.write', 'inventory.read'],
-  CASHIER: ['patient.read', 'appointment.read', 'inventory.read'],
+  CASHIER: ['patient.read', 'appointment.read', 'billing.read', 'billing.write', 'billing.manage', 'shop.read'],
   LAB: ['appointment.read', 'inventory.read'],
   STUDENT: [],
 }

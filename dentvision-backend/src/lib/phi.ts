@@ -10,14 +10,21 @@
  */
 import crypto from 'crypto';
 
-import { encrypt as rawEncrypt, decrypt as rawDecrypt } from './fieldEncryption.js';
+import { encrypt as rawEncrypt, decrypt as rawDecrypt, isEncryptedWithActiveKey as rawIsEncryptedWithActiveKey } from './fieldEncryption.js';
 import { normalizeIin } from './iin.js';
 
 let encryptionAvailable: boolean | null = null;
 let encryptionAvailabilityKey: string | null = null;
 
 function canEncrypt(): boolean {
-  const keyIdentity = process.env.ENCRYPTION_KEY || '__development_fallback__';
+  const keyIdentity = [
+    process.env.ENCRYPTION_KEY || '__development_fallback__',
+    process.env.ENCRYPTION_KEYRING_JSON || '',
+    process.env.ENCRYPTION_ACTIVE_KEY_ID || '',
+    process.env.ENCRYPTION_LEGACY_KEYRING_JSON || '',
+    process.env.ENCRYPTION_V2_WRITE_ENABLED || '',
+    process.env.ENCRYPTION_V2_READERS_DEPLOYED || '',
+  ].join('\\u0000');
   if (encryptionAvailabilityKey !== keyIdentity) {
     encryptionAvailabilityKey = keyIdentity;
     encryptionAvailable = null;
@@ -38,8 +45,8 @@ const MARKER = 'ENC:';
 export function encryptField(plain: string | null): string | null {
   if (plain == null) return null;
   if (!canEncrypt()) {
-    if (process.env.NODE_ENV === 'production') {
-      throw new Error('[phi] Encryption unavailable in production');
+    if (process.env.NODE_ENV === 'production' || process.env.ENCRYPTION_V2_WRITE_ENABLED === 'true') {
+      throw new Error('[phi] Encryption unavailable in production (configured environment)');
     }
     return plain;
   }
@@ -47,13 +54,36 @@ export function encryptField(plain: string | null): string | null {
   return `${MARKER}${cipher}`;
 }
 
+/** True only when an encrypted field uses the active versioned key. */
+export function isFieldEncryptedWithActiveKey(value: string | null | undefined): boolean {
+  if (!value?.startsWith(MARKER)) return false;
+  return rawIsEncryptedWithActiveKey(value.slice(MARKER.length));
+}
+
+/** Re-encrypt a field with the active versioned key, preserving nulls and legacy reads. */
+export function reencryptField(value: string | null): string | null {
+  if (value == null) return value;
+  if (isFieldEncryptedWithActiveKey(value)) {
+    // Authenticate current ciphertext before treating it as complete.
+    decryptField(value);
+    return value;
+  }
+  const plaintext = decryptField(value);
+  if (plaintext == null) return null;
+  const reencrypted = encryptField(plaintext);
+  if (!reencrypted || decryptField(reencrypted) !== plaintext) {
+    throw new Error('[phi] Field key-rotation round-trip failed');
+  }
+  return reencrypted;
+}
+
 export function decryptField(value: string | null): string | null {
   if (value == null) return null;
   // Backward-compat: plaintext data saved before encryption was enabled.
   if (!value.startsWith(MARKER)) return value;
   if (!canEncrypt()) {
-    if (process.env.NODE_ENV === 'production') {
-      throw new Error('[phi] Decryption unavailable in production');
+    if (process.env.NODE_ENV === 'production' || value.startsWith('ENC:v2:')) {
+      throw new Error('[phi] Decryption unavailable in production (configured ciphertext)');
     }
     return value;
   }
@@ -93,6 +123,31 @@ function isEncryptedMedicalHistoryEnvelope(value: unknown): value is EncryptedMe
   if (!hasMedicalHistoryEnvelopeMarker(value)) return false;
   const candidate = value[MEDICAL_HISTORY_ENVELOPE];
   return typeof candidate === 'string' && candidate.startsWith(MARKER);
+}
+ 
+/** True only when a history envelope/scalar is encrypted with the active key. */
+export function isMedicalHistoryEncryptedWithActiveKey(value: unknown): boolean {
+  if (isEncryptedMedicalHistoryEnvelope(value)) {
+    return isFieldEncryptedWithActiveKey(value[MEDICAL_HISTORY_ENVELOPE]);
+  }
+  if (typeof value === 'string' && value.startsWith(MARKER)) {
+    return isFieldEncryptedWithActiveKey(value);
+  }
+  return false;
+}
+
+/** Re-encrypt an existing history value without changing its decoded API value. */
+export function reencryptMedicalHistory(value: unknown): unknown {
+  if (value == null) return value;
+  if (isMedicalHistoryEncryptedWithActiveKey(value)) {
+    decryptMedicalHistory(value);
+    return value;
+  }
+  if (typeof value === 'string' && value.startsWith(MARKER)) {
+    return reencryptField(value);
+  }
+  const plaintext = decryptMedicalHistory(value);
+  return encryptMedicalHistory(plaintext);
 }
 
 /**

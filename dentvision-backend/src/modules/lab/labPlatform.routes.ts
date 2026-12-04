@@ -17,7 +17,7 @@ import { hasAcceptedLatestDentalLabDelivery } from './dentalLabAcceptance.js';
 import { createNotificationForClinic } from '../../services/notification.service.js';
 import { writeAuditLog } from '../compliance/audit.service.js';
 import { safeErrorKind } from '../../lib/safeError.js';
-import { canLabManageFinance, canLabManageShipment, canLabMemberChangeStatus, canLabMemberReadOrders, isLabLogisticsRole, isLabManagerRole, isLabQualityRole, labMemberOrderReadScope, validateLabQualityControl, validateLabRemakeDecision } from './labPlatform.authorization.js';
+import { canLabManageFinance, canLabManageShipment, canLabMemberChangeStatus, canLabMemberReadOrders, isDentalLabWorkspaceOrganizationSettings, isLabLogisticsRole, isLabManagerRole, isLabQualityRole, labMemberOrderReadScope, validateLabQualityControl, validateLabRemakeDecision } from './labPlatform.authorization.js';
 import { isLabCoordinatorRole, isLabTechnicianRole } from './labPlatform.authorization.js';
 import { calculateMaterialCostMinor, materialConsumptionFingerprint, parseDentalLabMaterialDraft, parseMaterialQuantityMilli } from './dentalLabMaterials.js';
 
@@ -47,7 +47,7 @@ const STATUS_FLOW: Record<string, string[]> = {
   in_progress: ['try_in', 'adjustment', 'qc', 'remake', 'delayed', 'cancelled'],
   try_in: ['adjustment', 'qc', 'remake'],
   adjustment: ['try_in', 'qc', 'remake'],
-  // QC outcome must be recorded only through the manager-only /qc endpoint.
+  // QC outcome must be recorded only through the manager or QC-specialist /qc endpoint.
   qc: [],
   ready: [],
   delivered: [],
@@ -99,9 +99,27 @@ function branchScopedClinicLabOrder(req: AuthRequest): Record<string, unknown> {
 
 async function resolveLab(req: AuthRequest) {
   const user = req.user;
-  const labId = user?.organizationOriginalId || user?.organizationId;
-  if (!user?.id || user.organizationType !== 'LABORATORY' || !labId) return null;
-  const membership = await prisma.laboratoryMember.findFirst({ where: { labId, userId: user.id }, include: { lab: true } });
+  const organizationId = String(user?.organizationId || '').trim();
+  if (!user?.id || String(user.organizationType || '').toUpperCase() !== 'LABORATORY' || !organizationId) return null;
+
+  // LaboratoryMember is shared by medical and dental labs. Check the active
+  // Organization's explicit vertical before reading its legacy membership.
+  const organization = await prisma.organization.findFirst({
+    where: { id: organizationId, type: 'LABORATORY', archivedAt: null },
+    select: { originalId: true, settings: true },
+  });
+  const labId = String(organization?.originalId || '').trim();
+  const claimedLabId = String(user.organizationOriginalId || '').trim();
+  if (
+    !labId
+    || (claimedLabId && claimedLabId !== labId)
+    || !isDentalLabWorkspaceOrganizationSettings(organization?.settings)
+  ) return null;
+
+  const membership = await prisma.laboratoryMember.findFirst({
+    where: { labId, userId: user.id },
+    include: { lab: true },
+  });
   return membership || null;
 }
 
@@ -1242,7 +1260,7 @@ labPlatformRouter.patch('/orders/:id/qc', async (req: AuthRequest, res) => {
     if (!submission) return res.status(400).json({ ok: false, error: 'Заполните все пункты QC; при несоответствии укажите замечание' } satisfies ApiResponse);
     const nextStatus = submission.passed ? 'ready' : 'remake';
     const qualityControl = { ...submission, checkedByUserId: req.user!.id, checkedAt: new Date().toISOString() };
-    const eventNote = submission.passed ? 'QC подтверждён владельцем лаборатории' : `QC не пройден: ${submission.note}`;
+    const eventNote = submission.passed ? 'QC подтверждён руководителем или специалистом качества лаборатории' : `QC не пройден: ${submission.note}`;
 
     await ensureDentalLabOrderEventsTable();
     const outcome = await prisma.$transaction(async (tx) => {

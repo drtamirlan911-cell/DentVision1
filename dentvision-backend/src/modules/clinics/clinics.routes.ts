@@ -47,10 +47,11 @@ async function requireTargetClinicWritable(req: AuthRequest, res: any, next: any
   }
 }
 
-function normalizeStaffRole(role?: string): 'OWNER' | 'ADMIN' | 'DOCTOR' | 'ASSISTANT' | 'MANAGER' | 'LAB' | 'STUDENT' {
+function normalizeStaffRole(role?: string): 'OWNER' | 'ADMIN' | 'CASHIER' | 'DOCTOR' | 'ASSISTANT' | 'MANAGER' | 'LAB' | 'STUDENT' {
   const raw = String(role || 'DOCTOR').toLowerCase();
   if (raw === 'owner' || raw === 'director') return 'OWNER';
-  if (raw === 'admin' || raw === 'cashier') return 'ADMIN';
+  if (raw === 'admin') return 'ADMIN';
+  if (raw === 'cashier') return 'CASHIER';
   if (raw === 'assistant') return 'ASSISTANT';
   if (raw === 'manager') return 'MANAGER';
   if (raw === 'lab' || raw === 'laboratory') return 'LAB';

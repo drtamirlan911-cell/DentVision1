@@ -3,7 +3,6 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Search, FileText, Filter, Trash2, X } from 'lucide-react';
-import { useAuth } from '@/store/auth.store';
 import { useToast } from '@/components/ui/ds/Toast';
 import { Button } from '@/components/ui/ds/Button';
 import { Input } from '@/components/ui/ds/Input';
@@ -69,8 +68,7 @@ const fadeUp = { hidden: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0 } };
 
 export default function ReferralList() {
   const navigate = useNavigate();
-  const { clinic, activeMembership } = useAuth();
-  const { clinicId: scopedClinicId, orgKind, orgId } = useDiagnosticsOrgScope();
+  const { clinicId, orgKind, orgId } = useDiagnosticsOrgScope();
   const toast = useToast();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -80,8 +78,8 @@ export default function ReferralList() {
   const page = Number(searchParams.get('page')) || 1;
   const pageSize = 20;
 
-  // Receiving partners query with their own center/lab ID rather than a stale clinic membership.
-  const clinicId = orgKind ? '' : (clinic?.id || activeMembership?.clinicId || scopedClinicId || '');
+  // Data and create actions follow the explicitly selected organization context.
+  const canCreateReferral = Boolean(clinicId) && !orgKind;
   const params: Record<string, string> = {};
   if (orgKind === 'CENTER' && orgId) params.centerId = orgId;
   else if (orgKind === 'LAB' && orgId) params.labId = orgId;
@@ -123,13 +121,27 @@ export default function ReferralList() {
     setFilter('search', val);
   };
 
+  if (!clinicId && !orgKind) {
+    return (
+      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="p-4 sm:p-6">
+        <Card padding="lg">
+          <div className="space-y-3">
+            <h2 className="text-lg font-semibold text-txt-primary">Выберите рабочее пространство</h2>
+            <p className="text-sm text-txt-secondary">Список направлений относится к конкретной клинике, диагностическому центру или лаборатории. Выберите кабинет в переключателе, чтобы увидеть только его рабочую очередь.</p>
+            <Button variant="primary" className="min-h-11" onClick={() => navigate('/workspaces')}>Открыть рабочие пространства</Button>
+          </div>
+        </Card>
+      </motion.div>
+    );
+  }
+
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="p-4 sm:p-6 space-y-4 max-w-full overflow-x-hidden">
       <PageHeader
         title="Направления"
         subtitle={`${total} всего`}
         icon={<FileText size={22} />}
-        actions={!orgKind ? (
+        actions={canCreateReferral ? (
           <Button variant="primary" className="min-h-11" icon={<Plus size={16} />} onClick={() => navigate('/diagnostics/referrals/new')}>
             Новое направление
           </Button>
@@ -168,9 +180,11 @@ export default function ReferralList() {
         <Card padding="lg" className="text-center py-16">
           <FileText size={40} className="mx-auto text-txt-muted mb-3" />
           <p className="text-txt-muted text-sm">Нет направлений</p>
-          <Button variant="primary" className="mt-4 min-h-11" onClick={() => navigate('/diagnostics/referrals/new')}>
-            Создать первое направление
-          </Button>
+          {canCreateReferral && (
+            <Button variant="primary" className="mt-4 min-h-11" onClick={() => navigate('/diagnostics/referrals/new')}>
+              Создать первое направление
+            </Button>
+          )}
         </Card>
       ) : (
         <>

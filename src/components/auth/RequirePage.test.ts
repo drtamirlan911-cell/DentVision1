@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest'
+import { getClinicFinanceRoleRedirect, isPartnerSharedPageAllowed, isPublicGuestCatalogueRoute, isScopedWorkspaceRouteAllowed } from './RequirePage'
+
+describe('clinic finance role destinations', () => {
+  it('keeps accountant and cashier entry points distinct', () => {
+    expect(getClinicFinanceRoleRedirect('cashier', 'CLINIC', 'clinic.accountant')).toBe('/crm/finance')
+    expect(getClinicFinanceRoleRedirect('finance', 'CLINIC', 'clinic.cashier')).toBe('/crm/cashier')
+    expect(getClinicFinanceRoleRedirect('cashier', 'CLINIC', 'clinic.cashier')).toBeNull()
+    expect(getClinicFinanceRoleRedirect('finance', 'CLINIC', 'clinic.accountant')).toBeNull()
+  })
+
+  it('does not apply clinic finance redirects outside a clinic workspace', () => {
+    expect(getClinicFinanceRoleRedirect('cashier', 'SUPPLIER', 'clinic.accountant')).toBeNull()
+    expect(getClinicFinanceRoleRedirect('finance', 'ACADEMY', 'clinic.cashier')).toBeNull()
+  })
+})
+
+describe('partner workspace route authorization', () => {
+  it('allows a supplier cabinet only in the active supplier organization', () => {
+    expect(isScopedWorkspaceRouteAllowed('supplier', 'SUPPLIER')).toBe(true)
+    expect(isScopedWorkspaceRouteAllowed('supplier', 'SUPPLIER_COMPANY')).toBe(true)
+    expect(isScopedWorkspaceRouteAllowed('supplier', 'CLINIC')).toBe(false)
+    expect(isScopedWorkspaceRouteAllowed('supplier', 'EMPLOYER')).toBe(false)
+    expect(isScopedWorkspaceRouteAllowed('supplier', null)).toBe(false)
+  })
+
+  it('allows the lecturer workspace only in an active lecturer context', () => {
+    expect(isScopedWorkspaceRouteAllowed('school', 'LECTURER')).toBe(true)
+    expect(isScopedWorkspaceRouteAllowed('school', 'ACADEMY')).toBe(false)
+    expect(isScopedWorkspaceRouteAllowed('school', 'CLINIC')).toBe(false)
+  })
+
+  it('allows diagnostic finance only at the route granted to the active role', () => {
+    expect(isScopedWorkspaceRouteAllowed(
+      'diagnostics', 'DIAGNOSTIC_CENTER', 'diagnostic_finance',
+      '/diagnostics/center', '?tab=cashier',
+    )).toBe(true)
+    expect(isScopedWorkspaceRouteAllowed(
+      'diagnostics', 'DIAGNOSTIC_CENTER', 'diagnostic_reception',
+      '/diagnostics/results', '',
+    )).toBe(false)
+  })
+
+  it('allows QC specialists into the dental-lab QC queue but not into another role tab', () => {
+    expect(isScopedWorkspaceRouteAllowed(
+      'diagnostics', 'LABORATORY', 'qc_specialist',
+      '/diagnostics/lab', '?workspace=dental-lab&tab=quality',
+    )).toBe(true)
+    expect(isScopedWorkspaceRouteAllowed(
+      'diagnostics', 'LABORATORY', 'dental_technician',
+      '/diagnostics/lab', '?workspace=dental-lab&tab=quality',
+    )).toBe(false)
+  })
+
+
+  it.each([
+    ['DIAGNOSTIC_CENTER', 'diagnostic_owner'],
+    ['DIAGNOSTIC_CENTER', 'diagnostic_operator'],
+    ['LABORATORY', 'medical_lab_owner'],
+    ['LABORATORY', 'medical_lab_technician'],
+    ['LABORATORY', 'dental_lab_owner'],
+    ['LABORATORY', 'dental_technician'],
+  ])('keeps receiving workspace %s / %s from clinic-side referral creation', (scopeType, roleKey) => {
+    expect(isScopedWorkspaceRouteAllowed(
+      'diagnostics-referral-create', scopeType, roleKey,
+      '/diagnostics/referrals/new', '',
+    )).toBe(false)
+  })
+
+  it('keeps inbound referral lists and existing referral details available to diagnostic staff', () => {
+    expect(isScopedWorkspaceRouteAllowed(
+      'diagnostics-referrals', 'DIAGNOSTIC_CENTER', 'diagnostic_operator',
+      '/diagnostics/referrals', '',
+    )).toBe(true)
+    expect(isScopedWorkspaceRouteAllowed(
+      'diagnostics-referrals', 'DIAGNOSTIC_CENTER', 'diagnostic_operator',
+      '/diagnostics/referrals/referral-123', '',
+    )).toBe(true)
+  })
+
+  it('allows an employer cabinet only in employer or explicitly supported clinic context', () => {
+    expect(isScopedWorkspaceRouteAllowed('employer', 'EMPLOYER')).toBe(true)
+    expect(isScopedWorkspaceRouteAllowed('employer', 'CLINIC')).toBe(true)
+    expect(isScopedWorkspaceRouteAllowed('employer', 'SUPPLIER')).toBe(false)
+    expect(isScopedWorkspaceRouteAllowed('employer', null)).toBe(false)
+  })
+
+  it('does not turn partner context into access to unrelated pages', () => {
+    expect(isScopedWorkspaceRouteAllowed('admin', 'SUPPLIER')).toBe(false)
+    expect(isScopedWorkspaceRouteAllowed('crm/patients', 'EMPLOYER')).toBe(false)
+  })
+})
+describe('partner workspace shared-page authorization', () => {
+  it('does not inherit global or clinic inventory access inside a supplier workspace', () => {
+    expect(isPartnerSharedPageAllowed('inventory', 'SUPPLIER', ['inventory.read'])).toBe(false)
+    expect(isPartnerSharedPageAllowed('inventory', 'SUPPLIER', ['inventory.manage'])).toBe(false)
+  })
+
+  it('allows shared marketplace and learning only from active-workspace grants', () => {
+    expect(isPartnerSharedPageAllowed('shop', 'SUPPLIER', ['shop.read'])).toBe(true)
+    expect(isPartnerSharedPageAllowed('shop', 'EMPLOYER', ['jobs.read'])).toBe(false)
+    expect(isPartnerSharedPageAllowed('shop', 'LECTURER', ['academy.read'])).toBe(false)
+    expect(isPartnerSharedPageAllowed('school', 'ACADEMY', ['academy.read'])).toBe(true)
+    expect(isPartnerSharedPageAllowed('jobs', 'EMPLOYER', ['jobs.read'])).toBe(true)
+  })
+
+  it('keeps personal account surfaces available in partner contexts', () => {
+    expect(isPartnerSharedPageAllowed('profile', 'EMPLOYER', [])).toBe(true)
+    expect(isPartnerSharedPageAllowed('settings', 'SUPPLIER', [])).toBe(true)
+  })
+})
+
+
+describe('public Academy catalogue route', () => {
+  it('allows only the exact catalogue root for guests', () => {
+    expect(isPublicGuestCatalogueRoute('school', '/school')).toBe(true)
+    expect(isPublicGuestCatalogueRoute('school', '/school/')).toBe(true)
+    expect(isPublicGuestCatalogueRoute('school', '/school/my-learning')).toBe(false)
+    expect(isPublicGuestCatalogueRoute('school', '/school/workspace')).toBe(false)
+    expect(isPublicGuestCatalogueRoute('crm/patients', '/crm/patients')).toBe(false)
+  })
+})

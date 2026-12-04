@@ -99,6 +99,20 @@ const ROLE_LABELS: Record<string, string> = {
   radiology_technician: 'Рентген-лаборант',
   operator: 'Оператор',
   reception: 'Регистратура',
+  receptionist: 'Регистратор',
+  accountant: 'Бухгалтер',
+  cashier: 'Кассир',
+  nurse: 'Ассистент / медсестра',
+  intern: 'Стажёр',
+  lab: 'Лаборант',
+  laboratory: 'Лаборатория',
+  laboratory_owner: 'Владелец лаборатории',
+  laboratory_admin: 'Администратор лаборатории',
+  laboratory_manager: 'Управляющий лаборатории',
+  laboratory_technician: 'Лаборант',
+  lab_diagnostic: 'Диагностическая лаборатория',
+  developer: 'Разработчик',
+  patient: 'Пациент',
   org_owner: 'Владелец',
   org_admin: 'Администратор',
   supplier_rep: 'Представитель поставщика',
@@ -130,10 +144,10 @@ const ROLE_LABELS: Record<string, string> = {
   orthodontic_technician: 'Ортодонтический техник',
   qc_specialist: 'Контроль качества лаборатории',
   lab_finance: 'Финансы лаборатории',
-  cashier: 'Кассир',
   seller: 'Продавец',
   supplier: 'Поставщик',
   lecturer: 'Лектор',
+  academy_owner: 'Владелец академии',
   student: 'Студент',
   support: 'Поддержка',
   superadmin: 'Платформа',
@@ -160,7 +174,7 @@ const PARTNER_ROLE_TO_USER_ROLE: Record<string, UserRole> = {
   finance: 'ADMIN', diagnostic_finance: 'ADMIN', medical_lab_finance: 'ADMIN', lab_finance: 'ADMIN',
   quality: 'ADMIN', diagnostic_quality: 'ADMIN', medical_lab_quality: 'ADMIN', qc_specialist: 'ADMIN',
   cashier: 'CASHIER', seller: 'ASSISTANT', supplier_rep: 'ASSISTANT', supplier: 'ASSISTANT', support: 'SUPPORT',
-  student: 'STUDENT', lecturer: 'STUDENT', member: 'PATIENT',
+  student: 'STUDENT', lecturer: 'STUDENT', academy_owner: 'STUDENT', member: 'PATIENT',
   employer_owner: 'OWNER', employer_recruiter: 'MANAGER', employer_viewer: 'ASSISTANT',
 };
 
@@ -255,6 +269,20 @@ export function buildWorkspaceContexts(sources: ContextSources): WorkspaceContex
     if (canonicalIds.has(entry.id)) return;
     byIdentity.set(entry.id, entry);
   };
+
+  // SupplierMember stores an additional operational role (owner/manager/seller)
+  // that is not represented by the generic canonical "seller" permission role.
+  // Keep it alongside the canonical role so the frontend can render owner-only
+  // team management and owner/manager finance navigation without changing API
+  // authorization, which continues to use the verified SupplierMember row.
+  const supplierRoleByEntityId = new Map(
+    sources.supplierMemberships.map((membership) => {
+      const role = String(membership.role || 'seller').trim().toLowerCase();
+      // "seller" already exists as the canonical PersonRole. Preserve it once;
+      // owner/manager are additional operational roles needed by the workspace.
+      return [membership.supplierId, role === 'seller' ? 'seller' : `supplier.${role}`];
+    }),
+  );
 
   // Canonical PersonRole is the source of truth for partner role identity.
   // Legacy membership rows intentionally store coarse operational roles, so
@@ -364,10 +392,14 @@ export function buildWorkspaceContexts(sources: ContextSources): WorkspaceContex
         ? p.originalId || org.originalId || org.id
         : org.originalId || org.id;
 
-    const roleKey = (p.personRoles || [])
+    const canonicalRoleKeys = (p.personRoles || [])
       .filter((pr) => pr.scopeType === 'organization' && pr.scopeId === org.id)
-      .map((pr) => pr.role.key)
-      .join(',') || p.personType.toLowerCase();
+      .map((pr) => pr.role.key);
+    const supplierMembershipRole = scopeType === 'SUPPLIER' ? supplierRoleByEntityId.get(entityId) : undefined;
+    const roleKey = Array.from(new Set([
+      supplierMembershipRole,
+      ...canonicalRoleKeys,
+    ].filter((key): key is string => Boolean(key)))).join(',') || p.personType.toLowerCase();
 
     const memberBranchId = shouldAttachMemberPartnerBranchHint(roleKey)
       ? (p.branchMemberships || []).find((membership) =>

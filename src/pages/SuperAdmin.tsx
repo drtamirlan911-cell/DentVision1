@@ -250,7 +250,7 @@ export default function SuperAdmin() {
         return (
           <div className="space-y-6">
             {s && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-6 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6 gap-4">
                 <Stat label="Клиник" value={s.totalClinics} icon={<Building2 size={18} />} tab="clinics" />
                 <Stat label="Активных" value={s.activeClinics} icon={<CheckCircle size={18} />} tab="clinics" />
                 <Stat label="Заблокировано" value={s.blockedClinics} icon={<Ban size={18} />} tab="clinics" />

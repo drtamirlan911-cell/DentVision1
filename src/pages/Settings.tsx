@@ -1,4 +1,4 @@
-﻿import React, { Suspense, lazy, useState } from 'react'
+﻿import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -42,7 +42,7 @@ export default function SettingsPage() {
   const [tab, setTab] = useState('clinic')
   const navigate = useNavigate()
   const toast = useToast()
-  const { user, clinic, roleInfo, activeMembership, logout } = useAuth()
+  const { user, clinic, roleInfo, activeMembership, activeWorkspace, loading: authLoading, logout } = useAuth()
   const iam = useIam()
   const darkMode = useUIStore((s) => s.darkMode)
   const notifications = useUIStore((s) => s.notifications)
@@ -54,10 +54,28 @@ export default function SettingsPage() {
   const showClinicSettings =
     iam.can('canManageClinicSettings') ||
     iam.canAccessPage('clinic-settings')
-  const canManageOrganization = ['owner', 'admin', 'superadmin'].includes(String(iam.role || user?.role || '').toLowerCase())
   const clinicId = clinic?.id || activeMembership?.clinicId || user?.clinicId || ''
+  const workspaceScope = String(activeWorkspace?.scopeType || '').toUpperCase()
+  const isClinicWorkspace = activeWorkspace
+    ? workspaceScope === 'CLINIC'
+    : Boolean(activeMembership?.clinicId)
+  const settingsRole = String(activeWorkspace?.roleKey || activeWorkspace?.role || iam.role || user?.role || '').toLowerCase()
+  const canManageOrganization = /(^|[._-])(owner|admin|director|superadmin)($|[._-])/.test(settingsRole)
+  const canSeeClinicSettings = isClinicWorkspace && showClinicSettings
+  const canSeeServiceOverview = canSeeClinicSettings && canManageOrganization
   const clinicName = clinic?.name || 'вашей клиники'
   const canSeeDeveloperSettings = ['developer', 'superadmin'].includes(String(iam.role || user?.role || '').toLowerCase())
+  const visibleTabs = useMemo(() => TABS.filter((item) => {
+    if (item.id === 'clinic') return canSeeClinicSettings
+    if (item.id === 'organization') return isClinicWorkspace && canManageOrganization
+    if (item.id === 'developer') return canSeeDeveloperSettings
+    return true
+  }), [canSeeClinicSettings, isClinicWorkspace, canManageOrganization, canSeeDeveloperSettings])
+
+  useEffect(() => {
+    if (authLoading || visibleTabs.some((item) => item.id === tab)) return
+    setTab(visibleTabs[0]?.id ?? 'profile')
+  }, [authLoading, visibleTabs, tab])
 
   const onDarkMode = (next: boolean) => {
     setDarkMode(next)
@@ -124,7 +142,7 @@ export default function SettingsPage() {
 
       {/* ── Tab bar ── */}
       <motion.div variants={item} className="flex gap-1 p-1 rounded-xl bg-surface-1 border border-bdr-subtle w-fit overflow-x-auto max-w-full no-scrollbar">
-        {TABS.filter((t) => (t.id !== 'organization' || canManageOrganization) && (t.id !== 'developer' || canSeeDeveloperSettings)).map((t) => (
+        {visibleTabs.map((t) => (
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
@@ -141,9 +159,9 @@ export default function SettingsPage() {
       </motion.div>
 
       {/* ═══ КЛИНИКА ═══ */}
-      {tab === 'clinic' && (
+      {tab === 'clinic' && canSeeClinicSettings && (
         <motion.div variants={container} initial="hidden" animate="show" className="space-y-4">
-          {showClinicSettings && clinicId && (
+          {canSeeClinicSettings && clinicId && (
             <>
               <motion.div variants={item}>
                 <LinkCard
@@ -175,7 +193,7 @@ export default function SettingsPage() {
             </>
           )}
 
-          <motion.div variants={item}>
+          {canSeeServiceOverview && <motion.div variants={item}>
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
@@ -204,7 +222,7 @@ export default function SettingsPage() {
                 ))}
               </CardContent>
             </Card>
-          </motion.div>
+          </motion.div>}
         </motion.div>
       )}
 

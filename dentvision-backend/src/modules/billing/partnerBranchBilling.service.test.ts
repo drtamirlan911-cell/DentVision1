@@ -193,7 +193,7 @@ describe('partner branch invoice issuance', () => {
       organizationId: 'org-center-1',
       ownerId: 'center-1',
       vertical: 'DIAGNOSTIC_3D',
-      policyVersion: '1.2',
+      policyVersion: '1.3',
       activeBranchCount: 2,
       billableBranchCount: 2,
       branchIds: ['branch-a', 'branch-b'],
@@ -346,8 +346,10 @@ describe('partner invoice payment settlement', () => {
       currency: 'KZT',
       status: options.invoiceStatus ?? 'payment_pending',
       paymentId: options.linkedPaymentId === undefined ? 'payment-1' : options.linkedPaymentId,
-      periodStart: new Date('2026-12-01T00:00:00.000Z'),
-      periodEnd: new Date('2027-01-01T00:00:00.000Z'),
+      // Settlement uses the real clock; derive the fixture from the next
+      // calendar month so this remains a genuinely future/scheduled period.
+      periodStart: new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 1)),
+      periodEnd: new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 2, 1)),
       subscription: {
         id: 'subscription-1',
         ownerType: 'PARTNER',
@@ -418,8 +420,8 @@ describe('partner invoice payment settlement', () => {
   });
 
   it('keeps an existing active period when the next paid invoice is settled in advance', async () => {
-    const currentPeriodEnd = new Date('2027-01-01T00:00:00.000Z');
-    const nextPeriodEnd = new Date('2027-02-01T00:00:00.000Z');
+    const currentPeriodEnd = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 1));
+    const nextPeriodEnd = new Date(Date.UTC(currentPeriodEnd.getUTCFullYear(), currentPeriodEnd.getUTCMonth() + 1, 1));
     const { tx, invoice, calls } = makeSettlementDb({ subscriptionPeriodEnd: currentPeriodEnd });
     invoice.periodStart = currentPeriodEnd;
     invoice.periodEnd = nextPeriodEnd;

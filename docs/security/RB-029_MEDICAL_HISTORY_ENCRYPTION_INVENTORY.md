@@ -1,3 +1,38 @@
+## Candidate source update — 2026-11-30 (PR #353; not deployed or executed)
+
+This update supersedes the older "Remaining verified blockers" statement in this inventory about missing key version metadata and the absence of AI thread DELETE. It records candidate source only.
+
+### Versioned field encryption now present in source
+- `dentvision-backend/src/lib/fieldEncryption.ts` supports `v2:<keyId>:<nonce>:<tag>:<ciphertext>` AES-256-GCM values with an AAD bound to the key ID.
+- Active key material is read from `ENCRYPTION_KEYRING_JSON`; writes select `ENCRYPTION_ACTIVE_KEY_ID`. Readers can retain several key IDs during rotation.
+- V2 writes fail closed unless `ENCRYPTION_V2_WRITE_ENABLED=true` and `ENCRYPTION_V2_READERS_DEPLOYED=I_HAVE_DEPLOYED_ALL_V2_READERS`. This is a source/configuration gate, not proof that all deployed readers have been upgraded.
+- Legacy V1 field ciphertext remains readable with `ENCRYPTION_KEY` and optional `ENCRYPTION_LEGACY_KEYRING_JSON`. Unknown key IDs, malformed ciphertext and AES-GCM authentication failures fail closed.
+- `phi.ts` exposes active-key checks and re-encryption helpers for scalar fields and medical-history envelopes.
+
+### Patient medical history and IIN rotation tooling
+- `dentvision-backend/prisma/backfill-medical-history.ts` remains dry-run by default and continues to bind apply-mode to a named target, matching datasource URL, explicit confirmation, and additional production acknowledgement.
+- `--rotate-keys` enables versioned-key preflight/apply only when the V2 keyring and all-reader acknowledgement are configured. It inspects `Patient.medicalHistory` and `Patient.iin` ciphertext, validates decryption/round-trips and logs only aggregate counts.
+- The bounded write pass uses compare-and-set predicates on the original JSONB history and original IIN ciphertext. It rotates IIN even when medicalHistory is null or already current. Reruns skip values already encrypted with the active key.
+- **Critical blind-index invariant:** `Patient.iinHash` remains an HMAC derived from the stable `ENCRYPTION_KEY`. This rotation changes only `Patient.iin` ciphertext, not `iinHash`. Do not rotate `ENCRYPTION_KEY` until a separate dual-version blind-index design and reindex has been approved and tested.
+- **No execution evidence:** no database was connected by this work. There are no historical patient/IIN counts, no staging dry-run output, no backfill result, no V2 key deployment and no rollback evidence. The tooling must not be run against staging or production until approved backup/restore, key availability, reader rollout, exception disposition and operator sign-off are recorded.
+
+### Backup export protection — scope, not disaster-recovery proof
+- `POST /api/audit/backup` now requires `backup.read` and re-resolves organization-level access and active branches from IAM. Tenant exports use the authenticated clinic and branch allow-list, not a request-body clinic selector.
+- Patient-linked visits, teeth, plans, images, documents, invoices, appointments and lab orders are limited to allowed patient/branch scope; branchless legacy items are included only where linked to an allowed patient. Excluded rows are counted by type in the manifest and surfaced as warnings; no silent "complete backup" claim is made.
+- The browser encrypts the downloaded envelope with AES-256-GCM and PBKDF2-SHA-256 (600,000 iterations), random salt/IV, and a passphrase that is never sent to the server. The user confirms export rights before data fetch. This protects the exported file; it does not claim all DB columns are encrypted or hide the authenticated API response from the authorized browser session.
+- A decryption helper exists, but a complete restore/import workflow, schema compatibility process, isolated restore rehearsal, backup retention/deletion policy and rollback test do not yet exist. **Do not call this a verified backup/restore system.**
+
+### AI thread deletion — previous missing-route note superseded
+- Current candidate source has authenticated `DELETE /api/ai/threads/:threadId`.
+- `deleteAiThreadAndCreateNext` performs an atomic owner/workspace-scoped delete by exact `id + userId + clinicId`, returns no result for missing/foreign thread, cascades `AIMessage` and creates a new session in the same transaction.
+- The client replaces the stored active session ID and clears visible messages only after the server confirms deletion. Lifecycle/store tests cover workspace ownership and replacement; an explicit route contract test now protects auth, scope and 404 behavior.
+- This deletes a saved AI chat thread only. It does **not** prove deletion/retention of AI learned memory, patient/clinic conversation records, notifications, audit metadata, provider logs, browser caches or any other derivative data. Those consumers remain in the wider inventory.
+
+### Current decision
+RB-029 remains **OPEN / P0**. Required next steps are read-only consumer/schema inventory, approved staging count report, reader rollout confirmation, key/old-key runbook, approved staging dry-run and backfill, exception ledger, verified backup/restore and rollback rehearsal, retention/deletion validation across all derivatives, and formal operator/security sign-off. No historical PHI or secret value may appear in CI logs or this document.
+
+---
+
 ### AI thread lifecycle — independent hydrator generation guard — 2026-11-13
 
 - A second frontend hydration path was found in AIConversationSync: it separately reads /api/ai/history and previously called setMessages() without checking the active conversation generation. A response started before a new chat could therefore restore an old transcript after loadConversation() had correctly discarded its own stale response.

@@ -20,6 +20,20 @@ function isAdjacentLevel(from: ExpertLevel, to: ExpertLevel): boolean {
 export const academiesRouter = Router();
 academiesRouter.use(authenticate);
 
+async function ensureAcademyOwnerAssignment(personId: string, organizationId: string) {
+  const role = await prisma.role.findUnique({ where: { key: 'academy_owner' } });
+  if (!role) throw new Error('Canonical IAM role academy_owner is missing');
+  const scopeKey = 'organization:' + organizationId;
+  await prisma.personRole.deleteMany({
+    where: { personId, scopeType: 'organization', scopeId: organizationId, role: { key: { in: ['owner', 'lecturer'] } } },
+  });
+  await prisma.personRole.upsert({
+    where: { personId_roleId_scopeKey: { personId, roleId: role.id, scopeKey } },
+    update: { scopeType: 'organization', scopeId: organizationId },
+    create: { personId, roleId: role.id, scopeType: 'organization', scopeId: organizationId, scopeKey },
+  });
+}
+
 academiesRouter.get('/', async (req: AuthRequest, res) => {
   try {
     const page = parseInt(req.query.page as string) || 1;
@@ -53,15 +67,7 @@ academiesRouter.post('/register', async (req: AuthRequest, res) => {
           where: { originalType_originalId: { originalType: 'AcademyOwner', originalId: existing.id + ':' + req.user!.id } },
           select: { id: true },
         });
-        const ownerRole = await prisma.role.findUnique({ where: { key: 'owner' } });
-        if (person && ownerRole) {
-          const scopeKey = 'organization:' + organization.id;
-          await prisma.personRole.upsert({
-            where: { personId_roleId_scopeKey: { personId: person.id, roleId: ownerRole.id, scopeKey } },
-            update: { scopeType: 'organization', scopeId: organization.id },
-            create: { personId: person.id, roleId: ownerRole.id, scopeType: 'organization', scopeId: organization.id, scopeKey },
-          });
-        }
+        if (person) await ensureAcademyOwnerAssignment(person.id, organization.id);
       }
       return res.status(409).json({ ok: false, error: 'Вы уже зарегистрировали эту академию.', data: { academy: existing, organizationId: organization?.id } } satisfies ApiResponse);
     }
@@ -90,19 +96,12 @@ academiesRouter.post('/register', async (req: AuthRequest, res) => {
     // Canonical IAM: Academy registration must create the organization-scoped
     // owner assignment. A Person without PersonRole can be displayed by the
     // context read model but cannot activate the workspace under Master Spec v5.
-    const ownerRole = await prisma.role.findUnique({ where: { key: 'owner' } });
-    if (!ownerRole) throw new Error('Canonical IAM role owner is missing');
     const ownerPerson = await prisma.person.findUnique({
       where: { originalType_originalId: { originalType: 'AcademyOwner', originalId: academy.id + ':' + req.user!.id } },
       select: { id: true },
     });
     if (!ownerPerson) throw new Error('Academy owner Person was not created');
-    const scopeKey = 'organization:' + organization.id;
-    await prisma.personRole.upsert({
-      where: { personId_roleId_scopeKey: { personId: ownerPerson.id, roleId: ownerRole.id, scopeKey } },
-      update: { scopeType: 'organization', scopeId: organization.id },
-      create: { personId: ownerPerson.id, roleId: ownerRole.id, scopeType: 'organization', scopeId: organization.id, scopeKey },
-    });
+    await ensureAcademyOwnerAssignment(ownerPerson.id, organization.id);
 
     const legal = await ensureLegalTrustPackage({
       userId: req.user!.id, organizationId: organization.id, type: 'ACADEMY', legalName: String(legalName || academyName),
@@ -127,9 +126,8 @@ academiesRouter.post('/', requirePermission('academy.manage'), async (req: AuthR
       create: { id: uid(), name: academy.name, type: 'ACADEMY', originalType: 'Academy', originalId: academy.id },
     });
     if (ownerId) {
-      const ownerRole = await prisma.role.findUnique({ where: { key: 'owner' } });
       const ownerUser = await prisma.user.findUnique({ where: { id: ownerId }, select: { id: true, firstName: true, lastName: true } });
-      if (ownerRole && ownerUser) {
+      if (ownerUser) {
         const person = await prisma.person.upsert({
           where: { originalType_originalId: { originalType: 'AcademyOwner', originalId: academy.id + ':' + ownerId } },
           update: { userId: ownerId, organizationId: organization.id },
@@ -144,12 +142,7 @@ academiesRouter.post('/', requirePermission('academy.manage'), async (req: AuthR
             contacts: { role: 'OWNER', academyId: academy.id } as any,
           },
         });
-        const scopeKey = 'organization:' + organization.id;
-        await prisma.personRole.upsert({
-          where: { personId_roleId_scopeKey: { personId: person.id, roleId: ownerRole.id, scopeKey } },
-          update: { scopeType: 'organization', scopeId: organization.id },
-          create: { personId: person.id, roleId: ownerRole.id, scopeType: 'organization', scopeId: organization.id, scopeKey },
-        });
+        await ensureAcademyOwnerAssignment(person.id, organization.id);
       }
     }
     return res.status(201).json({ ok: true, data: academy } satisfies ApiResponse);

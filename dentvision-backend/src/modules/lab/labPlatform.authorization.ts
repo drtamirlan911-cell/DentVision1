@@ -8,6 +8,14 @@ const COORDINATOR_STATUS_SET = new Set(['in_progress', 'delayed']);
 const TECHNICIAN_PROGRESS_STATUSES = new Set(['in_progress', 'try_in', 'adjustment', 'qc', 'delayed']);
 export const LAB_QC_CHECK_KEYS = ['fit', 'margins', 'shade', 'occlusion', 'surface', 'documentation'] as const;
 
+/** LaboratoryMember is shared by medical and dental labs; require explicit dental subtype before treating legacy roles as dental-production access. */
+export function isDentalLabWorkspaceOrganizationSettings(value: unknown): boolean {
+  const settings = value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
+  return settings.laboratoryType === 'DENTAL_LAB' && settings.selfServiceType === 'dental_lab';
+}
+
 export function isLabManagerRole(role: unknown): boolean {
   return LAB_MANAGER_ROLES.has(String(role || '').trim().toLowerCase());
 }

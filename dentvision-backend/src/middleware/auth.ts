@@ -1,6 +1,7 @@
 import type { Response, NextFunction } from 'express';
 import { verifyAccessToken } from '../lib/jwt.js';
 import prisma from '../lib/prisma.js';
+import { hasActiveSession } from '../modules/compliance/session.service.js';
 import { isGuestEmail } from '../lib/guestAiQuota.js';
 import { setCsrfCookie } from './csrf.js';
 import type { AuthRequest, AuthUser } from '../types/index.js';
@@ -13,9 +14,13 @@ const ROLE_KEY_MAP: Record<string, UserRole> = {
   MANAGER: 'MANAGER', manager: 'MANAGER',
   DOCTOR: 'DOCTOR', doctor: 'DOCTOR',
   ASSISTANT: 'ASSISTANT', assistant: 'ASSISTANT',
+  RECEPTIONIST: 'ASSISTANT', receptionist: 'ASSISTANT',
   CASHIER: 'CASHIER', cashier: 'CASHIER',
   LAB: 'LAB', lab: 'LAB',
   STUDENT: 'STUDENT', student: 'STUDENT',
+  // ACCOUNTANT is an organization-scoped PersonRole, not a global UserRole.
+  // STUDENT is only the compatibility identity used by legacy middleware.
+  ACCOUNTANT: 'STUDENT', accountant: 'STUDENT',
   SUPPORT: 'SUPPORT', support: 'SUPPORT',
   PATIENT: 'PATIENT', patient: 'PATIENT',
   // Partner-only roles live in the unified Role table but have no UserRole enum
@@ -23,6 +28,7 @@ const ROLE_KEY_MAP: Record<string, UserRole> = {
   // actual seller/lecturer permissions remain authoritative in PersonRole.
   SELLER: 'STUDENT', seller: 'STUDENT',
   LECTURER: 'STUDENT', lecturer: 'STUDENT',
+  ACADEMY_OWNER: 'STUDENT', academy_owner: 'STUDENT',
   EMPLOYER_OWNER: 'OWNER', employer_owner: 'OWNER',
   EMPLOYER_RECRUITER: 'MANAGER', employer_recruiter: 'MANAGER',
   EMPLOYER_VIEWER: 'ASSISTANT', employer_viewer: 'ASSISTANT',
@@ -80,6 +86,22 @@ export function shouldUseLegacyClinicFallback(
 
 export function mergeBranchIds(unifiedBranchIds: readonly string[], legacyBranchIds: readonly string[]): string[] {
   return Array.from(new Set([...unifiedBranchIds, ...legacyBranchIds].filter(Boolean)));
+}
+
+/**
+ * Resolve a compatibility branch hint without overriding an organization-wide
+ * multi-branch context. A single technical BranchMember row must not silently
+ * select one branch when OWNER/ADMIN can operate across several active branches.
+ */
+export function resolveAssignedBranchId(
+  selectedBranchId: string | undefined,
+  clinicAssignedBranchIds: readonly string[],
+  organizationWideBranchIds: readonly string[],
+): string | undefined {
+  if (selectedBranchId) return selectedBranchId;
+  if (organizationWideBranchIds.length > 1) return undefined;
+  if (organizationWideBranchIds.length === 1) return organizationWideBranchIds[0];
+  return clinicAssignedBranchIds.length === 1 ? clinicAssignedBranchIds[0] : undefined;
 }
 
 const BRANCH_CONTEXT_RECOVERY_PATHS = new Set([
@@ -143,9 +165,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
     if (!guestByEmail) {
       if (!payload.sessionId) return res.status(401).json({ ok: false, error: 'Сессия отсутствует или недействительна' });
       try {
-        const activeSession = await prisma.userSession.findFirst({
-          where: { id: payload.sessionId, userId: user.id, expiredAt: { gt: new Date() } },
-        });
+        const activeSession = await hasActiveSession(payload.sessionId, user.id);
         if (!activeSession) return res.status(401).json({ ok: false, error: 'Сессия истекла или отозвана' });
       } catch {
         return res.status(401).json({ ok: false, error: 'Unable to verify session' });
@@ -280,8 +300,11 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
     // the database". Narrow roles with multiple active assignments must choose
     // one explicitly; otherwise patient writes could silently land in another
     // branch than the lab/finance API would authorize.
-    const assignedBranchId = effectiveBranchId
-      || (clinicAssignedBranchIds.length === 1 ? clinicAssignedBranchIds[0] : undefined);
+    const assignedBranchId = resolveAssignedBranchId(
+      effectiveBranchId,
+      clinicAssignedBranchIds,
+      organizationWideBranchIds,
+    );
 
     req.user = {
       id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName,

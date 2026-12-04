@@ -25,6 +25,8 @@ import EcosystemCaseFlow from '@/components/ecosystem/EcosystemCaseFlow';
 import { useEcosystemUrlContext } from '@/hooks/useEcosystemUrlContext';
 import { WorkspaceWorkflowBridge } from '@/components/WorkspaceWorkflowBridge';
 
+import { shouldCompleteFirstRunOnNavigation } from '@/lib/firstRunNavigation';
+
 const FIRST_RUN_COLLAPSE_MS = 15_000;
 
 export const IntelligenceLayout: React.FC = () => {
@@ -37,18 +39,18 @@ export const IntelligenceLayout: React.FC = () => {
     sidebarCollapsed,
     setSidebarCollapsed,
     sidebarVisible,
-    setSidebarVisible,
     sidebarOpen,
     setSidebarOpen,
     completeFirstRun,
     firstRunPhase,
-    setFirstRunPhase,
   } = useUIStore();
   const { open: cmdOpen, setOpen: setCmdOpen } = useCommandPalette();
   const [contextSheetOpen, setContextSheetOpen] = useState(false);
   const [guestCRMOpen, setGuestCRMOpen] = useState(false);
   const [alertOpen, setAlertOpen] = useState(false);
   const openTs = useRef(Date.now());
+  const currentPathRef = useRef(location.pathname);
+  currentPathRef.current = location.pathname;
   const caseContext = useEcosystemUrlContext();
   const setAiQuery = useAIStore(s => s.setQuery);
 
@@ -71,14 +73,27 @@ export const IntelligenceLayout: React.FC = () => {
 
   useEffect(() => {
     if (firstRunPhase !== 'greeting') return;
+    // Timeout is only a fallback for users who remain on the AI greeting.
+    // Route changes must not restart it.
     const timer = window.setTimeout(() => {
       completeFirstRun();
-      setFirstRunPhase('done');
-      setSidebarVisible(true);
-      trackProductEvent('first_navigation', { target: location.pathname, t_ms: Date.now() - openTs.current });
+      trackProductEvent('first_navigation', {
+        target: currentPathRef.current,
+        t_ms: Date.now() - openTs.current,
+      });
     }, FIRST_RUN_COLLAPSE_MS);
     return () => window.clearTimeout(timer);
-  }, [location.pathname, firstRunPhase, completeFirstRun, setFirstRunPhase, setSidebarVisible]);
+  }, [firstRunPhase, completeFirstRun]);
+
+  useEffect(() => {
+    if (firstRunPhase !== 'greeting'
+      || !shouldCompleteFirstRunOnNavigation(location.pathname, isAuthenticated)) return;
+    completeFirstRun();
+    trackProductEvent('first_navigation', {
+      target: location.pathname,
+      t_ms: Date.now() - openTs.current,
+    });
+  }, [firstRunPhase, location.pathname, isAuthenticated, completeFirstRun]);
 
   useEffect(() => {
     if (firstRunPhase !== 'greeting' || !isAuthenticated || isLoginRoute) return;

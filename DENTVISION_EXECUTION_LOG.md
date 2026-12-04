@@ -1,3 +1,88 @@
+## 2026-12-02 — Stabilize CRM E2E branch and workspace evidence (PR #353)
+
+- Mobile-design screenshots previously showed a different clinic membership for `owner-a@test.com` than the static test-data clinic; the responsive gate did not explicitly choose the seeded tenant. It now switches to and asserts `E2E Clinic A` through the real WorkspaceSwitcher.
+- The mobile gate now requires the deterministic patient card and matching schedule appointment to render before CRM screenshots are saved; geometry checks alone were insufficient to prove representative data was visible.
+- `seed-e2e.ts` assigns `branchId` to appointment records on both upsert paths, aligned with the already branch-assigned patient and the appointments list API filter.
+- This is test-fixture and evidence determinism work only. It does not change production data, authorize access, or close RB-035.
+- The previous exact-head CI run passed core E2E, browser UX and mobile geometry; role/context gate was still running. The new exact head needs full fresh CI/Quality/RB-034/Preview verification.
+
+---
+
+## 2026-12-02 — Canonical IAM role/browser matrix parity (PR #353)
+
+- Continued only on `integrate/jarvis-product-knowledge-20261125`; no new branch, main merge or force update.
+- Compared the current browser fixtures with the source of truth: 8 `CLINIC_ROLE_DEFINITIONS` + 28 `PARTNER_ROLE_DEFINITIONS`; role-design has 27 base + 22 specialist identities, and Visual Agent has the same 49 role identities.
+- Added an E2E parity regression that reads the clinic and partner role registries and verifies every canonical role maps to an identity in both role-design and Visual Agent. The medical-laboratory technician naming difference is explicit rather than silently ignored.
+- Reconciled the role coverage audit, release blockers, context checkpoint and execution plan with the current source. The previous Dec 1 statement that only 27 profiles existed is historical and superseded by this source snapshot.
+- Verification boundary on parent `55d2797`: Quality Gate and RB-034 passed, CI run 6624 was cancelled, Vercel commit status was successful. This new commit must pass all required checks on its exact SHA; no prior-SHA result certifies it.
+- RB-035 remains open for complete route/tenant/organization/clinic/branch/session and mutation coverage. RB-029, legal/EDS, provider, DICOM/LIS, mobile and partner lifecycle blockers remain open/partial. No external data or production/staging systems were touched.
+
+---
+
+## 2026-11-30 — RB-029 / RB-035 security remediation (PR #353)
+
+- Continued on the existing `DentVision1` PR #353 / `integrate/jarvis-product-knowledge-20261125`; no new branch, direct main commit or merge.
+- Added versioned field encryption in `dentvision-backend/src/lib/fieldEncryption.ts`: AES-256-GCM V2 envelope with key ID, AAD, 12-byte nonce and authentication tag; keyring `ENCRYPTION_KEYRING_JSON`; active `ENCRYPTION_ACTIVE_KEY_ID`; legacy key compatibility; explicit all-reader deployment acknowledgement before V2 writes. Added tests for legacy reads, V2 round-trip, old-key compatibility, unknown key ID, modified tag, malformed keyring and reader rollout gate.
+- Added PHI re-encryption helpers in `dentvision-backend/src/lib/phi.ts` for field values and structured medical-history envelopes. Added tests for V2 history, mixed-key rotation, legacy scalar rotation and preservation of the IIN HMAC blind index.
+- Extended `dentvision-backend/prisma/backfill-medical-history.ts` with `--rotate-keys` preflight/apply support. It inventories and optionally rotates `Patient.medicalHistory` and `Patient.iin` ciphertext; logs only counts; keeps dry-run default; requires target/database URL match and additional production confirmations; uses bounded batches and compare-and-set updates; validates decryption round-trips before writing. Added a source-contract test that IIN rotates before null-history skipping, preserves `iinHash`, and uses CAS. **The script has not been executed against any database.**
+- Explicitly preserved the blind-index boundary: `hmacIin()` is still derived from the stable `ENCRYPTION_KEY`; V2 keyring rotation must not mutate `iinHash`. No old/new HMAC dual-index, reindex or ENCRYPTION_KEY change is included. A separate approved migration is required before rotating the HMAC pepper.
+- Added browser-side encrypted backup envelope and tests: AES-256-GCM + PBKDF2-SHA-256 (600,000 iterations), random 16-byte salt / 12-byte IV, AAD, wrong-passphrase/tamper/invalid-format rejection, decryption helper. The UI encrypts the downloaded file locally, requires user export confirmation before the API request and requires matching 16-character passphrase; the passphrase is not sent to the server.
+- Hardened `POST /api/audit/backup`: explicit `backup.read`; tenant users use authenticated clinic context and fresh canonical IAM role/branch allow-list; patient-linked data is restricted to allowed active branches; branchless legacy rows are included only when linked to an allowed patient; other-branch rows are excluded. The backup manifest reports exclusions by type and warns that the export may be incomplete. Added route security contract tests. A full import/restore workflow is **not** implemented or claimed.
+- Reconciled the stale AI thread deletion inventory note with current source: the authenticated `DELETE /api/ai/threads/:threadId` route exists and calls atomic `deleteAiThreadAndCreateNext`, matching session ID + authenticated user + active workspace scope; cascade deletes transcript rows and creates a new session. Existing lifecycle/store tests cover owner/workspace checks and client replacement; added an explicit route contract test. This is thread deletion, not a proof of retention/deletion for AI Memory, other derived PHI or all providers.
+- Refactored per-request authentication to call shared `hasActiveSession(sessionId,userId)`; tests cover exact user/session binding and fail-closed missing, revoked/expired cases. Existing branch scope tests continue to cover canonical roles, active branches, archived scope and tenant mismatch.
+- **Current source HEAD before this documentation commit:** `87c3c5db2c741d8a543f34c9c3b48e8a735c9b74`. Exact-head CI / RB-034 were still in progress and Vercel READY Preview was not established. The next documentation commit changes the SHA and requires fresh CI, Quality Gate, RB-034 and Preview. Do not reuse older checks.
+- No production/staging DB, real PHI, real secrets/keys, payment providers, legal signatures or production deployments were accessed or changed. RB-029 remains P0/OPEN; RB-035 remains OPEN; release **NOT READY**.
+
+---
+
+## 2026-11-29 — Platform-role cabinet shortcuts and audit reconciliation (PR #353)
+
+- Continued on the existing `DentVision1` integration candidate PR #353 / `integrate/jarvis-product-knowledge-20261125`; no new branch was created and `main` was not modified.
+- Recovered the full `DentVision1_Audit_2026-11-29.md` from the Library. The report classified release status as **NOT READY** and documented earlier Role & Context failures. Rechecked the actual current PR code and exact workflow evidence rather than reapplying stale fixes.
+- Confirmed the earlier UX remediation in source: `src/pages/Jobs.tsx` bounds and wraps header actions; `src/pages/SuperAdmin.tsx` moves the stats grid to responsive 1/2/3/6-column breakpoints; `StatCard` permits long values/labels to wrap; patient and student users have dedicated personal destinations.
+- Inspected visual artifacts from CI run `46277879563`. The Super Admin dashboard statistics are readable at tablet width, but the sidebar screenshots for both `superadmin` and `support` exposed an uncovered defect: global platform staff with no active organization were prompted to connect a clinic workspace.
+- Fixed `src/components/ecosystem/EcosystemContextCard.tsx`: platform administrators now return to `/admin`; support staff return to `/help?view=queue`; personal/platform home destinations take priority when no active organization is selected, even where the person also has organization memberships.
+- Added regression tests in `src/components/ecosystem/EcosystemContextCard.test.tsx` for superadmin and support destinations, absence of the organization-connect action, and the Super Admin not opening the selector when multiple memberships exist.
+- Source commits: `3ba4dc995b354dc5537ae1579d4604b2880903df` (role routes), `7f204aeceda04d4f8355c752abdec037fb1cafb7` (platform-role tests), `e7720ac0422cc7abc3316db27b3da7aa3269f1d8` (personal-home priority), `3111683cdee829204954c98c740de9eff97e92df` (multiple-membership regression coverage).
+- Verified the existing organization/branch switch flow: server-side switch precedes navigation; Auth hydrates the selected context and emits `dentvision:workspace-switched`; `WorkspaceQueryResetBridge` resets cached queries across workspaces; the Auth store resets AI state. Existing tests cover branch ID/token propagation and stale overlapping-switch protection.
+- **Previous exact-head evidence only:** `e7fb325f8abada2f695b8c339809aa6c2d9de78b` passed CI [46277879563], Quality Gate [46277879584] and RB-034 [46277879561]. CI E2E results: core 263 passed / 5 skipped; Browser UX 4; Mobile Design 16; Role & Context 148 passed / 28 skipped; Visual Agent 48; Business Owner 11; Organization Owner 8; Playwright CLI smoke and Visual Release Gate passed. These results do not certify the later source commits or this documentation commit.
+- **Current source checkpoint before this documentation commit:** `3111683cdee829204954c98c740de9eff97e92df`. Exact-head CI / Quality Gate / RB-034 had not yet returned in the evidence checked for this entry. Vercel Preview was pending. Recheck all gates on the final documentation head before considering PR merge.
+- No production/staging DB, PHI, secrets/keys, payment provider, legal signature or production deployment was accessed or changed. RB-029 remains P0/OPEN and the overall release remains **NOT READY**.
+
+---
+
+## 2026-11-27 — Cabinet UX, role-first navigation and multi-organization return path (PR #353)
+
+- Continued on the existing candidate PR #353 / `integrate/jarvis-product-knowledge-20261125`; `main` was not changed and no new branch was created.
+- Reworked `src/layouts/EcosystemSidebar.tsx`: the active cabinet entry is pinned outside collapsible groups, the sidebar now renders domain-specific partner navigation, and active state distinguishes URL-backed tabs from the cabinet-level shortcut.
+- Consolidated role/workspace destination rules in `src/lib/workspaceNavigation.ts`. Added direct routes to existing workflow tabs for diagnostic-centre finance, medical/dental laboratory operations, supplier orders/stock/catalogue/returns, lecturer work and Academy sections. No duplicate pages or new authorization paths were introduced.
+- Added multi-organization switch entry in `EcosystemContextCard.tsx`; it opens the existing `WorkspaceSwitcher`. If multiple contexts exist but there is no authenticated active context, the UI now asks the user to choose rather than reusing a stale organization claim. Switcher positioning also updates after workspace loading finishes.
+- Added query-backed section selection to lecturer and diagnostic-centre workspaces; supplier sections already use URL state and now all internal shortcut actions preserve that URL state. Medical-lab finance-only staff return to the finance section; diagnostic-finance staff have a direct finance tab.
+- Added a shared dental-lab role capability resolver used by sidebar navigation and `DentalLabPlatform`, covering legacy and canonical IAM role names. This prevents a role link from appearing while the corresponding page tab remains hidden. Mixed legacy dental/medical laboratory role lists resolve to dental production when a dental-lab role is present; legacy `lab_diagnostic` remains medical-laboratory.
+- Added role-first task guidance to clinic scheduling, medical and dental laboratory workspaces and lecturer workspace. Guidance differs for doctors, reception, clinic managers, laboratory technicians, quality roles, finance staff and delivery roles; it does not grant permissions.
+- Regression coverage added for ambiguous multi-organization selection, cabinet return, tab highlighting, diagnostic finance navigation, dental-lab role capability mapping and laboratory workspace resolution.
+- **Verification at source HEAD `74b7a6e96f6f343347a677543fef9968c7e228a6`:** frontend lint, backend lint and RB-034 were successful; CI `lint-test` / Quality Gate exposed two missing imports (`resolveDentalLabRoleCapabilities` in `workspaceNavigation.ts`, `WorkspaceRoleStart` in `Schedule.tsx`). Both imports were corrected in subsequent source commits. Fresh checks are required on the documentation commit and final current PR HEAD; no older SHA is accepted as final evidence.
+- Vercel/Supabase Preview is not treated as a successful deployment unless the exact final SHA receives a READY deployment/status. No production/staging database, PHI, secret/key, payment provider, legal signature or production deployment was accessed or changed.
+
+---
+
+## 2026-11-26 — PR #353 source verification and integration reconciliation
+
+- Continued on the existing repository `drtamirlan911-cell/DentVision1` and existing integration candidate PR #353; no new product branch was created.
+- Verified main at `88ac207cefad1ba42e3b272b3e4a868662eb91bb`; PR #352 is merged. PR #353 code HEAD at verification time was `96ef732508d3097ef0466018aa4831b129a4e895`, 100 commits ahead / 0 behind main, 126 changed files; not merged. PR #351 remains OPEN/DRAFT and is not to be merged wholesale because its file history overlaps the already-merged #352 work.
+- Exact code SHA passed CI [45626319064], Quality Gate [45626319150] and RB-034 [45626319094]. CI jobs E2E, frontend lint, backend lint and lint-test all completed successfully.
+- E2E details from the workflow log: Core 262 passed / 5 skipped; Browser UX 4 passed; Mobile Design 16 passed; Role/Context 147 passed / 28 skipped; Visual Agent 48 passed; Business Owner 11 passed; Organization Owner 8 passed; Playwright CLI smoke and Visual Release Gate passed. Skipped tests are retained as skipped in the evidence.
+- Reviewed PR #353 branch scope and data-boundary changes across patient portal, appointments, analytics, CRM operations, diagnostics, inventory, dental/medical labs and partner workspace tools. The lab-order migration backfills only when the linked patient proves a branch; the CRM operations migration leaves ambiguous legacy branch mappings unresolved. The migrations were run in isolated CI E2E only.
+- Reviewed the newly added read-only workspace projections: diagnostic center and medical-lab queues expose operational workflow metadata only; dental-lab queue uses the production read-scope predicate and assigned-work limits; supplier overview is restricted to that supplier's catalogue/stock; lecturer course overview checks lecturer ownership; student progress uses the authenticated user's enrollment; employer vacancy overview verifies active employer organization, scoped role and `jobs.read`. No new partner write tool was enabled.
+- Reviewed Product Knowledge: local guide file, bounded lexical retrieval, no external embedding request with conversational text, prompt text explicitly treats guide excerpts as untrusted reference material, and patient portal receives only patient-guide chunks. Model routing uses explicit model capability metadata and refuses image analysis when no vision-capable model is available.
+- Replied to and resolved all PR #353 review threads. The two former P1 comments concerned (1) the branch-ownership contract assertion and (2) cleanup of one-shot mocks; both corresponding source changes were already present on the verified HEAD and exact-head CI passed. Review-thread count: 0 unresolved.
+- Vercel open-deployment lookup found no Preview deployment for `96ef732508d3097ef0466018aa4831b129a4e895`. GitHub combined status points to the Vercel build-rate-limit gate. The latest READY preview found on the same branch was attached to older SHA `8133e87f0d5b69de4d1e8104157c7127122dcf31`; it does not certify the current candidate.
+- No source-code modification, main merge, staging/production DB operation, historical PHI operation, key/secret change, payment-provider action, legal signature or production deployment was performed in this verification pass.
+- This checkpoint is a documentation-only reconciliation. Because it changes the PR branch HEAD, rerun exact-head CI, Quality Gate, RB-034 and Preview before merge. No old SHA result should be reused as proof for the documentation commit.
+- RB-029 remains P0/OPEN; release remains NOT READY.
+
+---
+
 ## 2026-11-15 — RB-029 staged AI Admin writes and retained queue backfill candidate
 
 - Continued on existing PR #347 / security/rb029-ai-admin-external-id-20261114; no new branch or PR.
@@ -3085,3 +3170,11 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - CRM gained the explicit clinical acceptance action and expandable prior-cycle history. Partner production roles receive feedback/history; logistics views do not receive feedback notes.
 - Added static contract coverage and extended PARTNER-003 E2E for first acceptance, remake reset, second acceptance, pre-delivery denial and idempotent retries.
 - Exact-head CI/Quality Gate/RB-034 must pass before considering the candidate verified. D10 remains PARTIAL/OPEN: financial settlement gates, CAD/CAM file lifecycle, material/lot traceability, case costs, tax/fiscal documents, warranties, refunds/chargebacks and desktop/mobile/operator acceptance remain open. No production/staging data, real payment provider, payout, migration or deployment was touched.
+## 2026-12-02 — PR #353 sequential release-gate timeout correction
+
+- Investigated exact-head run `46895174420` on `a9220057b0cc06dd10709baf35651766bc25e874`. Backend lint, frontend lint, lint/test/build, core E2E, Browser UX and Mobile Design succeeded; Role/Context was cancelled and all later visual/owner gates were skipped.
+- The E2E job had `timeout-minutes: 60` but sequentially executed the full role, visual-agent, business-owner and organization-owner matrix. The cancelled job reached the one-hour boundary.
+- Increased the same job timeout to 180 minutes; did not remove, skip or reorder any release gate.
+- Follow-up: the GitHub REST ref update started Quality Gate on `push`, but the full CI workflow did not start because its push filter covered only `main`. Added `integrate/**` to the CI push trigger and unified push/PR concurrency by source branch, so connector-updated integration branches receive the full release matrix without retaining duplicate runs.
+- Verification so far: Prettier check and `git diff --check` pass. A new exact-head workflow run is required before claiming full CI success or changing release status.
+- No production/staging database, PHI, secrets, provider payment, legal signature or deployment was touched.

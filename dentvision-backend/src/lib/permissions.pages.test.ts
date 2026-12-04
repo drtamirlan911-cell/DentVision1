@@ -3,10 +3,20 @@ import { describe, expect, it } from 'vitest';
 import {
   MODULE_PAGES,
   capabilitiesForPermissions,
+  canViewClinicPayroll,
   pagesForPermissions,
   pagesForCaller,
   permissionsForRole,
 } from './permissions.js';
+
+describe('clinic payroll visibility', () => {
+  it('requires staff.read or the platform wildcard', () => {
+    expect(canViewClinicPayroll(['billing.manage', 'analytics.read', 'audit.read'])).toBe(false);
+    expect(canViewClinicPayroll(['staff.read'])).toBe(true);
+    expect(canViewClinicPayroll(['*'])).toBe(true);
+    expect(canViewClinicPayroll([])).toBe(false);
+  });
+});
 
 describe('pagesForPermissions', () => {
   it('keeps STUDENT on learner pages instead of inheriting global partner pages', () => {
@@ -59,6 +69,61 @@ describe('pagesForPermissions', () => {
     expect(pagesForPermissions(['billing.manage'])).toEqual(
       expect.arrayContaining(['finance', 'cashier', 'billing', 'pricelist']),
     );
+  });
+
+  it('keeps billing writes as embedded actions rather than navigation grants', () => {
+    expect(pagesForPermissions(['billing.write'])).toEqual(['profile']);
+    expect(pagesForPermissions(['billing.read'])).toEqual(expect.arrayContaining(['pricelist', 'profile']));
+    expect(pagesForPermissions(['billing.read'])).not.toContain('billing');
+    expect(pagesForPermissions(['billing.write'])).not.toContain('cashier');
+    expect(pagesForPermissions(['billing.manage'])).toEqual(
+      expect.arrayContaining(['finance', 'cashier', 'billing', 'pricelist']),
+    );
+  })
+
+  it('limits receptionist to front-desk pages and keeps billing writes out of finance', () => {
+    const pages = pagesForCaller([
+      'patients.read', 'patients.write',
+      'appointments.read', 'appointments.write',
+      'billing.read', 'billing.write',
+      'shop.read', 'diagnostics.read', 'academy.read',
+    ], 'RECEPTIONIST');
+
+    expect(pages).toEqual(expect.arrayContaining(['schedule', 'reminders', 'patients', 'visits', 'pricelist', 'shop', 'school']));
+    for (const page of [
+      'medical-card', 'dental-chart', 'documents', 'treatment-plans', 'icd10',
+      'finance', 'cashier', 'billing', 'clinic-settings', 'staff', 'inventory',
+      'diagnostics-calendar', 'diagnostics-statistics', 'diagnostics-settings',
+    ]) {
+      expect(pages).not.toContain(page);
+    }
+  });
+
+  it('limits accountant pages to finance, analytics, BI, audit and price list', () => {
+    const pages = pagesForCaller(
+      ['billing.read', 'billing.write', 'billing.manage', 'analytics.read', 'bi.read', 'audit.read'],
+      'ACCOUNTANT',
+    );
+    expect(pages).toEqual(expect.arrayContaining(['profile', 'finance', 'analytics', 'bi', 'audit', 'pricelist']));
+    for (const page of ['cashier', 'billing', 'clinic-settings', 'staff', 'schedule', 'patients', 'inventory']) {
+      expect(pages).not.toContain(page);
+    }
+  });
+
+  it('limits cashier pages to the cash desk and public ecosystem surfaces', () => {
+    const pages = pagesForCaller(
+      ['patients.read', 'appointments.read', 'billing.read', 'billing.write', 'billing.manage', 'shop.read'],
+      'CASHIER',
+    );
+    expect(pages).toContain('cashier');
+
+    // Shop and Academy are platform-wide discovery surfaces, not clinic
+    // management capabilities. A cashier may browse them without gaining
+    // access to patient, financial, inventory or staff workspaces.
+    expect(pages).toEqual(expect.arrayContaining(['shop', 'school', 'profile']));
+    for (const page of ['finance', 'billing', 'clinic-settings', 'staff', 'schedule', 'patients', 'inventory']) {
+      expect(pages).not.toContain(page);
+    }
   });
 
   it('keeps Supplier separate from the global SUPERADMIN context', () => {

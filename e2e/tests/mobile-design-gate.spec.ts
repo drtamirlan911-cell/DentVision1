@@ -37,15 +37,51 @@ async function gotoStable(page: Page, url: string, attempts = 3) {
   throw lastError;
 }
 
+async function activateSeededClinicWorkspace(page: Page) {
+  const trigger = page.getByTestId('workspace-switcher-trigger');
+  await expect(trigger, 'workspace switcher must finish hydration before visual evidence').toBeVisible({ timeout: 15000 });
+  const activeLabel = await trigger.getAttribute('aria-label') || '';
+  if (activeLabel.includes('E2E Clinic A')) return;
+
+  await trigger.click();
+  const menu = page.getByTestId('workspace-switcher-menu');
+  await expect(menu, 'workspace menu must open before selecting the seeded clinic').toBeVisible({ timeout: 10000 });
+  const clinic = menu.locator('button[data-workspace-scope="CLINIC"]').filter({ hasText: 'E2E Clinic A' });
+  await expect(clinic, 'the canonical E2E Clinic A workspace must be unique').toHaveCount(1);
+  await clinic.click();
+  await expect(menu).toBeHidden({ timeout: 15000 });
+  await expect(trigger, 'the visual gate must use the seeded Clinic A context').toHaveAttribute('aria-label', /E2E Clinic A/);
+}
 async function login(page: Page) {
   await gotoStable(page, `${BASE_URL}/login?role=owner`);
   await page.locator('input[autocomplete="username"]').fill(E2E_USER);
   await page.locator('input[autocomplete="current-password"]').fill(E2E_PASSWORD);
   await page.getByRole('button', { name: 'Войти в DentVision' }).click();
   await page.waitForURL(/\/ai(?:$|[?#])/, { timeout: 30000 });
+  await activateSeededClinicWorkspace(page);
 }
 
-async function waitForVisualReady(page: Page) {
+function routeReadySelector(route: string): string | null {
+  const pathname = new URL(route, BASE_URL).pathname;
+  if (pathname === '/crm/patients') return '[data-testid="patients-page"]';
+  if (pathname === '/crm/schedule') return '[data-testid="schedule-page"]';
+  if (pathname === '/crm/treatment-plans') return '[data-testid="treatment-plans-page"]';
+  if (pathname === '/shop') return '[data-testid="shop-page"]';
+  if (pathname === '/school') return '[data-testid="academy-page"]';
+  return null;
+}
+
+function routeAnimationSelector(route: string): string | null {
+  const pathname = new URL(route, BASE_URL).pathname;
+  if (pathname === '/crm/patients') return '[data-testid="patient-card"]';
+  if (pathname === '/shop') return '[data-testid="shop-product-card"]';
+  if (pathname === '/school') return '[data-testid="academy-content"]';
+  if (pathname === '/crm/schedule') return '[data-testid="schedule-page"]';
+  if (pathname === '/crm/treatment-plans') return '[data-testid="treatment-plan-card"]';
+  return null;
+}
+
+async function waitForVisualReady(page: Page, route: string) {
   await page.waitForFunction(() => {
     const root = document.getElementById('root');
     if (!root) return false;
@@ -63,9 +99,31 @@ async function waitForVisualReady(page: Page) {
     });
     return !hasFullscreenSpinner;
   }, undefined, { timeout: 10000 });
+
+  const selector = routeReadySelector(route);
+  if (selector) {
+    await expect(page.locator(selector)).toHaveAttribute('data-loading', 'false', { timeout: 25000 });
+  }
 }
 
-async function waitForVisualStable(page: Page) {
+async function waitForVisualStable(page: Page, route: string) {
+  const rootSelector = routeReadySelector(route);
+  const animationSelector = routeAnimationSelector(route);
+  if (rootSelector && animationSelector) {
+    await page.waitForFunction(({ rootSelector, animationSelector }) => {
+      const root = document.querySelector(rootSelector) as HTMLElement | null;
+      if (!root || root.getAttribute('data-loading') === 'true') return false;
+      const candidates = Array.from(root.querySelectorAll(animationSelector)) as HTMLElement[];
+      const targets = candidates.length ? candidates : [root];
+      return targets.every((element) => {
+        const rect = element.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return true;
+        return Number.parseFloat(getComputedStyle(element).opacity || '1') >= 0.99;
+      });
+    }, { rootSelector, animationSelector }, { timeout: 15000 });
+    return;
+  }
+
   await page.waitForFunction(() => {
     const candidates = Array.from(document.querySelectorAll('main, section, [role="main"], [role="dialog"]')) as HTMLElement[];
     if (!candidates.length) return document.body.innerText.trim().length >= 20;
@@ -78,7 +136,7 @@ async function waitForVisualStable(page: Page) {
 }
 
 async function auditLayout(page: Page, route: string, device: string) {
-  await waitForVisualStable(page);
+  await waitForVisualStable(page, route);
   const result = await page.evaluate(() => {
     const doc = document.documentElement;
     const visible = (el: Element) => {
@@ -86,6 +144,14 @@ async function auditLayout(page: Page, route: string, device: string) {
       const s = getComputedStyle(el as HTMLElement);
       return r.width > 0 && r.height > 0 && r.right > 0 && r.left < window.innerWidth && s.visibility !== 'hidden' && s.display !== 'none';
     };
+
+    const sidebar = document.querySelector('[data-testid="ecosystem-sidebar"]') as HTMLElement | null;
+    const compactShell = window.innerWidth < 768 || window.innerHeight < 520;
+    const mobileDrawerOpen = sidebar?.getAttribute('data-mobile-open') === 'true';
+    const mobileDrawerHidden = !compactShell
+      || !sidebar
+      || mobileDrawerOpen
+      || sidebar.getBoundingClientRect().right <= 1;
 
     const interactive = Array.from(document.querySelectorAll('button, a, input, select, textarea'))
       .filter(visible)
@@ -121,6 +187,7 @@ async function auditLayout(page: Page, route: string, device: string) {
       clientWidth: doc.clientWidth,
       bodyWidth: document.body.scrollWidth,
       visibleContent: Array.from(document.querySelectorAll('body *')).some(visible),
+      mobileDrawerHidden,
       interactive,
       clipped,
     };
@@ -141,6 +208,7 @@ async function auditLayout(page: Page, route: string, device: string) {
   await page.screenshot({ path: evidenceBase + '.png', fullPage: true });
   await fs.writeFile(evidenceBase + '.json', JSON.stringify(result, null, 2), 'utf8');
   expect(result.visibleContent, `${device} ${route}: no visible page content`).toBeTruthy();
+  expect(result.mobileDrawerHidden, `${device} ${route}: closed mobile sidebar remains visible`).toBeTruthy();
   expect(result.scrollWidth, `${device} ${route}: horizontal overflow ${result.scrollWidth}px > ${result.clientWidth}px`).toBeLessThanOrEqual(result.clientWidth + 2);
   expect(result.bodyWidth, `${device} ${route}: body overflow ${result.bodyWidth}px > ${result.clientWidth}px`).toBeLessThanOrEqual(result.clientWidth + 2);
 
@@ -166,18 +234,51 @@ test.describe('DentVision responsive design release gate', () => {
     await auditLayout(page, '/login?role=doctor', device);
   });
 
+  test('collapsed desktop sidebar keeps secondary destinations reachable', async ({ page }, testInfo) => {
+    test.skip(!['desktop-1280', 'laptop-1440', 'desktop-1920'].includes(testInfo.project.name), 'Desktop-only sidebar interaction');
+
+    await login(page);
+    // The first-run Jarvis greeting intentionally hides the global sidebar.
+    // Enter a real clinic workflow first so the shell completes its first-run
+    // transition and the test exercises the ordinary collapsed navigation.
+    await gotoStable(page, `${BASE_URL}/crm/schedule`);
+    await expect(page.getByTestId('schedule-page')).toBeVisible({ timeout: 15000 });
+    const moreTrigger = page.getByTestId('sidebar-more-trigger');
+    await expect(moreTrigger).toBeVisible({ timeout: 10000 });
+
+    if ((await moreTrigger.innerText()).trim() !== '···') {
+      await page.getByRole('button', { name: 'Свернуть меню' }).click();
+      await expect(moreTrigger).toHaveText('···');
+    }
+
+    await moreTrigger.click();
+    await expect(moreTrigger).toHaveText('Ещё в DentVision');
+    await expect(page.getByRole('button', { name: 'Профиль' })).toBeVisible();
+  });
+
   test('critical authenticated screens are responsive', async ({ page }, testInfo) => {
     const device = testInfo.project.name;
     await login(page);
 
     for (const route of CRITICAL_ROUTES) {
       await gotoStable(page, `${BASE_URL}${route}`);
-      await waitForVisualReady(page);
+      await waitForVisualReady(page, route);
+
+      // Keep CRM evidence on the deterministic seeded tenant and prove
+      // the patient and appointment are loaded before capturing screenshots.
+      if (route === '/crm/patients') {
+        await expect(page.getByTestId('patient-card').filter({ hasText: 'Иван Петров' }).first(),
+          'Clinic A patient fixture must be visible before capturing the patient cabinet').toBeVisible({ timeout: 15000 });
+      }
+      if (route === '/crm/schedule') {
+        await expect(page.getByText('Иван Петров', { exact: true }).first(),
+          'Clinic A appointment fixture must be visible before capturing the schedule').toBeVisible({ timeout: 15000 });
+      }
 
       if (new URL(page.url()).pathname === '/login') {
         await login(page);
         await gotoStable(page, `${BASE_URL}${route}`);
-        await waitForVisualReady(page);
+        await waitForVisualReady(page, route);
       }
 
       expect(new URL(page.url()).pathname, `${device} ${route}: unexpectedly redirected to login`).not.toBe('/login');

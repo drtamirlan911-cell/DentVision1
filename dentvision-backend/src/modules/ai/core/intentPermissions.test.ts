@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ROLE_PERMISSIONS, permissionsSatisfy, permissionsForRole } from '../../../lib/permissions.js';
+import { permissionsSatisfy, permissionsForRole } from '../../../lib/permissions.js';
 import { Intent } from '../types/intent.types.js';
 import { PERMISSION_BY_INTENT, permissionForIntent } from './ai.service.js';
 
@@ -60,21 +60,19 @@ describe('intent gating enforces the action, not just the module', () => {
     expect(roleMayRun('DOCTOR', Intent.OPEN_MEDICAL_CARD)).toBe(true);
   });
 
-  it('records that the till is no longer separable from the medical record', () => {
-    // Folding the cashier into the administrator removed the only role that
-    // could take money without full medical-record access. That is a change to
-    // separation of duties, not an implementation detail, so it is asserted
-    // rather than left implicit: if a narrow money role is ever reintroduced,
-    // this fails and the question gets asked deliberately.
-    const withMoney = Object.keys(ROLE_PERMISSIONS).filter((role) =>
-      permissionsForRole(role).includes('billing.write'),
-    );
-    expect(withMoney.length).toBeGreaterThan(0);
-    for (const role of withMoney) {
-      expect(
-        permissionsForRole(role),
-        `${role} can take payment — check whether it should also write the medical record`,
-      ).toContain('medical.write');
+  it('keeps cashier payment actions separate from clinical sign-off and treatment plans', () => {
+    expect(roleMayRun('CASHIER', Intent.GENERATE_INVOICE)).toBe(true);
+    expect(roleMayRun('CASHIER', Intent.OPEN_FINANCE)).toBe(true);
+    expect(roleMayRun('CASHIER', Intent.CREATE_TREATMENT_PLAN)).toBe(false);
+    expect(permissionsForRole('CASHIER')).toContain('billing.write');
+    expect(permissionsForRole('CASHIER')).not.toContain('medical.read');
+    expect(permissionsForRole('CASHIER')).not.toContain('medical.write');
+
+    // Clinical roles that can write invoices retain their own medical scope;
+    // a cashier is intentionally excluded from that set.
+    for (const role of ['OWNER', 'ADMIN', 'DIRECTOR']) {
+      expect(permissionsForRole(role)).toContain('billing.write');
+      expect(permissionsForRole(role)).toContain('medical.write');
     }
   });
 

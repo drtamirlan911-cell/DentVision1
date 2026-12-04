@@ -123,6 +123,17 @@ test.describe('Career OS — employer-origin and candidate-origin lifecycle', ()
     expect(employerStatus.status()).toBe(200);
     expect((await employerStatus.json()).data.canPublish).toBe(true);
 
+    const candidateEmployerConsole = await api.get(`${API}/api/jobs/employer/status`, {
+      headers: auth(candidateToken),
+    });
+    expect(candidateEmployerConsole.status()).toBe(403);
+
+    const candidateCannotPublishVacancy = await api.post(`${API}/api/jobs/employer/vacancies`, {
+      headers: auth(candidateToken),
+      data: { title: 'Unauthorized candidate vacancy', city: 'Тараз' },
+    });
+    expect(candidateCannotPublishVacancy.status()).toBe(403);
+
     const resumeResponse = await api.post(`${API}/api/jobs`, {
       headers: auth(candidateToken),
       data: {

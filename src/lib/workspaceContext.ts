@@ -106,8 +106,35 @@ export interface WorkspaceSelectionCandidate {
 }
 
 export interface WorkspaceSelectionIdentity {
+  id?: string | null
   scopeId?: string | null
   organizationId?: string | null
+}
+
+/**
+ * Resolve an authenticated active workspace against the current membership
+ * read model. When canonical scope information exists it always wins over a
+ * coincidentally matching workspace id; ID-only fallback is reserved for old
+ * snapshots that contain no scope/organization identity at all.
+ */
+export function resolveActiveWorkspaceContext<T extends WorkspaceSelectionCandidate & { id: string }>(
+  contexts: readonly T[],
+  active: WorkspaceSelectionIdentity = {},
+): T | null {
+  const activeScopeId = normalize(active.scopeId)
+  const activeOrganizationId = normalize(active.organizationId)
+
+  if (activeScopeId || activeOrganizationId) {
+    return selectWorkspaceContext(contexts, {
+      scopeId: activeScopeId,
+      organizationId: activeOrganizationId,
+    }, { allowSingleFallback: false })
+  }
+
+  const activeId = normalize(active.id)
+  if (!activeId) return null
+  const idMatches = contexts.filter((context) => context.id === activeId)
+  return idMatches.length === 1 ? idMatches[0] : null
 }
 
 /**
@@ -118,25 +145,48 @@ export interface WorkspaceSelectionIdentity {
 export function selectWorkspaceContext<T extends WorkspaceSelectionCandidate>(
   contexts: readonly T[],
   active: WorkspaceSelectionIdentity = {},
+  options: { allowSingleFallback?: boolean } = { allowSingleFallback: false },
 ): T | null {
   if (contexts.length === 0) return null
 
   const activeScopeId = normalize(active.scopeId)
+  const activeOrganizationId = normalize(active.organizationId)
+
   if (activeScopeId) {
-    const byScope = contexts.find((context) => context.scopeId === activeScopeId)
-    if (byScope) return byScope
+    const scopeMatches = contexts.filter((context) => normalize(context.scopeId) === activeScopeId)
+
+    // When both identifiers are available they describe one identity, not
+    // independent fallbacks. Prefer the exact pair; never let a stale scope
+    // claim bind the session to another organization.
+    if (activeOrganizationId) {
+      const exactMatches = scopeMatches.filter(
+        (context) => normalize(context.organizationId) === activeOrganizationId,
+      )
+      if (exactMatches.length === 1) return exactMatches[0]
+      if (exactMatches.length > 1) return null
+
+      // Older contexts may not carry a canonical organization ID. A legacy
+      // scope is acceptable only when it identifies exactly one such context.
+      if (scopeMatches.length === 1 && !normalize(scopeMatches[0].organizationId)) {
+        return scopeMatches[0]
+      }
+      return null
+    }
+
+    return scopeMatches.length === 1 ? scopeMatches[0] : null
   }
 
-  const activeOrganizationId = normalize(active.organizationId)
   if (activeOrganizationId) {
-    const byOrganization = contexts.find((context) => context.organizationId === activeOrganizationId)
-    if (byOrganization) return byOrganization
+    const organizationMatches = contexts.filter(
+      (context) => normalize(context.organizationId) === activeOrganizationId,
+    )
+    return organizationMatches.length === 1 ? organizationMatches[0] : null
   }
 
   const hasActiveIdentity = Boolean(activeScopeId || activeOrganizationId)
   if (hasActiveIdentity) return null
 
-  return contexts.length === 1 ? contexts[0] : null
+  return options.allowSingleFallback === true && contexts.length === 1 ? contexts[0] : null
 }
 
 export function workspaceContextFrom(source: WorkspaceContextSource, fallbackPermissions: string[] = []): WorkspaceContextContract {
@@ -216,4 +266,41 @@ export function isWorkspaceRequestCurrent(
   generation: number,
 ): boolean {
   return ref.current === generation;
+}
+
+
+export interface WorkspaceSearchFields {
+  name?: string | null
+  scopeType?: string | null
+  scopeId?: string | null
+  organizationId?: string | null
+  branchId?: string | null
+  roleLabel?: string | null
+  role?: string | null
+  roleKey?: string | null
+}
+
+/** Search available workspaces by organization, type, role, or branch. */
+export function filterWorkspaceContexts<T extends WorkspaceSearchFields>(
+  contexts: readonly T[],
+  query: string,
+  additionalTerms: (context: T) => readonly (string | null | undefined)[] = () => [],
+): T[] {
+  const normalizedQuery = query.trim().toLocaleLowerCase()
+  if (!normalizedQuery) return [...contexts]
+
+  return contexts.filter((context) => {
+    const values = [
+      context.name,
+      context.scopeType,
+      context.scopeId,
+      context.organizationId,
+      context.branchId,
+      context.roleLabel,
+      context.role,
+      context.roleKey,
+      ...additionalTerms(context),
+    ]
+    return values.some((value) => String(value || '').toLocaleLowerCase().includes(normalizedQuery))
+  })
 }

@@ -144,6 +144,25 @@ describe('resolveClinicAccess', () => {
     expect(result).toEqual({ role: 'OWNER' });
   });
 
+  it.each([
+    ['cashier', 'CASHIER'],
+    ['receptionist', 'ASSISTANT'],
+    ['accountant', 'STUDENT'],
+  ])('maps canonical %s to least-privilege compatibility role %s', async (roleKey, expectedRole) => {
+    userFindUnique.mockResolvedValueOnce({ role: 'ASSISTANT' });
+    organizationFindFirst.mockResolvedValueOnce({ id: 'org-1' });
+    personFindFirst.mockResolvedValueOnce({
+      personRoles: [{
+        scopeType: 'organization',
+        scopeId: 'org-1',
+        role: { key: roleKey },
+      }],
+    });
+
+    await expect(resolveClinicAccess(USER_ID, CLINIC_ID)).resolves.toEqual({ role: expectedRole });
+    expect(clinicMemberFindUnique).not.toHaveBeenCalled();
+  });
+
   it('fails closed when the canonical Organization exists but the Person carries no PersonRole', async () => {
     userFindUnique.mockResolvedValueOnce({ role: 'DOCTOR' });
     organizationFindFirst.mockResolvedValueOnce({ id: 'org-1' });

@@ -246,3 +246,106 @@ describe('structured medical history encryption', () => {
     expect(() => encryptMedicalHistory({ complaints: 'private' })).toThrow(/encryption unavailable in production/i);
   });
 });
+
+
+describe('medical-history field-key rotation', () => {
+  const names = [
+    'ENCRYPTION_KEY',
+    'NODE_ENV',
+    'ENCRYPTION_KEYRING_JSON',
+    'ENCRYPTION_ACTIVE_KEY_ID',
+    'ENCRYPTION_LEGACY_KEYRING_JSON',
+    'ENCRYPTION_V2_WRITE_ENABLED',
+    'ENCRYPTION_V2_READERS_DEPLOYED',
+  ];
+  const originals = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+
+  beforeEach(() => {
+    process.env.NODE_ENV = 'test';
+    process.env.ENCRYPTION_KEY = 'medical-history-rotation-test-key-with-at-least-32-chars';
+    for (const name of names.slice(2)) delete process.env[name];
+  });
+
+  afterEach(() => {
+    for (const name of names) {
+      const value = originals[name];
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+
+  it('encrypts new structured history with the active versioned key', async () => {
+    const { encryptMedicalHistory, decryptMedicalHistory, isMedicalHistoryEncryptedWithActiveKey } = await import('./phi.js');
+    process.env.ENCRYPTION_KEYRING_JSON = JSON.stringify({
+      current: 'current-medical-history-key-that-is-long-123',
+    });
+    process.env.ENCRYPTION_ACTIVE_KEY_ID = 'current';
+    process.env.ENCRYPTION_V2_WRITE_ENABLED = 'true';
+    process.env.ENCRYPTION_V2_READERS_DEPLOYED = 'I_HAVE_DEPLOYED_ALL_V2_READERS';
+
+    const source = { allergies: ['latex'], chronicDiseases: ['asthma'] };
+    const encrypted = encryptMedicalHistory(source) as Record<string, unknown>;
+    expect(encrypted.__dentvisionEncryptedV1).toMatch(/^ENC:v2:current:/);
+    expect(decryptMedicalHistory(encrypted)).toEqual(source);
+    expect(isMedicalHistoryEncryptedWithActiveKey(encrypted)).toBe(true);
+  });
+
+  it('re-encrypts a history envelope using the new active key without changing its decoded value', async () => {
+    const { encryptMedicalHistory, decryptMedicalHistory, isMedicalHistoryEncryptedWithActiveKey, reencryptMedicalHistory } = await import('./phi.js');
+    const oldSecret = process.env.ENCRYPTION_KEY!;
+    process.env.ENCRYPTION_KEYRING_JSON = JSON.stringify({ old: oldSecret });
+    process.env.ENCRYPTION_ACTIVE_KEY_ID = 'old';
+    process.env.ENCRYPTION_V2_WRITE_ENABLED = 'true';
+    process.env.ENCRYPTION_V2_READERS_DEPLOYED = 'I_HAVE_DEPLOYED_ALL_V2_READERS';
+
+    const source = { allergies: ['latex'], complaint: 'private clinical detail' };
+    const before = encryptMedicalHistory(source);
+    expect(isMedicalHistoryEncryptedWithActiveKey(before)).toBe(true);
+
+    process.env.ENCRYPTION_KEYRING_JSON = JSON.stringify({
+      old: oldSecret,
+      current: 'current-medical-history-key-that-is-long-123',
+    });
+    process.env.ENCRYPTION_ACTIVE_KEY_ID = 'current';
+    expect(isMedicalHistoryEncryptedWithActiveKey(before)).toBe(false);
+
+    const after = reencryptMedicalHistory(before) as Record<string, unknown>;
+    expect(after).not.toEqual(before);
+    expect(after.__dentvisionEncryptedV1).toMatch(/^ENC:v2:current:/);
+    expect(decryptMedicalHistory(after)).toEqual(source);
+    expect(isMedicalHistoryEncryptedWithActiveKey(after)).toBe(true);
+  });
+
+  it('keeps the IIN blind index stable while the versioned field-encryption key changes', async () => {
+    const { hmacIin } = await import('./phi.js');
+    const iin = '990101450123';
+    const before = hmacIin(iin);
+    process.env.ENCRYPTION_KEYRING_JSON = JSON.stringify({
+      current: 'current-medical-history-key-that-is-long-123',
+    });
+    process.env.ENCRYPTION_ACTIVE_KEY_ID = 'current';
+    process.env.ENCRYPTION_V2_WRITE_ENABLED = 'true';
+    process.env.ENCRYPTION_V2_READERS_DEPLOYED = 'I_HAVE_DEPLOYED_ALL_V2_READERS';
+    expect(hmacIin(iin)).toBe(before);
+  });
+
+  it('rotates the legacy scalar Patient Portal format without exposing the scalar value', async () => {
+    const { encryptField, decryptMedicalHistory, reencryptMedicalHistory } = await import('./phi.js');
+    delete process.env.ENCRYPTION_KEYRING_JSON;
+    delete process.env.ENCRYPTION_ACTIVE_KEY_ID;
+    delete process.env.ENCRYPTION_V2_WRITE_ENABLED;
+    delete process.env.ENCRYPTION_V2_READERS_DEPLOYED;
+
+    const legacy = encryptField('legacy portal clinical note');
+    process.env.ENCRYPTION_KEYRING_JSON = JSON.stringify({
+      current: 'current-medical-history-key-that-is-long-123',
+    });
+    process.env.ENCRYPTION_ACTIVE_KEY_ID = 'current';
+    process.env.ENCRYPTION_V2_WRITE_ENABLED = 'true';
+    process.env.ENCRYPTION_V2_READERS_DEPLOYED = 'I_HAVE_DEPLOYED_ALL_V2_READERS';
+
+    const rotated = reencryptMedicalHistory(legacy);
+    expect(rotated).toMatch(/^ENC:v2:current:/);
+    expect(decryptMedicalHistory(rotated)).toBe('legacy portal clinical note');
+  });
+});

@@ -1,5 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { canLabManageFinance, canLabManageShipment, canLabMemberChangeStatus, canLabMemberReadOrders, isLabManagerRole, isLabQualityRole, isLabTechnicianRole, labMemberOrderReadScope, validateLabQualityControl, validateLabRemakeRequestReason, validateLabRemakeDecision } from './labPlatform.authorization.js';
+import { canLabManageFinance, canLabManageShipment, canLabMemberChangeStatus, canLabMemberReadOrders, isDentalLabWorkspaceOrganizationSettings, isLabManagerRole, isLabQualityRole, isLabTechnicianRole, labMemberOrderReadScope, validateLabQualityControl, validateLabRemakeRequestReason, validateLabRemakeDecision } from './labPlatform.authorization.js';
+
+describe('Dental Lab vertical boundary', () => {
+  it('allows an explicitly typed dental laboratory before public verification completes', () => {
+    expect(isDentalLabWorkspaceOrganizationSettings({
+      laboratoryType: 'DENTAL_LAB', selfServiceType: 'dental_lab',
+      lifecycle: 'PENDING_VERIFICATION', verification: 'PENDING', ecosystemVisible: false,
+    })).toBe(true);
+  });
+  it('rejects medical labs even when their shared membership row has dental-manager or technician role names', () => {
+    for (const role of ['admin', 'manager', 'technician']) {
+      expect(isLabManagerRole(role) || isLabTechnicianRole(role)).toBe(true);
+      expect(isDentalLabWorkspaceOrganizationSettings({
+        laboratoryType: 'MEDICAL_LAB', selfServiceType: 'medical_lab', legacyMembershipRole: role,
+      })).toBe(false);
+    }
+  });
+  it('fails closed when an organization has no explicit dental-laboratory subtype', () => {
+    expect(isDentalLabWorkspaceOrganizationSettings(null)).toBe(false);
+    expect(isDentalLabWorkspaceOrganizationSettings({})).toBe(false);
+    expect(isDentalLabWorkspaceOrganizationSettings({ selfServiceType: 'dental_lab' })).toBe(false);
+    expect(isDentalLabWorkspaceOrganizationSettings({ laboratoryType: 'DENTAL_LAB' })).toBe(false);
+  });
+});
 
 describe('Dental Lab role boundaries', () => {
   it('allows logistics to read only through the dedicated delivery queue, not the production-assignment scope', () => {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { SocketProvider } from '@/services/websocket'
+import { WorkspaceQueryResetBridge } from './WorkspaceQueryResetBridge'
 import { BrowserRouter, useLocation } from 'react-router-dom'
 import { useAuthStore } from '@/store/auth.store'
 import { useGuestStore } from '@/store/guest.store'
@@ -63,6 +64,7 @@ export function Providers({ children }: ProvidersProps) {
   return (
     <BrowserRouter>
       <QueryClientProvider client={queryClient}>
+        <WorkspaceQueryResetBridge />
         <SocketProvider>
           <AuthInitializer>
             <GuestInitializer>

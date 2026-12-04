@@ -1,10 +1,10 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { ListSkeleton } from '@/components/ui/ds';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { GraduationCap, BookOpen, Wallet, BarChart3, Plus, Trash2, Users, Award, Building2, Camera, ImageIcon, Radio, BookMarked } from 'lucide-react';
 import * as api from '@/utils/api';
-import { useAuth } from '@/store/auth.store';
+import { useAuth, useAuthStore } from '@/store/auth.store';
 import { beginWorkspaceRequest, isWorkspaceRequestCurrent, selectWorkspaceContext } from '@/lib/workspaceContext';
 import { useToast } from '@/components/ui/ds/Toast';
 import { Button } from '@/components/ui/ds/Button';
@@ -16,6 +16,7 @@ import { EmptyState } from '@/components/ui/ds/EmptyState';
 import { PageHeader } from '@/components/ui/ds/StatCard';
 import { PROFILE_PHOTO_ACCEPT, readImageAsDataUrl } from '@/lib/image-upload';
 import { LECTURER_BENEFITS, PartnerBenefits } from '@/components/PartnerBenefits';
+import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 
 interface LecturerCtx { scopeId: string; organizationId?: string; name?: string; roleLabel?: string; level?: string; academy?: { id: string; name: string } | null }
 
@@ -65,11 +66,20 @@ export default function SchoolWorkspace() {
   const navigate = useNavigate();
   const toast = useToast();
   const { activeWorkspace } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const tab: 'courses' | 'analytics' | 'finance' | 'profile' =
+    requestedTab === 'analytics' || requestedTab === 'finance' || requestedTab === 'profile' ? requestedTab : 'courses';
+  const selectTab = useCallback((nextTab: 'courses' | 'analytics' | 'finance' | 'profile') => {
+    const next = new URLSearchParams(searchParams);
+    if (nextTab === 'courses') next.delete('tab');
+    else next.set('tab', nextTab);
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
   const [loading, setLoading] = useState(true);
   const [contexts, setContexts] = useState<LecturerCtx[]>([]);
   const [token, setToken] = useState<string | null>(null);
   const [contextSwitching, setContextSwitching] = useState(false);
-  const [tab, setTab] = useState<'courses' | 'analytics' | 'profile'>('courses');
 
   const [me, setMe] = useState<any>(null);
   const [courses, setCourses] = useState<any[]>([]);
@@ -100,7 +110,6 @@ export default function SchoolWorkspace() {
     setPublicationUpdatingId(null);
     setForm({ ...EMPTY_FORM });
     setListFilter('all');
-    setTab('courses');
     setSaving(false);
     setPhotoUploading(false);
   }, []);
@@ -124,14 +133,45 @@ export default function SchoolWorkspace() {
     setContextSwitching(true);
     clearWorkspaceData();
     try {
-      const res = await api.switchContext('LECTURER', scopeId);
+      let auth = useAuthStore.getState();
+      let selectedContext = auth.workspaceContexts.find(
+        (workspace) => workspace.scopeType === 'LECTURER' && workspace.scopeId === scopeId,
+      );
+
+      // The global workspace selector is the only context switcher. Refresh
+      // memberships after lecturer onboarding, then use the same auth-store
+      // contract as every other organization.
+      if (!selectedContext) {
+        const response = await api.getMyContexts();
+        if (!isWorkspaceRequestCurrent(requestGenerationRef, generation)) return;
+        const lecturerContexts = (response.contexts || []).filter(
+          (workspace: any) => workspace.scopeType === 'LECTURER',
+        ) as LecturerCtx[];
+        setContexts(lecturerContexts);
+        selectedContext = lecturerContexts.find((workspace) => workspace.scopeId === scopeId) as any;
+      }
+
+      let accessToken = auth.activeWorkspace?.scopeType === 'LECTURER'
+        && auth.activeWorkspace.scopeId === scopeId
+        ? auth.token
+        : null;
+
+      if (!accessToken) {
+        if (!selectedContext) throw new Error('Рабочее пространство лектора не найдено. Обновите список доступных кабинетов.');
+        const switched = await auth.switchWorkspace(selectedContext as any);
+        if (!switched) return;
+        if (!isWorkspaceRequestCurrent(requestGenerationRef, generation)) return;
+        auth = useAuthStore.getState();
+        accessToken = auth.token;
+      }
+      if (!accessToken) throw new Error('Не удалось определить активную сессию лектора');
       if (!isWorkspaceRequestCurrent(requestGenerationRef, generation)) return;
-      setToken(res.accessToken);
-      await loadAll(res.accessToken, generation);
-    } catch {
+      setToken(accessToken);
+      await loadAll(accessToken, generation);
+    } catch (error) {
       if (isWorkspaceRequestCurrent(requestGenerationRef, generation)) {
         setToken(null);
-        toast.error('Не удалось войти в выбранную организацию лектора');
+        toast.error(error instanceof Error ? error.message : 'Не удалось войти в выбранную организацию лектора');
       }
     } finally {
       if (isWorkspaceRequestCurrent(requestGenerationRef, generation)) {
@@ -340,30 +380,29 @@ export default function SchoolWorkspace() {
   }
 
   if (contexts.length > 0 && !token) {
+    const selectedLecturer = activeWorkspace?.scopeType === 'LECTURER';
     return (
       <div className="mx-auto max-w-[900px] space-y-4 overflow-x-hidden p-4 sm:p-6">
         <PageHeader
-          title="Выберите академию или профиль лектора"
-          subtitle="У вас несколько доступных рабочих пространств. Выберите, от имени какой организации продолжить."
+          title={selectedLecturer ? 'Не удалось открыть кабинет лектора' : 'Выберите рабочее пространство'}
+          subtitle={selectedLecturer
+            ? 'Рабочий контекст выбран, но данные Academy OS не загрузились. Повторите загрузку или проверьте доступ.'
+            : 'Выбирайте академию или профиль лектора в общей панели рабочих пространств DentVision.'}
           icon={<GraduationCap size={22} />}
         />
-        <div className="grid gap-3">
-          {contexts.map((context) => (
-            <Card key={context.scopeId}>
-              <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-txt-primary">
-                    {context.name || context.academy?.name || 'Профиль лектора'}
-                  </p>
-                  <p className="mt-1 text-xs text-txt-muted">{context.roleLabel || context.level || 'Лектор'}</p>
-                </div>
-                <Button className="min-h-11" disabled={contextSwitching} onClick={() => void enter(context.scopeId)}>
-                  {contextSwitching ? 'Открываем…' : 'Открыть кабинет'}
-                </Button>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+        <Card>
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <p className="text-sm text-txt-muted">
+              {selectedLecturer ? activeWorkspace?.name || 'Активный профиль лектора' : 'Список доступных академий и профилей лектора находится в общих рабочих пространствах.'}
+            </p>
+            <Button className="min-h-11" disabled={contextSwitching} onClick={() => {
+              if (selectedLecturer && activeWorkspace?.scopeId) void enter(activeWorkspace.scopeId);
+              else navigate('/workspaces');
+            }}>
+              {selectedLecturer ? (contextSwitching ? 'Открываем…' : 'Повторить загрузку') : 'Открыть рабочие пространства'}
+            </Button>
+          </CardContent>
+        </Card>
       </div>
     );
   }
@@ -402,6 +441,7 @@ export default function SchoolWorkspace() {
   const TABS: Array<{ id: typeof tab; label: string; icon: React.ReactNode }> = [
     { id: 'courses', label: 'Продукты', icon: <BookOpen size={15} /> },
     { id: 'analytics', label: 'Аналитика', icon: <BarChart3 size={15} /> },
+    { id: 'finance', label: 'Финансы и выплаты', icon: <Wallet size={15} /> },
     { id: 'profile', label: 'Профиль', icon: <Building2 size={15} /> },
   ];
 
@@ -421,12 +461,22 @@ export default function SchoolWorkspace() {
           </Badge>
         )}
       />
+      {tab === 'courses' && (
+        <WorkspaceRoleStart
+          roleLabel="Преподаватель"
+          heading="Создавайте и развивайте свои образовательные продукты"
+          description="В этом кабинете вы управляете курсами, вебинарами и учебниками. После публикации отслеживайте продажи, прогресс учащихся и доступный баланс."
+          steps={['Проверьте или создайте образовательный продукт', 'Подготовьте материалы и условия доступа', 'Проверяйте результаты в аналитике, а доступный баланс — в финансах']}
+          actionLabel="Создать продукт"
+          onAction={() => { setForm({ ...EMPTY_FORM }); setAddOpen(true); }}
+        />
+      )}
 
       <div className="flex flex-wrap gap-1 mt-4 mb-5 border-b border-white/[0.06]">
         {TABS.map((t) => (
           <button
             key={t.id}
-            onClick={() => setTab(t.id)}
+            onClick={() => selectTab(t.id)}
             className={`flex items-center gap-1.5 px-4 py-2.5 min-h-11 text-sm font-medium border-b-2 -mb-px transition-colors ${tab === t.id ? 'border-dv-gold text-dv-gold' : 'border-transparent text-txt-muted hover:text-txt-primary'}`}
           >
             {t.icon}{t.label}
@@ -550,18 +600,25 @@ export default function SchoolWorkspace() {
       )}
 
       {tab === 'analytics' && analytics && (
-        <div>
-          <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-3">
-            <StatCell icon={<Wallet size={16} />} label="Баланс кошелька" value={fmtMoney(analytics.balanceMinor)} />
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <StatCell icon={<BarChart3 size={16} />} label="Всего заработано" value={fmtMoney(analytics.earnedMinor)} />
+          <StatCell icon={<Users size={16} />} label="Студентов" value={String(analytics.studentCount)} />
+          <StatCell icon={<BookOpen size={16} />} label="Курсов" value={String(analytics.courseCount)} />
+        </div>
+      )}
+
+      {tab === 'finance' && analytics && (
+        <div className="max-w-2xl space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <StatCell icon={<Wallet size={16} />} label="Доступно к выплате" value={fmtMoney(analytics.balanceMinor)} />
             <StatCell icon={<BarChart3 size={16} />} label="Всего заработано" value={fmtMoney(analytics.earnedMinor)} />
-            <StatCell icon={<Users size={16} />} label="Студентов" value={String(analytics.studentCount)} />
-            <StatCell icon={<BookOpen size={16} />} label="Курсов" value={String(analytics.courseCount)} />
           </div>
-          <div className="mt-5">
-            <Button variant="outline" className="min-h-11" icon={<Wallet size={15} />} disabled={Number(analytics.balanceMinor) <= 0} onClick={handlePayout}>
+          <div className="rounded-xl border border-bdr-subtle bg-surface-raised p-4">
+            <h2 className="text-sm font-semibold text-txt-primary">Выплаты</h2>
+            <p className="mt-1 text-sm text-txt-muted">Запросите перечисление доступного остатка. Выплата подтверждается платформой.</p>
+            <Button variant="primary" className="mt-4 min-h-11" icon={<Wallet size={15} />} disabled={Number(analytics.balanceMinor) <= 0} onClick={handlePayout}>
               Запросить выплату ({fmtMoney(analytics.balanceMinor)})
             </Button>
-            <p className="text-xs text-txt-muted mt-2">Выплаты подтверждаются платформой.</p>
           </div>
         </div>
       )}

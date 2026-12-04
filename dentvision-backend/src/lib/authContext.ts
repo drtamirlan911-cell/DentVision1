@@ -25,6 +25,9 @@ import { resolveActivePersonRole } from '../middleware/auth.js';
 
 export interface AuthTokenContext {
   clinicId?: string;
+  supplierId?: string;
+  supplierRole?: string;
+  lecturerId?: string;
   organizationId?: string;
   /** Source entity id mirrored by the unified organization (clinic/center/lab). */
   organizationOriginalId?: string;
@@ -38,7 +41,9 @@ type PersonWithContextRole = {
   userId: string;
   organizationId: string | null;
   personType: string;
-  organization: { id: string; type: string; originalId: string | null; name: string; archivedAt: Date | null } | null;
+  originalType?: string | null;
+  originalId?: string | null;
+  organization: { id: string; type: string; originalType?: string | null; originalId: string | null; name: string; archivedAt: Date | null } | null;
   personRoles: Array<{ scopeType: string | null; scopeId: string | null; role: { key: string } }>;
 };
 
@@ -54,10 +59,13 @@ function contextFromPerson(person: PersonWithContextRole, organizationId: string
     organizationName: org.name,
     personType: person.personType || undefined,
     clinicId: org.type === 'CLINIC' ? org.originalId || undefined : undefined,
+    supplierId: ['SUPPLIER_COMPANY', 'SUPPLIER'].includes(org.type) ? org.originalId || undefined : undefined,
+    lecturerId: person.originalType === 'Lecturer' ? person.originalId || undefined : undefined,
   };
 }
 
 const PARTNER_ROLE_PRIORITY: Record<string, number> = {
+  ACADEMY_OWNER: 120,
   DIAGNOSTIC_OWNER: 100,
   MEDICAL_LAB_OWNER: 100,
   DENTAL_LAB_OWNER: 100,
@@ -71,6 +79,17 @@ const PARTNER_ROLE_PRIORITY: Record<string, number> = {
   EMPLOYER_RECRUITER: 70,
   EMPLOYER_VIEWER: 40,
 };
+
+export function selectEffectiveAuthRoleKey(
+  organizationRoleKey?: string | null,
+  legacyClinicRole?: string | null,
+  globalRole?: string | null,
+): string {
+  return organizationRoleKey?.trim()
+    || legacyClinicRole?.trim()
+    || globalRole?.trim()
+    || 'USER';
+}
 
 export async function resolveOrganizationRoleKey(userId: string, organizationId: string): Promise<string | undefined> {
   const person = await prisma.person.findFirst({
@@ -140,21 +159,62 @@ async function contextForClinic(userId: string, clinicId: string): Promise<AuthT
  */
 export async function resolveAuthContext(
   userId: string,
-  preferred?: { organizationId?: string | null; clinicId?: string | null; branchId?: string | null },
+  preferred?: {
+    organizationId?: string | null;
+    organizationOriginalId?: string | null;
+    organizationType?: string | null;
+    clinicId?: string | null;
+    supplierId?: string | null;
+    lecturerId?: string | null;
+    branchId?: string | null;
+    clearContext?: boolean;
+  },
 ): Promise<AuthTokenContext> {
+  // Explicitly leaving an organization/clinic is different from omitting a
+  // preference. Omitted preference selects the default workspace; clearContext
+  // must return a global token without falling back to any membership.
+  if (preferred?.clearContext) return {};
+  if (preferred?.supplierId && preferred?.organizationOriginalId
+    && preferred.supplierId !== preferred.organizationOriginalId) return {};
+
+  const preferredOriginalId = preferred?.supplierId || preferred?.organizationOriginalId || null;
+  const preferredType = String(preferred?.organizationType || '').trim().toUpperCase();
+  const typeMatches = (context: AuthTokenContext | null): context is AuthTokenContext => {
+    if (!context) return false;
+    if (preferred?.organizationId && context.organizationId !== preferred.organizationId) return false;
+    if (preferred?.organizationOriginalId && context.organizationOriginalId !== preferred.organizationOriginalId) return false;
+    if (preferred?.clinicId && context.clinicId !== preferred.clinicId) return false;
+    if (preferred?.supplierId && context.supplierId !== preferred.supplierId) return false;
+    if (preferred?.lecturerId && context.lecturerId !== preferred.lecturerId) return false;
+    const actualType = String(context.organizationType || '').toUpperCase();
+    const normalizeType = (value: string) => {
+      if (['SUPPLIER', 'SUPPLIER_COMPANY'].includes(value)) return 'SUPPLIER';
+      if (['LABORATORY', 'DENTAL_LAB', 'MEDICAL_LAB', 'DENTAL_LABORATORY', 'MEDICAL_LABORATORY'].includes(value)) return 'LABORATORY';
+      if (value === 'LECTURER') return 'ACADEMY';
+      return value;
+    };
+    if (preferredType && actualType && normalizeType(preferredType) !== normalizeType(actualType)) return false;
+    return true;
+  };
+  const hasPreferredIdentity = Boolean(
+    preferred?.organizationId || preferredOriginalId || preferredType
+    || preferred?.clinicId || preferred?.lecturerId || preferred?.branchId,
+  );
+
   if (preferred?.organizationId && !preferred?.branchId) {
     const ctx = await contextForOrganization(userId, preferred.organizationId);
-    if (ctx) return ctx;
+    if (ctx) return typeMatches(ctx) ? ctx : {};
 
     // Do not reinterpret a known unified organization as a legacy/default
     // context after its PersonRole has been revoked.
     const unifiedPerson = await prisma.person.findFirst({ where: { userId, organizationId: preferred.organizationId }, select: { id: true } });
     if (unifiedPerson) return {};
+    return {};
   }
 
   if (preferred?.clinicId && !preferred?.branchId) {
     const ctx = await contextForClinic(userId, preferred.clinicId);
-    if (ctx) return ctx;
+    if (ctx) return typeMatches(ctx) ? ctx : {};
 
     // If the clinic is represented by a unified Person without an active role,
     // do not continue into an unrelated default organization.
@@ -163,6 +223,91 @@ export async function resolveAuthContext(
     if (clinicOrg) {
       const unifiedPerson = await prisma.person.findFirst({ where: { userId, organizationId: clinicOrg.id }, select: { id: true } });
       if (unifiedPerson) return {};
+    }
+  }
+
+  // Older partner tokens can carry only source-entity claims. Resolve them
+  // against the exact current identity rather than treating them as a global
+  // token or selecting an unrelated default organization.
+  if (preferred?.lecturerId) {
+    const lecturer = await prisma.lecturer.findFirst({
+      where: { id: preferred.lecturerId, userId },
+      select: { id: true, academyId: true },
+    });
+    if (!lecturer) return {};
+    if (lecturer.academyId) {
+      const academyOrganization = await prisma.organization.findFirst({
+        where: { originalType: 'Academy', originalId: lecturer.academyId },
+        select: { id: true },
+      });
+      if (academyOrganization) {
+        const ctx = await contextForOrganization(userId, academyOrganization.id);
+        if (!typeMatches(ctx) || ctx.organizationOriginalId !== lecturer.academyId) return {};
+        return { ...ctx, lecturerId: lecturer.id };
+      }
+    }
+    if (preferredOriginalId && preferredOriginalId !== lecturer.academyId) return {};
+    return {
+      lecturerId: lecturer.id,
+      organizationOriginalId: lecturer.academyId || undefined,
+      organizationType: 'LECTURER',
+      personType: 'LECTURER',
+    };
+  }
+
+  const originalType = ({
+    SUPPLIER: 'Supplier',
+    SUPPLIER_COMPANY: 'Supplier',
+    DIAGNOSTIC_CENTER: 'DiagnosticCenter',
+    LABORATORY: 'Laboratory',
+    DENTAL_LAB: 'Laboratory',
+    MEDICAL_LAB: 'Laboratory',
+    ACADEMY: 'Academy',
+  } as Record<string, string>)[preferredType];
+  if (preferredOriginalId && originalType) {
+    const organization = await prisma.organization.findFirst({
+      where: { originalType, originalId: preferredOriginalId },
+      select: { id: true },
+    });
+    if (organization) {
+      const ctx = await contextForOrganization(userId, organization.id);
+      if (!typeMatches(ctx)) return {};
+      return preferredType === 'SUPPLIER' || preferredType === 'SUPPLIER_COMPANY'
+        ? { ...ctx, supplierId: preferredOriginalId }
+        : ctx;
+    }
+
+    if (preferredType === 'SUPPLIER' || preferredType === 'SUPPLIER_COMPANY') {
+      const membership = await prisma.supplierMember.findUnique({
+        where: { userId_supplierId: { userId, supplierId: preferredOriginalId } },
+        select: { supplierId: true, role: true },
+      });
+      if (!membership) return {};
+      return {
+        supplierId: membership.supplierId,
+        supplierRole: membership.role,
+        organizationOriginalId: membership.supplierId,
+        organizationType: 'SUPPLIER',
+        personType: 'SUPPLIER_REP',
+      };
+    }
+    if (preferredType === 'DIAGNOSTIC_CENTER') {
+      const membership = await prisma.diagnosticCenterMember.findUnique({
+        where: { centerId_userId: { centerId: preferredOriginalId, userId } },
+        select: { centerId: true },
+      });
+      return membership
+        ? { organizationOriginalId: membership.centerId, organizationType: 'DIAGNOSTIC_CENTER', personType: 'DIAGNOSTIC_CENTER' }
+        : {};
+    }
+    if (['LABORATORY', 'DENTAL_LAB', 'MEDICAL_LAB'].includes(preferredType)) {
+      const membership = await prisma.laboratoryMember.findUnique({
+        where: { labId_userId: { labId: preferredOriginalId, userId } },
+        select: { labId: true },
+      });
+      return membership
+        ? { organizationOriginalId: membership.labId, organizationType: 'LABORATORY', personType: 'LABORATORY' }
+        : {};
     }
   }
 
@@ -182,6 +327,7 @@ export async function resolveAuthContext(
       const ctx = await contextForClinic(userId, branch.clinic_id);
       if (!ctx) return {};
       if (preferred.organizationId && ctx.organizationId !== preferred.organizationId) return {};
+      if (!typeMatches(ctx)) return {};
       if (!branch.active) return ctx;
 
       const membership = await prisma.clinicMember.findUnique({
@@ -194,7 +340,7 @@ export async function resolveAuthContext(
 
     if (!branch.organization_id) return {};
     const ctx = await contextForOrganization(userId, preferred.organizationId || branch.organization_id);
-    if (!ctx || ctx.organizationId !== branch.organization_id) return {};
+    if (!ctx || ctx.organizationId !== branch.organization_id || !typeMatches(ctx)) return {};
     // Preserve organization access while removing the stale archived branch claim.
     if (!branch.active) return ctx;
     const person = await prisma.person.findFirst({
@@ -211,6 +357,11 @@ export async function resolveAuthContext(
     if (!orgManager && !assigned) return {};
     return { ...ctx, branchId: preferred.branchId };
   }
+  // Any supplied identity that did not resolve is a hard denial. In
+  // particular, never fall through from a stale supplier/lecturer/diagnostic
+  // claim into the user's first clinic.
+  if (hasPreferredIdentity) return {};
+
   // Default scope — a clinic the user belongs to takes precedence over other
   // organization types, matching the legacy "first membership" behaviour.
   const clinicPeople = await prisma.person.findMany({

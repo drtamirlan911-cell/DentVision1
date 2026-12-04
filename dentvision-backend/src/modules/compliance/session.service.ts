@@ -27,6 +27,20 @@ function parseUA(ua: string | undefined): { device: string; browser: string } {
   return { device, browser };
 }
 
+/** Check the exact user-owned session on every authenticated request. */
+export async function hasActiveSession(
+  sessionId: string | null | undefined,
+  userId: string,
+  client: SessionClient = prisma,
+): Promise<boolean> {
+  if (!sessionId || !userId) return false;
+  const session = await client.userSession.findFirst({
+    where: { id: sessionId, userId, expiredAt: { gt: new Date() } },
+    select: { id: true },
+  });
+  return Boolean(session);
+}
+
 /** Record a new login session */
 export async function createSession(
   userId: string,

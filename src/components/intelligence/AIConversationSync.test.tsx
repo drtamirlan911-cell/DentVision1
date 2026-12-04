@@ -4,6 +4,7 @@ import { act, cleanup, render, waitFor } from '@testing-library/react'
 
 const mocks = vi.hoisted(() => ({
   apiRequest: vi.fn(),
+  apiRequestOptional: vi.fn(),
   startNewAiThread: vi.fn(),
   getActiveAiThread: vi.fn(),
   deleteAiThread: vi.fn(),
@@ -23,6 +24,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/utils/api', () => ({
   apiRequest: mocks.apiRequest,
+  apiRequestOptional: mocks.apiRequestOptional,
   startNewAiThread: mocks.startNewAiThread,
   getActiveAiThread: mocks.getActiveAiThread,
   deleteAiThread: mocks.deleteAiThread,
@@ -74,13 +76,16 @@ describe('AIConversationSync conversation generation guard', () => {
       if (path === '/api/ai/threads/new') {
         return Promise.resolve({ sessionId: 'workspace-old-session' })
       }
+      throw new Error(`Unexpected required API request: ${path}`)
+    })
+    mocks.apiRequestOptional.mockImplementation((path: string) => {
       if (path === '/api/ai/history') {
         markHistoryStarted()
         return new Promise((resolve) => {
           resolveHistory = resolve
         })
       }
-      throw new Error(`Unexpected API request: ${path}`)
+      throw new Error(`Unexpected optional API request: ${path}`)
     })
 
     render(<AIConversationSync />)

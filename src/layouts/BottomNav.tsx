@@ -2,9 +2,11 @@ import React, { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Stethoscope, ShoppingCart, Bot, Activity, MoreHorizontal } from 'lucide-react';
+import { Stethoscope, ShoppingCart, Bot, Activity, MoreHorizontal, Building2, Store, GraduationCap, BriefcaseBusiness, FlaskConical, UserRound } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useAuth } from '@/store/auth.store';
+import { useAuth, type WorkspaceContext } from '@/store/auth.store';
+import { getPersonalWorkspaceHomeTarget, getWorkspaceHomeTarget, isClinicFinanceOnlyRole, isWorkspaceNavigationActive } from '@/lib/workspaceNavigation';
+import { firstAllowedCrmPath } from '@/lib/roleAccess';
 import { useGuestStore } from '@/store/guest.store';
 import { useUIStore } from '@/store/ui.store';
 import { useIam } from '@/iam';
@@ -16,6 +18,88 @@ interface BottomNavItem {
   path?: string;
   color: string;
   requiresAuth?: boolean;
+  onClick?: () => void;
+}
+
+export function resolveBottomNavWorkspaceLabel(
+  scopeType?: string | null,
+  roleKey?: string | null,
+  clinicLabel = 'Клиника',
+): string {
+  const scope = String(scopeType || '').toUpperCase();
+  const role = String(roleKey || '').toLowerCase();
+  switch (scope) {
+    case 'CLINIC': return clinicLabel;
+    case 'DIAGNOSTIC_CENTER': return 'Диагностика';
+    case 'LABORATORY':
+      if (role.includes('dental') || role.includes('cad') || role.includes('qc_specialist')) return 'Зуб. лаб.';
+      if (role.includes('medical')) return 'Мед. лаб.';
+      return 'Лаборатория';
+    case 'MEDICAL_LAB':
+    case 'MEDICAL_LABORATORY': return 'Мед. лаб.';
+    case 'DENTAL_LAB':
+    case 'DENTAL_LABORATORY': return 'Зуб. лаб.';
+    case 'SUPPLIER':
+    case 'SUPPLIER_COMPANY': return 'Поставщик';
+    case 'LECTURER': return 'Препод.';
+    case 'ACADEMY': return 'Академия';
+    case 'EMPLOYER': return 'Найм';
+    case 'PARTNER': return 'Партнёр';
+    default: return 'Кабинет';
+  }
+}
+
+/** Resolve the active cabinet's mobile return destination without guessing another membership. */
+export function resolveBottomNavWorkspaceHomePath(
+  workspace: Pick<WorkspaceContext, 'scopeType' | 'roleKey' | 'role'> | null | undefined,
+  pages: readonly string[] = [],
+): string | null {
+  if (!workspace) return null
+  const target = getWorkspaceHomeTarget({
+    scopeType: workspace.scopeType,
+    roleKey: workspace.roleKey || workspace.role,
+    hasClinic: workspace.scopeType === 'CLINIC',
+  })
+  if (!target) return null
+  if (target.scopeType === 'CLINIC') {
+    // Finance-only roles keep the canonical role home. Accountants land in
+    // the clinic ledger; cashiers land in the cash desk.
+    if (isClinicFinanceOnlyRole(workspace.roleKey || workspace.role)) return target.path
+    if (pages.length > 0) {
+      const allowedPath = firstAllowedCrmPath([...pages])
+      if (allowedPath !== '/') return allowedPath
+    }
+  }
+  return target.path
+}
+
+function workspaceCabinetIcon(scopeType?: string | null): React.ReactNode {
+  switch (String(scopeType || '').toUpperCase()) {
+    case 'CLINIC': return <Stethoscope size={19} />
+    case 'DIAGNOSTIC_CENTER':
+    case 'LABORATORY':
+    case 'MEDICAL_LAB':
+    case 'MEDICAL_LABORATORY':
+    case 'DENTAL_LAB':
+    case 'DENTAL_LABORATORY': return <FlaskConical size={19} />
+    case 'SUPPLIER':
+    case 'SUPPLIER_COMPANY': return <Store size={19} />
+    case 'LECTURER':
+    case 'ACADEMY': return <GraduationCap size={19} />
+    case 'EMPLOYER': return <BriefcaseBusiness size={19} />
+    default: return <Building2 size={19} />
+  }
+}
+
+export function shouldShowDiagnosticWorkspaceTab(
+  isAuthenticated: boolean,
+  isGuest: boolean,
+  hasUnselectedMemberships: boolean,
+  hasPartnerWorkspace: boolean,
+  canAccessDiagnostics: boolean,
+): boolean {
+  return isAuthenticated && !isGuest && !hasUnselectedMemberships
+    && !hasPartnerWorkspace && canAccessDiagnostics
 }
 
 /** Keep consumer and non-clinic contexts out of the clinic CRM tab. */
@@ -23,38 +107,84 @@ export function shouldShowClinicWorkspaceTab(
   isAuthenticated: boolean,
   isGuest: boolean,
   canAccessSchedule: boolean,
+  hasActiveClinicWorkspace = false,
 ): boolean {
-  return !isAuthenticated || isGuest || canAccessSchedule;
+  // Logged-in users enter the CRM only after selecting a clinic context.
+  // Public/guest demo entry remains available without an organization.
+  return !isAuthenticated || isGuest || (hasActiveClinicWorkspace && canAccessSchedule);
 }
 
 export function BottomNav() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, activeWorkspace, pages, user, workspaceContexts } = useAuth();
   const { isGuest, setRegistrationModal } = useGuestStore();
   const toggleSidebar = useUIStore((state) => state.toggleSidebar);
   const { t } = useTranslation();
   const iam = useIam();
 
   const ITEMS: BottomNavItem[] = useMemo(() => {
+    const activeScope = String(activeWorkspace?.scopeType || '').toUpperCase();
+    const personalHome = getPersonalWorkspaceHomeTarget({
+      platformRole: (user as any)?.platformRole,
+      role: (user as any)?.role,
+    });
+    const hasUnselectedMemberships = isAuthenticated && !isGuest && !activeWorkspace && workspaceContexts.length > 0;
+    const hasPartnerWorkspace = Boolean(activeWorkspace && activeScope !== 'CLINIC');
     const canAccessClinicWorkspace = shouldShowClinicWorkspaceTab(
       isAuthenticated,
       isGuest,
       iam.canAccessPage('schedule'),
+      Boolean(activeWorkspace && activeScope === 'CLINIC'),
     );
     const items: BottomNavItem[] = [
       { id: 'ai', label: t('nav.ai_short', 'ИИ'), icon: <Bot size={19} />, path: '/ai', color: '#A47B35' },
-      ...(canAccessClinicWorkspace ? [
-        { id: 'crm', label: t('nav.crm', 'Клиника'), icon: <Stethoscope size={19} />, path: '/crm/schedule', color: '#A47B35', requiresAuth: true },
-      ] : []),
-      { id: 'shop', label: t('nav.market', 'Маркет'), icon: <ShoppingCart size={19} />, path: '/shop', color: '#A47B35' },
-      { id: 'more', label: t('nav.more', 'Ещё'), icon: <MoreHorizontal size={20} />, color: '#A47B35' },
     ];
 
-    // Diagnostics is a first-class partner workspace. Place it next to CRM for
-    // clinic roles and before Market for partner-only roles.
-    if (isAuthenticated && !isGuest && iam.canAccessPage('diagnostics')) {
-      const clinicTabIndex = items.findIndex((item) => item.id === 'crm');
+    if (activeWorkspace) {
+      const homePath = resolveBottomNavWorkspaceHomePath(activeWorkspace, pages);
+      items.push({
+        id: 'cabinet',
+        label: resolveBottomNavWorkspaceLabel(activeScope, activeWorkspace.roleKey || activeWorkspace.role, t('nav.crm', 'Клиника')),
+        icon: workspaceCabinetIcon(activeScope),
+        path: homePath || undefined,
+        color: '#A47B35',
+        requiresAuth: true,
+        onClick: homePath ? undefined : () => window.dispatchEvent(new CustomEvent('dentvision:open-workspace-switcher')),
+      });
+    } else if (personalHome) {
+      items.push({
+        id: 'cabinet',
+        label: 'Кабинет',
+        icon: <UserRound size={19} />,
+        path: personalHome.path,
+        color: '#A47B35',
+        requiresAuth: true,
+      });
+    } else if (hasUnselectedMemberships) {
+      items.push({
+        id: 'cabinet',
+        label: 'Кабинет',
+        icon: <Building2 size={19} />,
+        color: '#A47B35',
+        requiresAuth: true,
+        onClick: () => window.dispatchEvent(new CustomEvent('dentvision:open-workspace-switcher')),
+      });
+    } else if (canAccessClinicWorkspace) {
+      items.push({
+        id: 'crm',
+        label: t('nav.crm', 'Клиника'),
+        icon: <Stethoscope size={19} />,
+        path: '/crm/schedule',
+        color: '#A47B35',
+        requiresAuth: true,
+      });
+    }
+
+    // A partner cabinet already provides its own return destination. Do not
+    // add clinic or diagnostic shortcuts from stale global permissions.
+    if (shouldShowDiagnosticWorkspaceTab(isAuthenticated, isGuest, hasUnselectedMemberships || Boolean(personalHome), hasPartnerWorkspace, iam.canAccessPage('diagnostics'))) {
+      const clinicTabIndex = items.findIndex((item) => item.id === 'crm' || item.id === 'cabinet');
       items.splice(clinicTabIndex >= 0 ? clinicTabIndex + 1 : 1, 0, {
         id: 'diagnostics',
         label: t('nav.diagnostics', 'Диагностика'),
@@ -65,10 +195,18 @@ export function BottomNav() {
       });
     }
 
+    items.push(
+      { id: 'shop', label: t('nav.market', 'Маркет'), icon: <ShoppingCart size={19} />, path: '/shop', color: '#A47B35' },
+      { id: 'more', label: t('nav.more', 'Ещё'), icon: <MoreHorizontal size={20} />, color: '#A47B35' },
+    );
     return items;
-  }, [iam, isAuthenticated, isGuest, t]);
+  }, [activeWorkspace, pages, iam, isAuthenticated, isGuest, t, user, workspaceContexts]);
 
   const handleNavClick = useCallback((item: BottomNavItem) => {
+    if (item.onClick) {
+      item.onClick();
+      return;
+    }
     if (item.id === 'more') {
       toggleSidebar();
       return;
@@ -98,7 +236,16 @@ export function BottomNav() {
     >
       <div className="mx-auto flex h-[var(--dv-bottomnav-height,3.5rem)] w-full max-w-xl items-stretch justify-between px-1 sm:px-2">
         {ITEMS.map((item) => {
-          const isActive = Boolean(item.path) && (location.pathname === item.path || location.pathname.startsWith(item.path + '/'));
+          const isActive = item.id === 'cabinet' && item.path
+            ? (() => {
+                const [targetPath, targetQuery = ''] = item.path!.split('?')
+                const cabinetParams = new URLSearchParams(targetQuery)
+                cabinetParams.delete('tab')
+                cabinetParams.delete('section')
+                const cabinetTarget = cabinetParams.size ? `${targetPath}?${cabinetParams.toString()}` : targetPath
+                return isWorkspaceNavigationActive(location.pathname, location.search, cabinetTarget, { matchAllTabs: true })
+              })()
+            : Boolean(item.path) && (location.pathname === item.path || location.pathname.startsWith(item.path + '/'));
           return (
             <motion.button
               key={item.id}

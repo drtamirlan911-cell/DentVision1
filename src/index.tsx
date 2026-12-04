@@ -109,6 +109,7 @@ const SchoolAdmin = lazyWithRetry(() => import('./pages/admin/SchoolAdmin'));
 const LegalLayout = lazyWithRetry(() => import('./pages/legal/LegalLayout'));
 const PartnerLegal = lazyWithRetry(() => import('./pages/partner/PartnerLegal'));
 const MyClinics = lazyWithRetry(() => import('./pages/MyClinics'));
+const WorkspacesPage = lazyWithRetry(() => import('./pages/Workspaces'));
 const SupplierWorkspace = lazyWithRetry(() => import('./pages/supplier/SupplierWorkspace'));
 const NotFound = lazyWithRetry(() => import('./pages/NotFound'))
 const Onboarding = lazyWithRetry(() => import('./pages/Onboarding'));
@@ -144,6 +145,7 @@ if (container) {
                 <Route index element={<Suspense fallback={<PageLoader />}><Welcome /></Suspense>} />
                 {/* Canonical Master Spec v5 aliases. These preserve the existing
                     implementations while moving the public IA toward contextual cabinets. */ }
+                <Route path="workspaces" element={<Suspense fallback={<PageLoader />}><WorkspacesPage /></Suspense>} />
                 <Route path="home" element={<Navigate to="/ai" replace />} />
                 <Route path="context" element={<Navigate to="/ai" replace />} />
                 <Route path="practice" element={<Navigate to="/crm/schedule" replace />} />
@@ -277,7 +279,7 @@ if (container) {
                 <Route path="business/team" element={<Navigate to="/supplier" replace />} />
                 <Route path="business/settings" element={<Navigate to="/settings" replace />} />
 
-                <Route path="academy/workspace" element={<Suspense fallback={<PageLoader />}><AcademyOwnerWorkspace /></Suspense>} />
+                <Route path="academy/workspace" element={<RequireWorkspaceScope scopeType="ACADEMY"><Suspense fallback={<PageLoader />}><AcademyOwnerWorkspace /></Suspense></RequireWorkspaceScope>} />
                 <Route path="academy/courses" element={<Navigate to="/school" replace />} />
                 <Route path="academy/courses/:courseId" element={<Suspense fallback={<PageLoader />}><SchoolCourse /></Suspense>} />
                 <Route path="academy/students" element={<Navigate to="/academy/workspace?tab=students" replace />} />
@@ -349,7 +351,7 @@ if (container) {
                 <Route path="crm/workflow" element={guarded('workflow', <Workflows />)} />
                 <Route path="crm/dental-chart" element={guarded('dental-chart', <DentalChart />)} />
                 <Route path="crm/treatment-plans" element={guarded('treatment-plans', <TreatmentPlans />)} />
-                <Route path="crm/finance" element={<Navigate to="/crm/cashier" replace />} />
+                <Route path="crm/finance" element={guarded('finance', <Cashier />)} />
                 <Route path="crm/clinic-settings" element={guarded('clinic-settings', <ClinicSettings />)} />
                 <Route path="crm/billing" element={guarded('billing', <ClinicBilling />)} />
                 <Route path="crm/patient-inbox" element={guarded('patient-inbox', <PatientInbox />)} />
@@ -385,9 +387,9 @@ if (container) {
                 </Route>
                 <Route path="school/courses" element={guarded('school', <Navigate to="/school" replace />)} />
                 <Route path="school" element={guarded('school', <School />)} />
-                <Route path="school/my-learning" element={<Suspense fallback={<PageLoader />}><MyLearning /></Suspense>} />
+                <Route path="school/my-learning" element={guarded('school', <MyLearning />)} />
                 <Route path="school/certificates/verify/:verificationCode" element={<Suspense fallback={<PageLoader />}><CertificateVerification /></Suspense>} />
-                <Route path="school/certificates" element={<Navigate to="/school/my-learning#certificates" replace />} />
+                <Route path="school/certificates" element={guarded('school', <Navigate to="/school/my-learning#certificates" replace />)} />
                 <Route path="school/course/:id" element={<Suspense fallback={<PageLoader />}><SchoolCourse /></Suspense>} />
                 <Route path="school/workspace" element={guarded('school', <SchoolWorkspace />)} />
                 <Route path="school-workspace" element={<Navigate to="/school/workspace" replace />} />

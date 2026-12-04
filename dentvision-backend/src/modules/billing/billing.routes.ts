@@ -4,6 +4,8 @@ import prisma from '../../lib/prisma.js';
 import type { Prisma } from '@prisma/client';
 import { authenticate } from '../../middleware/auth.js';
 import { requirePermission } from '../../middleware/rbac.js';
+import { canViewClinicPayroll } from '../../lib/permissions.js';
+import { resolveUserPermissions } from '../../lib/resolvePermissions.js';
 import { AuthRequest, ApiResponse } from '../../types/index.js';
 import { uid, paginate, paginatedResponse } from '../../lib/helpers.js';
 import { buildDoctorPayroll } from '../crm/payroll.js';
@@ -29,6 +31,23 @@ function patientBranchScope(req: AuthRequest): Record<string, unknown> {
 
 function branchIdScope(req: AuthRequest): Record<string, unknown> {
   return financeBranchIdWhere(req.user?.role, req.user?.branchIds ?? []);
+}
+
+/** Payroll is a staff-sensitive field, not an automatic consequence of billing.manage. */
+async function canReadClinicPayrollReport(req: AuthRequest): Promise<boolean> {
+  const user = req.user;
+  if (!user) return false;
+  if (user.role === 'SUPERADMIN') return true;
+  const scopeId = user.organizationId || user.clinicId;
+  if (!scopeId) return false;
+  const isCanonicalClinicScope = !user.organizationId
+    || String((user as any).organizationType || '').toUpperCase() === 'CLINIC';
+  const permissions = await resolveUserPermissions(
+    user.id,
+    scopeId,
+    isCanonicalClinicScope ? user.role : undefined,
+  );
+  return canViewClinicPayroll(permissions);
 }
 
 billingRouter.use(authenticate);
@@ -442,26 +461,50 @@ billingRouter.get('/reports', requirePermission('finance.manage'), async (req: A
       byMethod[method].revenue += inv.amount || 0;
       byMethod[method].count += 1;
     }
-    const completedAppts = await prisma.appointment.findMany({ where: { clinicId, ...branchIdScope(req), status: 'completed', date: { gte: from, lte: to } }, include: { patient: { select: { firstName: true, lastName: true } } } });
-    const members = await listClinicStaff(clinicId);
+    const canSeeSalary = await canReadClinicPayrollReport(req);
+    const completedAppts = canSeeSalary
+      ? await prisma.appointment.findMany({ where: { clinicId, ...branchIdScope(req), status: 'completed', date: { gte: from, lte: to } }, include: { patient: { select: { firstName: true, lastName: true } } } })
+      : [];
+    const members = canSeeSalary ? await listClinicStaff(clinicId) : [];
     const expenseAgg = await prisma.expense.aggregate({ where: { clinicId, ...branchIdScope(req), date: { gte: from, lte: to } }, _sum: { amount: true }, _count: true });
     const expensesByCategory = await prisma.expense.groupBy({ by: ['category'], where: { clinicId, ...branchIdScope(req), date: { gte: from, lte: to } }, _sum: { amount: true }, _count: true });
-    const clinicRow = await prisma.clinic.findUnique({ where: { id: clinicId }, select: { settings: true } });
+    const clinicRow = canSeeSalary
+      ? await prisma.clinic.findUnique({ where: { id: clinicId }, select: { settings: true } })
+      : null;
     const commissionBase = (clinicRow?.settings as any)?.payrollBase === 'gross' ? 'gross' : 'net';
-    const compensations = await Promise.all(members.map((m) => resolveStaffCompensation(m.userId, clinicId)));
-    const payroll = members.map((m, i) => buildDoctorPayroll({ userId: m.userId, name: m.name, role: m.role, percent: compensations[i].commissionPercent, baseSalary: compensations[i].baseSalary, payType: compensations[i].payType, commissionBase, from, to, appointments: completedAppts.filter((a) => a.doctorId === m.userId) })).filter((r) => r.visits > 0 || r.earned > 0 || r.salaryPart > 0).map(({ visitDetails, ...row }) => row).sort((a, b) => b.earned - a.earned);
+    const compensations = canSeeSalary
+      ? await Promise.all(members.map((m) => resolveStaffCompensation(m.userId, clinicId)))
+      : [];
+    const payroll = canSeeSalary
+      ? members.map((m, i) => buildDoctorPayroll({ userId: m.userId, name: m.name, role: m.role, percent: compensations[i].commissionPercent, baseSalary: compensations[i].baseSalary, payType: compensations[i].payType, commissionBase, from, to, appointments: completedAppts.filter((a) => a.doctorId === m.userId) })).filter((r) => r.visits > 0 || r.earned > 0 || r.salaryPart > 0).map(({ visitDetails, ...row }) => row).sort((a, b) => b.earned - a.earned)
+      : [];
     const revenue = paid.reduce((s, i) => s + (i.amount || 0), 0);
     const expensesTotal = Number(expenseAgg._sum.amount || 0);
     const payrollTotal = payroll.reduce((s, r) => s + (r.earned || 0), 0);
+    const totals: Record<string, number> = {
+      revenue,
+      paidCount: paid.length,
+      unpaid: unpaid.reduce((s, i) => s + (i.amount || 0), 0),
+      unpaidCount: unpaid.length,
+      expenses: expensesTotal,
+      expenseCount: expenseAgg._count || 0,
+    };
+    if (canSeeSalary) {
+      totals.payroll = payrollTotal;
+      totals.profit = revenue - expensesTotal - payrollTotal;
+    }
     res.json({ ok: true, data: {
       from: from.toISOString(),
       to: to.toISOString(),
-      totals: { revenue, paidCount: paid.length, unpaid: unpaid.reduce((s, i) => s + (i.amount || 0), 0), unpaidCount: unpaid.length, expenses: expensesTotal, expenseCount: expenseAgg._count || 0, payroll: payrollTotal, profit: revenue - expensesTotal - payrollTotal },
+      totals,
       byDay: Object.entries(byDay).map(([date, v]) => ({ date, ...v })).sort((a, b) => a.date.localeCompare(b.date)),
       byService: Object.entries(byService).map(([name, v]) => ({ name, ...v })).sort((a, b) => b.revenue - a.revenue),
       byMethod: Object.entries(byMethod).map(([method, v]) => ({ method, ...v })).sort((a, b) => b.revenue - a.revenue),
-      expensesByCategory: expensesByCategory.map((r) => ({ category: r.category || 'Прочее', amount: Number(r._sum.amount || 0), count: r._count })).sort((a, b) => b.amount - a.amount),
-      payroll,
+      expensesByCategory: expensesByCategory
+        .filter((row) => canSeeSalary || row.category !== 'SALARY')
+        .map((r) => ({ category: r.category || 'Прочее', amount: Number(r._sum.amount || 0), count: r._count }))
+        .sort((a, b) => b.amount - a.amount),
+      ...(canSeeSalary ? { payroll } : {}),
     }});
   } catch (error) {
     console.error('Billing reports error:', error);

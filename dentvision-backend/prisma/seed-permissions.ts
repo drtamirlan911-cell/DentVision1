@@ -11,7 +11,8 @@ const LEGACY_ROLES: { key: string; name: string; description: string; permission
   { key: 'org_admin', name: 'Организация — администратор', description: 'Full access within one organization', permissionKeys: ROLE_PERMISSIONS['ADMIN'] },
   { key: 'nurse', name: 'Ассистент / Медсестра', description: 'Support clinical access', permissionKeys: ROLE_PERMISSIONS['ASSISTANT'] },
   { key: 'seller', name: 'Продавец (поставщик)', description: 'Supplier management access', permissionKeys: ['supplier.manage', 'shop.manage', 'shop.read', 'inventory.read'] },
-  { key: 'lecturer', name: 'Лектор', description: 'Academy course management', permissionKeys: ['academy.manage', 'academy.read'] },
+  { key: 'lecturer', name: 'Лектор', description: 'Platform-managed lecturer verification and Academy registry permissions', permissionKeys: ['academy.manage', 'academy.read'] },
+  { key: 'academy_owner', name: 'Владелец академии', description: 'Owns one Academy workspace; management is checked against Academy.ownerId and active organization scope', permissionKeys: ['academy.read'] },
   { key: 'employer_owner', name: 'Работодатель — владелец', description: 'Owns employer workspace, vacancies and hiring pipeline', permissionKeys: [PERMISSIONS.JOBS_READ, PERMISSIONS.JOBS_WRITE, PERMISSIONS.JOBS_MANAGE] },
   { key: 'employer_recruiter', name: 'Работодатель — рекрутер', description: 'Manages assigned vacancies and candidate pipeline within the employer workspace', permissionKeys: [PERMISSIONS.JOBS_READ, PERMISSIONS.JOBS_WRITE] },
   { key: 'employer_viewer', name: 'Работодатель — наблюдатель', description: 'Read-only access to employer vacancies and hiring activity', permissionKeys: [PERMISSIONS.JOBS_READ] },
@@ -61,11 +62,40 @@ const E2E_PARTNER_PASSWORD = 'Test1234!';
 const E2E_PARTNER_FIXTURES = [
   { email: 'diagnostic-owner@test.com', organizationType: 'DIAGNOSTIC_CENTER', organizationName: 'E2E Diagnostic Center', role: 'diagnostic_owner' },
   { email: 'diagnostic-operator@test.com', organizationType: 'DIAGNOSTIC_CENTER', organizationName: 'E2E Diagnostic Center', role: 'diagnostic_operator' },
-  { email: 'medical-lab-owner@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', role: 'medical_lab_owner' },
-  { email: 'medical-lab-tech@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', role: 'medical_lab_technician' },
-  { email: 'dental-lab-owner@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', role: 'dental_lab_owner' },
-  { email: 'dental-technician@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', role: 'dental_technician' },
+  { email: 'diagnostic-admin@test.com', organizationType: 'DIAGNOSTIC_CENTER', organizationName: 'E2E Diagnostic Center', role: 'diagnostic_admin', membershipRole: 'admin' },
+  { email: 'diagnostic-manager@test.com', organizationType: 'DIAGNOSTIC_CENTER', organizationName: 'E2E Diagnostic Center', role: 'diagnostic_manager', membershipRole: 'manager' },
+  { email: 'radiologist@test.com', organizationType: 'DIAGNOSTIC_CENTER', organizationName: 'E2E Diagnostic Center', role: 'radiologist', membershipRole: 'radiologist' },
+  { email: 'radiology-technician@test.com', organizationType: 'DIAGNOSTIC_CENTER', organizationName: 'E2E Diagnostic Center', role: 'radiology_technician', membershipRole: 'operator' },
+  { email: 'diagnostic-reception@test.com', organizationType: 'DIAGNOSTIC_CENTER', organizationName: 'E2E Diagnostic Center', role: 'diagnostic_reception', membershipRole: 'operator' },
+  { email: 'diagnostic-finance@test.com', organizationType: 'DIAGNOSTIC_CENTER', organizationName: 'E2E Diagnostic Center', role: 'diagnostic_finance', membershipRole: 'operator' },
+  { email: 'diagnostic-quality@test.com', organizationType: 'DIAGNOSTIC_CENTER', organizationName: 'E2E Diagnostic Center', role: 'diagnostic_quality', membershipRole: 'operator' },
+  { email: 'medical-lab-owner@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', laboratoryType: 'MEDICAL_LAB', role: 'medical_lab_owner' },
+  { email: 'medical-lab-tech@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', laboratoryType: 'MEDICAL_LAB', role: 'medical_lab_technician' },
+  { email: 'medical-lab-admin@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', laboratoryType: 'MEDICAL_LAB', role: 'medical_lab_admin', membershipRole: 'medical_lab_admin' },
+  { email: 'medical-lab-manager@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', laboratoryType: 'MEDICAL_LAB', role: 'medical_lab_manager', membershipRole: 'medical_lab_manager' },
+  { email: 'medical-lab-reception@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', laboratoryType: 'MEDICAL_LAB', role: 'medical_lab_reception', membershipRole: 'medical_lab_reception' },
+  { email: 'medical-lab-validator@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', laboratoryType: 'MEDICAL_LAB', role: 'medical_lab_validator', membershipRole: 'medical_lab_validator' },
+  { email: 'medical-lab-doctor@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', laboratoryType: 'MEDICAL_LAB', role: 'medical_lab_doctor', membershipRole: 'medical_lab_doctor' },
+  { email: 'medical-lab-finance@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', laboratoryType: 'MEDICAL_LAB', role: 'medical_lab_finance', membershipRole: 'medical_lab_finance' },
+  { email: 'medical-lab-quality@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Medical Laboratory', laboratoryType: 'MEDICAL_LAB', role: 'medical_lab_quality', membershipRole: 'medical_lab_quality' },
+  { email: 'dental-lab-owner@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', laboratoryType: 'DENTAL_LAB', role: 'dental_lab_owner' },
+  { email: 'dental-technician@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', laboratoryType: 'DENTAL_LAB', role: 'dental_technician' },
+  { email: 'dental-lab-admin@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', laboratoryType: 'DENTAL_LAB', role: 'dental_lab_admin', membershipRole: 'admin' },
+  { email: 'dental-lab-manager@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', laboratoryType: 'DENTAL_LAB', role: 'dental_lab_manager', membershipRole: 'manager' },
+  { email: 'lab-coordinator@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', laboratoryType: 'DENTAL_LAB', role: 'lab_coordinator', membershipRole: 'lab_coordinator' },
+  { email: 'cad-designer@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', laboratoryType: 'DENTAL_LAB', role: 'cad_designer', membershipRole: 'cad_designer' },
+  { email: 'ceramist@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', laboratoryType: 'DENTAL_LAB', role: 'ceramist', membershipRole: 'ceramist' },
+  { email: 'orthodontic-technician@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', laboratoryType: 'DENTAL_LAB', role: 'orthodontic_technician', membershipRole: 'orthodontic_technician' },
+  { email: 'qc-specialist@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', laboratoryType: 'DENTAL_LAB', role: 'qc_specialist', membershipRole: 'qc_specialist' },
+  { email: 'lab-finance@test.com', organizationType: 'LABORATORY', organizationName: 'E2E Dental Laboratory', laboratoryType: 'DENTAL_LAB', role: 'lab_finance', membershipRole: 'lab_finance' },
   { email: 'lecturer@test.com', organizationType: 'ACADEMY', organizationName: 'E2E Academy', role: 'lecturer' },
+  { email: 'academy-owner@test.com', organizationType: 'ACADEMY', organizationName: 'E2E Academy', role: 'academy_owner' },
+  { email: 'supplier-owner@test.com', organizationType: 'SUPPLIER_COMPANY', organizationName: 'E2E Supplier', role: 'seller', supplierMemberRole: 'owner' },
+  { email: 'supplier-manager@test.com', organizationType: 'SUPPLIER_COMPANY', organizationName: 'E2E Supplier', role: 'seller', supplierMemberRole: 'manager' },
+  { email: 'supplier-seller@test.com', organizationType: 'SUPPLIER_COMPANY', organizationName: 'E2E Supplier', role: 'seller', supplierMemberRole: 'seller' },
+  { email: 'employer-owner@test.com', organizationType: 'EMPLOYER', organizationName: 'E2E Employer', role: 'employer_owner' },
+  { email: 'employer-recruiter@test.com', organizationType: 'EMPLOYER', organizationName: 'E2E Employer', role: 'employer_recruiter' },
+  { email: 'employer-viewer@test.com', organizationType: 'EMPLOYER', organizationName: 'E2E Employer', role: 'employer_viewer' },
 ] as const;
 
 async function seedE2EPartnerFixtures() {
@@ -88,8 +118,11 @@ async function seedE2EPartnerFixtures() {
     });
 
     const laboratoryType = fixture.organizationType === 'LABORATORY'
-      ? (fixture.role.startsWith('dental_') ? 'DENTAL_LAB' : 'MEDICAL_LAB')
+      ? ('laboratoryType' in fixture ? fixture.laboratoryType : null)
       : null;
+    if (fixture.organizationType === 'LABORATORY' && !laboratoryType) {
+      throw new Error(`[E2E] Explicit laboratoryType is required for ${fixture.email}`);
+    }
     const organizationSettings = laboratoryType
       ? { laboratoryType, selfServiceType: laboratoryType === 'DENTAL_LAB' ? 'dental_lab' : 'medical_lab' }
       : undefined;
@@ -146,10 +179,12 @@ async function seedE2EPartnerFixtures() {
         data: { id: randomUUID(), name: fixture.organizationName, city: 'Алматы', active: true },
       });
       await prisma.organization.update({ where: { id: organization.id }, data: { originalType: 'DiagnosticCenter', originalId: diagnosticCenter.id } });
+      const diagnosticMembershipRole = ('membershipRole' in fixture ? fixture.membershipRole : null)
+        || (fixture.role === 'diagnostic_owner' || fixture.role === 'diagnostic_admin' ? 'admin' : 'operator');
       await prisma.diagnosticCenterMember.upsert({
         where: { centerId_userId: { centerId: diagnosticCenter.id, userId: user.id } },
-        update: { role: fixture.role === 'diagnostic_owner' ? 'admin' : 'operator' },
-        create: { id: randomUUID(), centerId: diagnosticCenter.id, userId: user.id, role: fixture.role === 'diagnostic_owner' ? 'admin' : 'operator' },
+        update: { role: diagnosticMembershipRole },
+        create: { id: randomUUID(), centerId: diagnosticCenter.id, userId: user.id, role: diagnosticMembershipRole },
       });
     }
 
@@ -159,10 +194,59 @@ async function seedE2EPartnerFixtures() {
         data: { id: randomUUID(), name: fixture.organizationName, city: 'Алматы', active: true },
       });
       await prisma.organization.update({ where: { id: organization.id }, data: { originalType: 'Laboratory', originalId: laboratory.id } });
+      const laboratoryMembershipRole = ('membershipRole' in fixture ? fixture.membershipRole : null)
+        || (fixture.role.endsWith('_owner') ? 'admin' : 'technician');
       await prisma.laboratoryMember.upsert({
         where: { labId_userId: { labId: laboratory.id, userId: user.id } },
-        update: { role: fixture.role.endsWith('_owner') ? 'admin' : 'technician' },
-        create: { id: randomUUID(), labId: laboratory.id, userId: user.id, role: fixture.role.endsWith('_owner') ? 'admin' : 'technician' },
+        update: { role: laboratoryMembershipRole },
+        create: { id: randomUUID(), labId: laboratory.id, userId: user.id, role: laboratoryMembershipRole },
+      });
+    }
+
+    if (fixture.organizationType === 'SUPPLIER_COMPANY') {
+      const existingSupplier = await prisma.supplier.findFirst({ where: { name: fixture.organizationName } });
+      const supplier = existingSupplier ?? await prisma.supplier.create({
+        data: { id: randomUUID(), name: fixture.organizationName, kind: 'SUPPLIER' },
+      });
+      await prisma.organization.update({
+        where: { id: organization.id },
+        data: {
+          type: 'SUPPLIER_COMPANY',
+          originalType: 'Supplier',
+          originalId: supplier.id,
+          settings: {
+            lifecycle: 'PENDING_VERIFICATION',
+            verification: 'PENDING',
+            ecosystemVisible: false,
+            legal: { status: 'PENDING' },
+            selfServiceType: 'supplier',
+          },
+        },
+      });
+      const supplierMemberRole = 'supplierMemberRole' in fixture ? fixture.supplierMemberRole : 'owner';
+      await prisma.supplierMember.upsert({
+        where: { userId_supplierId: { userId: user.id, supplierId: supplier.id } },
+        update: { role: supplierMemberRole },
+        create: { id: randomUUID(), userId: user.id, supplierId: supplier.id, role: supplierMemberRole },
+      });
+    }
+
+    if (fixture.organizationType === 'EMPLOYER') {
+      await prisma.organization.update({
+        where: { id: organization.id },
+        data: {
+          type: 'EMPLOYER',
+          originalType: 'JobEmployer',
+          originalId: organization.id,
+          settings: {
+            lifecycle: 'PENDING_VERIFICATION',
+            verification: 'PENDING',
+            ecosystemVisible: false,
+            legal: { status: 'PENDING' },
+            selfServiceType: 'employer',
+            hiringEnabled: false,
+          },
+        },
       });
     }
 
@@ -207,15 +291,23 @@ async function seedE2EPartnerFixtures() {
         where: { id: organization.id },
         data: { originalType: 'Academy', originalId: academyRecord.id },
       });
-      const lecturer = await prisma.lecturer.upsert({
-        where: { userId: user.id },
-        update: { academyId: academyRecord.id },
-        create: { id: randomUUID(), userId: user.id, academyId: academyRecord.id, level: 'new' },
-      });
-      await prisma.person.update({
-        where: { id: person.id },
-        data: { personType: 'LECTURER', originalType: 'Lecturer', originalId: lecturer.id },
-      });
+      if (fixture.role === 'academy_owner') {
+        await prisma.academy.update({ where: { id: academyRecord.id }, data: { ownerId: user.id } });
+        await prisma.person.update({
+          where: { id: person.id },
+          data: { personType: 'STAFF', originalType: 'AcademyOwner', originalId: academyRecord.id + ':' + user.id },
+        });
+      } else {
+        const lecturer = await prisma.lecturer.upsert({
+          where: { userId: user.id },
+          update: { academyId: academyRecord.id },
+          create: { id: randomUUID(), userId: user.id, academyId: academyRecord.id, level: 'new' },
+        });
+        await prisma.person.update({
+          where: { id: person.id },
+          data: { personType: 'LECTURER', originalType: 'Lecturer', originalId: lecturer.id },
+        });
+      }
     }
 
     const persistedUser = await prisma.user.findUnique({ where: { email: fixture.email }, select: { id: true } });
@@ -231,7 +323,13 @@ async function seedE2EPartnerFixtures() {
       ? await prisma.diagnosticCenterMember.findFirst({ where: { userId: user.id }, select: { id: true } })
       : fixture.organizationType === 'LABORATORY'
         ? await prisma.laboratoryMember.findFirst({ where: { userId: user.id }, select: { id: true } })
-        : await prisma.lecturer.findFirst({ where: { userId: user.id, academyId: organization.originalId || undefined }, select: { id: true } });
+        : fixture.organizationType === 'SUPPLIER_COMPANY'
+          ? await prisma.supplierMember.findFirst({ where: { userId: user.id }, select: { id: true } })
+          : fixture.organizationType === 'EMPLOYER'
+            ? await prisma.organization.findFirst({ where: { id: organization.id, type: 'EMPLOYER' }, select: { id: true } })
+            : fixture.organizationType === 'ACADEMY' && fixture.role === 'academy_owner'
+              ? await prisma.academy.findFirst({ where: { name: fixture.organizationName, ownerId: user.id }, select: { id: true } })
+              : await prisma.lecturer.findFirst({ where: { userId: user.id, academyId: organization.originalId || undefined }, select: { id: true } });
     if (!persistedUser || !persistedPerson || !persistedPersonRole || !persistedMembership) {
       throw new Error(`E2E partner graph incomplete for ${fixture.email}: user=${Boolean(persistedUser)} person=${Boolean(persistedPerson)} personRole=${Boolean(persistedPersonRole)} membership=${Boolean(persistedMembership)}`);
     }
@@ -254,6 +352,12 @@ async function seedE2EPartnerFixtures() {
 
   }
 }
+
+// E2E-only compatibility: RECEPTIONIST is represented by the canonical
+// organization-scoped Role/PersonRole graph, not the legacy UserRole enum.
+const E2E_CLINIC_ROLE_OVERRIDES: Readonly<Record<string, string>> = {
+  'receptionist-a@test.com': 'receptionist',
+};
 
 function resolveClinicRoleKey(role: string | null | undefined): string | null {
   const normalized = String(role || '').trim().toUpperCase();
@@ -323,7 +427,8 @@ async function seedE2EClinicCanonicalContexts() {
       },
     });
 
-    const roleKey = resolveClinicRoleKey(member.role);
+    const roleKey = E2E_CLINIC_ROLE_OVERRIDES[member.user.email]
+      ?? resolveClinicRoleKey(member.role);
     if (!roleKey) {
       console.warn('  ⚠ canonical clinic role not recognized for ' + member.user.email + '; skipping');
       continue;
@@ -412,6 +517,82 @@ async function seedE2EClinicCanonicalContexts() {
   }
 }
 
+async function seedE2EClinicAccountantContext() {
+  const user = await prisma.user.findUnique({
+    where: { email: 'accountant-a@test.com' },
+    select: { id: true, email: true, firstName: true, lastName: true },
+  });
+  if (!user) throw new Error('E2E accountant user is missing; run seed-e2e.ts first.');
+
+  const member = await prisma.clinicMember.findFirst({
+    where: { userId: user.id },
+    include: { clinic: { select: { id: true, name: true } } },
+  });
+  if (!member) throw new Error('E2E accountant clinic membership is missing.');
+
+  const organization = await prisma.organization.upsert({
+    where: { originalType_originalId: { originalType: 'Clinic', originalId: member.clinicId } },
+    update: { name: member.clinic.name, type: 'CLINIC' },
+    create: {
+      id: randomUUID(),
+      name: member.clinic.name,
+      type: 'CLINIC',
+      originalType: 'Clinic',
+      originalId: member.clinicId,
+    },
+  });
+
+  const person = await prisma.person.upsert({
+    where: { userId_organizationId: { userId: user.id, organizationId: organization.id } },
+    update: {
+      fullName: 'Accountant ClinicA',
+      email: user.email,
+      personType: 'STAFF',
+    },
+    create: {
+      id: randomUUID(),
+      fullName: 'Accountant ClinicA',
+      email: user.email,
+      personType: 'STAFF',
+      organizationId: organization.id,
+      userId: user.id,
+      originalType: 'ClinicMember',
+      originalId: member.id,
+    },
+  });
+
+  const role = await prisma.role.findUnique({ where: { key: 'accountant' }, select: { id: true } });
+  if (!role) throw new Error('Canonical accountant role is missing; seed clinic roles first.');
+
+  const scopeKey = 'organization:' + organization.id;
+  await prisma.personRole.upsert({
+    where: { personId_roleId_scopeKey: { personId: person.id, roleId: role.id, scopeKey } },
+    update: { scopeType: 'organization', scopeId: organization.id },
+    create: {
+      id: randomUUID(),
+      personId: person.id,
+      roleId: role.id,
+      scopeType: 'organization',
+      scopeId: organization.id,
+      scopeKey,
+    },
+  });
+
+  const persisted = await prisma.personRole.findFirst({
+    where: {
+      personId: person.id,
+      roleId: role.id,
+      scopeType: 'organization',
+      scopeId: organization.id,
+      scopeKey,
+    },
+    select: { id: true },
+  });
+  if (!persisted) throw new Error('Canonical accountant PersonRole verification failed.');
+
+  console.log('  ✓ clinic ' + user.email + ' -> accountant -> organization:' + organization.id);
+}
+
 export async function seedPermissions() {
   console.log('[SEED] Seeding permissions...');
 
@@ -471,6 +652,7 @@ export async function seedPermissions() {
   // Production must never acquire test users or synthetic partner organizations.
   if (process.env.NODE_ENV !== 'production' && process.env.SEED_E2E_FIXTURES === 'true') {
     await seedE2EClinicCanonicalContexts();
+    await seedE2EClinicAccountantContext();
     await seedE2EPartnerFixtures();
   } else {
     console.log('[SEED] Skipping E2E clinic/partner fixtures outside an explicit test seed.');

@@ -12,6 +12,20 @@ const materialUi = read('src/pages/diagnostics/DentalLabMaterialsTab.tsx');
 const api = read('src/utils/labPlatformApi.ts');
 const ci = read('.github/workflows/ci.yml');
 
+describe('Dental Lab organization vertical boundary', () => {
+  it('checks active organization subtype before resolving its shared LaboratoryMember row', () => {
+    const start = routes.indexOf('async function resolveLab(req: AuthRequest)');
+    const end = routes.indexOf('function metaOf(', start);
+    const resolver = routes.slice(start, end);
+    expect(resolver).toContain('user?.organizationId');
+    expect(resolver).toContain("type: 'LABORATORY'");
+    expect(resolver).toContain('organization?.originalId');
+    expect(resolver).toContain('isDentalLabWorkspaceOrganizationSettings(organization?.settings)');
+    expect(resolver).toContain('claimedLabId !== labId');
+    expect(resolver.indexOf('isDentalLabWorkspaceOrganizationSettings')).toBeLessThan(resolver.indexOf('prisma.laboratoryMember.findFirst'));
+  });
+});
+
 describe('dental laboratory material traceability schema', () => {
   it('keeps laboratory materials, lots and case consumption separate from clinic inventory', () => {
     expect(schema).toContain('model DentalLabMaterial {');
@@ -65,7 +79,9 @@ describe('dental laboratory material authorization', () => {
     expect(route).toContain('labOrderId: orderId');
     expect(authorization).toContain('files: { path: [\'meta\', \'technicianId\'], equals: input.userId }');
     expect(frontend).toContain('canConsume={canConsumeMaterials}');
-    expect(frontend).toContain("['lab_coordinator', 'qc_specialist', 'technician'");
+    expect(frontend).toContain('resolveDentalLabRoleCapabilities(memberRole)');
+    expect(frontend).toContain('canConsumeMaterials');
+    expect(frontend).toContain('hasDentalLabRole(');
   });
 
   it('locks the order and selected lot, rejects expired/insufficient stock, and decrements conditionally', () => {

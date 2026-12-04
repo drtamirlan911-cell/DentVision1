@@ -65,6 +65,69 @@ describe('branch-scoped partner workspace contexts', () => {
   });
 });
 
+describe('canonical supplier workspaces preserve operational membership roles', () => {
+  it.each([
+    ['owner', 'supplier.owner,seller', 'Владелец'],
+    ['manager', 'supplier.manager,seller', 'Управляющий'],
+    ['seller', 'seller', 'Продавец'],
+  ])('combines SupplierMember %s with canonical seller permissions', (membershipRole, expectedRoleKey, expectedLabel) => {
+    const contexts = buildWorkspaceContexts({
+      ...empty,
+      supplierMemberships: [{
+        id: 'supplier-member-1',
+        role: membershipRole,
+        supplierId: 'supplier-1',
+        supplier: { id: 'supplier-1', name: 'Dental Supply' },
+      }],
+      persons: [{
+        id: 'supplier-person',
+        personType: 'STAFF',
+        organization: {
+          id: 'supplier-org',
+          name: 'Dental Supply',
+          type: 'SUPPLIER_COMPANY',
+          originalId: 'supplier-1',
+        },
+        personRoles: [{
+          scopeType: 'organization',
+          scopeId: 'supplier-org',
+          role: { key: 'seller' },
+        }],
+      }],
+    });
+
+    expect(contexts).toHaveLength(1);
+    expect(contexts[0].scopeType).toBe('SUPPLIER');
+    expect(contexts[0].roleKey).toBe(expectedRoleKey);
+    expect(contexts[0].roleLabel).toBe(expectedLabel);
+  });
+
+  it('does not invent an owner role when only canonical seller access exists', () => {
+    const contexts = buildWorkspaceContexts({
+      ...empty,
+      persons: [{
+        id: 'supplier-person',
+        personType: 'STAFF',
+        organization: {
+          id: 'supplier-org',
+          name: 'Dental Supply',
+          type: 'SUPPLIER_COMPANY',
+          originalId: 'supplier-1',
+        },
+        personRoles: [{
+          scopeType: 'organization',
+          scopeId: 'supplier-org',
+          role: { key: 'seller' },
+        }],
+      }],
+    });
+
+    expect(contexts).toHaveLength(1);
+    expect(contexts[0].roleKey).toBe('seller');
+    expect(contexts[0].roleLabel).toBe('Продавец');
+  });
+});
+
 describe('workspace contexts', () => {
   it('returns one row for a clinic that exists in both halves', () => {
     // The #174/#175 backfill mirrors every ClinicMember into a Person, so this
@@ -255,6 +318,43 @@ describe('workspace contexts', () => {
     ]);
   });
 
+  it('builds a clinic accountant workspace from canonical PersonRole over a legacy STUDENT membership', () => {
+    const contexts = buildWorkspaceContexts({
+      ...empty,
+      memberships: [{
+        id: 'cm-accountant',
+        role: 'STUDENT',
+        clinicId: 'clinic-1',
+        clinic: { id: 'clinic-1', name: 'Улыбка' },
+      }],
+      persons: [{
+        id: 'p-accountant',
+        personType: 'STAFF',
+        organization: {
+          id: 'org-accountant',
+          name: 'Улыбка',
+          type: 'CLINIC',
+          originalId: 'clinic-1',
+        },
+        personRoles: [{
+          scopeType: 'organization',
+          scopeId: 'org-accountant',
+          role: { key: 'accountant' },
+        }],
+      }],
+    });
+
+    expect(contexts).toHaveLength(1);
+    expect(contexts[0]).toMatchObject({
+      id: 'CLINIC:clinic-1',
+      scopeType: 'CLINIC',
+      scopeId: 'clinic-1',
+      organizationId: 'org-accountant',
+      roleKey: 'accountant',
+      roleLabel: 'Бухгалтер',
+    });
+  });
+
   it('labels all partner roles without falling back to Участник', () => {
     const roles = [
       'diagnostic_owner', 'diagnostic_admin', 'diagnostic_manager', 'diagnostic_operator',
@@ -263,7 +363,7 @@ describe('workspace contexts', () => {
       'medical_lab_technician', 'medical_lab_validator', 'medical_lab_doctor', 'medical_lab_finance',
       'medical_lab_quality', 'dental_lab_owner', 'dental_lab_admin', 'dental_lab_manager',
       'lab_coordinator', 'dental_technician', 'cad_designer', 'ceramist', 'orthodontic_technician',
-      'qc_specialist', 'lab_finance',
+      'qc_specialist', 'lab_finance', 'accountant', 'academy_owner',
     ];
     for (const role of roles) expect(roleLabelFor(role)).not.toBe('Участник');
   });
@@ -325,6 +425,7 @@ describe('userRoleForPartnerRole', () => {
     expect(userRoleForPartnerRole('support', 'OWNER')).toBe('SUPPORT');
     expect(userRoleForPartnerRole('student', 'OWNER')).toBe('STUDENT');
     expect(userRoleForPartnerRole('member', 'OWNER')).toBe('PATIENT');
+    expect(userRoleForPartnerRole('academy_owner', 'OWNER')).toBe('STUDENT');
   });
 
   it('fails closed to the current role for an unknown partner role', () => {
@@ -337,6 +438,31 @@ describe('roleLabelFor', () => {
     expect(roleLabelFor('clinic.owner')).toBe('Владелец');
     expect(roleLabelFor('owner')).toBe('Владелец');
     expect(roleLabelFor('OWNER')).toBe('Владелец');
+  });
+
+  it('labels every canonical clinic role instead of returning the generic participant label', () => {
+    expect(roleLabelFor('clinic.receptionist')).toBe('Регистратор');
+    expect(roleLabelFor('receptionist')).toBe('Регистратор');
+    expect(roleLabelFor('clinic.accountant')).toBe('Бухгалтер');
+    expect(roleLabelFor('accountant')).toBe('Бухгалтер');
+    expect(roleLabelFor('academy_owner')).toBe('Владелец академии');
+  });
+
+  it('labels legacy roles and laboratory membership fallbacks without generic participant labels', () => {
+    const cases: Array<[string, string]> = [
+      ['nurse', 'Ассистент / медсестра'],
+      ['intern', 'Стажёр'],
+      ['lab', 'Лаборант'],
+      ['laboratory', 'Лаборатория'],
+      ['laboratory_owner', 'Владелец лаборатории'],
+      ['laboratory_admin', 'Администратор лаборатории'],
+      ['laboratory_manager', 'Управляющий лаборатории'],
+      ['laboratory_technician', 'Лаборант'],
+      ['lab_diagnostic', 'Диагностическая лаборатория'],
+      ['developer', 'Разработчик'],
+      ['patient', 'Пациент'],
+    ];
+    for (const [role, label] of cases) expect(roleLabelFor(role)).toBe(label);
   });
 
   it('takes the first of several roles', () => {

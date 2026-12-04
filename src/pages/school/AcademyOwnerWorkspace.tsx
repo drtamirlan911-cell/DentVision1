@@ -4,6 +4,7 @@ import {
   Archive,
   ArchiveRestore,
   BookOpen,
+  FileText,
   GraduationCap,
   Pencil,
   Plus,
@@ -25,8 +26,9 @@ import { ListSkeleton } from '@/components/ui/ds/Skeleton';
 import { Modal } from '@/components/ui/ds/Modal';
 import { PageHeader, StatCard } from '@/components/ui/ds/StatCard';
 import * as api from '@/utils/api';
+import AcademyTeamTab from './AcademyTeamTab';
 
-type AcademyTab = 'courses' | 'students';
+type AcademyTab = 'courses' | 'students' | 'team';
 type CourseStatus = 'draft' | 'published' | 'archived';
 
 interface AcademyCourse {
@@ -39,12 +41,26 @@ interface AcademyCourse {
   price?: number | null;
   durationHours?: number | null;
   publicationStatus?: CourseStatus | string;
+  modules?: AcademyCourseModule[];
   _count?: {
     lessons?: number;
     enrollments?: number;
     assessmentAttempts?: number;
     certificates?: number;
   };
+}
+
+interface AcademyCourseLesson {
+  title: string;
+  type: 'text' | 'video';
+  contentUrl: string;
+  duration: number;
+  order: number;
+}
+
+interface AcademyCourseModule {
+  title: string;
+  lessons: AcademyCourseLesson[];
 }
 
 interface AcademyEnrollment {
@@ -111,6 +127,25 @@ function formatDate(value?: string | null) {
   return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium' }).format(date);
 }
 
+function normalizeCourseModules(course: AcademyCourse): AcademyCourseModule[] {
+  const stored = Array.isArray(course.modules) ? course.modules : [];
+  if (!stored.length) return [{ title: 'Модуль 1', lessons: [] }];
+  return stored.map((module, moduleIndex) => ({
+    ...module,
+    title: String(module.title || `Модуль ${moduleIndex + 1}`),
+    lessons: Array.isArray(module.lessons)
+      ? module.lessons.map((lesson, lessonIndex) => ({
+          ...lesson,
+          title: String(lesson.title || `Урок ${lessonIndex + 1}`),
+          type: lesson.type === 'video' ? 'video' : 'text',
+          contentUrl: String(lesson.contentUrl || ''),
+          duration: Math.max(0, Number(lesson.duration) || 0),
+          order: Number.isFinite(Number(lesson.order)) ? Number(lesson.order) : lessonIndex,
+        }))
+      : [],
+  }));
+}
+
 function accessLabel(status: string, completed: boolean) {
   if (completed) return { label: 'Завершено', variant: 'success' as const };
   if (status === 'active') return { label: 'Доступ открыт', variant: 'success' as const };
@@ -145,7 +180,7 @@ function AcademyContextPrompt() {
 
 export default function AcademyOwnerWorkspace() {
   const { user, loading, activeWorkspace } = useAuth();
-  const organizationType = String((user as any)?.organizationType || '').toUpperCase();
+  const organizationType = String(activeWorkspace?.scopeType || '').toUpperCase();
 
   if (loading) {
     return <div className="p-6"><ListSkeleton count={4} /></div>;
@@ -153,7 +188,7 @@ export default function AcademyOwnerWorkspace() {
   if (!user) {
     return <Navigate to="/login" replace />;
   }
-  if (activeWorkspace?.scopeType === 'LECTURER' || organizationType === 'LECTURER') {
+  if (activeWorkspace?.scopeType === 'LECTURER') {
     return <Navigate to="/school/workspace" replace />;
   }
   if (organizationType !== 'ACADEMY') {
@@ -162,7 +197,7 @@ export default function AcademyOwnerWorkspace() {
 
   return (
     <RequireWorkspaceScope scopeType="ACADEMY">
-      <AcademyManagement />
+      <AcademyManagement key={`${activeWorkspace?.scopeId || ''}:${activeWorkspace?.organizationId || ''}`} />
     </RequireWorkspaceScope>
   );
 }
@@ -170,7 +205,7 @@ export default function AcademyOwnerWorkspace() {
 function AcademyManagement() {
   const { activeWorkspace } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const requestedTab = searchParams.get('tab') === 'students' ? 'students' : 'courses';
+  const requestedTab: AcademyTab = searchParams.get('tab') === 'students' ? 'students' : searchParams.get('tab') === 'team' || searchParams.get('section') === 'team' ? 'team' : 'courses';
   const [tab, setTab] = useState<AcademyTab>(requestedTab);
   const requestedSection = searchParams.get('section');
   const sectionTitles: Record<string, string> = {
@@ -180,7 +215,6 @@ function AcademyManagement() {
     schedule: 'Расписание занятий',
     finance: 'Финансы академии',
     analytics: 'Аналитика обучения',
-    team: 'Команда академии',
   };
   const [courses, setCourses] = useState<AcademyCourse[]>([]);
   const [enrollments, setEnrollments] = useState<AcademyEnrollment[]>([]);
@@ -189,6 +223,11 @@ function AcademyManagement() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [query, setQuery] = useState('');
+  useEffect(() => {
+    setTab(requestedTab);
+    setQuery('');
+  }, [requestedTab]);
+
   const [formOpen, setFormOpen] = useState(false);
   const [editingCourse, setEditingCourse] = useState<AcademyCourse | null>(null);
   const [form, setForm] = useState<CourseForm>({ ...EMPTY_FORM });
@@ -196,9 +235,13 @@ function AcademyManagement() {
   const [busyCourseId, setBusyCourseId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AcademyCourse | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [contentTarget, setContentTarget] = useState<AcademyCourse | null>(null);
+  const [contentModules, setContentModules] = useState<AcademyCourseModule[]>([]);
+  const [contentSaving, setContentSaving] = useState(false);
   const requestGeneration = useRef(0);
 
   const contextKey = `${activeWorkspace?.scopeType || 'none'}:${activeWorkspace?.scopeId || 'none'}:${activeWorkspace?.organizationId || 'none'}`;
+  const requestedContentCourseId = searchParams.get('courseId');
 
   const loadData = useCallback(async (silent = false) => {
     const generation = ++requestGeneration.current;
@@ -230,6 +273,14 @@ function AcademyManagement() {
     // The API client reads the active JWT. Reload whenever the selected Academy changes.
   }, [contextKey, loadData]);
 
+  useEffect(() => {
+    if (requestedSection !== 'content' || !requestedContentCourseId) return;
+    const course = courses.find((item) => item.id === requestedContentCourseId);
+    if (!course || contentTarget?.id === course.id) return;
+    setContentTarget(course);
+    setContentModules(normalizeCourseModules(course));
+  }, [requestedSection, requestedContentCourseId, courses, contentTarget?.id]);
+
   const publishedCount = courses.filter((course) => course.publicationStatus === 'published').length;
   const archivedCount = courses.filter((course) => course.publicationStatus === 'archived').length;
   const activeLearners = enrollments.filter((row) => row.accessStatus === 'active' && !row.completed).length;
@@ -257,6 +308,109 @@ function AcademyManagement() {
     setTab(nextTab);
     setQuery('');
     setSearchParams({ tab: nextTab }, { replace: true });
+  }
+
+  function openContent(course: AcademyCourse) {
+    setContentTarget(course);
+    setContentModules(normalizeCourseModules(course));
+    setSearchParams({ section: 'content', courseId: course.id }, { replace: true });
+  }
+
+  function closeContent() {
+    if (contentSaving) return;
+    setContentTarget(null);
+    setSearchParams({ section: 'content' }, { replace: true });
+  }
+
+  function addContentModule() {
+    setContentModules((current) => [
+      ...current,
+      { title: `Модуль ${current.length + 1}`, lessons: [] },
+    ]);
+  }
+
+  function patchContentModule(moduleIndex: number, patch: Partial<AcademyCourseModule>) {
+    setContentModules((current) => current.map((module, index) =>
+      index === moduleIndex ? { ...module, ...patch } : module,
+    ));
+  }
+
+  function addContentLesson(moduleIndex: number) {
+    setContentModules((current) => current.map((module, index) => index === moduleIndex
+      ? {
+          ...module,
+          lessons: [...module.lessons, {
+            title: '',
+            type: 'text',
+            contentUrl: '',
+            duration: 10,
+            order: module.lessons.length,
+          }],
+        }
+      : module,
+    ));
+  }
+
+  function patchContentLesson(moduleIndex: number, lessonIndex: number, patch: Partial<AcademyCourseLesson>) {
+    setContentModules((current) => current.map((module, index) => index === moduleIndex
+      ? {
+          ...module,
+          lessons: module.lessons.map((lesson, rowIndex) =>
+            rowIndex === lessonIndex ? { ...lesson, ...patch } : lesson,
+          ),
+        }
+      : module,
+    ));
+  }
+
+  function removeContentLesson(moduleIndex: number, lessonIndex: number) {
+    setContentModules((current) => current.map((module, index) => index === moduleIndex
+      ? { ...module, lessons: module.lessons.filter((_, rowIndex) => rowIndex !== lessonIndex) }
+      : module,
+    ));
+  }
+
+  function removeContentModule(moduleIndex: number) {
+    setContentModules((current) => current.filter((_, index) => index !== moduleIndex));
+  }
+
+  async function saveCourseContent() {
+    if (!contentTarget) return;
+    if (contentHistoryLocked) {
+      setNotice({ type: 'error', text: 'Материалы курса с учебной историей нельзя заменять. Создайте новую редакцию курса.' });
+      return;
+    }
+    const normalized = contentModules.map((module) => ({
+      title: module.title.trim(),
+      lessons: module.lessons.map((lesson, index) => ({
+        title: lesson.title.trim(),
+        type: lesson.type,
+        contentUrl: lesson.contentUrl.trim(),
+        duration: Math.max(0, Math.floor(Number(lesson.duration) || 0)),
+        order: index,
+      })),
+    }));
+    const invalid = normalized.length === 0
+      || normalized.some((module) => !module.title || module.lessons.length === 0
+        || module.lessons.some((lesson) => !lesson.title || !lesson.contentUrl));
+    if (invalid) {
+      setNotice({ type: 'error', text: 'У каждого модуля должно быть название и хотя бы один заполненный урок.' });
+      return;
+    }
+
+    setContentSaving(true);
+    setNotice(null);
+    try {
+      await api.updateSchoolCourse(contentTarget.id, { modules: normalized });
+      setNotice({ type: 'success', text: 'Учебные материалы сохранены.' });
+      setContentTarget(null);
+      setSearchParams({ section: 'content' }, { replace: true });
+      await loadData(true);
+    } catch (cause) {
+      setNotice({ type: 'error', text: cause instanceof Error ? cause.message : 'Не удалось сохранить учебные материалы' });
+    } finally {
+      setContentSaving(false);
+    }
   }
 
   function openCreate() {
@@ -367,6 +521,7 @@ function AcademyManagement() {
   }
 
   const title = activeWorkspace?.name || 'Ваша академия';
+  const contentHistoryLocked = Boolean(contentTarget && historyCount(contentTarget) > 0);
 
   return (
     <div className="mx-auto max-w-[1280px] space-y-5 overflow-x-hidden p-4 sm:p-6">
@@ -407,7 +562,9 @@ function AcademyManagement() {
         <div className="rounded-xl border border-bdr-subtle bg-surface-raised px-4 py-3">
           <p className="text-sm font-medium text-txt-primary">{sectionTitles[requestedSection]}</p>
           <p className="mt-1 text-sm leading-5 text-txt-secondary">
-            Этот процесс ещё не подключён к рабочему кабинету полностью. Сейчас доступны управление карточками курсов, безопасная публикация и архивирование, а также реестр зачислений и прогресса учащихся. Неисполненные действия здесь не имитируются.
+            {requestedSection === 'content'
+              ? 'Выберите курс в списке ниже, чтобы открыть редактор модулей и уроков. Если у курса уже есть зачисления, результаты оценивания или сертификаты, материалы будут доступны только для просмотра.'
+              : 'Этот процесс ещё не подключён к рабочему кабинету полностью. Сейчас доступны управление карточками курсов, безопасная публикация и архивирование, а также реестр зачислений и прогресса учащихся. Неисполненные действия здесь не имитируются.'}
           </p>
           <Button type="button" size="sm" variant="outline" className="mt-3" onClick={() => setSearchParams({ tab: 'courses' }, { replace: true })}>
             Открыть управление курсами
@@ -438,18 +595,30 @@ function AcademyManagement() {
             >
               <Users size={15} /> Учащиеся <span className="tabular-nums">{enrollments.length}</span>
             </Button>
+            <Button
+              type="button"
+              size="md"
+              variant={tab === 'team' ? 'primary' : 'ghost'}
+              role="tab"
+              aria-selected={tab === 'team'}
+              onClick={() => selectTab('team')}
+            >
+              <GraduationCap size={15} /> Команда
+            </Button>
           </div>
-          <div className="w-full sm:max-w-xs">
-            <Input
-              aria-label={tab === 'courses' ? 'Поиск по курсам' : 'Поиск учащихся'}
-              className="min-h-11"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={tab === 'courses' ? 'Найти курс…' : 'Имя, email или курс…'}
-              icon={<Search size={16} />}
-              clearable
-            />
-          </div>
+          {tab !== 'team' && (
+            <div className="w-full sm:max-w-xs">
+              <Input
+                aria-label={tab === 'courses' ? 'Поиск по курсам' : 'Поиск учащихся'}
+                className="min-h-11"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={tab === 'courses' ? 'Найти курс…' : 'Имя, email или курс…'}
+                icon={<Search size={16} />}
+                clearable
+              />
+            </div>
+          )}
         </CardHeader>
         <CardContent>
           {error && (
@@ -461,7 +630,9 @@ function AcademyManagement() {
             </div>
           )}
 
-          {loading ? (
+          {tab === 'team' ? (
+            <AcademyTeamTab organizationId={String(activeWorkspace?.organizationId || '')} />
+          ) : loading ? (
             <ListSkeleton count={5} />
           ) : tab === 'courses' ? (
             filteredCourses.length === 0 ? (
@@ -513,9 +684,14 @@ function AcademyManagement() {
                       ) : null}
 
                       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-bdr-subtle pt-3">
-                        <Button type="button" variant="ghost" size="sm" icon={<Pencil size={14} />} onClick={() => openEdit(course)}>
-                          Изменить данные
-                        </Button>
+                        <div className="flex flex-wrap gap-2">
+                          <Button type="button" variant="ghost" size="sm" icon={<Pencil size={14} />} onClick={() => openEdit(course)}>
+                            Изменить данные
+                          </Button>
+                          <Button type="button" variant="ghost" size="sm" icon={<FileText size={14} />} onClick={() => openContent(course)}>
+                            Учебные материалы
+                          </Button>
+                        </div>
                         <div className="flex flex-wrap gap-2">
                           <Button
                             type="button"
@@ -720,6 +896,120 @@ function AcademyManagement() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(contentTarget)}
+        onClose={closeContent}
+        title={`Учебные материалы · ${contentTarget?.title || 'Курс'}`}
+        description={contentHistoryLocked
+          ? 'Курс имеет учебную историю. Материалы доступны для просмотра, но замена структуры уроков заблокирована.'
+          : 'Управляйте модулями и уроками. Для публикации курс должен содержать хотя бы один заполненный урок.'}
+        size="lg"
+      >
+        <div className="max-h-[70vh] space-y-4 overflow-y-auto p-4 sm:p-6">
+          {contentHistoryLocked && (
+            <div role="status" className="rounded-xl border border-warning/30 bg-warning/5 p-3 text-sm text-txt-secondary">
+              У этого курса есть зачисления, оценки или сертификаты. Существующие учебные материалы сохранены без изменений.
+              Для новой программы требуется отдельная редакция курса; версионирование пока не подключено.
+            </div>
+          )}
+          {contentModules.map((module, moduleIndex) => (
+            <section key={moduleIndex} className="space-y-3 rounded-xl border border-bdr-subtle p-3 sm:p-4">
+              <div className="flex items-end gap-2">
+                <div className="min-w-0 flex-1">
+                  <Input
+                    label={`Модуль ${moduleIndex + 1}`}
+                    value={module.title}
+                    disabled={contentHistoryLocked || contentSaving}
+                    onChange={(event) => patchContentModule(moduleIndex, { title: event.target.value })}
+                    maxLength={180}
+                  />
+                </div>
+                {!contentHistoryLocked && (
+                  <Button type="button" variant="ghost" size="sm" disabled={contentSaving} onClick={() => removeContentModule(moduleIndex)}>
+                    Удалить модуль
+                  </Button>
+                )}
+              </div>
+              {module.lessons.map((lesson, lessonIndex) => (
+                <div key={lessonIndex} className="space-y-3 rounded-lg bg-surface-2/60 p-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_180px]">
+                    <Input
+                      label={`Урок ${lessonIndex + 1}`}
+                      value={lesson.title}
+                      disabled={contentHistoryLocked || contentSaving}
+                      onChange={(event) => patchContentLesson(moduleIndex, lessonIndex, { title: event.target.value })}
+                      maxLength={180}
+                    />
+                    <label className="block text-sm text-txt-secondary">
+                      Тип материала
+                      <select
+                        aria-label={`Тип материала урока ${lessonIndex + 1}`}
+                        className="mt-1 min-h-11 w-full rounded-lg border border-bdr-strong bg-surface-raised px-3 text-sm text-txt-primary"
+                        value={lesson.type}
+                        disabled={contentHistoryLocked || contentSaving}
+                        onChange={(event) => patchContentLesson(moduleIndex, lessonIndex, { type: event.target.value === 'video' ? 'video' : 'text' })}
+                      >
+                        <option value="text">Текст</option>
+                        <option value="video">Видео</option>
+                      </select>
+                    </label>
+                  </div>
+                  <Textarea
+                    label={lesson.type === 'video' ? 'Ссылка на видео' : 'Текст / ссылка на материал'}
+                    value={lesson.contentUrl}
+                    disabled={contentHistoryLocked || contentSaving}
+                    onChange={(event) => patchContentLesson(moduleIndex, lessonIndex, { contentUrl: event.target.value })}
+                    rows={lesson.type === 'video' ? 2 : 4}
+                    maxLength={20000}
+                  />
+                  <div className="flex flex-wrap items-end justify-between gap-2">
+                    <div className="w-40">
+                      <Input
+                        label="Длительность, минут"
+                        type="number"
+                        min="0"
+                        step="1"
+                        value={String(lesson.duration)}
+                        disabled={contentHistoryLocked || contentSaving}
+                        onChange={(event) => patchContentLesson(moduleIndex, lessonIndex, { duration: Number(event.target.value) })}
+                      />
+                    </div>
+                    {!contentHistoryLocked && (
+                      <Button type="button" variant="ghost" size="sm" disabled={contentSaving} onClick={() => removeContentLesson(moduleIndex, lessonIndex)}>
+                        Удалить урок
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ))}
+              {!contentHistoryLocked && (
+                <Button type="button" variant="outline" size="sm" disabled={contentSaving} onClick={() => addContentLesson(moduleIndex)}>
+                  <Plus size={14} /> Добавить урок
+                </Button>
+              )}
+            </section>
+          ))}
+          {contentModules.length === 0 && (
+            <EmptyState title="Модулей пока нет" description="Добавьте первый модуль, затем заполните его уроками." />
+          )}
+          {!contentHistoryLocked && (
+            <Button type="button" variant="outline" size="sm" disabled={contentSaving} onClick={addContentModule}>
+              <Plus size={14} /> Добавить модуль
+            </Button>
+          )}
+          <div className="flex flex-col-reverse gap-2 border-t border-bdr-subtle pt-3 sm:flex-row sm:justify-end">
+            <Button type="button" variant="ghost" className="min-h-11" disabled={contentSaving} onClick={closeContent}>
+              Закрыть
+            </Button>
+            {!contentHistoryLocked && (
+              <Button type="button" className="min-h-11" loading={contentSaving} onClick={() => void saveCourseContent()}>
+                Сохранить материалы
+              </Button>
+            )}
+          </div>
+        </div>
       </Modal>
 
       <Modal

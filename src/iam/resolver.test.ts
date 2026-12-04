@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { createIamResolver } from './resolver'
-import { permissionsForRole } from './roleMatrix'
+import { normalizeBackendRole, permissionsForRole } from './roleMatrix'
 import { IAM_PERMISSIONS } from './permissions'
 
 const LEGACY_PAGES = ['shop', 'school', 'diagnostics', 'diagnostics-centers', 'diagnostics-labs', 'profile']
@@ -10,6 +10,13 @@ describe('frontend role permission fallback', () => {
   it('includes academy.read in the IAM permission catalogue', () => {
     expect(IAM_PERMISSIONS.ACADEMY_READ).toBe('academy.read')
   })
+
+  it('keeps scoped accountant and cashier roles out of the global ADMIN fallback', () => {
+    expect(normalizeBackendRole('accountant')).toBe('STUDENT');
+    expect(normalizeBackendRole('cashier')).toBe('CASHIER');
+    expect(permissionsForRole('accountant')).toEqual([]);
+    expect(permissionsForRole('cashier')).not.toContain('finance.manage');
+  });
 
   it('does not grant platform Academy governance to clinic owners or admins', () => {
     for (const role of ['OWNER', 'DIRECTOR', 'ADMIN']) {

@@ -100,7 +100,6 @@ const MATRIX: Record<string, RoleMatrixRow> = {
     appointments: ['read', 'write'],
     medical:      ['read', 'write', 'manage'],
     billing:      ['read'],
-    inventory:    ['read'],
     lab:          ['read', 'write'],
     diagnostics:  ['read'],
     shop:         ['read'],
@@ -125,6 +124,15 @@ const MATRIX: Record<string, RoleMatrixRow> = {
     lab:          ['read', 'write'],
     shop:         ['read'],
     diagnostics:  ['read'],
+  },
+
+  // Cashier handles invoices and payments in the active clinic branch. This is
+  // deliberately separate from ADMIN and grants no clinical notes or inventory.
+  CASHIER: {
+    patients:     ['read'],
+    appointments: ['read'],
+    billing:      ['read', 'write', 'manage'],
+    shop:         ['read'],
   },
 
   // External learner, not clinic staff. Previously granted read access to
@@ -176,24 +184,6 @@ for (const [role, row] of Object.entries(MATRIX)) {
 
 // DIRECTOR alias (not a UserRole enum value, used by frontend / jarvisBriefing etc.)
 ROLE_PERMISSIONS['DIRECTOR'] = ROLE_PERMISSIONS['OWNER'];
-
-/**
- * CASHIER alias.
- *
- * The product has no separate cashier: `normalizeStaffRole` in
- * clinics.routes.ts maps a requested `cashier` to ADMIN, the staff UI offers
- * only Врач / Ассистент / Администратор / Руководитель, and the role
- * description says the administrator runs the till. So a cashier IS an admin.
- *
- * The enum value still exists and the superadmin console can still write it,
- * which made this a live inconsistency: the same person resolved to a narrow
- * five-module set through the legacy matrix and to full ADMIN through the
- * unified Person path (`PERSON_ROLE_MAP.cashier`). Aliasing settles it on the
- * answer the product actually intends, and — unlike deleting the row — leaves
- * any existing CASHIER account working instead of locking it out with an empty
- * permission set.
- */
-ROLE_PERMISSIONS['CASHIER'] = ROLE_PERMISSIONS['ADMIN'];
 
 /** Legacy compatibility — string keys for direct lookups (used in requirePermission middleware). */
 export const PERMISSIONS = {
@@ -359,9 +349,13 @@ export function pagesForPermissions(permissions: readonly string[]): string[] {
       continue;
     }
     if (mod === 'billing') {
-      // Read-only billing grants price-list visibility, not cashier or finance access.
-      if (action === 'read') pages.add('pricelist');
-      else if (action === 'write' || action === 'delete' || action === 'manage') {
+      // Billing writes are embedded workflow capabilities (for example,
+      // recording a payment against a visit); they are not navigation grants.
+      // Only billing.manage opens the clinic-wide Finance, Cashier and SaaS
+      // subscription workspaces. Read access may expose the price list.
+      if (action === 'read') {
+        pages.add('pricelist');
+      } else if (action === 'manage') {
         modPages.forEach((p) => pages.add(p));
       }
       continue;
@@ -407,6 +401,12 @@ const AI_APPROVAL_ROLES = new Set(['OWNER', 'DIRECTOR', 'ADMIN', 'DOCTOR', 'SUPE
 const ROLE_PAGE_ALLOWLIST: Record<string, string[]> = {
   MANAGER: [...BASE_PAGES, 'dashboard', 'schedule', 'patients', 'analytics', 'inventory', 'staff', 'pricelist'],
   LAB: [...BASE_PAGES, 'lab', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results'],
+  CASHIER: [...BASE_PAGES, 'cashier'],
+  ACCOUNTANT: [...BASE_PAGES, 'finance', 'analytics', 'bi', 'audit', 'pricelist'],
+  // Registration staff can handle bookings, patient intake and view the price
+  // list. Their billing.write permission is action-scoped, not a Finance,
+  // Cashier or clinic-subscription workspace grant.
+  RECEPTIONIST: [...BASE_PAGES, 'schedule', 'reminders', 'patients', 'visits', 'pricelist', 'diagnostics-referrals'],
 };
 
 export function pagesForCaller(permissions: readonly string[], role: string | null | undefined): string[] {
@@ -539,6 +539,15 @@ export interface RoleCapabilities {
  * Most flags fall out of the permissions; `canBackup`, `ownDataOnly` and
  * `readOnly` have no permission key behind them and stay keyed on the role.
  */
+/**
+ * Payroll/individual compensation is more sensitive than clinic-wide billing.
+ * Only a dedicated staff.read grant (or a platform wildcard) may include it
+ * in a clinic-wide report.
+ */
+export function canViewClinicPayroll(permissions: readonly string[]): boolean {
+  return permissions.includes('*') || permissions.includes('staff.read');
+}
+
 export function capabilitiesForPermissions(
   permissions: readonly string[],
   role: string,

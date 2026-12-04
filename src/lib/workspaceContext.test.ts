@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { beginWorkspaceRequest, contextRequestHeaders, isWorkspaceRequestCurrent, resolveGlobalRoleLabel, selectWorkspaceContext, workflowContext, workspaceContextFrom } from './workspaceContext'
+import { beginWorkspaceRequest, contextRequestHeaders, filterWorkspaceContexts, isWorkspaceRequestCurrent, resolveActiveWorkspaceContext, resolveGlobalRoleLabel, selectWorkspaceContext, workflowContext, workspaceContextFrom } from './workspaceContext'
 
 describe('workspace context contract', () => {
   const source = {
@@ -58,6 +58,44 @@ describe('workspace context contract', () => {
     expect(selectWorkspaceContext(contexts, { organizationId: 'org-b' })?.scopeId).toBe('lecturer-b')
   })
 
+  it('matches the active scope and organization as one identity', () => {
+    const contexts = [
+      { scopeId: 'shared-supplier', organizationId: 'org-a' },
+      { scopeId: 'shared-supplier', organizationId: 'org-b' },
+    ]
+    expect(selectWorkspaceContext(contexts, {
+      scopeId: 'shared-supplier',
+      organizationId: 'org-b',
+    })?.organizationId).toBe('org-b')
+  })
+
+  it('does not bind a stale scope claim to a different organization', () => {
+    const contexts = [
+      { scopeId: 'shared-supplier', organizationId: 'org-a' },
+      { scopeId: 'supplier-b', organizationId: 'org-b' },
+    ]
+    expect(selectWorkspaceContext(contexts, {
+      scopeId: 'shared-supplier',
+      organizationId: 'org-b',
+    })).toBeNull()
+  })
+
+  it('fails closed when organization-only matching is ambiguous', () => {
+    const contexts = [
+      { scopeId: 'clinic-owner', organizationId: 'org-a' },
+      { scopeId: 'clinic-doctor', organizationId: 'org-a' },
+    ]
+    expect(selectWorkspaceContext(contexts, { organizationId: 'org-a' })).toBeNull()
+  })
+
+  it('fails closed when a legacy scope matches more than one context', () => {
+    const contexts = [
+      { scopeId: 'shared-scope', organizationId: 'org-a' },
+      { scopeId: 'shared-scope', organizationId: 'org-b' },
+    ]
+    expect(selectWorkspaceContext(contexts, { scopeId: 'shared-scope' })).toBeNull()
+  })
+
   it('fails closed when the active identity does not match an available membership', () => {
     const contexts = [
       { scopeId: 'supplier-a', organizationId: 'org-a' },
@@ -66,15 +104,55 @@ describe('workspace context contract', () => {
     expect(selectWorkspaceContext(contexts, { scopeId: 'missing', organizationId: 'missing' })).toBeNull()
   })
 
-  it('auto-selects only a sole membership when there is no active identity', () => {
-    const single = [{ scopeId: 'supplier-a', organizationId: 'org-a' }]
-    const multiple = [
-      { scopeId: 'supplier-a', organizationId: 'org-a' },
-      { scopeId: 'supplier-b', organizationId: 'org-b' },
+  it('does not let a matching workspace id bypass a mismatched organization identity', () => {
+    const contexts = [
+      { id: 'workspace-a', scopeId: 'supplier-a', organizationId: 'org-a' },
     ]
-    expect(selectWorkspaceContext(single)?.scopeId).toBe('supplier-a')
-    expect(selectWorkspaceContext(multiple)).toBeNull()
-    expect(selectWorkspaceContext([])).toBeNull()
+    expect(resolveActiveWorkspaceContext(contexts, {
+      id: 'workspace-a',
+      scopeId: 'supplier-a',
+      organizationId: 'org-b',
+    })).toBeNull()
+  })
+
+  it('uses the exact scoped identity before a stale workspace id', () => {
+    const contexts = [
+      { id: 'workspace-a', scopeId: 'supplier-a', organizationId: 'org-a' },
+      { id: 'workspace-b', scopeId: 'supplier-b', organizationId: 'org-b' },
+    ]
+    expect(resolveActiveWorkspaceContext(contexts, {
+      id: 'workspace-a',
+      scopeId: 'supplier-b',
+      organizationId: 'org-b',
+    })?.id).toBe('workspace-b')
+  })
+
+  it('uses an id-only fallback only when no canonical identity is available', () => {
+    const contexts = [
+      { id: 'workspace-a', scopeId: 'supplier-a', organizationId: 'org-a' },
+    ]
+    expect(resolveActiveWorkspaceContext(contexts, { id: 'workspace-a' })?.id).toBe('workspace-a')
+    expect(resolveActiveWorkspaceContext(contexts, { id: 'missing' })).toBeNull()
+  })
+
+  it('can require explicit selection even when only one membership exists', () => {
+    const single = [{ scopeId: 'supplier-a', organizationId: 'org-a' }]
+    expect(selectWorkspaceContext(single, {}, { allowSingleFallback: false })).toBeNull()
+    expect(selectWorkspaceContext(single, { scopeId: 'supplier-a' }, { allowSingleFallback: false })?.scopeId)
+      .toBe('supplier-a')
+  })
+
+  it('requires an explicit active context even when there is only one membership', () => {
+    const single = [{ scopeId: 'supplier-a', organizationId: 'org-a' }]
+    expect(selectWorkspaceContext(single)).toBeNull()
+    expect(selectWorkspaceContext(single, {}, { allowSingleFallback: false })).toBeNull()
+    expect(selectWorkspaceContext(single, { scopeId: 'supplier-a' })?.scopeId).toBe('supplier-a')
+    expect(selectWorkspaceContext(single, { organizationId: 'org-a' })?.scopeId).toBe('supplier-a')
+  })
+
+  it('allows single-membership fallback only when the caller explicitly opts in', () => {
+    const single = [{ scopeId: 'supplier-a', organizationId: 'org-a' }]
+    expect(selectWorkspaceContext(single, {}, { allowSingleFallback: true })?.scopeId).toBe('supplier-a')
   })
   
   it('invalidates stale workspace responses after a newer switch starts', () => {
@@ -110,4 +188,17 @@ describe('global participant role label', () => {
   it('does not display an unresolved internal role key or a generic fallback', () => {
     expect(resolveGlobalRoleLabel(['unmapped_role'], getRoleDisplayLabel, 'Пользователь')).toBe('Участник экосистемы')
   })
+  it('searches workspaces by organization name, role, branch, and localized type', () => {
+    const spaces = [
+      { name: 'Dental City', scopeType: 'CLINIC', scopeId: 'clinic-1', roleLabel: 'Врач', branchId: 'branch-north' },
+      { name: 'Ortho Lab', scopeType: 'LABORATORY', scopeId: 'lab-1', roleLabel: 'Зубной техник', branchId: 'branch-south' },
+      { name: 'Dent Supply', scopeType: 'SUPPLIER', scopeId: 'supplier-1', roleLabel: 'Менеджер', branchId: 'branch-west' },
+    ]
+    expect(filterWorkspaceContexts(spaces, 'ortho').map((space) => space.scopeId)).toEqual(['lab-1'])
+    expect(filterWorkspaceContexts(spaces, 'зубной техник').map((space) => space.scopeId)).toEqual(['lab-1'])
+    expect(filterWorkspaceContexts(spaces, 'branch-west').map((space) => space.scopeId)).toEqual(['supplier-1'])
+    expect(filterWorkspaceContexts(spaces, 'Поставщики', (space) => space.scopeType === 'SUPPLIER' ? ['Поставщики и партнёры'] : []).map((space) => space.scopeId)).toEqual(['supplier-1'])
+    expect(filterWorkspaceContexts(spaces, '  ').map((space) => space.scopeId)).toEqual(['clinic-1', 'lab-1', 'supplier-1'])
+  })
+
 })

@@ -1,3 +1,83 @@
+## 2026-12-02 — Keep visual evidence on a seeded clinic context (PR #353)
+
+- Use the real workspace switcher to select `E2E Clinic A` before mobile screenshots. Never infer that the first visible clinic membership is the canonical seeded test tenant.
+- Require a deterministic patient card and schedule appointment on CRM visual routes; assert branch-consistent fixture data so a green layout gate also proves representative CRM data is visible.
+- Keep branch/session security, negative authorization combinations and all domain mutation/lifecycle tests in RB-035; profile identity parity and screenshot geometry are not authorization certification.
+- Re-check every CI gate, Quality Gate, RB-034 and Vercel Preview on the new exact PR head. Do not reuse old-SHA statuses.
+- Continue with bundle splitting only after the CRM visual run is stable; preserve existing chunk budgets rather than suppressing the warning.
+
+---
+
+## 2026-12-02 — Lock canonical role inventory to browser acceptance (PR #353)
+
+- Keep the 49 role identities synchronized with the 8 clinic + 28 diagnostic/medical-lab/dental-lab canonical registry entries. The new E2E parity test is the source-level guard for both role-design and Visual Agent.
+- Next: run the entire CI suite on the new exact PR head; inspect all 49 role results, screenshots, runtime logs and any skipped tests. Fix failures in the same PR branch and rerun the exact-head gates.
+- Then continue RB-035 with explicit route × role × tenant × organization × clinic × branch × session allow/deny cases and authorized mutations. A profile or visible menu is not an authorization proof.
+- Keep Academy content versioning/assessments/certificates/schedule/finance, full dental/medical diagnostics and lab integrations, supplier returns/payouts, employer lifecycle and the other release blockers classified as PARTIAL / OPEN until end-to-end evidence exists.
+- Do not merge PR #353 or mark DentVision production-ready while RB-029 P0, RB-031, RB-033, RB-035 and legal/provider/staging/mobile gates remain open.
+
+---
+
+## 2026-11-29 — Workspace navigation usability correction (PR #353 candidate)
+
+- Authenticated users entering any non-AI workspace now reveal the sidebar immediately; the 15-second AI greeting fallback does not restart on every route change.
+- AI starter prompts now use active-scope and role-specific wording for clinics, diagnostic centers, medical and dental laboratories, suppliers, lecturers, academies, employers, patients and students.
+- Mobile cabinet shortcut labels identify the active organization type. Settings clinic controls and the read-only service overview are restricted by active context and management capability.
+- Diagnostic-center daily queue/referral/booking tabs remain primary; equipment, cashier, finance, payments, services and team are still available through one secondary selector. Diagnostic-center and medical-lab role guides collapse their instructions by default without removing any step.
+- Added unit regression tests for first-run navigation, role-aware AI prompts and mobile cabinet labels. Exact-head CI and visual evidence must pass before these changes are accepted.
+- Dynamic visual coverage for supplier, academy, lecturer and employer organization contexts remains an open testing task. No release certification is implied.
+- Release remains **NOT READY**; separate privacy, legal, staging, provider, mobile and operational blockers remain open.
+
+## 2026-11-27 — Corrected partner monetization and PR #353 checkpoint
+
+- Current candidate snapshot: PR #353, branch `integrate/jarvis-product-knowledge-20261125`, HEAD `0f6c877ee2ce56082c3ecadec2c781e636a2fc6c`, 143 commits / 150 changed files; PR open and not merged. Quality Gate and RB-034 are running, CI is queued, Vercel Preview is pending for this SHA.
+- **Marketplace SHOP-013 buyer cancellation:** authenticated `PATCH /api/shop/orders/:id/cancel` is wired to owner-scoped atomic cancellation; cash/unpaid/pending state only, rejects payment intent/online evidence, restores stock transactionally, and records/retries DentCash reversal without restoring stock twice. The buyer UI now hides cancellation for known payment identifiers/outcomes. Backend regression tests and `e2e/tests/marketplace.spec.ts` scenario cover buyer isolation and stock restoration; exact-head CI/E2E is pending.
+- **WebGL odontogram implementation added:** procedural 3D tooth meshes with morphology-driven root counts, permanent/primary FDI arch mapping, current patient statuses and existing tooth-selection/status handler; 2D clinical chart remains available. Regression tests cover single/double/triple-root meshes, 32 permanent / 20 primary FDI positions and the no-WebGL keyboard-accessible fallback.
+- **Odontogram component-size gate:** reusable status swatches and chart buttons extracted; `src/components/Odontogram3D.tsx` reduced below the 800-line release-gate ceiling.
+- **WebGL odontogram is not yet a closed release blocker:** exact-head CI / Quality Gate, visual browser review, tooth-by-tooth clinical morphology, treatment-surface parity, mobile performance and clinical sign-off remain required.
+- Active business policy: clinic CRM SaaS is a separate revenue stream. Diagnostic / 3D centers, medical-analysis laboratories and dental laboratories each pay the defined monthly active-branch subscription **plus** the applicable settlement-based transaction commission.
+- Active branch prices: Diagnostic Center ₸49,900 / active billable branch / month; Medical Laboratory ₸19,900; Dental Laboratory ₸29,900. Transaction commission rates, caps, minimums and volume tiers remain those in Sections 5–7 of `docs/business/DENTVISION_PARTNER_ECONOMICS.md`.
+- PR #353 restores partner subscription invoice issuance, the monthly invoice cron and notifications, and subscription billing UI in diagnostic / laboratory Finance workspaces. The cron issues invoices; it does not itself debit a payment method.
+- The 2026-11-26 CRM-only / commission-only amendment is withdrawn and must not be used as implementation authority. Suppliers, academies and employers retain only the separately specified models; do not invent partner branch fees for those verticals.
+- Quality Gate and RB-034 succeeded and Vercel status was successful on the audited code head; CI was still running when checked. These documentation corrections change the branch head, so all exact-head checks must run again. Partner verticals and the overall release remain PARTIAL / NOT READY pending provider, legal, staging, mobile and operational acceptance.
+
+---
+
+## 2026-11-26 — Withdrawn commission-only implementation draft (historical; not active policy)
+
+- The 2026-11-26 proposal to make clinic CRM the only recurring product and remove partner branch subscriptions was an incorrect policy interpretation. It is withdrawn by the owner-confirmed 2026-11-27 clarification in `docs/business/DENTVISION_PARTNER_ECONOMICS.md`.
+- Do not remove partner branch subscription invoice issuance, scheduling, billing UI or Platform Finance reporting. The branch-priced Diagnostic / 3D, Medical Laboratory and Dental Laboratory models require both the monthly branch subscription and their separate transaction commission.
+- Historical invoices, payments, subscriptions and revenue entries remain immutable; no retroactive deletion, re-pricing or automatic refund is authorized.
+
+---
+## Historical PR #353 integration and release-gate checkpoint — 2026-11-26 (pre-correction snapshot)
+
+### Verified source state
+
+- Main is `88ac207cefad1ba42e3b272b3e4a868662eb91bb`; PR #352 is merged.
+- PR #353 is the current integration candidate: `integrate/jarvis-product-knowledge-20261125`, code HEAD `96ef732508d3097ef0466018aa4831b129a4e895`, 100 commits ahead / 0 behind main, 126 changed files, GitHub mergeable flag true. It is not merged.
+- PR #351 remains open/draft. Its unique Jarvis work is being reconciled through #353; do not merge its older overlapping branch independently.
+- Exact code-HEAD CI, Quality Gate and RB-034 all succeeded. CI details: Core E2E 262 passed / 5 skipped; Browser UX 4; Mobile Design 16; Role/Context 147 passed / 28 skipped; Visual Agent 48; Business Owner 11; Organization Owner 8; Playwright CLI smoke and Visual Release Gate passed. Frontend lint, backend lint and lint-test jobs passed.
+- All PR #353 review threads are resolved (0 unresolved). The corrected branch-contract test and one-shot mock-reset test passed on the exact code SHA.
+- Vercel has no deployment for `96ef732508d3097ef0466018aa4831b129a4e895`; the GitHub Preview status fails at the build-rate-limit gate. The latest READY deployment is from older SHA `8133e87f0d5b69de4d1e8104157c7127122dcf31` and is not valid evidence for this candidate.
+
+### Ordered next actions
+
+1. **Restore Preview verification without changing production configuration.** Check the deployment quota/build-rate-limit in Vercel. Do not create repeated no-op commits or treat an older preview as current. Once a deployment exists for the exact PR SHA, verify build readiness, app startup, primary role workspaces, branch switching, patient portal, partner read-only projections and responsive/mobile flows.
+2. **Complete merge governance.** Confirm required repository branch-protection checks and approvals from the repository owner. GitHub's mergeable flag is not proof that the Vercel Preview requirement is satisfied. Keep PR #353 open until the exact current head has all required checks.
+3. **Merge only the reviewed integration candidate.** Preserve the original PR #351 branch and history. Do not reintroduce overlapping #351 files that were superseded by merged #352.
+4. **Post-merge verify main.** Rerun CI/E2E, Quality Gate, RB-034 and Vercel against the newly created main SHA. Confirm Prisma migration ordering and that deployment migration execution is still limited to the intended environment. No production database migration or PHI operation is authorized by this code review.
+5. **Reconcile remaining IAM and workflow parity.** Continue the full patient-route × role × tenant × organization × clinic × branch × active/revoked/expired-session matrix (RB-035), partner branch isolation, clinic operational workflows, and role-by-role cabinet acceptance. A route or tab existing is not a completed workflow.
+6. **Continue P0 data-protection work separately.** RB-029 remains P0/OPEN. Require historical PHI inventory, worker drain, key rotation/old-key handling, retention/export/deletion, encrypted derivatives, backup/restore and approved staging reconciliation before any strict cutover. Do not run historical-data writes from this branch review.
+7. **Keep domain classifications honest.** Diagnostic Center, Medical Laboratory, Dental Laboratory, Supplier/Marketplace, Academy/Community and Employer remain partial until their full intake → operation → exception → finance/settlement → audit → mobile acceptance paths are proven. The new AI partner tools are bounded read-only summaries, not complete partner operations.
+8. **Maintain scope boundaries.** `aiEmployeeTaskScope.ts` is a resolver prerequisite only; cross-partner AI Employee task queues are not enabled. Product Knowledge is a local lexical guide lookup; live permissions and live business data must continue to come from server-authorized tools.
+
+### Release decision
+
+**NOT READY.** The source-level code gates passed on `96ef732508d3097ef0466018aa4831b129a4e895`, but Preview is absent for that SHA and several legal, security, staging, provider, financial, mobile and product-completeness blockers remain open. The documentation checkpoint added below is non-code; its new commit still requires fresh exact-head checks.
+
+---
+
 ## 2026-11-24 — PR #352 clinic acceptance continuation
 
 - Added an explicit clinic acceptance step after verified dental-lab delivery. It is bound to the active clinic and branch, the latest persisted shipment proof and the delivery recipient; retries are idempotent per shipment.
@@ -1266,3 +1346,40 @@ Recognition is an outcome of independently verifiable product quality and adopti
 - **Implemented candidate, subject to exact-head verification:** hourly idempotent monthly invoice issuance for active, legally activated Diagnostic Center and explicitly typed Laboratory organizations; scoped invoice notifications; platform Finance invoice issuance; partner invoice/Kaspi QR UI; provider-status polling and atomic settlement; prospective branch-status history and month-start billable-quantity snapshots. The scheduler issues invoices and notices only; it does not automatically debit a partner.
 - **Remaining / not release-complete:** paid/unpaid/expired entitlement enforcement across every partner API; dunning and automated retry/recovery; proration and credits; refunds/credit notes; VAT/tax invoices and EDS; accounting exports and bank reconciliation; official Kaspi merchant-contract/live-callback acceptance; and approved staging/operator evidence. Branch-history queries fail closed before the recorded baseline. Future-period settlements remain scheduled until their service period begins.
 - No production/staging migration, real provider payment, wallet movement, legal signature or main merge was performed. Exact-head CI/E2E, Quality Gate and RB-034 remain the verification gates.
+
+
+## 2026-12-03 — Public catalogue and tariff disclosure corrections (PR #353)
+
+- Guest access is limited to the exact Academy catalogue root. Personal learning, certificate history, lecturer workspace and AI homework remain authenticated; partner-context IAM checks are unchanged for signed-in users.
+- Shop distinguishes an empty public seller catalogue from a search with no matches. It does not inject sample products or unverified supplier inventory.
+- Public diagnostic discovery now lists only centers with at least one active selectable study. Directory cards cannot lead into an unbookable empty service list.
+- Public commercial terms read their version and effective date from the canonical Partner Economics policy (v1.3, effective 2026-11-27), preventing drift between the economic source and public price disclosure.
+- No public orders/bookings were created; only non-personal directory, catalogue and pricing metadata was read. No production/staging data, payments, PHI, secrets or deployment settings were modified.
+- These source changes require a full fresh exact-head CI, Quality Gate and RB-034 before merge/release decisions. The product remains NOT READY while RB-029, RB-035 and other release blockers remain open.
+
+
+## 2026-12-03 — Preview follow-up: bounded public catalog loading and account isolation (PR #353)
+
+- Read-only browser verification on Preview SHA `9018aef`: guest access to `/school` works and private learner/lecturer/AI-homework actions are hidden. Public catalogue APIs still fail in the Preview browser; the external Render API was not modified.
+- The same browser inspection found that Shop remained on skeleton placeholders when a public request did not settle. The source patch adds bounded 8-second catalogue reads, independent fallbacks, a real loading-error state and a retry action. A successful empty product list remains a distinct “catalogue is being populated” state.
+- Academy personal certificate/profile state and pending AI homework results are cleared on identity changes; an in-flight homework response is discarded after the active account changes.
+- Diagnostics discovery filters out centers with no currently active selectable studies on both server and client, and the empty state distinguishes “no published studies” from a failed search.
+- The preview still uses the deployed Render API. Do not claim backend public-price or diagnostics changes are live until an authorized backend release is completed. CORS/WebKit/WebSocket verification under RB-031 remains a separate release gate.
+
+
+## 2026-12-03 — Partner-context Academy refresh and canonical Shop category display (PR #353 follow-up)
+
+- Academy catalogue refresh now keys off the active workspace ID as well as account identity. Switching organizations/branches invalidates previous catalogue and personal-state responses; late AI homework results from a prior active context are discarded.
+- Public Shop category records can contain legacy/canonical aliases with the same displayed Russian label but different IDs/slugs (confirmed in the public category endpoint). The storefront groups exact normalized display labels for navigation while retaining every alias ID, slug and label for product matching. No category rows or historical product associations are deleted.
+- The Shop category query parameter is now restored on direct links and browser back/forward, so a category deep link survives reload and history navigation.
+- Diagnostics empty-state copy distinguishes a true absence of published active studies from a filtered search with no matches.
+- The changes are source-only and require fresh exact-head lint, unit, full E2E, role/context, Visual Agent, owner journeys, Quality Gate, RB-034 and Preview verification. Public production/staging resources remain untouched.
+
+
+## 2026-12-03 — Public diagnostics search request boundary (PR #353 follow-up)
+
+- Public diagnostics discovery no longer sends a request for every keystroke. City/study inputs remain a local draft; the API query is applied only by the explicit `Найти` action or Enter.
+- Empty-state copy is based on the last applied filter, not unsent draft text. Reapplying the same filters triggers an explicit refresh.
+- Added pure parameter/empty-filter tests for trimmed and URL-encoded Russian city/study values.
+- The separate application-status lookup retains its own application ID + phone controls and does not share the discovery search action.
+- Candidate source work only; exact-head CI, full browser/role/owner gates and Preview verification are required before merge/release. No reservation or patient data was submitted during browser checks.

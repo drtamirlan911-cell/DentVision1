@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CardSkeleton } from '@/components/ui/ds';
 import { useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import * as api from '@/utils/api'
 import { useAuth } from '@/store/auth.store'
+import { canViewPersonalAcademyTab } from './personalDataAccess'
 import { Card, CardContent } from '@/components/ui/ds/Card'
 import { Input } from '@/components/ui/ds/Input'
 import { Badge } from '@/components/ui/ds/Badge'
@@ -48,12 +49,25 @@ function fmtPrice(price?: number, currency = 'KZT') {
   return `${Number(price).toLocaleString('ru-RU')} ${currency === 'KZT' ? '₸' : currency}`
 }
 
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), timeoutMs)
+    promise.then(
+      (value) => { clearTimeout(timer); resolve(value) },
+      (error) => { clearTimeout(timer); reject(error) },
+    )
+  })
+}
+
 export default function School() {
   const navigate = useNavigate()
-  const { user, isAuthenticated } = useAuth()
+  const { user, isAuthenticated, activeWorkspace } = useAuth()
   const toast = useToast()
+  const identityEpochRef = useRef(0)
   const [tab, setTab] = useState<TabId>('overview')
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
   const [search, setSearch] = useState('')
   const [hub, setHub] = useState<any>(null)
   const [certs, setCerts] = useState<any[]>([])
@@ -66,31 +80,86 @@ export default function School() {
   const [hwResult, setHwResult] = useState<any>(null)
   const [hwSaving, setHwSaving] = useState(false)
 
-  const load = async () => {
-    setLoading(true)
-    try {
-      const hubData = await api.getAcademyHub()
-      setHub(hubData)
-      if (isAuthenticated) {
-        const [c, p] = await Promise.all([
-          api.getSchoolCertificates(user?.id || '').catch(() => []),
-          api.getMyProfile().catch(() => null),
-        ])
-        setCerts(Array.isArray(c) ? c : (c?.data || []))
-        setPortfolio(p)
-      }
-    } catch {
-      try {
-        const [webinars, officeCourses, textbooks, courses] = await Promise.all([
-          api.getSchoolWebinars().catch(() => []), api.getSchoolOfficeCourses().catch(() => []),
-          api.getSchoolTextbooks().catch(() => []), api.getSchoolCourses().catch(() => []),
-        ])
-        setHub({ kpis: { webinars: webinars.length, officeCourses: officeCourses.length, textbooks: textbooks.length, courses: courses.length, academies: 0, lecturers: 0, cases: 0, certificates: 0 }, webinars, officeCourses, textbooks, courses: Array.isArray(courses) ? courses : [], academies: [], lecturers: [], cases: [], library: [], live: webinars, certificates: [] })
-      } catch { setHub(null) }
-    } finally { setLoading(false) }
-  }
+  // Clear personal Academy state before another account can render this workspace.
+  useLayoutEffect(() => {
+    identityEpochRef.current += 1
+    setHub(null)
+    setCerts([])
+    setPortfolio(null)
+    setHwResult(null)
+    setHwForm({ title: '', notes: '', category: 'Эндодонтия', imageCount: '3' })
+    setHwOpen(false)
+    setHwSaving(false)
+    setBuyingId(null)
+    setPendingPay(null)
+    setPayBusy(false)
+    setTab((current) => ['certs', 'portfolio', 'homework'].includes(current) ? 'overview' : current)
+  }, [isAuthenticated, user?.id, activeWorkspace?.id])
 
-  useEffect(() => { load() }, [isAuthenticated]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    setLoadError(false)
+
+    // Personal data enriches the learning view but is not a prerequisite for
+    // browsing the public catalogue. A slow profile/certificate API must not
+    // keep webinars, courses and textbooks behind catalogue skeletons.
+    if (isAuthenticated) {
+      void Promise.all([
+        withTimeout(api.getSchoolCertificates(user?.id || ''), 10000, 'Certificates request timed out').catch(() => []),
+        withTimeout(api.getMyProfile(), 10000, 'Profile request timed out').catch(() => null),
+      ]).then(([certificateData, profileData]) => {
+        if (cancelled) return
+        setCerts(Array.isArray(certificateData) ? certificateData : (certificateData?.data || []))
+        setPortfolio(profileData)
+      })
+    }
+
+    const loadCatalog = async () => {
+      try {
+        const hubData = await withTimeout(api.getAcademyHub(), 10000, 'Academy catalogue request timed out')
+        if (!hubData || typeof hubData !== 'object') throw new Error('Academy catalogue response is invalid')
+        if (!cancelled) setHub(hubData)
+      } catch {
+        // Keep the public catalogue useful when the aggregate endpoint is
+        // unavailable. Every fallback is bounded so one stalled request cannot
+        // leave the workspace loading forever.
+        const readFallback = (request: Promise<any>) =>
+          withTimeout(request, 8000, 'Academy catalogue fallback timed out')
+            .then((value) => ({ ok: true as const, value }))
+            .catch(() => ({ ok: false as const, value: [] as any[] }))
+
+        const [webinars, officeCourses, textbooks, courses] = await Promise.all([
+          readFallback(api.getSchoolWebinars()),
+          readFallback(api.getSchoolOfficeCourses()),
+          readFallback(api.getSchoolTextbooks()),
+          readFallback(api.getSchoolCourses()),
+        ])
+        const webinarRows = Array.isArray(webinars.value) ? webinars.value : []
+        const officeRows = Array.isArray(officeCourses.value) ? officeCourses.value : []
+        const textbookRows = Array.isArray(textbooks.value) ? textbooks.value : []
+        const courseRows = Array.isArray(courses.value) ? courses.value : []
+        if (!cancelled) {
+          setHub({
+            kpis: {
+              webinars: webinarRows.length, officeCourses: officeRows.length,
+              textbooks: textbookRows.length, courses: courseRows.length,
+              academies: 0, lecturers: 0, cases: 0, certificates: 0,
+            },
+            webinars: webinarRows, officeCourses: officeRows, textbooks: textbookRows,
+            courses: courseRows, academies: [], lecturers: [], cases: [],
+            library: [], live: webinarRows, certificates: [],
+          })
+          setLoadError(![webinars, officeCourses, textbooks, courses].some((result) => result.ok))
+        }
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+
+    void loadCatalog()
+    return () => { cancelled = true }
+  }, [isAuthenticated, user?.id, activeWorkspace?.id, reloadKey])
 
   const courses = useMemo(() => hub?.courses || [], [hub])
   const lecturers = useMemo(() => hub?.lecturers || [], [hub])
@@ -129,15 +198,26 @@ export default function School() {
   }
 
   const submitHomework = async () => {
+    if (!isAuthenticated) { navigate('/login'); return }
     if (!hwForm.notes.trim()) { toast.error('Опишите кейс'); return }
+    const requestEpoch = identityEpochRef.current
     setHwSaving(true)
-    try { const result = await api.reviewSchoolHomework({ title: hwForm.title, notes: hwForm.notes, category: hwForm.category, imageCount: Number(hwForm.imageCount) || 0 }); setHwResult(result); toast.success(result.verdict || 'Проверка завершена') }
-    catch (e: any) { toast.error(e?.message || 'Не удалось проверить') } finally { setHwSaving(false) }
+    try {
+      const result = await api.reviewSchoolHomework({ title: hwForm.title, notes: hwForm.notes, category: hwForm.category, imageCount: Number(hwForm.imageCount) || 0 })
+      if (identityEpochRef.current !== requestEpoch) return
+      setHwResult(result)
+      toast.success(result.verdict || 'Проверка завершена')
+    } catch (e: any) {
+      if (identityEpochRef.current === requestEpoch) toast.error(e?.message || 'Не удалось проверить')
+    } finally {
+      if (identityEpochRef.current === requestEpoch) setHwSaving(false)
+    }
   }
 
   return (
-    <div className="dv-page p-3 sm:p-4 md:p-6 max-w-full overflow-x-hidden xl:max-w-[1120px] mx-auto space-y-4 md:space-y-5">
-      <PageHeader title="Academy OS" subtitle="Вебинары · учебники · офис-курсы · сертификация" icon={<GraduationCap size={22} />} actions={<div className="flex gap-2 flex-wrap justify-end"><Button size="sm" onClick={() => navigate('/school/my-learning')}>Моё обучение</Button><Button size="sm" variant="secondary" onClick={() => navigate('/school-workspace')}>Кабинет лектора</Button><Button size="sm" onClick={() => setTab('webinars')} icon={<Radio size={14} />}>Купить вебинар</Button><Button size="sm" variant="secondary" onClick={() => setTab('textbooks')} icon={<FileText size={14} />}>Учебники</Button></div>} />
+    <div data-testid="academy-page" data-loading={loading ? 'true' : 'false'} className="dv-page p-3 sm:p-4 md:p-6 max-w-full overflow-x-hidden xl:max-w-[1120px] mx-auto space-y-4 md:space-y-5">
+      <PageHeader title="Academy OS" subtitle="Вебинары · учебники · офис-курсы · сертификация" icon={<GraduationCap size={22} />} actions={<div className="flex gap-2 flex-wrap justify-end"><Button size="sm" onClick={() => navigate(isAuthenticated ? '/school/my-learning' : '/login')}>{isAuthenticated ? 'Моё обучение' : 'Войти для обучения'}</Button>{isAuthenticated && <Button size="sm" variant="secondary" onClick={() => navigate('/school-workspace')}>Кабинет лектора</Button>}<Button size="sm" onClick={() => setTab('webinars')} icon={<Radio size={14} />}>Купить вебинар</Button><Button size="sm" variant="secondary" onClick={() => setTab('textbooks')} icon={<FileText size={14} />}>Учебники</Button></div>} />
+      {loadError && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-warning/30 bg-warning/5 px-4 py-3 text-sm text-txt-secondary"><span className="flex-1">Не удалось загрузить каталог. Проверьте соединение и повторите попытку.</span><Button size="sm" variant="secondary" onClick={() => setReloadKey((value) => value + 1)}>Повторить</Button></div>}
 
       {pendingPay && <PaymentQrPanel payment={pendingPay} title={pendingPay.title || 'Academy OS'} amount={pendingPay.price} currency={pendingPay.currency || 'KZT'} busy={payBusy} onConfirm={confirmEventPay} onCancel={() => setPendingPay(null)} hint="Оплатите по QR, затем нажмите «Проверить оплату». В демо место подтверждается сразу." />}
 
@@ -156,16 +236,16 @@ export default function School() {
       </div>
 
       <div className="dv-academy-tabs flex gap-1 overflow-x-auto border-b border-bdr-subtle -mx-1 px-1">
-        {TABS.map((t) => <button key={t.id} onClick={() => setTab(t.id)} className={`flex shrink-0 items-center gap-1.5 px-3 py-2.5 min-h-11 text-sm font-medium border-b-2 -mb-px whitespace-nowrap transition-colors ${tab === t.id ? 'border-dv-gold text-dv-gold' : 'border-transparent text-txt-muted hover:text-txt-primary'}`}>{t.icon}{t.label}</button>)}
+        {(isAuthenticated ? TABS : TABS.filter((t) => !['certs', 'portfolio', 'homework'].includes(t.id))).map((t) => <button key={t.id} onClick={() => setTab(t.id)} className={`flex shrink-0 items-center gap-1.5 px-3 py-2.5 min-h-11 text-sm font-medium border-b-2 -mb-px whitespace-nowrap transition-colors ${tab === t.id ? 'border-dv-gold text-dv-gold' : 'border-transparent text-txt-muted hover:text-txt-primary'}`}>{t.icon}{t.label}</button>)}
       </div>
 
-      {loading ? <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">{Array.from({ length: 6 }).map((_, i) => <CardSkeleton key={i} />)}</div> : <AnimatePresence mode="wait"><motion.div key={tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
+      {loading ? <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">{Array.from({ length: 6 }).map((_, i) => <CardSkeleton key={i} />)}</div> : <AnimatePresence mode="wait"><motion.div data-testid="academy-content" key={tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
         {tab === 'overview' && <>
           <Card className="border-dv-gold/15 bg-surface-raised overflow-hidden">
             <CardContent className="p-5 sm:p-6">
               <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-start gap-3 min-w-0"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-dv-gold/10 text-dv-gold"><GraduationCap size={19} /></div><div><p className="text-sm font-semibold text-txt-primary">Образование для стоматолога — в одном workspace</p><p className="text-sm text-txt-secondary mt-1 max-w-2xl">Live-вебинары, hands-on, цифровая библиотека и онлайн-треки с сертификатами.</p></div></div>
-                <div className="flex flex-wrap gap-2 shrink-0"><Button size="sm" className="!min-h-10" onClick={() => setTab('webinars')}>Вебинары</Button><Button size="sm" className="!min-h-10" variant="secondary" onClick={() => setTab('textbooks')}>Учебники</Button><Button size="sm" className="!min-h-10" variant="secondary" onClick={() => setTab('office')}>Офис-курсы</Button><Button size="sm" className="!min-h-10" variant="secondary" onClick={() => { setTab('homework'); setHwOpen(true) }}>AI-проверка ДЗ</Button></div>
+                <div className="flex flex-wrap gap-2 shrink-0"><Button size="sm" className="!min-h-10" onClick={() => setTab('webinars')}>Вебинары</Button><Button size="sm" className="!min-h-10" variant="secondary" onClick={() => setTab('textbooks')}>Учебники</Button><Button size="sm" className="!min-h-10" variant="secondary" onClick={() => setTab('office')}>Офис-курсы</Button>{isAuthenticated && <Button size="sm" className="!min-h-10" variant="secondary" onClick={() => { setTab('homework'); setHwOpen(true) }}>AI-проверка ДЗ</Button>}</div>
               </div>
             </CardContent>
           </Card>
@@ -181,9 +261,9 @@ export default function School() {
         {tab === 'teachers' && <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">{lecturers.length === 0 ? <div className="col-span-full"><EmptyState icon={<Users size={28} />} title="Преподаватели" description="Откройте кабинет лектора, чтобы опубликовать профиль и программы. Гости могут смотреть каталог курсов и вебинары." action={<Button size="sm" onClick={() => navigate('/school-workspace')}>Кабинет лектора</Button>} /></div> : lecturers.map((l: any) => <Card key={l.id}><CardContent className="p-4 space-y-2"><div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="text-sm font-semibold text-txt-primary truncate">{l.name}</p><p className="text-xs text-txt-muted truncate">{l.academyName || 'Независимый лектор'}</p></div><Badge size="xs" variant="gold">{LEVEL_LABEL[l.level] || l.level}</Badge></div>{l.bio && <p className="text-xs text-txt-secondary line-clamp-3">{l.bio}</p>}<p className="text-xs text-txt-muted">{l.courses} программ</p></CardContent></Card>)}</div>}
         {tab === 'academies' && <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">{academies.length === 0 ? <div className="col-span-full"><EmptyState icon={<Building2 size={28} />} title="Академии" description="Учебные центры публикуют офис-курсы и вебинары. Следите за каталогом — первые площадки уже подключаются." /></div> : academies.map((a: any) => <Card key={a.id}><CardContent className="p-4"><p className="text-sm font-semibold text-txt-primary truncate">{a.name}</p><p className="text-xs text-txt-muted mt-1 truncate">{a.city || 'Онлайн'} · {a.lecturers} лекторов · {a.courses} программ</p></CardContent></Card>)}</div>}
         {tab === 'cases' && <div className="space-y-3">{cases.map((c: any) => <Card key={c.id}><CardContent className="p-4 space-y-2"><div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold text-txt-primary">{c.title}</p><Badge size="xs">{c.category}</Badge>{c.difficulty && <Badge size="xs" variant="gold">{c.difficulty}</Badge>}</div><p className="text-sm text-txt-secondary">{c.description}</p><p className="text-xs text-txt-muted">Диагноз: {c.diagnosis} · {c.author}</p></CardContent></Card>)}</div>}
-        {tab === 'certs' && <div className="space-y-3"><p className="text-sm text-txt-muted">Сертификат — после офис-курса или экзамена трека. Попадает в портфолио врача.</p>{(certs.length ? certs : hub?.certificates || []).length === 0 ? <EmptyState icon={<Award size={28} />} title="Сертификатов пока нет" description="Пройдите офис-курс или сдайте экзамен онлайн-трека." action={<Button size="sm" onClick={() => setTab('office')}>К офис-курсам</Button>} /> : (certs.length ? certs : hub.certificates).map((c: any) => <Card key={c.id}><CardContent className="p-4 flex items-center justify-between gap-3"><div className="flex items-center gap-3 min-w-0"><CheckCircle2 className="text-emerald-400 shrink-0" size={18} /><div className="min-w-0"><p className="text-sm font-semibold text-txt-primary truncate">{c.title || c.courseTitle}</p><p className="text-xs text-txt-muted">{c.category || 'Курс'} · {c.issuedAt ? new Date(c.issuedAt).toLocaleDateString('ru-RU') : 'выдан'}</p></div></div><Badge size="xs" variant="success">Сертифицирован</Badge></CardContent></Card>)}</div>}
-        {tab === 'portfolio' && <div className="space-y-4"><Card><CardContent className="p-5 space-y-3"><p className="text-sm font-semibold text-txt-primary">Портфолио врача</p><p className="text-sm text-txt-secondary">Сертификаты с офис-курсов и экзаменов собираются в профиль — его видят клиники и Вакансии.</p><div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3"><MiniStat icon={<Award size={14} />} label="Сертификаты" value={String(certs.length)} /><MiniStat icon={<Radio size={14} />} label="Вебинары" value={String(webinars.length)} /><MiniStat icon={<FileText size={14} />} label="Учебники" value={String(textbooks.length)} /><MiniStat icon={<MapPin size={14} />} label="Офис" value={String(officeCourses.length)} /><MiniStat icon={<Microscope size={14} />} label="Навыки" value={String(portfolio?.skills?.length || '—')} /></div><Button onClick={() => navigate('/profile')} icon={<Briefcase size={14} />}>Открыть полный профиль</Button></CardContent></Card></div>}
-        {tab === 'homework' && <div className="max-w-full md:max-w-xl space-y-4"><Card><CardContent className="p-5 space-y-3"><div className="flex items-center gap-2"><Brain className="text-dv-gold" size={18} /><p className="text-sm font-semibold text-txt-primary">AI-проверка домашних работ</p></div><p className="text-sm text-txt-secondary">После вебинара или офис-курса опишите кейс — AI оценит протокол и фотопротокол.</p><Input label="Название работы" value={hwForm.title} onChange={(e) => setHwForm({ ...hwForm, title: e.target.value })} placeholder="Ревизия 16 зуба" /><Input label="Категория" value={hwForm.category} onChange={(e) => setHwForm({ ...hwForm, category: e.target.value })} /><Input label="Число фото" type="number" value={hwForm.imageCount} onChange={(e) => setHwForm({ ...hwForm, imageCount: e.target.value })} /><label className="text-xs text-txt-muted block">Описание кейса</label><textarea value={hwForm.notes} onChange={(e) => setHwForm({ ...hwForm, notes: e.target.value })} rows={5} className="w-full rounded-xl bg-surface-1 border border-bdr-subtle px-3 py-2.5 text-sm text-txt-primary placeholder:text-txt-muted focus:border-dv-gold/40 focus:outline-none focus:ring-2 focus:ring-dv-gold/10" placeholder="Жалобы, диагноз (МКБ), протокол, материалы…" /><Button loading={hwSaving} onClick={submitHomework} icon={<Sparkles size={14} />}>Проверить работу</Button></CardContent></Card>{hwResult && <Card className="border-emerald-500/20"><CardContent className="p-5 space-y-2"><div className="flex items-center justify-between"><p className="text-sm font-semibold text-txt-primary">{hwResult.verdict}</p><Badge variant="gold" size="xs">{hwResult.score}/100</Badge></div>{(hwResult.feedback || []).map((f: string, i: number) => <p key={i} className="text-sm text-emerald-100/90">✓ {f}</p>)}{(hwResult.suggestions || []).map((s: string, i: number) => <p key={i} className="text-sm text-amber-100/90">→ {s}</p>)}</CardContent></Card>}</div>}
+        {canViewPersonalAcademyTab(isAuthenticated, tab) && tab === 'certs' && <div className="space-y-3"><p className="text-sm text-txt-muted">Сертификат — после офис-курса или экзамена трека. Попадает в портфолио врача.</p>{(certs.length ? certs : hub?.certificates || []).length === 0 ? <EmptyState icon={<Award size={28} />} title="Сертификатов пока нет" description="Пройдите офис-курс или сдайте экзамен онлайн-трека." action={<Button size="sm" onClick={() => setTab('office')}>К офис-курсам</Button>} /> : (certs.length ? certs : hub.certificates).map((c: any) => <Card key={c.id}><CardContent className="p-4 flex items-center justify-between gap-3"><div className="flex items-center gap-3 min-w-0"><CheckCircle2 className="text-emerald-400 shrink-0" size={18} /><div className="min-w-0"><p className="text-sm font-semibold text-txt-primary truncate">{c.title || c.courseTitle}</p><p className="text-xs text-txt-muted">{c.category || 'Курс'} · {c.issuedAt ? new Date(c.issuedAt).toLocaleDateString('ru-RU') : 'выдан'}</p></div></div><Badge size="xs" variant="success">Сертифицирован</Badge></CardContent></Card>)}</div>}
+        {canViewPersonalAcademyTab(isAuthenticated, tab) && tab === 'portfolio' && <div className="space-y-4"><Card><CardContent className="p-5 space-y-3"><p className="text-sm font-semibold text-txt-primary">Портфолио врача</p><p className="text-sm text-txt-secondary">Сертификаты с офис-курсов и экзаменов собираются в профиль — его видят клиники и Вакансии.</p><div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3"><MiniStat icon={<Award size={14} />} label="Сертификаты" value={String(certs.length)} /><MiniStat icon={<Radio size={14} />} label="Вебинары" value={String(webinars.length)} /><MiniStat icon={<FileText size={14} />} label="Учебники" value={String(textbooks.length)} /><MiniStat icon={<MapPin size={14} />} label="Офис" value={String(officeCourses.length)} /><MiniStat icon={<Microscope size={14} />} label="Навыки" value={String(portfolio?.skills?.length || '—')} /></div><Button onClick={() => navigate('/profile')} icon={<Briefcase size={14} />}>Открыть полный профиль</Button></CardContent></Card></div>}
+        {canViewPersonalAcademyTab(isAuthenticated, tab) && tab === 'homework' && <div className="max-w-full md:max-w-xl space-y-4"><Card><CardContent className="p-5 space-y-3"><div className="flex items-center gap-2"><Brain className="text-dv-gold" size={18} /><p className="text-sm font-semibold text-txt-primary">AI-проверка домашних работ</p></div><p className="text-sm text-txt-secondary">После вебинара или офис-курса опишите кейс — AI оценит протокол и фотопротокол.</p><Input label="Название работы" value={hwForm.title} onChange={(e) => setHwForm({ ...hwForm, title: e.target.value })} placeholder="Ревизия 16 зуба" /><Input label="Категория" value={hwForm.category} onChange={(e) => setHwForm({ ...hwForm, category: e.target.value })} /><Input label="Число фото" type="number" value={hwForm.imageCount} onChange={(e) => setHwForm({ ...hwForm, imageCount: e.target.value })} /><label className="text-xs text-txt-muted block">Описание кейса</label><textarea value={hwForm.notes} onChange={(e) => setHwForm({ ...hwForm, notes: e.target.value })} rows={5} className="w-full rounded-xl bg-surface-1 border border-bdr-subtle px-3 py-2.5 text-sm text-txt-primary placeholder:text-txt-muted focus:border-dv-gold/40 focus:outline-none focus:ring-2 focus:ring-dv-gold/10" placeholder="Жалобы, диагноз (МКБ), протокол, материалы…" /><Button loading={hwSaving} onClick={submitHomework} icon={<Sparkles size={14} />}>Проверить работу</Button></CardContent></Card>{hwResult && <Card className="border-emerald-500/20"><CardContent className="p-5 space-y-2"><div className="flex items-center justify-between"><p className="text-sm font-semibold text-txt-primary">{hwResult.verdict}</p><Badge variant="gold" size="xs">{hwResult.score}/100</Badge></div>{(hwResult.feedback || []).map((f: string, i: number) => <p key={i} className="text-sm text-emerald-100/90">✓ {f}</p>)}{(hwResult.suggestions || []).map((s: string, i: number) => <p key={i} className="text-sm text-amber-100/90">→ {s}</p>)}</CardContent></Card>}</div>}
       </motion.div></AnimatePresence>}
       <Modal open={hwOpen} onClose={() => setHwOpen(false)} title="AI-проверка ДЗ" className="w-full max-w-full sm:max-w-md md:max-w-lg xl:max-w-xl"><p className="text-sm text-txt-secondary mb-3">Перейдите во вкладку «AI-проверка» для полного разбора.</p><Button onClick={() => { setHwOpen(false); setTab('homework') }}>Открыть</Button></Modal>
     </div>
