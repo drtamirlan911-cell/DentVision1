@@ -116,7 +116,8 @@ async function hasClinicScopedPermission(
   if (!access) return false;
   const organizationId = await resolveOrganizationIdForClinic(clinicId) || clinicId;
   const permissions = await resolveUserPermissions(user.id, organizationId, access.role);
-  return permissions.includes(permission);
+  return permissions.includes(permission)
+    || (permission === 'diagnostics.read' && permissions.includes('diagnostics.manage'));
 }
 
 async function referralBranchAllowed(user: AuthRequest['user'], referral: { clinicId: string; branchId?: string | null }): Promise<boolean> {
