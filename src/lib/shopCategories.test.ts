@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  findShopCategoryGroup,
   groupShopCategories,
   matchesShopCategory,
   normalizeShopCategoryLabel,
@@ -34,4 +35,14 @@ describe('Shop category aliases', () => {
   it('ignores blank category labels instead of creating empty tiles', () => {
     expect(groupShopCategories([{ id: 'empty', name: '  ' }])).toEqual([]);
   });
+  it('resolves a legacy category URL slug through a secondary alias row', () => {
+    const groups = groupShopCategories([
+      { id: 'canonical-id', name: 'Композиты', slug: 'composites-new' },
+      { id: 'legacy-id', name: 'Композиты', slug: 'composites' },
+    ]);
+    expect(findShopCategoryGroup(groups, 'composites')).toBe(groups[0]);
+    expect(findShopCategoryGroup(groups, 'legacy-id')).toBe(groups[0]);
+    expect(findShopCategoryGroup(groups, 'unknown')).toBeNull();
+  });
+
 });
