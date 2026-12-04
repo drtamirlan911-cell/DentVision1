@@ -508,6 +508,11 @@ medicalLabLifecycleRouter.post('/orders/:id/assignments/:assignmentId/revoke', a
     }
     const note = String(req.body?.note || '').trim().slice(0, 500) || null;
     const rows = await prisma.$transaction(async (tx) => {
+      const lockedOrders = await tx.$queryRawUnsafe<Array<{ id: string }>>(
+        `SELECT "id" FROM "medical_lab_orders" WHERE "id"=$1 AND "labId"=$2 FOR UPDATE`,
+        order.id, labId,
+      );
+      if (!lockedOrders[0]) return [];
       const changed = await tx.$queryRawUnsafe<Array<Record<string, unknown>>>(
         `UPDATE "medical_lab_order_assignments"
             SET "status"='revoked',"revokedAt"=CURRENT_TIMESTAMP,"revokedByUserId"=$1,"note"=COALESCE($2,"note"),"updatedAt"=CURRENT_TIMESTAMP
@@ -1267,6 +1272,44 @@ medicalLabLifecycleRouter.post('/orders/:id/verify', async (req: AuthRequest, re
     }
 
     await prisma.$transaction(async (tx) => {
+      // Lock order first, then the active assignment. Assignment revocation and
+      // reassignment use the same lock order, so a concurrent revoke cannot
+      // race between the preflight check and the final release write.
+      const lockedOrders = await tx.$queryRawUnsafe<Array<{ status: string; metadata: unknown }>>(
+        `SELECT "status","metadata" FROM "medical_lab_orders" WHERE "id"=$1 AND "labId"=$2 FOR UPDATE`,
+        order.id, order.labId,
+      );
+      if (!lockedOrders[0] || lockedOrders[0].status !== 'result_ready') {
+        throw new Error('Medical laboratory order changed before validation');
+      }
+      const activeAssignments = await tx.$queryRawUnsafe<Array<{ id: string }>>(
+        `SELECT "id" FROM "medical_lab_order_assignments"
+          WHERE "orderId"=$1 AND "labId"=$2 AND "assignmentRole"='validator'
+            AND "assigneeUserId"=$3 AND "status"='active'
+          FOR UPDATE`,
+        order.id, order.labId, req.user!.id,
+      );
+      if (!activeAssignments[0]) throw new Error('Активное назначение валидатора было отозвано до выпуска результата');
+
+      const lockedTests = await tx.$queryRawUnsafe<Array<{ id: string; name: string; result: string | null; resultText: string | null; metadata: unknown }>>(
+        `SELECT "id","name","result","resultText","metadata"
+           FROM "medical_lab_order_tests" WHERE "orderId"=$1 ORDER BY "createdAt" ASC FOR UPDATE`,
+        order.id,
+      );
+      const lockedValidation = validateMedicalLabResultSet(lockedTests, lockedTests.map((test) => ({
+        id: test.id, result: test.result, resultText: test.resultText,
+      })));
+      if (lockedValidation.ok === false) throw new Error(lockedValidation.message);
+      const lockedQualityControl = jsonObject(jsonObject(lockedOrders[0].metadata).qualityControl);
+      if (lockedQualityControl.decision !== 'passed' || !lockedQualityControl.performedByUserId) {
+        throw new Error('До выпуска результата необходимо пройти независимый контроль качества');
+      }
+      if (lockedQualityControl.performedByUserId === req.user!.id) {
+        throw new Error('Валидатор не может выпускать результат, который он сам проверял по QC');
+      }
+      const lockedAuthors = new Set(lockedTests.map((test) => String(jsonObject(test.metadata).resultEnteredByUserId || '')).filter(Boolean));
+      if (lockedAuthors.has(req.user!.id)) throw new Error('Валидатор не может выпустить собственный результат');
+
       const changed = await tx.$executeRawUnsafe(
         `UPDATE "medical_lab_orders" SET "status"='verified',"verifiedAt"=CURRENT_TIMESTAMP,"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=$1 AND "status"='result_ready'`,
         order.id,
@@ -1281,13 +1324,14 @@ medicalLabLifecycleRouter.post('/orders/:id/verify', async (req: AuthRequest, re
          VALUES ($1,$2,$3,'result_ready','verified',$4,$5,CURRENT_TIMESTAMP)`,
         uid(), order.id, order.clinicId, 'Результат прошёл QC и независимую клиническую верификацию.', req.user!.id,
       );
-      await tx.$executeRawUnsafe(
+      const completed = await tx.$executeRawUnsafe(
         `UPDATE "medical_lab_order_assignments"
             SET "status"='completed',"completedAt"=CURRENT_TIMESTAMP,"completedByUserId"=$1,"updatedAt"=CURRENT_TIMESTAMP
           WHERE "orderId"=$2 AND "labId"=$3 AND "assignmentRole"='validator'
             AND "assigneeUserId"=$1 AND "status"='active'`,
         req.user!.id, order.id, order.labId,
       );
+      if (completed !== 1) throw new Error('Активное назначение валидатора изменилось во время выпуска результата');
     });
     publish('medicalLabResult.verified', { orderId: order.id, clinicId: order.clinicId, patientId: order.patientId, treatmentCaseId: order.treatmentCaseId, userId: req.user!.id });
     return res.json({ ok: true, data: await getOrder(order.id) } satisfies ApiResponse);
@@ -1311,19 +1355,41 @@ medicalLabLifecycleRouter.post('/orders/:id/interpretation', async (req: AuthReq
     const interpretation = String(req.body?.interpretation || '').trim();
     if (!interpretation) return res.status(400).json({ ok: false, error: 'Интерпретация не может быть пустой' });
     await prisma.$transaction(async (tx) => {
-      await tx.$executeRawUnsafe(`UPDATE "medical_lab_orders" SET "interpretation"=$1,"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=$2 AND "status"='verified'`, interpretation, order.id);
+      const lockedOrders = await tx.$queryRawUnsafe<Array<{ status: string; interpretation: string | null }>>(
+        `SELECT "status","interpretation" FROM "medical_lab_orders" WHERE "id"=$1 AND "labId"=$2 FOR UPDATE`,
+        order.id, order.labId,
+      );
+      if (!lockedOrders[0] || lockedOrders[0].status !== 'verified' || String(lockedOrders[0].interpretation || '').trim()) {
+        throw new Error('Результат уже не ожидает врачебной интерпретации');
+      }
+      const activeAssignments = await tx.$queryRawUnsafe<Array<{ id: string }>>(
+        `SELECT "id" FROM "medical_lab_order_assignments"
+          WHERE "orderId"=$1 AND "labId"=$2 AND "assignmentRole"='doctor'
+            AND "assigneeUserId"=$3 AND "status"='active'
+          FOR UPDATE`,
+        order.id, order.labId, req.user!.id,
+      );
+      if (!activeAssignments[0]) throw new Error('Активное назначение врача было отозвано до сохранения интерпретации');
+
+      const changed = await tx.$executeRawUnsafe(
+        `UPDATE "medical_lab_orders" SET "interpretation"=$1,"updatedAt"=CURRENT_TIMESTAMP
+          WHERE "id"=$2 AND "status"='verified' AND ("interpretation" IS NULL OR BTRIM("interpretation")='')`,
+        interpretation, order.id,
+      );
+      if (changed !== 1) throw new Error('Результат уже был интерпретирован другим сотрудником');
       await tx.$executeRawUnsafe(
         `INSERT INTO "medical_lab_events" ("id","orderId","clinicId","fromStatus","toStatus","note","actorUserId","createdAt")
          VALUES ($1,$2,$3,'verified','interpreted',$4,$5,CURRENT_TIMESTAMP)`,
         uid(), order.id, order.clinicId, interpretation, req.user!.id,
       );
-      await tx.$executeRawUnsafe(
+      const completed = await tx.$executeRawUnsafe(
         `UPDATE "medical_lab_order_assignments"
             SET "status"='completed',"completedAt"=CURRENT_TIMESTAMP,"completedByUserId"=$1,"updatedAt"=CURRENT_TIMESTAMP
           WHERE "orderId"=$2 AND "labId"=$3 AND "assignmentRole"='doctor'
             AND "assigneeUserId"=$1 AND "status"='active'`,
         req.user!.id, order.id, order.labId,
       );
+      if (completed !== 1) throw new Error('Активное назначение врача изменилось во время сохранения интерпретации');
     });
     publish('medicalLabResult.interpreted', { orderId: order.id, clinicId: order.clinicId, patientId: order.patientId, treatmentCaseId: order.treatmentCaseId, userId: req.user!.id, source: 'human' });
     return res.json({ ok: true, data: await getOrder(order.id) } satisfies ApiResponse);
