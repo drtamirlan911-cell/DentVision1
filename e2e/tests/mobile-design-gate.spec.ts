@@ -106,6 +106,10 @@ async function waitForVisualReady(page: Page, route: string) {
   const selector = routeReadySelector(route);
   if (selector) {
     await expect(page.locator(selector)).toHaveAttribute('data-loading', 'false', { timeout: 25000 });
+    if (new URL(route, BASE_URL).pathname === '/diagnostics') {
+      await expect(page.locator(selector)).toHaveAttribute('data-error', 'false', { timeout: 5000 });
+      await expect(page.getByRole('heading', { name: 'Диагностика', exact: true })).toBeVisible({ timeout: 5000 });
+    }
   }
 }
 
