@@ -69,6 +69,20 @@ describe('medical laboratory assigned-work authorization contract', () => {
     expect(route).toContain("publish('medicalLabOrder.assigned'");
   });
 
+  it('requires an active personal assignment at the release and interpretation write endpoints', () => {
+    const verifyStart = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/verify'");
+    const verifyEnd = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/interpretation'", verifyStart);
+    const verifyRoute = routes.slice(verifyStart, verifyEnd);
+    expect(verifyRoute).toContain("hasMedicalLabOrderAssignment(order.id, order.labId, req.user!.id, ['validator'], true)");
+    expect(verifyRoute).toContain('MEDICAL_LAB_VALIDATOR_ASSIGNMENT_REQUIRED');
+
+    const interpretationStart = verifyEnd;
+    const interpretationEnd = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/specimens'", interpretationStart);
+    const interpretationRoute = routes.slice(interpretationStart, interpretationEnd);
+    expect(interpretationRoute).toContain("hasMedicalLabOrderAssignment(order.id, order.labId, req.user!.id, ['doctor'], true)");
+    expect(interpretationRoute).toContain('MEDICAL_LAB_DOCTOR_ASSIGNMENT_REQUIRED');
+  });
+
   it('revokes by order, laboratory and assignment identity without deleting history', () => {
     const start = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/assignments/:assignmentId/revoke'");
     const end = routes.indexOf('async function recordEvent', start);
