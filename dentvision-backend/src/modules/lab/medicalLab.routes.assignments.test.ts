@@ -61,6 +61,10 @@ describe('medical laboratory assigned-work authorization contract', () => {
     expect(route).toContain("role: { key: expectedRoleKey }");
     expect(route).toContain("assignmentRole === 'validator'");
     expect(route).toContain("qualityControl.decision !== 'passed'");
+    expect(route).toContain("String(qualityControl.performedByUserId) === assigneeUserId");
+    expect(route).toContain("String(qc.performedByUserId) === assigneeUserId");
+    expect(route).toContain("MEDICAL_LAB_VALIDATOR_SELF_QC");
+    expect(route).toContain("Валидатор не может быть назначен на результат");
     expect(route).toContain("locked[0].status !== 'verified'");
     expect(route).toContain('await prisma.$transaction');
     expect(route).toContain(`SET "status"='revoked'`);
