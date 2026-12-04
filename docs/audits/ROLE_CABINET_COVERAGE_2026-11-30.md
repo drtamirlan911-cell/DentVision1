@@ -312,3 +312,17 @@ The medical-laboratory workspace now exposes URL-backed operational queues deriv
 - Queue counts and filters use the existing laboratory order list and persisted lifecycle metadata. They do not claim per-employee assignment or SLA ownership, which requires separate backend workflow evidence.
 
 Regression tests cover role-to-queue mapping, default queues, stale/forged queue fallback, status filtering and QC/validation separation. Backend authorization remains authoritative for every read and mutation. **RB-035 and D10 remain OPEN/PARTIAL; this targeted workspace improvement does not certify the complete role × tenant × branch × session matrix or the full LIS lifecycle.**
+
+
+### 2026-12-04 assigned-work RBAC follow-up — Medical Laboratory
+
+The medical-laboratory workspace now has server-side scope enforcement matching the canonical partner role registry:
+
+- `ORGANIZATION` roles (owner, admin, quality) resolve to the active laboratory tenant; `BRANCH` roles (manager, reception, technician) require a verified active branch from that same laboratory and read only orders whose `laboratoryBranchId` matches it.
+- `ASSIGNED` roles (validator, laboratory doctor) can read only orders with their own active or completed work-item assignment; mutation access requires the assignment to remain active.
+- New clinic-originated medical-lab orders are associated with the receiving laboratory's active default branch, independently of the originating clinic branch. Existing orders are backfilled to that laboratory default branch where the canonical organization and active branch exist; unresolved legacy rows remain unassigned and are not silently widened to all branches.
+- Managers/owners can assign only users holding the exact canonical validator/doctor role in the same organization. Validator assignment is allowed only after passed QC; doctor assignment only after validation and before interpretation. Reassignment/revocation/completion preserve the history row; they do not delete it.
+- The verify and interpretation endpoints independently re-check the active assignment even when a user also has a branch-scoped role. The client hides those actions unless the authenticated user owns the corresponding active assignment; server checks remain authoritative.
+- Release/E2E workflow explicitly applies the raw assignment migration to its isolated database. Unit/source-contract tests cover scope policy, branch/assigned SQL filters, candidate validation, stage gates, assignment history and the parameterized PostgreSQL predicates.
+
+**Acceptance boundary:** this closes the reviewed source-level medical-lab `ORGANIZATION` / `BRANCH` / `ASSIGNED` scope gap for the listed order routes. It does not close RB-035's full route × role × tenant × organization × clinic × branch × session negative matrix, nor certify the entire LIS/analyzer/PACS integration, clinical sign-off policy, PHI retention/restore, operator acceptance, or DICOM/LIS release readiness. RB-035 remains OPEN and Medical Laboratory remains PARTIAL until the full matrix and remaining release evidence pass.
