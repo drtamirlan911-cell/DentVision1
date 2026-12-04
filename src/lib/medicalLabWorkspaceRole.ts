@@ -222,11 +222,35 @@ export function resolveMedicalLabQueueSelection(
   return views.find((view) => view.id === fallbackId) || views[0] || null;
 }
 
-export function filterMedicalLabOrdersByQueue<T extends { status: string }>(
+export function filterMedicalLabOrdersByQueue<T extends { status: string; metadata?: unknown }>(
   orders: readonly T[],
   queue: MedicalLabQueueView | null | undefined,
 ): T[] {
   if (!queue || !queue.statuses) return [...orders];
+
+  const qualityControlOf = (order: T): Record<string, unknown> => {
+    const metadata = order.metadata;
+    if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return {};
+    const qualityControl = (metadata as Record<string, unknown>).qualityControl;
+    return qualityControl && typeof qualityControl === 'object' && !Array.isArray(qualityControl)
+      ? qualityControl as Record<string, unknown>
+      : {};
+  };
+
+  if (queue.id === 'quality') {
+    return orders.filter((order) => {
+      if (!queue.statuses?.includes(order.status)) return false;
+      return !qualityControlOf(order).performedAt;
+    });
+  }
+  if (queue.id === 'validation') {
+    return orders.filter((order) => {
+      if (!queue.statuses?.includes(order.status)) return false;
+      const qualityControl = qualityControlOf(order);
+      return qualityControl.decision === 'passed' && Boolean(qualityControl.performedByUserId);
+    });
+  }
+
   const statuses = new Set(queue.statuses);
   return orders.filter((order) => statuses.has(order.status));
 }
