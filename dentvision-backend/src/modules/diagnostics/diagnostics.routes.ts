@@ -526,6 +526,10 @@ export function redactPartnerReferralForList<T extends object>(
     delete visible.patient;
   } else if (access.canReadPatient === true && 'patientId' in referral) {
     visible.patientId = (referral as Record<string, unknown>).patientId;
+  } else if (!access.canReadClinical) {
+    // Partner reception may use the display-name snapshot for order intake,
+    // but the linked clinic patient record is not part of that role's scope.
+    delete visible.patient;
   }
   return visible as T;
 }
