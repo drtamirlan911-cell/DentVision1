@@ -120,11 +120,14 @@ describe('partner workspace shared-page authorization', () => {
 
 
 describe('public Academy catalogue route', () => {
-  it('allows only the exact catalogue root for guests', () => {
+  it('allows the catalogue and published course preview while keeping personal routes private', () => {
     expect(isPublicGuestCatalogueRoute('school', '/school')).toBe(true)
     expect(isPublicGuestCatalogueRoute('school', '/school/')).toBe(true)
+    expect(isPublicGuestCatalogueRoute('school', '/school/course/course-123')).toBe(true)
+    expect(isPublicGuestCatalogueRoute('school', '/school/course/course-123/')).toBe(true)
     expect(isPublicGuestCatalogueRoute('school', '/school/my-learning')).toBe(false)
     expect(isPublicGuestCatalogueRoute('school', '/school/workspace')).toBe(false)
+    expect(isPublicGuestCatalogueRoute('school', '/school/course')).toBe(false)
     expect(isPublicGuestCatalogueRoute('crm/patients', '/crm/patients')).toBe(false)
   })
 })
