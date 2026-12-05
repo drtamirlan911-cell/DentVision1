@@ -65,7 +65,8 @@ describe('medical laboratory role work queues', () => {
       resolve(process.cwd(), 'src/pages/diagnostics/MedicalLabWorkspace.tsx'),
       'utf8',
     );
-    expect(workspace).toMatch(/workspaceCacheScope\\s*=\\s*buildMedicalLabWorkspaceCacheScope\\(\\s*user\\?\\.id/);
+    expect(workspace).toContain('const workspaceCacheScope = buildMedicalLabWorkspaceCacheScope(');
+    expect(workspace).toContain('    user?.id,');
     const helper = readFileSync(
       resolve(process.cwd(), 'src/lib/medicalLabWorkspaceRole.ts'),
       'utf8',
