@@ -1216,14 +1216,21 @@ diagnosticsRouter.get('/referrals', async (req: AuthRequest, res) => {
       offset: q.offset ? Math.max(Number(q.offset) || 0, 0) : 0,
     });
     const isPartnerScope = Boolean(scope.centerId || scope.labId);
+    const isClinicScope = Boolean(scope.clinicId);
     const access = isPartnerScope
       ? {
           canReadClinical: await hasPartnerScopedPermission(req.user, 'medical.read'),
           canReadFinance: await hasPartnerScopedPermission(req.user, 'billing.read'),
           canReadFiles: await hasPartnerScopedPermission(req.user, 'files.read'),
         }
-      : { canReadClinical: true, canReadFinance: true, canReadFiles: true };
-    const visibleData = isPartnerScope
+      : isClinicScope
+        ? {
+            canReadClinical: await canReadClinicDiagnosticFiles(req.user, { clinicId: scope.clinicId! }),
+            canReadFinance: await hasClinicScopedPermission(req.user, scope.clinicId!, 'billing.read'),
+            canReadFiles: await canReadClinicDiagnosticFiles(req.user, { clinicId: scope.clinicId! }),
+          }
+        : { canReadClinical: true, canReadFinance: true, canReadFiles: true };
+    const visibleData = (isPartnerScope || isClinicScope)
       ? { ...data, items: data.items.map((item: any) => redactPartnerReferralForList(item, access)) }
       : data;
     return res.json({ ok: true, data: visibleData } satisfies ApiResponse);
@@ -1715,13 +1722,23 @@ diagnosticsRouter.get('/dashboard', async (req: AuthRequest, res) => {
       ...(branchIds !== undefined ? { branchIds } : {}),
     });
     const isPartnerScope = Boolean(q.centerId || q.labId);
+    const isClinicScope = Boolean(requestedScope.clinicId && !requestedScope.centerId && !requestedScope.labId);
+    const clinicAccess = isClinicScope
+      ? {
+          canReadClinical: await canReadClinicDiagnosticFiles(req.user, { clinicId: requestedScope.clinicId! }),
+          canReadFinance: await hasClinicScopedPermission(req.user, requestedScope.clinicId!, 'billing.read'),
+          canReadFiles: await canReadClinicDiagnosticFiles(req.user, { clinicId: requestedScope.clinicId! }),
+        }
+      : null;
     const visibleStats = isPartnerScope
       ? redactPartnerDashboardStats(stats, {
           canReadClinical: await hasPartnerScopedPermission(req.user, 'medical.read'),
           canReadFinance: true,
           canReadFiles: await hasPartnerScopedPermission(req.user, 'files.read'),
         })
-      : stats;
+      : isClinicScope
+        ? redactPartnerDashboardStats(stats, clinicAccess!)
+        : stats;
     return res.json({ ok: true, data: visibleStats } satisfies ApiResponse);
   } catch (e: any) {
     return res.status(500).json({ ok: false, error: e.message } satisfies ApiResponse);
