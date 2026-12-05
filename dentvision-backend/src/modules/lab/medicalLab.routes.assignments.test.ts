@@ -63,7 +63,7 @@ describe('medical laboratory assigned-work authorization contract', () => {
     expect(route).toContain("String(qc.performedByUserId) === assigneeUserId");
     expect(route).toContain("MEDICAL_LAB_VALIDATOR_SELF_QC");
     expect(route).toContain("MEDICAL_LAB_VALIDATOR_SELF_AUTHORED_RESULT");
-    expect(route).toContain("'metadata' ->> 'resultEnteredByUserId'");
+    expect(route).toContain('"metadata" ->> \'resultEnteredByUserId\'');
     expect(route).toContain('lockedAuthoredResults');
     expect(route.indexOf('lockedAuthoredResults')).toBeGreaterThan(route.indexOf('FOR UPDATE'));
     expect(route).toContain("Валидатор не может быть назначен на результат");
