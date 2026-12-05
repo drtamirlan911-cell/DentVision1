@@ -177,14 +177,7 @@ describe('medical laboratory assigned-work authorization contract', () => {
     expect(migration).toContain('"completedAt" TIMESTAMP(3)');
   });
 });
-);
-    expect(listRoute).toContain("scope.assignmentRoles.includes('validator')");
-    expect(listRoute).toContain('NOT EXISTS');
-    expect(listRoute).toContain('authored_test."metadata" ->> \'resultEnteredByUserId\'');
-    expect(listRoute).not.toContain('assignment."assigneeUserId" = ${assigneeParameter}');
-    expect(listRoute).not.toContain('assignment."assignmentRole" = ANY(${rolesParameter}::text[])');
-  });
-
+ 
   it('offers only specialists with the matching organization-scoped canonical role', () => {
     const start = routes.indexOf("medicalLabLifecycleRouter.get('/assignment-candidates'");
     const end = routes.indexOf('async function canAccessOrder', start);
