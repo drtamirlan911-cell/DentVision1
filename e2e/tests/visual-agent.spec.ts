@@ -69,7 +69,7 @@ const ROLES: readonly AgentRole[] = [
   { id: 'lab-finance', email: 'lab-finance@test.com', entry: /\/diagnostics\/lab/, workspaceEntry: /\/diagnostics\/lab/, scopedWorkspace: { scopeType: 'LABORATORY', label: 'Финансы лаборатории' }, journeys: ['/diagnostics/lab?workspace=dental-lab&tab=finance'] },
   { id: 'superadmin', email: 'superadmin@test.com', entry: /\/admin|\/ai/, journeys: ['/admin','/security','/admin?tab=ai-governance'] },
   { id: 'support', email: 'support@test.com', entry: /\/help(?:$|[?#])/, journeys: ['/help','/analytics','/settings'] },
-  { id: 'clinic-lab-tech', email: 'lab-a@test.com', entry: /\/ai|\/crm|\/diagnostics/, journeys: ['/diagnostics','/diagnostics/laboratories','/crm/lab'] },
+  { id: 'clinic-lab-tech', email: 'lab-a@test.com', entry: /\/ai|\/crm|\/diagnostics/, journeys: ['/diagnostics','/diagnostics/labs','/crm/lab'] },
 ];
 
 const VIEWPORTS = [
@@ -117,7 +117,11 @@ async function writeEvidence(page: Page, role: AgentRole, viewportId: string, ch
   // and HTML at every checkpoint made CI artifacts exceed 1.7 GB.
   const detailedCheckpoint = checkpoint === '00_entry' || checkpoint.startsWith('01_') || checkpoint.includes('_after_action');
   if (detailedCheckpoint) {
-    await page.screenshot({ path: path.join(dir, stem + '.png'), fullPage: checkpoint.startsWith('01_') });
+    // Full-page captures at 390px repeatedly exhausted the mobile Chromium
+    // renderer in the role matrix. The mobile route still gets a viewport
+    // screenshot; document geometry and scroll checkpoints preserve its evidence.
+    const fullPageCapture = checkpoint.startsWith('01_') && viewportId !== 'mobile-390';
+    await page.screenshot({ path: path.join(dir, stem + '.png'), fullPage: fullPageCapture });
   }
   // Detailed checkpoints keep bounded text and a screenshot; geometry/accessibility
   // metrics remain available at every checkpoint. HTML DOM dumps are failure-only via trace.
@@ -135,10 +139,12 @@ async function writeEvidence(page: Page, role: AgentRole, viewportId: string, ch
     };
     const label = (el: Element) => {
       const h = el as HTMLElement;
-      return (h.getAttribute('aria-label') || h.getAttribute('title') || h.getAttribute('placeholder') || h.innerText || '')
+      return (h.getAttribute('aria-label') || h.getAttribute('title') || h.getAttribute('placeholder') || h.textContent || '')
         .replace(/\\s+/g, ' ').trim().slice(0, 160);
     };
-    const controls = Array.from(document.querySelectorAll('button,a,input,select,textarea,[role="button"],[role="tab"],[role="menuitem"]'))
+    const controlNodes = Array.from(document.querySelectorAll('button,a,input,select,textarea,[role="button"],[role="tab"],[role="menuitem"]'));
+    const controlSampleLimit = 400;
+    const controls = controlNodes.slice(0, controlSampleLimit)
       .filter(visible).map(el => {
         const r = (el as HTMLElement).getBoundingClientRect();
         return { label: label(el), x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
@@ -147,6 +153,9 @@ async function writeEvidence(page: Page, role: AgentRole, viewportId: string, ch
       viewport: { width: innerWidth, height: innerHeight, dpr: devicePixelRatio },
       document: { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight },
       headings: Array.from(document.querySelectorAll('h1,h2,h3')).filter(visible).map(label).filter(Boolean),
+      controlCount: controlNodes.length,
+      controlsSampled: Math.min(controlNodes.length, controlSampleLimit),
+      controlsTruncated: controlNodes.length > controlSampleLimit,
       controls,
       overflow: document.documentElement.scrollWidth > innerWidth + 2,
     };
