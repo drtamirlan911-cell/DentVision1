@@ -1757,7 +1757,7 @@ diagnosticsRouter.get('/dashboard', async (req: AuthRequest, res) => {
     const visibleStats = isPartnerScope
       ? redactPartnerDashboardStats(stats, {
           canReadClinical: await hasPartnerScopedPermission(req.user, 'medical.read'),
-          canReadFinance: true,
+          canReadFinance: await hasPartnerScopedPermission(req.user, 'billing.read'),
           canReadFiles: await hasPartnerScopedPermission(req.user, 'files.read'),
         })
       : isClinicScope
