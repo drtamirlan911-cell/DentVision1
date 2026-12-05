@@ -176,7 +176,6 @@ describe('medical laboratory assigned-work authorization contract', () => {
     expect(migration).toContain('"status" IN (\'active\',\'revoked\',\'completed\')');
     expect(migration).toContain('"completedAt" TIMESTAMP(3)');
   });
-});
  
   it('offers only specialists with the matching organization-scoped canonical role', () => {
     const start = routes.indexOf("medicalLabLifecycleRouter.get('/assignment-candidates'");
