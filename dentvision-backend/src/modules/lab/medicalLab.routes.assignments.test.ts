@@ -128,6 +128,19 @@ describe('medical laboratory assigned-work authorization contract', () => {
     expect(interpretationRoute).toContain('if (completed !== 1)');
   });
 
+  it('rechecks an existing QC decision under the order lock before updating it', () => {
+    const start = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/quality-control'");
+    const end = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/verify'", start);
+    const route = routes.slice(start, end);
+    const lock = route.indexOf('SELECT "id","status","metadata" FROM "medical_lab_orders"');
+    const guard = route.indexOf('lockedPreviousQualityControl.performedAt');
+    const update = route.indexOf('UPDATE "medical_lab_orders"');
+    expect(lock).toBeGreaterThanOrEqual(0);
+    expect(guard).toBeGreaterThan(lock);
+    expect(guard).toBeLessThan(update);
+    expect(route).toContain('MEDICAL_LAB_QC_ALREADY_RECORDED');
+  });
+
   it('revokes by order, laboratory and assignment identity without deleting history', () => {
     const start = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/assignments/:assignmentId/revoke'");
     const end = routes.indexOf('async function recordEvent', start);

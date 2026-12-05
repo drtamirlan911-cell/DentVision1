@@ -1,24 +1,31 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { referralFindUnique, assertOrgAccess, assertClinicOrgAccess, queryRaw, resolveClinicBranchAccess } = vi.hoisted(() => ({
+const { referralFindUnique, assertOrgAccess, assertClinicOrgAccess, queryRaw, resolveClinicBranchAccess, resolveClinicAccess, resolveOrganizationIdForClinic, resolveUserPermissions } = vi.hoisted(() => ({
   referralFindUnique: vi.fn(),
   assertOrgAccess: vi.fn(),
   assertClinicOrgAccess: vi.fn(),
   queryRaw: vi.fn(),
   resolveClinicBranchAccess: vi.fn(),
+  resolveClinicAccess: vi.fn(),
+  resolveOrganizationIdForClinic: vi.fn(),
+  resolveUserPermissions: vi.fn(),
 }));
 
 vi.mock('../../lib/prisma.js', () => ({
   default: { referral: { findUnique: referralFindUnique }, $queryRaw: queryRaw },
 }));
-vi.mock('../../lib/orgContext.js', () => ({ assertOrgAccess, assertClinicOrgAccess }));
+vi.mock('../../lib/orgContext.js', () => ({ assertOrgAccess, assertClinicOrgAccess, resolveClinicAccess, resolveOrganizationIdForClinic }));
 vi.mock('../../lib/clinicBranchAccess.js', () => ({ resolveClinicBranchAccess }));
+vi.mock('../../lib/resolvePermissions.js', () => ({ resolveUserPermissions }));
 
 import { authorizeReferralListScope, requireReferralAccess } from './diagnostics.routes.js';
 
 beforeEach(() => {
   vi.clearAllMocks();
-  queryRaw.mockResolvedValue([{ branch_id: 'branch-1' }]);
+  queryRaw.mockResolvedValue([{ branch_id: 'branch-1', id: 'branch-1' }]);
+  resolveClinicAccess.mockResolvedValue({ role: 'DOCTOR' });
+  resolveOrganizationIdForClinic.mockResolvedValue('org-1');
+  resolveUserPermissions.mockResolvedValue(['diagnostics.read']);
   resolveClinicBranchAccess.mockResolvedValue({
     roleScope: 'ASSIGNED',
     branchId: 'branch-1',

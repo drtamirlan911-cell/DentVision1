@@ -60,6 +60,19 @@ describe('medical laboratory role work queues', () => {
     expect(workspace).toContain('filterMedicalLabOrdersByQueue(orders, activeQueue, user?.id)');
     expect(workspace).toContain('filterMedicalLabOrdersByQueue(orders, view, user?.id).length');
   });
+  it('partitions medical-lab query cache by authenticated user identity', () => {
+    const workspace = readFileSync(
+      resolve(process.cwd(), 'src/pages/diagnostics/MedicalLabWorkspace.tsx'),
+      'utf8',
+    );
+    expect(workspace).toMatch(/workspaceCacheScope\\s*=\\s*buildMedicalLabWorkspaceCacheScope\\(\\s*user\\?\\.id/);
+    const helper = readFileSync(
+      resolve(process.cwd(), 'src/lib/medicalLabWorkspaceRole.ts'),
+      'utf8',
+    );
+    expect(helper).toContain('export function buildMedicalLabWorkspaceCacheScope(');
+  });
+
   it('routes reception to intake and hides every unsupported queue', () => {
     const views = resolveMedicalLabQueueViews('medical_lab_reception', ['specimen.collect', 'specimen.receive', 'order.cancel']);
     expect(views.map((view) => view.id)).toEqual(['intake']);
