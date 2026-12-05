@@ -1213,6 +1213,14 @@ diagnosticsRouter.get('/referrals', async (req: AuthRequest, res) => {
     }
     const branchIds = await referralListBranchIds(req.user, scope.clinicId);
     if (scope.clinicId && branchIds && branchIds.length === 0) return res.status(403).json({ ok: false, error: 'Нет доступа к филиалам клиники' });
+    const canReadPatient = scope.clinicId
+      ? await hasClinicScopedPermission(req.user, scope.clinicId, 'patients.read')
+      : undefined;
+    // listReferrals.search matches patientName and patientIin; do not expose
+    // a count-based patient lookup oracle to a clinic role without patients.read.
+    if (scope.clinicId && !canReadPatient && (q.search || q.patientId)) {
+      return res.status(403).json({ ok: false, error: 'Поиск направлений по пациенту требует права patients.read.' } satisfies ApiResponse);
+    }
     const data = await svc.listReferrals({
       clinicId: scope.clinicId,
       centerId: scope.centerId,
@@ -1238,7 +1246,7 @@ diagnosticsRouter.get('/referrals', async (req: AuthRequest, res) => {
             canReadClinical: await canReadClinicDiagnosticFiles(req.user, { clinicId: scope.clinicId! }),
             canReadFinance: await hasClinicScopedPermission(req.user, scope.clinicId!, 'billing.read'),
             canReadFiles: await canReadClinicDiagnosticFiles(req.user, { clinicId: scope.clinicId! }),
-            canReadPatient: await hasClinicScopedPermission(req.user, scope.clinicId!, 'patients.read'),
+            canReadPatient: canReadPatient === true,
           }
         : { canReadClinical: true, canReadFinance: true, canReadFiles: true };
     const visibleData = (isPartnerScope || isClinicScope)
