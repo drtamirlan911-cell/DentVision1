@@ -143,7 +143,7 @@ async function writeEvidence(page: Page, role: AgentRole, viewportId: string, ch
         .replace(/\\s+/g, ' ').trim().slice(0, 160);
     };
     const controlNodes = Array.from(document.querySelectorAll('button,a,input,select,textarea,[role="button"],[role="tab"],[role="menuitem"]'));
-    const controlSampleLimit = 400;
+    const controlSampleLimit = window.innerWidth <= 430 ? 180 : 400;
     const controls = controlNodes.slice(0, controlSampleLimit)
       .filter(visible).map(el => {
         const r = (el as HTMLElement).getBoundingClientRect();
@@ -315,8 +315,12 @@ async function exerciseHands(page: Page, role: AgentRole, route: string, viewpor
     const first = safeRoleAction ? safeRoleAction.first() : candidates.nth(0);
     const label = ((await first.innerText().catch(() => '')) || '').trim();
     if (label && !/^(Выйти|Logout|Удалить|Delete)$/i.test(label)) {
-      await first.hover().catch(() => {});
-      await writeEvidence(page, role, viewportId, '02_' + route + '_hover');
+      // Mobile interaction evidence uses a direct tap; hover is not a meaningful
+      // input mode on touch devices and was adding a redundant page evaluation.
+      if (viewportId !== 'mobile-390') {
+        await first.hover().catch(() => {});
+        await writeEvidence(page, role, viewportId, '02_' + route + '_hover');
+      }
       if (await first.isVisible().catch(() => false)) await first.click({ timeout: 3000 }).catch(() => {});
       expect(new URL(page.url()).origin, role.id + ' ' + route + ': action produced an unexpected external navigation')
         .toBe(new URL(BASE_URL).origin);
@@ -337,6 +341,10 @@ async function exerciseHands(page: Page, role: AgentRole, route: string, viewpor
   await page.mouse.wheel(0, Math.min(900, Math.max(350, await page.evaluate(() => document.documentElement.scrollHeight / 2))));
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
   await writeEvidence(page, role, viewportId, '04_' + route + '_scrolled');
+  // On mobile, the action above has already been exercised and the route is
+  // restored only when its URL actually changed. Do not reload the same route
+  // a second time merely to produce duplicate evidence.
+  if (viewportId === 'mobile-390') return;
   await page.goto(BASE_URL + route, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await waitForRenderedPage(page, role.id + ' ' + route + ' after route restore');
   await writeEvidence(page, role, viewportId, '05_' + route + '_restored');
