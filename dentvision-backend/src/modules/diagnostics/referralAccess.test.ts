@@ -121,6 +121,8 @@ describe('clinic diagnostics projections', () => {
     id: 'referral-1',
     status: 'SENT',
     patientId: 'patient-1',
+    patientName: 'Patient One',
+    patient: { id: 'patient-1', firstName: 'Patient', lastName: 'One' },
     patientIin: '990101123456',
     patientBirth: '1999-01-01',
     patientPhone: '+77010000000',
@@ -130,6 +132,7 @@ describe('clinic diagnostics projections', () => {
     files: [{ id: 'file-1' }],
     cost: 25000,
     platformFee: 2500,
+    paid: true,
     commissionMinor: '250000',
   };
 
@@ -138,10 +141,11 @@ describe('clinic diagnostics projections', () => {
       canReadClinical: false,
       canReadFinance: false,
       canReadFiles: false,
+      canReadPatient: false,
     });
 
     expect(visible).toMatchObject({ id: 'referral-1', status: 'SENT' });
-    for (const key of ['patientId', 'patientIin', 'patientBirth', 'patientPhone', 'allergies', 'specialNotes', 'result', 'files', 'cost', 'platformFee', 'commissionMinor']) {
+    for (const key of ['patientId', 'patientName', 'patient', 'patientIin', 'patientBirth', 'patientPhone', 'allergies', 'specialNotes', 'result', 'files', 'cost', 'platformFee', 'paid', 'commissionMinor']) {
       expect(visible).not.toHaveProperty(key);
     }
   });
@@ -151,14 +155,39 @@ describe('clinic diagnostics projections', () => {
       canReadClinical: true,
       canReadFinance: true,
       canReadFiles: true,
+      canReadPatient: true,
     });
     expect(visible).toMatchObject({
+      patientId: 'patient-1',
+      patientName: 'Patient One',
+      patient: { id: 'patient-1', firstName: 'Patient', lastName: 'One' },
       patientIin: '990101123456',
       allergies: 'penicillin',
       result: 'clinical result',
       cost: 25000,
+      paid: true,
       files: [{ id: 'file-1' }],
     });
+  });
+
+
+  it('allows receptionist patient identity without exposing medical or billing fields', () => {
+    const visible = redactPartnerReferralForList(referral, {
+      canReadClinical: false,
+      canReadFinance: false,
+      canReadFiles: false,
+      canReadPatient: true,
+    });
+
+    expect(visible).toMatchObject({
+      patientId: 'patient-1',
+      patientName: 'Patient One',
+      patient: { firstName: 'Patient', lastName: 'One' },
+      status: 'SENT',
+    });
+    for (const key of ['patientIin', 'patientBirth', 'patientPhone', 'allergies', 'specialNotes', 'result', 'files', 'cost', 'platformFee', 'paid']) {
+      expect(visible).not.toHaveProperty(key);
+    }
   });
 
   it('does not return recent referral records in a dashboard without medical.read', () => {
