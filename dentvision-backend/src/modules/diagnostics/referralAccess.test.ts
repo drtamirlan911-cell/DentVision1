@@ -18,7 +18,7 @@ vi.mock('../../lib/orgContext.js', () => ({ assertOrgAccess, assertClinicOrgAcce
 vi.mock('../../lib/clinicBranchAccess.js', () => ({ resolveClinicBranchAccess }));
 vi.mock('../../lib/resolvePermissions.js', () => ({ resolveUserPermissions }));
 
-import { authorizeReferralListScope, requireReferralAccess } from './diagnostics.routes.js';
+import { authorizeReferralListScope, redactPartnerDashboardStats, redactPartnerReferralForList, requireReferralAccess } from './diagnostics.routes.js';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -114,4 +114,59 @@ describe('authorizeReferralListScope', () => {
   it('allows a centerId matching the caller\'s organization context', async () => { const user = { id: 'u1', role: 'DOCTOR', organizationType: 'DIAGNOSTIC_CENTER', organizationId: 'center-1' } as any; expect(await authorizeReferralListScope(user, { centerId: 'center-1' })).toEqual({ ok: true }); });
   it('rejects a centerId that does not match the caller\'s organization', async () => { const result = await authorizeReferralListScope({ id: 'u1', role: 'DOCTOR', organizationType: 'DIAGNOSTIC_CENTER', organizationId: 'center-1' } as any, { centerId: 'center-99' }); expect(result.ok).toBe(false); if (!result.ok) expect(result.status).toBe(403); });
   it('rejects a labId that does not match the caller\'s organization', async () => { const result = await authorizeReferralListScope({ id: 'u1', role: 'LAB', organizationType: 'LABORATORY', organizationId: 'lab-1' } as any, { labId: 'lab-99' }); expect(result.ok).toBe(false); if (!result.ok) expect(result.status).toBe(403); });
+});
+
+describe('clinic diagnostics projections', () => {
+  const referral = {
+    id: 'referral-1',
+    status: 'SENT',
+    patientId: 'patient-1',
+    patientIin: '990101123456',
+    patientBirth: '1999-01-01',
+    patientPhone: '+77010000000',
+    allergies: 'penicillin',
+    specialNotes: 'clinical note',
+    result: 'clinical result',
+    files: [{ id: 'file-1' }],
+    cost: 25000,
+    platformFee: 2500,
+    commissionMinor: '250000',
+  };
+
+  it('removes clinical, financial and file data when the active clinic role lacks those permissions', () => {
+    const visible = redactPartnerReferralForList(referral, {
+      canReadClinical: false,
+      canReadFinance: false,
+      canReadFiles: false,
+    });
+
+    expect(visible).toMatchObject({ id: 'referral-1', status: 'SENT' });
+    for (const key of ['patientId', 'patientIin', 'patientBirth', 'patientPhone', 'allergies', 'specialNotes', 'result', 'files', 'cost', 'platformFee', 'commissionMinor']) {
+      expect(visible).not.toHaveProperty(key);
+    }
+  });
+
+  it('preserves authorized clinical, financial and file fields', () => {
+    const visible = redactPartnerReferralForList(referral, {
+      canReadClinical: true,
+      canReadFinance: true,
+      canReadFiles: true,
+    });
+    expect(visible).toMatchObject({
+      patientIin: '990101123456',
+      allergies: 'penicillin',
+      result: 'clinical result',
+      cost: 25000,
+      files: [{ id: 'file-1' }],
+    });
+  });
+
+  it('does not return recent referral records in a dashboard without medical.read', () => {
+    const visible = redactPartnerDashboardStats(
+      { total: 1, recent: [referral] },
+      { canReadClinical: false, canReadFinance: false, canReadFiles: false },
+    );
+    expect(visible.total).toBe(1);
+    expect(visible.recent).toEqual([]);
+  });
 });
