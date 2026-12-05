@@ -41,6 +41,13 @@ describe('medical lab branch isolation contract', () => {
     expect(source).not.toContain('assertOrgAccess(req.user!, clinicId)');
   });
 
+  it('uses the unique authenticated branch assignment when no branch is explicitly selected', () => {
+    const start = source.indexOf('async function resolveActiveMedicalLabBranchId');
+    const end = source.indexOf('async function resolveDefaultMedicalLabBranchId', start);
+    const resolver = source.slice(start, end);
+    expect(resolver).toContain('user?.branchId || user?.assignedBranchId');
+  });
+
   it('resolves laboratory scope from the original organization entity id', () => {
     expect(source).toContain('organizationOriginalId ||');
   });
