@@ -8,16 +8,20 @@ import { Button } from '@/components/ui/ds/Button';
 import { Skeleton } from '@/components/ui/ds/Skeleton';
 import { PageHeader, StatCard, type StatTone } from '@/components/ui/ds/StatCard';
 import { useAuth } from '@/store/auth.store';
+import { useIam } from '@/iam';
 import { queryKeys } from '@/queries/keys';
 import * as api from '@/utils/api';
 import { API_URL } from '@/utils/apiOrigin';
 import { useDiagnosticsOrgScope } from './orgScope';
 
 export default function DiagnosticsDashboard() {
-  const { role, isAuthenticated } = useAuth(); const navigate = useNavigate(); const queryClient = useQueryClient();
+  const { role, isAuthenticated } = useAuth(); const iam = useIam(); const navigate = useNavigate(); const queryClient = useQueryClient();
   const { clinicId, orgKind, orgId } = useDiagnosticsOrgScope(); const [seeding, setSeeding] = useState(false); const [city, setCity] = useState(''); const [category, setCategory] = useState('');
   const isSuperAdmin = role === 'superadmin'; const canCreateReferral = Boolean(clinicId) && !orgKind; const scope = orgKind === 'LAB' ? { labId: orgId } : orgKind === 'CENTER' ? { centerId: orgId } : { clinicId }; const scopeReady = orgKind ? !!orgId : !!clinicId;
-  const { data, isLoading, isError, refetch } = useQuery({ queryKey: queryKeys.diagnostics.dashboard(orgId || clinicId), queryFn: () => api.getDiagnosticsDashboard(scope), enabled: isAuthenticated && scopeReady });
+  const canReadDashboard = isSuperAdmin || (orgKind === 'LAB'
+    ? iam.hasPermission('lab.read') || iam.hasPermission('lab.manage')
+    : Boolean(clinicId || orgKind === 'CENTER') && (iam.hasPermission('diagnostics.read') || iam.hasPermission('diagnostics.manage')));
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: queryKeys.diagnostics.dashboard(orgId || clinicId), queryFn: () => api.getDiagnosticsDashboard(scope), enabled: isAuthenticated && scopeReady && canReadDashboard });
   const discoveryQuery = useQuery({ queryKey: ['public-diagnostics-discovery', city, category], queryFn: async () => { const params = new URLSearchParams(); if (city.trim()) params.set('city', city.trim()); if (category.trim()) params.set('category', category.trim()); const response = await fetch(`${API_URL}/api/public/diagnostics/discover?${params.toString()}`); if (!response.ok) throw new Error('Не удалось загрузить диагностические центры'); return response.json() as Promise<{ ok: boolean; data?: { centers?: any[] } }>; }, enabled: !isAuthenticated, staleTime: 60_000 });
 
   if (!isAuthenticated) {
@@ -39,6 +43,16 @@ export default function DiagnosticsDashboard() {
           </div>
         </Card>
       </motion.div>
+    );
+  }
+
+  if (scopeReady && !canReadDashboard) {
+    return (
+      <div data-testid="diagnostics-dashboard" className="p-4 sm:p-6">
+        <Card padding="md">
+          <PageHeader title="Нет доступа к операционной сводке" subtitle="Для просмотра направлений и клинической активности требуется соответствующее право диагностики в выбранном рабочем пространстве." icon={<Activity size={20} />} />
+        </Card>
+      </div>
     );
   }
 
