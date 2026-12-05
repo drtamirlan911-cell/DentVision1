@@ -694,8 +694,8 @@ medicalLabLifecycleRouter.get('/orders', async (req: AuthRequest, res) => {
               FROM "medical_lab_order_assignments" assignment
              WHERE assignment."orderId" = o."id"
                AND assignment."labId" = o."labId"
-               AND assignment."assigneeUserId" = ${assigneeParameter}
-               AND assignment."assignmentRole" = ANY(${rolesParameter}::text[])
+               AND assignment."assigneeUserId" = $${assigneeParameter}
+               AND assignment."assignmentRole" = ANY($${rolesParameter}::text[])
                AND assignment."status" = 'active'
           )`,
         );
@@ -705,7 +705,7 @@ medicalLabLifecycleRouter.get('/orders', async (req: AuthRequest, res) => {
               SELECT 1
                 FROM "medical_lab_order_tests" authored_test
                WHERE authored_test."orderId" = o."id"
-                 AND authored_test."metadata" ->> 'resultEnteredByUserId' = ${assigneeParameter}
+                 AND authored_test."metadata" ->> 'resultEnteredByUserId' = $${assigneeParameter}
             )`,
           );
         }
