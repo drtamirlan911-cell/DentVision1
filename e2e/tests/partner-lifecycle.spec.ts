@@ -1578,7 +1578,9 @@ test.describe('Partner operational lifecycle', () => {
     const prematureVerify = await api.post(BASE + '/api/lab-orders/medical-laboratory/orders/' + orderId + '/verify', {
       headers: auth(medicalLabValidatorToken),
     });
-    expect(prematureVerify.status()).toBe(409);
+    // The validator is not yet assigned. The server must deny the review
+    // before QC and assignment, rather than exposing the result workflow.
+    expect(prematureVerify.status()).toBe(403);
 
     const missingQcReason = await api.post(BASE + '/api/lab-orders/medical-laboratory/orders/' + orderId + '/quality-control', {
       headers: auth(medicalLabQualityToken),
@@ -1626,6 +1628,20 @@ test.describe('Partner operational lifecycle', () => {
     });
     expect(passedQc.status()).toBe(200);
 
+    const validatorAssignment = await api.post(BASE + '/api/lab-orders/medical-laboratory/orders/' + orderId + '/assignments', {
+      headers: auth(labOwnerToken),
+      data: { role: 'validator', assigneeUserId: medicalLabValidatorId },
+    });
+    const validatorAssignmentBody = await validatorAssignment.json();
+    expect(validatorAssignment.status(), JSON.stringify(validatorAssignmentBody)).toBe(201);
+    expect(validatorAssignmentBody.data).toMatchObject({
+      orderId,
+      labId: fixtureLabId,
+      assignmentRole: 'validator',
+      assigneeUserId: medicalLabValidatorId,
+      status: 'active',
+    });
+
     const qualityCannotRelease = await api.post(BASE + '/api/lab-orders/medical-laboratory/orders/' + orderId + '/verify', {
       headers: auth(medicalLabQualityToken),
     });
@@ -1640,6 +1656,20 @@ test.describe('Partner operational lifecycle', () => {
     });
     expect(verified.status()).toBe(200);
     expect((await verified.json()).data.status).toBe('verified');
+
+    const doctorAssignment = await api.post(BASE + '/api/lab-orders/medical-laboratory/orders/' + orderId + '/assignments', {
+      headers: auth(labOwnerToken),
+      data: { role: 'doctor', assigneeUserId: medicalLabDoctorId },
+    });
+    const doctorAssignmentBody = await doctorAssignment.json();
+    expect(doctorAssignment.status(), JSON.stringify(doctorAssignmentBody)).toBe(201);
+    expect(doctorAssignmentBody.data).toMatchObject({
+      orderId,
+      labId: fixtureLabId,
+      assignmentRole: 'doctor',
+      assigneeUserId: medicalLabDoctorId,
+      status: 'active',
+    });
 
     const interpretation = await api.post(BASE + '/api/lab-orders/medical-laboratory/orders/' + orderId + '/interpretation', {
       headers: auth(medicalLabDoctorToken),

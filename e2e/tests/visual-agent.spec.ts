@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { isExpectedOptionalReadNavigationCancellation } from '../helpers/expected-navigation-cancellation';
 
 const BASE_URL = process.env.PLAYWRIGHT_UI_URL || 'http://127.0.0.1:3000';
 const API_BASE_URL = process.env.VITE_API_URL || 'http://127.0.0.1:3001';
@@ -47,7 +48,7 @@ const ROLES: readonly AgentRole[] = [
   { id: 'radiologist', email: 'radiologist@test.com', entry: /\/diagnostics\/center/, workspaceEntry: /\/diagnostics\//, scopedWorkspace: { scopeType: 'DIAGNOSTIC_CENTER', label: 'Рентгенолог' }, journeys: ['/diagnostics/center?tab=worklist'] },
   { id: 'radiology-technician', email: 'radiology-technician@test.com', entry: /\/diagnostics\/center/, workspaceEntry: /\/diagnostics\//, scopedWorkspace: { scopeType: 'DIAGNOSTIC_CENTER', label: 'Рентген-лаборант' }, journeys: ['/diagnostics/center?tab=worklist'] },
   { id: 'diagnostic-reception', email: 'diagnostic-reception@test.com', entry: /\/diagnostics\/center/, workspaceEntry: /\/diagnostics\//, scopedWorkspace: { scopeType: 'DIAGNOSTIC_CENTER', label: 'Регистратура диагностического центра' }, journeys: ['/diagnostics/center?tab=worklist'] },
-  { id: 'diagnostic-finance', email: 'diagnostic-finance@test.com', entry: /\/diagnostics\/center/, workspaceEntry: /\/diagnostics\//, scopedWorkspace: { scopeType: 'DIAGNOSTIC_CENTER', label: 'Финансы диагностического центра' }, journeys: ['/diagnostics/center?tab=cashier'] },
+  { id: 'diagnostic-finance', email: 'diagnostic-finance@test.com', entry: /\/diagnostics\/center/, workspaceEntry: /\/diagnostics\//, scopedWorkspace: { scopeType: 'DIAGNOSTIC_CENTER', label: 'Финансы диагностического центра' }, journeys: ['/diagnostics/center?tab=finance'] },
   { id: 'diagnostic-quality', email: 'diagnostic-quality@test.com', entry: /\/diagnostics\//, workspaceEntry: /\/diagnostics\//, scopedWorkspace: { scopeType: 'DIAGNOSTIC_CENTER', label: 'Контроль качества диагностики' }, journeys: ['/diagnostics/results'] },
 
   { id: 'medical-lab-admin', email: 'medical-lab-admin@test.com', entry: /\/diagnostics\/lab/, workspaceEntry: /\/diagnostics\/lab/, scopedWorkspace: { scopeType: 'LABORATORY', label: 'Администратор медицинской лаборатории' }, journeys: ['/diagnostics/lab?workspace=medical-lab'] },
@@ -68,7 +69,7 @@ const ROLES: readonly AgentRole[] = [
   { id: 'lab-finance', email: 'lab-finance@test.com', entry: /\/diagnostics\/lab/, workspaceEntry: /\/diagnostics\/lab/, scopedWorkspace: { scopeType: 'LABORATORY', label: 'Финансы лаборатории' }, journeys: ['/diagnostics/lab?workspace=dental-lab&tab=finance'] },
   { id: 'superadmin', email: 'superadmin@test.com', entry: /\/admin|\/ai/, journeys: ['/admin','/security','/admin?tab=ai-governance'] },
   { id: 'support', email: 'support@test.com', entry: /\/help(?:$|[?#])/, journeys: ['/help','/analytics','/settings'] },
-  { id: 'clinic-lab-tech', email: 'lab-a@test.com', entry: /\/ai|\/crm|\/diagnostics/, journeys: ['/diagnostics','/diagnostics/laboratories','/crm/lab'] },
+  { id: 'clinic-lab-tech', email: 'lab-a@test.com', entry: /\/ai|\/crm|\/diagnostics/, journeys: ['/diagnostics','/diagnostics/labs','/crm/lab'] },
 ];
 
 const VIEWPORTS = [
@@ -116,7 +117,11 @@ async function writeEvidence(page: Page, role: AgentRole, viewportId: string, ch
   // and HTML at every checkpoint made CI artifacts exceed 1.7 GB.
   const detailedCheckpoint = checkpoint === '00_entry' || checkpoint.startsWith('01_') || checkpoint.includes('_after_action');
   if (detailedCheckpoint) {
-    await page.screenshot({ path: path.join(dir, stem + '.png'), fullPage: checkpoint.startsWith('01_') });
+    // Full-page captures at 390px repeatedly exhausted the mobile Chromium
+    // renderer in the role matrix. The mobile route still gets a viewport
+    // screenshot; document geometry and scroll checkpoints preserve its evidence.
+    const fullPageCapture = checkpoint.startsWith('01_') && viewportId !== 'mobile-390';
+    await page.screenshot({ path: path.join(dir, stem + '.png'), fullPage: fullPageCapture });
   }
   // Detailed checkpoints keep bounded text and a screenshot; geometry/accessibility
   // metrics remain available at every checkpoint. HTML DOM dumps are failure-only via trace.
@@ -134,10 +139,12 @@ async function writeEvidence(page: Page, role: AgentRole, viewportId: string, ch
     };
     const label = (el: Element) => {
       const h = el as HTMLElement;
-      return (h.getAttribute('aria-label') || h.getAttribute('title') || h.getAttribute('placeholder') || h.innerText || '')
+      return (h.getAttribute('aria-label') || h.getAttribute('title') || h.getAttribute('placeholder') || h.textContent || '')
         .replace(/\\s+/g, ' ').trim().slice(0, 160);
     };
-    const controls = Array.from(document.querySelectorAll('button,a,input,select,textarea,[role="button"],[role="tab"],[role="menuitem"]'))
+    const controlNodes = Array.from(document.querySelectorAll('button,a,input,select,textarea,[role="button"],[role="tab"],[role="menuitem"]'));
+    const controlSampleLimit = window.innerWidth <= 430 ? 180 : 400;
+    const controls = controlNodes.slice(0, controlSampleLimit)
       .filter(visible).map(el => {
         const r = (el as HTMLElement).getBoundingClientRect();
         return { label: label(el), x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
@@ -146,6 +153,9 @@ async function writeEvidence(page: Page, role: AgentRole, viewportId: string, ch
       viewport: { width: innerWidth, height: innerHeight, dpr: devicePixelRatio },
       document: { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight },
       headings: Array.from(document.querySelectorAll('h1,h2,h3')).filter(visible).map(label).filter(Boolean),
+      controlCount: controlNodes.length,
+      controlsSampled: Math.min(controlNodes.length, controlSampleLimit),
+      controlsTruncated: controlNodes.length > controlSampleLimit,
       controls,
       overflow: document.documentElement.scrollWidth > innerWidth + 2,
     };
@@ -305,8 +315,12 @@ async function exerciseHands(page: Page, role: AgentRole, route: string, viewpor
     const first = safeRoleAction ? safeRoleAction.first() : candidates.nth(0);
     const label = ((await first.innerText().catch(() => '')) || '').trim();
     if (label && !/^(Выйти|Logout|Удалить|Delete)$/i.test(label)) {
-      await first.hover().catch(() => {});
-      await writeEvidence(page, role, viewportId, '02_' + route + '_hover');
+      // Mobile interaction evidence uses a direct tap; hover is not a meaningful
+      // input mode on touch devices and was adding a redundant page evaluation.
+      if (viewportId !== 'mobile-390') {
+        await first.hover().catch(() => {});
+        await writeEvidence(page, role, viewportId, '02_' + route + '_hover');
+      }
       if (await first.isVisible().catch(() => false)) await first.click({ timeout: 3000 }).catch(() => {});
       expect(new URL(page.url()).origin, role.id + ' ' + route + ': action produced an unexpected external navigation')
         .toBe(new URL(BASE_URL).origin);
@@ -327,6 +341,10 @@ async function exerciseHands(page: Page, role: AgentRole, route: string, viewpor
   await page.mouse.wheel(0, Math.min(900, Math.max(350, await page.evaluate(() => document.documentElement.scrollHeight / 2))));
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
   await writeEvidence(page, role, viewportId, '04_' + route + '_scrolled');
+  // On mobile, the action above has already been exercised and the route is
+  // restored only when its URL actually changed. Do not reload the same route
+  // a second time merely to produce duplicate evidence.
+  if (viewportId === 'mobile-390') return;
   await page.goto(BASE_URL + route, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await waitForRenderedPage(page, role.id + ' ' + route + ' after route restore');
   await writeEvidence(page, role, viewportId, '05_' + route + '_restored');
@@ -346,10 +364,19 @@ for (const viewport of VIEWPORTS) {
         const consoleErrors: string[] = [];
         const pageErrors: string[] = [];
         const failedRequests: string[] = [];
+        const navigationCancellations: string[] = [];
         const httpErrors: string[] = [];
         page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
         page.on('pageerror', error => pageErrors.push(error.message));
-        page.on('requestfailed', request => failedRequests.push(request.method() + ' ' + request.url() + ' :: ' + (request.failure()?.errorText || 'failed')));
+        page.on('requestfailed', request => {
+          const errorText = request.failure()?.errorText || 'failed';
+          const label = request.method() + ' ' + request.url() + ' :: ' + errorText;
+          if (isExpectedOptionalReadNavigationCancellation(request.method(), request.url(), errorText, API_BASE_URL)) {
+            navigationCancellations.push(label);
+          } else {
+            failedRequests.push(label);
+          }
+        });
         page.on('response', response => {
           if (response.status() === 429) consoleErrors.push(`HTTP 429 ${response.url()}`);
           if (response.status() >= 400) httpErrors.push(`${response.status()} ${response.request().method()} ${response.url()}`);
@@ -368,7 +395,7 @@ for (const viewport of VIEWPORTS) {
 
         await fs.writeFile(
           path.join(EVIDENCE_ROOT, role.id, viewport.id, 'runtime.json'),
-          JSON.stringify({ role: role.id, viewport, consoleErrors, pageErrors, failedRequests, httpErrors }, null, 2),
+          JSON.stringify({ role: role.id, viewport, consoleErrors, pageErrors, failedRequests, navigationCancellations, httpErrors }, null, 2),
           'utf8',
         );
         expect(consoleErrors, role.id + ' ' + viewport.id + ': console errors\n' + consoleErrors.join('\n')).toEqual([]);

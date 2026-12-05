@@ -143,6 +143,9 @@ jobs:
       - name: Apply medical laboratory accession and chain-of-custody tables
         run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261121160000_medical_lab_accession_chain_of_custody/migration.sql
         working-directory: dentvision-backend
+      - name: Apply medical laboratory assigned-work and branch-scope migration
+        run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261204100000_medical_lab_order_assignments/migration.sql
+        working-directory: dentvision-backend
       - name: Apply diagnostic modality inventory and referral assignment
         run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261121140000_diagnostic_modality_registry/migration.sql
         working-directory: dentvision-backend

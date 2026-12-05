@@ -123,7 +123,7 @@ Additional compatibility identities:
 | `radiologist` | Assigned study interpretation | Assigned studies, referrals and results | Unit navigation coverage; no dedicated browser profile |
 | `radiology_technician` | Acquisition / technical work | Study worklist and technical handoff | No dedicated browser profile |
 | `diagnostic_reception` | Registration | Incoming referrals and read-only billing view | Unit navigation coverage; no dedicated browser profile |
-| `diagnostic_finance` | Settlements / finance | Finance, cashier and analytics; no clinical workload | Unit navigation coverage; no dedicated browser profile |
+| `diagnostic_finance` | Settlements / finance | Finance and analytics only; no clinical queue or patient-linked cashier context | Unit navigation coverage; no dedicated browser profile |
 | `diagnostic_quality` | Quality review | Results and quality analytics | Unit navigation coverage; no dedicated browser profile |
 
 The frontend has dedicated role guides, query-backed tabs and capability checks. The server role registry defines branch/assigned/organization scopes. The missing work is full role-specific browser, negative-permission, visual and mobile acceptance for the seven non-fixture roles.
@@ -297,3 +297,48 @@ The previous exact-head npm suite exposed one stale receptionist menu expectatio
 
 **Release status remains NOT READY / ROLE CABINET ACCEPTANCE PARTIAL.**
 - **Career browser follow-up:** role-design maps authenticated `/career/*` routes to the personal-profile grant; Visual Agent covers all six CareerWorkspace tabs under the Student identity. Employer vacancy and hiring-pipeline APIs remain behind explicit `jobs.*` permissions; candidate `/api/jobs/me/*` routes are authenticated and scoped to the caller's own records. The Student permission regression test asserts that it receives none of the employer grants. This covers the personal candidate experience, not a separate `job_seeker` role.
+
+
+## 2026-12-04 follow-up — medical-laboratory role-driven queues
+
+The medical-laboratory workspace now exposes URL-backed operational queues derived from the active membership's server-issued medical-lab capabilities:
+
+- Reception is routed to intake (ordered, sample_collected); technicians default to processing (received, processing) and can switch to intake when their capability set includes collection/receipt. Orders returned after a failed QC decision are also routed back to the processing/rework queue.
+- Quality staff receive a QC queue for result_ready orders without a recorded QC decision.
+- Validators receive only result_ready orders whose persisted qualityControl.decision is passed and whose QC performer is recorded. The backend still re-checks the validator against the QC performer and result authors before release.
+- Laboratory doctors receive the interpretation queue for verified results that do not yet contain a saved interpretation.
+- Owners, admins and managers with multiple operational capabilities receive an overview plus only the stage queues supported by their capability set. Finance-only identities receive no operational queue.
+- The selected queue is stored in the queue URL parameter. A stale or unauthorized queue deep link falls back to the allowed role default after capability loading; the UI does not add or change API permissions.
+- Queue counts and filters use the existing laboratory order list and persisted lifecycle metadata. They do not claim per-employee assignment or SLA ownership, which requires separate backend workflow evidence.
+
+Regression tests cover role-to-queue mapping, default queues, stale/forged queue fallback, status filtering and QC/validation separation. Backend authorization remains authoritative for every read and mutation. **RB-035 and D10 remain OPEN/PARTIAL; this targeted workspace improvement does not certify the complete role × tenant × branch × session matrix or the full LIS lifecycle.**
+
+
+### 2026-12-04 assigned-work RBAC follow-up — Medical Laboratory
+
+The medical-laboratory workspace now has server-side scope enforcement matching the canonical partner role registry:
+
+- `ORGANIZATION` roles (owner, admin, quality) resolve to the active laboratory tenant; `BRANCH` roles (manager, reception, technician) require a verified active branch from that same laboratory and read only orders whose `laboratoryBranchId` matches it.
+- `ASSIGNED` roles (validator, laboratory doctor) can read only orders with their own active or completed work-item assignment; mutation access requires the assignment to remain active.
+- New clinic-originated medical-lab orders are associated with the receiving laboratory's active default branch, independently of the originating clinic branch. Existing orders are backfilled to that laboratory default branch where the canonical organization and active branch exist; unresolved legacy rows remain unassigned and are not silently widened to all branches.
+- Managers/owners can assign only users holding the exact canonical validator/doctor role in the same organization. Validator assignment is allowed only after passed QC; doctor assignment only after validation and before interpretation. Reassignment/revocation/completion preserve the history row; they do not delete it.
+- The verify and interpretation endpoints independently re-check the active assignment even when a user also has a branch-scoped role. The client hides those actions unless the authenticated user owns the corresponding active assignment; server checks remain authoritative.
+- Release/E2E workflow explicitly applies the raw assignment migration to its isolated database. Unit/source-contract tests cover scope policy, branch/assigned SQL filters, candidate validation, stage gates, assignment history and the parameterized PostgreSQL predicates.
+
+**Acceptance boundary:** this closes the reviewed source-level medical-lab `ORGANIZATION` / `BRANCH` / `ASSIGNED` scope gap for the listed order routes. It does not close RB-035's full route × role × tenant × organization × clinic × branch × session negative matrix, nor certify the entire LIS/analyzer/PACS integration, clinical sign-off policy, PHI retention/restore, operator acceptance, or DICOM/LIS release readiness. RB-035 remains OPEN and Medical Laboratory remains PARTIAL until the full matrix and remaining release evidence pass.
+   
+## 2026-12-04 follow-up — independent validation and queue-count parity
+
+- Prevented assignment of a validator who performed the successful QC on the same result. The server applies this rule during preflight and repeats it after locking the order row, so a stale QC update cannot create a self-validation assignment.
+- Kept validation queue badges consistent with the visible list by passing the current authenticated user ID to the same queue filter. Self-QC orders are therefore excluded from both the list and its badge count.
+- Added source-contract coverage for both server-side self-QC checks and UI coverage ensuring the queue badge and list use the same identity-aware predicate.
+- These are targeted safeguards; they do not close the complete RB-035 matrix or certify the full LIS lifecycle.
+
+
+## 2026-12-04 follow-up — clinical vs finance analytics boundary
+
+- Medical-lab assignment flow now rejects a validator who performed the same order's QC twice: before the assignment transaction and again after the order row is locked. The validation queue badge receives the same authenticated user ID as its displayed order filter, so self-QC exclusions do not cause badge/list drift.
+- Diagnostic finance-only roles no longer receive a clinical cashier deep link. `diagnostic_finance` returns to `/diagnostics/center?tab=finance`; the cashier queue requires both diagnostics-read and billing-manage capability because the queue contains patient/referral context.
+- Partner statistics use an explicit data mode: center operations require `diagnostics.read/manage`, laboratory operations require `lab.read/manage`, and partner finance statistics require both `billing.read` and `analytics.read` and read only active-scope settlement aggregates.
+- Clinic finance roles with `analytics.read` but no `diagnostics.read/manage` no longer see clinical diagnostics statistics. The page does not issue a referral query for them. Server routes for `GET /diagnostics/referrals`, `GET /diagnostics/dashboard`, and direct referral detail require the active clinic diagnostics permission, in addition to the existing org/branch authorization.
+- Added frontend statistics-mode matrix tests, navigation allow/deny tests, backend referral/dashboard/detail contract tests and settlement aggregation tests. These targeted fixes do not close the full RB-035 matrix.

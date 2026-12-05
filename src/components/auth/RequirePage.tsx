@@ -87,7 +87,12 @@ export function getClinicFinanceRoleRedirect(
 
 export function isPublicGuestCatalogueRoute(pageId: string | null | undefined, pathname: string): boolean {
   const normalizedPath = pathname === '/school/' ? '/school' : pathname
-  return pageId === 'school' && normalizedPath === '/school'
+  if (pageId !== 'school') return false
+  // The published course detail route is a public catalogue preview. The API
+  // uses optional auth and withholds paid lesson content until an entitlement
+  // is verified; learner history and workspace routes remain private.
+  return normalizedPath === '/school'
+    || /^\/school\/course\/[^/]+\/?$/.test(normalizedPath)
 }
 
 export function RequirePage({

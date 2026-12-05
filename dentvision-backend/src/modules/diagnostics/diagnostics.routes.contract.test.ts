@@ -82,8 +82,12 @@ describe('diagnostics route contract', () => {
     const dashboardEnd = source.indexOf("diagnosticsRouter.post('/referrals/:id/ai-result'", dashboardStart);
     const dashboardRoute = source.slice(dashboardStart, dashboardEnd);
     expect(dashboardRoute).toContain('partnerReferralReadPermission({ centerId: q.centerId, labId: q.labId })');
-    expect(dashboardRoute).not.toContain("hasPartnerScopedPermission(req.user, 'billing.read')");
+    const dashboardGateEnd = dashboardRoute.indexOf('const branchIds');
+    const dashboardGate = dashboardRoute.slice(0, dashboardGateEnd);
+    expect(dashboardGate).not.toContain("'billing.read'");
+    expect(dashboardRoute).toContain("canReadFinance: await hasPartnerScopedPermission(req.user, 'billing.read')");
     expect(dashboardRoute).toContain('redactPartnerDashboardStats');
+    expect(dashboardRoute).toContain("canReadFinance: await hasPartnerScopedPermission(req.user, 'billing.read')");
 
     const referralsStart = source.indexOf("diagnosticsRouter.get('/referrals'");
     const referralsEnd = source.indexOf("diagnosticsRouter.post('/referrals'", referralsStart);
@@ -357,6 +361,19 @@ describe('diagnostics route contract', () => {
   });
 
 
+  it('separates clinic patient identity, medical detail, and billing access in referral lists', () => {
+    const start = source.indexOf("diagnosticsRouter.get('/referrals'");
+    const end = source.indexOf("diagnosticsRouter.post('/referrals'", start);
+    const route = source.slice(start, end);
+
+    expect(route).toContain("hasClinicScopedPermission(req.user, scope.clinicId, 'patients.read')");
+    expect(route).toContain("if (scope.clinicId && !canReadPatient && (q.search || q.patientId))");
+    expect(route).toContain('redactPartnerReferralForList(item, access)');
+    expect(source).toContain("if (access.canReadPatient === false)");
+    expect(source).toContain("delete visible.patient");
+    expect(source).toContain("'paid'");
+  });
+
   it('derives clinic and partner medical/file access from canonical scoped role permissions', () => {
     for (const roleKey of ['DOCTOR', 'ASSISTANT', 'OWNER', 'ADMIN', 'MANAGER']) {
       expect(CLINIC_ROLE_BY_KEY[roleKey].permissions).toContain('medical.read');
@@ -364,6 +381,7 @@ describe('diagnostics route contract', () => {
     for (const roleKey of ['CASHIER', 'ACCOUNTANT', 'RECEPTIONIST']) {
       expect(CLINIC_ROLE_BY_KEY[roleKey].permissions).not.toContain('medical.read');
     }
+    expect(CLINIC_ROLE_BY_KEY.RECEPTIONIST.permissions).toContain('patients.read');
 
     expect(PARTNER_ROLE_BY_KEY.DIAGNOSTIC_OWNER.permissions).toContain('files.read');
     expect(PARTNER_ROLE_BY_KEY.DIAGNOSTIC_OWNER.permissions).toContain('medical.read');

@@ -27,7 +27,10 @@ export function canShowDiagnosticsNavigationItem(item: DiagnosticsNavigationItem
   }
   if (item.id === 'register') return scopeType === 'CLINIC' && permissions.has('diagnostics.write');
   if (WORK_QUEUE_ITEMS.has(item.id)) return canReadWorkQueue;
-  if (item.id === 'statistics') return permissions.has('analytics.read');
+  if (item.id === 'statistics') {
+    if (scopeType === 'CLINIC') return permissions.has('analytics.read') && canReadDiagnostics;
+    return permissions.has('analytics.read');
+  }
   if (item.id === 'settings') return scopeType === 'CLINIC' && permissions.has('settings.manage');
   return true;
 }

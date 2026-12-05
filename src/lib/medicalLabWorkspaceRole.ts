@@ -23,6 +23,26 @@ export function isMedicalLabWorkspaceScope(scopeType?: string | null): boolean {
 }
 
 /**
+ * React Query cache scope for the authenticated laboratory workspace.
+ * User identity is required because one QueryClient may outlive an auth change.
+ */
+export function buildMedicalLabWorkspaceCacheScope(
+  userId: string | null | undefined,
+  organizationId: string,
+  scopeId: string,
+  branchId: string,
+  roleScope: string,
+): string {
+  return JSON.stringify([
+    String(userId || ''),
+    organizationId,
+    scopeId,
+    branchId,
+    roleScope,
+  ]);
+}
+
+/**
  * The role guide is a workspace orientation, not an authorization policy.
  * All actions remain gated by server-backed capabilities in the workspace.
  * Management roles must not fall through to the generic "employee" message.
@@ -130,4 +150,141 @@ export function resolveMedicalLabRoleGuide(
     description: 'Поток показывает, какие исследования ожидают действия. Откройте заказ, выполните доступный этап и передайте его следующей ответственной роли.',
     steps: ['Проверьте очередь исследований', 'Откройте заказ и выполните свой этап', 'Передайте результат на проверку или выпуск'],
   };
+}
+
+
+export type MedicalLabQueueId = 'all' | 'intake' | 'processing' | 'quality' | 'validation' | 'interpretation';
+
+export interface MedicalLabQueueView {
+  id: MedicalLabQueueId;
+  label: string;
+  statuses: readonly string[] | null;
+}
+
+const MEDICAL_LAB_QUEUE_DEFINITIONS: Record<Exclude<MedicalLabQueueId, 'all'>, Omit<MedicalLabQueueView, 'id'>> = {
+  intake: { label: 'Приёмка', statuses: ['ordered', 'sample_collected'] },
+  processing: { label: 'Исследования и доработка', statuses: ['received', 'processing', 'result_ready'] },
+  quality: { label: 'Контроль качества', statuses: ['result_ready'] },
+  validation: { label: 'Валидация', statuses: ['result_ready'] },
+  interpretation: { label: 'Интерпретация', statuses: ['verified'] },
+};
+
+const MEDICAL_LAB_ALL_QUEUE: MedicalLabQueueView = {
+  id: 'all',
+  label: 'Все направления',
+  statuses: null,
+};
+
+/**
+ * Builds only the task queues supported by the active member's server-issued
+ * capabilities. This controls presentation, never grants API access.
+ */
+export function resolveMedicalLabQueueViews(
+  roleKey: string | null | undefined,
+  capabilities: readonly string[],
+): MedicalLabQueueView[] {
+  const available = new Set(capabilities);
+  const roles = roleTokens(roleKey);
+  const management = roles.some((role) =>
+    ['owner', 'admin', 'manager', 'director'].some((value) =>
+      role === value || role.endsWith(`.${value}`) || role.endsWith(`_${value}`),
+    ),
+  );
+  const views: MedicalLabQueueView[] = [];
+
+  if (available.has('specimen.collect') || available.has('specimen.receive')) {
+    views.push({ id: 'intake', ...MEDICAL_LAB_QUEUE_DEFINITIONS.intake });
+  }
+  if (available.has('order.process') || available.has('result.write')) {
+    views.push({ id: 'processing', ...MEDICAL_LAB_QUEUE_DEFINITIONS.processing });
+  }
+  if (available.has('quality.perform')) {
+    views.push({ id: 'quality', ...MEDICAL_LAB_QUEUE_DEFINITIONS.quality });
+  }
+  if (available.has('result.verify')) {
+    views.push({ id: 'validation', ...MEDICAL_LAB_QUEUE_DEFINITIONS.validation });
+  }
+  if (available.has('result.interpret')) {
+    views.push({ id: 'interpretation', ...MEDICAL_LAB_QUEUE_DEFINITIONS.interpretation });
+  }
+
+  if (views.length > 1 && (management || roles.length > 1)) {
+    return [MEDICAL_LAB_ALL_QUEUE, ...views];
+  }
+  return views;
+}
+
+export function resolveMedicalLabDefaultQueue(
+  roleKey: string | null | undefined,
+  views: readonly MedicalLabQueueView[],
+): MedicalLabQueueView | null {
+  if (views.length === 0) return null;
+
+  const preferredByRole: Partial<Record<MedicalLabRoleGuideKind, MedicalLabQueueId>> = {
+    reception: 'intake',
+    technician: 'processing',
+    quality: 'quality',
+    validation: 'validation',
+    interpretation: 'interpretation',
+    management: 'all',
+  };
+  const preferred = preferredByRole[resolveMedicalLabRoleGuide(roleKey).kind];
+  return views.find((view) => view.id === preferred) || views[0];
+}
+
+export function resolveMedicalLabQueueSelection(
+  requestedId: string | null | undefined,
+  views: readonly MedicalLabQueueView[],
+  fallbackId?: MedicalLabQueueId | null,
+): MedicalLabQueueView | null {
+  const requested = views.find((view) => view.id === requestedId);
+  if (requested) return requested;
+  return views.find((view) => view.id === fallbackId) || views[0] || null;
+}
+
+export function filterMedicalLabOrdersByQueue<T extends { status: string; metadata?: unknown; interpretation?: string | null }>(
+  orders: readonly T[],
+  queue: MedicalLabQueueView | null | undefined,
+  currentUserId?: string | null,
+): T[] {
+  if (!queue || !queue.statuses) return [...orders];
+
+  const qualityControlOf = (order: T): Record<string, unknown> => {
+    const metadata = order.metadata;
+    if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return {};
+    const qualityControl = (metadata as Record<string, unknown>).qualityControl;
+    return qualityControl && typeof qualityControl === 'object' && !Array.isArray(qualityControl)
+      ? qualityControl as Record<string, unknown>
+      : {};
+  };
+
+  if (queue.id === 'processing') {
+    return orders.filter((order) =>
+      order.status === 'received'
+      || order.status === 'processing'
+      || (order.status === 'result_ready' && qualityControlOf(order).decision === 'failed'),
+    );
+  }
+  if (queue.id === 'quality') {
+    return orders.filter((order) => {
+      if (!queue.statuses?.includes(order.status)) return false;
+      const qualityControl = qualityControlOf(order);
+      return !qualityControl.decision && !qualityControl.performedByUserId && !qualityControl.performedAt;
+    });
+  }
+  if (queue.id === 'validation') {
+    return orders.filter((order) => {
+      if (!queue.statuses?.includes(order.status)) return false;
+      const qualityControl = qualityControlOf(order);
+      return qualityControl.decision === 'passed'
+        && Boolean(qualityControl.performedByUserId)
+        && (!currentUserId || qualityControl.performedByUserId !== currentUserId);
+    });
+  }
+  if (queue.id === 'interpretation') {
+    return orders.filter((order) => queue.statuses?.includes(order.status) && !order.interpretation?.trim());
+  }
+
+  const statuses = new Set(queue.statuses);
+  return orders.filter((order) => statuses.has(order.status));
 }

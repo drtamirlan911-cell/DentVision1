@@ -68,6 +68,7 @@ function routeReadySelector(route: string): string | null {
   if (pathname === '/crm/treatment-plans') return '[data-testid="treatment-plans-page"]';
   if (pathname === '/shop') return '[data-testid="shop-page"]';
   if (pathname === '/school') return '[data-testid="academy-page"]';
+  if (pathname === '/diagnostics') return '[data-testid="diagnostics-dashboard"]';
   return null;
 }
 
@@ -87,22 +88,28 @@ async function waitForVisualReady(page: Page, route: string) {
     if (!root) return false;
     const text = (root.innerText || '').trim();
     if (text.length < 20) return false;
-    const children = Array.from(root.children);
-    const hasFullscreenSpinner = children.some((child) => {
-      const element = child as HTMLElement;
-      const rect = element.getBoundingClientRect();
-      const spinner = element.querySelector('.animate-spin');
-      return Boolean(spinner)
-        && rect.width >= window.innerWidth * 0.85
-        && rect.height >= window.innerHeight * 0.75
-        && element.innerText.trim().length < 20;
+    const hasBlockingSpinner = Array.from(root.querySelectorAll('.animate-spin')).some((spinner) => {
+      let container = (spinner as HTMLElement).parentElement;
+      while (container && container !== root) {
+        const rect = container.getBoundingClientRect();
+        const isViewportSized = rect.width >= window.innerWidth * 0.85
+          && rect.height >= window.innerHeight * 0.75;
+        const textLength = (container.innerText || '').trim().length;
+        if (isViewportSized && textLength < 50) return true;
+        container = container.parentElement;
+      }
+      return false;
     });
-    return !hasFullscreenSpinner;
+    return !hasBlockingSpinner;
   }, undefined, { timeout: 10000 });
 
   const selector = routeReadySelector(route);
   if (selector) {
     await expect(page.locator(selector)).toHaveAttribute('data-loading', 'false', { timeout: 25000 });
+    if (new URL(route, BASE_URL).pathname === '/diagnostics') {
+      await expect(page.locator(selector)).toHaveAttribute('data-error', 'false', { timeout: 5000 });
+      await expect(page.getByRole('heading', { name: 'Диагностика', exact: true })).toBeVisible({ timeout: 5000 });
+    }
   }
 }
 

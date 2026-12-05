@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { isExpectedOptionalReadNavigationCancellation } from '../helpers/expected-navigation-cancellation';
 
 const BASE_URL = process.env.PLAYWRIGHT_UI_URL || 'http://127.0.0.1:3000';
 const API_BASE_URL = process.env.VITE_API_URL || 'http://127.0.0.1:3001';
@@ -112,7 +113,7 @@ const SPECIALIST_PARTNER_ROLES: readonly (Role & {
   { id: 'radiologist', email: 'radiologist@test.com', label: 'Рентгенолог', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-results', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=worklist', primarySidebarLabel: 'Назначенные исследования', forbiddenSidebarLabels: ['Сотрудники', 'Финансы и расчёты'], deniedTabPath: '/diagnostics/center?tab=team' },
   { id: 'radiology-technician', email: 'radiology-technician@test.com', label: 'Рентген-лаборант', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=worklist', primarySidebarLabel: 'Назначенные исследования', forbiddenSidebarLabels: ['Сотрудники', 'Финансы и расчёты', 'Настройки центра'], deniedTabPath: '/diagnostics/center?tab=team' },
   { id: 'diagnostic-reception', email: 'diagnostic-reception@test.com', label: 'Регистратура диагностического центра', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=worklist', primarySidebarLabel: 'Входящая очередь', forbiddenSidebarLabels: ['Касса', 'Сотрудники'], deniedTabPath: '/diagnostics/center?tab=team' },
-  { id: 'diagnostic-finance', email: 'diagnostic-finance@test.com', label: 'Финансы диагностического центра', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-statistics', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=finance', primarySidebarLabel: 'Расчёты и выплаты', forbiddenSidebarLabels: ['Касса и оплаты', 'Рабочая очередь', 'Назначенные исследования', 'Результаты'], deniedTabPath: '/diagnostics/center?tab=team' },
+  { id: 'diagnostic-finance', email: 'diagnostic-finance@test.com', label: 'Финансы диагностического центра', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-statistics', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=finance', primarySidebarLabel: 'Расчёты и выплаты', forbiddenSidebarLabels: ['Рабочая очередь', 'Назначенные исследования', 'Результаты', 'Касса'], deniedTabPath: '/diagnostics/center?tab=team' },
   { id: 'diagnostic-quality', email: 'diagnostic-quality@test.com', label: 'Контроль качества диагностики', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-results', 'diagnostics-statistics', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/results', primarySidebarLabel: 'Результаты на проверку', forbiddenSidebarLabels: ['Сотрудники', 'Финансы и расчёты'], deniedTabPath: '/diagnostics/center?tab=team' },
 
   { id: 'medical-lab-admin', email: 'medical-lab-admin@test.com', label: 'Администратор медицинской лаборатории', family: 'medical-lab', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-laboratories', 'diagnostics-results', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/lab?workspace=medical-lab', primarySidebarLabel: 'Заказы и образцы', teamPath: '/diagnostics/workspace?tab=team' },
@@ -315,6 +316,22 @@ async function login(page: Page, email: string) {
   await waitForRouteActivity(page, email, 'post-login');
   page.off('request', captureGuestSession);
   expect(guestSessionRequests, email + ': guest session must not race authenticated login').toEqual([]);
+}
+
+async function activateSeededClinicWorkspace(page: Page) {
+  const trigger = page.getByTestId('workspace-switcher-trigger')
+  await expect(trigger, 'workspace switcher must hydrate before tenant assertions').toBeVisible({ timeout: 15000 })
+  const activeLabel = await trigger.getAttribute('aria-label') || ''
+  if (activeLabel.includes('E2E Clinic A')) return
+
+  await trigger.click()
+  const menu = page.getByTestId('workspace-switcher-menu')
+  await expect(menu, 'workspace menu must open before choosing the seeded tenant').toBeVisible({ timeout: 10000 })
+  const clinic = menu.locator('button[data-workspace-scope="CLINIC"]').filter({ hasText: 'E2E Clinic A' })
+  await expect(clinic, 'the canonical E2E Clinic A workspace must be unique').toHaveCount(1)
+  await clinic.click()
+  await expect(menu).toBeHidden({ timeout: 15000 })
+  await expect(trigger, 'tenant isolation must run inside E2E Clinic A').toHaveAttribute('aria-label', /E2E Clinic A/)
 }
 
 async function activatePartnerWorkspace(page: Page, role: Role) {
@@ -562,6 +579,11 @@ function collectors(page: Page) {
     const belongsToPreviousDocument = requestEpoch !== undefined && requestEpoch < ledger.epoch;
     const navigationAbort = /ERR_ABORTED|Load request cancelled/i.test(errorText);
     const failureLabel = request.method() + ' ' + request.url() + ' :: ' + errorText;
+
+    if (isExpectedOptionalReadNavigationCancellation(request.method(), request.url(), errorText, API_BASE_URL)) {
+      problems.navigationCancellations.push(failureLabel);
+      return;
+    }
 
     if (belongsToPreviousDocument) {
       if (navigationAbort) problems.navigationCancellations.push(failureLabel);
@@ -1126,6 +1148,7 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
     test.skip(info.project.name !== 'role-1280', 'Tenant isolation is a data-scope contract; execute once per CI run');
     const problems=collectors(page);
     await login(page,'owner-a@test.com');
+    await activateSeededClinicWorkspace(page);
     // Route changes can settle before the workspace context label is hydrated.
     // Wait for the active tenant identity before starting the isolation assertions.
     await expect.poll(() => page.locator('body').innerText().catch(() => ''), {
@@ -1134,6 +1157,7 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
     }).toContain('E2E Clinic A');
     for(const route of ['/crm/patients','/crm/schedule','/crm/finance','/crm/inventory']){
       await page.goto(BASE_URL+route,{waitUntil:'domcontentloaded',timeout:30000});
+      await waitForRouteActivity(page, 'owner', route);
       expect(await page.locator('body').innerText()).not.toContain('E2E Clinic B');
     }
     expect(problems.console).toEqual([]);
@@ -1362,7 +1386,7 @@ test.describe('Specialist partner workspace role acceptance', () => {
         JSON.stringify({ role: role.id, project: info.project.name, home: role.home, deniedTabPath: role.deniedTabPath || null, sidebarText }, null, 2),
         'utf8',
       );
-      expect(problems.console, role.id + ': browser console errors').toEqual([]);
+      expect(problems.console, role.id + ': browser console errors; HTTP responses: ' + problems.http.join(', ')).toEqual([]);
       expect(problems.page, role.id + ': page runtime errors').toEqual([]);
       expect(problems.requests, role.id + ': failed browser requests').toEqual([]);
       expect(problems.server, role.id + ': server errors').toEqual([]);

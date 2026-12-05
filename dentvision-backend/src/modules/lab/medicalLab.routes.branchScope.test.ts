@@ -18,7 +18,7 @@ describe('medical lab branch isolation contract', () => {
     expect(source).toContain('o."labId" = $1');
     expect(source).not.toContain('o."labId" = ${args.length}');
     expect(source).toContain('branchId: { in: branchIds }');
-    expect(source).toContain('p."branchId" = ANY(${args.length}::text[])');
+    expect(source).toContain('p."branchId" = ANY($${args.length}::text[])');
   });
 
   it('keeps optional medical-lab order filters bound after the tenant scope parameter', () => {
@@ -39,6 +39,13 @@ describe('medical lab branch isolation contract', () => {
     expect(source).not.toContain('if (!write && order.clinicId) return assertClinicOrgAccess(user!, order.clinicId)');
     expect(source).not.toContain('assertOrgAccess(user!, order.clinicId)');
     expect(source).not.toContain('assertOrgAccess(req.user!, clinicId)');
+  });
+
+  it('uses the unique authenticated branch assignment when no branch is explicitly selected', () => {
+    const start = source.indexOf('async function resolveActiveMedicalLabBranchId');
+    const end = source.indexOf('async function resolveDefaultMedicalLabBranchId', start);
+    const resolver = source.slice(start, end);
+    expect(resolver).toContain('user?.branchId || user?.assignedBranchId');
   });
 
   it('resolves laboratory scope from the original organization entity id', () => {
