@@ -428,6 +428,19 @@ medicalLabLifecycleRouter.post('/orders/:id/assignments', async (req: AuthReques
       if (String(qualityControl.performedByUserId) === assigneeUserId) {
         return res.status(409).json({ ok: false, error: 'Сотрудник, выполнивший QC, не может валидировать тот же результат', code: 'MEDICAL_LAB_VALIDATOR_SELF_QC' } satisfies ApiResponse);
       }
+      const authoredResult = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
+        `SELECT "id" FROM "medical_lab_order_tests"
+          WHERE "orderId"=$1 AND "metadata" ->> 'resultEnteredByUserId' = $2
+          LIMIT 1`,
+        order.id, assigneeUserId,
+      );
+      if (authoredResult.length) {
+        return res.status(409).json({
+          ok: false,
+          error: 'Валидатор не может быть назначен на результат, который он сам ввёл',
+          code: 'MEDICAL_LAB_VALIDATOR_SELF_AUTHORED_RESULT',
+        } satisfies ApiResponse);
+      }
     } else if (order.status !== 'verified' || String(order.interpretation || '').trim()) {
       return res.status(409).json({ ok: false, error: 'Врача можно назначить только на проверенный результат, ожидающий интерпретации', code: 'MEDICAL_LAB_INTERPRETATION_NOT_PENDING' } satisfies ApiResponse);
     }
@@ -447,6 +460,15 @@ medicalLabLifecycleRouter.post('/orders/:id/assignments', async (req: AuthReques
         }
         if (String(qc.performedByUserId) === assigneeUserId) {
           throw new Error('Валидатор не может быть назначен на результат, который он сам проверял в рамках QC.');
+        }
+        const lockedAuthoredResults = await tx.$queryRawUnsafe<Array<{ id: string }>>(
+          `SELECT "id" FROM "medical_lab_order_tests"
+            WHERE "orderId"=$1 AND "metadata" ->> 'resultEnteredByUserId' = $2
+            LIMIT 1`,
+          order.id, assigneeUserId,
+        );
+        if (lockedAuthoredResults.length) {
+          throw new Error('Валидатор не может быть назначен на результат, который он сам ввёл.');
         }
       } else if (locked[0].status !== 'verified' || String(locked[0].interpretation || '').trim()) {
         throw new Error('Этап интерпретации уже завершён или больше не ожидает назначения.');
@@ -672,11 +694,21 @@ medicalLabLifecycleRouter.get('/orders', async (req: AuthRequest, res) => {
               FROM "medical_lab_order_assignments" assignment
              WHERE assignment."orderId" = o."id"
                AND assignment."labId" = o."labId"
-               AND assignment."assigneeUserId" = $${assigneeParameter}
-               AND assignment."assignmentRole" = ANY($${rolesParameter}::text[])
+               AND assignment."assigneeUserId" = ${assigneeParameter}
+               AND assignment."assignmentRole" = ANY(${rolesParameter}::text[])
                AND assignment."status" = 'active'
           )`,
         );
+        if (scope.assignmentRoles.includes('validator')) {
+          where.push(
+            `NOT EXISTS (
+              SELECT 1
+                FROM "medical_lab_order_tests" authored_test
+               WHERE authored_test."orderId" = o."id"
+                 AND authored_test."metadata" ->> 'resultEnteredByUserId' = ${assigneeParameter}
+            )`,
+          );
+        }
       }
     } else if (req.user?.clinicId) {
       const clinicId = req.user.clinicId;
