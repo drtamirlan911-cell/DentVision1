@@ -171,6 +171,18 @@ describe('clinic diagnostics projections', () => {
   });
 
 
+  it('does not expose the linked clinic patient record in a partner operational queue', () => {
+    const visible = redactPartnerReferralForList(referral, {
+      canReadClinical: false,
+      canReadFinance: false,
+      canReadFiles: false,
+    });
+
+    expect(visible.patientName).toBe('Patient One');
+    expect(visible).not.toHaveProperty('patientId');
+    expect(visible).not.toHaveProperty('patient');
+  });
+
   it('allows receptionist patient identity without exposing medical or billing fields', () => {
     const visible = redactPartnerReferralForList(referral, {
       canReadClinical: false,
