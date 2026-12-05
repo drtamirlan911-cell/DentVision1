@@ -23,6 +23,26 @@ export function isMedicalLabWorkspaceScope(scopeType?: string | null): boolean {
 }
 
 /**
+ * React Query cache scope for the authenticated laboratory workspace.
+ * User identity is required because one QueryClient may outlive an auth change.
+ */
+export function buildMedicalLabWorkspaceCacheScope(
+  userId: string | null | undefined,
+  organizationId: string,
+  scopeId: string,
+  branchId: string,
+  roleScope: string,
+): string {
+  return JSON.stringify([
+    String(userId || ''),
+    organizationId,
+    scopeId,
+    branchId,
+    roleScope,
+  ]);
+}
+
+/**
  * The role guide is a workspace orientation, not an authorization policy.
  * All actions remain gated by server-backed capabilities in the workspace.
  * Management roles must not fall through to the generic "employee" message.

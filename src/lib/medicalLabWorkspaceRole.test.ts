@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { filterMedicalLabOrdersByQueue, isMedicalLabWorkspaceScope, resolveMedicalLabDefaultQueue, resolveMedicalLabQueueSelection, resolveMedicalLabQueueViews, resolveMedicalLabRoleGuide } from './medicalLabWorkspaceRole';
+import { buildMedicalLabWorkspaceCacheScope, filterMedicalLabOrdersByQueue, isMedicalLabWorkspaceScope, resolveMedicalLabDefaultQueue, resolveMedicalLabQueueSelection, resolveMedicalLabQueueViews, resolveMedicalLabRoleGuide } from './medicalLabWorkspaceRole';
+
+describe('medical laboratory workspace cache scope', () => {
+  it('keeps the same workspace isolated between authenticated users', () => {
+    const firstUser = buildMedicalLabWorkspaceCacheScope('user-a', 'org-1', 'lab-1', 'branch-1', 'medical_lab_technician');
+    const secondUser = buildMedicalLabWorkspaceCacheScope('user-b', 'org-1', 'lab-1', 'branch-1', 'medical_lab_technician');
+    expect(secondUser).not.toBe(firstUser);
+  });
+
+  it('keeps organization, branch and role scope in the cache identity', () => {
+    const base = buildMedicalLabWorkspaceCacheScope('user-a', 'org-1', 'lab-1', 'branch-1', 'medical_lab_technician');
+    expect(buildMedicalLabWorkspaceCacheScope('user-a', 'org-2', 'lab-1', 'branch-1', 'medical_lab_technician')).not.toBe(base);
+    expect(buildMedicalLabWorkspaceCacheScope('user-a', 'org-1', 'lab-1', 'branch-2', 'medical_lab_technician')).not.toBe(base);
+    expect(buildMedicalLabWorkspaceCacheScope('user-a', 'org-1', 'lab-1', 'branch-1', 'medical_lab_validator')).not.toBe(base);
+  });
+});
 
 describe('medical laboratory workspace role guide', () => {
   it.each(['LABORATORY', 'MEDICAL_LAB', 'MEDICAL_LABORATORY'])('recognizes %s as a medical-lab scope', (scope) => {

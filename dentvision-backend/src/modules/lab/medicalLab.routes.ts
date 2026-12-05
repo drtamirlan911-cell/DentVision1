@@ -119,7 +119,7 @@ async function resolveActiveMedicalLabBranchId(
   user: AuthRequest['user'],
   labId: string,
 ): Promise<string | null> {
-  const branchId = String(user?.branchId || '').trim();
+  const branchId = String(user?.branchId || user?.assignedBranchId || '').trim();
   if (!branchId || !user?.organizationId) return null;
   const rows = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
     `SELECT branch."id"
@@ -1228,13 +1228,19 @@ medicalLabLifecycleRouter.post('/orders/:id/quality-control', async (req: AuthRe
       performedByUserId: req.user!.id,
       performedAt: new Date().toISOString(),
     };
+    let qcAlreadyRecorded = false;
     await prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRawUnsafe<Array<{ id: string; status: string }>>(
-        `SELECT "id","status" FROM "medical_lab_orders" WHERE "id"=$1 FOR UPDATE`,
+      const locked = await tx.$queryRawUnsafe<Array<{ id: string; status: string; metadata: unknown }>>(
+        `SELECT "id","status","metadata" FROM "medical_lab_orders" WHERE "id"=$1 FOR UPDATE`,
         order.id,
       );
       if (!locked[0] || locked[0].status !== 'result_ready') {
         throw new Error('Medical laboratory order changed before QC was recorded');
+      }
+      const lockedPreviousQualityControl = jsonObject(jsonObject(locked[0].metadata).qualityControl);
+      if (lockedPreviousQualityControl.performedAt) {
+        qcAlreadyRecorded = true;
+        return;
       }
       const changed = await tx.$executeRawUnsafe(
         `UPDATE "medical_lab_orders"
@@ -1250,6 +1256,13 @@ medicalLabLifecycleRouter.post('/orders/:id/quality-control', async (req: AuthRe
         qualityControl.note, req.user!.id,
       );
     });
+    if (qcAlreadyRecorded) {
+      return res.status(409).json({
+        ok: false,
+        error: 'Решение QC уже зафиксировано. Для повторной проверки верните заказ на доработку и внесите новый полный набор результатов.',
+        code: 'MEDICAL_LAB_QC_ALREADY_RECORDED',
+      } satisfies ApiResponse);
+    }
     publish('medicalLabQuality.completed', { orderId: order.id, clinicId: order.clinicId, patientId: order.patientId, decision, userId: req.user!.id });
     return res.json({ ok: true, data: await getOrder(order.id) } satisfies ApiResponse);
   } catch (e: any) { return res.status(400).json({ ok: false, error: e.message || 'Не удалось выполнить контроль качества' } satisfies ApiResponse); }
