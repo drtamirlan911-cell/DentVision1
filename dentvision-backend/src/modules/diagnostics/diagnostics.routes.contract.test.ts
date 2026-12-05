@@ -82,8 +82,12 @@ describe('diagnostics route contract', () => {
     const dashboardEnd = source.indexOf("diagnosticsRouter.post('/referrals/:id/ai-result'", dashboardStart);
     const dashboardRoute = source.slice(dashboardStart, dashboardEnd);
     expect(dashboardRoute).toContain('partnerReferralReadPermission({ centerId: q.centerId, labId: q.labId })');
-    expect(dashboardRoute).not.toContain("hasPartnerScopedPermission(req.user, 'billing.read')");
+    const dashboardGateEnd = dashboardRoute.indexOf('const branchIds');
+    const dashboardGate = dashboardRoute.slice(0, dashboardGateEnd);
+    expect(dashboardGate).not.toContain("'billing.read'");
+    expect(dashboardRoute).toContain("canReadFinance: await hasPartnerScopedPermission(req.user, 'billing.read')");
     expect(dashboardRoute).toContain('redactPartnerDashboardStats');
+    expect(dashboardRoute).toContain("canReadFinance: await hasPartnerScopedPermission(req.user, 'billing.read')");
 
     const referralsStart = source.indexOf("diagnosticsRouter.get('/referrals'");
     const referralsEnd = source.indexOf("diagnosticsRouter.post('/referrals'", referralsStart);
