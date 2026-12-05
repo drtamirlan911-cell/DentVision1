@@ -307,6 +307,7 @@ async function hasPartnerScopedPermission(
 const PARTNER_FINANCE_FIELDS = [
   'cost',
   'platformFee',
+  'paid',
   'paidAt',
   'settlementId',
   'commissionMinor',
@@ -510,13 +511,22 @@ function redactPartnerOperationalReferral<T extends object>(referral: T): T {
 /** Apply three independent partner capabilities to referral list/detail projections. */
 export function redactPartnerReferralForList<T extends object>(
   referral: T,
-  access: { canReadClinical: boolean; canReadFinance: boolean; canReadFiles: boolean },
+  access: { canReadClinical: boolean; canReadFinance: boolean; canReadFiles: boolean; canReadPatient?: boolean },
 ): T {
   if (!referral || typeof referral !== 'object') return referral;
   let visible = { ...referral } as Record<string, unknown>;
   if (!access.canReadFinance) visible = redactPartnerReferralFinancials(visible);
   if (!access.canReadClinical) visible = redactPartnerOperationalReferral(visible);
   if (!access.canReadFiles) delete visible.files;
+  // Clinic patient identity is independently governed by patients.read;
+  // clinical details remain governed by medical.read.
+  if (access.canReadPatient === false) {
+    delete visible.patientId;
+    delete visible.patientName;
+    delete visible.patient;
+  } else if (access.canReadPatient === true && 'patientId' in referral) {
+    visible.patientId = (referral as Record<string, unknown>).patientId;
+  }
   return visible as T;
 }
 
@@ -1228,6 +1238,7 @@ diagnosticsRouter.get('/referrals', async (req: AuthRequest, res) => {
             canReadClinical: await canReadClinicDiagnosticFiles(req.user, { clinicId: scope.clinicId! }),
             canReadFinance: await hasClinicScopedPermission(req.user, scope.clinicId!, 'billing.read'),
             canReadFiles: await canReadClinicDiagnosticFiles(req.user, { clinicId: scope.clinicId! }),
+            canReadPatient: await hasClinicScopedPermission(req.user, scope.clinicId!, 'patients.read'),
           }
         : { canReadClinical: true, canReadFinance: true, canReadFiles: true };
     const visibleData = (isPartnerScope || isClinicScope)
@@ -1728,6 +1739,7 @@ diagnosticsRouter.get('/dashboard', async (req: AuthRequest, res) => {
           canReadClinical: await canReadClinicDiagnosticFiles(req.user, { clinicId: requestedScope.clinicId! }),
           canReadFinance: await hasClinicScopedPermission(req.user, requestedScope.clinicId!, 'billing.read'),
           canReadFiles: await canReadClinicDiagnosticFiles(req.user, { clinicId: requestedScope.clinicId! }),
+          canReadPatient: await hasClinicScopedPermission(req.user, requestedScope.clinicId!, 'patients.read'),
         }
       : null;
     const visibleStats = isPartnerScope
