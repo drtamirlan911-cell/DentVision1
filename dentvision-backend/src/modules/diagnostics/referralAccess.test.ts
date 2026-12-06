@@ -145,7 +145,8 @@ describe('clinic diagnostics projections', () => {
     });
 
     expect(visible).toMatchObject({ id: 'referral-1', status: 'SENT' });
-    for (const key of ['patientId', 'patientName', 'patient', 'patientIin', 'patientBirth', 'patientPhone', 'allergies', 'specialNotes', 'result', 'files', 'cost', 'platformFee', 'paid', 'commissionMinor']) {
+    expect(visible.paid).toBe(true);
+    for (const key of ['patientId', 'patientName', 'patient', 'patientIin', 'patientBirth', 'patientPhone', 'allergies', 'specialNotes', 'result', 'files', 'cost', 'platformFee', 'commissionMinor']) {
       expect(visible).not.toHaveProperty(key);
     }
   });
@@ -183,7 +184,7 @@ describe('clinic diagnostics projections', () => {
     expect(visible).not.toHaveProperty('patient');
   });
 
-  it('allows receptionist patient identity without exposing medical or billing fields', () => {
+  it('allows receptionist identity and operational payment state without clinical or monetary details', () => {
     const visible = redactPartnerReferralForList(referral, {
       canReadClinical: false,
       canReadFinance: false,
@@ -196,8 +197,9 @@ describe('clinic diagnostics projections', () => {
       patientName: 'Patient One',
       patient: { firstName: 'Patient', lastName: 'One' },
       status: 'SENT',
+      paid: true,
     });
-    for (const key of ['patientIin', 'patientBirth', 'patientPhone', 'allergies', 'specialNotes', 'result', 'files', 'cost', 'platformFee', 'paid']) {
+    for (const key of ['patientIin', 'patientBirth', 'patientPhone', 'allergies', 'specialNotes', 'result', 'files', 'cost', 'platformFee']) {
       expect(visible).not.toHaveProperty(key);
     }
   });

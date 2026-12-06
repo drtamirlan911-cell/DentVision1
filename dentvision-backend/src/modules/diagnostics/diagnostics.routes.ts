@@ -304,9 +304,13 @@ async function hasPartnerScopedPermission(
   return partnerRoleKeysHavePermission(await activePartnerRoleKeys(user), permission);
 }
 
+/**
+ * Monetary and settlement details require billing.read. The boolean `paid`
+ * remains visible as an operational work-queue signal; timestamps and amounts
+ * stay finance-gated.
+ */
 const PARTNER_FINANCE_FIELDS = [
   'cost',
-  'paid',
   'platformFee',
   'paidAt',
   'settlementId',
