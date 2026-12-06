@@ -115,7 +115,7 @@ async function writeEvidence(page: Page, role: AgentRole, viewportId: string, ch
   // Preserve a full-page baseline and an after-action screenshot. Scroll/restore
   // checkpoints keep compact text + geometry evidence; duplicating full-page PNG
   // and HTML at every checkpoint made CI artifacts exceed 1.7 GB.
-  const detailedCheckpoint = checkpoint === '00_entry' || checkpoint.startsWith('01_') || checkpoint.includes('_after_action');
+  const detailedCheckpoint = checkpoint === '00_entry' || checkpoint.startsWith('01_') || checkpoint.includes('_after_action') || checkpoint.endsWith('_read_only');
   if (detailedCheckpoint) {
     // Full-page captures at 390px repeatedly exhausted the mobile Chromium
     // renderer in the role matrix. The mobile route still gets a viewport
