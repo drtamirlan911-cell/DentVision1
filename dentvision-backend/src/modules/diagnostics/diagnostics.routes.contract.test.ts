@@ -109,7 +109,10 @@ describe('diagnostics route contract', () => {
     const dashboardRoute = source.slice(dashboardStart, dashboardEnd);
     expect(dashboardRoute).toContain('partnerReferralReadPermission({ centerId: q.centerId, labId: q.labId })');
     expect(dashboardRoute).toContain('redactPartnerDashboardStats');
-    expect(dashboardRoute).not.toContain("hasPartnerScopedPermission(req.user, 'billing.read')");
+    const dashboardGateEnd = dashboardRoute.indexOf('const branchIds');
+    const dashboardGate = dashboardRoute.slice(0, dashboardGateEnd);
+    expect(dashboardGate).not.toContain("hasPartnerScopedPermission(req.user, 'billing.read')");
+    expect(dashboardRoute).toContain("canReadFinance: await hasPartnerScopedPermission(req.user, 'billing.read')");
   });
 
   it('separates settlement visibility from permission to issue a Kaspi invoice', () => {
