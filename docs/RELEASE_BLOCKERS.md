@@ -1128,3 +1128,12 @@ The 2026-11-26 CRM-only / commission-only amendment was an incorrect interpretat
 - Partner verticals remain PARTIAL until paid-entitlement enforcement, dunning / recovery, proration / credits, refunds / credit notes, VAT / EDS, bank reconciliation, official Kaspi acceptance, payout and full operational lifecycle evidence are complete.
 
 **Release remains NOT READY.** This correction fixes commercial-policy alignment; it does not close staging, privacy, legal, provider, mobile, RB-029, RB-031, RB-033, RB-035 or product-completeness blockers.
+
+## 2026-12-06 — PR #355 candidate update (exact-head verification pending)
+
+- Candidate branch remains feature/medical-lab-role-queues-20261204, PR #355 → main; code checkpoint 9bd4cfd4faf9d9cb1c0f18408beae070f466e2c7.
+- Corrected diagnostics operational-vs-finance redaction, updated its route contract, implemented canonical organization-scoped partner invitation authorization with role-family and permission checks, added unit coverage, and fixed Visual Agent read-only/scrolled PNG evidence collection. Release-gate thresholds and protected role boundaries were not loosened.
+- CI 47672459789, Quality Gate 47672459791, RB-034 47672460437 were in progress at the last status check. These are not passes; final docs changes also require fresh exact-head checks.
+- No blocker is closed by these changes. RB-029, RB-031, RB-033, RB-035, staging/restore, legal/EDS, live Kaspi/provider, full partner economics enforcement and complete vertical/workflow acceptance remain OPEN/PARTIAL as previously recorded.
+- Release status: NOT READY. Do not merge #355 until all exact-head required checks and release gates succeed. No production/staging operation or main write was performed.
+
