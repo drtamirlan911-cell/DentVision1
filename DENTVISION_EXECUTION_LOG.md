@@ -3190,3 +3190,15 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - Follow-up: the GitHub REST ref update started Quality Gate on `push`, but the full CI workflow did not start because its push filter covered only `main`. Added `integrate/**` to the CI push trigger and unified push/PR concurrency by source branch, so connector-updated integration branches receive the full release matrix without retaining duplicate runs.
 - Verification so far: Prettier check and `git diff --check` pass. A new exact-head workflow run is required before claiming full CI success or changing release status.
 - No production/staging database, PHI, secrets, provider payment, legal signature or deployment was touched.
+
+## 2026-12-06 — PR #355 Medical Lab, IAM and release-evidence corrections
+
+- All active work remains on branch feature/medical-lab-role-queues-20261204 through PR #355 → main; no new branch was created and main was not written directly.
+- Code checkpoint before this documentation entry: 9bd4cfd4faf9d9cb1c0f18408beae070f466e2c7. PR #355 is open and mergeable; do not treat mergeability as approval.
+- Corrected diagnostics finance redaction so the operational paid state remains visible while financial details stay gated by billing.read. Tightened the dashboard contract test to distinguish the operational permission gate from finance-field redaction.
+- Added canonical organization-scoped invitation authorization using PARTNER_ROLE_BY_KEY, organization vertical and explicit ORGANIZATION scope plus staff.write / staff.manage. The legacy manager check remains supported. Branch managers and finance-only roles do not gain invitation administration. GET/create/revoke invitation routes use this gate; staff-role mutation authorization remains on the stricter existing manager check.
+- Added unit coverage for Medical Lab admin access, branch-manager/finance denial, and medical-vs-dental vertical separation.
+- Fixed Visual Agent evidence collection for read-only partner roles: both the initial read-only screen and a scrolled checkpoint produce PNGs. The release gate minimum was not lowered; this addresses a false evidence shortfall for a one-route specialist role.
+- Exact code-head workflow runs at checkpoint: CI 47672459789, Quality Gate 47672459791, RB-034 47672460437. All were in progress when inspected; CI jobs backend-lint, frontend-lint, lint-test and E2E were in progress. No passing claim is made.
+- The documentation commits that follow this checkpoint change the branch head; all release gates must run again on the final documentation head. No merge, production deploy, staging operation, live payment, PHI/database operation or migration was performed. Release remains NOT READY until exact-head CI, Quality Gate, RB-034, all visual/mobile/role/tenant gates and remaining release blockers are closed.
+
