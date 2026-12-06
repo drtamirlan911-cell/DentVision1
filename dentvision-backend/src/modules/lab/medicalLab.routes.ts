@@ -1053,6 +1053,7 @@ medicalLabLifecycleRouter.post('/orders/:id/status', async (req: AuthRequest, re
         return res.status(403).json({ ok: false, error: 'После передачи образца дальнейшие действия доступны лаборатории', code: 'MEDICAL_LAB_PARTNER_ACTION_REQUIRED' });
       }
     }
+    const revokedValidatorAssignments: Array<{ id: string; assigneeUserId: string }> = [];
     await prisma.$transaction(async (tx) => {
       const locked = await tx.$queryRawUnsafe<Array<{ id: string; status: string }>>(
         `SELECT "id","status" FROM "medical_lab_orders" WHERE "id"=$1 FOR UPDATE`,
@@ -1074,6 +1075,46 @@ medicalLabLifecycleRouter.post('/orders/:id/status', async (req: AuthRequest, re
           next, order.id, order.status,
         );
       } else if (next === 'processing' && order.status === 'result_ready') {
+        // Rework invalidates the QC decision and the validator assignment
+        // tied to the previous result. Retain the assignment as revoked history.
+        const activeValidatorAssignments = await tx.$queryRawUnsafe<Array<{ id: string; assigneeUserId: string }>>(
+          `SELECT "id","assigneeUserId" FROM "medical_lab_order_assignments"
+            WHERE "orderId"=$1 AND "labId"=$2 AND "assignmentRole"='validator' AND "status"='active'
+            FOR UPDATE`,
+          order.id, order.labId,
+        );
+        const reworkAssignmentReason = 'Назначение отозвано: заказ возвращён на повторное исследование; после нового QC требуется новое назначение валидатора.';
+        for (const assignment of activeValidatorAssignments) {
+          const revoked = await tx.$queryRawUnsafe<Array<{ id: string }>>(
+            `UPDATE "medical_lab_order_assignments"
+                SET "status"='revoked',"revokedAt"=CURRENT_TIMESTAMP,"revokedByUserId"=$1,
+                    "note"=CASE WHEN COALESCE("note",'')='' THEN $2 ELSE "note" || CHR(10) || $2 END,
+                    "updatedAt"=CURRENT_TIMESTAMP
+              WHERE "id"=$3 AND "orderId"=$4 AND "labId"=$5 AND "status"='active'
+              RETURNING "id"`,
+            req.user!.id, reworkAssignmentReason, assignment.id, order.id, order.labId,
+          );
+          if (!revoked.length) continue;
+          revokedValidatorAssignments.push(assignment);
+          await writeAuditLog({
+            userId: req.user!.id,
+            clinicId: order.clinicId,
+            action: 'MEDICAL_LAB_ORDER_ASSIGNMENT_REVOKED',
+            entity: 'medical_lab_order',
+            entityId: order.id,
+            details: {
+              assignmentId: assignment.id,
+              assignmentRole: 'validator',
+              assigneeUserId: assignment.assigneeUserId,
+              reason: 'rework',
+            },
+          }, tx);
+        }
+        // A failed QC/rework cycle invalidates the previous QC decision and
+        // clears the active result values. Preserve the previous signed-off
+        // attempt in each test's immutable-in-practice resultHistory snapshot.
+        const previousTests = await tx.$queryRawUnsafe<Array<{
+
         // A failed QC/rework cycle invalidates the previous QC decision and
         // clears the active result values. Preserve the previous signed-off
         // attempt in each test's immutable-in-practice resultHistory snapshot.
@@ -1138,6 +1179,9 @@ medicalLabLifecycleRouter.post('/orders/:id/status', async (req: AuthRequest, re
       );
     });
     publish('medicalLabOrder.status_changed', { orderId: order.id, clinicId: order.clinicId, fromStatus: order.status, toStatus: next, userId: req.user!.id });
+    for (const assignment of revokedValidatorAssignments) {
+      publish('medicalLabOrder.assignment_revoked', { orderId: order.id, labId: order.labId, assignmentId: assignment.id, userId: req.user!.id, reason: 'rework' });
+    }
     return res.json({ ok: true, data: await getOrder(order.id) } satisfies ApiResponse);
   } catch (e: any) { return res.status(400).json({ ok: false, error: e.message || 'Не удалось изменить статус' } satisfies ApiResponse); }
 });

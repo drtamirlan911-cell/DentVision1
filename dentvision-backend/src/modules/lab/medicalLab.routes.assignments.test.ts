@@ -168,6 +168,24 @@ describe('medical laboratory assigned-work authorization contract', () => {
     expect(routes).toContain('"completedByUserId"=$1');
   });
 
+  it('revokes the previous validator assignment when a result is returned for rework', () => {
+    const statusStart = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/status'");
+    const statusEnd = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/results'", statusStart);
+    const statusRoute = routes.slice(statusStart, statusEnd);
+    const reworkStart = statusRoute.indexOf("else if (next === 'processing' && order.status === 'result_ready')");
+    const reworkEnd = statusRoute.indexOf("if (changed !== 1)", reworkStart);
+    const rework = statusRoute.slice(reworkStart, reworkEnd);
+
+    expect(rework).toContain('medical_lab_order_assignments');
+    expect(rework).toContain("\"assignmentRole\"='validator'");
+    expect(rework).toContain("\"status\"='revoked'");
+    expect(rework).toContain('FOR UPDATE');
+    expect(rework).toContain("action: 'MEDICAL_LAB_ORDER_ASSIGNMENT_REVOKED'");
+    expect(rework).toContain("reason: 'rework'");
+    expect(statusRoute).toContain("publish('medicalLabOrder.assignment_revoked'");
+    expect(statusRoute).not.toContain('DELETE FROM "medical_lab_order_assignments"');
+  });
+
   it('creates a distinct laboratory branch scope and a durable, single-active-role assignment history', () => {
     expect(migration).toContain('ADD COLUMN IF NOT EXISTS "laboratoryBranchId" TEXT');
     expect(migration).toContain('CREATE TABLE IF NOT EXISTS "medical_lab_order_assignments"');
