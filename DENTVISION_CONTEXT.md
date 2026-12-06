@@ -937,3 +937,13 @@ PARTNER-003 verifies only the current basic handoff and production path. It does
 - Candidate correction: raise that job budget to 180 minutes, keeping all release gates enabled. This is a CI-capacity correction, not a test pass or release approval.
 - GitHub API ref update triggered a push/Quality Gate run but not the CI workflow because its push filter was main-only. The workflow now also runs on `integrate/**` pushes; push and pull-request events use the same branch-based concurrency key.
 - Pre-push verification: Prettier check and `git diff --check` pass; exact-head CI on the corrected workflow is still required. Release remains NOT READY.
+
+## 2026-12-06 — PR #355 continuation checkpoint
+
+- Canonical repository and sole active integration line: drtamirlan911-cell/DentVision1, branch feature/medical-lab-role-queues-20261204, PR #355 → main. No additional branch is authorized or created.
+- Code checkpoint: 9bd4cfd4faf9d9cb1c0f18408beae070f466e2c7. PR remains open; this SHA is not merged.
+- Fixes staged on the integration branch: diagnostics list redaction preserves operational paid; dashboard contract test separates diagnostics read authorization from finance detail visibility; IAM partner invitation routes accept canonical organization-scoped partner roles only when role family matches the organization vertical and permissions include staff.write or staff.manage; branch-scoped and finance-only roles remain denied; invitation unit tests cover these cases.
+- Visual Agent now emits real PNGs for the read-only and scrolled specialist checkpoints, without weakening the visual release gate.
+- Exact-head code verification at this checkpoint: CI run 47672459789, Quality Gate 47672459791, RB-034 47672460437; still running at last read. Documentation commits after this checkpoint require another exact-head run.
+- Remaining release readiness is unchanged: RB-029, RB-031, RB-033, RB-035, approved staging/backup-restore evidence, Kazakhstan legal/EDS, live Kaspi acceptance, full partner billing/settlement and all role/responsive/visual gates remain open or unverified. Release remains NOT READY.
+
