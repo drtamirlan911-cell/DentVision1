@@ -306,6 +306,7 @@ async function hasPartnerScopedPermission(
 
 const PARTNER_FINANCE_FIELDS = [
   'cost',
+  'paid',
   'platformFee',
   'paidAt',
   'settlementId',
