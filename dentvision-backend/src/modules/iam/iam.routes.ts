@@ -14,6 +14,7 @@ import type { ScopeType } from './contexts.js';
 import {
   acceptInvitation,
   canManageMembers,
+  canManageInvitations,
   createInvitation,
   rejectInvitation,
   isOrganizationMemberRoleAllowed,
@@ -652,7 +653,7 @@ iamRouter.post('/invitations', async (req: AuthRequest, res) => {
     if (!['DIAGNOSTIC_CENTER', 'LABORATORY', 'SUPPLIER_COMPANY', 'EMPLOYER', 'ACADEMY'].includes(String(org.type).toUpperCase())) {
       return res.status(400).json({ ok: false, error: 'Приглашения пока поддерживаются для диагностических центров, лабораторий, поставщиков, академий и работодателей' } satisfies ApiResponse);
     }
-    const allowed = await canManageMembers(req.user!.id, org, req.user!.role === 'SUPERADMIN');
+    const allowed = await canManageInvitations(req.user!.id, org, req.user!.role === 'SUPERADMIN');
     if (!allowed) return res.status(403).json({ ok: false, error: 'Только владелец или администратор может приглашать' } satisfies ApiResponse);
     const invitation = await createInvitation({ organizationId: org.id, role, email, expiresInDays, createdBy: req.user!.id });
     return res.status(201).json({ ok: true, data: invitation } satisfies ApiResponse);
@@ -668,7 +669,7 @@ iamRouter.get('/invitations', async (req: AuthRequest, res) => {
     if (!organizationId) return res.status(400).json({ ok: false, error: 'organizationId обязателен' } satisfies ApiResponse);
     const org = (await prisma.organization.findUnique({ where: { id: organizationId } })) || (await prisma.organization.findFirst({ where: { originalId: organizationId } }));
     if (!org) return res.status(404).json({ ok: false, error: 'Организация не найдена' } satisfies ApiResponse);
-    const allowed = await canManageMembers(req.user!.id, org, req.user!.role === 'SUPERADMIN');
+    const allowed = await canManageInvitations(req.user!.id, org, req.user!.role === 'SUPERADMIN');
     if (!allowed) return res.status(403).json({ ok: false, error: 'Недостаточно прав' } satisfies ApiResponse);
     const invitations = await prisma.organizationInvitation.findMany({ where: { organizationId: org.id, usedAt: null, revokedAt: null }, orderBy: { createdAt: 'desc' }, take: 50 });
     return res.json({ ok: true, data: invitations } satisfies ApiResponse);
@@ -683,7 +684,7 @@ iamRouter.post('/invitations/:id/revoke', async (req: AuthRequest, res) => {
     const invitationId = String(req.params.id);
     const invitation = await prisma.organizationInvitation.findUnique({ where: { id: invitationId }, include: { organization: true } });
     if (!invitation) return res.status(404).json({ ok: false, error: 'Приглашение не найдено' } satisfies ApiResponse);
-    const allowed = await canManageMembers(req.user!.id, invitation.organization, req.user!.role === 'SUPERADMIN');
+    const allowed = await canManageInvitations(req.user!.id, invitation.organization, req.user!.role === 'SUPERADMIN');
     if (!allowed) return res.status(403).json({ ok: false, error: 'Недостаточно прав' } satisfies ApiResponse);
     if (invitation.usedAt) return res.status(409).json({ ok: false, error: 'Приглашение уже использовано' } satisfies ApiResponse);
     if (invitation.revokedAt) return res.status(409).json({ ok: false, error: 'Приглашение уже отозвано' } satisfies ApiResponse);
