@@ -115,7 +115,7 @@ async function writeEvidence(page: Page, role: AgentRole, viewportId: string, ch
   // Preserve a full-page baseline and an after-action screenshot. Scroll/restore
   // checkpoints keep compact text + geometry evidence; duplicating full-page PNG
   // and HTML at every checkpoint made CI artifacts exceed 1.7 GB.
-  const detailedCheckpoint = checkpoint === '00_entry' || checkpoint.startsWith('01_') || checkpoint.includes('_after_action') || checkpoint.endsWith('_read_only');
+  const detailedCheckpoint = checkpoint === '00_entry' || checkpoint.startsWith('01_') || checkpoint.includes('_after_action') || checkpoint.endsWith('_read_only') || checkpoint.endsWith('_read_only_scrolled');
   if (detailedCheckpoint) {
     // Full-page captures at 390px repeatedly exhausted the mobile Chromium
     // renderer in the role matrix. The mobile route still gets a viewport
@@ -300,6 +300,9 @@ async function exerciseHands(page: Page, role: AgentRole, route: string, viewpor
   if (role.id === 'regular' || role.id === 'lecturer' || role.id === 'academy-owner'
     || role.id.startsWith('supplier-') || role.id.startsWith('employer-') || isScopedDiagnosticOrLab) {
     await writeEvidence(page, role, viewportId, '02_' + route + '_read_only');
+    await page.mouse.wheel(0, Math.min(900, Math.max(350, await page.evaluate(() => document.documentElement.scrollHeight / 2))));
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    await writeEvidence(page, role, viewportId, '04_' + route + '_read_only_scrolled');
     return;
   }
   const before = page.url();
