@@ -1114,11 +1114,6 @@ medicalLabLifecycleRouter.post('/orders/:id/status', async (req: AuthRequest, re
         // clears the active result values. Preserve the previous signed-off
         // attempt in each test's immutable-in-practice resultHistory snapshot.
         const previousTests = await tx.$queryRawUnsafe<Array<{
-
-        // A failed QC/rework cycle invalidates the previous QC decision and
-        // clears the active result values. Preserve the previous signed-off
-        // attempt in each test's immutable-in-practice resultHistory snapshot.
-        const previousTests = await tx.$queryRawUnsafe<Array<{
           id: string; name: string; result: string | null; resultText: string | null;
           unit: string | null; referenceRange: string | null; flag: string | null; metadata: unknown;
         }>>(
