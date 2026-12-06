@@ -3202,3 +3202,15 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - Exact code-head workflow runs at checkpoint: CI 47672459789, Quality Gate 47672459791, RB-034 47672460437. All were in progress when inspected; CI jobs backend-lint, frontend-lint, lint-test and E2E were in progress. No passing claim is made.
 - The documentation commits that follow this checkpoint change the branch head; all release gates must run again on the final documentation head. No merge, production deploy, staging operation, live payment, PHI/database operation or migration was performed. Release remains NOT READY until exact-head CI, Quality Gate, RB-034, all visual/mobile/role/tenant gates and remaining release blockers are closed.
 
+## 2026-12-06 — PR #355 lifecycle rework correction
+
+- Code checkpoint: e93b994a73211b4b0b2bf22601dacfbb884a4997; integration remains on the existing branch feature/medical-lab-role-queues-20261204 and PR #355 → main. No additional branch or direct main write.
+- A first implementation commit (7879b568c3c006c9fd122391d7a64c631336945b) failed backend TypeScript compilation because a duplicate, incomplete generic type opener was introduced in the rework branch. This was identified from CI job 146157528989 and corrected in e93b994a73211b4b0b2bf22601dacfbb884a4997. Do not treat 7879b56 as a passing checkpoint.
+- Added rework lifecycle consistency: when a result_ready order is returned to processing, active validator assignment rows are locked after the order row, marked revoked (not deleted), annotated with the rework reason, audited as MEDICAL_LAB_ORDER_ASSIGNMENT_REVOKED, and published as assignment_revoked. Assignment history is retained; a new QC cycle requires a new validator assignment.
+- Added regression contract coverage for stale validator assignment revocation. Existing protections for self-QC and self-authored results remain checked both before assignment and under the order lock.
+- Five previously open inline review threads were verified against current source and resolved: self-QC queue filter, self-QC assignee rejection, queue badge user identity, clinic medical.read PHI projections, and self-authored validator rejection.
+- Vercel preview for e93b994 is building; previous preview for 7879b56 was READY but is not a replacement for current-head verification. No production deployment was performed.
+- The e93b994 CI/Quality/RB-034 checks were still running at checkpoint time (CI 47673668144, Quality Gate 47673668082, RB-034 47673668133). This documentation commit changes the SHA, so all required gates must be re-run on the new exact head.
+- The Vercel install log showed 28 root-package audit findings (13 moderate, 15 high) and 8 backend-package findings (2 moderate, 6 high); PR #355 does not alter package manifests or lockfiles. Track as inherited dependency-security debt; no unsafe force-upgrade was applied.
+- Release remains NOT READY. No blocker is closed by these changes; staging/restore, legal/EDS, live Kaspi, broad RB-035 route×role×tenant coverage, remaining vertical workflows and production acceptance remain open or unverified.
+

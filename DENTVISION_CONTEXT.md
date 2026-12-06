@@ -947,3 +947,12 @@ PARTNER-003 verifies only the current basic handoff and production path. It does
 - Exact-head code verification at this checkpoint: CI run 47672459789, Quality Gate 47672459791, RB-034 47672460437; still running at last read. Documentation commits after this checkpoint require another exact-head run.
 - Remaining release readiness is unchanged: RB-029, RB-031, RB-033, RB-035, approved staging/backup-restore evidence, Kazakhstan legal/EDS, live Kaspi acceptance, full partner billing/settlement and all role/responsive/visual gates remain open or unverified. Release remains NOT READY.
 
+## 2026-12-06 — PR #355 lifecycle rework correction
+
+- Current code checkpoint before this documentation commit: e93b994a73211b4b0b2bf22601dacfbb884a4997 on feature/medical-lab-role-queues-20261204 (PR #355 → main). The initial 7879b56 attempt failed backend TypeScript syntax validation and was corrected in e93b994.
+- A result_ready → processing rework now revokes the active validator assignment under the already-held order lock, locks the assignment row, preserves it as revoked history, adds a reason and audit record, and publishes a refresh event. A new independent QC requires a new validator assignment. A regression contract test covers this.
+- The five older Codex review threads were checked against current code and resolved. PR remains open; no merge or main write.
+- CI 47673668144, Quality Gate 47673668082 and RB-034 47673668133 were running on e93b994 when this checkpoint was prepared. This documentation commit requires fresh exact-head results. Preview e93b994 was still building when checked.
+- Dependency audit warnings are inherited (PR changes no package/lock files): root npm audit 28 findings (13 moderate/15 high), backend 8 (2 moderate/6 high). Keep as security follow-up; no force upgrade.
+- Release status remains NOT READY. Open/unverified blockers include RB-029, RB-031, RB-033, RB-035, Kazakhstan legal/EDS, staging restore evidence, Kaspi live acceptance and full vertical workflow acceptance.
+

@@ -1137,3 +1137,14 @@ The 2026-11-26 CRM-only / commission-only amendment was an incorrect interpretat
 - No blocker is closed by these changes. RB-029, RB-031, RB-033, RB-035, staging/restore, legal/EDS, live Kaspi/provider, full partner economics enforcement and complete vertical/workflow acceptance remain OPEN/PARTIAL as previously recorded.
 - Release status: NOT READY. Do not merge #355 until all exact-head required checks and release gates succeed. No production/staging operation or main write was performed.
 
+## 2026-12-06 — PR #355 exact-head correction
+
+- Candidate integration remains PR #355 on feature/medical-lab-role-queues-20261204; code checkpoint before this documentation update: e93b994a73211b4b0b2bf22601dacfbb884a4997.
+- CI on 7879b568 failed backend TypeScript compilation due to a duplicated incomplete generic type opener in medicalLab.routes.ts. Corrected in e93b994a; this is the active code checkpoint, not 7879b.
+- Result rework from result_ready to processing now revokes active validator assignment rows inside the same order-locked transaction, preserves assignment history, records audit and publishes an event. New contract test verifies it.
+- Five earlier inline review threads were verified against current code and resolved. The PR remains unmerged.
+- CI 47673668144, Quality Gate 47673668082 and RB-034 47673668133 were in progress on e93b994 at the time of this checkpoint. This docs-only commit changes the head; require all gates again on the exact resulting SHA before merge.
+- Preview deployment for e93b994 was building; previous preview READY status belonged to 7879b56. No production deploy.
+- npm audit reported inherited dependency findings (root: 28, of which 13 moderate and 15 high; backend: 8, of which 2 moderate and 6 high); this PR changes no dependency manifests/lockfiles. Security debt remains open.
+- No release blocker is closed here. RB-029, RB-031, RB-033, RB-035, staging/restore, legal/EDS, live Kaspi, partner settlement and remaining vertical acceptance remain OPEN/PARTIAL. Release NOT READY.
+
