@@ -25,6 +25,7 @@ import { Input, Textarea } from '@/components/ui/ds/Input';
 import { ListSkeleton } from '@/components/ui/ds/Skeleton';
 import { Modal } from '@/components/ui/ds/Modal';
 import { PageHeader, StatCard } from '@/components/ui/ds/StatCard';
+import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import * as api from '@/utils/api';
 import AcademyTeamTab from './AcademyTeamTab';
 
@@ -540,6 +541,22 @@ function AcademyManagement() {
           </div>
         )}
       />
+
+      {tab === 'courses' && !requestedSection && (
+        <WorkspaceRoleStart
+          roleLabel={activeWorkspace?.roleLabel || 'Руководитель академии'}
+          heading="Управляйте курсами и набором учащихся"
+          description="Сначала создайте курс с описанием и первым уроком. Проверьте учебные материалы, затем опубликуйте курс в каталоге. После старта обучения отслеживайте зачисления и прогресс учащихся."
+          steps={[
+            'Создайте курс, заполните описание и добавьте первый урок',
+            'Проверьте материалы и опубликуйте курс для новых учащихся',
+            'Следите за зачислениями, доступом и прогрессом обучения',
+          ]}
+          actionLabel="Открыть курсы"
+          onAction={() => selectTab('courses')}
+          compact
+        />
+      )}
 
       {notice && (
         <div
