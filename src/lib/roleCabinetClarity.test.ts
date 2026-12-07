@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+function source(path: string): string {
+  return readFileSync(resolve(process.cwd(), path), 'utf8');
+}
+
+describe('role-first cabinet clarity contract', () => {
+  it('keeps one visible mobile cabinet destination while the header owns workspace identity', () => {
+    const bottomNav = source('src/layouts/BottomNav.tsx');
+    const switcher = source('src/components/WorkspaceSwitcher.tsx');
+    const contextCard = source('src/components/ecosystem/EcosystemContextCard.tsx');
+
+    expect(bottomNav).toContain("return 'Кабинет'");
+    expect(switcher).toContain('getWorkspaceTypeLabel(workspace.scopeType');
+    expect(switcher).toContain('Филиал:');
+    expect(contextCard).toContain('getWorkspaceTypeLabel(activeWorkspace.scopeType');
+    expect(contextCard).toContain('[activeWorkspaceType, label].filter(Boolean).join');
+  });
+
+  it('does not send a generic open action to AI when there is no patient or case context', () => {
+    const bridge = source('src/components/ecosystem/EcosystemContextBridge.tsx');
+    expect(bridge).toContain('(caseId || patientId) &&');
+    expect(bridge).toContain("caseId ? 'case' : 'patient'");
+    expect(bridge).not.toContain("patientId ? 'patient' : 'ai'");
+  });
+
+  it.each([
+    'src/pages/crm/Schedule.tsx',
+    'src/pages/diagnostics/workspace/DiagnosticWorkspace.tsx',
+    'src/pages/diagnostics/MedicalLabWorkspace.tsx',
+    'src/pages/diagnostics/DentalLabPlatform.tsx',
+    'src/pages/supplier/SupplierWorkspace.tsx',
+    'src/pages/JobsEmployerWorkspace.tsx',
+    'src/pages/school/SchoolWorkspace.tsx',
+    'src/pages/school/AcademyOwnerWorkspace.tsx',
+  ])('provides an explicit role start guide in %s', (path) => {
+    expect(source(path)).toContain('<WorkspaceRoleStart');
+  });
+
+  it('uses organization language rather than calling every supplier user a seller or manager', () => {
+    const supplier = source('src/pages/supplier/SupplierWorkspace.tsx');
+    expect(supplier).toContain('title="Кабинет поставщика"');
+    expect(supplier).toContain("'Сотрудник поставщика'");
+    expect(supplier).toContain('roleLabel={supplierRoleLabel}');
+    expect(supplier).not.toContain('title="Кабинет продавца"');
+  });
+
+  it('keeps laboratory verticals and quality workflow wording explicit in Russian', () => {
+    const dentalLab = source('src/pages/diagnostics/DentalLabPlatform.tsx');
+    const medicalLab = source('src/pages/diagnostics/MedicalLabWorkspace.tsx');
+    const lecturer = source('src/pages/school/SchoolWorkspace.tsx');
+
+    expect(dentalLab).toContain('Зуботехническая лаборатория · заказы');
+    expect(dentalLab).toContain('Открыть очередь контроля качества');
+    expect(medicalLab).toContain('Комментарий по контролю качества');
+    expect(medicalLab).toContain('Проверка качества пройдена');
+    expect(lecturer).toContain('Кабинет преподавателя · DentVision Academy');
+    expect(lecturer).not.toContain('Кабинет лектора · Academy OS');
+  });
+
+  it('provides an owner start guide for the academy, not only the lecturer workspace', () => {
+    const academy = source('src/pages/school/AcademyOwnerWorkspace.tsx');
+    expect(academy).toContain('Управляйте курсами и набором учащихся');
+    expect(academy).toContain('Создайте курс, заполните описание и добавьте первый урок');
+    expect(academy).toContain('Опубликуйте курс для новых учащихся');
+  });
+});
