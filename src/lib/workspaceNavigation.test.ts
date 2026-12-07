@@ -3,6 +3,7 @@ import {
   getPersonalWorkspaceHomeTarget,
   getWorkspaceHomeTarget,
   getWorkspaceNavigationGroups,
+  getWorkspaceTypeLabel,
   isPartnerWorkspaceType,
   isCandidatePersonalRole,
   isWorkspaceNavigationActive,
@@ -530,5 +531,28 @@ describe('canonical role cabinet navigation coverage', () => {
   ])('provides a non-empty %s menu for %s', (scope, role) => {
     const items = getWorkspaceNavigationGroups(scope, role).flatMap((entry) => entry.items)
     expect(items.length, `${scope} / ${role} must have a role-specific workspace menu`).toBeGreaterThan(0)
+  })
+})
+
+
+describe('workspace type labels', () => {
+  it.each([
+    ['CLINIC', 'clinic.doctor', 'Стоматологическая клиника'],
+    ['DIAGNOSTIC_CENTER', 'diagnostic_owner', 'Диагностический центр'],
+    ['LABORATORY', 'medical_lab_owner', 'Медицинская лаборатория'],
+    ['LABORATORY', 'medical_lab_technician', 'Медицинская лаборатория'],
+    ['LABORATORY', 'dental_lab_owner', 'Зуботехническая лаборатория'],
+    ['LABORATORY', 'dental_technician', 'Зуботехническая лаборатория'],
+    ['MEDICAL_LABORATORY', 'owner', 'Медицинская лаборатория'],
+    ['DENTAL_LABORATORY', 'owner', 'Зуботехническая лаборатория'],
+    ['SUPPLIER', 'supplier.manager', 'Поставщик'],
+    ['ACADEMY', 'academy.owner', 'Академия'],
+    ['EMPLOYER', 'employer.recruiter', 'Работодатель'],
+  ])('describes %s / %s as %s', (scopeType, roleKey, expected) => {
+    expect(getWorkspaceTypeLabel(scopeType, roleKey)).toBe(expected)
+  })
+
+  it('does not guess the laboratory vertical when the role has no vertical identity', () => {
+    expect(getWorkspaceTypeLabel('LABORATORY', 'owner')).toBe('Лаборатория')
   })
 })
