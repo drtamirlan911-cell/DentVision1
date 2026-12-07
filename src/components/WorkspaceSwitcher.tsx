@@ -10,7 +10,7 @@ import { getRoleDisplayLabel, useAuth, type WorkspaceContext as AuthWorkspaceCon
 import { useToast } from '@/components/ui/ds/Toast'
 import { queryKeys } from '@/queries/keys'
 import { resolveActiveWorkspaceContext, resolveGlobalRoleLabel } from '@/lib/workspaceContext'
-import { getWorkspaceHomeTarget, matchesWorkspaceSearch, resolveWorkspaceRoleLabel } from '@/lib/workspaceNavigation'
+import { getWorkspaceHomeTarget, getWorkspaceTypeLabel, matchesWorkspaceSearch, resolveWorkspaceRoleLabel } from '@/lib/workspaceNavigation'
 import * as api from '@/utils/api'
 
 type ScopeType = 'CLINIC' | 'DIAGNOSTIC_CENTER' | 'LABORATORY' | 'MEDICAL_LAB' | 'MEDICAL_LABORATORY' | 'DENTAL_LAB' | 'DENTAL_LABORATORY' | 'SUPPLIER' | 'SUPPLIER_COMPANY' | 'LECTURER' | 'ACADEMY' | 'PARTNER' | 'EMPLOYER'
@@ -43,22 +43,7 @@ function workspaceRoleLabel(workspace: WorkspaceContext): string {
 }
 
 function workspaceTypeLabel(workspace: WorkspaceContext): string {
-  const label = getWorkspaceHomeTarget({
-    scopeType: workspace.scopeType,
-    roleKey: workspace.roleKey || workspace.role,
-  })?.label
-  if (label) return label
-  const fallback: Record<string, string> = {
-    CLINIC: 'Стоматологическая клиника',
-    DIAGNOSTIC_CENTER: 'Диагностический центр',
-    LABORATORY: 'Лаборатория',
-    SUPPLIER: 'Поставщик',
-    LECTURER: 'Преподаватель',
-    ACADEMY: 'Академия',
-    PARTNER: 'Партнёр',
-    EMPLOYER: 'Работодатель',
-  }
-  return fallback[workspace.scopeType] || 'Рабочая организация'
+  return getWorkspaceTypeLabel(workspace.scopeType, workspace.roleKey || workspace.role)
 }
 
 const GROUPS: Array<{ label: string; types: ScopeType[] }> = [
@@ -187,11 +172,16 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
       if (!params.organizationId && !params.clinicId) return []
       return (await api.listBranches(params)) as BranchOption[]
     },
-    enabled: open && !!current && isAuthenticated,
+    enabled: Boolean(current && isAuthenticated && (open || current.branchId)),
     staleTime: 30_000,
   })
 
 
+
+  const activeBranch = useMemo(
+    () => branches.find((branch) => branch.id === current?.branchId) || null,
+    [branches, current?.branchId],
+  )
 
   const grouped = useMemo(() => {
     const query = workspaceSearch.trim().toLocaleLowerCase()
@@ -387,13 +377,17 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
         }
         setOpen((v) => !v)
       }}
-        className={cn('group flex items-center gap-2 max-w-[8.5rem] xs:max-w-[10rem] sm:max-w-[18rem] lg:max-w-[20rem] min-h-11 px-2.5 py-1.5 rounded-xl', 'bg-surface-raised border border-bdr-strong text-txt-primary shadow-elev-1 hover:bg-surface-raised-hover hover:border-dv-gold/60 hover:shadow-elev-2 transition-[background-color,border-color,box-shadow] duration-150', open && 'border-dv-gold/70 shadow-elev-2')}
-        aria-label={activeRoleLabel ? `Переключить рабочее пространство: ${current?.name || t('platform.workspace_choose', { defaultValue: 'Выберите рабочее пространство' })} — ${activeRoleLabel}` : 'Переключить рабочее пространство'}
+        className={cn('group flex items-center gap-2 max-w-[9.5rem] xs:max-w-[11rem] sm:max-w-[18rem] lg:max-w-[20rem] min-h-12 px-2.5 py-1.5 rounded-xl', 'bg-surface-raised border border-bdr-strong text-txt-primary shadow-elev-1 hover:bg-surface-raised-hover hover:border-dv-gold/60 hover:shadow-elev-2 transition-[background-color,border-color,box-shadow] duration-150', open && 'border-dv-gold/70 shadow-elev-2')}
+        aria-label={activeRoleLabel ? `Переключить рабочее пространство: ${current?.name || t('platform.workspace_choose', { defaultValue: 'Выберите рабочее пространство' })} — ${current ? workspaceTypeLabel(current) + ' — ' : ''}${activeRoleLabel}${current?.branchId ? ` — филиал ${activeBranch?.name || 'выбран'}` : ''}` : 'Переключить рабочее пространство'}
         aria-expanded={open}
         aria-haspopup="menu"
       >
         <span className="h-6 w-6 rounded-lg bg-dv-gold/12 border border-dv-gold/25 flex items-center justify-center shrink-0"><Icon size={13} className="text-dv-gold" /></span>
-        <span className="min-w-0 text-left leading-tight"><span className="block text-xs font-semibold truncate">{current?.name || t('platform.workspace_choose', { defaultValue: 'Выберите рабочее пространство' })}</span><span className="block text-[9px] font-medium text-txt-muted truncate">{current ? `${workspaceTypeLabel(current)} · ${activeRoleLabel}` : activeRoleLabel}</span></span>
+        <span className="min-w-0 text-left leading-tight">
+          <span className="block text-xs font-semibold truncate">{current?.name || t('platform.workspace_choose', { defaultValue: 'Выберите рабочее пространство' })}</span>
+          <span className="block text-[9px] font-medium text-txt-muted truncate">{current ? `${workspaceTypeLabel(current)} · ${activeRoleLabel}` : activeRoleLabel}</span>
+          {current?.branchId && <span className="block text-[9px] font-medium text-dv-gold truncate">{activeBranch ? `Филиал: ${activeBranch.name}` : 'Филиал выбран'}</span>}
+        </span>
         <ChevronDown size={13} className={cn('shrink-0 text-txt-muted transition-transform', open && 'rotate-180')} />
       </button>
       {menu}
