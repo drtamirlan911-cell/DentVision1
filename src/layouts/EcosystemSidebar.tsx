@@ -74,7 +74,7 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
   const homeTarget = workspaceHome?.scopeType === 'CLINIC'
     ? { ...workspaceHome, path: clinicFinanceHome ? workspaceHome.path : firstClinicPath || workspaceHome.path }
     : workspaceHome;
-  const partnerWorkspace = Boolean(homeTarget && isPartnerWorkspaceType(homeTarget.scopeType));
+  const partnerWorkspace = Boolean(activeWorkspace && isPartnerWorkspaceType(activeWorkspace.scopeType));
    const requiresWorkspaceSelection = Boolean(user) && !isGuest && !activeWorkspace;
   const [openGroups, setOpenGroups] = React.useState<Record<string, boolean>>({ core: true, care: true, partners: false, market: false, business: false });
   const text = (key: string, fallback: string) => { const v = t(key); return v && v !== key ? v : fallback; };
@@ -109,7 +109,7 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
   const hasActiveContextualRoute = contextualGroups.some((group) =>
     group.items.some((item) => activePath(location.pathname, location.search, item.path)),
   );
-  const clinicWorkspace = homeTarget?.scopeType === 'CLINIC';
+  const clinicWorkspace = activeWorkspace?.scopeType === 'CLINIC';
   const contextualWorkspace = partnerWorkspace || clinicWorkspace;
   const navigationGroups = requiresWorkspaceSelection
     ? [
