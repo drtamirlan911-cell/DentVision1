@@ -4,6 +4,7 @@ import {
   getWorkspaceHomeTarget,
   getWorkspaceNavigationGroups,
   getWorkspaceTypeLabel,
+  isAcademyOwnerRole,
   isPartnerWorkspaceType,
   isCandidatePersonalRole,
   isWorkspaceNavigationActive,
@@ -204,6 +205,13 @@ describe('workspace home navigation', () => {
     expect(items[0].label).toBe('Вакансии и этапы подбора')
   })
 
+  it('routes only academy owners into the owner-only workspace', () => {
+    expect(isAcademyOwnerRole('academy_owner')).toBe(true);
+    expect(isAcademyOwnerRole('academy.owner')).toBe(true);
+    expect(getWorkspaceHomeTarget({ scopeType: 'ACADEMY', roleKey: 'academy_manager' })).toBeNull();
+    expect(getWorkspaceHomeTarget({ scopeType: 'ACADEMY', roleKey: 'academy_staff' })).toBeNull();
+  });
+
   it('does not guess a workspace when the active identity is ambiguous', () => {
     expect(getWorkspaceHomeTarget({})).toBeNull()
   })
@@ -238,6 +246,16 @@ describe('role-aware workspace navigation', () => {
     expect(manager.map((entry) => entry.id)).not.toContain('team')
     expect(manager.map((entry) => entry.path)).toContain('/supplier?tab=finance')
   })
+
+  it('hides owner-only academy management links from non-owner roles', () => {
+    const owner = getWorkspaceNavigationGroups('ACADEMY', 'academy_owner').flatMap((entry) => entry.items);
+    const manager = getWorkspaceNavigationGroups('ACADEMY', 'academy_manager').flatMap((entry) => entry.items);
+    const lecturer = getWorkspaceNavigationGroups('ACADEMY', 'lecturer').flatMap((entry) => entry.items);
+
+    expect(owner.map((entry) => entry.id)).toEqual(['courses', 'students', 'team']);
+    expect(manager).toEqual([]);
+    expect(lecturer).toEqual([]);
+  });
 
   it('separates medical-lab finance from the technician workflow', () => {
     const technician = getWorkspaceNavigationGroups('LABORATORY', 'medical_lab_technician').flatMap((entry) => entry.items)
