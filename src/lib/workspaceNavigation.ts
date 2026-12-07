@@ -52,6 +52,32 @@ export function isCandidatePersonalRole(roleKey: string | null | undefined): boo
   )
 }
 
+/** Human-readable organization type for the selected workspace, including the two laboratory verticals. */
+export function getWorkspaceTypeLabel(scopeType?: string | null, roleKey?: string | null): string {
+  const scope = String(scopeType || '').trim().toUpperCase();
+  switch (scope) {
+    case 'CLINIC': return 'Стоматологическая клиника';
+    case 'DIAGNOSTIC_CENTER': return 'Диагностический центр';
+    case 'LABORATORY': {
+      const kind = resolveLaboratoryWorkspaceKind({ roleKey, organizationType: 'LABORATORY' });
+      return kind === 'medical' ? 'Медицинская лаборатория'
+        : kind === 'dental' ? 'Зуботехническая лаборатория'
+          : 'Лаборатория';
+    }
+    case 'MEDICAL_LAB':
+    case 'MEDICAL_LABORATORY': return 'Медицинская лаборатория';
+    case 'DENTAL_LAB':
+    case 'DENTAL_LABORATORY': return 'Зуботехническая лаборатория';
+    case 'SUPPLIER':
+    case 'SUPPLIER_COMPANY': return 'Поставщик';
+    case 'LECTURER': return 'Кабинет преподавателя';
+    case 'ACADEMY': return 'Академия';
+    case 'EMPLOYER': return 'Работодатель';
+    case 'PARTNER': return 'Партнёрская организация';
+    default: return 'Рабочее пространство';
+  }
+}
+
 /**
  * Stable return route for the currently authenticated workspace.
  * The source is the selected IAM context; this helper never selects a
