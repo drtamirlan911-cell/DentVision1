@@ -16,7 +16,6 @@ import {
 
 import { useAuth } from '@/store/auth.store';
 import { RequireWorkspaceScope } from '@/components/auth/RequireWorkspaceScope';
-import { WorkspaceSwitcher } from '@/components/WorkspaceSwitcher';
 import { Badge } from '@/components/ui/ds/Badge';
 import { Button } from '@/components/ui/ds/Button';
 import { Card, CardContent, CardHeader } from '@/components/ui/ds/Card';
@@ -170,9 +169,8 @@ function AcademyContextPrompt() {
           </div>
           <p className="text-sm leading-6 text-txt-secondary">
             Данные курсов и учащихся открываются только в контексте принадлежащей вам академии.
-            Выберите её в переключателе рабочего пространства.
+            Нажмите на название организации в верхней панели DentVision, выберите академию и вернитесь сюда.
           </p>
-          <WorkspaceSwitcher />
         </CardContent>
       </Card>
     </div>
