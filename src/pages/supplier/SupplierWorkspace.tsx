@@ -707,7 +707,7 @@ export default function SupplierWorkspace() {
   return (
     <div className="p-4 md:p-6 max-w-full xl:max-w-[1280px] overflow-x-hidden mx-auto space-y-5">
       <PageHeader
-        title="Кабинет продавца"
+        title="Кабинет поставщика"
         subtitle={`${me?.name || 'Поставщик'} · заказы клиник, каталог, остатки и отгрузки`}
         icon={<Store size={22} />}
         actions={me && (
