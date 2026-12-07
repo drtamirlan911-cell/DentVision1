@@ -94,3 +94,26 @@ describe('diagnostic referral creation branch binding', () => {
     expect(route).toContain('Указанный врач не имеет доступа к филиалу пациента');
   });
 });
+
+
+describe('clinic diagnostics response redaction', () => {
+  it('redacts referral-list PHI separately from diagnostics.read and patients.read', () => {
+    const start = source.indexOf("diagnosticsRouter.get('/referrals'");
+    const end = source.indexOf("diagnosticsRouter.post('/referrals'", start);
+    const route = source.slice(start, end);
+
+    expect(route).toContain("hasClinicScopedPermission(req.user, scope.clinicId, 'diagnostics.read')");
+    expect(route).toContain("hasClinicScopedPermission(req.user, scope.clinicId, 'patients.read')");
+    expect(route).toContain('canReadClinical: await canReadClinicDiagnosticFiles(req.user, { clinicId: scope.clinicId! })');
+    expect(route).toContain('redactPartnerReferralForList(item, access)');
+  });
+
+  it('redacts recent clinic dashboard referrals for roles without medical.read', () => {
+    const start = source.indexOf("diagnosticsRouter.get('/dashboard'");
+    const end = source.indexOf("diagnosticsRouter.post('/referrals/:id/ai-result'", start);
+    const route = source.slice(start, end);
+
+    expect(route).toContain('canReadClinical: await canReadClinicDiagnosticFiles(req.user, { clinicId: requestedScope.clinicId! })');
+    expect(route).toContain('redactPartnerDashboardStats(stats, clinicAccess!)');
+  });
+});
