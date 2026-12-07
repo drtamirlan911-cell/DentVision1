@@ -410,7 +410,7 @@ export default function SchoolWorkspace() {
   if (contexts.length === 0) {
     return (
       <div className="p-4 sm:p-6 max-w-full overflow-x-hidden sm:max-w-[900px] mx-auto">
-        <PageHeader title="Кабинет лектора · Academy OS" subtitle="Продажа курсов, вебинаров и учебников · аналитика" icon={<GraduationCap size={22} />} />
+        <PageHeader title="Кабинет преподавателя · DentVision Academy" subtitle="Продажа курсов, вебинаров и учебных материалов · аналитика" icon={<GraduationCap size={22} />} />
         <EmptyState
           icon={<GraduationCap size={36} />}
           title="Станьте лектором Academy OS"
@@ -452,8 +452,8 @@ export default function SchoolWorkspace() {
   return (
     <div className="p-4 sm:p-6 max-w-full overflow-x-hidden xl:max-w-[1000px] mx-auto">
       <PageHeader
-        title="Кабинет лектора · Academy OS"
-        subtitle={me?.academy?.name ? `Академия: ${me.academy.name} · курсы · вебинары · учебники` : 'Курсы · вебинары · учебники · независимый преподаватель'}
+        title="Кабинет преподавателя · DentVision Academy"
+        subtitle={me?.academy?.name ? `Академия: ${me.academy.name} · курсы · вебинары · учебные материалы` : 'Курсы, вебинары и учебные материалы · кабинет независимого преподавателя'}
         icon={<GraduationCap size={22} />}
         actions={me && (
           <Badge variant={me.level === 'expert' || me.level === 'international_speaker' ? 'success' : 'gold'}>
