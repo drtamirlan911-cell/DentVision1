@@ -55,7 +55,7 @@ const EMPTY_FORM = {
 // backend actually serializes them — this used to be uppercase and never
 // matched, silently falling back to the raw enum string everywhere below.
 const LEVEL_LABEL: Record<string, string> = {
-  new: 'Новый лектор', verified: 'Проверенный', expert: 'Эксперт', international_speaker: 'Международный спикер',
+  new: 'Новый преподаватель', verified: 'Проверенный', expert: 'Эксперт', international_speaker: 'Международный спикер',
 };
 
 function fmtMoney(minor: string | number | undefined): string {
@@ -157,21 +157,21 @@ export default function SchoolWorkspace() {
         : null;
 
       if (!accessToken) {
-        if (!selectedContext) throw new Error('Рабочее пространство лектора не найдено. Обновите список доступных кабинетов.');
+        if (!selectedContext) throw new Error('Рабочее пространство преподавателя не найдено. Обновите список доступных кабинетов.');
         const switched = await auth.switchWorkspace(selectedContext as any);
         if (!switched) return;
         if (!isWorkspaceRequestCurrent(requestGenerationRef, generation)) return;
         auth = useAuthStore.getState();
         accessToken = auth.token;
       }
-      if (!accessToken) throw new Error('Не удалось определить активную сессию лектора');
+      if (!accessToken) throw new Error('Не удалось определить активную сессию преподавателя');
       if (!isWorkspaceRequestCurrent(requestGenerationRef, generation)) return;
       setToken(accessToken);
       await loadAll(accessToken, generation);
     } catch (error) {
       if (isWorkspaceRequestCurrent(requestGenerationRef, generation)) {
         setToken(null);
-        toast.error(error instanceof Error ? error.message : 'Не удалось войти в выбранную организацию лектора');
+        toast.error(error instanceof Error ? error.message : 'Не удалось войти в выбранную организацию преподавателя');
       }
     } finally {
       if (isWorkspaceRequestCurrent(requestGenerationRef, generation)) {
@@ -233,9 +233,9 @@ export default function SchoolWorkspace() {
       if (!scopeId) throw new Error('Профиль создан, но id не получен');
       setContexts([{ scopeId, level: created.level || 'new', academy: created.academy || null }]);
       await enter(scopeId);
-      toast.success('Профиль лектора создан');
+      toast.success('Профиль преподавателя создан');
     } catch (e: any) {
-      toast.error(e?.message || 'Не удалось создать профиль лектора');
+      toast.error(e?.message || 'Не удалось создать профиль преподавателя');
     } finally {
       setRegistering(false);
     }
@@ -384,16 +384,16 @@ export default function SchoolWorkspace() {
     return (
       <div className="mx-auto max-w-[900px] space-y-4 overflow-x-hidden p-4 sm:p-6">
         <PageHeader
-          title={selectedLecturer ? 'Не удалось открыть кабинет лектора' : 'Выберите рабочее пространство'}
+          title={selectedLecturer ? 'Не удалось открыть кабинет преподавателя' : 'Выберите рабочее пространство'}
           subtitle={selectedLecturer
             ? 'Рабочий контекст выбран, но данные DentVision Academy не загрузились. Повторите загрузку или проверьте доступ.'
-            : 'Выбирайте академию или профиль лектора в общей панели рабочих пространств DentVision.'}
+            : 'Выбирайте академию или профиль преподавателя в общей панели рабочих пространств DentVision.'}
           icon={<GraduationCap size={22} />}
         />
         <Card>
           <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
             <p className="text-sm text-txt-muted">
-              {selectedLecturer ? activeWorkspace?.name || 'Активный профиль лектора' : 'Список доступных академий и профилей лектора находится в общих рабочих пространствах.'}
+              {selectedLecturer ? activeWorkspace?.name || 'Активный профиль преподавателя' : 'Список доступных академий и профилей лектора находится в общих рабочих пространствах.'}
             </p>
             <Button className="min-h-11" disabled={contextSwitching} onClick={() => {
               if (selectedLecturer && activeWorkspace?.scopeId) void enter(activeWorkspace.scopeId);
@@ -488,7 +488,7 @@ export default function SchoolWorkspace() {
         <div>
           {me?.level === 'new' && (
             <div className="mb-4 rounded-lg border border-dv-gold/30 bg-dv-gold/10 px-3 py-2.5 text-sm text-txt-secondary">
-              Профиль лектора ожидает подтверждения администрацией — платные продукты и выплаты станут доступны после проверки.
+              Профиль преподавателя ожидает подтверждения администрацией — платные продукты и выплаты станут доступны после проверки.
             </div>
           )}
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
