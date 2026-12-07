@@ -655,8 +655,8 @@ export default function SupplierWorkspace() {
     return (
       <div className="p-6 max-w-full md:max-w-[900px] overflow-x-hidden mx-auto space-y-4">
         <PageHeader
-          title="Кабинет продавца"
-          subtitle="Продажи, остатки, AI и реклама в маркетплейсе DentVision"
+          title="Кабинет поставщика"
+          subtitle="Заказы клиник, каталог товаров, остатки, возвраты и отгрузки"
           icon={<Store size={22} />}
         />
         <EmptyState
@@ -702,7 +702,7 @@ export default function SupplierWorkspace() {
     <div className="p-4 md:p-6 max-w-full xl:max-w-[1280px] overflow-x-hidden mx-auto space-y-5">
       <PageHeader
         title="Кабинет продавца"
-        subtitle={`${me?.name || 'Поставщик'} · кабинет продавца DentVision`}
+        subtitle={`${me?.name || 'Поставщик'} · заказы клиник, каталог, остатки и отгрузки`}
         icon={<Store size={22} />}
         actions={me && (
           <Badge variant={me.status === 'VERIFIED' || me.status === 'OFFICIAL_PARTNER' ? 'success' : 'gold'}>
@@ -713,16 +713,6 @@ export default function SupplierWorkspace() {
           </Badge>
         )}
       />
-
-      {/* KPI strip */}
-      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
-        <StatCell icon={<Wallet size={16} />} label="К выплате" value={fmtMoney(kpis.balanceMinor)} />
-        <StatCell icon={<TrendingUp size={16} />} label="Выручка 30 дн" value={fmtTenge(kpis.revenue30 || 0)} />
-        <StatCell icon={<CheckCircle2 size={16} />} label="Заказов" value={String(kpis.orders30 || 0)} />
-        <StatCell icon={<Star size={16} />} label="Рейтинг" value={kpis.avgRating != null ? String(kpis.avgRating) : '—'} />
-        <StatCell icon={<AlertTriangle size={16} />} label="Низкий остаток" value={String(kpis.lowStockCount || 0)} />
-        <StatCell icon={<RotateCcw size={16} />} label="Возвраты" value={String(kpis.openReturns || 0)} />
-      </div>
 
       {tab === 'overview' && (
         <WorkspaceRoleStart
@@ -741,6 +731,15 @@ export default function SupplierWorkspace() {
         />
       )}
 
+      {/* KPI strip */}
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
+        <StatCell icon={<Wallet size={16} />} label="К выплате" value={fmtMoney(kpis.balanceMinor)} />
+        <StatCell icon={<TrendingUp size={16} />} label="Выручка 30 дн" value={fmtTenge(kpis.revenue30 || 0)} />
+        <StatCell icon={<CheckCircle2 size={16} />} label="Заказов" value={String(kpis.orders30 || 0)} />
+        <StatCell icon={<Star size={16} />} label="Рейтинг" value={kpis.avgRating != null ? String(kpis.avgRating) : '—'} />
+        <StatCell icon={<AlertTriangle size={16} />} label="Низкий остаток" value={String(kpis.lowStockCount || 0)} />
+        <StatCell icon={<RotateCcw size={16} />} label="Возвраты" value={String(kpis.openReturns || 0)} />
+      </div>
       <div className="flex gap-1 overflow-x-auto border-b border-white/[0.06] pb-px">
         {TABS.map((t) => (
           <button
