@@ -4,24 +4,23 @@ import { getPersonalWorkspaceHomeTarget } from '@/lib/workspaceNavigation';
 
 describe('resolveBottomNavWorkspaceLabel', () => {
   it.each([
-    ['CLINIC', 'clinic.doctor', 'Стоматология'],
-    ['DIAGNOSTIC_CENTER', 'diagnostic_owner', 'Диагностика'],
-    ['LABORATORY', 'medical_lab_technician', 'Мед. лаб.'],
-    ['LABORATORY', 'dental_technician', 'Зуб. лаб.'],
-    ['SUPPLIER', 'supplier.manager', 'Поставщик'],
-    ['LECTURER', 'lecturer.owner', 'Препод.'],
-    ['ACADEMY', 'academy.owner', 'Академия'],
-    ['EMPLOYER', 'employer.recruiter', 'Найм'],
-    ['PARTNER', 'partner.manager', 'Партнёр'],
-  ])('labels %s / %s as %s', (scope, role, expected) => {
-    expect(resolveBottomNavWorkspaceLabel(scope, role, 'Стоматология')).toBe(expected);
+    ['CLINIC', 'clinic.doctor'],
+    ['DIAGNOSTIC_CENTER', 'diagnostic_owner'],
+    ['LABORATORY', 'medical_lab_technician'],
+    ['LABORATORY', 'dental_technician'],
+    ['SUPPLIER', 'supplier.manager'],
+    ['LECTURER', 'lecturer.owner'],
+    ['ACADEMY', 'academy.owner'],
+    ['EMPLOYER', 'employer.recruiter'],
+    ['PARTNER', 'partner.manager'],
+  ])('uses the same clear mobile destination for %s / %s', (scope, role) => {
+    expect(resolveBottomNavWorkspaceLabel(scope, role)).toBe('Кабинет');
   });
 
-  it('uses a neutral fallback only for unknown contexts', () => {
+  it('keeps the mobile destination understandable for an unknown context', () => {
     expect(resolveBottomNavWorkspaceLabel('UNKNOWN')).toBe('Кабинет');
   });
 });
-
 describe('resolveBottomNavWorkspaceHomePath', () => {
   it('returns the active supplier cabinet instead of the clinic workspace', () => {
     expect(resolveBottomNavWorkspaceHomePath({
