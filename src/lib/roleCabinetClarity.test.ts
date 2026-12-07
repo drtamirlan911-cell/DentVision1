@@ -60,6 +60,14 @@ describe('role-first cabinet clarity contract', () => {
     expect(lecturer).not.toContain('Кабинет лектора · Academy OS');
   });
 
+  it('uses one global workspace selector instead of duplicating it inside the academy page', () => {
+    const shell = source('src/layouts/IntelligenceLayout.tsx');
+    const academy = source('src/pages/school/AcademyOwnerWorkspace.tsx');
+    expect(shell).toContain('<WorkspaceSwitcher />');
+    expect(academy).not.toContain('<WorkspaceSwitcher');
+    expect(academy).toContain('в верхней панели DentVision');
+  });
+
   it('provides an owner start guide for the academy, not only the lecturer workspace', () => {
     const academy = source('src/pages/school/AcademyOwnerWorkspace.tsx');
     expect(academy).toContain('Управляйте курсами и набором учащихся');
