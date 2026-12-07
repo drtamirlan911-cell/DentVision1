@@ -309,7 +309,7 @@ export default function SchoolWorkspace() {
     try {
       await api.lecturerWs.deleteCourse(actionToken, deleteTarget.id);
       if (!isWorkspaceRequestCurrent(requestGenerationRef, generation)) return;
-      toast.success('Продукт Academy OS удалён');
+      toast.success('Продукт DentVision Academy удалён');
       setDeleteTarget(null);
       await loadAll(actionToken, generation);
     } catch (e: any) {
@@ -386,7 +386,7 @@ export default function SchoolWorkspace() {
         <PageHeader
           title={selectedLecturer ? 'Не удалось открыть кабинет лектора' : 'Выберите рабочее пространство'}
           subtitle={selectedLecturer
-            ? 'Рабочий контекст выбран, но данные Academy OS не загрузились. Повторите загрузку или проверьте доступ.'
+            ? 'Рабочий контекст выбран, но данные DentVision Academy не загрузились. Повторите загрузку или проверьте доступ.'
             : 'Выбирайте академию или профиль лектора в общей панели рабочих пространств DentVision.'}
           icon={<GraduationCap size={22} />}
         />
@@ -413,7 +413,7 @@ export default function SchoolWorkspace() {
         <PageHeader title="Кабинет преподавателя · DentVision Academy" subtitle="Продажа курсов, вебинаров и учебных материалов · аналитика" icon={<GraduationCap size={22} />} />
         <EmptyState
           icon={<GraduationCap size={36} />}
-          title="Станьте лектором Academy OS"
+          title="Станьте преподавателем DentVision Academy"
           description="Создайте профиль преподавателя, чтобы публиковать курсы, вебинары и учебники, смотреть аналитику и запрашивать выплаты."
           action={
               <div className="flex flex-wrap gap-2 justify-center">
@@ -421,14 +421,14 @@ export default function SchoolWorkspace() {
                 size="sm"
                 className="min-h-11"
                 icon={<GraduationCap size={14} />}
-                aria-label="Стать лектором"
+                aria-label="Стать преподавателем"
                 disabled={registering}
                 onClick={() => void becomeLecturer()}
               >
-                {registering ? 'Создание…' : 'Стать лектором'}
+                {registering ? 'Создание…' : 'Стать преподавателем'}
               </Button>
               <Button size="sm" className="min-h-11" variant="secondary" onClick={() => navigate('/school')}>
-                Перейти в Academy OS
+                Перейти в DentVision Academy
               </Button>
             </div>
           }
@@ -517,7 +517,7 @@ export default function SchoolWorkspace() {
             <EmptyState
               icon={<BookOpen size={32} />}
               title="Нет продуктов"
-              description="Создайте курс, вебинар или учебник для продажи в Academy OS."
+              description="Создайте курс, вебинар или учебник для продажи в DentVision Academy."
               action={<Button size="sm" className="min-h-11" icon={<Plus size={14} />} onClick={() => setAddOpen(true)}>Создать</Button>}
             />
           ) : (
@@ -634,7 +634,7 @@ export default function SchoolWorkspace() {
         </div>
       )}
 
-      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Новый продукт Academy OS" className="w-full max-w-full sm:max-w-md md:max-w-lg xl:max-w-2xl">
+      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Новый продукт DentVision Academy" className="w-full max-w-full sm:max-w-md md:max-w-lg xl:max-w-2xl">
         <div className="space-y-3">
           <Select
             label="Тип продукта *"
