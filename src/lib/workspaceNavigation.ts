@@ -52,6 +52,16 @@ export function isCandidatePersonalRole(roleKey: string | null | undefined): boo
   )
 }
 
+/** The Academy owner workspace is backed by ownerId checks on every managed route. */
+export function isAcademyOwnerRole(roleKey?: string | null): boolean {
+  return roleTokens(String(roleKey || '')).some((token) =>
+    token === 'owner'
+    || token === 'org_owner'
+    || token === 'academy_owner'
+    || token.endsWith('.owner'),
+  )
+}
+
 /** Human-readable organization type for the selected workspace, including the two laboratory verticals. */
 export function getWorkspaceTypeLabel(scopeType?: string | null, roleKey?: string | null): string {
   const scope = String(scopeType || '').trim().toUpperCase();
@@ -182,7 +192,9 @@ export function getWorkspaceHomeTarget(source: WorkspaceHomeSource): WorkspaceHo
     case 'LECTURER':
       return { scopeType, path: '/school/workspace', label: 'Кабинет преподавателя' }
     case 'ACADEMY':
-      return { scopeType, path: '/academy/workspace', label: 'Кабинет академии' }
+      return isAcademyOwnerRole(roleKey)
+        ? { scopeType, path: '/academy/workspace', label: 'Кабинет академии' }
+        : null
     case 'EMPLOYER':
       return { scopeType, path: '/employer', label: 'Кабинет работодателя' }
     case 'PARTNER':
@@ -479,6 +491,7 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
   }
 
   if (scope === 'ACADEMY') {
+    if (!isAcademyOwnerRole(role)) return []
     return [
       group('academy-learning', 'Обучение', [
         item('courses', 'Курсы', '/academy/workspace?tab=courses', 'school'),
