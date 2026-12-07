@@ -3214,3 +3214,16 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - The Vercel install log showed 28 root-package audit findings (13 moderate, 15 high) and 8 backend-package findings (2 moderate, 6 high); PR #355 does not alter package manifests or lockfiles. Track as inherited dependency-security debt; no unsafe force-upgrade was applied.
 - Release remains NOT READY. No blocker is closed by these changes; staging/restore, legal/EDS, live Kaspi, broad RB-035 route×role×tenant coverage, remaining vertical workflows and production acceptance remain open or unverified.
 
+
+
+## 2026-12-07 — PR #355 role-first interface clarity remediation
+
+- Continued only on `feature/medical-lab-role-queues-20261204` through PR #355; no new development branch and no direct write to `main`.
+- Code checkpoint before this documentation update: `77c6d06126f57b74c2be4f7105747a132d8ad4e7`.
+- Corrected the duplicate Academy workspace selector; the global shell header is now the single context selector. The visible selector identifies organization, workspace type, scoped role and active branch.
+- Standardized the mobile cabinet return label, corrected scoped role/type display in the ecosystem context bridge, removed the misleading generic AI fallback for missing patient/case context, and normalized supplier, lecturer and laboratory wording.
+- Reconciled Academy navigation with the backend's owner-only managed routes. Non-owner Academy roles no longer receive an Academy owner home or team-management sidebar entry. Active sidebar scope remains tied to the actual selected organization even if the scoped role has no permitted home route.
+- Added/updated regression coverage in `roleCabinetClarity.test.ts`, `workspaceNavigation.test.ts`, `BottomNav.policy.test.ts` and `EcosystemContextCard.test.tsx`. The role-design and Visual Agent matrices still declare 49 canonical role profiles, but that static inventory is not runtime acceptance.
+- Five previously raised medical-laboratory Codex review threads are resolved with source and regression responses recorded on this PR. No unresolved inline thread was present when last checked.
+- Exact-head CI, Quality Gate and RB-034 were running on the latest code SHA when this log entry was prepared; final documentation commits require exact-head checks again. The Vercel Preview for the current head was queued/building; a READY ancestor Preview is not evidence for this SHA.
+- No production/staging writes, PHI operations, secret changes, live payments, main merge or production deployment occurred. Release remains **NOT READY** until all required exact-head and remaining release gates pass.
