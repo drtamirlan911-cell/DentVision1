@@ -685,6 +685,12 @@ export default function SupplierWorkspace() {
     )
   }
 
+  const isSupplierOwner = me?.myRole === 'owner';
+  const isSupplierManager = me?.myRole === 'manager';
+  const supplierRoleLabel = isSupplierOwner
+    ? 'Владелец поставщика'
+    : isSupplierManager ? 'Менеджер поставщика' : 'Сотрудник поставщика';
+
   const TABS: Array<{ id: TabId; label: string; icon: React.ReactNode; count?: number }> = [
     { id: 'overview', label: 'Обзор', icon: <Sparkles size={15} /> },
     { id: 'sales', label: 'Продажи', icon: <Truck size={15} />, count: (dash?.orders || []).length },
@@ -716,14 +722,14 @@ export default function SupplierWorkspace() {
 
       {tab === 'overview' && (
         <WorkspaceRoleStart
-          roleLabel={me?.myRole === 'owner' ? 'Владелец поставщика' : 'Менеджер поставщика'}
-          heading={me?.myRole === 'owner'
+          roleLabel={supplierRoleLabel}
+          heading={isSupplierOwner
             ? 'Контролируйте заказы, ассортимент и работу компании'
             : 'Обрабатывайте заказы клиник и контролируйте отгрузки'}
-          description={me?.myRole === 'owner'
+          description={isSupplierOwner
             ? 'Начинайте с заказов, следите за остатками и возвратами, проверяйте выплаты. Управление сотрудниками находится в разделе «Команда».'
             : 'Ваш основной рабочий маршрут: открыть заказ клиники, перевести его в сборку, оформить отгрузку и подтвердить вручение. Низкие остатки и претензии проверяйте в отдельных разделах.'}
-          steps={me?.myRole === 'owner'
+          steps={isSupplierOwner
             ? ['Проверьте новые заказы и сроки отгрузки', 'Контролируйте остатки, возвраты и выплаты', 'Проверьте команду и актуальность профиля компании']
             : ['Откройте «Продажи» и проверьте новые заказы клиник', 'Подготовьте заказ и зарегистрируйте отправку', 'Подтвердите вручение и сообщите о проблемах с остатками']}
           actionLabel="Открыть заказы"
