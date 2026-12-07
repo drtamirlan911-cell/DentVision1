@@ -2,7 +2,7 @@ import React from 'react';
 import { Building2, ChevronRight, Globe2, UserRound } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { getRoleDisplayLabel, useAuth } from '@/store/auth.store';
-import { getPersonalWorkspaceHomeTarget, getWorkspaceHomeTarget, isClinicFinanceOnlyRole, resolveWorkspaceRoleLabel } from '@/lib/workspaceNavigation';
+import { getPersonalWorkspaceHomeTarget, getWorkspaceHomeTarget, getWorkspaceTypeLabel, isClinicFinanceOnlyRole, resolveWorkspaceRoleLabel } from '@/lib/workspaceNavigation';
 import { firstAllowedCrmPath } from '@/lib/roleAccess';
 import { cn } from '@/lib/utils';
 import type { User as UserType } from '@/types';
@@ -71,12 +71,26 @@ export const EcosystemContextCard: React.FC<Props> = ({ user, collapsed = false,
     );
   }
 
+  const activeWorkspaceType = activeWorkspace
+    ? getWorkspaceTypeLabel(activeWorkspace.scopeType, activeWorkspace.roleKey || activeWorkspace.role)
+    : null;
+  const cardTitle = personalHome?.title
+    || (hasUnselectedWorkspaces ? 'Выберите рабочее пространство'
+      : needsWorkspace ? 'Подключить рабочее пространство'
+        : activeWorkspace ? (org || home?.label || 'Рабочее пространство')
+          : home?.label || 'Открыть рабочий кабинет');
+  const cardSubtitle = personalHome?.subtitle
+    || (hasUnselectedWorkspaces ? 'Организация и роль пока не выбраны'
+      : needsWorkspace ? 'Клиника, лаборатория или партнёрская организация'
+        : activeWorkspace ? [activeWorkspaceType, label].filter(Boolean).join(' · ')
+          : label);
+
   return <div className={cn('mx-3 mb-2 rounded-xl border border-[var(--dv-border)] bg-[var(--dv-surface)] p-2.5', isGuest && 'border-[var(--dv-accent)]/20')}>
     <button type="button" aria-label="Открыть рабочий кабинет" data-testid="active-workspace-link" onClick={openWorkspace} className="flex min-h-11 w-full items-center gap-2.5 text-left">
       <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[var(--dv-accent-soft)] text-[var(--dv-accent)]">{hasOrg ? <Building2 size={15} /> : <Globe2 size={15} />}</span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[11px] font-semibold text-[var(--dv-text)]">{personalHome?.title || (hasUnselectedWorkspaces ? 'Выберите рабочее пространство' : needsWorkspace ? 'Подключить рабочее пространство' : home?.label || 'Открыть рабочий кабинет')}</span>
-        <span className="mt-0.5 block truncate text-[10px] text-[var(--dv-muted)]">{personalHome?.subtitle || (hasUnselectedWorkspaces ? 'Организация и роль пока не выбраны' : needsWorkspace ? 'Клиника, лаборатория или партнёрская организация' : [org, label].filter(Boolean).join(' · '))}</span>
+        <span className="block truncate text-[11px] font-semibold text-[var(--dv-text)]">{cardTitle}</span>
+        <span className="mt-0.5 block truncate text-[10px] text-[var(--dv-muted)]">{cardSubtitle}</span>
       </span>
       <ChevronRight size={14} className="shrink-0 text-[var(--dv-muted)]" />
     </button>
