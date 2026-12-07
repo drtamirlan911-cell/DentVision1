@@ -60,6 +60,12 @@ describe('role-first cabinet clarity contract', () => {
     expect(lecturer).not.toContain('Кабинет лектора · Academy OS');
   });
 
+  it('keeps an active partner shell scoped even when that role has no permitted cabinet home route', () => {
+    const sidebar = source('src/layouts/EcosystemSidebar.tsx');
+    expect(sidebar).toContain('Boolean(activeWorkspace && isPartnerWorkspaceType(activeWorkspace.scopeType))');
+    expect(sidebar).toContain("activeWorkspace?.scopeType === 'CLINIC'");
+  });
+
   it('uses one global workspace selector instead of duplicating it inside the academy page', () => {
     const shell = source('src/layouts/IntelligenceLayout.tsx');
     const academy = source('src/pages/school/AcademyOwnerWorkspace.tsx');
