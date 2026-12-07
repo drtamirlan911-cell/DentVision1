@@ -342,3 +342,29 @@ The medical-laboratory workspace now has server-side scope enforcement matching 
 - Partner statistics use an explicit data mode: center operations require `diagnostics.read/manage`, laboratory operations require `lab.read/manage`, and partner finance statistics require both `billing.read` and `analytics.read` and read only active-scope settlement aggregates.
 - Clinic finance roles with `analytics.read` but no `diagnostics.read/manage` no longer see clinical diagnostics statistics. The page does not issue a referral query for them. Server routes for `GET /diagnostics/referrals`, `GET /diagnostics/dashboard`, and direct referral detail require the active clinic diagnostics permission, in addition to the existing org/branch authorization.
 - Added frontend statistics-mode matrix tests, navigation allow/deny tests, backend referral/dashboard/detail contract tests and settlement aggregation tests. These targeted fixes do not close the full RB-035 matrix.
+
+
+## 2026-12-07 follow-up — role-first interface clarity
+
+**Normative basis:** `docs/DENTVISION_MASTER_SPEC.md` v5.0 and `docs/PRODUCT/CABINET_UX_AND_WORKFLOW_STANDARD.md`. This is an implementation audit on the existing #355 integration line, not a release certification.
+
+### Findings and corrections
+
+- The persistent organization selector is owned by the global shell header. The Academy owner empty-context prompt also rendered a second `WorkspaceSwitcher`, contradicting the single-selector contract. Removed the duplicate and made the prompt direct users to the visible global selector.
+- The switcher showed organization and scoped role but did not expose the currently selected branch until opened. It now shows the organization name, human-readable workspace type, membership-scoped role and selected branch in the persistent trigger. Medical and dental laboratories are distinguished instead of both being labelled generically.
+- Mobile bottom navigation used different abbreviations for the same return action (for example laboratory, lecturer and employer labels). It now consistently says `Кабинет`; the global header carries workspace identity and role.
+- The ecosystem context bridge relied on a partial hard-coded role dictionary and exposed a generic “Открыть” action that fell back to AI when there was no patient or case. It now resolves the scoped membership role and workspace type through shared helpers, and the contextual open action appears only when a patient or case exists.
+- The Academy managed routes use an explicit server-side `requireAcademyOwner` check against the active organization and academy owner record. The frontend Academy sidebar/home resolver previously showed the team route for every `ACADEMY` membership. It now exposes the owner workspace only for recognized Academy-owner role keys. The sidebar remains bound to the selected organization type even when a role has no permitted home route.
+- Supplier, lecturer, dental-lab and medical-lab entry wording was normalized; a guide was added to the Academy owner home and supplier wording distinguishes owners, managers and ordinary supplier employees.
+
+### Regression evidence
+
+- `src/lib/roleCabinetClarity.test.ts` pins the single global selector, active-organization sidebar scope, safe contextual open action, eight role-start entry points, supplier terminology, laboratory wording and Academy owner guidance.
+- `src/lib/workspaceNavigation.test.ts` covers workspace-type labels and Academy owner-only route/menu visibility.
+- `src/layouts/BottomNav.policy.test.ts` covers one consistent mobile cabinet destination across workspace types.
+- `src/components/ecosystem/EcosystemContextCard.test.tsx` covers organization and type wording for diagnostic-centre and medical-laboratory owners.
+- The existing role-design and Visual Agent source matrices still enumerate 49 canonical roles. They are profile-coverage evidence, not proof that all 49 live role journeys pass on this SHA.
+
+**Acceptance boundary:** the targeted clarity findings above are corrected in source and regression tests. Exact-head CI, Quality Gate, RB-034, responsive role journeys, Visual Agent screenshots and owner lifecycle gates must pass on the final documentation head before this slice is marked accepted. The current Preview must also be READY for that same SHA before visual inspection is claimed.
+
+**Release remains NOT READY.** RB-035, PHI lifecycle/restore, production browser/network evidence, branch protection, legal/EDS, payments, DICOM/PACS/LIS, Android hardware and full partner/Marketplace/Academy/Community/employer lifecycle acceptance remain OPEN/PARTIAL.
