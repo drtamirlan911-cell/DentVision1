@@ -19,7 +19,7 @@ import * as api from '@/utils/api'
 import { useEcosystemUrlContext } from '@/hooks/useEcosystemUrlContext'
 import EcosystemCaseFlow from '@/components/ecosystem/EcosystemCaseFlow'
 
-import { WORKSPACES, type OrgKind } from './config'
+import { diagnosticWorkspaceRoleLabel, WORKSPACES, type OrgKind } from './config'
 import { Pipeline } from './Pipeline'
 import { ReferralsTab } from './ReferralsTab'
 import { OnlineBookingsTab } from './OnlineBookingsTab'
@@ -177,7 +177,16 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
         ? { role: roleKey.includes('reception') ? 'Регистратор' : 'Оператор', heading: 'Принимайте новые направления и организуйте запись', description: 'Сначала обработайте новые входящие направления. Проверяйте, кто направил пациента, какие данные уже заполнены и какой следующий шаг требуется.', steps: ['Откройте входящие направления', 'Проверьте данные и назначьте следующий шаг', 'Передайте направление ответственному специалисту'] }
         : roleKey.includes('quality')
           ? { role: 'Специалист контроля качества', heading: 'Проверяйте полноту и корректность результата', description: 'Работайте с результатами, ожидающими проверки. Не изменяйте исходные данные без зафиксированной причины.', steps: ['Откройте очередь результатов', 'Проверьте обязательные данные и вложения', 'Зафиксируйте проверку или замечание'] }
-          : { role: roleKey.includes('owner') ? 'Владелец центра' : roleKey.includes('admin') || roleKey.includes('manager') ? 'Руководитель' : 'Сотрудник диагностики', heading: 'Сначала обработайте задачи, ожидающие действия', description: 'Рабочая очередь показывает незавершённые направления. Команда, оборудование, услуги и финансы находятся в отдельных разделах и открываются только при наличии соответствующих прав.', steps: ['Проверьте количество задач в очереди', 'Откройте направление и выполните доступное действие', 'Передайте работу следующему ответственному'] }
+          : {
+            role: diagnosticWorkspaceRoleLabel(kind, roleKey),
+            heading: kind === 'LAB' ? 'Управляйте работой медицинской лаборатории' : 'Управляйте операционной работой диагностического центра',
+            description: kind === 'LAB'
+              ? 'Контролируйте входящие заказы, приёмку биоматериала, ход исследований, контроль качества и выпуск результатов. Финансовые действия доступны в пределах выданных прав.'
+              : 'Контролируйте входящие направления, запись, рабочие очереди и загрузку диагностического центра. Финансовые действия доступны в пределах выданных прав.',
+            steps: kind === 'LAB'
+              ? ['Проверьте входящие заказы и сроки', 'Отследите приёмку образцов и ход исследований', 'Проверьте передачу результатов на контроль и выпуск']
+              : ['Проверьте входящие направления и сроки', 'Откройте рабочую очередь и загрузку центра', 'Передайте исследование следующему ответственному'],
+          }
   const roleStartTab = isFinanceRole
     ? (canReadOperations && canManageBilling ? 'cashier' : canReadPartnerBilling ? 'finance' : kind === 'CENTER' ? 'worklist' : 'referrals')
     : kind === 'CENTER' && canReadOperations ? 'worklist'
