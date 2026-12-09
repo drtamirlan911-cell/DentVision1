@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   canShowDiagnosticsNavigationItem,
+  canAccessDiagnosticsWorkspaceShell,
   isDiagnosticsNavigationActive,
   resolveDiagnosticsWorkspaceNavigationLabel,
   type DiagnosticsNavigationItem,
@@ -90,5 +91,58 @@ describe('diagnostics primary navigation clarity', () => {
       .toBe('Заказы и образцы');
     expect(resolveDiagnosticsWorkspaceNavigationLabel('results', 'Рабочая очередь', 'Результаты'))
       .toBe('Результаты');
+  });
+});
+
+
+describe('diagnostics workspace shell access follows the active scoped membership', () => {
+  it('allows a diagnostic-centre member with diagnostics.read when the generic page list is stale or narrower', () => {
+    expect(canAccessDiagnosticsWorkspaceShell({
+      scopeType: 'DIAGNOSTIC_CENTER',
+      hasPageAccess: false,
+      permissions: ['diagnostics.read'],
+    })).toBe(true);
+  });
+
+  it.each(['LABORATORY', 'MEDICAL_LAB', 'MEDICAL_LABORATORY', 'DENTAL_LAB', 'DENTAL_LABORATORY'])(
+    'allows the %s shell only with the laboratory read/manage capability',
+    (scopeType) => {
+      expect(canAccessDiagnosticsWorkspaceShell({
+        scopeType,
+        hasPageAccess: false,
+        permissions: ['lab.read'],
+      })).toBe(true);
+      expect(canAccessDiagnosticsWorkspaceShell({
+        scopeType,
+        hasPageAccess: false,
+        permissions: ['lab.manage'],
+      })).toBe(true);
+      expect(canAccessDiagnosticsWorkspaceShell({
+        scopeType,
+        hasPageAccess: false,
+        permissions: ['billing.read', 'analytics.read'],
+      })).toBe(false);
+    },
+  );
+
+  it('does not infer a diagnostics shell from clinic/global permissions or an unselected context', () => {
+    expect(canAccessDiagnosticsWorkspaceShell({
+      scopeType: 'CLINIC',
+      hasPageAccess: false,
+      permissions: ['diagnostics.read', 'lab.read'],
+    })).toBe(false);
+    expect(canAccessDiagnosticsWorkspaceShell({
+      scopeType: null,
+      hasPageAccess: false,
+      permissions: ['diagnostics.read', 'lab.read'],
+    })).toBe(false);
+  });
+
+  it('keeps an explicit server diagnostics page grant authoritative', () => {
+    expect(canAccessDiagnosticsWorkspaceShell({
+      scopeType: 'CLINIC',
+      hasPageAccess: true,
+      permissions: [],
+    })).toBe(true);
   });
 });
