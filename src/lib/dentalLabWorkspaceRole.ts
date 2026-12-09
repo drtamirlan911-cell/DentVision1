@@ -83,3 +83,10 @@ export function resolveDentalLabRoleLabel(role: unknown): string {
   if (hasDentalLabRole(role, 'lab_coordinator', 'coordinator')) return 'Координатор зуботехнической лаборатории';
   return 'Сотрудник зуботехнической лаборатории';
 }
+
+
+/** Production dashboard data is not a prerequisite for a billing-only workspace. */
+export function shouldLoadDentalLabProductionDashboard(role: unknown): boolean {
+  const access = resolveDentalLabRoleCapabilities(role);
+  return access.canReadProduction || access.canPerformQc || access.canManageShipping;
+}
