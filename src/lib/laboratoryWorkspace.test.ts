@@ -153,4 +153,29 @@ describe('laboratory workspace identity priority', () => {
       organizationType: 'MEDICAL_LABORATORY',
     })).toBe('medical');
   });
+
+  it('routes the canonical scoped lab_finance role to dental-lab finance despite stale global roles and URL hints', () => {
+    expect(resolveLaboratoryWorkspaceKind({
+      roleKey: 'lab_finance',
+      effectiveRole: 'medical_lab_technician',
+      workspaceParam: 'medical-lab',
+      organizationType: 'LABORATORY',
+    })).toBe('dental');
+  });
+
+  it('does not let a stale global lab_finance role or dental URL hint override a generic active membership', () => {
+    expect(resolveLaboratoryWorkspaceKind({
+      roleKey: 'owner',
+      effectiveRole: 'lab_finance',
+      workspaceParam: 'dental-lab',
+      organizationType: 'LABORATORY',
+    })).toBe('generic');
+    expect(resolveLaboratoryWorkspaceKind({
+      roleKey: 'finance',
+      effectiveRole: 'lab_finance',
+      organizationType: 'LABORATORY',
+    })).toBe('generic');
+  });
+
+
 });
