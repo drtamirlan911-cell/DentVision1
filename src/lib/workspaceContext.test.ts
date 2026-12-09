@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { beginWorkspaceRequest, contextRequestHeaders, filterWorkspaceContexts, isWorkspaceRequestCurrent, resolveActiveWorkspaceContext, resolveGlobalRoleLabel, selectWorkspaceContext, workflowContext, workspaceContextFrom } from './workspaceContext'
+import { beginWorkspaceRequest, buildWorkspaceBranchesQueryKey, contextRequestHeaders, filterWorkspaceContexts, isWorkspaceRequestCurrent, resolveActiveWorkspaceContext, resolveGlobalRoleLabel, selectWorkspaceContext, workflowContext, workspaceContextFrom } from './workspaceContext'
 
 describe('workspace context contract', () => {
   const source = {
@@ -23,6 +23,33 @@ describe('workspace context contract', () => {
     expect(context.dataScope).toEqual({ organizationId: 'org-a', branchId: 'branch-a', ownDataOnly: false })
     expect(context.queue).toEqual({ key: 'workspace', itemCount: null })
     expect(context.entity).toEqual({ type: 'workspace', id: 'workspace-a' })
+  })
+
+  it('isolates branch-list cache entries by user and active membership', () => {
+    const identity = {
+      userId: 'user-a',
+      workspaceId: 'membership-a',
+      scopeType: 'DIAGNOSTIC_CENTER',
+      scopeId: 'center-a',
+      organizationId: 'org-a',
+      branchId: 'branch-1',
+      roleKey: 'diagnostic_operator',
+    }
+    const key = buildWorkspaceBranchesQueryKey(identity)
+
+    expect(key).toEqual([
+      'workspace-branches',
+      'user-a',
+      'membership-a',
+      'DIAGNOSTIC_CENTER',
+      'org-a',
+      'center-a',
+      'branch-1',
+      'diagnostic_operator',
+    ])
+    expect(buildWorkspaceBranchesQueryKey({ ...identity, userId: 'user-b' })).not.toEqual(key)
+    expect(buildWorkspaceBranchesQueryKey({ ...identity, workspaceId: 'membership-b' })).not.toEqual(key)
+    expect(buildWorkspaceBranchesQueryKey({ ...identity, roleKey: 'diagnostic_finance' })).not.toEqual(key)
   })
 
   it('carries workflow and entity without changing authorization scope', () => {
