@@ -113,13 +113,19 @@ describe('clinic role home resolution', () => {
 })
 
 describe('receptionist workspace navigation', () => {
-  it('shows only front-desk work and the price list, not finance or management', () => {
+  it('shows only authorized front-desk tasks, documents and diagnostic referral handoff', () => {
     const items = getWorkspaceNavigationGroups('CLINIC', 'clinic.receptionist')
       .flatMap((entry) => entry.items)
     const ids = items.map((entry) => entry.id)
 
-    expect(ids).toEqual(expect.arrayContaining(['schedule', 'patients', 'visits', 'pricelist']))
-    for (const id of ['medical-card', 'dental-chart', 'treatment-plans', 'documents', 'icd10', 'staff', 'inventory', 'clinic-settings', 'finance', 'cashier', 'billing']) {
+    expect(ids).toEqual([
+      'schedule', 'patients', 'reminders', 'pricelist', 'documents', 'diagnostics-referrals',
+    ])
+    for (const id of [
+      'visits', 'medical-card', 'dental-chart', 'treatment-plans', 'icd10',
+      'lab', 'diagnostics-results', 'staff', 'inventory', 'clinic-settings',
+      'finance', 'cashier', 'billing',
+    ]) {
       expect(ids).not.toContain(id)
     }
   })
@@ -330,7 +336,10 @@ describe('role-aware workspace navigation', () => {
   it('exposes clinic administration and finance sections to an owner', () => {
     const items = getWorkspaceNavigationGroups('CLINIC', 'clinic.owner').flatMap((entry) => entry.items)
     expect(items.map((entry) => entry.id)).toEqual(expect.arrayContaining([
-      'schedule', 'patients', 'visits', 'staff', 'inventory', 'pricelist', 'clinic-settings', 'analytics', 'cashier', 'billing',
+      'schedule', 'patients', 'visits', 'reminders', 'lab', 'diagnostics-referrals',
+      'diagnostics-results', 'staff', 'inventory', 'pricelist', 'clinic-settings',
+      'analytics', 'patient-inbox', 'marketing', 'workflow', 'audit', 'bi',
+      'backup', 'agent-activity', 'ai-approvals', 'cashier', 'billing',
     ]))
   })
 
