@@ -16,7 +16,7 @@ import { useAuth } from '@/store/auth.store';
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling';
 import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
-import { hasDentalLabRole, resolveDentalLabRoleCapabilities } from '@/lib/dentalLabWorkspaceRole';
+import { hasDentalLabRole, resolveDentalLabRoleCapabilities, resolveDentalLabRoleLabel } from '@/lib/dentalLabWorkspaceRole';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
 
 const STAGES = [
@@ -469,7 +469,7 @@ export default function DentalLabPlatform() {
         }
       : canManageQc
         ? {
-            role: 'Руководитель лаборатории',
+            role: resolveDentalLabRoleLabel(memberRole),
             heading: 'Управляйте производством и сроками заказов',
             description: 'Начните с производственной доски. Назначайте ответственных, контролируйте контроль качества, переделки и отгрузки.',
             steps: ['Проверьте новые и просроченные заказы', 'Назначьте техника и проконтролируйте качество изготовления', 'Завершите выдачу и проверьте финансовое закрытие'],
