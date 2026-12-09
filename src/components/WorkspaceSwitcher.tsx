@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 import { getRoleDisplayLabel, useAuth, type WorkspaceContext as AuthWorkspaceContext } from '@/store/auth.store'
 import { useToast } from '@/components/ui/ds/Toast'
 import { queryKeys } from '@/queries/keys'
-import { resolveActiveWorkspaceContext, resolveGlobalRoleLabel } from '@/lib/workspaceContext'
+import { buildWorkspaceBranchesQueryKey, resolveActiveWorkspaceContext, resolveGlobalRoleLabel } from '@/lib/workspaceContext'
 import { getWorkspaceHomeTarget, getWorkspaceTypeLabel, matchesWorkspaceSearch, resolveWorkspaceRoleLabel } from '@/lib/workspaceNavigation'
 import * as api from '@/utils/api'
 
@@ -165,7 +165,15 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
 
   interface BranchOption { id: string; name: string; code?: string | null; active?: boolean }
   const { data: branches = [], isFetching: branchesLoading } = useQuery<BranchOption[]>({
-    queryKey: ['workspace-branches', current?.organizationId || current?.scopeId],
+    queryKey: buildWorkspaceBranchesQueryKey({
+      userId: user?.id,
+      workspaceId: current?.id,
+      scopeType: current?.scopeType,
+      scopeId: current?.scopeId,
+      organizationId: current?.organizationId,
+      branchId: current?.branchId,
+      roleKey: current?.roleKey || current?.role,
+    }),
     queryFn: async () => {
       if (!current) return []
       const params = current.organizationId ? { organizationId: current.organizationId } : current.scopeType === 'CLINIC' ? { clinicId: current.scopeId } : {}
