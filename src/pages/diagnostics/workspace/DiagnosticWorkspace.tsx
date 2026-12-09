@@ -347,7 +347,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
             </Card>
           )}
 
-          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex lg:hidden min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             {primaryTabs.length > 0 && (
               <div className="-mx-4 min-w-0 px-4 sm:mx-0 sm:px-0">
                 <Tabs
