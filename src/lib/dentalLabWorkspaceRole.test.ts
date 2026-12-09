@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hasDentalLabRole, resolveDentalLabRoleCapabilities } from './dentalLabWorkspaceRole'
+import { hasDentalLabRole, resolveDentalLabRoleCapabilities, resolveDentalLabRoleLabel } from './dentalLabWorkspaceRole'
 
 describe('dental-lab role capabilities', () => {
   it('maps canonical owner and manager roles to the full management workspace', () => {
