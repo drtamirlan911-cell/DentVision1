@@ -68,17 +68,18 @@ export function canAccessDiagnosticsWorkspaceShell(context: {
   hasPageAccess: boolean;
   permissions: readonly string[];
 }): boolean {
-  if (context.hasPageAccess) return true;
   const scopeType = String(context.scopeType || '').trim().toUpperCase();
   const permissions = new Set(context.permissions);
   if (scopeType === 'DIAGNOSTIC_CENTER') {
-    // Finance-only partner accounts do not receive clinical diagnostics.read;
-    // they still need the scoped shell to reach settlements and payouts.
+    // Partner page grants are not sufficient on their own: the active
+    // organization must still carry its own diagnostics or billing capability.
     return hasAny(permissions, 'diagnostics.read', 'diagnostics.manage', 'billing.read', 'billing.manage');
   }
   if (['LABORATORY', 'MEDICAL_LAB', 'MEDICAL_LABORATORY', 'DENTAL_LAB', 'DENTAL_LABORATORY'].includes(scopeType)) {
     // Finance-only lab roles receive billing permissions, not production lab.read.
     return hasAny(permissions, 'lab.read', 'lab.manage', 'billing.read', 'billing.manage');
   }
-  return false;
+  // Clinic/public diagnostics retains its explicit server-page gate. A stale
+  // clinic permission cannot grant the shell to an unrelated partner scope.
+  return context.hasPageAccess && (!scopeType || scopeType === 'CLINIC');
 }
