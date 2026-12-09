@@ -132,12 +132,14 @@ export default function JobsEmployerWorkspace() {
   // A verified organization does not make every member a hiring manager.
   // The UI follows the same jobs.write capability required by employer APIs.
   const employerAccess = resolveEmployerWorkspaceAccess(
+    iam.hasPermission('jobs.read'),
     iam.hasPermission('jobs.write'),
     workspaceStatus?.canPublish === true,
   );
   const canManageHiring = employerAccess.canManageHiring;
   const canPublishVacancies = employerAccess.canPublishVacancies;
   const canSearchCandidates = employerAccess.canSearchCandidates;
+  const canInviteCandidates = employerAccess.canInviteCandidates;
 
   const employerRoleKey = String(activeWorkspace?.roleKey || activeWorkspace?.role || '').toLowerCase();
   const isRecruiterRole = employerRoleKey.includes('recruiter');
@@ -153,8 +155,8 @@ export default function JobsEmployerWorkspace() {
       ? {
           role: 'Наблюдатель работодателя',
           heading: 'Следите за состоянием подбора специалистов',
-          description: 'Просматривайте вакансии и ход рассмотрения откликов. Изменение статусов, приглашения и публикация доступны только сотрудникам с соответствующими правами.',
-          steps: ['Выберите нужную вакансию', 'Проверьте текущие этапы откликов', 'Передайте ответственному сотруднику вакансии, требующие внимания'],
+          description: 'Просматривайте вакансии, этапы откликов и открытые резюме специалистов. Изменение статусов, приглашения и публикация доступны только сотрудникам с правом управления наймом.',
+          steps: ['Выберите нужную вакансию и проверьте этапы откликов', 'Просмотрите открытые резюме подходящих специалистов', 'Передайте ответственному сотруднику кандидатов и вакансии, требующие внимания'],
         }
       : {
           role: 'Владелец / руководитель работодателя',
@@ -388,8 +390,8 @@ export default function JobsEmployerWorkspace() {
   };
 
   const inviteCandidate = async (resume: EmployerResume) => {
-    if (!canSearchCandidates) {
-      toast.error('Поиск и приглашение кандидатов доступны после проверки организации и выдачи права управления наймом.');
+    if (!canInviteCandidates) {
+      toast.error('Приглашать кандидатов могут только сотрудники с правом управления наймом после проверки организации.');
       return;
     }
     if (!selectedVacancyId) {
@@ -521,7 +523,7 @@ export default function JobsEmployerWorkspace() {
           </Button>
         </Card>
       )}
-      {showForm && (
+      {showForm && canPublishVacancies && (
         <Card padding="lg" className="space-y-3">
           <h2 className="font-semibold text-txt-primary">{editingVacancyId ? 'Редактировать вакансию' : 'Новая вакансия'}</h2>
           {editingVacancyId && <p className="text-sm text-txt-secondary">Изменения сразу появятся в каталоге после сохранения.</p>}
@@ -793,9 +795,11 @@ export default function JobsEmployerWorkspace() {
                   )}
                   <div className="mt-3 flex items-center justify-between gap-3">
                     <p className="truncate text-xs text-txt-muted">{[resume.user?.firstName, resume.user?.lastName].filter(Boolean).join(' ') || 'Специалист DentVision'}</p>
-                    <Button className="min-h-10 shrink-0" size="sm" variant="secondary" loading={actionBusyId === resume.id} disabled={!!actionBusyId || !selectedVacancyId} onClick={() => void inviteCandidate(resume)}>
-                      Пригласить
-                    </Button>
+                    {canInviteCandidates && (
+                      <Button className="min-h-10 shrink-0" size="sm" variant="secondary" loading={actionBusyId === resume.id} disabled={!!actionBusyId || !selectedVacancyId} onClick={() => void inviteCandidate(resume)}>
+                        Пригласить
+                      </Button>
+                    )}
                   </div>
                 </article>
               ))}
