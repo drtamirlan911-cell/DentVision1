@@ -97,3 +97,21 @@ describe('ambiguous laboratory entry guidance', () => {
     expect(guidance).toContain('не будет открывать медицинские или зуботехнические операции наугад');
   });
 });
+
+
+describe('employer hiring actions follow active IAM access', () => {
+  it('separates member write permission from employer organization verification', () => {
+    const employer = source('src/pages/JobsEmployerWorkspace.tsx');
+    const access = source('src/lib/employerWorkspaceAccess.ts');
+
+    expect(employer).toContain("iam.hasPermission('jobs.write')");
+    expect(employer).toContain('resolveEmployerWorkspaceAccess(');
+    expect(employer).toContain('{canManageHiring && (');
+    expect(employer).toContain('{canSearchCandidates && (');
+    expect(employer).toContain('workspaceContextKey');
+    expect(employer).toContain('activeWorkspace?.roleKey || activeWorkspace?.role');
+    expect(access).toContain('canPublishVacancies: hasJobsWrite && organizationCanPublish');
+    expect(access).toContain('canSearchCandidates: hasJobsWrite && organizationCanPublish');
+    expect(employer).toContain('Режим просмотра');
+  });
+});
