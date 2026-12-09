@@ -2,27 +2,39 @@ import { describe, expect, it } from 'vitest';
 import { resolveEmployerWorkspaceAccess } from './employerWorkspaceAccess';
 
 describe('employer workspace UI access', () => {
-  it('keeps verified employers with jobs.write on their hiring controls', () => {
-    expect(resolveEmployerWorkspaceAccess(true, true)).toEqual({
+  it('gives a verified owner/recruiter read, write, publication and invitation access', () => {
+    expect(resolveEmployerWorkspaceAccess(true, true, true)).toEqual({
       canManageHiring: true,
       canPublishVacancies: true,
       canSearchCandidates: true,
+      canInviteCandidates: true,
     });
   });
 
-  it('does not show write controls to a viewer even when the organization is verified', () => {
-    expect(resolveEmployerWorkspaceAccess(false, true)).toEqual({
+  it('lets a verified read-only viewer search resumes but not mutate hiring data', () => {
+    expect(resolveEmployerWorkspaceAccess(true, false, true)).toEqual({
       canManageHiring: false,
       canPublishVacancies: false,
-      canSearchCandidates: false,
+      canSearchCandidates: true,
+      canInviteCandidates: false,
     });
   });
 
-  it('allows a recruiter to manage existing hiring while verification still blocks publication and resume search', () => {
-    expect(resolveEmployerWorkspaceAccess(true, false)).toEqual({
+  it('lets a recruiter manage the existing hiring pipeline while legal verification blocks publication and resume search', () => {
+    expect(resolveEmployerWorkspaceAccess(true, true, false)).toEqual({
       canManageHiring: true,
       canPublishVacancies: false,
       canSearchCandidates: false,
+      canInviteCandidates: false,
+    });
+  });
+
+  it('does not expose resume search to a read-only viewer before organization verification', () => {
+    expect(resolveEmployerWorkspaceAccess(true, false, false)).toEqual({
+      canManageHiring: false,
+      canPublishVacancies: false,
+      canSearchCandidates: false,
+      canInviteCandidates: false,
     });
   });
 });
