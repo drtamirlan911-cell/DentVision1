@@ -16,22 +16,31 @@ export interface LaboratoryWorkspaceIdentity {
  * discriminator; route hints and legacy claims are compatibility fallbacks.
  */
 export function resolveLaboratoryWorkspaceKind(identity: LaboratoryWorkspaceIdentity): LaboratoryWorkspaceKind {
-  const roles = [identity.roleKey, identity.effectiveRole]
-    .flatMap((value) => String(value || '').split(','))
-    .map((value) => value.trim().toLowerCase())
+  const parseRoles = (value?: string | null) => String(value || '')
+    .split(',')
+    .map((role) => role.trim().toLowerCase())
     .filter(Boolean);
 
-  // Legacy dental-lab memberships may carry a mixed fallback role list
-  // containing medical_lab_technician as well as dental_technician. The
-  // dental scope must win for that compatibility payload; canonical
-  // medical-lab roles remain unambiguous and resolve to medical below.
-  if (roles.some((role) => role.startsWith('dental_lab_')
-    || ['dental_technician', 'cad_designer', 'ceramist', 'orthodontic_technician', 'qc_specialist', 'lab_coordinator'].includes(role))) return 'dental';
-  if (roles.some((role) => role === 'lab_diagnostic' || role.startsWith('medical_lab_'))) return 'medical';
-  // Legacy laboratory_owner/admin/manager roles are shared across both lab verticals.
-  // Only the explicit dental technician compatibility token identifies dental work.
-  if (identity.workspaceParam === 'medical-lab') return 'medical';
-  if (identity.workspaceParam === 'dental-lab') return 'dental';
+  const scopedRoles = parseRoles(identity.roleKey);
+  const fallbackRoles = parseRoles(identity.effectiveRole);
+  const explicitRoleKind = (roles: string[]): LaboratoryWorkspaceKind | null => {
+    // Legacy dental-lab memberships may carry a mixed role list containing
+    // medical_lab_technician as well as dental_technician. That compatibility
+    // payload is dental only when it comes from the scoped membership itself.
+    if (roles.some((role) => role.startsWith('dental_lab_')
+      || ['dental_technician', 'cad_designer', 'ceramist', 'orthodontic_technician', 'qc_specialist', 'lab_coordinator'].includes(role))) {
+      return 'dental';
+    }
+    if (roles.some((role) => role === 'lab_diagnostic' || role.startsWith('medical_lab_'))) {
+      return 'medical';
+    }
+    return null;
+  };
+
+  // The active organization membership is authoritative. A global effective
+  // role from another organization must never override an existing scoped role.
+  const scopedKind = explicitRoleKind(scopedRoles);
+  if (scopedKind) return scopedKind;
 
   const organizationType = String(identity.organizationType || '').trim().toUpperCase();
   if (organizationType === 'MEDICAL_LAB' || organizationType === 'MEDICAL_LABORATORY') {
@@ -40,9 +49,19 @@ export function resolveLaboratoryWorkspaceKind(identity: LaboratoryWorkspaceIden
   if (organizationType === 'DENTAL_LAB' || organizationType === 'DENTAL_LABORATORY') {
     return 'dental';
   }
-  // LABORATORY is shared by both verticals. Without a scoped role or explicit
-  // route hint, returning a dental workspace would silently misroute owners.
-  if (organizationType === 'LABORATORY') return 'generic';
 
+  // A route query is a compatibility hint only when no scoped membership role
+  // has been supplied. It must not let a generic owner change their vertical.
+  if (scopedRoles.length > 0) {
+    return organizationType === 'LABORATORY' ? 'generic' : 'generic';
+  }
+
+  const fallbackKind = explicitRoleKind(fallbackRoles);
+  if (fallbackKind) return fallbackKind;
+
+  if (identity.workspaceParam === 'medical-lab') return 'medical';
+  if (identity.workspaceParam === 'dental-lab') return 'dental';
+
+  if (organizationType === 'LABORATORY') return 'generic';
   return 'generic';
 }
