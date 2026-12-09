@@ -193,9 +193,14 @@ export function getWorkspaceHomeTarget(source: WorkspaceHomeSource): WorkspaceHo
     }
     case 'LABORATORY': {
       const kind = resolveLaboratoryWorkspaceKind({ roleKey, organizationType: 'LABORATORY' })
-      return kind === 'medical'
-        ? { scopeType, path: '/diagnostics/lab?workspace=medical-lab', label: 'Кабинет медицинской лаборатории' }
-        : { scopeType, path: '/diagnostics/lab?workspace=dental-lab', label: 'Кабинет зуботехнической лаборатории' }
+      if (kind === 'medical') {
+        return { scopeType, path: '/diagnostics/lab?workspace=medical-lab', label: 'Кабинет медицинской лаборатории' }
+      }
+      if (kind === 'dental') {
+        return { scopeType, path: '/diagnostics/lab?workspace=dental-lab', label: 'Кабинет зуботехнической лаборатории' }
+      }
+      // The shared legacy scope is not enough to choose a safe laboratory home.
+      return null
     }
     case 'SUPPLIER':
     case 'SUPPLIER_COMPANY':
@@ -447,14 +452,9 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
       return groups
     }
 
-    return [
-      group('laboratory-work', 'Работа лаборатории', [
-        item('today', 'Сегодня', '/diagnostics/lab', 'diagnostics'),
-        item('queue', 'Рабочая очередь', '/diagnostics/workspace', 'diagnostics'),
-        item('referrals', 'Заказы и направления', '/diagnostics/referrals', 'diagnostics-referrals'),
-        item('results', 'Результаты', '/diagnostics/results', 'diagnostics-results'),
-      ]),
-    ]
+    // A generic role in the shared LABORATORY scope cannot identify a safe
+    // medical-vs-dental workflow. Keep navigation empty rather than guessing.
+    return []
   }
 
   if (scope === 'SUPPLIER' || scope === 'SUPPLIER_COMPANY') {

@@ -61,6 +61,36 @@ describe('resolveLaboratoryWorkspaceKind', () => {
     })).toBe('dental');
   });
 
+  it('uses a legacy laboratory role to identify dental work only when no medical role is present', () => {
+    expect(resolveLaboratoryWorkspaceKind({
+      roleKey: 'laboratory_manager',
+      organizationType: 'LABORATORY',
+    })).toBe('dental');
+    expect(resolveLaboratoryWorkspaceKind({
+      roleKey: 'laboratory_manager,medical_lab_validator',
+      organizationType: 'LABORATORY',
+    })).toBe('medical');
+  });
+
+  it('uses the explicit dental route hint when a legacy shared lab scope has a generic role', () => {
+    expect(resolveLaboratoryWorkspaceKind({
+      workspaceParam: 'dental-lab',
+      effectiveRole: 'owner',
+      organizationType: 'LABORATORY',
+    })).toBe('dental');
+  });
+
+  it('does not guess a vertical from the shared LABORATORY organization type and generic role', () => {
+    expect(resolveLaboratoryWorkspaceKind({
+      roleKey: 'owner',
+      organizationType: 'LABORATORY',
+    })).toBe('generic');
+    expect(resolveLaboratoryWorkspaceKind({
+      roleKey: 'manager',
+      organizationType: 'LABORATORY',
+    })).toBe('generic');
+  });
+
   it('does not classify unrelated organizations as a laboratory cabinet', () => {
     expect(resolveLaboratoryWorkspaceKind({
       roleKey: 'employer_owner',

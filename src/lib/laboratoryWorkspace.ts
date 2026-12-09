@@ -28,15 +28,20 @@ export function resolveLaboratoryWorkspaceKind(identity: LaboratoryWorkspaceIden
   if (roles.some((role) => role.startsWith('dental_lab_')
     || ['dental_technician', 'cad_designer', 'ceramist', 'orthodontic_technician', 'qc_specialist', 'lab_coordinator'].includes(role))) return 'dental';
   if (roles.some((role) => role === 'lab_diagnostic' || role.startsWith('medical_lab_'))) return 'medical';
+  if (roles.some((role) => role.startsWith('laboratory_'))) return 'dental';
   if (identity.workspaceParam === 'medical-lab') return 'medical';
+  if (identity.workspaceParam === 'dental-lab') return 'dental';
 
   const organizationType = String(identity.organizationType || '').trim().toUpperCase();
   if (organizationType === 'MEDICAL_LAB' || organizationType === 'MEDICAL_LABORATORY') {
     return 'medical';
   }
-  if (organizationType === 'LABORATORY' || organizationType === 'DENTAL_LAB' || organizationType === 'DENTAL_LABORATORY') {
+  if (organizationType === 'DENTAL_LAB' || organizationType === 'DENTAL_LABORATORY') {
     return 'dental';
   }
+  // LABORATORY is shared by both verticals. Without a scoped role or explicit
+  // route hint, returning a dental workspace would silently misroute owners.
+  if (organizationType === 'LABORATORY') return 'generic';
 
   return 'generic';
 }

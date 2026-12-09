@@ -155,6 +155,13 @@ describe('workspace home navigation', () => {
       .toBe('/diagnostics/lab?workspace=medical-lab')
   })
 
+  it('does not guess a vertical or expose the wrong menu for generic legacy laboratory roles', () => {
+    expect(getWorkspaceHomeTarget({ scopeType: 'LABORATORY', roleKey: 'owner' })).toBeNull()
+    expect(getWorkspaceHomeTarget({ scopeType: 'LABORATORY', roleKey: 'manager' })).toBeNull()
+    expect(getWorkspaceNavigationGroups('LABORATORY', 'owner')).toEqual([])
+    expect(getWorkspaceNavigationGroups('LABORATORY', 'manager')).toEqual([])
+  })
+
   it('returns a dental-lab home for the legacy mixed technician membership payload', () => {
     expect(getWorkspaceHomeTarget({
       scopeType: 'LABORATORY',
