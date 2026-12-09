@@ -1404,3 +1404,12 @@ Recognition is an outcome of independently verifiable product quality and adopti
 3. Audit remaining identity-bound client caches for account-switch leakage, especially role-sensitive menus and user/organization-owned views. Treat server authorization and client cache partitioning as separate controls.
 4. Continue the route × role × tenant × organization × clinic × branch × session negative matrix (RB-035), partner owner/staff lifecycle and billing/settlement gaps.
 5. Keep all work on `feature/medical-lab-role-queues-20261204` / PR #355. No new branches, direct `main` write, force update, staging/production mutation or merge before required evidence is complete.
+
+
+### 2026-12-09 follow-up — authenticated identity cache boundary
+
+- Expanded the cache correction beyond the branch selector. `WorkspaceQueryResetBridge` now observes the authenticated user ID; whenever it changes (sign-out, sign-in or account replacement), the bridge cancels active queries and clears the shared QueryClient so legacy query keys cannot retain the previous account's data.
+- Added a component regression test that seeds workspace/clinic query data under user A, switches the auth store to user B and asserts the complete query cache is empty.
+- Kept the identity-scoped branch query key as defense in depth. Workspace/branch switching still uses the existing context-switch reset flow.
+- Code checkpoint: `c6193b4f044deadc9b59eff25e4caa62f2b0ad15`; branch at pre-documentation verification: `c6193b4f044deadc9b59eff25e4caa62f2b0ad15`. Exact-head checks observed before this documentation update: RB-034 Context Diagnostic: in_progress; CI: in_progress; Quality Gate: in_progress. This documentation update changes the HEAD, so the required suite must be checked again on the resulting SHA.
+- This is a frontend cache-isolation safeguard, not a replacement for API-side IAM. RB-035 and all outstanding release blockers remain OPEN/PARTIAL; release remains **NOT READY**. No production/staging data, PHI, secrets or provider operations were accessed or changed.
