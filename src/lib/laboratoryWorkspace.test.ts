@@ -100,3 +100,45 @@ describe('resolveLaboratoryWorkspaceKind', () => {
     })).toBe('generic');
   });
 });
+
+
+describe('laboratory workspace identity priority', () => {
+  it('does not allow a legacy global dental role to override the selected medical-lab membership', () => {
+    expect(resolveLaboratoryWorkspaceKind({
+      roleKey: 'medical_lab_owner',
+      effectiveRole: 'dental_technician',
+      organizationType: 'LABORATORY',
+    })).toBe('medical');
+  });
+
+  it('does not allow a legacy global medical role to override the selected dental-lab membership', () => {
+    expect(resolveLaboratoryWorkspaceKind({
+      roleKey: 'dental_lab_owner',
+      effectiveRole: 'medical_lab_technician',
+      organizationType: 'LABORATORY',
+    })).toBe('dental');
+  });
+
+  it('does not let a query parameter override a generic active membership role', () => {
+    expect(resolveLaboratoryWorkspaceKind({
+      roleKey: 'owner',
+      workspaceParam: 'medical-lab',
+      effectiveRole: 'medical_lab_technician',
+      organizationType: 'LABORATORY',
+    })).toBe('generic');
+    expect(resolveLaboratoryWorkspaceKind({
+      roleKey: 'manager',
+      workspaceParam: 'dental-lab',
+      effectiveRole: 'dental_technician',
+      organizationType: 'LABORATORY',
+    })).toBe('generic');
+  });
+
+  it('prefers the canonical organization vertical over an incompatible query hint', () => {
+    expect(resolveLaboratoryWorkspaceKind({
+      roleKey: 'owner',
+      workspaceParam: 'dental-lab',
+      organizationType: 'MEDICAL_LABORATORY',
+    })).toBe('medical');
+  });
+});
