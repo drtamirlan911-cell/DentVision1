@@ -14,6 +14,7 @@ import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail'
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
+import { useCompactShell } from '@/hooks/useCompactShell';
 import { buildMedicalLabWorkspaceCacheScope, filterMedicalLabOrdersByQueue, isMedicalLabWorkspaceScope, resolveMedicalLabDefaultQueue, resolveMedicalLabQueueSelection, resolveMedicalLabQueueViews, resolveMedicalLabRoleGuide } from '@/lib/medicalLabWorkspaceRole';
 import { assignMedicalLabOrder, createMedicalLabAliquot, createMedicalLabOrder, createMedicalLabSpecimen, getMedicalLabCapabilities, getMedicalLabFinance, getMedicalLabOrder, listMedicalLabAssignmentCandidates, listMedicalLabOrders, performMedicalLabQualityControl, requestMedicalLabPayout, revokeMedicalLabOrderAssignment, saveMedicalLabInterpretation, saveMedicalLabResults, scanMedicalLabSpecimen, updateMedicalLabStatus, verifyMedicalLabOrder, type MedicalLabAssignmentRole, type MedicalLabOrder, type MedicalLabStatus } from '@/utils/medicalLabApi';
 
@@ -39,6 +40,7 @@ function parsePayoutAmountMinor(value: string): bigint | null {
 const statusLabel: Record<string, string> = { ordered: 'Направлено', sample_collected: 'Материал взят', received: 'Принято', processing: 'В работе', result_ready: 'Результат готов', verified: 'Проверено', cancelled: 'Отменено', draft: 'Черновик' };
 
 export default function MedicalLabWorkspace() {
+  const compactShell = useCompactShell();
   const context = useEcosystemUrlContext();
   const { activeWorkspace, user } = useAuth();
   const activeScopeType = String(activeWorkspace?.scopeType || '').toUpperCase();
@@ -275,7 +277,7 @@ export default function MedicalLabWorkspace() {
         />
       )}
       {isLaboratoryWorkspace && (canReadOperations || canReadFinance) && (
-        <div role="group" aria-label="Разделы медицинской лаборатории" className="flex lg:hidden flex-wrap gap-2 border-b border-bdr-subtle pb-3">
+        <div role="group" aria-label="Разделы медицинской лаборатории" className={compactShell ? 'flex flex-wrap gap-2 border-b border-bdr-subtle pb-3' : 'hidden'}>
           {canReadOperations && (
             <Button id="medical-lab-operations-tab" aria-pressed={activeSection === 'operations'} variant={activeSection === 'operations' ? 'primary' : 'secondary'} size="sm" onClick={() => selectSection('operations')}>
               Операции и образцы
