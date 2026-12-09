@@ -17,6 +17,7 @@ import { PageHeader } from '@/components/ui/ds/StatCard';
 import { PROFILE_PHOTO_ACCEPT, readImageAsDataUrl } from '@/lib/image-upload';
 import { LECTURER_BENEFITS, PartnerBenefits } from '@/components/PartnerBenefits';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
+import { useCompactShell } from '@/hooks/useCompactShell';
 
 interface LecturerCtx { scopeId: string; organizationId?: string; name?: string; roleLabel?: string; level?: string; academy?: { id: string; name: string } | null }
 
@@ -63,6 +64,7 @@ function fmtMoney(minor: string | number | undefined): string {
 }
 
 export default function SchoolWorkspace() {
+  const compactShell = useCompactShell();
   const navigate = useNavigate();
   const toast = useToast();
   const { activeWorkspace } = useAuth();
@@ -472,7 +474,7 @@ export default function SchoolWorkspace() {
         />
       )}
 
-      <div className="flex lg:hidden flex-wrap gap-1 mt-4 mb-5 border-b border-white/[0.06]">
+      <div className={compactShell ? 'flex flex-wrap gap-1 mt-4 mb-5 border-b border-white/[0.06]' : 'hidden'}>
         {TABS.map((t) => (
           <button
             key={t.id}
