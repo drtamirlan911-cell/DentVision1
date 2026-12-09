@@ -3,8 +3,8 @@ import { ListSkeleton } from '@/components/ui/ds';
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Store, Package, Wallet, BarChart3, Plus, Trash2, CheckCircle2, Clock,
-  ShieldCheck, Building2, Sparkles, TrendingUp, AlertTriangle, RotateCcw,
-  Megaphone, Tag, Star, Truck, ArrowRight, Box, Percent, Camera, ImageIcon, Users,
+  ShieldCheck, Sparkles, TrendingUp, AlertTriangle, RotateCcw,
+  Megaphone, Tag, Star, Truck, ArrowRight, Box, Percent, Camera, ImageIcon,
 } from 'lucide-react'
 import * as api from '@/utils/api'
 import { useAuth, useAuthStore } from '@/store/auth.store'

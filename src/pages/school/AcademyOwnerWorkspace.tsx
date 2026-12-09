@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
+import { useAuth } from '@/store/auth.store';
 import {
   Archive,
   ArchiveRestore,
