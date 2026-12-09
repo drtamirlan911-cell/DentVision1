@@ -275,7 +275,7 @@ export default function MedicalLabWorkspace() {
         />
       )}
       {isLaboratoryWorkspace && (canReadOperations || canReadFinance) && (
-        <div role="group" aria-label="Разделы медицинской лаборатории" className="flex flex-wrap gap-2 border-b border-bdr-subtle pb-3">
+        <div role="group" aria-label="Разделы медицинской лаборатории" className="flex lg:hidden flex-wrap gap-2 border-b border-bdr-subtle pb-3">
           {canReadOperations && (
             <Button id="medical-lab-operations-tab" aria-pressed={activeSection === 'operations'} variant={activeSection === 'operations' ? 'primary' : 'secondary'} size="sm" onClick={() => selectSection('operations')}>
               Операции и образцы
