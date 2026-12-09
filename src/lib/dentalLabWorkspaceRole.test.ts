@@ -68,3 +68,27 @@ describe('dental-lab role capabilities', () => {
     expect(access.canManageFinance).toBe(true)
   })
 })
+
+
+describe('dental laboratory role labels', () => {
+  it.each([
+    ['dental_lab_owner', 'Владелец зуботехнической лаборатории'],
+    ['dental_lab_admin', 'Администратор зуботехнической лаборатории'],
+    ['dental_lab_manager', 'Управляющий зуботехнической лабораторией'],
+    ['lab_manager', 'Управляющий зуботехнической лабораторией'],
+    ['qc_specialist', 'Специалист контроля качества'],
+    ['lab_finance', 'Финансовый специалист лаборатории'],
+    ['dental_technician', 'Зубной техник'],
+    ['cad_designer', 'CAD-дизайнер'],
+    ['ceramist', 'Керамист'],
+    ['orthodontic_technician', 'Ортодонтический техник'],
+    ['courier', 'Сотрудник доставки'],
+    ['lab_coordinator', 'Координатор зуботехнической лаборатории'],
+  ])('labels %s as %s', (role, expected) => {
+    expect(resolveDentalLabRoleLabel(role)).toBe(expected);
+  });
+
+  it('does not infer owner status for a generic production member', () => {
+    expect(resolveDentalLabRoleLabel('production_staff')).toBe('Сотрудник зуботехнической лаборатории');
+  });
+});
