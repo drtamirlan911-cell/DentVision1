@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { canShowDiagnosticsNavigationItem, type DiagnosticsNavigationItem } from './diagnosticsNavigation';
+import {
+  canShowDiagnosticsNavigationItem,
+  isDiagnosticsNavigationActive,
+  resolveDiagnosticsWorkspaceNavigationLabel,
+  type DiagnosticsNavigationItem,
+} from './diagnosticsNavigation';
 const items: DiagnosticsNavigationItem[] = [
   {id:'dashboard'},{id:'referrals'},{id:'cashier'},{id:'center-dashboard',orgType:'DIAGNOSTIC_CENTER'},
   {id:'lab-dashboard',orgType:'LABORATORY'},{id:'settlements',orgType:'PARTNER_FINANCE'},
@@ -63,10 +68,6 @@ describe('diagnostics secondary navigation permission policy',()=>{
 });
 
 
-import {
-  isDiagnosticsNavigationActive,
-  resolveDiagnosticsWorkspaceNavigationLabel,
-} from './diagnosticsNavigation';
 
 describe('diagnostics primary navigation clarity', () => {
   it('marks only the exact overview route as active', () => {
