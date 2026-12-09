@@ -1,27 +1,12 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react'
+import { ListSkeleton } from '@/components/ui/ds';
+import { motion, AnimatePresence } from 'framer-motion'
 import {
-  Package,
-  Wallet,
-  BarChart3,
-  Plus,
-  Trash2,
-  CheckCircle2,
-  Clock,
-  ShieldCheck,
-  Sparkles,
-  TrendingUp,
-  AlertTriangle,
-  RotateCcw,
-  Megaphone,
-  Tag,
-  Star,
-  Truck,
-  ArrowRight,
-  Box,
-  Percent,
-  Camera,
-  ImageIcon,
-} from 'lucide-react'import * as api from '@/utils/api'
+  Store, Package, Wallet, BarChart3, Plus, Trash2, CheckCircle2, Clock,
+  ShieldCheck, Building2, Sparkles, TrendingUp, AlertTriangle, RotateCcw,
+  Megaphone, Tag, Star, Truck, ArrowRight, Box, Percent, Camera, ImageIcon, Users,
+} from 'lucide-react'
+import * as api from '@/utils/api'
 import { useAuth, useAuthStore } from '@/store/auth.store'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { beginWorkspaceRequest, isWorkspaceRequestCurrent, selectWorkspaceContext } from '@/lib/workspaceContext'
@@ -484,7 +469,6 @@ export default function SupplierWorkspace() {
     }
   }
 
-
   const handleCreateShipment = async () => {
     if (!token || !shipmentOrder) return
     if (!shipmentForm.carrier.trim() || !shipmentForm.trackingNumber.trim()) {
@@ -700,8 +684,6 @@ export default function SupplierWorkspace() {
     )
   }
 
-
-
   return (
     <div className="p-4 md:p-6 max-w-full xl:max-w-[1280px] overflow-x-hidden mx-auto space-y-5">
       <PageHeader
@@ -744,8 +726,6 @@ export default function SupplierWorkspace() {
           onAction={() => selectTab('sales')}
         />
       )}
-
-
 
       <AnimatePresence mode="wait">
         <motion.div

@@ -1,18 +1,8 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import {
-  BookOpen,
-  Wallet,
-  BarChart3,
-  Plus,
-  Trash2,
-  Users,
-  Award,
-  Camera,
-  ImageIcon,
-  Radio,
-  BookMarked,
-} from 'lucide-react'
-import * as api from '@/utils/api';
+import { ListSkeleton } from '@/components/ui/ds';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import { GraduationCap, BookOpen, Wallet, BarChart3, Plus, Trash2, Users, Award, Building2, Camera, ImageIcon, Radio, BookMarked } from 'lucide-react';
 import { useAuth, useAuthStore } from '@/store/auth.store';
 import { beginWorkspaceRequest, isWorkspaceRequestCurrent, selectWorkspaceContext } from '@/lib/workspaceContext';
 import { useToast } from '@/components/ui/ds/Toast';
@@ -467,8 +457,6 @@ export default function SchoolWorkspace() {
           onAction={() => { setForm({ ...EMPTY_FORM }); setAddOpen(true); }}
         />
       )}
-
-
 
       {tab === 'courses' && (
         <div>

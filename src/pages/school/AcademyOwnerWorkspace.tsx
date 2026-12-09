@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import {
-  Navigate,
+  Archive,
   ArchiveRestore,
   BookOpen,
   FileText,
@@ -11,9 +12,7 @@ import {
   Search,
   Trash2,
   Users,
-} from 'lucide-react'
-
-import { useAuth } from '@/store/auth.store';
+} from 'lucide-react';
 import { RequireWorkspaceScope } from '@/components/auth/RequireWorkspaceScope';
 import { WorkspaceSwitcher } from '@/components/WorkspaceSwitcher';
 import { Badge } from '@/components/ui/ds/Badge';
@@ -302,8 +301,6 @@ function AcademyManagement() {
         .some((value) => String(value || '').toLocaleLowerCase('ru-RU').includes(normalized)),
     );
   }, [enrollments, query]);
-
-
 
   function openContent(course: AcademyCourse) {
     setContentTarget(course);
