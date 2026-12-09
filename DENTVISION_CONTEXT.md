@@ -956,3 +956,13 @@ PARTNER-003 verifies only the current basic handoff and production path. It does
 - Dependency audit warnings are inherited (PR changes no package/lock files): root npm audit 28 findings (13 moderate/15 high), backend 8 (2 moderate/6 high). Keep as security follow-up; no force upgrade.
 - Release status remains NOT READY. Open/unverified blockers include RB-029, RB-031, RB-033, RB-035, Kazakhstan legal/EDS, staging restore evidence, Kaspi live acceptance and full vertical workflow acceptance.
 
+
+
+## 2026-12-09 — Workspace branch-cache isolation (PR #355)
+
+- Source audit found that the branch-list query in `WorkspaceSwitcher` was keyed only by organization/scope, while the shared React Query client survives logout. The workspace reset bridge only reacts to `dentvision:workspace-switched`; logout does not emit that event or clear the client. A second account entering the same organization within the cache lifetime could reuse the first account's branch options.
+- Added `buildWorkspaceBranchesQueryKey` with authenticated user ID, active membership ID, scope type, scope ID, organization ID, branch ID and scoped role. Updated `WorkspaceSwitcher` to use the key and added unit regression assertions for cross-user, cross-membership and cross-role isolation.
+- Code correction commit: `fc8491b5335b9f8714209882516f86fca14d0f44`. At documentation time the integration branch was at `a4f140e472031a7eebf8801dcbadce85d975f0c5`; it remains the sole branch for PR #355. This documentation update creates another HEAD, so every required check must be evaluated again on the resulting exact SHA.
+- Current observed Quality Gate state on the pre-documentation HEAD: in_progress. Preview and RB-034/CI results are not to be inferred from ancestor commits.
+- This is client cache partitioning, not a replacement for server-side authorization and not a closure of RB-035. No release blocker is closed; release remains **NOT READY**.
+- No staging/production data, PHI, secrets, provider operation, migration or deployment was accessed or changed.
