@@ -563,7 +563,7 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
         item('students', 'Учащиеся', '/academy/workspace?tab=students', 'school'),
       ]),
       group('academy-management', 'Команда', [
-        item('team', 'Сотрудники академии', '/academy/workspace?section=team', 'school'),
+        item('team', 'Сотрудники академии', '/academy/workspace?tab=team', 'school'),
       ]),
     ]
   }
