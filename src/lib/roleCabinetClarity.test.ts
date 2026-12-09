@@ -39,11 +39,15 @@ describe('role-first cabinet clarity contract', () => {
     expect(source(path)).toContain('<WorkspaceRoleStart');
   });
 
-  it('uses organization language rather than calling every supplier user a seller or manager', () => {
+  it('uses role-specific, permission-accurate supplier guidance', () => {
     const supplier = source('src/pages/supplier/SupplierWorkspace.tsx');
+    const supplierGuide = source('src/lib/supplierWorkspaceRoleGuide.ts');
     expect(supplier).toContain('title="Кабинет поставщика"');
-    expect(supplier).toContain("'Сотрудник поставщика'");
-    expect(supplier).toContain('roleLabel={supplierRoleLabel}');
+    expect(supplier).toContain('resolveSupplierWorkspaceRoleGuide(me?.myRole)');
+    expect(supplier).toContain('roleLabel={supplierRoleGuide.roleLabel}');
+    expect(supplierGuide).toContain('Продавец поставщика');
+    expect(supplierGuide).toContain('позволяет просматривать');
+    expect(supplierGuide).toContain('Управляющий поставщика');
     expect(supplier).not.toContain('title="Кабинет продавца"');
   });
 
