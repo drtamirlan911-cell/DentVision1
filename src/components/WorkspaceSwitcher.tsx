@@ -378,7 +378,8 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
         setOpen((v) => !v)
       }}
         className={cn('group flex items-center gap-2 max-w-[9.5rem] xs:max-w-[11rem] sm:max-w-[18rem] lg:max-w-[20rem] min-h-12 px-2.5 py-1.5 rounded-xl', 'bg-surface-raised border border-bdr-strong text-txt-primary shadow-elev-1 hover:bg-surface-raised-hover hover:border-dv-gold/60 hover:shadow-elev-2 transition-[background-color,border-color,box-shadow] duration-150', open && 'border-dv-gold/70 shadow-elev-2')}
-        aria-label={activeRoleLabel ? `Переключить рабочее пространство: ${current?.name || t('platform.workspace_choose', { defaultValue: 'Выберите рабочее пространство' })} — ${current ? workspaceTypeLabel(current) + ' — ' : ''}${activeRoleLabel}${current?.branchId ? ` — филиал ${activeBranch?.name || 'выбран'}` : ''}` : 'Переключить рабочее пространство'}
+        aria-label={activeRoleLabel ? `Переключить рабочее пространство: ${current?.name || t('platform.workspace_choose', { defaultValue: 'Выберите рабочее пространство' })} — ${current ? workspaceTypeLabel(current) + ' — ' : ''}${activeRoleLabel}${current?.branchId ? ' — филиал выбран' : ''}` : 'Переключить рабочее пространство'}
+        aria-describedby={current?.branchId && activeBranch ? 'workspace-switcher-branch-description' : undefined}
         aria-expanded={open}
         aria-haspopup="menu"
       >
@@ -386,7 +387,7 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
         <span className="min-w-0 text-left leading-tight">
           <span className="block text-xs font-semibold truncate">{current?.name || t('platform.workspace_choose', { defaultValue: 'Выберите рабочее пространство' })}</span>
           <span className="block text-[9px] font-medium text-txt-muted truncate">{current ? `${workspaceTypeLabel(current)} · ${activeRoleLabel}` : activeRoleLabel}</span>
-          {current?.branchId && <span className="block text-[9px] font-medium text-dv-gold truncate">{activeBranch ? `Филиал: ${activeBranch.name}` : 'Филиал выбран'}</span>}
+          {current?.branchId && <span id="workspace-switcher-branch-description" className="block text-[9px] font-medium text-dv-gold truncate">{activeBranch ? `Филиал: ${activeBranch.name}` : 'Филиал выбран'}</span>}
         </span>
         <ChevronDown size={13} className={cn('shrink-0 text-txt-muted transition-transform', open && 'rotate-180')} />
       </button>
