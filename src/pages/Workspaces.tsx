@@ -13,23 +13,11 @@ import { EmptyState } from '@/components/ui/ds/EmptyState'
 import { ListSkeleton } from '@/components/ui/ds/Skeleton'
 import { PageHeader } from '@/components/ui/ds/StatCard'
 import { useToast } from '@/components/ui/ds/Toast'
-import { getWorkspaceHomeTarget } from '@/lib/workspaceNavigation'
+import { getWorkspaceHomeTarget, getWorkspaceTypeLabel } from '@/lib/workspaceNavigation'
 import { filterWorkspaceContexts, resolveGlobalRoleLabel } from '@/lib/workspaceContext'
 import { queryKeys } from '@/queries/keys'
 import { useAuth, getRoleDisplayLabel, type WorkspaceContext } from '@/store/auth.store'
 import * as api from '@/utils/api'
-
-const TYPE_LABEL: Record<string, string> = {
-  CLINIC: 'Стоматологическая клиника',
-  DIAGNOSTIC_CENTER: 'Диагностический центр',
-  LABORATORY: 'Лаборатория',
-  SUPPLIER: 'Поставщик стоматологических товаров',
-  SUPPLIER_COMPANY: 'Поставщик стоматологических товаров',
-  LECTURER: 'Преподаватель',
-  ACADEMY: 'Учебная академия',
-  PARTNER: 'Партнёр',
-  EMPLOYER: 'Работодатель',
-}
 
 const TYPE_ICON: Record<string, typeof Building2> = {
   CLINIC: Building2,
@@ -88,7 +76,7 @@ export default function Workspaces() {
 
   const filteredWorkspaces = useMemo(
     () => filterWorkspaceContexts(workspaces, search, (workspace) => [
-      TYPE_LABEL[workspace.scopeType],
+      getWorkspaceTypeLabel(workspace.scopeType, workspace.roleKey || workspace.role),
       TYPE_GROUP[workspace.scopeType],
     ]),
     [workspaces, search],
@@ -256,7 +244,7 @@ export default function Workspaces() {
                           </span>
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-semibold text-txt-primary">{workspace.name}</p>
-                            <p className="mt-1 text-xs text-txt-muted">{TYPE_LABEL[workspace.scopeType] || 'Рабочая организация'}</p>
+                            <p className="mt-1 text-xs text-txt-muted">{getWorkspaceTypeLabel(workspace.scopeType, workspace.roleKey || workspace.role)}</p>
                             <p className="mt-1 text-xs text-txt-secondary">{workspace.roleLabel || resolveGlobalRoleLabel([workspace.roleKey || workspace.role], getRoleDisplayLabel)}</p>
                           </div>
                           {active && <Badge variant="success"><Check size={11} className="mr-1 inline" />Текущий кабинет</Badge>}
