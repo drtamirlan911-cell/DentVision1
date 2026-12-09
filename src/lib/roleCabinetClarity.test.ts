@@ -137,7 +137,8 @@ describe('partner navigation hierarchy', () => {
     expect(sidebar).toContain('!contextualPaths.has(item.path)');
 
     for (const page of [supplier, lecturer, academy, dentalLab, medicalLab, diagnosticWorkspace]) {
-      expect(page).toContain('lg:hidden');
+      expect(page).toContain('useCompactShell');
+      expect(page).toContain('compactShell ?');
     }
     expect(diagnosticsLayout).toContain('workspaceOwnsSidebarNavigation && <header');
     expect(diagnosticsLayout).toContain('{hasClinicalContext && <EcosystemContextBridge className="mb-4" />}');
@@ -145,7 +146,8 @@ describe('partner navigation hierarchy', () => {
 
   it('does not render a second partner identity card inside the sidebar', () => {
     const sidebar = source('src/layouts/EcosystemSidebar.tsx');
+    const shell = source('src/layouts/IntelligenceLayout.tsx');
     expect(sidebar).toContain('!(partnerWorkspace && activeWorkspace)');
-    expect(sidebar).toContain('<WorkspaceSwitcher />');
+    expect(shell).toContain('<WorkspaceSwitcher />');
   });
 });
