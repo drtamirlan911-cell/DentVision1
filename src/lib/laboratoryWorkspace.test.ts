@@ -103,6 +103,18 @@ describe('resolveLaboratoryWorkspaceKind', () => {
 
 
 describe('laboratory workspace identity priority', () => {
+  it('does not infer a shared legacy laboratory vertical from a stale global specialist role', () => {
+    expect(resolveLaboratoryWorkspaceKind({
+      effectiveRole: 'medical_lab_technician',
+      organizationType: 'LABORATORY',
+    })).toBe('generic');
+    expect(resolveLaboratoryWorkspaceKind({
+      effectiveRole: 'dental_technician',
+      organizationType: 'LABORATORY',
+    })).toBe('generic');
+  });
+
+
   it('does not allow a legacy global dental role to override the selected medical-lab membership', () => {
     expect(resolveLaboratoryWorkspaceKind({
       roleKey: 'medical_lab_owner',
