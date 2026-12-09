@@ -738,7 +738,7 @@ export default function SupplierWorkspace() {
         <StatCell icon={<AlertTriangle size={16} />} label="Низкий остаток" value={String(kpis.lowStockCount || 0)} />
         <StatCell icon={<RotateCcw size={16} />} label="Возвраты" value={String(kpis.openReturns || 0)} />
       </div>
-      <div className="flex gap-1 overflow-x-auto border-b border-white/[0.06] pb-px">
+      <div className="flex lg:hidden gap-1 overflow-x-auto border-b border-white/[0.06] pb-px">
         {TABS.map((t) => (
           <button
             key={t.id}
