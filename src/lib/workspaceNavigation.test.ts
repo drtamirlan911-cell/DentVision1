@@ -161,10 +161,13 @@ describe('workspace home navigation', () => {
       .toBe('/diagnostics/lab?workspace=medical-lab')
   })
 
-  it('does not guess a vertical or expose the wrong menu for generic legacy laboratory roles', () => {
+  it('routes generic legacy laboratory roles only to the profile-resolution screen', () => {
     const ambiguousRoles = ['owner', 'manager', 'laboratory_owner', 'laboratory_admin', 'laboratory_manager']
     for (const roleKey of ambiguousRoles) {
-      expect(getWorkspaceHomeTarget({ scopeType: 'LABORATORY', roleKey })).toBeNull()
+      expect(getWorkspaceHomeTarget({ scopeType: 'LABORATORY', roleKey })).toMatchObject({
+        path: '/diagnostics/lab',
+        label: 'Уточнить профиль лаборатории',
+      })
       expect(getWorkspaceNavigationGroups('LABORATORY', roleKey)).toEqual([])
       expect(getWorkspaceTypeLabel('LABORATORY', roleKey)).toBe('Лаборатория')
     }
