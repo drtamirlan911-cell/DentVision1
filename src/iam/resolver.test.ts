@@ -11,6 +11,12 @@ describe('frontend role permission fallback', () => {
     expect(IAM_PERMISSIONS.ACADEMY_READ).toBe('academy.read')
   })
 
+  it('mirrors employer jobs permissions in the frontend IAM catalog', () => {
+    expect(IAM_PERMISSIONS.JOBS_READ).toBe('jobs.read')
+    expect(IAM_PERMISSIONS.JOBS_WRITE).toBe('jobs.write')
+    expect(IAM_PERMISSIONS.JOBS_MANAGE).toBe('jobs.manage')
+  })
+
   it('keeps scoped accountant and cashier roles out of the global ADMIN fallback', () => {
     expect(normalizeBackendRole('accountant')).toBe('STUDENT');
     expect(normalizeBackendRole('cashier')).toBe('CASHIER');
@@ -38,6 +44,26 @@ function resolver(pages: string[] | null | undefined, legacyPages: string[] = LE
 }
 
 describe('server-provided organization permissions', () => {
+  it('preserves employer write permissions while denying them to a read-only viewer', () => {
+    const owner = createIamResolver({
+      role: 'user',
+      roleInfo: { pages: [] } as never,
+      permissions: ['jobs.read', 'jobs.write', 'jobs.manage'],
+      pages: ['employer'],
+    });
+    const viewer = createIamResolver({
+      role: 'user',
+      roleInfo: { pages: [] } as never,
+      permissions: ['jobs.read'],
+      pages: ['employer'],
+    });
+    expect(owner.hasPermission('jobs.write')).toBe(true);
+    expect(owner.hasPermission('jobs.manage')).toBe(true);
+    expect(viewer.hasPermission('jobs.read')).toBe(true);
+    expect(viewer.hasPermission('jobs.write')).toBe(false);
+  });
+
+
   it('preserves recognized partner billing and operational permissions from /me', () => {
     const iam = createIamResolver({
       role: 'user',
