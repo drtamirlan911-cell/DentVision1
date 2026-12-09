@@ -78,6 +78,6 @@ describe('role-first cabinet clarity contract', () => {
     const academy = source('src/pages/school/AcademyOwnerWorkspace.tsx');
     expect(academy).toContain('Управляйте курсами и набором учащихся');
     expect(academy).toContain('Создайте курс, заполните описание и добавьте первый урок');
-    expect(academy).toContain('Опубликуйте курс для новых учащихся');
+    expect(academy).toContain('Проверьте материалы и опубликуйте курс для новых учащихся');
   });
 });
