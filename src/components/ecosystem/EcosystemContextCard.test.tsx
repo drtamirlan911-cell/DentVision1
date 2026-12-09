@@ -326,6 +326,21 @@ describe('EcosystemContextCard active workspace shortcut', () => {
     expect(screen.getByRole('button', { name: 'Открыть рабочий кабинет' })).toBeInTheDocument();
   })
 
+  it('opens the buyer marketplace instead of asking a personal user to create an organization', () => {
+    useAuthStore.setState({ activeWorkspace: null, workspaceContexts: [] });
+    render(
+      <MemoryRouter initialEntries={['/profile']}>
+        <EcosystemContextCard user={{ role: 'user' } as any} />
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Кабинет покупателя')).toBeInTheDocument();
+    expect(screen.queryByText('Подключить рабочее пространство')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть рабочий кабинет' }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/shop');
+  })
+
   it('keeps the cabinet shortcut available when the sidebar is collapsed', () => {
     render(
       <MemoryRouter initialEntries={['/shop']}>
