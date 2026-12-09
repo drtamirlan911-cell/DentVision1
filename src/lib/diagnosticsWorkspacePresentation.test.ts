@@ -61,3 +61,32 @@ describe('diagnostics workspace presentation', () => {
     expect(presentation.title).toBe('Диагностика');
   });
 });
+
+
+describe('scoped diagnostics identity wins over stale global roles', () => {
+  it('keeps a medical-lab membership medical even when the global role is dental', () => {
+    expect(resolveDiagnosticsWorkspacePresentation({
+      scopeType: 'LABORATORY',
+      roleKey: 'medical_lab_owner',
+      effectiveRole: 'dental_technician',
+    }).title).toBe('Медицинская лаборатория');
+  });
+
+  it('keeps a dental-lab membership dental even when the global role is medical', () => {
+    expect(resolveDiagnosticsWorkspacePresentation({
+      scopeType: 'LABORATORY',
+      roleKey: 'dental_lab_owner',
+      effectiveRole: 'medical_lab_technician',
+    }).title).toBe('Зуботехническая лаборатория');
+  });
+
+  it('does not invent a medical or dental type for a generic legacy owner', () => {
+    const presentation = resolveDiagnosticsWorkspacePresentation({
+      scopeType: 'LABORATORY',
+      roleKey: 'owner',
+      effectiveRole: 'medical_lab_technician',
+    });
+    expect(presentation.title).toBe('Лаборатория');
+    expect(presentation.primaryWorkspaceLabel).toBe('Рабочая очередь');
+  });
+});
