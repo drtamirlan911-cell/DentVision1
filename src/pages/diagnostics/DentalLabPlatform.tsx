@@ -330,15 +330,20 @@ export default function DentalLabPlatform() {
   const billingOrganizationId = String(activeWorkspace?.organizationId || '');
   const workspaceRoleScope = String(activeWorkspace?.roleKey || activeWorkspace?.role || '');
   const workspaceCacheScope = JSON.stringify([billingOrganizationId, String(activeWorkspace?.scopeId || ''), String(context.branchId || ''), workspaceRoleScope]);
-  const dashboard = useQuery({ queryKey: ['lab-platform', workspaceCacheScope, 'dashboard'], queryFn: getLabPlatformDashboard, refetchInterval: 30_000 });
-  // Membership roles arrive in a legacy vocabulary in some accounts, while
-  // IAM contexts use canonical dental_lab_* keys. Resolve both through one
-  // shared capability contract so sidebar links and in-page tabs never drift.
-  const memberRole = [
-    dashboard.data?.membershipRole,
-    activeWorkspace?.roleKey,
-    activeWorkspace?.role,
-  ].filter(Boolean).join(',').toLowerCase();
+  // The active organization-scoped membership is authoritative. Finance-only
+  // roles do not have lab.read and must not request the production dashboard.
+  const scopedAccess = resolveDentalLabRoleCapabilities(workspaceRoleScope);
+  const dashboardEnabled = scopedAccess.canReadProduction || scopedAccess.canPerformQc || scopedAccess.canManageShipping;
+  const financeOnly = scopedAccess.canManageFinance && !dashboardEnabled;
+  const dashboard = useQuery({
+    queryKey: ['lab-platform', workspaceCacheScope, 'dashboard'],
+    queryFn: getLabPlatformDashboard,
+    enabled: dashboardEnabled,
+    refetchInterval: dashboardEnabled ? 30_000 : false,
+  });
+  // Backend membershipRole is a compatibility fallback, never an upgrade over
+  // the active scoped role selected by IAM.
+  const memberRole = [workspaceRoleScope, dashboard.data?.membershipRole].filter(Boolean).join(',').toLowerCase();
   const {
     canManageQc,
     canPerformQc,
@@ -363,7 +368,7 @@ export default function DentalLabPlatform() {
   const availableTabSignature = availableTabIds.join('|')
 
   useEffect(() => {
-    if (dashboard.isLoading || dashboard.isError || !dashboard.data) return
+    if (dashboardEnabled && (dashboard.isLoading || dashboard.isError || !dashboard.data)) return
     const allowedTabs = availableTabSignature ? availableTabSignature.split('|') : []
     const nextTab = resolveWorkspaceTab(requestedTab, allowedTabs, fallbackTab)
     setTab(nextTab)
@@ -373,7 +378,7 @@ export default function DentalLabPlatform() {
       else nextParams.set('tab', nextTab)
       setSearchParams(nextParams, { replace: true })
     }
-  }, [requestedTab, availableTabSignature, fallbackTab, dashboard.isLoading, dashboard.isError, dashboard.data, searchParams, setSearchParams])
+  }, [requestedTab, availableTabSignature, fallbackTab, dashboardEnabled, dashboard.isLoading, dashboard.isError, dashboard.data, searchParams, setSearchParams])
 
   const effectiveTab = !canReadProduction && tab === 'board' && canManageFinance ? 'finance'
     : !canReadProduction && tab === 'board' && canManageShipping ? 'shipping'
@@ -432,9 +437,15 @@ export default function DentalLabPlatform() {
     return map;
   }, [orders.data]);
 
-  if (dashboard.isLoading) return <div className="p-6"><Card padding="lg"><div className="h-32 animate-pulse rounded-xl bg-surface-2" /></Card></div>;
-  if (dashboard.isError) return <div className="p-6"><QueryError what="кабинет лаборатории" onRetry={() => dashboard.refetch()} /></div>;
-  const d = dashboard.data;
+  if (dashboardEnabled && dashboard.isLoading) return <div className="p-6"><Card padding="lg"><div className="h-32 animate-pulse rounded-xl bg-surface-2" /></Card></div>;
+  if (dashboardEnabled && dashboard.isError) return <div className="p-6"><QueryError what="кабинет лаборатории" onRetry={() => dashboard.refetch()} /></div>;
+  const d = dashboard.data || (financeOnly ? {
+    lab: { id: activeWorkspace?.scopeId || '', name: activeWorkspace?.name || 'Зуботехническая лаборатория' },
+    membershipRole: workspaceRoleScope,
+    totals: { all: 0, active: 0, dueSoon: 0, overdue: 0 },
+    byStatus: {},
+    priority: [],
+  } : undefined);
   if (!d) return <div className="p-6"><QueryError what="данные кабинета лаборатории" onRetry={() => dashboard.refetch()} /></div>;
 
   const tabs = [
@@ -499,7 +510,7 @@ export default function DentalLabPlatform() {
   return (
     <div className="max-w-full space-y-6 overflow-x-hidden p-4 sm:p-6">
       {context.patientId || context.caseId ? <EcosystemRelationRail node="lab-order" title="Клинический контекст заказа" patientId={context.patientId} caseId={context.caseId} branchId={context.branchId} organizationId={context.organizationId} /> : null}
-      <PageHeader title={d.lab.name} subtitle="Зуботехническая лаборатория · заказы, производство, контроль качества и выдача" icon={<FlaskConical size={22} />} actions={<Button size="sm" variant="ghost" onClick={() => { dashboard.refetch(); if (canReadOrders) orders.refetch(); if (effectiveTab === 'finance' && canManageFinance) finance.refetch(); }}><RefreshCw size={15} /> Обновить</Button>} />
+      <PageHeader title={d.lab.name} subtitle="Зуботехническая лаборатория · заказы, производство, контроль качества и выдача" icon={<FlaskConical size={22} />} actions={<Button size="sm" variant="ghost" onClick={() => { if (dashboardEnabled) dashboard.refetch(); if (canReadOrders) orders.refetch(); if (effectiveTab === 'finance' && canManageFinance) finance.refetch(); }}><RefreshCw size={15} /> Обновить</Button>} />
       <WorkspaceRoleStart
         roleLabel={roleGuide.role}
         heading={roleGuide.heading}
