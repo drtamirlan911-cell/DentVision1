@@ -23,6 +23,7 @@ import { SUPPLIER_BENEFITS, PartnerBenefits } from '@/components/PartnerBenefits
 import SupplierTeamTab from './SupplierTeamTab';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { resolveSupplierWorkspaceRoleGuide } from '@/lib/supplierWorkspaceRoleGuide';
+import { useCompactShell } from '@/hooks/useCompactShell';
 
 type TabId = 'overview' | 'sales' | 'stock' | 'returns' | 'ads' | 'analytics' | 'finance' | 'catalog' | 'team' | 'profile'
 type SupplierDisputeResponseType = 'ACKNOWLEDGE_RETURN_REQUEST' | 'CONTEST_RETURN_REQUEST'
@@ -88,6 +89,7 @@ const severityClass: Record<string, string> = {
 }
 
 export default function SupplierWorkspace() {
+  const compactShell = useCompactShell();
   const toast = useToast()
   const navigate = useNavigate()
   const { activeWorkspace } = useAuth()
@@ -738,7 +740,7 @@ export default function SupplierWorkspace() {
         <StatCell icon={<AlertTriangle size={16} />} label="Низкий остаток" value={String(kpis.lowStockCount || 0)} />
         <StatCell icon={<RotateCcw size={16} />} label="Возвраты" value={String(kpis.openReturns || 0)} />
       </div>
-      <div className="flex lg:hidden gap-1 overflow-x-auto border-b border-white/[0.06] pb-px">
+      <div className={compactShell ? 'flex gap-1 overflow-x-auto border-b border-white/[0.06] pb-px' : 'hidden'}>
         {TABS.map((t) => (
           <button
             key={t.id}
