@@ -737,7 +737,7 @@ export function getPersonalWorkspaceHomeTarget(source: PersonalWorkspaceRoleSour
   if (/job_seeker|job-seeker|соискател/.test(globalRole)) {
     return { title: 'Карьерный кабинет', subtitle: 'Резюме, отклики и вакансии', path: '/career' }
   }
-  const personalRoles = globalRole.split(/[\\s,]+/).filter(Boolean);
+  const personalRoles = globalRole.split(/[,\s]+/).filter(Boolean);
   if (personalRoles.some((role) => ['user', 'verified', 'buyer', 'customer'].includes(role))) {
     return { title: 'Кабинет покупателя', subtitle: 'Каталог стоматологических товаров, покупки и заказы', path: '/shop' }
   }
