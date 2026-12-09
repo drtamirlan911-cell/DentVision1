@@ -890,3 +890,12 @@ It is not yet the final product described by the Master Spec.
 The largest remaining gap is not raw feature count. It is **coherence**: one identity, one active context, one ecosystem, one workflow model and one AI/action layer must become the visible and runtime structure across every participant type.
 
 The next work should therefore prioritize architectural convergence and vertical workflow completion over adding more isolated screens.
+
+
+## Workspace branch selector cache — 2026-12-09 (PR #355)
+
+**Finding:** `src/components/WorkspaceSwitcher.tsx` used `['workspace-branches', organizationId || scopeId]`. `src/app/providers/WorkspaceQueryResetBridge.tsx` resets the cache on active workspace change, but `logout` in `src/store/auth.store.ts` does not emit that event or clear the QueryClient. A second user logging into the same organization during the cache window could reuse the first user's branch options.
+
+**Correction:** commit `fc8491b5335b9f8714209882516f86fca14d0f44` adds `buildWorkspaceBranchesQueryKey`, keyed by user ID, active membership ID, scope type/ID, organization ID, branch ID and scoped role; `WorkspaceSwitcher` uses it and `workspaceContext.test.ts` covers user, membership and role isolation. Server authorization remains authoritative.
+
+**Verification:** exact current PR #355 HEAD and all CI/Quality/RB-034/Preview results must be checked after the documentation update. This does not close RB-035 or alter release readiness. No production/staging access or writes were performed.
