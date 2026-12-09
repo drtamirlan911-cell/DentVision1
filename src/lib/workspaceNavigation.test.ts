@@ -339,8 +339,9 @@ describe('role-aware workspace navigation', () => {
   it('keeps reception on scheduling, patient intake and referral handoff without clinical documents or visit records', () => {
     const items = getWorkspaceNavigationGroups('CLINIC', 'clinic.receptionist').flatMap((entry) => entry.items)
     expect(items.map((entry) => entry.id)).toEqual([
-      'schedule', 'patients', 'reminders', 'pricelist', 'documents', 'diagnostics-referrals',
+      'schedule', 'patients', 'reminders', 'pricelist', 'diagnostics-referrals',
     ])
+    expect(items.map((entry) => entry.id)).not.toContain('documents')
     expect(items.some((entry) => [
       'visits', 'medical-card', 'dental-chart', 'treatment-plans', 'icd10',
       'lab', 'diagnostics-results', 'staff', 'inventory', 'clinic-settings',
