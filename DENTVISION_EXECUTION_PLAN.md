@@ -1395,3 +1395,12 @@ Recognition is an outcome of independently verifiable product quality and adopti
 - Added pure parameter/empty-filter tests for trimmed and URL-encoded Russian city/study values.
 - The separate application-status lookup retains its own application ID + phone controls and does not share the discovery search action.
 - Candidate source work only; exact-head CI, full browser/role/owner gates and Preview verification are required before merge/release. No reservation or patient data was submitted during browser checks.
+
+
+## 2026-12-09 — Context/cache security follow-up (PR #355)
+
+1. Verify the new branch-list cache identity helper on the exact PR SHA with unit tests, lint, typecheck, full CI, Quality Gate, RB-034 and READY Preview evidence. Do not reuse results from ancestor commits.
+2. Reconcile the exact-HEAD Codex review requested after the cache-key correction. Resolve only concrete P0/P1/P2 findings with regression tests on the existing integration branch.
+3. Audit remaining identity-bound client caches for account-switch leakage, especially role-sensitive menus and user/organization-owned views. Treat server authorization and client cache partitioning as separate controls.
+4. Continue the route × role × tenant × organization × clinic × branch × session negative matrix (RB-035), partner owner/staff lifecycle and billing/settlement gaps.
+5. Keep all work on `feature/medical-lab-role-queues-20261204` / PR #355. No new branches, direct `main` write, force update, staging/production mutation or merge before required evidence is complete.
