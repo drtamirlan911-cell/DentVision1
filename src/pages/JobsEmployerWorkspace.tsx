@@ -671,19 +671,20 @@ export default function JobsEmployerWorkspace() {
                       </div>
                     )}
                     {canManageHiring && (
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {(application.status === 'reviewing' || application.status === 'interview') && (
-                        <Button size="sm" className="min-h-10" variant="secondary" onClick={() => { setInterviewDraftId(interviewDraftId === application.id ? null : application.id); setOfferDraftId(null); }}>
-                          <CalendarClock size={14} /> Назначить собеседование
-                        </Button>
-                      )}
-                      {(application.status === 'interview' || application.status === 'offer') && (
-                        <Button size="sm" className="min-h-10" variant="secondary" onClick={() => { setOfferDraftId(offerDraftId === application.id ? null : application.id); setInterviewDraftId(null); }}>
-                          <BriefcaseBusiness size={14} /> Отправить предложение
-                        </Button>
-                      )}
-                    </div>
-                    {interviewDraftId === application.id && (
+                      <>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {(application.status === 'reviewing' || application.status === 'interview') && (
+                            <Button size="sm" className="min-h-10" variant="secondary" onClick={() => { setInterviewDraftId(interviewDraftId === application.id ? null : application.id); setOfferDraftId(null); }}>
+                              <CalendarClock size={14} /> Назначить собеседование
+                            </Button>
+                          )}
+                          {(application.status === 'interview' || application.status === 'offer') && (
+                            <Button size="sm" className="min-h-10" variant="secondary" onClick={() => { setOfferDraftId(offerDraftId === application.id ? null : application.id); setInterviewDraftId(null); }}>
+                              <BriefcaseBusiness size={14} /> Отправить предложение
+                            </Button>
+                          )}
+                        </div>
+                        {interviewDraftId === application.id && (
                       <div className="mt-3 space-y-3 rounded-lg border border-bdr-subtle bg-surface-2 p-3">
                         <p className="text-sm font-semibold text-txt-primary">Назначить онлайн-собеседование</p>
                         <label className="block text-xs text-txt-muted">Дата и время (Тараз, UTC+5)
@@ -714,15 +715,16 @@ export default function JobsEmployerWorkspace() {
                         <p className="text-xs text-txt-muted">Принятие предложения кандидатом не считается подписанием трудового договора.</p>
                       </div>
                     )}
-                    {canManageHiring && next.length > 0 && (
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        {next.map((status) => (
-                          <Button key={status} size="sm" variant="secondary" loading={statusBusyId === application.id} disabled={!!statusBusyId} onClick={() => void changeApplicationStatus(application, status)}>
-                            {STATUS_LABEL[status] || status}
-                          </Button>
-                        ))}
-                      </div>
-                    )}
+                        {next.length > 0 && (
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            {next.map((status) => (
+                              <Button key={status} size="sm" variant="secondary" loading={statusBusyId === application.id} disabled={!!statusBusyId} onClick={() => void changeApplicationStatus(application, status)}>
+                                {STATUS_LABEL[status] || status}
+                              </Button>
+                            ))}
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
                 );
