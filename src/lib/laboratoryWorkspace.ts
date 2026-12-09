@@ -50,18 +50,21 @@ export function resolveLaboratoryWorkspaceKind(identity: LaboratoryWorkspaceIden
     return 'dental';
   }
 
-  // A route query is a compatibility hint only when no scoped membership role
-  // has been supplied. It must not let a generic owner change their vertical.
-  if (scopedRoles.length > 0) {
-    return organizationType === 'LABORATORY' ? 'generic' : 'generic';
-  }
-
-  const fallbackKind = explicitRoleKind(fallbackRoles);
-  if (fallbackKind) return fallbackKind;
+  // A route query is a compatibility hint only when the active membership
+  // has no scoped role at all. A generic scoped role and a stale global role
+  // must never choose the vertical for a shared LABORATORY organization.
+  if (scopedRoles.length > 0) return 'generic';
 
   if (identity.workspaceParam === 'medical-lab') return 'medical';
   if (identity.workspaceParam === 'dental-lab') return 'dental';
 
+  // LABORATORY is the shared legacy organization type. Without a scoped
+  // medical/dental role or an explicit route hint, stay on the safe profile
+  // clarification screen rather than using a potentially stale global role.
   if (organizationType === 'LABORATORY') return 'generic';
+
+  const fallbackKind = explicitRoleKind(fallbackRoles);
+  if (fallbackKind) return fallbackKind;
+
   return 'generic';
 }
