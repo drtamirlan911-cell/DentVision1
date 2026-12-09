@@ -143,6 +143,25 @@ describe('diagnostics workspace shell access follows the active scoped membershi
     })).toBe(false);
   });
 
+
+  it('does not let a stale generic diagnostics page grant bypass partner-scoped permissions', () => {
+    expect(canAccessDiagnosticsWorkspaceShell({
+      scopeType: 'DIAGNOSTIC_CENTER',
+      hasPageAccess: true,
+      permissions: ['patients.read'],
+    })).toBe(false);
+    expect(canAccessDiagnosticsWorkspaceShell({
+      scopeType: 'DENTAL_LAB',
+      hasPageAccess: true,
+      permissions: ['diagnostics.read'],
+    })).toBe(false);
+    expect(canAccessDiagnosticsWorkspaceShell({
+      scopeType: 'MEDICAL_LAB',
+      hasPageAccess: true,
+      permissions: ['billing.write'],
+    })).toBe(false);
+  });
+
   it('keeps an explicit server diagnostics page grant authoritative', () => {
     expect(canAccessDiagnosticsWorkspaceShell({
       scopeType: 'CLINIC',
