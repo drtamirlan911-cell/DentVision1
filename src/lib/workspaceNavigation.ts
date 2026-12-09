@@ -239,11 +239,11 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
     const management = has('owner', 'org_owner', 'director', 'admin', 'org_admin', 'manager')
     const clinicAdministrators = has('owner', 'org_owner', 'director', 'admin', 'org_admin')
     const doctor = has('doctor')
-    const assistant = has('assistant', 'nurse', 'reception', 'receptionist')
+    const assistant = has('assistant', 'nurse')
     const frontDesk = has('reception', 'receptionist')
     const laboratory = has('lab')
     const finance = has('cashier', 'accountant', 'finance')
-    const financeOnly = finance && !management && !doctor && !assistant && !laboratory
+    const financeOnly = finance && !management && !doctor && !assistant && !frontDesk && !laboratory
     const groups: WorkspaceNavigationGroup[] = []
 
     if (!financeOnly) {
@@ -275,7 +275,7 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
     // Doctors, assistants and clinic administrators can create or follow
     // laboratory orders in the clinic workflow; the page guard still filters
     // roles that do not hold the lab page permission.
-    if (laboratory || doctor || has('assistant', 'nurse') || clinicAdministrators) {
+    if (laboratory || doctor || assistant || clinicAdministrators) {
       groups.push(group('clinic-lab', 'Лабораторная работа', [
         item('lab', 'Заказы лаборатории', '/crm/lab', 'lab'),
       ]))
@@ -284,10 +284,10 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
     if (assistant || frontDesk) {
       const supportItems = [
         item('documents', 'Документы пациента', '/crm/documents', 'documents'),
-        ...(assistant && !doctor ? [
+        ...(assistant ? [
           item('diagnostics-results', 'Результаты диагностики', '/diagnostics/results', 'diagnostics-results'),
         ] : []),
-        ...(frontDesk || assistant ? [
+        ...(has('receptionist') || assistant ? [
           item('diagnostics-referrals', 'Направления на диагностику', '/diagnostics/referrals', 'diagnostics-referrals'),
         ] : []),
       ]
@@ -298,7 +298,7 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
       'owner', 'org_owner', 'director', 'admin', 'org_admin',
       'doctor', 'assistant', 'nurse', 'receptionist',
     )
-    if (canReferDiagnostics && !assistant && !frontDesk || (doctor || clinicAdministrators)) {
+    if (canReferDiagnostics && !assistant && !frontDesk) {
       groups.push(group('clinic-diagnostics', 'Диагностика', [
         item('diagnostics-referrals', 'Направления на диагностику', '/diagnostics/referrals', 'diagnostics-referrals'),
         item('diagnostics-results', 'Результаты диагностики', '/diagnostics/results', 'diagnostics-results'),
