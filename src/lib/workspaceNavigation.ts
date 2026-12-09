@@ -69,10 +69,21 @@ export function getWorkspaceTypeLabel(scopeType?: string | null, roleKey?: strin
     case 'CLINIC': return 'Стоматологическая клиника';
     case 'DIAGNOSTIC_CENTER': return 'Диагностический центр';
     case 'LABORATORY': {
-      const kind = resolveLaboratoryWorkspaceKind({ roleKey, organizationType: 'LABORATORY' });
-      return kind === 'medical' ? 'Медицинская лаборатория'
-        : kind === 'dental' ? 'Зуботехническая лаборатория'
-          : 'Лаборатория';
+      const roles = roleTokens(String(roleKey || ''));
+      const medical = roles.some((token) => token.startsWith('medical_lab_'));
+      const dental = roles.some((token) =>
+        token.startsWith('dental_lab_')
+        || token.startsWith('laboratory_')
+        || [
+          'dental_technician', 'cad_designer', 'ceramist',
+          'orthodontic_technician', 'qc_specialist', 'lab_coordinator', 'lab_finance',
+        ].includes(token),
+      );
+      // A generic owner/manager membership does not identify which laboratory
+      // vertical is active. Never guess a dental lab from the legacy LAB scope.
+      if (medical && !dental) return 'Медицинская лаборатория';
+      if (dental && !medical) return 'Зуботехническая лаборатория';
+      return 'Лаборатория';
     }
     case 'MEDICAL_LAB':
     case 'MEDICAL_LABORATORY': return 'Медицинская лаборатория';
@@ -80,7 +91,7 @@ export function getWorkspaceTypeLabel(scopeType?: string | null, roleKey?: strin
     case 'DENTAL_LABORATORY': return 'Зуботехническая лаборатория';
     case 'SUPPLIER':
     case 'SUPPLIER_COMPANY': return 'Поставщик';
-    case 'LECTURER': return 'Кабинет преподавателя';
+    case 'LECTURER': return 'Преподаватель';
     case 'ACADEMY': return 'Академия';
     case 'EMPLOYER': return 'Работодатель';
     case 'PARTNER': return 'Партнёрская организация';
