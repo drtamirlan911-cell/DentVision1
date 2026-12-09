@@ -145,6 +145,14 @@ describe('partner navigation hierarchy', () => {
   });
 
 
+
+  it('does not duplicate the mobile bottom-nav Market destination in the partner drawer', () => {
+    const sidebar = source('src/layouts/EcosystemSidebar.tsx');
+    const bottomNav = source('src/layouts/BottomNav.tsx');
+    expect(bottomNav).toContain("label: t('nav.market', 'Маркет')");
+    expect(sidebar).toContain('isMobile && item.id === \'shop\'');
+  });
+
   it('does not add the public Jobs market shortcut to an employer viewer cabinet', () => {
     const sidebar = source('src/layouts/EcosystemSidebar.tsx');
     expect(sidebar).toContain("activeWorkspace?.scopeType === 'EMPLOYER'");
