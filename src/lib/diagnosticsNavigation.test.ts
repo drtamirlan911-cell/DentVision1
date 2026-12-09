@@ -102,6 +102,11 @@ describe('diagnostics workspace shell access follows the active scoped membershi
       hasPageAccess: false,
       permissions: ['diagnostics.read'],
     })).toBe(true);
+    expect(canAccessDiagnosticsWorkspaceShell({
+      scopeType: 'DIAGNOSTIC_CENTER',
+      hasPageAccess: false,
+      permissions: ['billing.read', 'analytics.read'],
+    })).toBe(true);
   });
 
   it.each(['LABORATORY', 'MEDICAL_LAB', 'MEDICAL_LABORATORY', 'DENTAL_LAB', 'DENTAL_LABORATORY'])(
@@ -121,7 +126,7 @@ describe('diagnostics workspace shell access follows the active scoped membershi
         scopeType,
         hasPageAccess: false,
         permissions: ['billing.read', 'analytics.read'],
-      })).toBe(false);
+      })).toBe(true);
     },
   );
 
