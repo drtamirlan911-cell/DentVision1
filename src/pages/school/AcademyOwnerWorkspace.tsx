@@ -27,6 +27,7 @@ import { PageHeader, StatCard } from '@/components/ui/ds/StatCard';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import * as api from '@/utils/api';
 import AcademyTeamTab from './AcademyTeamTab';
+import { useCompactShell } from '@/hooks/useCompactShell';
 
 type AcademyTab = 'courses' | 'students' | 'team';
 type CourseStatus = 'draft' | 'published' | 'archived';
@@ -178,6 +179,7 @@ function AcademyContextPrompt() {
 }
 
 export default function AcademyOwnerWorkspace() {
+  const compactShell = useCompactShell();
   const { user, loading, activeWorkspace } = useAuth();
   const organizationType = String(activeWorkspace?.scopeType || '').toUpperCase();
 
@@ -589,7 +591,7 @@ function AcademyManagement() {
 
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex lg:hidden flex-wrap gap-2" role="tablist" aria-label="Разделы академии">
+          <div className={compactShell ? 'flex flex-wrap gap-2' : 'hidden'} role="tablist" aria-label="Разделы академии">
             <Button
               type="button"
               size="md"
