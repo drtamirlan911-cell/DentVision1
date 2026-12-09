@@ -72,10 +72,13 @@ export function canAccessDiagnosticsWorkspaceShell(context: {
   const scopeType = String(context.scopeType || '').trim().toUpperCase();
   const permissions = new Set(context.permissions);
   if (scopeType === 'DIAGNOSTIC_CENTER') {
-    return hasAny(permissions, 'diagnostics.read', 'diagnostics.manage');
+    // Finance-only partner accounts do not receive clinical diagnostics.read;
+    // they still need the scoped shell to reach settlements and payouts.
+    return hasAny(permissions, 'diagnostics.read', 'diagnostics.manage', 'billing.read', 'billing.manage');
   }
   if (['LABORATORY', 'MEDICAL_LAB', 'MEDICAL_LABORATORY', 'DENTAL_LAB', 'DENTAL_LABORATORY'].includes(scopeType)) {
-    return hasAny(permissions, 'lab.read', 'lab.manage');
+    // Finance-only lab roles receive billing permissions, not production lab.read.
+    return hasAny(permissions, 'lab.read', 'lab.manage', 'billing.read', 'billing.manage');
   }
   return false;
 }
