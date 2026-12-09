@@ -1,8 +1,17 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { ListSkeleton } from '@/components/ui/ds';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { GraduationCap, BookOpen, Wallet, BarChart3, Plus, Trash2, Users, Award, Building2, Camera, ImageIcon, Radio, BookMarked } from 'lucide-react';
+import {
+  BookOpen,
+  Wallet,
+  BarChart3,
+  Plus,
+  Trash2,
+  Users,
+  Award,
+  Camera,
+  ImageIcon,
+  Radio,
+  BookMarked,
+} from 'lucide-react'
 import * as api from '@/utils/api';
 import { useAuth, useAuthStore } from '@/store/auth.store';
 import { beginWorkspaceRequest, isWorkspaceRequestCurrent, selectWorkspaceContext } from '@/lib/workspaceContext';
@@ -70,12 +79,6 @@ export default function SchoolWorkspace() {
   const requestedTab = searchParams.get('tab');
   const tab: 'courses' | 'analytics' | 'finance' | 'profile' =
     requestedTab === 'analytics' || requestedTab === 'finance' || requestedTab === 'profile' ? requestedTab : 'courses';
-  const selectTab = useCallback((nextTab: 'courses' | 'analytics' | 'finance' | 'profile') => {
-    const next = new URLSearchParams(searchParams);
-    if (nextTab === 'courses') next.delete('tab');
-    else next.set('tab', nextTab);
-    setSearchParams(next, { replace: true });
-  }, [searchParams, setSearchParams]);
   const [loading, setLoading] = useState(true);
   const [contexts, setContexts] = useState<LecturerCtx[]>([]);
   const [token, setToken] = useState<string | null>(null);
@@ -438,13 +441,6 @@ export default function SchoolWorkspace() {
     );
   }
 
-  const TABS: Array<{ id: typeof tab; label: string; icon: React.ReactNode }> = [
-    { id: 'courses', label: 'Продукты', icon: <BookOpen size={15} /> },
-    { id: 'analytics', label: 'Аналитика', icon: <BarChart3 size={15} /> },
-    { id: 'finance', label: 'Финансы и выплаты', icon: <Wallet size={15} /> },
-    { id: 'profile', label: 'Профиль', icon: <Building2 size={15} /> },
-  ];
-
   const filteredProducts = listFilter === 'all'
     ? courses
     : courses.filter((c) => String(c.format || 'course') === listFilter);
@@ -472,17 +468,7 @@ export default function SchoolWorkspace() {
         />
       )}
 
-      <div className="flex flex-wrap gap-1 mt-4 mb-5 border-b border-white/[0.06]">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => selectTab(t.id)}
-            className={`flex items-center gap-1.5 px-4 py-2.5 min-h-11 text-sm font-medium border-b-2 -mb-px transition-colors ${tab === t.id ? 'border-dv-gold text-dv-gold' : 'border-transparent text-txt-muted hover:text-txt-primary'}`}
-          >
-            {t.icon}{t.label}
-          </button>
-        ))}
-      </div>
+
 
       {tab === 'courses' && (
         <div>

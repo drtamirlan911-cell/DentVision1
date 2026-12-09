@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Navigate, useSearchParams } from 'react-router-dom';
 import {
-  Archive,
+  Navigate,
   ArchiveRestore,
   BookOpen,
   FileText,
@@ -12,7 +11,7 @@ import {
   Search,
   Trash2,
   Users,
-} from 'lucide-react';
+} from 'lucide-react'
 
 import { useAuth } from '@/store/auth.store';
 import { RequireWorkspaceScope } from '@/components/auth/RequireWorkspaceScope';
@@ -304,11 +303,7 @@ function AcademyManagement() {
     );
   }, [enrollments, query]);
 
-  function selectTab(nextTab: AcademyTab) {
-    setTab(nextTab);
-    setQuery('');
-    setSearchParams({ tab: nextTab }, { replace: true });
-  }
+
 
   function openContent(course: AcademyCourse) {
     setContentTarget(course);
@@ -573,39 +568,7 @@ function AcademyManagement() {
       )}
 
       <Card>
-        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Разделы академии">
-            <Button
-              type="button"
-              size="md"
-              variant={tab === 'courses' ? 'primary' : 'ghost'}
-              role="tab"
-              aria-selected={tab === 'courses'}
-              onClick={() => selectTab('courses')}
-            >
-              <BookOpen size={15} /> Курсы <span className="tabular-nums">{courses.length}</span>
-            </Button>
-            <Button
-              type="button"
-              size="md"
-              variant={tab === 'students' ? 'primary' : 'ghost'}
-              role="tab"
-              aria-selected={tab === 'students'}
-              onClick={() => selectTab('students')}
-            >
-              <Users size={15} /> Учащиеся <span className="tabular-nums">{enrollments.length}</span>
-            </Button>
-            <Button
-              type="button"
-              size="md"
-              variant={tab === 'team' ? 'primary' : 'ghost'}
-              role="tab"
-              aria-selected={tab === 'team'}
-              onClick={() => selectTab('team')}
-            >
-              <GraduationCap size={15} /> Команда
-            </Button>
-          </div>
+        <CardHeader className="flex justify-end">
           {tab !== 'team' && (
             <div className="w-full sm:max-w-xs">
               <Input
