@@ -18,6 +18,7 @@ import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail'
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { hasDentalLabRole, resolveDentalLabRoleCapabilities, resolveDentalLabRoleLabel } from '@/lib/dentalLabWorkspaceRole';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
+import { useCompactShell } from '@/hooks/useCompactShell';
 
 const STAGES = [
   { id: 'pending', label: 'Новые' },
@@ -306,6 +307,7 @@ function OrderCard({
 }
 
 export default function DentalLabPlatform() {
+  const compactShell = useCompactShell();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
   const validTab = requestedTab === 'priority' || requestedTab === 'team' || requestedTab === 'services' || requestedTab === 'materials' || requestedTab === 'shipping' || requestedTab === 'finance' || requestedTab === 'quality' ? requestedTab : 'board';
@@ -520,7 +522,7 @@ export default function DentalLabPlatform() {
           <div className="flex items-center gap-2 text-xs text-txt-muted"><CheckCircle2 size={15} /> {d.totals.all} заказов</div>
         </div>
       </Card>
-      <div className="lg:hidden"><Tabs tabs={tabs} active={effectiveTab} onChange={changeTab} wrap /></div>
+      <div className={compactShell ? "block" : "hidden"}><Tabs tabs={tabs} active={effectiveTab} onChange={changeTab} wrap /></div>
       {effectiveTab === 'board' && <>
         <div className="flex gap-2 overflow-x-auto pb-1">
           <Button size="sm" variant={!filter ? 'secondary' : 'ghost'} onClick={() => setFilter(undefined)}>Все</Button>
