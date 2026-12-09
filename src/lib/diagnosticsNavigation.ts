@@ -39,9 +39,10 @@ export function canShowDiagnosticsNavigationItem(item: DiagnosticsNavigationItem
 /** Match the current diagnostics route without making parent routes active on every child route. */
 export function isDiagnosticsNavigationActive(pathname: string, targetPath: string): boolean {
   const target = targetPath.replace(/\/+$/, '') || '/';
-  return target === '/'
-    ? pathname === '/'
-    : pathname === target || pathname.startsWith(`${target}/`);
+  // The diagnostics overview is an index destination, not a parent tab.
+  // Child pages must activate only their own route entry.
+  if (target === '/' || target === '/diagnostics') return pathname === target;
+  return pathname === target || pathname.startsWith(`${target}/`);
 }
 
 /** The centre/laboratory entry adopts the active workspace's real primary task label. */
