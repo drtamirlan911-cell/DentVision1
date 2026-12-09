@@ -16,7 +16,7 @@ import { useAuth } from '@/store/auth.store';
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling';
 import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
-import { hasDentalLabRole, resolveDentalLabRoleCapabilities, resolveDentalLabRoleLabel } from '@/lib/dentalLabWorkspaceRole';
+import { hasDentalLabRole, resolveDentalLabRoleCapabilities, resolveDentalLabRoleLabel, shouldLoadDentalLabProductionDashboard } from '@/lib/dentalLabWorkspaceRole';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
 import { useCompactShell } from '@/hooks/useCompactShell';
 
@@ -333,7 +333,7 @@ export default function DentalLabPlatform() {
   // The active organization-scoped membership is authoritative. Finance-only
   // roles do not have lab.read and must not request the production dashboard.
   const scopedAccess = resolveDentalLabRoleCapabilities(workspaceRoleScope);
-  const dashboardEnabled = scopedAccess.canReadProduction || scopedAccess.canPerformQc || scopedAccess.canManageShipping;
+  const dashboardEnabled = shouldLoadDentalLabProductionDashboard(workspaceRoleScope);
   const financeOnly = scopedAccess.canManageFinance && !dashboardEnabled;
   const dashboard = useQuery({
     queryKey: ['lab-platform', workspaceCacheScope, 'dashboard'],
@@ -519,6 +519,7 @@ export default function DentalLabPlatform() {
         actionLabel={roleGuide.actionLabel}
         onAction={roleGuide.action}
       />
+      {dashboardEnabled && <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
           ['В работе', d.totals.active, <Wrench size={18} />],
@@ -533,6 +534,7 @@ export default function DentalLabPlatform() {
           <div className="flex items-center gap-2 text-xs text-txt-muted"><CheckCircle2 size={15} /> {d.totals.all} заказов</div>
         </div>
       </Card>
+      </>}
       <div className={compactShell ? "block" : "hidden"}><Tabs tabs={tabs} active={effectiveTab} onChange={changeTab} wrap /></div>
       {effectiveTab === 'board' && <>
         <div className="flex gap-2 overflow-x-auto pb-1">
