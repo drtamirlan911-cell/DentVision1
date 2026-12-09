@@ -104,14 +104,18 @@ describe('employer hiring actions follow active IAM access', () => {
     const employer = source('src/pages/JobsEmployerWorkspace.tsx');
     const access = source('src/lib/employerWorkspaceAccess.ts');
 
+    expect(employer).toContain("iam.hasPermission('jobs.read')");
     expect(employer).toContain("iam.hasPermission('jobs.write')");
     expect(employer).toContain('resolveEmployerWorkspaceAccess(');
     expect(employer).toContain('{canManageHiring && (');
     expect(employer).toContain('{canSearchCandidates && (');
+    expect(employer).toContain('{canInviteCandidates && (');
+    expect(employer).toContain('{showForm && canPublishVacancies && (');
     expect(employer).toContain('workspaceContextKey');
     expect(employer).toContain('activeWorkspace?.roleKey || activeWorkspace?.role');
     expect(access).toContain('canPublishVacancies: hasJobsWrite && organizationCanPublish');
-    expect(access).toContain('canSearchCandidates: hasJobsWrite && organizationCanPublish');
+    expect(access).toContain('canSearchCandidates: hasJobsRead && organizationCanPublish');
+    expect(access).toContain('canInviteCandidates: hasJobsWrite && organizationCanPublish');
     expect(employer).toContain('Режим просмотра');
   });
 });
