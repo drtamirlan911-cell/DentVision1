@@ -85,3 +85,15 @@ describe('role-first cabinet clarity contract', () => {
     expect(academy).toContain('Проверьте материалы и опубликуйте курс для новых учащихся');
   });
 });
+
+
+describe('ambiguous laboratory entry guidance', () => {
+  it('shows a profile-clarification screen rather than a medical-lab workspace for legacy roles', () => {
+    const labDashboard = source('src/pages/diagnostics/LabDashboard.tsx');
+    const guidance = source('src/pages/diagnostics/LaboratoryProfileRequired.tsx');
+    expect(labDashboard).toContain('if (workspaceKind === \'medical\') return <MedicalLabWorkspace />');
+    expect(labDashboard).toContain('return <LaboratoryProfileRequired />');
+    expect(guidance).toContain('Уточните профиль лаборатории');
+    expect(guidance).toContain('не будет открывать медицинские или зуботехнические операции наугад');
+  });
+});
