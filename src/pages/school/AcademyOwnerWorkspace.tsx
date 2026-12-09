@@ -179,7 +179,6 @@ function AcademyContextPrompt() {
 }
 
 export default function AcademyOwnerWorkspace() {
-  const compactShell = useCompactShell();
   const { user, loading, activeWorkspace } = useAuth();
   const organizationType = String(activeWorkspace?.scopeType || '').toUpperCase();
 
@@ -204,6 +203,7 @@ export default function AcademyOwnerWorkspace() {
 }
 
 function AcademyManagement() {
+  const compactShell = useCompactShell();
   const { activeWorkspace } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab: AcademyTab = searchParams.get('tab') === 'students' ? 'students' : searchParams.get('tab') === 'team' || searchParams.get('section') === 'team' ? 'team' : 'courses';
