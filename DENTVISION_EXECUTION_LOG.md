@@ -3227,3 +3227,13 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - Five previously raised medical-laboratory Codex review threads are resolved with source and regression responses recorded on this PR. No unresolved inline thread was present when last checked.
 - Exact-head CI, Quality Gate and RB-034 were running on the latest code SHA when this log entry was prepared; final documentation commits require exact-head checks again. The Vercel Preview for the current head was queued/building; a READY ancestor Preview is not evidence for this SHA.
 - No production/staging writes, PHI operations, secret changes, live payments, main merge or production deployment occurred. Release remains **NOT READY** until all required exact-head and remaining release gates pass.
+
+
+## 2026-12-09 — Workspace branch-cache isolation (PR #355)
+
+- Source audit found that the branch-list query in `WorkspaceSwitcher` was keyed only by organization/scope, while the shared React Query client survives logout. The workspace reset bridge only reacts to `dentvision:workspace-switched`; logout does not emit that event or clear the client. A second account entering the same organization within the cache lifetime could reuse the first account's branch options.
+- Added `buildWorkspaceBranchesQueryKey` with authenticated user ID, active membership ID, scope type, scope ID, organization ID, branch ID and scoped role. Updated `WorkspaceSwitcher` to use the key and added unit regression assertions for cross-user, cross-membership and cross-role isolation.
+- Code correction commit: `fc8491b5335b9f8714209882516f86fca14d0f44`. At documentation time the integration branch was at `a4f140e472031a7eebf8801dcbadce85d975f0c5`; it remains the sole branch for PR #355. This documentation update creates another HEAD, so every required check must be evaluated again on the resulting exact SHA.
+- Current observed Quality Gate state on the pre-documentation HEAD: in_progress. Preview and RB-034/CI results are not to be inferred from ancestor commits.
+- This is client cache partitioning, not a replacement for server-side authorization and not a closure of RB-035. No release blocker is closed; release remains **NOT READY**.
+- No staging/production data, PHI, secrets, provider operation, migration or deployment was accessed or changed.
