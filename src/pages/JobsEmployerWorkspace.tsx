@@ -500,18 +500,25 @@ export default function JobsEmployerWorkspace() {
         steps={employerRoleGuide.steps}
       />
 
-      {!canPublishVacancies && (
+      {!canManageHiring && (
+        <Card padding="md" className="border border-bdr-subtle bg-surface-1">
+          <p className="font-medium text-txt-primary">Режим просмотра</p>
+          <p className="mt-1 text-sm text-txt-secondary">
+            Вы можете просматривать вакансии, этапы подбора, историю собеседований и ответы кандидатов.
+            Создание и изменение данных доступны сотрудникам, которым владелец выдал право управления наймом.
+          </p>
+        </Card>
+      )}
+      {canManageHiring && !canPublishVacancies && (
         <Card padding="md" className="border border-amber-500/30 bg-amber-500/[0.04]">
-          <p className="font-medium text-txt-primary">Публикация пока недоступна</p>
+          <p className="font-medium text-txt-primary">Публикация и поиск кандидатов пока недоступны</p>
           <p className="mt-1 text-sm text-txt-secondary">
             Статус проверки организации: {workspaceStatus?.verificationStatus || 'не подтверждён'}.
-            Вакансии и поиск кандидатов откроются после юридической проверки, подписи владельца и активации DentVision.
+            После юридической проверки и активации DentVision откроются создание вакансий, повторная публикация и поиск резюме.
           </p>
-          {canManageHiring && (
-            <Button size="sm" variant="secondary" className="mt-3" onClick={() => navigate('/settings')}>
-              Открыть документы организации
-            </Button>
-          )}
+          <Button size="sm" variant="secondary" className="mt-3" onClick={() => navigate('/settings')}>
+            Открыть документы организации
+          </Button>
         </Card>
       )}
       {showForm && (
