@@ -28,7 +28,7 @@ export function resolveLaboratoryWorkspaceKind(identity: LaboratoryWorkspaceIden
     // medical_lab_technician as well as dental_technician. That compatibility
     // payload is dental only when it comes from the scoped membership itself.
     if (roles.some((role) => role.startsWith('dental_lab_')
-      || ['dental_technician', 'cad_designer', 'ceramist', 'orthodontic_technician', 'qc_specialist', 'lab_coordinator'].includes(role))) {
+      || ['dental_technician', 'cad_designer', 'ceramist', 'orthodontic_technician', 'qc_specialist', 'lab_coordinator', 'lab_finance'].includes(role))) {
       return 'dental';
     }
     if (roles.some((role) => role === 'lab_diagnostic' || role.startsWith('medical_lab_'))) {
