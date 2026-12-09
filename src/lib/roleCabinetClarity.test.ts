@@ -144,6 +144,13 @@ describe('partner navigation hierarchy', () => {
     expect(diagnosticsLayout).toContain('{hasClinicalContext && <EcosystemContextBridge className="mb-4" />}');
   });
 
+
+  it('does not add the public Jobs market shortcut to an employer viewer cabinet', () => {
+    const sidebar = source('src/layouts/EcosystemSidebar.tsx');
+    expect(sidebar).toContain("activeWorkspace?.scopeType === 'EMPLOYER'");
+    expect(sidebar).toContain('employerViewer && item.id === \'jobs\'');
+  });
+
   it('does not render a second partner identity card inside the sidebar', () => {
     const sidebar = source('src/layouts/EcosystemSidebar.tsx');
     const shell = source('src/layouts/IntelligenceLayout.tsx');
