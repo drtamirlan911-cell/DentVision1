@@ -8,7 +8,7 @@ import EcosystemContextBridge from '@/components/ecosystem/EcosystemContextBridg
 import EcosystemCaseFlow from '@/components/ecosystem/EcosystemCaseFlow';
 import { useEcosystemUrlContext } from '@/hooks/useEcosystemUrlContext';
 import { resolveDiagnosticsWorkspacePresentation, isDiagnosticsLaboratoryScope } from '@/lib/diagnosticsWorkspacePresentation';
-import { canShowDiagnosticsNavigationItem, isDiagnosticsNavigationActive, resolveDiagnosticsWorkspaceNavigationLabel } from '@/lib/diagnosticsNavigation';
+import { canAccessDiagnosticsWorkspaceShell, canShowDiagnosticsNavigationItem, isDiagnosticsNavigationActive, resolveDiagnosticsWorkspaceNavigationLabel } from '@/lib/diagnosticsNavigation';
 
 const DIAG_SUBNAV = [
   { id: 'dashboard', label: 'Обзор', path: '/diagnostics', icon: LayoutDashboard },
@@ -61,7 +61,7 @@ export default function DiagnosticsLayout() {
     return <Navigate to="/login" replace />;
   }
 
-  if (!iam.canAccessPage('diagnostics')) {
+  if (!canAccessDiagnosticsWorkspaceShell({ scopeType: orgType, hasPageAccess: iam.canAccessPage('diagnostics'), permissions: iam.permissions })) {
     return <Navigate to={iam.pages.length > 0 ? '/' : '/login'} replace />;
   }
 
