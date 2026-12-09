@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hasDentalLabRole, resolveDentalLabRoleCapabilities, resolveDentalLabRoleLabel } from './dentalLabWorkspaceRole'
+import { hasDentalLabRole, resolveDentalLabRoleCapabilities, resolveDentalLabRoleLabel, shouldLoadDentalLabProductionDashboard } from './dentalLabWorkspaceRole'
 
 describe('dental-lab role capabilities', () => {
   it('maps canonical owner and manager roles to the full management workspace', () => {
@@ -37,7 +37,7 @@ describe('dental-lab role capabilities', () => {
     })
   })
 
-  it('isolates a finance-only employee from production and shipping', () => {
+  it('isolates a finance-only employee from production and shipping without requiring the production dashboard', () => {
     expect(resolveDentalLabRoleCapabilities('lab_finance')).toEqual({
       canManageQc: false,
       canPerformQc: false,
@@ -47,6 +47,9 @@ describe('dental-lab role capabilities', () => {
       canConsumeMaterials: false,
       canReadOrders: false,
     })
+    expect(shouldLoadDentalLabProductionDashboard('lab_finance')).toBe(false)
+    expect(shouldLoadDentalLabProductionDashboard('dental_lab_owner')).toBe(true)
+    expect(shouldLoadDentalLabProductionDashboard('courier')).toBe(true)
   })
 
   it('keeps delivery staff limited to ready and delivered order work', () => {
