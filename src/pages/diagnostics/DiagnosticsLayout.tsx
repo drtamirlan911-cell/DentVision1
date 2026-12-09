@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { Outlet, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { MoreHorizontal, LayoutDashboard, FileText, ClipboardList, Calendar, Building2, FlaskConical, Users, BarChart3, Settings, PenLine, Shield, Wallet } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -36,6 +36,10 @@ export default function DiagnosticsLayout() {
   const platformRole = user?.platformRole || role;
   const orgType = activeWorkspace?.scopeType || '';
   const [moreOpen, setMoreOpen] = useState(false);
+
+  useEffect(() => {
+    setMoreOpen(false);
+  }, [location.pathname, location.search]);
 
   const isLaboratoryOrg = isDiagnosticsLaboratoryScope(orgType);
   const presentation = resolveDiagnosticsWorkspacePresentation({
@@ -82,11 +86,11 @@ export default function DiagnosticsLayout() {
       <header className="shrink-0 border-b border-bdr-subtle bg-surface-1/95 backdrop-blur-xl">
         <div className="flex flex-col gap-2 px-3 py-2 sm:min-h-14 sm:flex-row sm:items-center sm:gap-2 sm:px-5 sm:py-0">
           <div className="mr-1 min-w-0 shrink-0">
-            <div className="text-sm font-semibold text-txt-primary">Диагностика</div>
+            <div className="text-sm font-semibold text-txt-primary">{presentation.title}</div>
             <div className="hidden text-[11px] text-txt-muted sm:block">{presentation.subtitle}</div>
           </div>
 
-          <nav aria-label="Разделы диагностики" className="flex w-full min-w-0 items-center gap-1 overflow-x-auto sm:ml-auto sm:w-auto">
+          <nav aria-label={`Разделы: ${presentation.title}`} className="flex w-full min-w-0 items-center gap-1 overflow-x-auto sm:ml-auto sm:w-auto">
             {primaryItems.map(item => {
               const Icon = item.icon;
               const active = isActive(item.path);
