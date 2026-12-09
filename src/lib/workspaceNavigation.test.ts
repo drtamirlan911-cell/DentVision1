@@ -16,6 +16,18 @@ import {
   resolveWorkspaceRoleLabel,
 } from './workspaceNavigation'
 
+describe('personal buyer navigation', () => {
+  it.each(['user', 'verified', 'buyer', 'customer'])('opens the marketplace for a personal %s account without an organization', (role) => {
+    expect(getPersonalWorkspaceHomeTarget({ role })?.path).toBe('/shop');
+    expect(getPersonalWorkspaceHomeTarget({ role })?.title).toBe('Кабинет покупателя');
+  });
+
+  it('keeps patient and student destinations ahead of the buyer marketplace fallback', () => {
+    expect(getPersonalWorkspaceHomeTarget({ role: 'patient' })?.path).toBe('/patient-portal');
+    expect(getPersonalWorkspaceHomeTarget({ role: 'student' })?.path).toBe('/school');
+  });
+});
+
 describe('personal candidate navigation role', () => {
   it('recognizes student and job-seeker platform identities only', () => {
     expect(isCandidatePersonalRole('STUDENT')).toBe(true)
