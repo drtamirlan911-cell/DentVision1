@@ -34,3 +34,23 @@ export function canShowDiagnosticsNavigationItem(item: DiagnosticsNavigationItem
   if (item.id === 'settings') return scopeType === 'CLINIC' && permissions.has('settings.manage');
   return true;
 }
+
+
+/** Match the current diagnostics route without making parent routes active on every child route. */
+export function isDiagnosticsNavigationActive(pathname: string, targetPath: string): boolean {
+  const target = targetPath.replace(/\/+$/, '') || '/';
+  return target === '/'
+    ? pathname === '/'
+    : pathname === target || pathname.startsWith(`${target}/`);
+}
+
+/** The centre/laboratory entry adopts the active workspace's real primary task label. */
+export function resolveDiagnosticsWorkspaceNavigationLabel(
+  itemId: string,
+  primaryWorkspaceLabel: string,
+  fallbackLabel: string,
+): string {
+  return itemId === 'center-dashboard' || itemId === 'lab-dashboard'
+    ? primaryWorkspaceLabel || fallbackLabel
+    : fallbackLabel;
+}
