@@ -119,3 +119,33 @@ describe('employer hiring actions follow active IAM access', () => {
     expect(employer).toContain('Режим просмотра');
   });
 });
+
+
+describe('partner navigation hierarchy', () => {
+  it('uses the sidebar as the only desktop section menu and keeps compact section navigation on mobile', () => {
+    const sidebar = source('src/layouts/EcosystemSidebar.tsx');
+    const supplier = source('src/pages/supplier/SupplierWorkspace.tsx');
+    const lecturer = source('src/pages/school/SchoolWorkspace.tsx');
+    const academy = source('src/pages/school/AcademyOwnerWorkspace.tsx');
+    const dentalLab = source('src/pages/diagnostics/DentalLabPlatform.tsx');
+    const medicalLab = source('src/pages/diagnostics/MedicalLabWorkspace.tsx');
+    const diagnosticWorkspace = source('src/pages/diagnostics/workspace/DiagnosticWorkspace.tsx');
+    const diagnosticsLayout = source('src/pages/diagnostics/DiagnosticsLayout.tsx');
+
+    expect(sidebar).toContain("label: 'Мой раздел'");
+    expect(sidebar).toContain("item.id === 'active-workspace' ? 'Открыть рабочий кабинет' : item.label");
+    expect(sidebar).toContain('!contextualPaths.has(item.path)');
+
+    for (const page of [supplier, lecturer, academy, dentalLab, medicalLab, diagnosticWorkspace]) {
+      expect(page).toContain('lg:hidden');
+    }
+    expect(diagnosticsLayout).toContain('workspaceOwnsSidebarNavigation && <header');
+    expect(diagnosticsLayout).toContain('{hasClinicalContext && <EcosystemContextBridge className="mb-4" />}');
+  });
+
+  it('does not render a second partner identity card inside the sidebar', () => {
+    const sidebar = source('src/layouts/EcosystemSidebar.tsx');
+    expect(sidebar).toContain('!(partnerWorkspace && activeWorkspace)');
+    expect(sidebar).toContain('<WorkspaceSwitcher />');
+  });
+});
