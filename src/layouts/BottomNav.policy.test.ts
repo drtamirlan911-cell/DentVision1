@@ -124,6 +124,9 @@ describe('personal mobile cabinet destinations', () => {
     ['support', '/help?view=queue'],
     ['superadmin', '/admin'],
     ['job_seeker', '/career'],
+    ['user', '/shop'],
+    ['verified', '/shop'],
+    ['buyer', '/shop'],
   ])('returns %s users to their personal workspace', (role, path) => {
     expect(getPersonalWorkspaceHomeTarget({ role })?.path).toBe(path)
   })
