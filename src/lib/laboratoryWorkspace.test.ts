@@ -61,11 +61,13 @@ describe('resolveLaboratoryWorkspaceKind', () => {
     })).toBe('dental');
   });
 
-  it('uses a legacy laboratory role to identify dental work only when no medical role is present', () => {
-    expect(resolveLaboratoryWorkspaceKind({
-      roleKey: 'laboratory_manager',
-      organizationType: 'LABORATORY',
-    })).toBe('dental');
+  it('does not infer a laboratory vertical from shared legacy owner, admin, or manager roles', () => {
+    for (const roleKey of ['laboratory_owner', 'laboratory_admin', 'laboratory_manager']) {
+      expect(resolveLaboratoryWorkspaceKind({
+        roleKey,
+        organizationType: 'LABORATORY',
+      })).toBe('generic');
+    }
     expect(resolveLaboratoryWorkspaceKind({
       roleKey: 'laboratory_manager,medical_lab_validator',
       organizationType: 'LABORATORY',

@@ -156,10 +156,12 @@ describe('workspace home navigation', () => {
   })
 
   it('does not guess a vertical or expose the wrong menu for generic legacy laboratory roles', () => {
-    expect(getWorkspaceHomeTarget({ scopeType: 'LABORATORY', roleKey: 'owner' })).toBeNull()
-    expect(getWorkspaceHomeTarget({ scopeType: 'LABORATORY', roleKey: 'manager' })).toBeNull()
-    expect(getWorkspaceNavigationGroups('LABORATORY', 'owner')).toEqual([])
-    expect(getWorkspaceNavigationGroups('LABORATORY', 'manager')).toEqual([])
+    const ambiguousRoles = ['owner', 'manager', 'laboratory_owner', 'laboratory_admin', 'laboratory_manager']
+    for (const roleKey of ambiguousRoles) {
+      expect(getWorkspaceHomeTarget({ scopeType: 'LABORATORY', roleKey })).toBeNull()
+      expect(getWorkspaceNavigationGroups('LABORATORY', roleKey)).toEqual([])
+      expect(getWorkspaceTypeLabel('LABORATORY', roleKey)).toBe('Лаборатория')
+    }
   })
 
   it('returns a dental-lab home for the legacy mixed technician membership payload', () => {

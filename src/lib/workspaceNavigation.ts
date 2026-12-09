@@ -73,7 +73,6 @@ export function getWorkspaceTypeLabel(scopeType?: string | null, roleKey?: strin
       const medical = roles.some((token) => token.startsWith('medical_lab_'));
       const dental = roles.some((token) =>
         token.startsWith('dental_lab_')
-        || token.startsWith('laboratory_')
         || [
           'dental_technician', 'cad_designer', 'ceramist',
           'orthodontic_technician', 'qc_specialist', 'lab_coordinator', 'lab_finance',

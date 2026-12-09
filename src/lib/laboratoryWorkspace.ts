@@ -28,7 +28,8 @@ export function resolveLaboratoryWorkspaceKind(identity: LaboratoryWorkspaceIden
   if (roles.some((role) => role.startsWith('dental_lab_')
     || ['dental_technician', 'cad_designer', 'ceramist', 'orthodontic_technician', 'qc_specialist', 'lab_coordinator'].includes(role))) return 'dental';
   if (roles.some((role) => role === 'lab_diagnostic' || role.startsWith('medical_lab_'))) return 'medical';
-  if (roles.some((role) => role.startsWith('laboratory_'))) return 'dental';
+  // Legacy laboratory_owner/admin/manager roles are shared across both lab verticals.
+  // Only the explicit dental technician compatibility token identifies dental work.
   if (identity.workspaceParam === 'medical-lab') return 'medical';
   if (identity.workspaceParam === 'dental-lab') return 'dental';
 
