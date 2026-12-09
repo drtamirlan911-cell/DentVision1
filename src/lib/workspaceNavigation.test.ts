@@ -566,11 +566,16 @@ describe('workspace type labels', () => {
     ['SUPPLIER', 'supplier.manager', 'Поставщик'],
     ['ACADEMY', 'academy.owner', 'Академия'],
     ['EMPLOYER', 'employer.recruiter', 'Работодатель'],
+    ['LECTURER', 'lecturer', 'Преподаватель'],
   ])('describes %s / %s as %s', (scopeType, roleKey, expected) => {
     expect(getWorkspaceTypeLabel(scopeType, roleKey)).toBe(expected)
   })
 
-  it('does not guess the laboratory vertical when the role has no vertical identity', () => {
-    expect(getWorkspaceTypeLabel('LABORATORY', 'owner')).toBe('Лаборатория')
+  it.each(['owner', 'manager', 'accountant'])('does not guess the laboratory vertical for the generic %s role', (roleKey) => {
+    expect(getWorkspaceTypeLabel('LABORATORY', roleKey)).toBe('Лаборатория')
+  })
+
+  it('keeps an ambiguous mixed medical and dental membership at the generic laboratory label', () => {
+    expect(getWorkspaceTypeLabel('LABORATORY', 'medical_lab_technician,dental_technician')).toBe('Лаборатория')
   })
 })
