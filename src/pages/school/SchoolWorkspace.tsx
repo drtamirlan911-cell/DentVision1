@@ -472,7 +472,7 @@ export default function SchoolWorkspace() {
         />
       )}
 
-      <div className="flex flex-wrap gap-1 mt-4 mb-5 border-b border-white/[0.06]">
+      <div className="flex lg:hidden flex-wrap gap-1 mt-4 mb-5 border-b border-white/[0.06]">
         {TABS.map((t) => (
           <button
             key={t.id}
