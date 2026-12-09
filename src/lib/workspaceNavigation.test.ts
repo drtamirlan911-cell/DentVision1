@@ -496,12 +496,25 @@ describe('role-aware workspace navigation', () => {
     }
   })
 
+  it('keeps the academy team tab URL aligned between sidebar and in-page navigation', () => {
+    expect(isWorkspaceNavigationActive(
+      '/academy/workspace',
+      '?tab=team',
+      '/academy/workspace?tab=team',
+    )).toBe(true);
+    expect(isWorkspaceNavigationActive(
+      '/academy/workspace',
+      '?tab=team',
+      '/academy/workspace?tab=courses',
+    )).toBe(false);
+  });
+
   it('shows only implemented Academy courses, learner and team sections', () => {
     const items = getWorkspaceNavigationGroups('ACADEMY', 'academy_owner').flatMap((entry) => entry.items)
     expect(items.map((entry) => entry.path)).toEqual([
       '/academy/workspace?tab=courses',
       '/academy/workspace?tab=students',
-      '/academy/workspace?section=team',
+      '/academy/workspace?tab=team',
     ])
     expect(items.some((entry) => ['finance', 'content', 'assessments', 'certificates', 'schedule', 'analytics'].includes(entry.id))).toBe(false)
   })
