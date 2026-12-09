@@ -22,6 +22,7 @@ import { PROFILE_PHOTO_ACCEPT, readImageAsDataUrl } from '@/lib/image-upload'
 import { SUPPLIER_BENEFITS, PartnerBenefits } from '@/components/PartnerBenefits';
 import SupplierTeamTab from './SupplierTeamTab';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
+import { resolveSupplierWorkspaceRoleGuide } from '@/lib/supplierWorkspaceRoleGuide';
 
 type TabId = 'overview' | 'sales' | 'stock' | 'returns' | 'ads' | 'analytics' | 'finance' | 'catalog' | 'team' | 'profile'
 type SupplierDisputeResponseType = 'ACKNOWLEDGE_RETURN_REQUEST' | 'CONTEST_RETURN_REQUEST'
@@ -686,10 +687,7 @@ export default function SupplierWorkspace() {
   }
 
   const isSupplierOwner = me?.myRole === 'owner';
-  const isSupplierManager = me?.myRole === 'manager';
-  const supplierRoleLabel = isSupplierOwner
-    ? 'Владелец поставщика'
-    : isSupplierManager ? 'Менеджер поставщика' : 'Сотрудник поставщика';
+  const supplierRoleGuide = resolveSupplierWorkspaceRoleGuide(me?.myRole);
 
   const TABS: Array<{ id: TabId; label: string; icon: React.ReactNode; count?: number }> = [
     { id: 'overview', label: 'Обзор', icon: <Sparkles size={15} /> },
@@ -722,17 +720,11 @@ export default function SupplierWorkspace() {
 
       {tab === 'overview' && (
         <WorkspaceRoleStart
-          roleLabel={supplierRoleLabel}
-          heading={isSupplierOwner
-            ? 'Контролируйте заказы, ассортимент и работу компании'
-            : 'Обрабатывайте заказы клиник и контролируйте отгрузки'}
-          description={isSupplierOwner
-            ? 'Начинайте с заказов, следите за остатками и возвратами, проверяйте выплаты. Управление сотрудниками находится в разделе «Команда».'
-            : 'Ваш основной рабочий маршрут: открыть заказ клиники, перевести его в сборку, оформить отгрузку и подтвердить вручение. Низкие остатки и претензии проверяйте в отдельных разделах.'}
-          steps={isSupplierOwner
-            ? ['Проверьте новые заказы и сроки отгрузки', 'Контролируйте остатки, возвраты и выплаты', 'Проверьте команду и актуальность профиля компании']
-            : ['Откройте «Продажи» и проверьте новые заказы клиник', 'Подготовьте заказ и зарегистрируйте отправку', 'Подтвердите вручение и сообщите о проблемах с остатками']}
-          actionLabel="Открыть заказы"
+          roleLabel={supplierRoleGuide.roleLabel}
+          heading={supplierRoleGuide.heading}
+          description={supplierRoleGuide.description}
+          steps={supplierRoleGuide.steps}
+          actionLabel={supplierRoleGuide.actionLabel}
           onAction={() => selectTab('sales')}
         />
       )}
