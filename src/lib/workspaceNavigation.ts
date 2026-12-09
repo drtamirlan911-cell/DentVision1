@@ -198,8 +198,9 @@ export function getWorkspaceHomeTarget(source: WorkspaceHomeSource): WorkspaceHo
       if (kind === 'dental') {
         return { scopeType, path: '/diagnostics/lab?workspace=dental-lab', label: 'Кабинет зуботехнической лаборатории' }
       }
-      // The shared legacy scope is not enough to choose a safe laboratory home.
-      return null
+      // Keep ambiguous legacy memberships reachable, but route them only to
+      // the explicit profile-resolution screen. Never choose medical or dental.
+      return { scopeType, path: '/diagnostics/lab', label: 'Уточнить профиль лаборатории' }
     }
     case 'SUPPLIER':
     case 'SUPPLIER_COMPANY':
