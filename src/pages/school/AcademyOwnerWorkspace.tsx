@@ -227,6 +227,20 @@ function AcademyManagement() {
     setQuery('');
   }, [requestedTab]);
 
+  function selectTab(nextTab: AcademyTab) {
+    setQuery('');
+    const next = new URLSearchParams(searchParams);
+    next.delete('courseId');
+    if (nextTab === 'team') {
+      next.delete('tab');
+      next.set('section', 'team');
+    } else {
+      next.delete('section');
+      next.set('tab', nextTab);
+    }
+    setSearchParams(next, { replace: true });
+  }
+
   const [formOpen, setFormOpen] = useState(false);
   const [editingCourse, setEditingCourse] = useState<AcademyCourse | null>(null);
   const [form, setForm] = useState<CourseForm>({ ...EMPTY_FORM });
@@ -566,7 +580,18 @@ function AcademyManagement() {
       )}
 
       <Card>
-        <CardHeader className="flex justify-end">
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="md:hidden flex flex-wrap gap-2" role="tablist" aria-label="Разделы академии">
+            <Button type="button" size="md" variant={tab === 'courses' ? 'primary' : 'ghost'} role="tab" aria-selected={tab === 'courses'} onClick={() => selectTab('courses')}>
+              <BookOpen size={15} /> Курсы <span className="tabular-nums">{courses.length}</span>
+            </Button>
+            <Button type="button" size="md" variant={tab === 'students' ? 'primary' : 'ghost'} role="tab" aria-selected={tab === 'students'} onClick={() => selectTab('students')}>
+              <Users size={15} /> Учащиеся <span className="tabular-nums">{enrollments.length}</span>
+            </Button>
+            <Button type="button" size="md" variant={tab === 'team' ? 'primary' : 'ghost'} role="tab" aria-selected={tab === 'team'} onClick={() => selectTab('team')}>
+              <GraduationCap size={15} /> Команда
+            </Button>
+          </div>
           {tab !== 'team' && (
             <div className="w-full sm:max-w-xs">
               <Input

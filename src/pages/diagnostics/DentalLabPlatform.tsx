@@ -520,7 +520,9 @@ export default function DentalLabPlatform() {
           <div className="flex items-center gap-2 text-xs text-txt-muted"><CheckCircle2 size={15} /> {d.totals.all} заказов</div>
         </div>
       </Card>
-      <Tabs tabs={tabs} active={effectiveTab} onChange={changeTab} wrap />
+      <div className="md:hidden">
+        <Tabs tabs={tabs} active={effectiveTab} onChange={changeTab} wrap />
+      </div>
       {effectiveTab === 'board' && <>
         <div className="flex gap-2 overflow-x-auto pb-1">
           <Button size="sm" variant={!filter ? 'secondary' : 'ghost'} onClick={() => setFilter(undefined)}>Все</Button>
