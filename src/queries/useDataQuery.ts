@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import * as api from '@/utils/api';
 import { queryKeys } from './keys';
-import { useAuth } from '@/store/auth.store';
+import { useAuth, useAuthStore } from '@/store/auth.store';
 import type {
   Patient,
   Appointment,
@@ -74,6 +74,26 @@ export function useDataQuery(clinicId?: string | null): UseDataQueryReturn {
   const safeClinicId = clinicId || '';
   const queryClient = useQueryClient();
   const enabled = !!clinicId;
+
+  // Mutations must not write optimistic data or invalidate shared query keys
+  // after the authenticated user or active workspace has changed.
+  const captureMutationIdentity = () => {
+    const auth = useAuthStore.getState();
+    const workspace = auth.activeWorkspace;
+    return JSON.stringify([
+      auth.user?.id ?? null,
+      auth.activeMembership?.id ?? null,
+      workspace?.id ?? null,
+      workspace?.scopeType ?? null,
+      workspace?.scopeId ?? null,
+      workspace?.organizationId ?? null,
+      workspace?.branchId ?? null,
+      auth.activeClinic?.id ?? auth.clinic?.id ?? null,
+      safeClinicId,
+    ]);
+  };
+  const isMutationIdentityCurrent = (identity?: string) =>
+    typeof identity === 'string' && identity === captureMutationIdentity();
 
   // Invoice history is available to billing managers (including cashiers);
   // expenses and clinic-wide reports remain behind the finance capability.
@@ -172,7 +192,9 @@ export function useDataQuery(clinicId?: string | null): UseDataQueryReturn {
   const upsertPatientM = useMutation({
     mutationFn: (data: Partial<Patient>) => api.upsertPatient({ ...data, clinicId: safeClinicId }),
     onMutate: async (data) => {
+      const identity = captureMutationIdentity();
       await queryClient.cancelQueries({ queryKey: [...queryKeys.patients, safeClinicId] });
+      if (!isMutationIdentityCurrent(identity)) return { prev: undefined, identity };
       const prev = queryClient.getQueryData<Patient[]>([...queryKeys.patients, safeClinicId]);
       queryClient.setQueryData<Patient[]>([...queryKeys.patients, safeClinicId], (old) => {
         const list = old || [];
@@ -181,33 +203,45 @@ export function useDataQuery(clinicId?: string | null): UseDataQueryReturn {
         if (idx >= 0) { const next = [...list]; next[idx] = record; return next; }
         return [...list, record];
       });
-      return { prev };
+      return { prev, identity };
     },
     onError: (_err, _vars, ctx) => {
+      if (!isMutationIdentityCurrent(ctx?.identity)) return;
       if (ctx?.prev) queryClient.setQueryData([...queryKeys.patients, safeClinicId], ctx.prev);
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: [...queryKeys.patients, safeClinicId] }),
+    onSettled: (_data, _err, _vars, ctx) => {
+      if (!isMutationIdentityCurrent(ctx?.identity)) return;
+      return queryClient.invalidateQueries({ queryKey: [...queryKeys.patients, safeClinicId] });
+    },
   });
 
   const deletePatientM = useMutation({
     mutationFn: (id: string) => api.deletePatient(id),
     onMutate: async (id) => {
+      const identity = captureMutationIdentity();
       await queryClient.cancelQueries({ queryKey: [...queryKeys.patients, safeClinicId] });
+      if (!isMutationIdentityCurrent(identity)) return { prev: undefined, identity };
       const prev = queryClient.getQueryData<Patient[]>([...queryKeys.patients, safeClinicId]);
       queryClient.setQueryData<Patient[]>([...queryKeys.patients, safeClinicId], (old) => (old || []).filter((p) => p.id !== id));
-      return { prev };
+      return { prev, identity };
     },
     onError: (_err, _vars, ctx) => {
+      if (!isMutationIdentityCurrent(ctx?.identity)) return;
       if (ctx?.prev) queryClient.setQueryData([...queryKeys.patients, safeClinicId], ctx.prev);
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: [...queryKeys.patients, safeClinicId] }),
+    onSettled: (_data, _err, _vars, ctx) => {
+      if (!isMutationIdentityCurrent(ctx?.identity)) return;
+      return queryClient.invalidateQueries({ queryKey: [...queryKeys.patients, safeClinicId] });
+    },
   });
 
   // ─── Optimistic Mutations: Appointments ───
   const upsertAppointmentM = useMutation({
     mutationFn: (data: Partial<Appointment>) => api.upsertAppointment({ ...data, clinicId: safeClinicId }),
     onMutate: async (data) => {
+      const identity = captureMutationIdentity();
       await queryClient.cancelQueries({ queryKey: [...queryKeys.appointments, safeClinicId] });
+      if (!isMutationIdentityCurrent(identity)) return { prev: undefined, identity };
       const prev = queryClient.getQueryData<Appointment[]>([...queryKeys.appointments, safeClinicId]);
       queryClient.setQueryData<Appointment[]>([...queryKeys.appointments, safeClinicId], (old) => {
         const list = old || [];
@@ -216,33 +250,45 @@ export function useDataQuery(clinicId?: string | null): UseDataQueryReturn {
         if (idx >= 0) { const next = [...list]; next[idx] = record; return next; }
         return [...list, record];
       });
-      return { prev };
+      return { prev, identity };
     },
     onError: (_err, _vars, ctx) => {
+      if (!isMutationIdentityCurrent(ctx?.identity)) return;
       if (ctx?.prev) queryClient.setQueryData([...queryKeys.appointments, safeClinicId], ctx.prev);
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: [...queryKeys.appointments, safeClinicId] }),
+    onSettled: (_data, _err, _vars, ctx) => {
+      if (!isMutationIdentityCurrent(ctx?.identity)) return;
+      return queryClient.invalidateQueries({ queryKey: [...queryKeys.appointments, safeClinicId] });
+    },
   });
 
   const deleteAppointmentM = useMutation({
     mutationFn: (id: string) => api.deleteAppointment(id),
     onMutate: async (id) => {
+      const identity = captureMutationIdentity();
       await queryClient.cancelQueries({ queryKey: [...queryKeys.appointments, safeClinicId] });
+      if (!isMutationIdentityCurrent(identity)) return { prev: undefined, identity };
       const prev = queryClient.getQueryData<Appointment[]>([...queryKeys.appointments, safeClinicId]);
       queryClient.setQueryData<Appointment[]>([...queryKeys.appointments, safeClinicId], (old) => (old || []).filter((a) => a.id !== id));
-      return { prev };
+      return { prev, identity };
     },
     onError: (_err, _vars, ctx) => {
+      if (!isMutationIdentityCurrent(ctx?.identity)) return;
       if (ctx?.prev) queryClient.setQueryData([...queryKeys.appointments, safeClinicId], ctx.prev);
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: [...queryKeys.appointments, safeClinicId] }),
+    onSettled: (_data, _err, _vars, ctx) => {
+      if (!isMutationIdentityCurrent(ctx?.identity)) return;
+      return queryClient.invalidateQueries({ queryKey: [...queryKeys.appointments, safeClinicId] });
+    },
   });
 
   // ─── Optimistic Mutations: Receipts ───
   const upsertReceiptM = useMutation({
     mutationFn: (data: Partial<Receipt>) => api.upsertReceipt({ ...data, clinicId: safeClinicId }),
     onMutate: async (data) => {
+      const identity = captureMutationIdentity();
       await queryClient.cancelQueries({ queryKey: [...queryKeys.receipts, safeClinicId] });
+      if (!isMutationIdentityCurrent(identity)) return { prev: undefined, identity };
       const prev = queryClient.getQueryData<Receipt[]>([...queryKeys.receipts, safeClinicId]);
       queryClient.setQueryData<Receipt[]>([...queryKeys.receipts, safeClinicId], (old) => {
         const list = old || [];
@@ -251,19 +297,25 @@ export function useDataQuery(clinicId?: string | null): UseDataQueryReturn {
         if (idx >= 0) { const next = [...list]; next[idx] = record; return next; }
         return [...list, record];
       });
-      return { prev };
+      return { prev, identity };
     },
     onError: (_err, _vars, ctx) => {
+      if (!isMutationIdentityCurrent(ctx?.identity)) return;
       if (ctx?.prev) queryClient.setQueryData([...queryKeys.receipts, safeClinicId], ctx.prev);
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: [...queryKeys.receipts, safeClinicId] }),
+    onSettled: (_data, _err, _vars, ctx) => {
+      if (!isMutationIdentityCurrent(ctx?.identity)) return;
+      return queryClient.invalidateQueries({ queryKey: [...queryKeys.receipts, safeClinicId] });
+    },
   });
 
   // ─── Optimistic Mutations: Documents ───
   const upsertDocumentM = useMutation({
     mutationFn: (data: Partial<Document>) => api.upsertDocument({ ...data, clinicId: safeClinicId }),
     onMutate: async (data) => {
+      const identity = captureMutationIdentity();
       await queryClient.cancelQueries({ queryKey: [...queryKeys.documents, safeClinicId] });
+      if (!isMutationIdentityCurrent(identity)) return { prev: undefined, identity };
       const prev = queryClient.getQueryData<Document[]>([...queryKeys.documents, safeClinicId]);
       queryClient.setQueryData<Document[]>([...queryKeys.documents, safeClinicId], (old) => {
         const list = old || [];
@@ -272,62 +324,98 @@ export function useDataQuery(clinicId?: string | null): UseDataQueryReturn {
         if (idx >= 0) { const next = [...list]; next[idx] = record; return next; }
         return [...list, record];
       });
-      return { prev };
+      return { prev, identity };
     },
     onError: (_err, _vars, ctx) => {
+      if (!isMutationIdentityCurrent(ctx?.identity)) return;
       if (ctx?.prev) queryClient.setQueryData([...queryKeys.documents, safeClinicId], ctx.prev);
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: [...queryKeys.documents, safeClinicId] }),
+    onSettled: (_data, _err, _vars, ctx) => {
+      if (!isMutationIdentityCurrent(ctx?.identity)) return;
+      return queryClient.invalidateQueries({ queryKey: [...queryKeys.documents, safeClinicId] });
+    },
   });
 
   const deleteDocumentM = useMutation({
     mutationFn: (id: string) => api.deleteDocument(id),
     onMutate: async (id) => {
+      const identity = captureMutationIdentity();
       await queryClient.cancelQueries({ queryKey: [...queryKeys.documents, safeClinicId] });
+      if (!isMutationIdentityCurrent(identity)) return { prev: undefined, identity };
       const prev = queryClient.getQueryData<Document[]>([...queryKeys.documents, safeClinicId]);
       queryClient.setQueryData<Document[]>([...queryKeys.documents, safeClinicId], (old) => (old || []).filter((d) => d.id !== id));
-      return { prev };
+      return { prev, identity };
     },
     onError: (_err, _vars, ctx) => {
+      if (!isMutationIdentityCurrent(ctx?.identity)) return;
       if (ctx?.prev) queryClient.setQueryData([...queryKeys.documents, safeClinicId], ctx.prev);
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: [...queryKeys.documents, safeClinicId] }),
+    onSettled: (_data, _err, _vars, ctx) => {
+      if (!isMutationIdentityCurrent(ctx?.identity)) return;
+      return queryClient.invalidateQueries({ queryKey: [...queryKeys.documents, safeClinicId] });
+    },
   });
 
   // ─── Standard Mutations (no optimistic update needed — stub APIs) ───
   const upsertLabOrderM = useMutation({
+    onMutate: () => ({ identity: captureMutationIdentity() }),
     mutationFn: (data: Partial<LabOrder>) => api.upsertLabOrder({ ...data, clinicId: safeClinicId }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: [...queryKeys.labOrders, safeClinicId] }),
+    onSettled: (_data, _err, _vars, ctx) => {
+      if (!isMutationIdentityCurrent(ctx?.identity)) return;
+      return queryClient.invalidateQueries({ queryKey: [...queryKeys.labOrders, safeClinicId] });
+    },
   });
 
   const upsertExpenseM = useMutation({
+    onMutate: () => ({ identity: captureMutationIdentity() }),
     mutationFn: (data: Partial<Expense>) => api.upsertExpense({ ...data, clinicId: safeClinicId }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: [...queryKeys.expenses, safeClinicId] }),
+    onSettled: (_data, _err, _vars, ctx) => {
+      if (!isMutationIdentityCurrent(ctx?.identity)) return;
+      return queryClient.invalidateQueries({ queryKey: [...queryKeys.expenses, safeClinicId] });
+    },
   });
 
   const upsertInventoryItemM = useMutation({
+    onMutate: () => ({ identity: captureMutationIdentity() }),
     mutationFn: (data: Partial<InventoryItem>) => api.upsertInventoryItem({ ...data, clinicId: safeClinicId }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: [...queryKeys.inventory, safeClinicId] }),
+    onSettled: (_data, _err, _vars, ctx) => {
+      if (!isMutationIdentityCurrent(ctx?.identity)) return;
+      return queryClient.invalidateQueries({ queryKey: [...queryKeys.inventory, safeClinicId] });
+    },
   });
 
   const upsertPromotionM = useMutation({
+    onMutate: () => ({ identity: captureMutationIdentity() }),
     mutationFn: (data: Partial<Promotion>) => api.upsertPromotion({ ...data, clinicId: safeClinicId }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: [...queryKeys.promotions, safeClinicId] }),
+    onSettled: (_data, _err, _vars, ctx) => {
+      if (!isMutationIdentityCurrent(ctx?.identity)) return;
+      return queryClient.invalidateQueries({ queryKey: [...queryKeys.promotions, safeClinicId] });
+    },
   });
 
   const deletePromotionM = useMutation({
+    onMutate: () => ({ identity: captureMutationIdentity() }),
     mutationFn: (id: string) => api.deletePromotion(id),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: [...queryKeys.promotions, safeClinicId] }),
+    onSettled: (_data, _err, _vars, ctx) => {
+      if (!isMutationIdentityCurrent(ctx?.identity)) return;
+      return queryClient.invalidateQueries({ queryKey: [...queryKeys.promotions, safeClinicId] });
+    },
   });
 
   const upsertBookingM = useMutation({
+    onMutate: () => ({ identity: captureMutationIdentity() }),
     mutationFn: (data: Partial<Booking>) => api.upsertBooking({ ...data, clinicId: safeClinicId }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: [...queryKeys.bookings, safeClinicId] }),
+    onSettled: (_data, _err, _vars, ctx) => {
+      if (!isMutationIdentityCurrent(ctx?.identity)) return;
+      return queryClient.invalidateQueries({ queryKey: [...queryKeys.bookings, safeClinicId] });
+    },
   });
 
   const upsertMedicalCardM = useMutation({
+    onMutate: () => ({ identity: captureMutationIdentity() }),
     mutationFn: (data: Partial<MedicalCard>) => api.upsertMedicalCard({ ...data, clinicId: safeClinicId }),
-    onSettled: () => {
+    onSettled: (_data, _err, _vars, ctx) => {
+      if (!isMutationIdentityCurrent(ctx?.identity)) return;
       queryClient.invalidateQueries({ queryKey: queryKeys.visits('') });
       queryClient.invalidateQueries({ queryKey: [...queryKeys.documents, safeClinicId] });
       queryClient.invalidateQueries({ queryKey: [...queryKeys.patients, safeClinicId] });
@@ -335,8 +423,12 @@ export function useDataQuery(clinicId?: string | null): UseDataQueryReturn {
   });
 
   const upsertVisitM = useMutation({
+    onMutate: () => ({ identity: captureMutationIdentity() }),
     mutationFn: (data: Partial<Visit>) => api.upsertVisit({ ...data, clinicId: safeClinicId }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.visits('') }),
+    onSettled: (_data, _err, _vars, ctx) => {
+      if (!isMutationIdentityCurrent(ctx?.identity)) return;
+      return queryClient.invalidateQueries({ queryKey: queryKeys.visits('') });
+    },
   });
 
   // ─── Derived Data ───
@@ -406,12 +498,22 @@ export function useDataQuery(clinicId?: string | null): UseDataQueryReturn {
     upsertVisit: (data) => upsertVisitM.mutateAsync(data),
     upsertDocument: (data) => upsertDocumentM.mutateAsync(data),
     deleteDocument: (id) => deleteDocumentM.mutateAsync(id),
-    upsertWaitingListItem: (data) => api.upsertWaitingListItem({ ...data, clinicId: safeClinicId }).then((r) => {
-      queryClient.invalidateQueries({ queryKey: [...queryKeys.waitingList, safeClinicId] });
-      return r;
-    }),
-    deleteWaitingListItem: (id) => api.deleteWaitingListItem(id).then(() => {
-      queryClient.invalidateQueries({ queryKey: [...queryKeys.waitingList, safeClinicId] });
-    }),
+    upsertWaitingListItem: (data) => {
+      const identity = captureMutationIdentity();
+      return api.upsertWaitingListItem({ ...data, clinicId: safeClinicId }).then((r) => {
+        if (isMutationIdentityCurrent(identity)) {
+          void queryClient.invalidateQueries({ queryKey: [...queryKeys.waitingList, safeClinicId] });
+        }
+        return r;
+      });
+    },
+    deleteWaitingListItem: (id) => {
+      const identity = captureMutationIdentity();
+      return api.deleteWaitingListItem(id).then(() => {
+        if (isMutationIdentityCurrent(identity)) {
+          void queryClient.invalidateQueries({ queryKey: [...queryKeys.waitingList, safeClinicId] });
+        }
+      });
+    },
   };
 }
