@@ -134,8 +134,11 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
   // Cross-ecosystem destinations have one canonical declaration in the groups
   // array. Reuse them in the secondary menu for active workspaces instead of
   // declaring duplicate /shop, /school, /jobs and /community routes.
+  const employerViewer = activeWorkspace?.scopeType === 'EMPLOYER'
+    && String(activeWorkspaceRole).toLowerCase().split(/[\s,]+/).some((role) => role.includes('viewer'));
   const contextualMoreItems = contextualWorkspace
-    ? groups.find((group) => group.id === 'market')?.items || []
+    ? (groups.find((group) => group.id === 'market')?.items || [])
+        .filter((item) => !(employerViewer && item.id === 'jobs'))
     : [];
   const contextualPaths = new Set(contextualGroups.flatMap((group) => group.items.map((item) => item.path)));
   const visibleMore = (requiresWorkspaceSelection
