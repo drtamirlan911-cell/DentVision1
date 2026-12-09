@@ -83,7 +83,7 @@ describe('diagnostics primary navigation clarity', () => {
     expect(isDiagnosticsNavigationActive('/diagnostics/labs', '/diagnostics/lab')).toBe(false);
   });
 
-  it('labels the main workspace entry with the active organization's real next task', () => {
+  it("labels the main workspace entry with the active organization's real next task", () => {
     expect(resolveDiagnosticsWorkspaceNavigationLabel('center-dashboard', 'Рабочая очередь', 'Центр'))
       .toBe('Рабочая очередь');
     expect(resolveDiagnosticsWorkspaceNavigationLabel('lab-dashboard', 'Заказы и образцы', 'Лаборатория'))
