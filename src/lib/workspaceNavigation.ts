@@ -283,7 +283,7 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
 
     if (assistant || frontDesk) {
       const supportItems = [
-        item('documents', 'Документы пациента', '/crm/documents', 'documents'),
+        ...(assistant ? [item('documents', 'Документы пациента', '/crm/documents', 'documents')] : []),
         ...(assistant ? [
           item('diagnostics-results', 'Результаты диагностики', '/diagnostics/results', 'diagnostics-results'),
         ] : []),

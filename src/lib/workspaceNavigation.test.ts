@@ -119,7 +119,7 @@ describe('receptionist workspace navigation', () => {
     const ids = items.map((entry) => entry.id)
 
     expect(ids).toEqual([
-      'schedule', 'patients', 'reminders', 'pricelist', 'documents', 'diagnostics-referrals',
+      'schedule', 'patients', 'reminders', 'pricelist', 'diagnostics-referrals',
     ])
     for (const id of [
       'visits', 'medical-card', 'dental-chart', 'treatment-plans', 'icd10',
@@ -324,7 +324,7 @@ describe('role-aware workspace navigation', () => {
     expect(items.map((entry) => entry.id)).toContain('settings')
   })
 
-  it('gives reception the documents, reminders and referral handoff it can access without cashier or clinical controls', () => {
+  it('keeps reception on scheduling, patient intake and referral handoff without clinical documents or visit records', () => {
     const items = getWorkspaceNavigationGroups('CLINIC', 'clinic.receptionist').flatMap((entry) => entry.items)
     expect(items.map((entry) => entry.id)).toEqual([
       'schedule', 'patients', 'reminders', 'pricelist', 'documents', 'diagnostics-referrals',

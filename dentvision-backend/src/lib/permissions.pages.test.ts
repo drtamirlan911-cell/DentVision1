@@ -89,9 +89,9 @@ describe('pagesForPermissions', () => {
       'shop.read', 'diagnostics.read', 'academy.read',
     ], 'RECEPTIONIST');
 
-    expect(pages).toEqual(expect.arrayContaining(['schedule', 'reminders', 'patients', 'visits', 'pricelist', 'shop', 'school']));
+    expect(pages).toEqual(expect.arrayContaining(['schedule', 'reminders', 'patients', 'pricelist', 'shop', 'school']));
     for (const page of [
-      'medical-card', 'dental-chart', 'documents', 'treatment-plans', 'icd10',
+      'visits', 'medical-card', 'dental-chart', 'documents', 'treatment-plans', 'icd10',
       'finance', 'cashier', 'billing', 'clinic-settings', 'staff', 'inventory',
       'diagnostics-calendar', 'diagnostics-statistics', 'diagnostics-settings',
     ]) {
