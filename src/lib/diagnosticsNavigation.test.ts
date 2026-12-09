@@ -61,3 +61,33 @@ describe('diagnostics secondary navigation permission policy',()=>{
     expect(visible('DIAGNOSTIC_CENTER',['billing.write'])).toEqual([]);
   });
 });
+
+
+import {
+  isDiagnosticsNavigationActive,
+  resolveDiagnosticsWorkspaceNavigationLabel,
+} from './diagnosticsNavigation';
+
+describe('diagnostics primary navigation clarity', () => {
+  it('marks only the exact overview route as active', () => {
+    expect(isDiagnosticsNavigationActive('/diagnostics', '/diagnostics')).toBe(true);
+    expect(isDiagnosticsNavigationActive('/diagnostics/referrals', '/diagnostics')).toBe(false);
+    expect(isDiagnosticsNavigationActive('/diagnostics/center', '/diagnostics')).toBe(false);
+  });
+
+  it('uses the canonical workspace routes and avoids matching similarly named routes', () => {
+    expect(isDiagnosticsNavigationActive('/diagnostics/center', '/diagnostics/center')).toBe(true);
+    expect(isDiagnosticsNavigationActive('/diagnostics/center/results', '/diagnostics/center')).toBe(true);
+    expect(isDiagnosticsNavigationActive('/diagnostics/lab', '/diagnostics/lab')).toBe(true);
+    expect(isDiagnosticsNavigationActive('/diagnostics/labs', '/diagnostics/lab')).toBe(false);
+  });
+
+  it('labels the main workspace entry with the active organization's real next task', () => {
+    expect(resolveDiagnosticsWorkspaceNavigationLabel('center-dashboard', 'Рабочая очередь', 'Центр'))
+      .toBe('Рабочая очередь');
+    expect(resolveDiagnosticsWorkspaceNavigationLabel('lab-dashboard', 'Заказы и образцы', 'Лаборатория'))
+      .toBe('Заказы и образцы');
+    expect(resolveDiagnosticsWorkspaceNavigationLabel('results', 'Рабочая очередь', 'Результаты'))
+      .toBe('Результаты');
+  });
+});
