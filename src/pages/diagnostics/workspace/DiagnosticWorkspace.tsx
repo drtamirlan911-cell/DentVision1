@@ -17,6 +17,7 @@ import { useAuth } from '@/store/auth.store'
 import { useIam } from '@/iam'
 import * as api from '@/utils/api'
 import { useEcosystemUrlContext } from '@/hooks/useEcosystemUrlContext'
+import { useCompactShell } from '@/hooks/useCompactShell'
 import EcosystemCaseFlow from '@/components/ecosystem/EcosystemCaseFlow'
 
 import { diagnosticWorkspaceRoleLabel, WORKSPACES, type OrgKind } from './config'
@@ -42,6 +43,7 @@ import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart'
  * sidebar items still work; only the implementation is shared.
  */
 export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
+  const compactShell = useCompactShell()
   const { user, activeWorkspace, workspaceContexts } = useAuth()
   const iam = useIam()
   const ecosystem = useEcosystemUrlContext()
@@ -347,7 +349,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
             </Card>
           )}
 
-          <div className="flex lg:hidden min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className={compactShell ? 'flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between' : 'hidden'}>
             {primaryTabs.length > 0 && (
               <div className="-mx-4 min-w-0 px-4 sm:mx-0 sm:px-0">
                 <Tabs
