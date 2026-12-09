@@ -237,8 +237,10 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
     const roles = new Set(tokens.map((token) => token.split('.').pop() || token))
     const has = (...keys: string[]) => keys.some((key) => roles.has(key))
     const management = has('owner', 'org_owner', 'director', 'admin', 'org_admin', 'manager')
+    const clinicAdministrators = has('owner', 'org_owner', 'director', 'admin', 'org_admin')
     const doctor = has('doctor')
     const assistant = has('assistant', 'nurse', 'reception', 'receptionist')
+    const frontDesk = has('reception', 'receptionist')
     const laboratory = has('lab')
     const finance = has('cashier', 'accountant', 'finance')
     const financeOnly = finance && !management && !doctor && !assistant && !laboratory
@@ -248,8 +250,13 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
       groups.push(group('clinic-day', 'Рабочий день', [
         item('schedule', 'Расписание приёма', '/crm/schedule', 'schedule'),
         item('patients', 'Пациенты', '/crm/patients', 'patients'),
-        item('visits', 'Приёмы и посещения', '/crm/visits', 'visits'),
-        ...(has('receptionist', 'reception')
+        ...(has('owner', 'org_owner', 'director', 'admin', 'org_admin', 'doctor', 'assistant', 'nurse')
+          ? [item('visits', 'Приёмы и посещения', '/crm/visits', 'visits')]
+          : []),
+        ...(has('owner', 'org_owner', 'director', 'admin', 'org_admin', 'doctor', 'assistant', 'nurse', 'reception', 'receptionist')
+          ? [item('reminders', 'Напоминания пациентам', '/crm/reminders', 'reminders')]
+          : []),
+        ...(frontDesk
           ? [item('pricelist', 'Прайс и услуги', '/crm/pricelist', 'pricelist')]
           : []),
       ]))
@@ -265,18 +272,55 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
       ]))
     }
 
-    if (laboratory || management) {
+    // Doctors, assistants and clinic administrators can create or follow
+    // laboratory orders in the clinic workflow; the page guard still filters
+    // roles that do not hold the lab page permission.
+    if (laboratory || doctor || has('assistant', 'nurse') || clinicAdministrators) {
       groups.push(group('clinic-lab', 'Лабораторная работа', [
         item('lab', 'Заказы лаборатории', '/crm/lab', 'lab'),
       ]))
     }
 
-    if (management) {
+    if (assistant || frontDesk) {
+      const supportItems = [
+        item('documents', 'Документы пациента', '/crm/documents', 'documents'),
+        ...(assistant && !doctor ? [
+          item('diagnostics-results', 'Результаты диагностики', '/diagnostics/results', 'diagnostics-results'),
+        ] : []),
+        ...(frontDesk || assistant ? [
+          item('diagnostics-referrals', 'Направления на диагностику', '/diagnostics/referrals', 'diagnostics-referrals'),
+        ] : []),
+      ]
+      groups.push(group('clinic-support', 'Подготовка и сопровождение', supportItems))
+    }
+
+    const canReferDiagnostics = has(
+      'owner', 'org_owner', 'director', 'admin', 'org_admin',
+      'doctor', 'assistant', 'nurse', 'receptionist',
+    )
+    if (canReferDiagnostics && !assistant && !frontDesk || (doctor || clinicAdministrators)) {
+      groups.push(group('clinic-diagnostics', 'Диагностика', [
+        item('diagnostics-referrals', 'Направления на диагностику', '/diagnostics/referrals', 'diagnostics-referrals'),
+        item('diagnostics-results', 'Результаты диагностики', '/diagnostics/results', 'diagnostics-results'),
+      ]))
+    }
+
+    if (clinicAdministrators) {
       groups.push(group('clinic-management', 'Управление клиникой', [
         item('staff', 'Сотрудники', '/crm/staff', 'staff'),
         item('inventory', 'Склад и материалы', '/crm/inventory', 'inventory'),
         item('pricelist', 'Прайс и услуги', '/crm/pricelist', 'pricelist'),
         item('clinic-settings', 'Настройки клиники', '/crm/clinic-settings', 'clinic-settings'),
+        item('analytics', 'Аналитика клиники', '/analytics', 'analytics'),
+        item('patient-inbox', 'Диалоги с пациентами', '/crm/patient-inbox', 'patient-inbox'),
+        item('marketing', 'Акции и маркетинг', '/crm/marketing', 'promotions'),
+        item('workflow', 'Рабочие процессы', '/crm/workflow', 'workflow'),
+      ]))
+    } else if (management) {
+      groups.push(group('clinic-management', 'Управление клиникой', [
+        item('staff', 'Сотрудники', '/crm/staff', 'staff'),
+        item('inventory', 'Склад и материалы', '/crm/inventory', 'inventory'),
+        item('pricelist', 'Прайс и услуги', '/crm/pricelist', 'pricelist'),
         item('analytics', 'Аналитика клиники', '/analytics', 'analytics'),
       ]))
     }
@@ -288,6 +332,16 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
         item('bi', 'BI-показатели', '/bi', 'bi'),
         item('audit', 'Журнал действий', '/audit', 'audit'),
         item('pricelist', 'Прайс и услуги', '/crm/pricelist', 'pricelist'),
+      ]))
+    }
+
+    if (has('owner', 'org_owner', 'director')) {
+      groups.push(group('clinic-governance', 'Контроль и безопасность', [
+        item('audit', 'Журнал действий', '/audit', 'audit'),
+        item('bi', 'BI-показатели', '/bi', 'bi'),
+        item('backup', 'Резервные копии', '/backup', 'backup'),
+        item('agent-activity', 'Активность AI', '/agent-activity', 'agent-activity'),
+        item('ai-approvals', 'Подтверждения AI', '/ai-approvals', 'ai-approvals'),
       ]))
     }
 
