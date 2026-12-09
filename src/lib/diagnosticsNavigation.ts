@@ -55,3 +55,27 @@ export function resolveDiagnosticsWorkspaceNavigationLabel(
     ? primaryWorkspaceLabel || fallbackLabel
     : fallbackLabel;
 }
+
+
+/**
+ * A confirmed partner membership may hold a scoped workbench permission even
+ * when the legacy global page list omits the generic diagnostics shell page.
+ * Allow the shell only for the matching organization type and its own
+ * read/manage capability; a stale clinic/global permission is not enough.
+ */
+export function canAccessDiagnosticsWorkspaceShell(context: {
+  scopeType?: string | null;
+  hasPageAccess: boolean;
+  permissions: readonly string[];
+}): boolean {
+  if (context.hasPageAccess) return true;
+  const scopeType = String(context.scopeType || '').trim().toUpperCase();
+  const permissions = new Set(context.permissions);
+  if (scopeType === 'DIAGNOSTIC_CENTER') {
+    return hasAny(permissions, 'diagnostics.read', 'diagnostics.manage');
+  }
+  if (['LABORATORY', 'MEDICAL_LAB', 'MEDICAL_LABORATORY', 'DENTAL_LAB', 'DENTAL_LABORATORY'].includes(scopeType)) {
+    return hasAny(permissions, 'lab.read', 'lab.manage');
+  }
+  return false;
+}
