@@ -1158,3 +1158,12 @@ The 2026-11-26 CRM-only / commission-only amendment was an incorrect interpretat
 - Current observed Quality Gate state on the pre-documentation HEAD: in_progress. Preview and RB-034/CI results are not to be inferred from ancestor commits.
 - This is client cache partitioning, not a replacement for server-side authorization and not a closure of RB-035. No release blocker is closed; release remains **NOT READY**.
 - No staging/production data, PHI, secrets, provider operation, migration or deployment was accessed or changed.
+
+
+### 2026-12-09 follow-up — authenticated identity cache boundary
+
+- Expanded the cache correction beyond the branch selector. `WorkspaceQueryResetBridge` now observes the authenticated user ID; whenever it changes (sign-out, sign-in or account replacement), the bridge cancels active queries and clears the shared QueryClient so legacy query keys cannot retain the previous account's data.
+- Added a component regression test that seeds workspace/clinic query data under user A, switches the auth store to user B and asserts the complete query cache is empty.
+- Kept the identity-scoped branch query key as defense in depth. Workspace/branch switching still uses the existing context-switch reset flow.
+- Code checkpoint: `c6193b4f044deadc9b59eff25e4caa62f2b0ad15`; branch at pre-documentation verification: `c6193b4f044deadc9b59eff25e4caa62f2b0ad15`. Exact-head checks observed before this documentation update: RB-034 Context Diagnostic: in_progress; CI: in_progress; Quality Gate: in_progress. This documentation update changes the HEAD, so the required suite must be checked again on the resulting SHA.
+- This is a frontend cache-isolation safeguard, not a replacement for API-side IAM. RB-035 and all outstanding release blockers remain OPEN/PARTIAL; release remains **NOT READY**. No production/staging data, PHI, secrets or provider operations were accessed or changed.
