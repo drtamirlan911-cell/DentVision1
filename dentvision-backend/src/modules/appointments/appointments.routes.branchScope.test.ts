@@ -23,6 +23,21 @@ describe('appointment branch isolation contract', () => {
     expect(source).not.toContain('conflicts.map(serializeAppointment)');
   });
 
+  it('requires medical.write before appointment payloads persist diagnosis or tooth identifiers', () => {
+    const upsertStart = source.indexOf("appointmentsRouter.post('/',");
+    const upsertEnd = source.indexOf("appointmentsRouter.patch('/:id/status'", upsertStart);
+    const upsertRoute = source.slice(upsertStart, upsertEnd);
+    expect(upsertRoute).toContain('requireClinicalAppointmentWrite(req, res, body)');
+    expect(upsertRoute.indexOf('requireClinicalAppointmentWrite(req, res, body)')).toBeLessThan(upsertRoute.indexOf('buildMeta(body'));
+
+    const closeStart = source.indexOf("appointmentsRouter.post('/:id/close'");
+    const closeEnd = source.indexOf("appointmentsRouter.delete('/:id'", closeStart);
+    const closeRoute = source.slice(closeStart, closeEnd);
+    expect(closeRoute).toContain('requireClinicalAppointmentWrite(req, res, body)');
+    expect(closeRoute.indexOf('requireClinicalAppointmentWrite(req, res, body)')).toBeLessThan(closeRoute.indexOf('metaFromClosedVisit'));
+    expect(source).toContain("permissionsSatisfy(new Set(permissions), 'medical.write')");
+  });
+
   it('resolves branch access from the canonical clinic IAM helper', () => {
     expect(source).toContain("from '../../lib/clinicBranchAccess.js'");
     expect(source).toContain('resolveClinicBranchAccess({');
