@@ -182,7 +182,7 @@ describe('workspace home navigation', () => {
 
   it('returns diagnostic finance staff to the finance workspace', () => {
     expect(getWorkspaceHomeTarget({ scopeType: 'DIAGNOSTIC_CENTER', roleKey: 'diagnostic_finance' })?.path)
-      .toBe('/diagnostics/center?tab=cashier')
+      .toBe('/diagnostics/center?tab=finance')
   })
 
   it('returns diagnostic quality staff to results, not a generic dashboard', () => {
@@ -316,10 +316,11 @@ describe('role-aware workspace navigation', () => {
     expect(isClinicCashierOnlyRole('clinic.accountant')).toBe(false)
   })
 
-  it('gives a diagnostic finance employee direct access to settlements without operational clutter', () => {
+  it('gives a diagnostic finance employee settlements and analytics without cashier collection controls', () => {
     const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', 'diagnostic_finance').flatMap((entry) => entry.items)
-    expect(items.map((entry) => entry.id)).toEqual(['cashier', 'finance', 'analytics'])
-    expect(items[0].path).toBe('/diagnostics/center?tab=cashier')
+    expect(items.map((entry) => entry.id)).toEqual(['finance', 'analytics'])
+    expect(items.some((entry) => entry.id === 'cashier')).toBe(false)
+    expect(items[0].path).toBe('/diagnostics/center?tab=finance')
   })
 
   it('shows operational work and finance to a diagnostic-centre owner', () => {
@@ -362,10 +363,10 @@ describe('role-aware workspace navigation', () => {
     expect(items.map((entry) => entry.id)).toEqual(['orders', 'finance'])
   })
 
-  it('keeps a diagnostic finance employee in cashier, settlements and analytics only', () => {
+  it('keeps diagnostic finance employees in settlements and analytics only', () => {
     const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', 'diagnostic_finance').flatMap((entry) => entry.items)
-    expect(items.map((entry) => entry.id)).toEqual(['cashier', 'finance', 'analytics'])
-    expect(items.some((entry) => ['queue', 'referrals', 'results', 'calendar', 'settings'].includes(entry.id))).toBe(false)
+    expect(items.map((entry) => entry.id)).toEqual(['finance', 'analytics'])
+    expect(items.some((entry) => ['queue', 'referrals', 'results', 'calendar', 'settings', 'cashier'].includes(entry.id))).toBe(false)
   })
 
   it('keeps diagnostic reception on incoming registrations and permitted read-only finance', () => {

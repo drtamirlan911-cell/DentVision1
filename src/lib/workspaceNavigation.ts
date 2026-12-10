@@ -132,7 +132,7 @@ export function getWorkspaceHomeTarget(source: WorkspaceHomeSource): WorkspaceHo
       return {
         scopeType,
         path: financeOnlyRole
-          ? '/diagnostics/center?tab=cashier'
+          ? '/diagnostics/center?tab=finance'
           : qualityRole
             ? '/diagnostics/results'
             : radiologyRole
@@ -271,7 +271,6 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
 
     if (financeOnly) {
       groups.push(group('diagnostic-finance', 'Финансовая работа', [
-        item('cashier', 'Касса и оплаты', '/diagnostics/center?tab=cashier', 'diagnostics'),
         item('finance', 'Расчёты и выплаты', '/diagnostics/center?tab=finance', 'diagnostics'),
         item('analytics', 'Финансовая аналитика', '/diagnostics/statistics', 'diagnostics-statistics'),
       ]))

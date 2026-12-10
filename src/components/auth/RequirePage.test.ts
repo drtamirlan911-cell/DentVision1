@@ -33,11 +33,33 @@ describe('partner workspace route authorization', () => {
   it('allows diagnostic finance only at the route granted to the active role', () => {
     expect(isScopedWorkspaceRouteAllowed(
       'diagnostics', 'DIAGNOSTIC_CENTER', 'diagnostic_finance',
-      '/diagnostics/center', '?tab=cashier',
+      '/diagnostics/center', '?tab=finance',
     )).toBe(true)
+    expect(isScopedWorkspaceRouteAllowed(
+      'diagnostics', 'DIAGNOSTIC_CENTER', 'diagnostic_finance',
+      '/diagnostics/center', '?tab=cashier',
+    )).toBe(false)
     expect(isScopedWorkspaceRouteAllowed(
       'diagnostics', 'DIAGNOSTIC_CENTER', 'diagnostic_reception',
       '/diagnostics/results', '',
+    )).toBe(false)
+  })
+
+  it.each([
+    ['dental_lab_owner', '?workspace=dental-lab'],
+    ['dental_lab_admin', '?workspace=dental-lab'],
+    ['dental_lab_manager', '?workspace=dental-lab'],
+  ])('allows the canonical dental-lab home route for %s', (roleKey, search) => {
+    expect(isScopedWorkspaceRouteAllowed(
+      'diagnostics', 'LABORATORY', roleKey,
+      '/diagnostics/lab', search,
+    )).toBe(true)
+  })
+
+  it('does not let a medical-lab membership open another laboratory type at its home path', () => {
+    expect(isScopedWorkspaceRouteAllowed(
+      'diagnostics', 'LABORATORY', 'medical_lab_technician',
+      '/diagnostics/lab', '?workspace=dental-lab',
     )).toBe(false)
   })
 

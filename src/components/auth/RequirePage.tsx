@@ -35,6 +35,9 @@ export function isScopedWorkspaceRouteAllowed(
     if (!String(pageId || '').startsWith('diagnostics')) return false
     // Receiving partner workspaces may process existing referrals, but referral creation is a clinic-side action.
     if (pageId === 'diagnostics-referral-create') return false
+    const home = getWorkspaceHomeTarget({ scopeType: scope, roleKey })
+    if (home && isWorkspaceNavigationActive(pathname || '', search || '', home.path)) return true
+
     const groups = getWorkspaceNavigationGroups(scope, roleKey)
     return groups.some((group) => group.items.some((item) =>
       isWorkspaceNavigationActive(pathname || '', search || '', item.path),
