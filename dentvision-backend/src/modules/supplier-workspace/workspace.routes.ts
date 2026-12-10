@@ -8,7 +8,7 @@ import { serializeBigInt, tengeToMinor, parseTengeToMinor } from '../../lib/mone
 import { getOrCreateWallet } from '../finance/finance.service.js';
 import { requestPayout, PayoutError } from '../finance/payout.service.js';
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
-import { buildSupplierDashboard, buildSupplierInsights, getSupplierOrders } from './supplierDashboard.js';
+import { buildSupplierDashboard, buildSupplierInsights, getSupplierOrders, projectSupplierAnalyticsForRole, projectSupplierDashboardForRole } from './supplierDashboard.js';
 import { canTransitionOrder } from '../../lib/orderStatus.js';
 import { writeAuditLog } from '../compliance/audit.service.js';
 
@@ -49,6 +49,13 @@ async function requireSupplierContext(req: AuthRequest, res: Response, next: Nex
 function requireSupplierWrite(req: AuthRequest, res: Response, next: NextFunction) {
   if (!['owner', 'manager'].includes(req.user?.supplierRole || '')) {
     return res.status(403).json({ ok: false, error: 'Недостаточно прав в кабинете поставщика' } satisfies ApiResponse);
+  }
+  next();
+}
+
+function requireSupplierFinance(req: AuthRequest, res: Response, next: NextFunction) {
+  if (!['owner', 'manager'].includes(req.user?.supplierRole || '')) {
+    return res.status(403).json({ ok: false, error: 'Финансовый раздел доступен владельцу и управляющему поставщика' } satisfies ApiResponse);
   }
   next();
 }
@@ -190,7 +197,8 @@ supplierWorkspaceRouter.post('/documents', requireSupplierWrite, async (req: Aut
 supplierWorkspaceRouter.get('/dashboard', async (req: AuthRequest, res) => {
   try {
     const data = await buildSupplierDashboard(req.user!.supplierId!);
-    return res.json({ ok: true, data: serializeBigInt(data) } satisfies ApiResponse);
+    const roleScopedData = projectSupplierDashboardForRole(data, req.user!.supplierRole);
+    return res.json({ ok: true, data: serializeBigInt(roleScopedData) } satisfies ApiResponse);
   } catch (error) {
     console.error('Supplier dashboard error:', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось загрузить кабинет' } satisfies ApiResponse);
@@ -757,7 +765,7 @@ supplierWorkspaceRouter.delete('/products/:id', requireSupplierWrite, async (req
   return res.json({ ok: true, data: { id: existing.id } } satisfies ApiResponse);
 });
 
-supplierWorkspaceRouter.get('/wallet', async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.get('/wallet', requireSupplierFinance, async (req: AuthRequest, res) => {
   const wallet = await getOrCreateWallet('SUPPLIER', req.user!.supplierId!);
   return res.json({ ok: true, data: serializeBigInt(wallet) } satisfies ApiResponse);
 });
@@ -801,21 +809,22 @@ supplierWorkspaceRouter.post('/payouts', requireSupplierWrite, async (req: AuthR
 supplierWorkspaceRouter.get('/analytics', async (req: AuthRequest, res) => {
   try {
     const dash = await buildSupplierDashboard(req.user!.supplierId!);
+    const analytics = {
+      balanceMinor: dash.kpis.balanceMinor,
+      earnedMinor: dash.kpis.earnedMinor,
+      salesCount: dash.kpis.salesCount,
+      productCount: dash.kpis.productCount,
+      currency: dash.kpis.currency,
+      orders30: dash.kpis.orders30,
+      revenue30: dash.kpis.revenue30,
+      avgRating: dash.kpis.avgRating,
+      lowStockCount: dash.kpis.lowStockCount,
+      openReturns: dash.kpis.openReturns,
+      insights: dash.insights.slice(0, 5),
+    };
     return res.json({
       ok: true,
-      data: {
-        balanceMinor: dash.kpis.balanceMinor,
-        earnedMinor: dash.kpis.earnedMinor,
-        salesCount: dash.kpis.salesCount,
-        productCount: dash.kpis.productCount,
-        currency: dash.kpis.currency,
-        orders30: dash.kpis.orders30,
-        revenue30: dash.kpis.revenue30,
-        avgRating: dash.kpis.avgRating,
-        lowStockCount: dash.kpis.lowStockCount,
-        openReturns: dash.kpis.openReturns,
-        insights: dash.insights.slice(0, 5),
-      },
+      data: projectSupplierAnalyticsForRole(analytics, req.user!.supplierRole),
     } satisfies ApiResponse);
   } catch (error) {
     console.error('Supplier analytics error:', safeErrorKind(error));
