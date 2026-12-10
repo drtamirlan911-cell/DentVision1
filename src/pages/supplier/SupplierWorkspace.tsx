@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 import * as api from '@/utils/api'
 import { useAuth, useAuthStore } from '@/store/auth.store'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { beginWorkspaceRequest, isWorkspaceRequestCurrent, selectWorkspaceContext } from '@/lib/workspaceContext'
 import { useToast } from '@/components/ui/ds/Toast'
 import { Button } from '@/components/ui/ds/Button'
@@ -20,6 +20,7 @@ import { EmptyState } from '@/components/ui/ds/EmptyState'
 import { PageHeader } from '@/components/ui/ds/StatCard'
 import { PROFILE_PHOTO_ACCEPT, readImageAsDataUrl } from '@/lib/image-upload'
 import { SUPPLIER_BENEFITS, PartnerBenefits } from '@/components/PartnerBenefits';
+import { useCompactShell } from '@/hooks/useCompactShell';
 import SupplierTeamTab from './SupplierTeamTab';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { resolveSupplierWorkspaceRoleGuide } from '@/lib/supplierWorkspaceRoleGuide';
@@ -90,7 +91,7 @@ const severityClass: Record<string, string> = {
 
 export default function SupplierWorkspace() {
   const toast = useToast()
-  const navigate = useNavigate()
+  const compactShell = useCompactShell()
   const { activeWorkspace } = useAuth()
   const [loading, setLoading] = useState(true)
   const [contexts, setContexts] = useState<SupplierCtx[]>([])
@@ -629,12 +630,11 @@ export default function SupplierWorkspace() {
             <p className="text-sm text-txt-muted">
               {selectedSupplier ? activeWorkspace?.name || 'Активный поставщик' : 'Организации поставщиков доступны в списке рабочих пространств.'}
             </p>
-            <Button className="min-h-11" disabled={contextSwitching} onClick={() => {
-              if (selectedSupplier && activeWorkspace?.scopeId) void enterSupplier(activeWorkspace.scopeId)
-              else navigate('/workspaces')
-            }}>
-              {selectedSupplier ? (contextSwitching ? 'Открываем…' : 'Повторить загрузку') : 'Открыть рабочие пространства'}
-            </Button>
+            {selectedSupplier && activeWorkspace?.scopeId && (
+              <Button className="min-h-11" disabled={contextSwitching} onClick={() => void enterSupplier(activeWorkspace.scopeId)}>
+                {contextSwitching ? 'Открываем…' : 'Повторить загрузку'}
+              </Button>
+            )}
           </CardContent>
         </Card>
       </div>
@@ -693,6 +693,41 @@ export default function SupplierWorkspace() {
           </Badge>
         )}
       />
+
+      <nav
+        className={compactShell ? 'flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]' : 'hidden'}
+        aria-label="Разделы кабинета поставщика"
+      >
+        {([
+          { id: 'overview', label: 'Обзор' },
+          { id: 'sales', label: 'Заказы' },
+          { id: 'stock', label: 'Остатки' },
+          { id: 'returns', label: 'Возвраты' },
+          { id: 'ads', label: 'Продвижение' },
+          { id: 'analytics', label: 'Аналитика' },
+          { id: 'finance', label: 'Финансы' },
+          { id: 'catalog', label: 'Каталог' },
+          { id: 'team', label: 'Команда' },
+          { id: 'profile', label: 'Профиль' },
+        ] as Array<{ id: TabId; label: string }>)
+          .filter(({ id }) => canAccessSupplierWorkspaceTab(id, me?.myRole))
+          .map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              data-testid={`supplier-section-${id}`}
+              aria-current={tab === id ? 'page' : undefined}
+              onClick={() => selectTab(id)}
+              className={`min-h-11 shrink-0 rounded-xl border px-3 py-2 text-xs font-medium transition-colors ${
+                tab === id
+                  ? 'border-dv-gold/40 bg-dv-gold/10 text-dv-gold'
+                  : 'border-bdr-subtle bg-surface-1 text-txt-secondary hover:bg-surface-2'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+      </nav>
 
       {tab === 'overview' && (
         <WorkspaceRoleStart
