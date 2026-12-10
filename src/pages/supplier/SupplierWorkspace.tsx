@@ -106,7 +106,6 @@ export default function SupplierWorkspace() {
   useEffect(() => {
     if (loading) return
     const allowedTab = resolveSupplierWorkspaceTab(requestedTab, me?.myRole)
-    setTab(allowedTab)
     if (requestedTab && requestedTab !== allowedTab) {
       const next = new URLSearchParams(searchParams)
       next.delete('tab')
