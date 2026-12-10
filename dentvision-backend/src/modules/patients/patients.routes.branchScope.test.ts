@@ -48,6 +48,18 @@ describe('patients route branch scope contract', () => {
     expect(source).toContain("patientsRouter.get('/:id',requireClinicalChartRead");
   });
 
+  it('exposes odontogram history through clinical-chart access, separate from broad audit.read', () => {
+    const start = source.indexOf("patientsRouter.get('/:id/odontogram-history',requireClinicalChartRead");
+    const end = source.indexOf("patientsRouter.get('/:id/audit'", start);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(start);
+    const route = source.slice(start, end);
+    expect(route).toContain('loadClinicPatient(req,res)');
+    expect(route).toContain('details.toothChanges');
+    expect(route).toContain('userName');
+    expect(route).not.toContain("requirePermission('audit.read')");
+  });
+
   it('guards clinical record, audit and balance operations by their own permission', () => {
     expect(source).toContain("patientsRouter.get('/:id/history',requireClinicalChartRead");
     expect(source).toContain("patientsRouter.get('/:id/images',requireClinicalChartRead");

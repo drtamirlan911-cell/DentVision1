@@ -349,6 +349,35 @@ patientsRouter.patch('/:id', requirePatientMutationPermission, requireClinicWrit
 
 patientsRouter.delete('/:id',requirePermission('patient.delete'),requireClinicWritable,async(req:AuthRequest,res)=>{try{const clinicId=req.user?.clinicId;if(!clinicId)return res.status(400).json({ok:false,error:'Клиника не указана'} satisfies ApiResponse);const s=await loadClinicPatient(req,res);if(!s)return;const p=await prisma.patient.findFirst({where:{id:s.patientId,clinicId}});if(!p)return res.status(404).json({ok:false,error:'Пациент не найден'} satisfies ApiResponse);await prisma.patient.delete({where:{id:p.id}});publish('patient.deleted',{clinicId,patientId:p.id,userId:req.user?.id});return res.json({ok:true,data:{id:p.id}} satisfies ApiResponse)}catch(e){console.error('Delete patient request failed (' + safeErrorKind(e) + ')');return res.status(500).json({ok:false,error:'Ошибка при удалении пациента'} satisfies ApiResponse)}});
 
+patientsRouter.get('/:id/odontogram-history',requireClinicalChartRead,async(req:AuthRequest,res)=>{
+  try {
+    const s=await loadClinicPatient(req,res);
+    if(!s)return;
+    const rows=await prisma.auditLog.findMany({
+      where:{clinicId:s.clinicId,entity:'patient',entityId:s.patientId},
+      orderBy:{createdAt:'desc'},
+      take:200,
+      select:{id:true,details:true,createdAt:true,userId:true},
+    });
+    const toothRows=rows.flatMap(row=>{
+      const details=row.details && typeof row.details === 'object' && !Array.isArray(row.details)
+        ? row.details as Record<string,unknown>
+        : {};
+      const toothChanges=Array.isArray(details.toothChanges) ? details.toothChanges : [];
+      return toothChanges.length ? [{id:row.id,details:{toothChanges},createdAt:row.createdAt,userId:row.userId}] : [];
+    });
+    const actorIds=[...new Set(toothRows.map(row=>row.userId).filter((id):id is string=>Boolean(id)))];
+    const actors=actorIds.length?await prisma.user.findMany({
+      where:{id:{in:actorIds}},
+      select:{id:true,firstName:true,lastName:true},
+    }):[];
+    const actorNames=new Map(actors.map(actor=>[actor.id,`${actor.firstName} ${actor.lastName}`.trim()]));
+    return res.json({ok:true,data:toothRows.map(row=>({...row,userName:row.userId?actorNames.get(row.userId)||row.userId:'Система'}))} satisfies ApiResponse);
+  } catch(e) {
+    return res.status(500).json({ok:false,error:'Не удалось получить историю зубной карты'} satisfies ApiResponse);
+  }
+});
+
 patientsRouter.get('/:id/audit',requireClinicalChartRead,requirePermission('audit.read'),async(req:AuthRequest,res)=>{
   try {
     const s=await loadClinicPatient(req,res);

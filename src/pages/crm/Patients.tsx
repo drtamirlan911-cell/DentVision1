@@ -106,14 +106,12 @@ export default function Patients() {
   const permissionsNotLoaded = permissionList.length === 0
   const readOnly = !!roleInfo?.readOnly
   const canReadClinicalChart = canReadClinicalPatientChart(permissionList, activeRole, !permissionsNotLoaded)
-  const canReadPatientAudit = permissionList.includes('*') || permissionList.includes('audit.read')
   const canManagePhotos = canManagePatientPhotos(permissionList, activeRole, !permissionsNotLoaded, readOnly)
   const canReadBilling = permissionList.includes('*') || permissionList.some(key => ['billing.read', 'billing.write', 'billing.manage', 'billing.delete'].includes(key)) || (permissionsNotLoaded && ['OWNER', 'DIRECTOR', 'ADMIN', 'DOCTOR', 'SUPERADMIN', 'CASHIER'].includes(activeRole))
   const canWriteBilling = permissionList.includes('*') || permissionList.some(key => ['billing.write', 'billing.manage'].includes(key)) || (permissionsNotLoaded && ['OWNER', 'DIRECTOR', 'ADMIN', 'SUPERADMIN', 'CASHIER'].includes(activeRole))
   const canReadPatientSummary = canReadClinicalChart && canReadBilling
   const canEditPatient = permissionList.includes('*') || (permissionList.some(key => ['patients.write', 'patient.write'].includes(key)) && permissionList.includes('medical.read')) || (permissionsNotLoaded && ['OWNER', 'DIRECTOR', 'ADMIN', 'DOCTOR', 'SUPERADMIN'].includes(activeRole))
   const canAccessDiagnostics = (Array.isArray(pages) && pages.some(page => ['diagnostics-referrals', 'diagnostics-results', 'diagnostics-referral-create'].includes(page))) || ((!Array.isArray(pages) || pages.length === 0) && ['OWNER', 'DIRECTOR', 'ADMIN', 'DOCTOR', 'ASSISTANT', 'LAB'].includes(activeRole))
-  const readOnly = !!roleInfo?.readOnly
   const clinicId = outlet.clinic?.id || authClinic?.id || user?.clinicId || ''
   const clinic = (outlet.clinic?.id ? outlet.clinic : authClinic) || ({ id: clinicId } as Clinic)
   const navigate = useNavigate()
@@ -177,7 +175,7 @@ export default function Patients() {
   const [patientReferrals, setPatientReferrals] = useState<any[]>([])
   const [patientAudit, setPatientAudit] = useState<any[]>([])
   const [patientAuditPatientId, setPatientAuditPatientId] = useState<string | null>(null)
-  const visiblePatientAudit = canReadPatientAudit && activeTab === 'history' && patientAuditPatientId === selected?.id ? patientAudit : []
+  const visiblePatientAudit = canReadClinicalChart && activeTab === 'history' && patientAuditPatientId === selected?.id ? patientAudit : []
   const [patientAuditLoading, setPatientAuditLoading] = useState(false)
   const [ccStatus, setCcStatus] = useState<'none' | 'pending' | 'approved' | 'declined' | null>(null)
   const [ccRequesting, setCcRequesting] = useState(false)
@@ -208,7 +206,7 @@ export default function Patients() {
   }, [selected?.id, ccRequesting, showToast])
 
   useEffect(() => {
-    if (!selected?.id || activeTab !== 'history' || !canReadPatientAudit) {
+    if (!selected?.id || activeTab !== 'history' || !canReadClinicalChart) {
       setPatientAudit([])
       setPatientAuditPatientId(null)
       setPatientAuditLoading(false)
@@ -218,7 +216,7 @@ export default function Patients() {
     setPatientAudit([])
     setPatientAuditPatientId(null)
     setPatientAuditLoading(true)
-    api.getPatientAudit(selected.id)
+    api.getPatientOdontogramHistory(selected.id)
       .then((rows) => {
         if (!cancelled) {
           setPatientAudit(rows || [])
@@ -233,7 +231,7 @@ export default function Patients() {
       })
       .finally(() => { if (!cancelled) setPatientAuditLoading(false) })
     return () => { cancelled = true }
-  }, [selected?.id, activeTab, canReadPatientAudit])
+  }, [selected?.id, activeTab, canReadClinicalChart])
 
   useEffect(() => {
     if (selected?.id && activeTab === 'diagnostics' && canAccessDiagnostics) {
@@ -1632,7 +1630,7 @@ export default function Patients() {
                     </div>
                   )}
 
-                  {canReadPatientAudit && (
+                  {canReadClinicalChart && (
                     <section className="mt-5 border-t border-bdr-subtle pt-4">
                       <p className="text-sm font-bold text-txt-primary mb-3">История изменений зубной карты</p>
                       {patientAuditLoading ? (
