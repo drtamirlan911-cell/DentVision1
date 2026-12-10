@@ -269,9 +269,9 @@ export default function JobsEmployerWorkspace() {
   }, [workspaceStatus?.canPublish, loadResumes]);
 
   useEffect(() => {
-    if (requestedSection !== 'candidates' || loading || workspaceStatus?.canPublish === undefined) return;
+    if (requestedSection !== 'candidates' || loading) return;
     candidateMarketRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, [requestedSection, loading, workspaceStatus?.canPublish]);
+  }, [requestedSection, loading]);
 
   if (authLoading) return <div className="p-8 text-sm text-txt-muted">Загружаем кабинет работодателя…</div>;
   if (!isAuthenticated) return <Navigate to="/login?returnUrl=%2Femployer" replace />;
