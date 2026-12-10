@@ -3300,3 +3300,11 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - Enlarged the medical-lab/diagnostic team branch-access removal control to a 44 × 44 px touch target with a visible keyboard-focus ring. The action remains explicitly labelled and retains the existing mutation, authorization and pending-state behavior.
 - Reconciled six brittle UX source-contract assertions with the actual implementation: the dental-lab guide's Russian wording, employer candidate-search permission guard, diagnostics workspace-owned navigation and secondary-route de-duplication. The assertions still verify the implemented access/navigation constraints; they no longer require obsolete source fragments.
 - Changes are committed directly to the existing PR #355 branch; no new branch was created and no PR was merged. Exact-head CI is required after this checkpoint. The follow-up does not certify all partner cabinets or close RB-035, PHI, staging, provider, Android or production release requirements.
+
+## 2026-12-10 — Synchronize PR #355 with main without dropping role-scoped work
+
+- Merged the current main commit into the existing feature branch using a two-parent merge commit; no new branch was created and the existing feature branch remains the PR head.
+- Preserved PR-side scoped IAM and role-first workspace behaviour where it is more complete than main: partner home pinning, duplicate-route filtering, role-aware supplier/employer actions, dedicated medical-lab queues, and published-course guest preview. The backend course route checks publication/audience and returns a safe preview for paid courses without active entitlements; learner history and paid lesson content remain protected.
+- Integrated the main-side mobile drawer E2E contract, the shared RequirePage route implementation, the updated Cabinet UX standard, and three medical-lab backend contract suites covering finance, materials and shipping.
+- Deliberately retained the PR-side RequirePage tests for published course preview instead of narrowing guests to the catalogue root: the course endpoint enforces publication/audience checks and withholds paid lesson content until an active entitlement is verified.
+- CI after the synchronization commit must validate the merged tree; no PR merge into main is implied by this commit.

@@ -103,6 +103,7 @@ describe('dental lab partner finance workspace contract', () => {
   const sharedFinanceRoutes = read('dentvision-backend/src/modules/finance/finance.routes.ts');
   const payoutService = read('dentvision-backend/src/modules/finance/payout.service.ts');
   const workspace = read('src/pages/diagnostics/DentalLabPlatform.tsx');
+  const workspaceNavigation = read('src/lib/workspaceNavigation.ts');
 
   it('uses the canonical Laboratory id for partner wallets and scopes access to finance roles', () => {
     expect(authz).toContain("const LAB_FINANCE_ROLES = new Set(['lab_finance', 'finance', 'accountant'])");
@@ -154,7 +155,7 @@ describe('dental lab partner finance workspace contract', () => {
   });
 
   it('shows paid settlement, partner net, commission and payout history in the financial workspace', () => {
-    expect(workspace).toContain("label: 'Финансы'");
+    expect(workspaceNavigation).toContain("item('finance', 'Счета и выплаты', '/diagnostics/lab?workspace=dental-lab&tab=finance', 'diagnostics')");
     expect(workspace).toContain('Доступно к выплате');
     expect(workspace).toContain('Комиссия DentVision');
     expect(workspace).toContain('Доля лаборатории');

@@ -37,6 +37,7 @@ export function isScopedWorkspaceRouteAllowed(
     if (pageId === 'diagnostics-referral-create') return false
     const home = getWorkspaceHomeTarget({ scopeType: scope, roleKey })
     if (home && isWorkspaceNavigationActive(pathname || '', search || '', home.path)) return true
+
     const groups = getWorkspaceNavigationGroups(scope, roleKey)
     return groups.some((group) => group.items.some((item) =>
       isWorkspaceNavigationActive(pathname || '', search || '', item.path),
