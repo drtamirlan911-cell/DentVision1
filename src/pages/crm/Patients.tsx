@@ -294,7 +294,7 @@ export default function Patients() {
         || (canAccessDiagnostics && tab === 'diagnostics')
       setActiveTab(allowed ? tab : 'info')
     }
-  }, [params, patients, canReadClinicalChart, canReadPatientSummary, canAccessDiagnostics])
+  }, [params, patients, canReadClinicalChart, canReadPatientSummary, canReadBilling, canAccessDiagnostics])
 
   useEffect(() => {
     if (!selected?.id || !canReadPatientSummary) { setPatientSummary(null); return }
