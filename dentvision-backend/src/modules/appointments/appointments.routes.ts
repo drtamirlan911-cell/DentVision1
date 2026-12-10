@@ -11,7 +11,6 @@ import {
   buildMeta,
   findScheduleConflicts,
   parseMeta,
-  serializeAppointment,
   serializeAppointmentForRole,
   toDbStatus,
 } from '../crm/appointmentMeta.js';
@@ -125,15 +124,15 @@ appointmentsRouter.post('/', requirePermission('appointment.write'), requireClin
     const dayStart = new Date(date), dayEnd = new Date(date);
     dayEnd.setHours(23, 59, 59, 999);
     const slotChanged = Boolean(bodyPatientId || bodyDoctorId || bodyDate || time !== undefined || duration !== undefined || chairId !== undefined);
-    let scheduleWarnings: ReturnType<typeof serializeAppointment>[] = [];
+    let scheduleWarnings: ReturnType<typeof serializeAppointmentForRole>[] = [];
     if (!force && slotChanged) {
       const candidates = await prisma.appointment.findMany({ where: { clinicId, ...(await branchScope(req, clinicId)), date: { gte: dayStart, lte: dayEnd }, status: { notIn: ['cancelled', 'no_show'] }, ...(id ? { id: { not: id } } : {}) } });
       const conflicts = findScheduleConflicts({ candidates, doctorId, patientId, chairId: chairId || body.chairId, time: apptTime, duration: apptDuration, excludeId: id });
       if (conflicts.length > 0) {
         const clinicSettings = await prisma.clinic.findUnique({ where: { id: clinicId }, select: { settings: true } });
         const mode = String(((clinicSettings?.settings && typeof clinicSettings.settings === 'object' ? (clinicSettings.settings as Record<string, unknown>).scheduleConflictMode : '') || 'warn'));
-        if (mode === 'block') return res.status(409).json({ ok: false, error: 'Конфликт записи: врач, пациент или кресло уже заняты в это время', data: { conflicts: conflicts.map(serializeAppointment) } });
-        scheduleWarnings = conflicts.map(serializeAppointment);
+        if (mode === 'block') return res.status(409).json({ ok: false, error: 'Конфликт записи: врач, пациент или кресло уже заняты в это время', data: { conflicts: conflicts.map((appointment) => serializeAppointmentForRole(appointment, req.user?.role)) } });
+        scheduleWarnings = conflicts.map((appointment) => serializeAppointmentForRole(appointment, req.user?.role));
       }
     }
     const meta = buildMeta(body, parseMeta(existing?.meta));
@@ -150,7 +149,7 @@ appointmentsRouter.post('/', requirePermission('appointment.write'), requireClin
       await ensurePatientAssignment({ clinicId, patientId: appointment.patientId, userId: appointment.doctorId });
       await auditFromReq(req, { action: 'appointment.updated', entity: 'appointment', entityId: appointment.id });
     }
-    return res.status(existing ? 200 : 201).json({ ok: true, data: serializeAppointment(appointment), ...(scheduleWarnings.length > 0 ? { warnings: { conflicts: scheduleWarnings } } : {}) } satisfies ApiResponse);
+    return res.status(existing ? 200 : 201).json({ ok: true, data: serializeAppointmentForRole(appointment, req.user?.role), ...(scheduleWarnings.length > 0 ? { warnings: { conflicts: scheduleWarnings } } : {}) } satisfies ApiResponse);
   } catch (error) {
     console.error('Upsert appointment error:', error);
     const prismaError = error as { code?: string; meta?: { target?: unknown } };
@@ -171,7 +170,7 @@ appointmentsRouter.patch('/:id/status', requirePermission('appointment.write'), 
     const status = req.body?.status;
     const appointment = await prisma.appointment.update({ where: { id: existing.id }, data: { status: toDbStatus(status), meta: buildMeta({ status }, parseMeta(existing.meta)) as any }, include: { patient: { select: patientSelect } } });
     await auditFromReq(req, { action: 'appointment.status_changed', entity: 'appointment', entityId: appointment.id, details: { from: existing.status, to: appointment.status } });
-    return res.json({ ok: true, data: serializeAppointment(appointment) } satisfies ApiResponse);
+    return res.json({ ok: true, data: serializeAppointmentForRole(appointment, req.user?.role) } satisfies ApiResponse);
   } catch (error) {
     console.error('Update appointment status error:', error);
     return res.status(500).json({ ok: false, error: 'Ошибка при обновлении статуса записи' } satisfies ApiResponse);
@@ -201,7 +200,7 @@ appointmentsRouter.post('/:id/close', requireClinicWritable, async (req: AuthReq
     }
     const appointment = await prisma.appointment.update({ where: { id: existing.id }, data: { status: 'completed', notes: body.notes !== undefined ? String(body.notes) : existing.notes, type: meta.serviceName || existing.type, meta: meta as any }, include: { patient: { select: patientSelect } } });
     await auditFromReq(req, { action: 'appointment.closed', entity: 'appointment', entityId: appointment.id, details: { deducted, shortages } });
-    return res.json({ ok: true, data: { appointment: serializeAppointment(appointment), deducted, shortages } } satisfies ApiResponse);
+    return res.json({ ok: true, data: { appointment: serializeAppointmentForRole(appointment, req.user?.role), deducted, shortages } } satisfies ApiResponse);
   } catch (error) {
     console.error('Close appointment error:', error);
     return res.status(500).json({ ok: false, error: 'Не удалось закрыть приём' } satisfies ApiResponse);
@@ -216,7 +215,7 @@ appointmentsRouter.delete('/:id', requirePermission('appointment.write'), requir
     if (!existing) return res.status(404).json({ ok: false, error: 'Запись не найдена' } satisfies ApiResponse);
     const appointment = await prisma.appointment.update({ where: { id: existing.id }, data: { status: 'cancelled' }, include: { patient: { select: patientSelect } } });
     await auditFromReq(req, { action: 'appointment.cancelled', entity: 'appointment', entityId: appointment.id });
-    return res.json({ ok: true, data: serializeAppointment(appointment) } satisfies ApiResponse);
+    return res.json({ ok: true, data: serializeAppointmentForRole(appointment, req.user?.role) } satisfies ApiResponse);
   } catch (error) {
     console.error('Cancel appointment error:', error);
     return res.status(500).json({ ok: false, error: 'Ошибка при отмене записи' } satisfies ApiResponse);
