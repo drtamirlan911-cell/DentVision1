@@ -370,7 +370,7 @@ export function summarizeOdontogram(teeth: PatientTeeth, patientName?: string): 
   for (const [num, t] of entries) {
     const parts: string[] = [t.status ? `${num}: ${statusLabel(t.status)}` : `${num}: клинические отметки`]
     const surf = Object.entries(t.surfaces || {})
-      .map(([s, v]) => `${getSurfaceDisplayKey(Number(n), s as SurfaceKey)}=${statusLabel(v)}`)
+      .map(([s, v]) => `${getSurfaceDisplayKey(Number(num), s as SurfaceKey)}=${statusLabel(v)}`)
       .join(', ')
     if (surf) parts.push(`поверхности [${surf}]`)
     lines.push(parts.join(' · '))
