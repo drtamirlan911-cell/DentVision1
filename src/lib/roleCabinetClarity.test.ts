@@ -146,6 +146,13 @@ describe('partner navigation hierarchy', () => {
 
 
 
+  it('does not duplicate the AI destination in the mobile drawer', () => {
+    const sidebar = source('src/layouts/EcosystemSidebar.tsx');
+    const bottomNav = source('src/layouts/BottomNav.tsx');
+    expect(bottomNav).toContain("{ id: 'ai'");
+    expect(sidebar).toContain("if (isMobile && item.id === 'ai') return false;");
+  });
+
   it('does not duplicate the mobile bottom-nav Market destination in the partner drawer', () => {
     const sidebar = source('src/layouts/EcosystemSidebar.tsx');
     const bottomNav = source('src/layouts/BottomNav.tsx');
