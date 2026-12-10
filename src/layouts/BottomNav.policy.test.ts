@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveBottomNavWorkspaceHomePath, resolveBottomNavWorkspaceLabel, shouldShowClinicWorkspaceTab, shouldShowDiagnosticWorkspaceTab } from './BottomNav';
+import { resolveBottomNavWorkspaceHomePath, resolveBottomNavWorkspaceLabel, shouldShowBottomNavDiagnosticsShortcut, shouldShowClinicWorkspaceTab, shouldShowDiagnosticWorkspaceTab } from './BottomNav';
 import { getPersonalWorkspaceHomeTarget } from '@/lib/workspaceNavigation';
 
 describe('resolveBottomNavWorkspaceLabel', () => {
@@ -131,3 +131,18 @@ describe('personal mobile cabinet destinations', () => {
     expect(getPersonalWorkspaceHomeTarget({ role })?.path).toBe(path)
   })
 })
+
+
+describe('bottom navigation destination deduplication', () => {
+  it('hides the global diagnostics shortcut while diagnostics section navigation is active', () => {
+    expect(shouldShowBottomNavDiagnosticsShortcut('/diagnostics')).toBe(false);
+    expect(shouldShowBottomNavDiagnosticsShortcut('/diagnostics/referrals')).toBe(false);
+    expect(shouldShowBottomNavDiagnosticsShortcut('/diagnostics/lab?workspace=medical-lab')).toBe(false);
+  });
+
+  it('keeps the diagnostics shortcut available from other workspaces', () => {
+    expect(shouldShowBottomNavDiagnosticsShortcut('/crm/patients')).toBe(true);
+    expect(shouldShowBottomNavDiagnosticsShortcut('/shop')).toBe(true);
+    expect(shouldShowBottomNavDiagnosticsShortcut('/diagnostics-public')).toBe(true);
+  });
+});
