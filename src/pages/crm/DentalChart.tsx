@@ -210,7 +210,10 @@ export default function DentalChart() {
                 : 'Изменения сохранены. Перейти к выбранному пациенту?'}
             </p>
             <div className="flex shrink-0 gap-2">
-              <Button size="sm" variant="secondary" onClick={() => setPendingPatientId(null)}>Остаться</Button>
+              <Button size="sm" variant="secondary" onClick={() => {
+                if (selectedId) updatePatientQuery(selectedId);
+                setPendingPatientId(null);
+              }}>Остаться</Button>
               <Button size="sm" onClick={() => {
                 setSelectedId(pendingPatientId);
                 updatePatientQuery(pendingPatientId);
