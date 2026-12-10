@@ -14,7 +14,6 @@ import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail'
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
-import { useCompactShell } from '@/hooks/useCompactShell';
 import { buildMedicalLabWorkspaceCacheScope, filterMedicalLabOrdersByQueue, isMedicalLabWorkspaceScope, resolveMedicalLabDefaultQueue, resolveMedicalLabQueueSelection, resolveMedicalLabQueueViews, resolveMedicalLabRoleGuide } from '@/lib/medicalLabWorkspaceRole';
 import { assignMedicalLabOrder, createMedicalLabAliquot, createMedicalLabOrder, createMedicalLabSpecimen, getMedicalLabCapabilities, getMedicalLabFinance, getMedicalLabOrder, listMedicalLabAssignmentCandidates, listMedicalLabOrders, performMedicalLabQualityControl, requestMedicalLabPayout, revokeMedicalLabOrderAssignment, saveMedicalLabInterpretation, saveMedicalLabResults, scanMedicalLabSpecimen, updateMedicalLabStatus, verifyMedicalLabOrder, type MedicalLabAssignmentRole, type MedicalLabOrder, type MedicalLabStatus } from '@/utils/medicalLabApi';
 
@@ -40,7 +39,6 @@ function parsePayoutAmountMinor(value: string): bigint | null {
 const statusLabel: Record<string, string> = { ordered: 'Направлено', sample_collected: 'Материал взят', received: 'Принято', processing: 'В работе', result_ready: 'Результат готов', verified: 'Проверено', cancelled: 'Отменено', draft: 'Черновик' };
 
 export default function MedicalLabWorkspace() {
-  const compactShell = useCompactShell();
   const context = useEcosystemUrlContext();
   const { activeWorkspace, user } = useAuth();
   const activeScopeType = String(activeWorkspace?.scopeType || '').toUpperCase();
@@ -261,35 +259,6 @@ export default function MedicalLabWorkspace() {
   return (
     <div className="space-y-6">
       <PageHeader title="Медицинская лаборатория" subtitle="Направление → биоматериал → исследование → результат → верификация → клиническая интерпретация" />
-      {isLaboratoryWorkspace && (
-        <WorkspaceRoleStart
-          compact
-          roleLabel={roleGuide.role}
-          heading={roleGuide.heading}
-          description={roleGuide.description}
-          steps={roleGuide.steps}
-          actionLabel={isFinanceRole && canReadFinance ? 'Открыть финансы' : 'Открыть рабочую очередь'}
-          onAction={() => {
-            if (isFinanceRole && canReadFinance) selectSection('finance');
-            else if (defaultQueue) selectQueue(defaultQueue.id);
-            else selectSection('operations');
-          }}
-        />
-      )}
-      {isLaboratoryWorkspace && (canReadOperations || canReadFinance) && (
-        <div role="group" aria-label="Разделы медицинской лаборатории" className={compactShell ? 'flex flex-wrap gap-2 border-b border-bdr-subtle pb-3' : 'hidden'}>
-          {canReadOperations && (
-            <Button id="medical-lab-operations-tab" aria-pressed={activeSection === 'operations'} variant={activeSection === 'operations' ? 'primary' : 'secondary'} size="sm" onClick={() => selectSection('operations')}>
-              Операции и образцы
-            </Button>
-          )}
-          {canReadFinance && (
-            <Button id="medical-lab-finance-tab" aria-pressed={activeSection === 'finance'} variant={activeSection === 'finance' ? 'primary' : 'secondary'} size="sm" onClick={() => selectSection('finance')}>
-              Финансы
-            </Button>
-          )}
-        </div>
-      )}
       {isLaboratoryWorkspace && canReadOperations && activeSection === 'operations' && queueViews.length > 0 && (
         <div role="group" aria-label="Рабочие очереди медицинской лаборатории" className="flex flex-wrap gap-2">
           {queueViews.map((view) => {

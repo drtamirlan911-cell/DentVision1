@@ -7,7 +7,6 @@ import { Badge } from '@/components/ui/ds/Badge';
 import { Button } from '@/components/ui/ds/Button';
 import { PageHeader } from '@/components/ui/ds/StatCard';
 import { QueryError } from '@/components/ui/ds/QueryError';
-import { Tabs } from '@/components/ui/ds/Misc';
 import { getLabPlatformDashboard, getLabPlatformFinance, getLabPlatformOrderLifecycle, getLabPlatformOrders, getLabPlatformTeam, assignLabTechnician, issueLabPlatformInvoice, requestLabPlatformPayout, updateLabPlatformOrderStatus, updateLabPlatformQualityControl, updateLabPlatformRemakeRequest, createLabPlatformShipment, confirmLabPlatformDelivery, type LabPlatformOrder } from '@/utils/labPlatformApi';
 import DentalLabServicesTab from './DentalLabServicesTab';
 import DentalLabMaterialsTab from './DentalLabMaterialsTab';
@@ -18,7 +17,6 @@ import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail'
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { hasDentalLabRole, resolveDentalLabRoleCapabilities, resolveDentalLabRoleLabel, shouldLoadDentalLabProductionDashboard } from '@/lib/dentalLabWorkspaceRole';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
-import { useCompactShell } from '@/hooks/useCompactShell';
 
 const STAGES = [
   { id: 'pending', label: 'Новые' },
@@ -307,7 +305,6 @@ function OrderCard({
 }
 
 export default function DentalLabPlatform() {
-  const compactShell = useCompactShell();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
   const validTab = requestedTab === 'priority' || requestedTab === 'team' || requestedTab === 'services' || requestedTab === 'materials' || requestedTab === 'shipping' || requestedTab === 'finance' || requestedTab === 'quality' ? requestedTab : 'board';
@@ -535,7 +532,6 @@ export default function DentalLabPlatform() {
         </div>
       </Card>
       </>}
-      <div className={compactShell ? "block" : "hidden"}><Tabs tabs={tabs} active={effectiveTab} onChange={changeTab} wrap /></div>
       {effectiveTab === 'board' && <>
         <div className="flex gap-2 overflow-x-auto pb-1">
           <Button size="sm" variant={!filter ? 'secondary' : 'ghost'} onClick={() => setFilter(undefined)}>Все</Button>

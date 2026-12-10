@@ -27,7 +27,6 @@ import { PageHeader, StatCard } from '@/components/ui/ds/StatCard';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import * as api from '@/utils/api';
 import AcademyTeamTab from './AcademyTeamTab';
-import { useCompactShell } from '@/hooks/useCompactShell';
 
 type AcademyTab = 'courses' | 'students' | 'team';
 type CourseStatus = 'draft' | 'published' | 'archived';
@@ -203,7 +202,6 @@ export default function AcademyOwnerWorkspace() {
 }
 
 function AcademyManagement() {
-  const compactShell = useCompactShell();
   const { activeWorkspace } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab: AcademyTab = searchParams.get('tab') === 'students' ? 'students' : searchParams.get('tab') === 'team' || searchParams.get('section') === 'team' ? 'team' : 'courses';
@@ -591,38 +589,7 @@ function AcademyManagement() {
 
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className={compactShell ? 'flex flex-wrap gap-2' : 'hidden'} role="tablist" aria-label="Разделы академии">
-            <Button
-              type="button"
-              size="md"
-              variant={tab === 'courses' ? 'primary' : 'ghost'}
-              role="tab"
-              aria-selected={tab === 'courses'}
-              onClick={() => selectTab('courses')}
-            >
-              <BookOpen size={15} /> Курсы <span className="tabular-nums">{courses.length}</span>
-            </Button>
-            <Button
-              type="button"
-              size="md"
-              variant={tab === 'students' ? 'primary' : 'ghost'}
-              role="tab"
-              aria-selected={tab === 'students'}
-              onClick={() => selectTab('students')}
-            >
-              <Users size={15} /> Учащиеся <span className="tabular-nums">{enrollments.length}</span>
-            </Button>
-            <Button
-              type="button"
-              size="md"
-              variant={tab === 'team' ? 'primary' : 'ghost'}
-              role="tab"
-              aria-selected={tab === 'team'}
-              onClick={() => selectTab('team')}
-            >
-              <GraduationCap size={15} /> Команда
-            </Button>
-          </div>
+
           {tab !== 'team' && (
             <div className="w-full sm:max-w-xs">
               <Input

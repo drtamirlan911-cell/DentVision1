@@ -122,7 +122,7 @@ describe('employer hiring actions follow active IAM access', () => {
 
 
 describe('partner navigation hierarchy', () => {
-  it('uses the sidebar as the only desktop section menu and keeps compact section navigation on mobile', () => {
+  it('uses the shared role-aware drawer instead of duplicate page-local section tabs', () => {
     const sidebar = source('src/layouts/EcosystemSidebar.tsx');
     const supplier = source('src/pages/supplier/SupplierWorkspace.tsx');
     const lecturer = source('src/pages/school/SchoolWorkspace.tsx');
@@ -137,8 +137,8 @@ describe('partner navigation hierarchy', () => {
     expect(sidebar).toContain('!contextualPaths.has(item.path)');
 
     for (const page of [supplier, lecturer, academy, dentalLab, medicalLab, diagnosticWorkspace]) {
-      expect(page).toContain('useCompactShell');
-      expect(page).toContain('compactShell ?');
+      expect(page).not.toContain('useCompactShell');
+      expect(page).not.toContain('compactShell ?');
     }
     expect(diagnosticsLayout).toContain('workspaceOwnsSidebarNavigation && <header');
     expect(diagnosticsLayout).toContain('{hasClinicalContext && <EcosystemContextBridge className="mb-4" />}');

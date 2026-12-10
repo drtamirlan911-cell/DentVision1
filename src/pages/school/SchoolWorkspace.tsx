@@ -17,7 +17,6 @@ import { PageHeader } from '@/components/ui/ds/StatCard';
 import { PROFILE_PHOTO_ACCEPT, readImageAsDataUrl } from '@/lib/image-upload';
 import { LECTURER_BENEFITS, PartnerBenefits } from '@/components/PartnerBenefits';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
-import { useCompactShell } from '@/hooks/useCompactShell';
 
 interface LecturerCtx { scopeId: string; organizationId?: string; name?: string; roleLabel?: string; level?: string; academy?: { id: string; name: string } | null }
 
@@ -64,7 +63,6 @@ function fmtMoney(minor: string | number | undefined): string {
 }
 
 export default function SchoolWorkspace() {
-  const compactShell = useCompactShell();
   const navigate = useNavigate();
   const toast = useToast();
   const { activeWorkspace } = useAuth();
@@ -72,12 +70,6 @@ export default function SchoolWorkspace() {
   const requestedTab = searchParams.get('tab');
   const tab: 'courses' | 'analytics' | 'finance' | 'profile' =
     requestedTab === 'analytics' || requestedTab === 'finance' || requestedTab === 'profile' ? requestedTab : 'courses';
-  const selectTab = useCallback((nextTab: 'courses' | 'analytics' | 'finance' | 'profile') => {
-    const next = new URLSearchParams(searchParams);
-    if (nextTab === 'courses') next.delete('tab');
-    else next.set('tab', nextTab);
-    setSearchParams(next, { replace: true });
-  }, [searchParams, setSearchParams]);
   const [loading, setLoading] = useState(true);
   const [contexts, setContexts] = useState<LecturerCtx[]>([]);
   const [token, setToken] = useState<string | null>(null);
@@ -440,13 +432,6 @@ export default function SchoolWorkspace() {
     );
   }
 
-  const TABS: Array<{ id: typeof tab; label: string; icon: React.ReactNode }> = [
-    { id: 'courses', label: 'Продукты', icon: <BookOpen size={15} /> },
-    { id: 'analytics', label: 'Аналитика', icon: <BarChart3 size={15} /> },
-    { id: 'finance', label: 'Финансы и выплаты', icon: <Wallet size={15} /> },
-    { id: 'profile', label: 'Профиль', icon: <Building2 size={15} /> },
-  ];
-
   const filteredProducts = listFilter === 'all'
     ? courses
     : courses.filter((c) => String(c.format || 'course') === listFilter);
@@ -474,17 +459,7 @@ export default function SchoolWorkspace() {
         />
       )}
 
-      <div className={compactShell ? 'flex flex-wrap gap-1 mt-4 mb-5 border-b border-white/[0.06]' : 'hidden'}>
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => selectTab(t.id)}
-            className={`flex items-center gap-1.5 px-4 py-2.5 min-h-11 text-sm font-medium border-b-2 -mb-px transition-colors ${tab === t.id ? 'border-dv-gold text-dv-gold' : 'border-transparent text-txt-muted hover:text-txt-primary'}`}
-          >
-            {t.icon}{t.label}
-          </button>
-        ))}
-      </div>
+
 
       {tab === 'courses' && (
         <div>
