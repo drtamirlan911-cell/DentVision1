@@ -23,7 +23,7 @@ describe('Supplier finance availability contract', () => {
     const end = routes.indexOf("supplierWorkspaceRouter.get('/insights'", start);
     const route = routes.slice(start, end);
     expect(route).toContain('buildSupplierDashboard(req.user!.supplierId!)');
-    expect(route).toContain('serializeBigInt(data)');
+    expect(route).toContain('serializeBigInt(roleScopedData)');
     expect(route).not.toContain('req.query.supplierId');
   });
 
