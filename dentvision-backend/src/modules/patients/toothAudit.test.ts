@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { diffToothMaps } from './toothAudit.js'
+import { diffToothMaps, hasToothMapUpdate } from './toothAudit.js'
 
 describe('hasToothMapUpdate', () => {
-  it('supports canonical, nested and explicit clear payloads', async () => {
-    const { hasToothMapUpdate } = await import('./toothAudit.js')
+  it('supports canonical, nested and explicit clear payloads', () => {
     expect(hasToothMapUpdate({ teeth: {} })).toBe(true)
     expect(hasToothMapUpdate({ medicalHistory: { teeth: {} } })).toBe(true)
     expect(hasToothMapUpdate({ medicalHistory: null })).toBe(true)

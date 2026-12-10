@@ -155,7 +155,7 @@ export default function Patients() {
   const activePhotosPatientId = useRef<string | null>(selected?.id || null)
   const [photoToothNumber, setPhotoToothNumber] = useState<number | null>(() => parsePatientPhotoToothNumber(params.get('tooth')))
   const [photoCategory, setPhotoCategory] = useState('smile')
-  const photosForCategory = photosPatientId === selected?.id
+  const photosForCategory = canReadClinicalChart && photosPatientId === selected?.id
     ? photos.filter((photo) => photo.category === photoCategory)
     : []
   const visiblePhotos = photoToothNumber === null
@@ -176,7 +176,7 @@ export default function Patients() {
   const [patientReferrals, setPatientReferrals] = useState<any[]>([])
   const [patientAudit, setPatientAudit] = useState<any[]>([])
   const [patientAuditPatientId, setPatientAuditPatientId] = useState<string | null>(null)
-  const visiblePatientAudit = patientAuditPatientId === selected?.id ? patientAudit : []
+  const visiblePatientAudit = canReadPatientAudit && activeTab === 'history' && patientAuditPatientId === selected?.id ? patientAudit : []
   const [patientAuditLoading, setPatientAuditLoading] = useState(false)
   const [ccStatus, setCcStatus] = useState<'none' | 'pending' | 'approved' | 'declined' | null>(null)
   const [ccRequesting, setCcRequesting] = useState(false)
