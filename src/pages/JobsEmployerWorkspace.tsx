@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, Navigate } from 'react-router-dom';
+import { useNavigate, Navigate, useSearchParams } from 'react-router-dom';
 import { BriefcaseBusiness, Users, Plus, ArrowLeft, RefreshCw, CalendarClock, Pencil, PauseCircle, PlayCircle } from 'lucide-react';
 import { Card } from '@/components/ui/ds/Card';
 import { Badge } from '@/components/ui/ds/Badge';
@@ -88,6 +88,9 @@ const EMPTY_FORM = {
 
 export default function JobsEmployerWorkspace() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const requestedSection = searchParams.get('section');
+  const candidateMarketRef = useRef<HTMLDivElement>(null);
   const toast = useToast();
   const { isAuthenticated, loading: authLoading, activeWorkspace } = useAuth();
   const iam = useIam();
@@ -280,6 +283,11 @@ export default function JobsEmployerWorkspace() {
     if (canSearchCandidates) void loadResumes();
     else setResumes([]);
   }, [canSearchCandidates, loadResumes]);
+
+  useEffect(() => {
+    if (requestedSection !== 'candidates' || loading) return;
+    candidateMarketRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [requestedSection, loading]);
 
   if (authLoading) return <div className="p-8 text-sm text-txt-muted">Загружаем кабинет работодателя…</div>;
   if (!isAuthenticated) return <Navigate to="/login?returnUrl=%2Femployer" replace />;
@@ -743,7 +751,9 @@ export default function JobsEmployerWorkspace() {
         </Card>
       </div>
 
-      {canSearchCandidates && (
+      {(canSearchCandidates || requestedSection === 'candidates') && (
+        <div ref={candidateMarketRef} id="employer-candidate-market" className="scroll-mt-6">
+          {canSearchCandidates ? (
         <Card padding="md" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -807,6 +817,15 @@ export default function JobsEmployerWorkspace() {
           )}
           <p className="text-xs text-txt-muted">Контактные данные и идентификаторы кандидатов не раскрываются в каталоге резюме.</p>
         </Card>
+          ) : (
+            <Card padding="md" className="border border-bdr-subtle bg-surface-1">
+              <p className="font-medium text-txt-primary">База резюме пока недоступна</p>
+              <p className="mt-1 text-sm text-txt-secondary">
+                Поиск специалистов откроется сотрудникам с правом просмотра резюме после юридической проверки организации.
+              </p>
+            </Card>
+          )}
+        </div>
       )}
     </main>
   );

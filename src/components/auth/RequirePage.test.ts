@@ -49,6 +49,24 @@ describe('partner workspace route authorization', () => {
     )).toBe(false)
   })
 
+  it.each([
+    ['dental_lab_owner', '?workspace=dental-lab'],
+    ['dental_lab_admin', '?workspace=dental-lab'],
+    ['dental_lab_manager', '?workspace=dental-lab'],
+  ])('allows the canonical dental-lab home route for %s', (roleKey, search) => {
+    expect(isScopedWorkspaceRouteAllowed(
+      'diagnostics', 'LABORATORY', roleKey,
+      '/diagnostics/lab', search,
+    )).toBe(true)
+  })
+
+  it('does not let a medical-lab membership open another laboratory type at its home path', () => {
+    expect(isScopedWorkspaceRouteAllowed(
+      'diagnostics', 'LABORATORY', 'medical_lab_technician',
+      '/diagnostics/lab', '?workspace=dental-lab',
+    )).toBe(false)
+  })
+
   it('allows QC specialists into the dental-lab QC queue but not into another role tab', () => {
     expect(isScopedWorkspaceRouteAllowed(
       'diagnostics', 'LABORATORY', 'qc_specialist',
