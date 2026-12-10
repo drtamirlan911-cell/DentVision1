@@ -54,11 +54,21 @@ describe('odontogram', () => {
   })
 
 
+  it('uses occlusal findings, not an anterior incisal edge, when raising surface-treatment urgency', () => {
+    const anterior = buildPlanFromOdontogram({ 11: { surfaces: { O: 'caries', B: 'caries' } } })[0]
+    const posterior = buildPlanFromOdontogram({ 16: { surfaces: { O: 'caries', M: 'caries' } } })[0]
+    expect(anterior.procedure).toContain('И/В')
+    expect(anterior.reason).toContain('I, V')
+    expect(anterior.urgency).toBe('medium')
+    expect(posterior.procedure).toContain('О/М')
+    expect(posterior.urgency).toBe('high')
+  })
+
   it('keeps permanent and primary dentitions anatomically distinct', () => {
-    expect(archTeeth('permanent', true)).toHaveLength(16)
-    expect(archTeeth('permanent', false)).toHaveLength(16)
-    expect(archTeeth('primary', true)).toHaveLength(10)
-    expect(archTeeth('primary', false)).toHaveLength(10)
+    expect(archTeeth('permanent', true)).toEqual([18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28])
+    expect(archTeeth('permanent', false)).toEqual([48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38])
+    expect(archTeeth('primary', true)).toEqual([55, 54, 53, 52, 51, 61, 62, 63, 64, 65])
+    expect(archTeeth('primary', false)).toEqual([85, 84, 83, 82, 81, 71, 72, 73, 74, 75])
 
     expect(getToothMorphology(11).pattern).toBe('incisor')
     expect(getToothMorphology(13).pattern).toBe('canine')

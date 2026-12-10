@@ -318,7 +318,7 @@ export function buildPlanFromOdontogram(teeth: PatientTeeth): PlanRecommendation
       out.push({
         tooth: num,
         procedure: `Лечение кариеса (${displayedCariesSurfaces.map((surface) => SURFACE_RU[surface]).join('/')})`,
-        urgency: cariesSurfaces.includes('O') && cariesSurfaces.length >= 2 ? 'high' : 'medium',
+        urgency: displayedCariesSurfaces.includes('O') && displayedCariesSurfaces.length >= 2 ? 'high' : 'medium',
         estimatedPrice: 12000 + cariesSurfaces.length * 4000,
         reason: `Кариес поверхностей: ${displayedCariesSurfaces.join(', ')}`,
         status: 'caries',
