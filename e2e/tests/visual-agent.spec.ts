@@ -22,7 +22,7 @@ const ROLES: readonly AgentRole[] = [
   { id: 'admin', email: 'admin-a@test.com', entry: /\/ai|\/crm/, journeys: ['/crm/patients','/crm/cashier','/diagnostics'] },
   { id: 'cashier', email: 'cashier-a@test.com', entry: /\/ai|\/crm/, journeys: ['/crm/cashier','/shop'] },
   { id: 'accountant', email: 'accountant-a@test.com', entry: /\/ai|\/crm/, journeys: ['/crm/finance','/crm/finance?tab=transactions','/crm/finance?tab=reports','/bi','/audit'] },
-  { id: 'receptionist', email: 'receptionist-a@test.com', entry: /\/ai|\/crm/, journeys: ['/crm/schedule','/crm/patients','/crm/visits','/crm/pricelist','/shop'] },
+  { id: 'receptionist', email: 'receptionist-a@test.com', entry: /\/ai|\/crm/, journeys: ['/crm/schedule','/crm/patients','/crm/reminders','/crm/pricelist','/shop'] },
   { id: 'doctor', email: 'doctor-a@test.com', entry: /\/ai|\/crm/, journeys: ['/ai','/crm/dental-chart','/diagnostics/referrals'] },
   { id: 'assistant', email: 'assistant-a@test.com', entry: /\/ai|\/crm/, journeys: ['/crm/schedule','/crm/visits','/diagnostics/referrals'] },
   { id: 'manager', email: 'manager-a@test.com', entry: /\/ai|\/crm/, journeys: ['/ai','/crm/staff','/analytics'] },
