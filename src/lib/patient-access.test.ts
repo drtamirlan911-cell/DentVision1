@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canReadClinicalPatientChart } from './patient-access'
+import { canReadClinicalPatientChart, canReadPatientBilling } from './patient-access'
 
 describe('clinical patient chart access', () => {
   it('requires both patient-read and medical-read permissions', () => {
