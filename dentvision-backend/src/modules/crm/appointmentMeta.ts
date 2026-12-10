@@ -149,6 +149,50 @@ export function serializeAppointment(row: {
   };
 }
 
+/**
+ * Clinic schedule reads are shared by clinical and front-desk roles. Roles
+ * without clinical-chart access may see the operational appointment slot, but
+ * must not receive free-text notes, diagnosis, tooth identifiers or billing
+ * details through the shared appointment serializer.
+ */
+const NON_CLINICAL_SCHEDULE_ROLES = new Set([
+  'ASSISTANT',
+  'MANAGER',
+  'LAB',
+  'CASHIER',
+  'SUPPORT',
+  'STUDENT',
+  'PATIENT',
+  'RECEPTION',
+  'RECEPTIONIST',
+]);
+
+export function serializeAppointmentForRole(
+  row: Parameters<typeof serializeAppointment>[0],
+  role?: string | null,
+) {
+  const appointment = serializeAppointment(row);
+  if (!NON_CLINICAL_SCHEDULE_ROLES.has(String(role || '').trim().toUpperCase())) {
+    return appointment;
+  }
+
+  return {
+    ...appointment,
+    notes: undefined,
+    serviceId: undefined,
+    servicePrice: undefined,
+    matCost: undefined,
+    discount: undefined,
+    paymentStatus: undefined,
+    diagnosis: undefined,
+    toothNumber: undefined,
+    receiptId: undefined,
+    reason: appointment.serviceName || appointment.type || '',
+    services: undefined,
+    inventoryDeducted: undefined,
+  };
+}
+
 /** Same-day overlap conflicts for doctor, patient, and/or chair. */
 export function findScheduleConflicts<T extends {
   id: string;
