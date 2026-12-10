@@ -57,7 +57,7 @@ describe('role-first cabinet clarity contract', () => {
     const lecturer = source('src/pages/school/SchoolWorkspace.tsx');
 
     expect(dentalLab).toContain('Зуботехническая лаборатория · заказы');
-    expect(dentalLab).toContain('Открыть очередь контроля качества');
+    expect(dentalLab).toContain('Откройте очередь контроля качества');
     expect(medicalLab).toContain('Комментарий по контролю качества');
     expect(medicalLab).toContain('Проверка качества пройдена');
     expect(lecturer).toContain('Кабинет преподавателя · DentVision Academy');
@@ -108,7 +108,9 @@ describe('employer hiring actions follow active IAM access', () => {
     expect(employer).toContain("iam.hasPermission('jobs.write')");
     expect(employer).toContain('resolveEmployerWorkspaceAccess(');
     expect(employer).toContain('{canManageHiring && (');
-    expect(employer).toContain('{canSearchCandidates && (');
+    expect(employer).toContain('if (!canSearchCandidates)');
+    expect(employer).toContain("{(canSearchCandidates || requestedSection === 'candidates') && (");
+    expect(employer).toContain('{canSearchCandidates ? (');
     expect(employer).toContain('{canInviteCandidates && (');
     expect(employer).toContain('{showForm && canPublishVacancies && (');
     expect(employer).toContain('workspaceContextKey');
@@ -140,7 +142,9 @@ describe('partner navigation hierarchy', () => {
       expect(page).not.toContain('useCompactShell');
       expect(page).not.toContain('compactShell ?');
     }
-    expect(diagnosticsLayout).toContain('workspaceOwnsSidebarNavigation && <header');
+    expect(diagnosticsLayout).toContain('!inCenter && !inLab && (');
+    expect(diagnosticWorkspace).toContain('const sidebarItemIds = new Set(');
+    expect(diagnosticWorkspace).toContain('!sidebarItemId || !sidebarItemIds.has(sidebarItemId)');
     expect(diagnosticsLayout).toContain('{hasClinicalContext && <EcosystemContextBridge className="mb-4" />}');
   });
 
@@ -157,7 +161,8 @@ describe('partner navigation hierarchy', () => {
     const sidebar = source('src/layouts/EcosystemSidebar.tsx');
     const bottomNav = source('src/layouts/BottomNav.tsx');
     expect(bottomNav).toContain("label: t('nav.market', 'Маркет')");
-    expect(sidebar).toContain('isMobile && item.id === \'shop\'');
+    expect(bottomNav).toContain('return !isAuthenticated || isGuest;');
+    expect(sidebar).toContain('!contextualPaths.has(item.path)');
   });
 
   it('does not add the public Jobs market shortcut to an employer viewer cabinet', () => {
