@@ -89,21 +89,35 @@ async function ensureDir(dir: string) {
 async function waitForRenderedPage(page: Page, label: string) {
   try {
     await page.waitForFunction(() => {
-      const root = document.getElementById('root');
-      // The shell/sidebar can remain populated while a protected route is
-      // redirecting or its lazy page is still loading. Read the actual page
-      // region so shell text cannot make a blank viewport look "rendered".
-      const content = document.querySelector('main,[role="main"]') || root || document.body;
-      const text = (content as HTMLElement | null)?.innerText?.trim() || '';
+      // A populated shell is not evidence that the requested workspace rendered.
+      // Require the actual route content and reject visible loading placeholders.
+      const content = document.querySelector('main,[role="main"]');
+      if (!(content instanceof HTMLElement)) return false;
+
+      const text = content.innerText.trim();
       if (text.length < 20) return false;
-      const hasBlockingSpinner = Array.from(content.querySelectorAll('.animate-spin')).some((spinner) => {
-        const rect = spinner.getBoundingClientRect();
-        return rect.width >= 24 && rect.height >= 24 && text.length < 80;
-      });
-      return !hasBlockingSpinner;
-    }, undefined, { timeout: 10000 });
+
+      const isVisible = (element: Element) => {
+        const rect = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return rect.width >= 24
+          && rect.height >= 16
+          && style.display !== 'none'
+          && style.visibility !== 'hidden'
+          && Number.parseFloat(style.opacity || '1') > 0;
+      };
+
+      const visibleSkeletons = Array.from(
+        content.querySelectorAll('.animate-pulse,[data-loading="true"]'),
+      ).filter(isVisible);
+      if (visibleSkeletons.length > 0) return false;
+
+      const blockingSpinner = Array.from(content.querySelectorAll('.animate-spin'))
+        .some((spinner) => isVisible(spinner) && text.length < 80);
+      return !blockingSpinner;
+    }, undefined, { timeout: 15000 });
   } catch (error) {
-    throw new Error(label + ': meaningful page content was not ready: ' + String(error));
+    throw new Error(label + ': route content is blank or still loading (skeleton/spinner): ' + String(error));
   }
 }
 
