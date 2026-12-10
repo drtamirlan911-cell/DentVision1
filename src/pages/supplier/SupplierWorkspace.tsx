@@ -23,9 +23,10 @@ import { SUPPLIER_BENEFITS, PartnerBenefits } from '@/components/PartnerBenefits
 import SupplierTeamTab from './SupplierTeamTab';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { resolveSupplierWorkspaceRoleGuide } from '@/lib/supplierWorkspaceRoleGuide';
+import { canAccessSupplierWorkspaceTab, resolveSupplierWorkspaceTab, type SupplierWorkspaceTab } from '@/lib/supplierWorkspaceNavigation';
 import { useCompactShell } from '@/hooks/useCompactShell';
 
-type TabId = 'overview' | 'sales' | 'stock' | 'returns' | 'ads' | 'analytics' | 'finance' | 'catalog' | 'team' | 'profile'
+type TabId = SupplierWorkspaceTab
 type SupplierDisputeResponseType = 'ACKNOWLEDGE_RETURN_REQUEST' | 'CONTEST_RETURN_REQUEST'
 
 interface SupplierCtx {
@@ -101,29 +102,19 @@ export default function SupplierWorkspace() {
   const [dash, setDash] = useState<any>(null)
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedTab = searchParams.get('tab')
-  const isSupplierTab = useCallback((value: string | null): value is TabId => {
-    const isBaseTab = value === 'overview' || value === 'sales' || value === 'stock' || value === 'returns'
-      || value === 'ads' || value === 'analytics' || value === 'catalog' || value === 'profile'
-    const canAccessFinance = me?.myRole === 'owner' || me?.myRole === 'manager'
-    return isBaseTab
-      || (value === 'finance' && canAccessFinance)
-      || (value === 'team' && me?.myRole === 'owner')
-  }, [me?.myRole])
-  const [tab, setTab] = useState<TabId>(() => isSupplierTab(requestedTab) ? requestedTab : 'overview')
+  const tab = resolveSupplierWorkspaceTab(requestedTab, me?.myRole)
   useEffect(() => {
     if (loading) return
-    const allowedTab = isSupplierTab(requestedTab) ? requestedTab : 'overview'
+    const allowedTab = resolveSupplierWorkspaceTab(requestedTab, me?.myRole)
     setTab(allowedTab)
     if (requestedTab && requestedTab !== allowedTab) {
       const next = new URLSearchParams(searchParams)
       next.delete('tab')
       setSearchParams(next, { replace: true })
     }
-  }, [requestedTab, loading, isSupplierTab, searchParams, setSearchParams])
+  }, [requestedTab, loading, me?.myRole, searchParams, setSearchParams])
   const selectTab = useCallback((nextTab: TabId) => {
-    if (nextTab === 'team' && me?.myRole !== 'owner') return
-    if (nextTab === 'finance' && me?.myRole !== 'owner' && me?.myRole !== 'manager') return
-    setTab(nextTab)
+    if (!canAccessSupplierWorkspaceTab(nextTab, me?.myRole)) return
     const next = new URLSearchParams(searchParams)
     if (nextTab === 'overview') next.delete('tab')
     else next.set('tab', nextTab)
@@ -170,7 +161,6 @@ export default function SupplierWorkspace() {
     setToken(null)
     setMe(null)
     setDash(null)
-    setTab('overview')
     setCashbackRules([])
     setDefaultCb('1')
     setAddOpen(false)
