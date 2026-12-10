@@ -1,6 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { recommendationsToStages } from './odontogram-plan-sync'
+import { findOpenOdontogramPlan, recommendationsToStages } from './odontogram-plan-sync'
 import type { PlanRecommendation } from './odontogram'
+
+describe('odontogram-plan-sync plan ownership', () => {
+  it('does not select or overwrite an unrelated clinician-authored draft', () => {
+    const manual = { id: 'manual-1', title: 'План лечения пациента', status: 'draft' };
+    expect(findOpenOdontogramPlan([manual])).toBeUndefined();
+  });
+
+  it('reuses only an active odontogram-generated plan', () => {
+    const manual = { id: 'manual-1', title: 'План лечения пациента', status: 'draft' };
+    const generated = { id: 'odonto-1', title: 'План по одонтограмме · Тест', status: 'proposed' };
+    expect(findOpenOdontogramPlan([manual, generated])).toBe(generated);
+  });
+
+  it('does not reopen a completed odontogram plan', () => {
+    const completed = { id: 'odonto-1', title: 'План по одонтограмме · Тест', status: 'completed' };
+    expect(findOpenOdontogramPlan([completed])).toBeUndefined();
+  });
+});
 
 describe('odontogram-plan-sync', () => {
   it('groups recommendations into urgency stages', () => {
