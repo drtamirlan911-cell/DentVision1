@@ -117,16 +117,6 @@ export default function SupplierWorkspace() {
       setSearchParams(next, { replace: true })
     }
   }, [requestedTab, loading, isSupplierTab, searchParams, setSearchParams])
-  const selectTab = useCallback((nextTab: TabId) => {
-    if (nextTab === 'team' && me?.myRole !== 'owner') return
-    if (nextTab === 'finance' && me?.myRole !== 'owner' && me?.myRole !== 'manager') return
-    setTab(nextTab)
-    const next = new URLSearchParams(searchParams)
-    if (nextTab === 'overview') next.delete('tab')
-    else next.set('tab', nextTab)
-    setSearchParams(next)
-  }, [me?.myRole, searchParams, setSearchParams])
-
   const [addOpen, setAddOpen] = useState(false)
   const [promoOpen, setPromoOpen] = useState(false)
   const [form, setForm] = useState({ name: '', price: '', stock: '', category: '', description: '', imageUrl: '' })
@@ -722,8 +712,6 @@ export default function SupplierWorkspace() {
           steps={me?.myRole === 'owner'
             ? ['Проверьте новые заказы и сроки отгрузки', 'Контролируйте остатки, возвраты и выплаты', 'Проверьте команду и актуальность профиля компании']
             : ['Откройте «Продажи» и проверьте новые заказы клиник', 'Подготовьте заказ и зарегистрируйте отправку', 'Подтвердите вручение и сообщите о проблемах с остатками']}
-          actionLabel="Открыть заказы"
-          onAction={() => selectTab('sales')}
         />
       )}
 

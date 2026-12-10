@@ -70,13 +70,6 @@ export default function MedicalLabWorkspace() {
   const [activeSection, setActiveSection] = useState<'operations' | 'finance'>(() =>
     searchParams.get('tab') === 'finance' || (!canReadOperations && canReadFinance) ? 'finance' : 'operations',
   );
-  const selectSection = (section: 'operations' | 'finance') => {
-    setActiveSection(section);
-    const next = new URLSearchParams(searchParams);
-    if (section === 'finance') next.set('tab', 'finance');
-    else next.delete('tab');
-    setSearchParams(next);
-  };
   useEffect(() => {
     const availableSections = [
       ...(canReadOperations ? ['operations'] : []),
@@ -198,8 +191,6 @@ export default function MedicalLabWorkspace() {
           heading={roleGuide.heading}
           description={roleGuide.description}
           steps={roleGuide.steps}
-          actionLabel={isFinanceRole && canReadFinance ? 'Открыть финансы' : 'Открыть мои операции'}
-          onAction={() => selectSection(isFinanceRole && canReadFinance ? 'finance' : 'operations')}
         />
       )}
       {(!isLaboratoryWorkspace || (canReadOperations && activeSection === 'operations')) && (
