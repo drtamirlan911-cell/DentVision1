@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import type { Response as ExpressResponse } from 'express';
 import prisma from '../../lib/prisma.js';
 import { authenticate } from '../../middleware/auth.js';
 import { requirePermission } from '../../middleware/rbac.js';
@@ -33,7 +34,7 @@ const patientSelect = { id: true, firstName: true, lastName: true, phone: true }
 
 async function requireClinicalAppointmentWrite(
   req: AuthRequest,
-  res: Response,
+  res: ExpressResponse,
   body: Record<string, unknown>,
 ): Promise<boolean> {
   if (!hasClinicalAppointmentFields(body)) return true;
