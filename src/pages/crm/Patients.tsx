@@ -1,4 +1,4 @@
-﻿import React, { useState, useCallback, useEffect, useMemo } from 'react'
+﻿import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useOutletContext, useSearchParams, useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
@@ -150,9 +150,14 @@ export default function Patients() {
   const [selectedTooth, setSelectedTooth] = useState<number | null>(null)
   const [filterCat, setFilterCat] = useState('all')
   const [photos, setPhotos] = useState<Array<{ id: string; url: string; category: string; date: string; name: string; toothNumber: number | null }>>([])
+  const [photosPatientId, setPhotosPatientId] = useState<string | null>(null)
+  const photoLoadRequest = useRef(0)
+  const activePhotosPatientId = useRef<string | null>(selected?.id || null)
   const [photoToothNumber, setPhotoToothNumber] = useState<number | null>(() => parsePatientPhotoToothNumber(params.get('tooth')))
   const [photoCategory, setPhotoCategory] = useState('smile')
-  const photosForCategory = photos.filter((photo) => photo.category === photoCategory)
+  const photosForCategory = photosPatientId === selected?.id
+    ? photos.filter((photo) => photo.category === photoCategory)
+    : []
   const visiblePhotos = photoToothNumber === null
     ? photosForCategory
     : photosForCategory.filter((photo) => photo.toothNumber === photoToothNumber)
@@ -170,6 +175,8 @@ export default function Patients() {
   const [openPlanIds, setOpenPlanIds] = useState<Set<string>>(new Set())
   const [patientReferrals, setPatientReferrals] = useState<any[]>([])
   const [patientAudit, setPatientAudit] = useState<any[]>([])
+  const [patientAuditPatientId, setPatientAuditPatientId] = useState<string | null>(null)
+  const visiblePatientAudit = patientAuditPatientId === selected?.id ? patientAudit : []
   const [patientAuditLoading, setPatientAuditLoading] = useState(false)
   const [ccStatus, setCcStatus] = useState<'none' | 'pending' | 'approved' | 'declined' | null>(null)
   const [ccRequesting, setCcRequesting] = useState(false)
@@ -202,14 +209,27 @@ export default function Patients() {
   useEffect(() => {
     if (!selected?.id || activeTab !== 'history' || !canReadPatientAudit) {
       setPatientAudit([])
+      setPatientAuditPatientId(null)
       setPatientAuditLoading(false)
       return
     }
     let cancelled = false
+    setPatientAudit([])
+    setPatientAuditPatientId(null)
     setPatientAuditLoading(true)
     api.getPatientAudit(selected.id)
-      .then((rows) => { if (!cancelled) setPatientAudit(rows || []) })
-      .catch(() => { if (!cancelled) setPatientAudit([]) })
+      .then((rows) => {
+        if (!cancelled) {
+          setPatientAudit(rows || [])
+          setPatientAuditPatientId(selected.id)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPatientAudit([])
+          setPatientAuditPatientId(selected.id)
+        }
+      })
       .finally(() => { if (!cancelled) setPatientAuditLoading(false) })
     return () => { cancelled = true }
   }, [selected?.id, activeTab, canReadPatientAudit])
@@ -324,26 +344,43 @@ export default function Patients() {
   }
 
   const loadPhotos = async (patientId: string) => {
+    // An upload may finish after the user has switched patients. Never let an
+    // older closure initiate a request for a patient that is no longer active.
+    if (activePhotosPatientId.current !== patientId) return
+    const requestId = ++photoLoadRequest.current
+    setPhotos([])
+    setPhotosPatientId(null)
     setPhotosLoading(true)
     try {
       const list = await api.getPatientImages(patientId)
+      if (photoLoadRequest.current !== requestId || activePhotosPatientId.current !== patientId) return
       setPhotos((list || []).map(mapPatientImageToUi))
+      setPhotosPatientId(patientId)
     } catch {
-      setPhotos([])
+      if (photoLoadRequest.current === requestId && activePhotosPatientId.current === patientId) {
+        setPhotos([])
+        setPhotosPatientId(patientId)
+      }
     } finally {
-      setPhotosLoading(false)
+      if (photoLoadRequest.current === requestId) setPhotosLoading(false)
     }
   }
 
   useEffect(() => {
+    activePhotosPatientId.current = selected?.id || null
     if (!selected?.id || !canReadClinicalChart) {
+      photoLoadRequest.current += 1
       setPhotos([])
+      setPhotosPatientId(null)
       setPhotosLoading(false)
       return
     }
-    loadPhotos(selected.id)
+    void loadPhotos(selected.id)
     // loadPhotos defined inline, varies per render
     // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => {
+      photoLoadRequest.current += 1
+    }
   }, [selected?.id, canReadClinicalChart])
 
   useEffect(() => {
@@ -1587,11 +1624,11 @@ export default function Patients() {
                       <p className="text-sm font-bold text-txt-primary mb-3">История изменений зубной карты</p>
                       {patientAuditLoading ? (
                         <p className="text-xs text-txt-muted">Загружаем журнал изменений…</p>
-                      ) : patientAudit.filter((entry: any) => Array.isArray(entry.details?.toothChanges) && entry.details.toothChanges.length > 0).length === 0 ? (
+                      ) : visiblePatientAudit.filter((entry: any) => Array.isArray(entry.details?.toothChanges) && entry.details.toothChanges.length > 0).length === 0 ? (
                         <p className="text-xs text-txt-muted">Изменения зубов пока не зарегистрированы.</p>
                       ) : (
                         <div className="space-y-2">
-                          {patientAudit.filter((entry: any) => Array.isArray(entry.details?.toothChanges) && entry.details.toothChanges.length > 0).map((entry: any) => (
+                          {visiblePatientAudit.filter((entry: any) => Array.isArray(entry.details?.toothChanges) && entry.details.toothChanges.length > 0).map((entry: any) => (
                             <article key={entry.id} className="rounded-xl border border-bdr-subtle bg-white/[0.02] p-3">
                               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                                 <span className="text-xs font-semibold text-txt-primary">{entry.userName || entry.userId || 'Система'}</span>
