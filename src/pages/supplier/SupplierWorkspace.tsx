@@ -637,12 +637,12 @@ export default function SupplierWorkspace() {
             <p className="text-sm text-txt-muted">
               {selectedSupplier ? activeWorkspace?.name || 'Активный поставщик' : 'Организации поставщиков доступны в списке рабочих пространств.'}
             </p>
-            <Button className="min-h-11" disabled={contextSwitching} onClick={() => {
-              if (selectedSupplier && activeWorkspace?.scopeId) void enterSupplier(activeWorkspace.scopeId)
-              else navigate('/workspaces')
-            }}>
-              {selectedSupplier ? (contextSwitching ? 'Открываем…' : 'Повторить загрузку') : 'Открыть рабочие пространства'}
-            </Button>
+            {selectedSupplier && activeWorkspace?.scopeId && (
+              <Button className="min-h-11" disabled={contextSwitching} onClick={() => void enterSupplier(activeWorkspace.scopeId)}>
+                {contextSwitching ? 'Открываем…' : 'Повторить загрузку'}
+              </Button>
+            )}
+
           </CardContent>
         </Card>
       </div>
