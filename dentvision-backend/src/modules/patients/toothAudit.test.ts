@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { diffToothMaps } from './toothAudit.js'
 
+describe('hasToothMapUpdate', () => {
+  it('supports canonical, nested and explicit clear payloads', async () => {
+    const { hasToothMapUpdate } = await import('./toothAudit.js')
+    expect(hasToothMapUpdate({ teeth: {} })).toBe(true)
+    expect(hasToothMapUpdate({ medicalHistory: { teeth: {} } })).toBe(true)
+    expect(hasToothMapUpdate({ medicalHistory: null })).toBe(true)
+    expect(hasToothMapUpdate({ medicalHistory: { allergies: ['latex'] } })).toBe(false)
+    expect(hasToothMapUpdate({ notes: 'unrelated' })).toBe(false)
+  })
+})
+
 describe('diffToothMaps', () => {
   it('records the FDI tooth and before/after status and surface changes', () => {
     expect(diffToothMaps(

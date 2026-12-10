@@ -54,6 +54,18 @@ function snapshot(value: unknown): { visible: ToothAuditSnapshot; diagnosis: str
   }
 }
 
+/**
+ * Return true when this request explicitly replaces or clears the tooth map.
+ * The API accepts both the canonical top-level "teeth" field and nested
+ * medicalHistory.teeth payloads from older integrations.
+ */
+export function hasToothMapUpdate(body: Record<string, unknown>): boolean {
+  if (body.teeth !== undefined) return true
+  if (body.medicalHistory === null) return true
+  const history = asRecord(body.medicalHistory)
+  return Boolean(history && Object.prototype.hasOwnProperty.call(history, 'teeth'))
+}
+
 /** Build a privacy-conscious before/after diff for the immutable patient audit log. */
 export function diffToothMaps(beforeMap: unknown, afterMap: unknown): ToothAuditChange[] {
   const before = asRecord(beforeMap) || {}

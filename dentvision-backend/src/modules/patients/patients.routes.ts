@@ -2,7 +2,7 @@ import { Router, type NextFunction, type Response } from 'express';
 import { createHash } from 'node:crypto';
 import prisma from '../../lib/prisma.js';
 import { syncTeeth } from './teethStore.js';
-import { diffToothMaps } from './toothAudit.js';
+import { diffToothMaps, hasToothMapUpdate } from './toothAudit.js';
 import { authenticate } from '../../middleware/auth.js';
 import { requirePermission } from '../../middleware/rbac.js';
 import { resolveUserPermissions } from '../../lib/resolvePermissions.js';
@@ -218,7 +218,7 @@ patientsRouter.post('/', requirePatientMutationPermission, guardPatientCreate, a
       ? (previousHistory as Record<string, unknown>).teeth
       : undefined;
     const history = mergePatientMedicalHistory(existing?.medicalHistory, body);
-    const toothChanges = existing && body.teeth !== undefined
+    const toothChanges = existing && hasToothMapUpdate(body)
       ? diffToothMaps(previousTeeth, history.teeth)
       : [];
     const iinTouched=body.iin!==undefined||body.noIinReason!==undefined; let iinFields:PatientIinFields|undefined;if(!existing||iinTouched)iinFields=await buildPatientIinFields({iin:body.iin,noIinReason:body.noIinReason,clinicId,excludePatientId:existing?.id,birthDate:(body.dob||body.birthDate)??existing?.birthDate??null,gender:body.gender??existing?.gender??null,required:!existing});
@@ -292,7 +292,7 @@ patientsRouter.patch('/:id', requirePatientMutationPermission, requireClinicWrit
       ? (previousHistory as Record<string, unknown>).teeth
       : undefined;
     const history = mergePatientMedicalHistory(existing.medicalHistory, body);
-    const toothChanges = body.teeth !== undefined ? diffToothMaps(previousTeeth, history.teeth) : [];
+    const toothChanges = hasToothMapUpdate(body) ? diffToothMaps(previousTeeth, history.teeth) : [];
     const data = {
       firstName: names.firstName,
       lastName: names.lastName,
