@@ -1038,8 +1038,13 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
               await group.click();
             }
 
+            await expect(
+              drawer.getByRole('button', { name: 'Производство', exact: true }).last(),
+              'mobile drawer must expose the production-board route',
+            ).toBeVisible();
+
             const expectedWorkflows = [
-              'Производство', 'Мои приоритетные задачи', 'Материалы', 'Очередь QC',
+              'Мои приоритетные задачи', 'Материалы', 'Очередь QC',
               'Команда и назначения', 'Услуги и цены', 'Отправка и выдача', 'Счета и выплаты',
             ];
             for (const label of expectedWorkflows) {
