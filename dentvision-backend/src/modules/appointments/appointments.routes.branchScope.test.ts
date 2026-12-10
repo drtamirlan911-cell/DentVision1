@@ -14,6 +14,15 @@ describe('appointment branch isolation contract', () => {
     expect(source).not.toContain('conflicts.map(serializeAppointment)');
   });
 
+  it('role-scopes all appointment mutation and conflict responses', () => {
+    expect(source).toContain('conflicts.map((appointment) => serializeAppointmentForRole(appointment, req.user?.role))');
+    expect(source).toContain('scheduleWarnings = conflicts.map((appointment) => serializeAppointmentForRole(appointment, req.user?.role))');
+    expect(source).toContain('data: serializeAppointmentForRole(appointment, req.user?.role)');
+    expect(source).toContain('appointment: serializeAppointmentForRole(appointment, req.user?.role)');
+    expect(source).not.toContain('serializeAppointment(appointment)');
+    expect(source).not.toContain('conflicts.map(serializeAppointment)');
+  });
+
   it('resolves branch access from the canonical clinic IAM helper', () => {
     expect(source).toContain("from '../../lib/clinicBranchAccess.js'");
     expect(source).toContain('resolveClinicBranchAccess({');
