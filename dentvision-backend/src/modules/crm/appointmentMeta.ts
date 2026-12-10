@@ -149,6 +149,12 @@ export function serializeAppointment(row: {
   };
 }
 
+/** Clinical fields must never be writable through a generic appointment form by front-desk roles. */
+export function hasClinicalAppointmentFields(body: Record<string, unknown> | null | undefined): boolean {
+  if (!body) return false;
+  return ['diagnosis', 'toothNumber'].some((field) => body[field] !== undefined);
+}
+
 /**
  * Clinic schedule reads are shared by clinical and front-desk roles. Roles
  * without clinical-chart access may see the operational appointment slot, but
