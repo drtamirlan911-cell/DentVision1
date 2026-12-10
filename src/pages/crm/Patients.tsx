@@ -24,7 +24,7 @@ import { Avatar } from '../../components/ui/ds/Avatar'
 import { PaymentQrPanel } from '@/components/payments/PaymentQrPanel'
 import { Odontogram3D, SurfaceEditor, AutoTreatmentPlan, ToothLegend } from '../../components/Odontogram3D'
 import { syncOdontogramToTreatmentPlan } from '@/lib/odontogram-plan-sync'
-import { getPatientPhotoToothNumber, parsePatientPhotoToothNumber } from '@/lib/patient-photo'
+import { canManagePatientPhotos, getPatientPhotoToothNumber, parsePatientPhotoToothNumber } from '@/lib/patient-photo'
 import { getSurfaceDisplayKey, statusLabel, type SurfaceKey } from '@/lib/odontogram'
 import { T, PATIENT_CATEGORY, calculateAge, formatPhone, fd, tg, gid, today } from '../../utils/constants'
 import { cn, formatMoney } from '../../lib/utils'
@@ -106,6 +106,7 @@ export default function Patients() {
   const canReadClinicalChart = chartRole
   const permissionList = Array.isArray(permissions) ? permissions : []
   const canReadPatientAudit = permissionList.includes('*') || permissionList.includes('audit.read')
+  const canManagePhotos = canManagePatientPhotos(permissionList, activeRole, !permissionsNotLoaded, readOnly)
   const permissionsNotLoaded = permissionList.length === 0
   const canReadBilling = permissionList.includes('*') || permissionList.some(key => ['billing.read', 'billing.write', 'billing.manage', 'billing.delete'].includes(key)) || (permissionsNotLoaded && chartRole)
   const canWriteBilling = permissionList.includes('*') || permissionList.some(key => ['billing.write', 'billing.manage'].includes(key)) || (permissionsNotLoaded && ['OWNER', 'DIRECTOR', 'ADMIN', 'SUPERADMIN', 'CASHIER'].includes(activeRole))
@@ -561,6 +562,10 @@ export default function Patients() {
   }
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!canManagePhotos) {
+      showToast('Недостаточно прав для загрузки снимков пациента', 'warning')
+      return
+    }
     const files = Array.from(e.target.files || [])
     if (!files.length) return
     if (!selected?.id) {
@@ -1541,11 +1546,17 @@ export default function Patients() {
                     ))}
                   </div>
 
-                  <label className="flex flex-col items-center justify-center p-6 sm:p-8 border-2 border-dashed border-bdr rounded-xl cursor-pointer text-txt-secondary text-sm hover:border-dv-gold/40 hover:text-dv-gold transition-all mb-4">
-                    <input type="file" accept="image/*" multiple onChange={handlePhotoUpload} className="hidden" />
-                    <Camera size={32} className="mb-2 text-txt-muted" />
-                    Нажмите для загрузки фото
-                  </label>
+                  {canManagePhotos ? (
+                    <label className="flex flex-col items-center justify-center p-6 sm:p-8 border-2 border-dashed border-bdr rounded-xl cursor-pointer text-txt-secondary text-sm hover:border-dv-gold/40 hover:text-dv-gold transition-all mb-4">
+                      <input type="file" accept="image/*" multiple onChange={handlePhotoUpload} className="hidden" />
+                      <Camera size={32} className="mb-2 text-txt-muted" />
+                      Нажмите для загрузки фото
+                    </label>
+                  ) : (
+                    <p className="mb-4 rounded-lg border border-bdr-subtle bg-surface-1/40 px-3 py-2 text-xs text-txt-muted">
+                      Просмотр снимков доступен. Для загрузки и удаления требуется право записи в карту пациента.
+                    </p>
+                  )}
 
                   {photosLoading ? (
                     <p className="py-6 text-center text-sm text-txt-muted">Загружаем снимки…</p>
@@ -1557,19 +1568,23 @@ export default function Patients() {
                           <div className="flex items-center justify-between gap-2 p-2 text-xs text-txt-muted">
                             <span>{fd(photo.date)}</span>
                             <span>{photo.toothNumber !== null ? `Зуб ${photo.toothNumber}` : 'Общий снимок'}</span>
-                            <button
-                              onClick={async () => {
-                                try {
-                                  await api.deletePhoto(photo.id)
-                                  setPhotos(prev => prev.filter(p => p.id !== photo.id))
-                                } catch {
-                                  showToast('Не удалось удалить фото', 'error')
-                                }
-                              }}
-                              className="text-error/60 hover:text-error transition-colors"
-                            >
-                              <Trash2 size={14} />
-                            </button>
+                            {canManagePhotos && (
+                              <button
+                                type="button"
+                                aria-label={`Удалить снимок ${photo.name || photo.id}`}
+                                onClick={async () => {
+                                  try {
+                                    await api.deletePhoto(photo.id)
+                                    setPhotos(prev => prev.filter(p => p.id !== photo.id))
+                                  } catch {
+                                    showToast('Не удалось удалить фото', 'error')
+                                  }
+                                }}
+                                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-md text-error/60 transition-colors hover:text-error focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-error"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            )}
                           </div>
                         </div>
                       ))}

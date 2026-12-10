@@ -22,3 +22,22 @@ export function getPatientPhotoToothNumber(metadata: unknown): number | null {
   if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return null
   return parsePatientPhotoToothNumber((metadata as Record<string, unknown>).toothNumber)
 }
+
+
+/**
+ * Image upload/deletion requires patient.write (or its legacy plural alias).
+ * A read-only role may view the photo protocol but must not see write controls.
+ */
+export function canManagePatientPhotos(
+  permissions: readonly string[],
+  role: string | null | undefined,
+  permissionsLoaded: boolean,
+  readOnly: boolean,
+): boolean {
+  if (readOnly) return false
+  if (permissions.includes('*') || permissions.includes('patient.write') || permissions.includes('patients.write')) {
+    return true
+  }
+  if (permissionsLoaded) return false
+  return ['OWNER', 'DIRECTOR', 'ADMIN', 'DOCTOR', 'SUPERADMIN'].includes(String(role || '').toUpperCase())
+}

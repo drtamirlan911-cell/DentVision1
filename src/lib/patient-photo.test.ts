@@ -23,3 +23,33 @@ describe('patient photo tooth association', () => {
     expect(getPatientPhotoToothNumber(null)).toBeNull()
   })
 })
+
+
+describe('canManagePatientPhotos', () => {
+  it('allows explicit scoped patient-write permission', async () => {
+    const { canManagePatientPhotos } = await import('./patient-photo')
+    expect(canManagePatientPhotos(['patients.write'], 'CASHIER', true, false)).toBe(true)
+    expect(canManagePatientPhotos(['patient.write'], 'ASSISTANT', true, false)).toBe(true)
+    expect(canManagePatientPhotos(['*'], 'SUPPORT', true, false)).toBe(true)
+  })
+
+  it('does not expose write controls to loaded read-only roles', async () => {
+    const { canManagePatientPhotos } = await import('./patient-photo')
+    expect(canManagePatientPhotos(['patients.read'], 'CASHIER', true, false)).toBe(false)
+    expect(canManagePatientPhotos(['patients.read'], 'ASSISTANT', true, false)).toBe(false)
+    expect(canManagePatientPhotos([], 'DOCTOR', true, false)).toBe(false)
+  })
+
+  it('uses a conservative role fallback only while permissions are loading', async () => {
+    const { canManagePatientPhotos } = await import('./patient-photo')
+    expect(canManagePatientPhotos([], 'DOCTOR', false, false)).toBe(true)
+    expect(canManagePatientPhotos([], 'OWNER', false, false)).toBe(true)
+    expect(canManagePatientPhotos([], 'CASHIER', false, false)).toBe(false)
+    expect(canManagePatientPhotos([], 'ASSISTANT', false, false)).toBe(false)
+  })
+
+  it('never exposes photo write controls in a read-only workspace', async () => {
+    const { canManagePatientPhotos } = await import('./patient-photo')
+    expect(canManagePatientPhotos(['*'], 'SUPERADMIN', true, true)).toBe(false)
+  })
+})
