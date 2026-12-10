@@ -474,14 +474,14 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
       return [
         group('employer-recruitment', 'Работа с кандидатами', [
           item('vacancies', 'Отклики и собеседования', '/employer', 'employer'),
-          item('jobs-market', 'Рынок специалистов', '/jobs', 'jobs'),
+          item('jobs-market', 'Рынок специалистов', '/employer?section=candidates', 'employer'),
         ]),
       ]
     }
     return [
       group('employer-management', 'Управление наймом', [
         item('vacancies', 'Вакансии и найм', '/employer', 'employer'),
-        item('jobs-market', 'Рынок специалистов', '/jobs', 'jobs'),
+        item('jobs-market', 'Рынок специалистов', '/employer?section=candidates', 'employer'),
       ]),
     ]
   }

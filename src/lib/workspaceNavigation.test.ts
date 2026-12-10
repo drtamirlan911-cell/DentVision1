@@ -190,9 +190,15 @@ describe('workspace home navigation', () => {
       .toBe('/diagnostics/results')
   })
 
-  it('gives employer recruiters a candidate-focused menu', () => {
+  it('gives employer recruiters a candidate-focused menu with a deep link to the resume database', () => {
     const items = getWorkspaceNavigationGroups('EMPLOYER', 'employer_recruiter').flatMap((entry) => entry.items)
     expect(items.map((entry) => entry.label)).toEqual(['Отклики и собеседования', 'Рынок специалистов'])
+    expect(items.find((entry) => entry.id === 'jobs-market')?.path).toBe('/employer?section=candidates')
+  })
+
+  it('gives employer owners a direct candidate database route', () => {
+    const items = getWorkspaceNavigationGroups('EMPLOYER', 'employer_owner').flatMap((entry) => entry.items)
+    expect(items.find((entry) => entry.id === 'jobs-market')?.path).toBe('/employer?section=candidates')
   })
 
   it('keeps employer viewers on vacancy and hiring status monitoring', () => {

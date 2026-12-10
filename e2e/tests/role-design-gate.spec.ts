@@ -190,8 +190,8 @@ const RESPONSIVE_ROUTES_BY_ROLE: Record<string, string[]> = {
   'supplier-owner': ['/supplier','/supplier?tab=team','/supplier?tab=finance'],
   'supplier-manager': ['/supplier','/supplier?tab=sales','/supplier?tab=finance'],
   'supplier-seller': ['/supplier','/supplier?tab=sales','/supplier?tab=stock','/supplier?tab=returns'],
-  'employer-owner': ['/employer','/jobs','/profile'],
-  'employer-recruiter': ['/employer','/jobs','/profile'],
+  'employer-owner': ['/employer','/employer?section=candidates','/jobs','/profile'],
+  'employer-recruiter': ['/employer','/employer?section=candidates','/jobs','/profile'],
   'employer-viewer': ['/employer','/jobs','/profile'],
   patient: ['/patient-portal','/profile','/shop'],
   'diagnostic-owner': ['/diagnostics/center','/diagnostics/referrals','/diagnostics/results'],
@@ -847,6 +847,12 @@ async function auditRoute(page: Page, role: Role, route: string, shouldBeAllowed
     current = new URL(page.url());
   }
   await waitForRouteActivity(page, role.id, route);
+  if (route === '/employer?section=candidates') {
+    await expect(
+      page.locator('#employer-candidate-market'),
+      role.id + ': candidate market deep link did not render its destination',
+    ).toHaveCount(1);
+  }
 
   // DOM content, route policy and visual semantics are asserted live in-browser. Do not
   // persist full HTML/text for every passing route: this checkpoint uploads role evidence

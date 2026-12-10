@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, Navigate } from 'react-router-dom';
-import { BriefcaseBusiness, Users, Plus, ArrowLeft, RefreshCw, CalendarClock, Pencil, PauseCircle, PlayCircle } from 'lucide-react';
+import { useNavigate, Navigate, useSearchParams } from 'react-router-dom';
+import { BriefcaseBusiness, Users, Plus, RefreshCw, CalendarClock, Pencil, PauseCircle, PlayCircle } from 'lucide-react';
 import { Card } from '@/components/ui/ds/Card';
 import { Badge } from '@/components/ui/ds/Badge';
 import { Button } from '@/components/ui/ds/Button';
@@ -86,6 +86,9 @@ const EMPTY_FORM = {
 
 export default function JobsEmployerWorkspace() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const requestedSection = searchParams.get('section');
+  const candidateMarketRef = useRef<HTMLDivElement>(null);
   const toast = useToast();
   const { isAuthenticated, loading: authLoading, activeWorkspace } = useAuth();
   const workspaceContextKey = JSON.stringify([
@@ -265,6 +268,11 @@ export default function JobsEmployerWorkspace() {
     else setResumes([]);
   }, [workspaceStatus?.canPublish, loadResumes]);
 
+  useEffect(() => {
+    if (requestedSection !== 'candidates' || loading || !workspaceStatus) return;
+    candidateMarketRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [requestedSection, loading, workspaceStatus?.canPublish, resumesLoading]);
+
   if (authLoading) return <div className="p-8 text-sm text-txt-muted">Загружаем кабинет работодателя…</div>;
   if (!isAuthenticated) return <Navigate to="/login?returnUrl=%2Femployer" replace />;
   if (activeWorkspace?.scopeType !== 'EMPLOYER') {
@@ -442,14 +450,9 @@ export default function JobsEmployerWorkspace() {
         subtitle={activeWorkspace?.name || 'Вакансии и подбор специалистов'}
         icon={<BriefcaseBusiness size={20} />}
         actions={
-          <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" className="min-h-11" onClick={() => navigate('/jobs')}>
-              <ArrowLeft size={15} /> Рынок вакансий
-            </Button>
-            <Button className="min-h-11" disabled={workspaceStatus?.canPublish !== true} onClick={() => { setEditingVacancyId(null); setForm(EMPTY_FORM); setShowForm(true); }}>
-              <Plus size={15} /> Новая вакансия
-            </Button>
-          </div>
+          <Button className="min-h-11" disabled={workspaceStatus?.canPublish !== true} onClick={() => { setEditingVacancyId(null); setForm(EMPTY_FORM); setShowForm(true); }}>
+            <Plus size={15} /> Новая вакансия
+          </Button>
         }
       />
 
@@ -677,7 +680,9 @@ export default function JobsEmployerWorkspace() {
         </Card>
       </div>
 
-      {workspaceStatus?.canPublish === true && (
+      {(workspaceStatus?.canPublish === true || requestedSection === 'candidates') && (
+        <div ref={candidateMarketRef} id="employer-candidate-market" className="scroll-mt-6">
+          {workspaceStatus?.canPublish === true ? (
         <Card padding="md" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -739,6 +744,15 @@ export default function JobsEmployerWorkspace() {
           )}
           <p className="text-xs text-txt-muted">Контактные данные и идентификаторы кандидатов не раскрываются в каталоге резюме.</p>
         </Card>
+          ) : (
+            <Card padding="md" className="space-y-2">
+              <h2 className="font-semibold text-txt-primary">Рынок специалистов пока недоступен</h2>
+              <p className="text-sm text-txt-secondary">
+                База резюме откроется после юридической проверки работодателя, подписания документов владельцем и активации DentVision.
+              </p>
+            </Card>
+          )}
+        </div>
       )}
     </main>
   );
