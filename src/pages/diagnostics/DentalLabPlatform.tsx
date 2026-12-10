@@ -7,7 +7,6 @@ import { Badge } from '@/components/ui/ds/Badge';
 import { Button } from '@/components/ui/ds/Button';
 import { PageHeader } from '@/components/ui/ds/StatCard';
 import { QueryError } from '@/components/ui/ds/QueryError';
-import { Tabs } from '@/components/ui/ds/Misc';
 import { getLabPlatformDashboard, getLabPlatformFinance, getLabPlatformOrderLifecycle, getLabPlatformOrders, getLabPlatformTeam, assignLabTechnician, issueLabPlatformInvoice, requestLabPlatformPayout, updateLabPlatformOrderStatus, updateLabPlatformQualityControl, updateLabPlatformRemakeRequest, createLabPlatformShipment, confirmLabPlatformDelivery, type LabPlatformOrder } from '@/utils/labPlatformApi';
 import DentalLabServicesTab from './DentalLabServicesTab';
 import DentalLabMaterialsTab from './DentalLabMaterialsTab';
@@ -435,20 +434,6 @@ export default function DentalLabPlatform() {
   const d = dashboard.data;
   if (!d) return <div className="p-6"><QueryError what="данные кабинета лаборатории" onRetry={() => dashboard.refetch()} /></div>;
 
-  const tabs = [
-    ...(canPerformQc ? [{ id: 'quality', label: 'Контроль качества', icon: <CheckCircle2 size={14} /> }] : []),
-    ...(canReadProduction ? [
-      { id: 'board', label: 'Производство', icon: <Wrench size={14} /> },
-      { id: 'priority', label: 'Приоритет', icon: <AlertTriangle size={14} /> },
-      { id: 'materials', label: 'Материалы', icon: <PackageCheck size={14} /> },
-    ] : []),
-    ...(canManageQc ? [
-      { id: 'team', label: 'Команда', icon: <Users size={14} /> },
-      { id: 'services', label: 'Услуги и цены', icon: <PackageCheck size={14} /> },
-    ] : []),
-    ...(canManageShipping ? [{ id: 'shipping', label: 'Выдача и доставка', icon: <Truck size={14} /> }] : []),
-    ...(canManageFinance ? [{ id: 'finance', label: 'Финансы', icon: <Wallet size={14} /> }] : []),
-  ];
   const roleGuide = !canReadProduction && canManageFinance
     ? {
         role: 'Финансовый специалист',
@@ -520,9 +505,6 @@ export default function DentalLabPlatform() {
           <div className="flex items-center gap-2 text-xs text-txt-muted"><CheckCircle2 size={15} /> {d.totals.all} заказов</div>
         </div>
       </Card>
-      <div className="md:hidden">
-        <Tabs tabs={tabs} active={effectiveTab} onChange={changeTab} wrap />
-      </div>
       {effectiveTab === 'board' && <>
         <div className="flex gap-2 overflow-x-auto pb-1">
           <Button size="sm" variant={!filter ? 'secondary' : 'ghost'} onClick={() => setFilter(undefined)}>Все</Button>

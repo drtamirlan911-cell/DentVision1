@@ -3,7 +3,7 @@ import { ListSkeleton } from '@/components/ui/ds';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import * as api from '@/utils/api';
-import { GraduationCap, BookOpen, Wallet, BarChart3, Plus, Trash2, Users, Award, Building2, Camera, ImageIcon, Radio, BookMarked } from 'lucide-react';
+import { GraduationCap, BookOpen, Wallet, BarChart3, Plus, Trash2, Users, Award, Camera, ImageIcon, Radio, BookMarked } from 'lucide-react';
 import { useAuth, useAuthStore } from '@/store/auth.store';
 import { beginWorkspaceRequest, isWorkspaceRequestCurrent, selectWorkspaceContext } from '@/lib/workspaceContext';
 import { useToast } from '@/components/ui/ds/Toast';
@@ -70,12 +70,6 @@ export default function SchoolWorkspace() {
   const requestedTab = searchParams.get('tab');
   const tab: 'courses' | 'analytics' | 'finance' | 'profile' =
     requestedTab === 'analytics' || requestedTab === 'finance' || requestedTab === 'profile' ? requestedTab : 'courses';
-  const selectTab = useCallback((nextTab: typeof tab) => {
-    const next = new URLSearchParams(searchParams);
-    if (nextTab === 'courses') next.delete('tab');
-    else next.set('tab', nextTab);
-    setSearchParams(next);
-  }, [searchParams, setSearchParams]);
   const [loading, setLoading] = useState(true);
   const [contexts, setContexts] = useState<LecturerCtx[]>([]);
   const [token, setToken] = useState<string | null>(null);
@@ -438,13 +432,6 @@ export default function SchoolWorkspace() {
     );
   }
 
-  const TABS: Array<{ id: typeof tab; label: string; icon: React.ReactNode }> = [
-    { id: 'courses', label: 'Продукты', icon: <BookOpen size={15} /> },
-    { id: 'analytics', label: 'Аналитика', icon: <BarChart3 size={15} /> },
-    { id: 'finance', label: 'Финансы и выплаты', icon: <Wallet size={15} /> },
-    { id: 'profile', label: 'Профиль', icon: <Building2 size={15} /> },
-  ];
-
   const filteredProducts = listFilter === 'all'
     ? courses
     : courses.filter((c) => String(c.format || 'course') === listFilter);
@@ -471,22 +458,6 @@ export default function SchoolWorkspace() {
           onAction={() => { setForm({ ...EMPTY_FORM }); setAddOpen(true); }}
         />
       )}
-
-      <nav aria-label="Разделы кабинета лектора" className="md:hidden mt-4 flex gap-1 overflow-x-auto border-b border-white/[0.06]">
-        {TABS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            aria-current={tab === item.id ? 'page' : undefined}
-            onClick={() => selectTab(item.id)}
-            className={`flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
-              tab === item.id ? 'border-dv-gold text-dv-gold' : 'border-transparent text-txt-muted hover:text-txt-primary'
-            }`}
-          >
-            {item.icon}{item.label}
-          </button>
-        ))}
-      </nav>
 
       {tab === 'courses' && (
         <div>

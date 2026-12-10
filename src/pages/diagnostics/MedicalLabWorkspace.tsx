@@ -202,20 +202,6 @@ export default function MedicalLabWorkspace() {
           onAction={() => selectSection(isFinanceRole && canReadFinance ? 'finance' : 'operations')}
         />
       )}
-      {isLaboratoryWorkspace && (canReadOperations || canReadFinance) && (
-        <div role="group" aria-label="Разделы медицинской лаборатории" className="md:hidden flex flex-wrap gap-2 border-b border-bdr-subtle pb-3">
-          {canReadOperations && (
-            <Button id="medical-lab-operations-tab" aria-pressed={activeSection === 'operations'} variant={activeSection === 'operations' ? 'primary' : 'secondary'} size="sm" onClick={() => selectSection('operations')}>
-              Операции и образцы
-            </Button>
-          )}
-          {canReadFinance && (
-            <Button id="medical-lab-finance-tab" aria-pressed={activeSection === 'finance'} variant={activeSection === 'finance' ? 'primary' : 'secondary'} size="sm" onClick={() => selectSection('finance')}>
-              Финансы
-            </Button>
-          )}
-        </div>
-      )}
       {(!isLaboratoryWorkspace || (canReadOperations && activeSection === 'operations')) && (
         <section id="medical-lab-operations-panel" aria-label="Операции и образцы" tabIndex={0} className="space-y-6">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">

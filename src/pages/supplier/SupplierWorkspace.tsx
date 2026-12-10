@@ -3,8 +3,8 @@ import { ListSkeleton } from '@/components/ui/ds';
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Store, Package, Wallet, BarChart3, Plus, Trash2, CheckCircle2, Clock,
-  ShieldCheck, Building2, Sparkles, TrendingUp, AlertTriangle, RotateCcw,
-  Megaphone, Tag, Star, Truck, ArrowRight, Box, Percent, Camera, ImageIcon, Users,
+  ShieldCheck, Sparkles, TrendingUp, AlertTriangle, RotateCcw,
+  Megaphone, Tag, Star, Truck, ArrowRight, Box, Percent, Camera, ImageIcon,
 } from 'lucide-react'
 import * as api from '@/utils/api'
 import { useAuth, useAuthStore } from '@/store/auth.store'
@@ -684,19 +684,6 @@ export default function SupplierWorkspace() {
     )
   }
 
-  const TABS: Array<{ id: TabId; label: string; icon: React.ReactNode; count?: number }> = [
-    { id: 'overview', label: 'Обзор', icon: <Sparkles size={15} /> },
-    { id: 'sales', label: 'Продажи', icon: <Truck size={15} />, count: (dash?.orders || []).length },
-    { id: 'stock', label: 'Остатки', icon: <Box size={15} />, count: kpis.lowStockCount },
-    { id: 'returns', label: 'Возвраты', icon: <RotateCcw size={15} />, count: kpis.openReturns },
-    { id: 'ads', label: 'Реклама', icon: <Megaphone size={15} /> },
-    { id: 'analytics', label: 'Спрос', icon: <BarChart3 size={15} /> },
-    ...(me?.myRole === 'owner' || me?.myRole === 'manager' ? [{ id: 'finance' as const, label: 'Финансы и выплаты', icon: <Wallet size={15} /> }] : []),
-    { id: 'catalog', label: 'Каталог', icon: <Package size={15} /> },
-    ...(me?.myRole === 'owner' ? [{ id: 'team' as const, label: 'Команда', icon: <Users size={15} /> }] : []),
-    { id: 'profile', label: 'Профиль', icon: <Building2 size={15} /> },
-  ]
-
   return (
     <div className="p-4 md:p-6 max-w-full xl:max-w-[1280px] overflow-x-hidden mx-auto space-y-5">
       <PageHeader
@@ -739,25 +726,6 @@ export default function SupplierWorkspace() {
           onAction={() => selectTab('sales')}
         />
       )}
-
-      <nav aria-label="Разделы кабинета поставщика" className="md:hidden flex gap-1 overflow-x-auto border-b border-white/[0.06] pb-px">
-        {TABS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            aria-current={tab === item.id ? 'page' : undefined}
-            onClick={() => selectTab(item.id)}
-            className={`flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition-colors ${
-              tab === item.id ? 'border-dv-gold text-dv-gold' : 'border-transparent text-txt-muted hover:text-txt-primary'
-            }`}
-          >
-            {item.icon}{item.label}
-            {item.count != null && item.count > 0 && (
-              <span className="ml-1 rounded-full bg-surface-2 px-1.5 py-0.5 text-[10px]">{item.count}</span>
-            )}
-          </button>
-        ))}
-      </nav>
 
       <AnimatePresence mode="wait">
         <motion.div
