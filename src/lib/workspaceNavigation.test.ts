@@ -220,6 +220,40 @@ describe('workspace home navigation', () => {
 })
 
 describe('role-aware workspace navigation', () => {
+  it('never duplicates item ids, route destinations or labels across the role matrix', () => {
+    const roleCases: Array<[string, string]> = [
+      ['CLINIC', 'clinic.owner'], ['CLINIC', 'clinic.admin'], ['CLINIC', 'clinic.cashier'],
+      ['CLINIC', 'clinic.accountant'], ['CLINIC', 'clinic.receptionist'], ['CLINIC', 'clinic.doctor'],
+      ['CLINIC', 'clinic.assistant'], ['CLINIC', 'clinic.manager'], ['CLINIC', 'clinic.lab_tech'],
+      ['SUPPLIER', 'supplier.owner'], ['SUPPLIER', 'supplier.manager'], ['SUPPLIER', 'supplier.seller'],
+      ['LECTURER', 'lecturer'], ['ACADEMY', 'academy.owner'],
+      ['EMPLOYER', 'employer.owner'], ['EMPLOYER', 'employer.recruiter'], ['EMPLOYER', 'employer.viewer'],
+      ['DIAGNOSTIC_CENTER', 'diagnostic.owner'], ['DIAGNOSTIC_CENTER', 'diagnostic.admin'],
+      ['DIAGNOSTIC_CENTER', 'diagnostic.manager'], ['DIAGNOSTIC_CENTER', 'diagnostic.operator'],
+      ['DIAGNOSTIC_CENTER', 'diagnostic.radiologist'], ['DIAGNOSTIC_CENTER', 'diagnostic.radiology_technician'],
+      ['DIAGNOSTIC_CENTER', 'diagnostic.reception'], ['DIAGNOSTIC_CENTER', 'diagnostic.finance'],
+      ['DIAGNOSTIC_CENTER', 'diagnostic.quality'],
+      ['LABORATORY', 'medical_lab.owner'], ['LABORATORY', 'medical_lab.admin'],
+      ['LABORATORY', 'medical_lab.manager'], ['LABORATORY', 'medical_lab.reception'],
+      ['LABORATORY', 'medical_lab.technician'], ['LABORATORY', 'medical_lab.validator'],
+      ['LABORATORY', 'medical_lab.doctor'], ['LABORATORY', 'medical_lab.finance'],
+      ['LABORATORY', 'medical_lab.quality'],
+      ['LABORATORY', 'dental_lab.owner'], ['LABORATORY', 'dental_lab.admin'],
+      ['LABORATORY', 'dental_lab.manager'], ['LABORATORY', 'dental_lab.technician'],
+      ['LABORATORY', 'lab.coordinator'], ['LABORATORY', 'cad_designer'],
+      ['LABORATORY', 'ceramist'], ['LABORATORY', 'orthodontic_technician'],
+      ['LABORATORY', 'qc_specialist'], ['LABORATORY', 'lab.finance'],
+    ]
+
+    for (const [scope, roleKey] of roleCases) {
+      const items = getWorkspaceNavigationGroups(scope, roleKey).flatMap((group) => group.items)
+      const duplicates = (values: string[]) => values.filter((value, index) => values.indexOf(value) !== index)
+      expect(duplicates(items.map((item) => item.id)), scope + '/' + roleKey + ': duplicate navigation ids').toEqual([])
+      expect(duplicates(items.map((item) => item.path)), scope + '/' + roleKey + ': duplicate route destinations').toEqual([])
+      expect(duplicates(items.map((item) => item.label)), scope + '/' + roleKey + ': duplicate navigation labels').toEqual([])
+    }
+  })
+
   it('exposes operational supplier tabs as direct sidebar destinations', () => {
     const items = getWorkspaceNavigationGroups('SUPPLIER', 'supplier.seller').flatMap((entry) => entry.items)
     expect(items.map((entry) => entry.path)).toContain('/supplier?tab=sales')
