@@ -90,6 +90,20 @@ describe('ClinicalOdontogram assessment clarity', () => {
     expect(screen.queryByText('Норма')).toBeNull()
   })
 
+  it('keeps the full odontogram scrollable instead of compressing all 32 teeth on mobile', () => {
+    render(
+      <ClinicalOdontogram
+        patientTeeth={{}}
+        onToothClick={vi.fn()}
+      />,
+    )
+
+    const scrollRegion = screen.getByRole('region', { name: 'Одонтограмма — прокрутка по горизонтали' })
+    const canvas = screen.getByTestId('odontogram-canvas')
+    expect(scrollRegion.className).toContain('overflow-x-auto')
+    expect(canvas.className).toContain('min-w-[720px]')
+  })
+
   it('shows the correct tooth count for primary dentition', () => {
     render(
       <ClinicalOdontogram

@@ -116,7 +116,7 @@ export function ClinicalOdontogram({
   useEffect(() => {
     const measure = () => {
       const w = window.innerWidth
-      setToothSize(w < 390 ? 28 : w < 640 ? 34 : w < 1024 ? 42 : 50)
+      setToothSize(w < 390 ? 26 : w < 640 ? 32 : w < 1200 ? 42 : 50)
     }
     measure()
     window.addEventListener('resize', measure)
@@ -208,7 +208,13 @@ export function ClinicalOdontogram({
               </div>
             </div>
           )}
-          <div className="relative mx-auto w-full max-w-[1180px] rounded-2xl border border-bdr-subtle bg-surface-1/50 px-1 py-5 sm:px-3 sm:py-7">
+          <div
+            role="region"
+            aria-label="Одонтограмма — прокрутка по горизонтали"
+            tabIndex={0}
+            className="overflow-x-auto overscroll-x-contain rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-dv-gold"
+          >
+            <div data-testid="odontogram-canvas" className="relative mx-auto w-full min-w-[720px] max-w-[1180px] rounded-2xl border border-bdr-subtle bg-surface-1/50 px-1 py-5 sm:px-3 sm:py-7">
             <div className="mb-1 flex items-center justify-center text-[9px] uppercase tracking-[.18em] text-txt-muted">
               <span className="text-dv-gold/75">FDI · пациентский вид · {dentition === 'permanent' ? 32 : 20} зубов</span>
             </div>
@@ -224,6 +230,7 @@ export function ClinicalOdontogram({
             </div>
             <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[9px] text-txt-muted">
               <span>{t('diagnostics.surface_legend')}</span>
+            </div>
             </div>
           </div>
 
