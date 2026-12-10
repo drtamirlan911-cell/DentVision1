@@ -2,6 +2,7 @@ import { Router, type NextFunction, type Response } from 'express';
 import { createHash } from 'node:crypto';
 import prisma from '../../lib/prisma.js';
 import { syncTeeth } from './teethStore.js';
+import { diffToothMaps } from './toothAudit.js';
 import { authenticate } from '../../middleware/auth.js';
 import { requirePermission } from '../../middleware/rbac.js';
 import { resolveUserPermissions } from '../../lib/resolvePermissions.js';
@@ -212,7 +213,14 @@ patientsRouter.post('/', requirePatientMutationPermission, guardPatientCreate, a
     }
     // Merge only after the existing row has passed clinic/branch authorization.
     // A partial (e.g. teeth-only) upsert must never erase unrelated medical history.
+    const previousHistory = existing ? decryptMedicalHistory(existing.medicalHistory) : null;
+    const previousTeeth = previousHistory && typeof previousHistory === 'object' && !Array.isArray(previousHistory)
+      ? (previousHistory as Record<string, unknown>).teeth
+      : undefined;
     const history = mergePatientMedicalHistory(existing?.medicalHistory, body);
+    const toothChanges = existing && body.teeth !== undefined
+      ? diffToothMaps(previousTeeth, history.teeth)
+      : [];
     const iinTouched=body.iin!==undefined||body.noIinReason!==undefined; let iinFields:PatientIinFields|undefined;if(!existing||iinTouched)iinFields=await buildPatientIinFields({iin:body.iin,noIinReason:body.noIinReason,clinicId,excludePatientId:existing?.id,birthDate:(body.dob||body.birthDate)??existing?.birthDate??null,gender:body.gender??existing?.gender??null,required:!existing});
     const data={firstName,lastName,phone:body.phone??existing?.phone??null,email:body.email??existing?.email??null,birthDate:(body.dob||body.birthDate)?new Date(body.dob||body.birthDate):existing?.birthDate??null,gender:body.gender??existing?.gender??null,address:body.address??existing?.address??null,notes:body.notes??existing?.notes??null,iin:iinFields?iinFields.iin:(existing as any)?.iin,iinHash:iinFields?.iinHash,noIinReason:iinFields?.noIinReason,medicalHistory:encryptMedicalHistory(history) as Prisma.InputJsonValue};
     let patient: any;
@@ -236,7 +244,7 @@ patientsRouter.post('/', requirePatientMutationPermission, guardPatientCreate, a
     }
     if (targetBranchId) await setPatientBranch(patient.id, clinicId, targetBranchId);
     const refreshed = await prisma.patient.findUnique({ where: { id: patient.id }, include: { teeth: true } });
-    if(!existing){const c=history.complaints??history.chiefComplaint??body.complaints??body.chiefComplaint;publish('patient.created',{clinicId,patientId:patient.id,userId:req.user?.id,hasComplaints:Boolean(c)});const patientCount=await prisma.patient.count({where:{clinicId,deletedAt:null}});if(patientCount===1)publishGrowthEvent({event:'FIRST_PATIENT_CREATED',userId:req.user?.id,clinicId,branchId:targetBranchId??undefined,entityId:patient.id,source:'patients.create'});}else await auditFromReq(req,{action:'patient.updated',entity:'patient',entityId:patient.id,details:{name:`${firstName} ${lastName}`.trim(),branchId:targetBranchId}});if(idempotencyKey){await completeIdempotencyKey(idempotencyKey,patient.id);completed=true;}return res.status(existing?200:201).json({ok:true,data:await serializePatientForCaller(refreshed!,req)} satisfies ApiResponse);
+    if(!existing){const c=history.complaints??history.chiefComplaint??body.complaints??body.chiefComplaint;publish('patient.created',{clinicId,patientId:patient.id,userId:req.user?.id,hasComplaints:Boolean(c)});const patientCount=await prisma.patient.count({where:{clinicId,deletedAt:null}});if(patientCount===1)publishGrowthEvent({event:'FIRST_PATIENT_CREATED',userId:req.user?.id,clinicId,branchId:targetBranchId??undefined,entityId:patient.id,source:'patients.create'});}else await auditFromReq(req,{action:'patient.updated',entity:'patient',entityId:patient.id,details:{name:`${firstName} ${lastName}`.trim(),branchId:targetBranchId,...(toothChanges.length ? {toothChanges} : {})}});if(idempotencyKey){await completeIdempotencyKey(idempotencyKey,patient.id);completed=true;}return res.status(existing?200:201).json({ok:true,data:await serializePatientForCaller(refreshed!,req)} satisfies ApiResponse);
   }catch(e){if(idempotencyKey&&!completed)await deleteIdempotencyKey(idempotencyKey).catch(()=>undefined);if(e instanceof Error&&e.message==='PATIENT_HISTORY_CONFLICT')return res.status(409).json({ok:false,error:'Данные пациента изменились параллельно. Обновите страницу и повторите.'} satisfies ApiResponse);if(e instanceof Error&&e.message==='PATIENT_HISTORY_LEGACY_SCALAR')return res.status(409).json({ok:false,error:'Старая текстовая медицинская история требует явной нормализации перед изменением.'} satisfies ApiResponse);if(e instanceof IinValidationError)return res.status((e as any).code==='DUPLICATE'?409:400).json({ok:false,error:e.message});console.error('Upsert patient request failed (' + safeErrorKind(e) + ')');return res.status(500).json({ok:false,error:'Ошибка при сохранении пациента'})}
 });
 
@@ -279,7 +287,12 @@ patientsRouter.patch('/:id', requirePatientMutationPermission, requireClinicWrit
       : { firstName: existing.firstName, lastName: existing.lastName };
     // Use the same merge contract as the collection upsert. In particular,
     // a partial PATCH must not silently replace a legacy scalar history with {}.
+    const previousHistory = decryptMedicalHistory(existing.medicalHistory);
+    const previousTeeth = previousHistory && typeof previousHistory === 'object' && !Array.isArray(previousHistory)
+      ? (previousHistory as Record<string, unknown>).teeth
+      : undefined;
     const history = mergePatientMedicalHistory(existing.medicalHistory, body);
+    const toothChanges = body.teeth !== undefined ? diffToothMaps(previousTeeth, history.teeth) : [];
     const data = {
       firstName: names.firstName,
       lastName: names.lastName,
@@ -313,7 +326,7 @@ patientsRouter.patch('/:id', requirePatientMutationPermission, requireClinicWrit
       action: 'patient.updated',
       entity: 'patient',
       entityId: fresh.id,
-      details: { branchId: targetBranchId ?? scope.branchId },
+      details: { branchId: targetBranchId ?? scope.branchId, ...(toothChanges.length ? { toothChanges } : {}) },
     });
     return res.json({ ok: true, data: await serializePatientForCaller(fresh, req) } satisfies ApiResponse);
   } catch (error) {
@@ -347,7 +360,13 @@ patientsRouter.get('/:id/audit',requireClinicalChartRead,requirePermission('audi
       take:limit,
       select:{id: true, action:true, entity:true, entityId:true, details:true, createdAt:true, userId:true, ip:true},
     });
-    return res.json({ok:true,data:rows} satisfies ApiResponse);
+    const actorIds=[...new Set(rows.map(row=>row.userId).filter((id):id is string=>Boolean(id)))];
+    const actors=actorIds.length?await prisma.user.findMany({
+      where:{id:{in:actorIds}},
+      select:{id:true,firstName:true,lastName:true},
+    }):[];
+    const actorNames=new Map(actors.map(actor=>[actor.id,`${actor.firstName} ${actor.lastName}`.trim()]));
+    return res.json({ok:true,data:rows.map(row=>({...row,userName:row.userId?actorNames.get(row.userId)||row.userId:'Система'}))} satisfies ApiResponse);
   } catch(e) {
     return res.status(500).json({ok:false,error:'Не удалось получить аудит медицинских данных'} satisfies ApiResponse);
   }

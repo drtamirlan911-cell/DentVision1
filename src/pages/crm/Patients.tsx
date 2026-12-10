@@ -104,6 +104,7 @@ export default function Patients() {
   const chartRole = ['OWNER', 'DIRECTOR', 'ADMIN', 'DOCTOR', 'SUPERADMIN', 'CASHIER'].includes(activeRole)
   const canReadClinicalChart = chartRole
   const permissionList = Array.isArray(permissions) ? permissions : []
+  const canReadPatientAudit = permissionList.includes('*') || permissionList.includes('audit.read')
   const permissionsNotLoaded = permissionList.length === 0
   const canReadBilling = permissionList.includes('*') || permissionList.some(key => ['billing.read', 'billing.write', 'billing.manage', 'billing.delete'].includes(key)) || (permissionsNotLoaded && chartRole)
   const canWriteBilling = permissionList.includes('*') || permissionList.some(key => ['billing.write', 'billing.manage'].includes(key)) || (permissionsNotLoaded && ['OWNER', 'DIRECTOR', 'ADMIN', 'SUPERADMIN', 'CASHIER'].includes(activeRole))
@@ -163,6 +164,8 @@ export default function Patients() {
   } | null>(null)
   const [openPlanIds, setOpenPlanIds] = useState<Set<string>>(new Set())
   const [patientReferrals, setPatientReferrals] = useState<any[]>([])
+  const [patientAudit, setPatientAudit] = useState<any[]>([])
+  const [patientAuditLoading, setPatientAuditLoading] = useState(false)
   const [ccStatus, setCcStatus] = useState<'none' | 'pending' | 'approved' | 'declined' | null>(null)
   const [ccRequesting, setCcRequesting] = useState(false)
 
@@ -190,6 +193,21 @@ export default function Patients() {
       setCcRequesting(false)
     }
   }, [selected?.id, ccRequesting, showToast])
+
+  useEffect(() => {
+    if (!selected?.id || activeTab !== 'history' || !canReadPatientAudit) {
+      setPatientAudit([])
+      setPatientAuditLoading(false)
+      return
+    }
+    let cancelled = false
+    setPatientAuditLoading(true)
+    api.getPatientAudit(selected.id)
+      .then((rows) => { if (!cancelled) setPatientAudit(rows || []) })
+      .catch(() => { if (!cancelled) setPatientAudit([]) })
+      .finally(() => { if (!cancelled) setPatientAuditLoading(false) })
+    return () => { cancelled = true }
+  }, [selected?.id, activeTab, canReadPatientAudit])
 
   useEffect(() => {
     if (selected?.id && activeTab === 'diagnostics' && canAccessDiagnostics) {
@@ -1555,6 +1573,42 @@ export default function Patients() {
                         </div>
                       ))}
                     </div>
+                  )}
+
+                  {canReadPatientAudit && (
+                    <section className="mt-5 border-t border-bdr-subtle pt-4">
+                      <p className="text-sm font-bold text-txt-primary mb-3">История изменений зубной карты</p>
+                      {patientAuditLoading ? (
+                        <p className="text-xs text-txt-muted">Загружаем журнал изменений…</p>
+                      ) : patientAudit.filter((entry: any) => Array.isArray(entry.details?.toothChanges) && entry.details.toothChanges.length > 0).length === 0 ? (
+                        <p className="text-xs text-txt-muted">Изменения зубов пока не зарегистрированы.</p>
+                      ) : (
+                        <div className="space-y-2">
+                          {patientAudit.filter((entry: any) => Array.isArray(entry.details?.toothChanges) && entry.details.toothChanges.length > 0).map((entry: any) => (
+                            <article key={entry.id} className="rounded-xl border border-bdr-subtle bg-white/[0.02] p-3">
+                              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-xs font-semibold text-txt-primary">{entry.userName || entry.userId || 'Система'}</span>
+                                <time className="text-[11px] text-txt-muted" dateTime={entry.createdAt}>{new Date(entry.createdAt).toLocaleString()}</time>
+                              </div>
+                              <div className="space-y-2">
+                                {entry.details.toothChanges.map((change: any) => (
+                                  <div key={change.tooth} className="text-xs text-txt-secondary">
+                                    <span className="font-semibold text-txt-primary">Зуб {change.tooth}</span>
+                                    <span> · {change.changedFields.map((field: string) => ({ status: 'статус', surfaces: 'поверхности', diagnosis: 'диагноз', note: 'заметка' }[field] || field)).join(', ')}</span>
+                                    {change.changedFields.includes('status') && (
+                                      <p className="mt-0.5 mb-0">Статус: {change.before?.status || '—'} → {change.after?.status || '—'}</p>
+                                    )}
+                                    {change.changedFields.includes('surfaces') && (
+                                      <p className="mt-0.5 mb-0">Поверхности: {Object.keys(change.before?.surfaces || {}).join(', ') || '—'} → {Object.keys(change.after?.surfaces || {}).join(', ') || '—'}</p>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            </article>
+                          ))}
+                        </div>
+                      )}
+                    </section>
                   )}
                 </motion.div>
               )}
