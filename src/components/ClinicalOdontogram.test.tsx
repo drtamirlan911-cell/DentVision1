@@ -158,6 +158,21 @@ describe('SurfaceEditor data isolation', () => {
     expect(onSave).toHaveBeenCalledWith(16, updated)
   })
 
+  it('reports local edits and clears the draft state on save or cancel', () => {
+    const onDraftChange = vi.fn()
+    const onSave = vi.fn()
+    const onCancel = vi.fn()
+    render(
+      <SurfaceEditor toothNumber={16} tooth={{ diagnosis: 'K02.1' }} onSave={onSave} onCancel={onCancel} onDraftChange={onDraftChange} />,
+    )
+
+    fireEvent.change(screen.getByLabelText('Диагноз'), { target: { value: 'K02.2' } })
+    expect(onDraftChange).toHaveBeenLastCalledWith(true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }))
+    expect(onDraftChange).toHaveBeenLastCalledWith(false)
+  })
+
   it('focuses the tooth note when the chart requests note editing', () => {
     const onSave = vi.fn()
     const onCancel = vi.fn()

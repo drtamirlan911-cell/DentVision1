@@ -37,6 +37,8 @@ export default function DentalChart() {
   const [teeth, setTeeth] = useState<Record<string, any>>({});
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [editorDirty, setEditorDirty] = useState(false);
+  const hasUnsavedChanges = dirty || editorDirty;
   const [loadedPatientId, setLoadedPatientId] = useState<string | null>(null);
   const [loadingChart, setLoadingChart] = useState(false);
   const [chartLoadError, setChartLoadError] = useState(false);
@@ -83,18 +85,19 @@ export default function DentalChart() {
   // Keep the selected patient aligned with direct links and in-app navigation.
   useEffect(() => {
     if (!requestedPatientId || requestedPatientId === selectedId) return;
-    if (dirty) {
+    if (hasUnsavedChanges) {
       setPendingPatientId(requestedPatientId);
       return;
     }
     setSelectedId(requestedPatientId);
-  }, [requestedPatientId, selectedId, dirty]);
+  }, [requestedPatientId, selectedId, hasUnsavedChanges]);
 
   useEffect(() => {
     let cancelled = false;
     if (!selected) {
       setTeeth({});
       setDirty(false);
+      setEditorDirty(false);
       setLoadedPatientId(null);
       setLoadingChart(false);
       setChartLoadError(false);
@@ -106,6 +109,7 @@ export default function DentalChart() {
     // fallback while the authoritative full patient record is loading.
     setTeeth({});
     setDirty(false);
+    setEditorDirty(false);
     setLoadedPatientId(null);
     setLoadingChart(true);
     setChartLoadError(false);
@@ -136,6 +140,10 @@ export default function DentalChart() {
 
   const saveChart = async () => {
     if (!selected) return;
+    if (editorDirty) {
+      showToast('Сначала нажмите «Сохранить» или «Отмена» в редакторе выбранного зуба.', 'warning');
+      return;
+    }
     if (loadedPatientId !== selected.id || loadingChart) {
       showToast('Полная клиническая карта ещё не загружена. Сохранение заблокировано.', 'error');
       return;
@@ -188,12 +196,12 @@ export default function DentalChart() {
         icon={<Smile size={20} />}
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="secondary" className="min-h-11 sm:min-h-10" onClick={() => navigate('/crm/treatment-plans')} disabled={dirty}>
+            <Button size="sm" variant="secondary" className="min-h-11 sm:min-h-10" onClick={() => navigate('/crm/treatment-plans')} disabled={hasUnsavedChanges}>
               Планы лечения
               <ArrowRight size={14} className="ml-1.5" />
             </Button>
             {selected && (
-              <Button size="sm" className="min-h-11 sm:min-h-10" onClick={saveChart} disabled={!dirty || saving || loadingChart || loadedPatientId !== selected?.id}>
+              <Button size="sm" className="min-h-11 sm:min-h-10" onClick={saveChart} disabled={!dirty || editorDirty || saving || loadingChart || loadedPatientId !== selected?.id}>
                 <Save size={14} className="mr-1.5" />
                 {saving ? 'Сохранение…' : 'Сохранить'}
               </Button>
@@ -206,8 +214,8 @@ export default function DentalChart() {
         <Card className="border-amber-500/30">
           <CardContent className="flex flex-wrap items-center justify-between gap-3 p-3">
             <p className="m-0 text-xs text-txt-primary">
-              {dirty
-                ? 'Есть несохранённые изменения. При переходе к другому пациенту они будут потеряны.'
+              {hasUnsavedChanges
+                ? 'Есть несохранённые изменения. Сначала сохраните или отмените правки зуба либо отбросьте их при переходе.'
                 : 'Изменения сохранены. Перейти к выбранному пациенту?'}
             </p>
             <div className="flex shrink-0 gap-2">
@@ -220,7 +228,7 @@ export default function DentalChart() {
                 updatePatientQuery(pendingPatientId);
                 setPendingPatientId(null);
               }}>
-                {dirty ? 'Отбросить и перейти' : 'Перейти'}
+                {hasUnsavedChanges ? 'Отбросить и перейти' : 'Перейти'}
               </Button>
             </div>
           </CardContent>
@@ -248,7 +256,7 @@ export default function DentalChart() {
                     key={p.id}
                     onClick={() => {
                       if (p.id === selectedId) return;
-                      if (dirty) {
+                      if (hasUnsavedChanges) {
                         setPendingPatientId(p.id);
                         return;
                       }
@@ -294,7 +302,7 @@ export default function DentalChart() {
                     <h2 className="text-sm sm:text-base font-semibold text-txt-primary truncate">{selected.name || (selected as any).fullName}</h2>
                     <p className="text-xs text-txt-muted">
                       {selectedTooth ? `Зуб ${selectedTooth} · выберите статус` : 'Клик по зубу для выбора'}
-                      {dirty ? ' · есть несохранённые изменения' : ''}
+                      {editorDirty ? ' · черновик зуба не сохранён' : dirty ? ' · есть несохранённые изменения' : ''}
                     </p>
                   </div>
                   <Button
@@ -302,7 +310,7 @@ export default function DentalChart() {
                     variant="secondary"
                     className="min-h-11 sm:min-h-10"
                     onClick={() => navigate(`/crm/patients?patient=${selected.id}&tab=odontogram`)}
-                    disabled={dirty}
+                    disabled={hasUnsavedChanges}
                   >
                     Полная карта
                   </Button>
@@ -310,11 +318,29 @@ export default function DentalChart() {
                 <ClinicalOdontogram
                   patientTeeth={teeth}
                   focusNoteRequest={focusNoteRequest}
+                  onDraftChange={setEditorDirty}
                   selectedTooth={selectedTooth}
                   dentition={dentition}
-                  onDentitionChange={(next) => { setDentition(next); setSelectedTooth(undefined); }}
-                  onToothClick={(n) => setSelectedTooth(n)}
+                  onDentitionChange={(next) => {
+                    if (editorDirty) {
+                      showToast('Сначала сохраните или отмените изменения выбранного зуба.', 'warning');
+                      return;
+                    }
+                    setDentition(next);
+                    setSelectedTooth(undefined);
+                  }}
+                  onToothClick={(n) => {
+                    if (editorDirty) {
+                      showToast('Сначала сохраните или отмените изменения выбранного зуба.', 'warning');
+                      return;
+                    }
+                    setSelectedTooth(n);
+                  }}
                   onApplyStatus={(n, status) => {
+                    if (editorDirty) {
+                      showToast('Сначала сохраните или отмените изменения выбранного зуба.', 'warning');
+                      return;
+                    }
                     setTeeth((prev) => ({
                       ...prev,
                       [n]: {
@@ -347,7 +373,15 @@ export default function DentalChart() {
                       return;
                     }
                     if (action === 'photo') {
+                      if (hasUnsavedChanges) {
+                        showToast('Сначала сохраните изменения одонтограммы, затем откройте фотопротокол.', 'warning');
+                        return;
+                      }
                       navigate(`/crm/patients?patient=${encodeURIComponent(selected.id)}&tab=photos&tooth=${tooth}`);
+                      return;
+                    }
+                    if (editorDirty) {
+                      showToast('Сначала сохраните или отмените изменения выбранного зуба.', 'warning');
                       return;
                     }
                     setTeeth((prev) => {
@@ -369,7 +403,7 @@ export default function DentalChart() {
                       showToast('Полная клиническая карта не загружена', 'error');
                       return;
                     }
-                    if (dirty) {
+                    if (hasUnsavedChanges) {
                       showToast('Сначала сохраните изменения одонтограммы', 'warning');
                       return;
                     }

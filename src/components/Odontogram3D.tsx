@@ -422,6 +422,7 @@ interface ToothEditorProps {
   tooth?: string | ToothData
   onSave: (toothNumber: number, data: ToothData) => void
   onCancel: () => void
+  onDraftChange?: (dirty: boolean) => void
   focusNoteRequest?: number
 }
 
@@ -430,7 +431,7 @@ interface ToothEditorProps {
  * - one click sets whole-tooth status (implant, endo, crown…)
  * - pick a surface paint, then tap M/O/D/B/L to apply instantly
  */
-export function SurfaceEditor({ toothNumber, tooth, surfaces, onSave, onCancel, focusNoteRequest = 0 }: ToothEditorProps & { surfaces?: ToothSurfaces }) {
+export function SurfaceEditor({ toothNumber, tooth, surfaces, onSave, onCancel, onDraftChange, focusNoteRequest = 0 }: ToothEditorProps & { surfaces?: ToothSurfaces }) {
   const { t } = useTranslation()
   const initial = normalizeTooth(tooth || { surfaces })
   const [status, setStatus] = useState<ToothStatusKey | undefined>(initial.status)
@@ -458,6 +459,7 @@ export function SurfaceEditor({ toothNumber, tooth, surfaces, onSave, onCancel, 
   }, [focusNoteRequest])
 
   const applyWhole = (next: ToothStatusKey) => {
+    onDraftChange?.(true)
     setStatus(next)
     // Whole-tooth replacements clear surface paint noise for missing/implant
     if (next === 'missing' || next === 'implant') {
@@ -466,6 +468,7 @@ export function SurfaceEditor({ toothNumber, tooth, surfaces, onSave, onCancel, 
   }
 
   const paintSurface = (surface: SurfaceKey) => {
+    onDraftChange?.(true)
     setEditedSurfaces((prev) => {
       const next = { ...prev }
       if (paint === 'healthy') {
@@ -480,6 +483,7 @@ export function SurfaceEditor({ toothNumber, tooth, surfaces, onSave, onCancel, 
   }
 
   const handleSave = () => {
+    onDraftChange?.(false)
     onSave(toothNumber, {
       ...(status ? { status } : {}),
       surfaces: editedSurfaces,
@@ -489,6 +493,7 @@ export function SurfaceEditor({ toothNumber, tooth, surfaces, onSave, onCancel, 
   }
 
   const handleCancel = () => {
+    onDraftChange?.(false)
     setStatus(initial.status)
     setEditedSurfaces(initial.surfaces || {})
     setPaint('caries')
@@ -613,7 +618,10 @@ export function SurfaceEditor({ toothNumber, tooth, surfaces, onSave, onCancel, 
         <input
           id={`tooth-diagnosis-${toothNumber}`}
           value={diagnosis}
-          onChange={(e) => setDiagnosis(e.target.value)}
+          onChange={(e) => {
+            onDraftChange?.(true)
+            setDiagnosis(e.target.value)
+          }}
           placeholder="Например: K02.1 / глубокий кариес"
           className="w-full rounded-lg border border-bdr-subtle bg-surface-1 px-2.5 py-2 text-xs text-txt-primary placeholder:text-txt-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50 mb-3"
         />
@@ -630,7 +638,10 @@ export function SurfaceEditor({ toothNumber, tooth, surfaces, onSave, onCancel, 
           ref={noteInputRef}
           id={`tooth-note-${toothNumber}`}
           value={notes}
-          onChange={(e) => setNotes(e.target.value)}
+          onChange={(e) => {
+            onDraftChange?.(true)
+            setNotes(e.target.value)
+          }}
           rows={2}
           className="w-full rounded-lg border border-bdr-subtle bg-surface-1 px-2.5 py-2 text-xs text-txt-primary placeholder:text-txt-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50"
         />
