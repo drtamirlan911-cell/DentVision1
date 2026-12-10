@@ -259,6 +259,15 @@ export default function MedicalLabWorkspace() {
   return (
     <div className="space-y-6">
       <PageHeader title="Медицинская лаборатория" subtitle="Направление → биоматериал → исследование → результат → верификация → клиническая интерпретация" />
+      {isLaboratoryWorkspace && (
+        <WorkspaceRoleStart
+          compact
+          roleLabel={roleGuide.role}
+          heading={roleGuide.heading}
+          description={roleGuide.description}
+          steps={roleGuide.steps}
+        />
+      )}
       {isLaboratoryWorkspace && canReadOperations && activeSection === 'operations' && queueViews.length > 0 && (
         <div role="group" aria-label="Рабочие очереди медицинской лаборатории" className="flex flex-wrap gap-2">
           {queueViews.map((view) => {
@@ -280,7 +289,7 @@ export default function MedicalLabWorkspace() {
         </div>
       )}
       {(!isLaboratoryWorkspace || (canReadOperations && activeSection === 'operations')) && (
-        <section id="medical-lab-operations-panel" aria-labelledby="medical-lab-operations-tab" tabIndex={0} className="space-y-6">
+        <section id="medical-lab-operations-panel" aria-label="Операции и образцы" tabIndex={0} className="space-y-6">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
         {[['ordered', 'Направлено', Activity], ['sample_collected', 'Материал', TestTube2], ['processing', 'В работе', FlaskConical], ['result_ready', 'Результаты', Clock3], ['verified', 'Проверено', ShieldCheck], ['cancelled', 'Отменено', XCircle]].map(([id, label, Icon]) => (
           <Card key={id as string} className="border-bdr-subtle bg-surface-1 p-4"><div className="flex items-center justify-between"><Icon className="h-4 w-4 text-dv-gold" /><span className="text-xl font-semibold text-txt-primary">{counts[id as string] || 0}</span></div><div className="mt-2 text-xs text-txt-muted">{label as string}</div></Card>
@@ -489,7 +498,7 @@ export default function MedicalLabWorkspace() {
       )}
 
       {isLaboratoryWorkspace && canReadFinance && activeSection === 'finance' && (
-        <section id="medical-lab-finance-panel" aria-labelledby="medical-lab-finance-tab" tabIndex={0} className="space-y-4">
+        <section id="medical-lab-finance-panel" aria-label="Финансы медицинской лаборатории" tabIndex={0} className="space-y-4">
           <PageHeader
             title="Финансы медицинской лаборатории"
             subtitle="Оборот по подтверждённым оплатам, комиссия DentVision и средства, фактически доступные к выплате."
