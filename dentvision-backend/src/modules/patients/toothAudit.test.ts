@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { diffToothMaps, hasToothMapUpdate } from './toothAudit.js'
+import { diffToothMaps, getToothMapForSync, hasToothMapUpdate } from './toothAudit.js'
 
 describe('hasToothMapUpdate', () => {
   it('supports canonical, nested and explicit clear payloads', () => {
@@ -54,5 +54,27 @@ describe('diffToothMaps', () => {
       { 16: { status: 'crown' }, 99: { status: 'caries' } },
       { 16: { status: 'crown' }, 99: { status: 'filled' } },
     )).toEqual([])
+  })
+})
+
+
+describe('getToothMapForSync', () => {
+  it('extracts the canonical map from top-level and nested legacy updates', () => {
+    const topLevel = { teeth: { 16: { status: 'caries' } } }
+    const nested = { medicalHistory: { teeth: { 26: { status: 'crown' } } } }
+    expect(getToothMapForSync(topLevel, { teeth: topLevel.teeth })).toEqual(topLevel.teeth)
+    expect(getToothMapForSync(nested, { teeth: nested.medicalHistory.teeth })).toEqual(nested.medicalHistory.teeth)
+  })
+
+  it('turns explicit history clears and empty maps into an empty canonical map', () => {
+    expect(getToothMapForSync({ medicalHistory: null }, {})).toEqual({})
+    expect(getToothMapForSync({ teeth: {} }, { teeth: {} })).toEqual({})
+    expect(getToothMapForSync({ medicalHistory: { teeth: null } }, { teeth: null })).toEqual({})
+  })
+
+  it('does not treat unrelated or malformed values as a request to erase tooth rows', () => {
+    expect(getToothMapForSync({ notes: 'unrelated' }, { notes: 'unrelated' })).toBeUndefined()
+    expect(getToothMapForSync({ medicalHistory: { teeth: 'not-a-map' } }, { teeth: 'not-a-map' })).toBeUndefined()
+    expect(getToothMapForSync({ medicalHistory: { teeth: [] } }, { teeth: [] })).toBeUndefined()
   })
 })

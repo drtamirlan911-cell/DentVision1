@@ -66,6 +66,21 @@ export function hasToothMapUpdate(body: Record<string, unknown>): boolean {
   return Boolean(history && Object.prototype.hasOwnProperty.call(history, 'teeth'))
 }
 
+/**
+ * Extract the merged canonical tooth map for relational-table synchronization.
+ * An explicit clear becomes {}, an omitted update stays undefined, and malformed
+ * scalar/array payloads are rejected by returning undefined rather than wiping rows.
+ */
+export function getToothMapForSync(
+  body: Record<string, unknown>,
+  mergedHistory: unknown,
+): Record<string, unknown> | undefined {
+  if (!hasToothMapUpdate(body)) return undefined
+  const history = asRecord(mergedHistory)
+  if (!history || history.teeth === undefined || history.teeth === null) return {}
+  return asRecord(history.teeth) || undefined
+}
+
 /** Build a privacy-conscious before/after diff for the immutable patient audit log. */
 export function diffToothMaps(beforeMap: unknown, afterMap: unknown): ToothAuditChange[] {
   const before = asRecord(beforeMap) || {}

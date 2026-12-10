@@ -60,6 +60,12 @@ describe('patients route branch scope contract', () => {
     expect(route).not.toContain("requirePermission('audit.read')");
   });
 
+  it('synchronizes both canonical and nested odontogram payloads through the merged history map', () => {
+    expect(source).toContain('getToothMapForSync(body, history)');
+    expect(source).toContain('syncTeeth(existing.id, toothMapToSync, tx)');
+    expect(source).not.toContain('syncTeeth(existing.id, body.teeth, tx)');
+  });
+
   it('guards clinical record, audit and balance operations by their own permission', () => {
     expect(source).toContain("patientsRouter.get('/:id/history',requireClinicalChartRead");
     expect(source).toContain("patientsRouter.get('/:id/images',requireClinicalChartRead");

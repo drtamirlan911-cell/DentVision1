@@ -2,7 +2,7 @@ import { Router, type NextFunction, type Response } from 'express';
 import { createHash } from 'node:crypto';
 import prisma from '../../lib/prisma.js';
 import { syncTeeth } from './teethStore.js';
-import { diffToothMaps, hasToothMapUpdate } from './toothAudit.js';
+import { diffToothMaps, getToothMapForSync, hasToothMapUpdate } from './toothAudit.js';
 import { authenticate } from '../../middleware/auth.js';
 import { requirePermission } from '../../middleware/rbac.js';
 import { resolveUserPermissions } from '../../lib/resolvePermissions.js';
@@ -218,8 +218,12 @@ patientsRouter.post('/', requirePatientMutationPermission, guardPatientCreate, a
       ? (previousHistory as Record<string, unknown>).teeth
       : undefined;
     const history = mergePatientMedicalHistory(existing?.medicalHistory, body);
-    const toothChanges = existing && hasToothMapUpdate(body)
-      ? diffToothMaps(previousTeeth, history.teeth)
+    const toothMapToSync = getToothMapForSync(body, history);
+    if (hasToothMapUpdate(body) && !toothMapToSync) {
+      return res.status(400).json({ok:false,error:'Карта зубов должна быть объектом'} satisfies ApiResponse);
+    }
+    const toothChanges = existing && toothMapToSync
+      ? diffToothMaps(previousTeeth, toothMapToSync)
       : [];
     const iinTouched=body.iin!==undefined||body.noIinReason!==undefined; let iinFields:PatientIinFields|undefined;if(!existing||iinTouched)iinFields=await buildPatientIinFields({iin:body.iin,noIinReason:body.noIinReason,clinicId,excludePatientId:existing?.id,birthDate:(body.dob||body.birthDate)??existing?.birthDate??null,gender:body.gender??existing?.gender??null,required:!existing});
     const data={firstName,lastName,phone:body.phone??existing?.phone??null,email:body.email??existing?.email??null,birthDate:(body.dob||body.birthDate)?new Date(body.dob||body.birthDate):existing?.birthDate??null,gender:body.gender??existing?.gender??null,address:body.address??existing?.address??null,notes:body.notes??existing?.notes??null,iin:iinFields?iinFields.iin:(existing as any)?.iin,iinHash:iinFields?.iinHash,noIinReason:iinFields?.noIinReason,medicalHistory:encryptMedicalHistory(history) as Prisma.InputJsonValue};
@@ -231,7 +235,7 @@ patientsRouter.post('/', requirePatientMutationPermission, guardPatientCreate, a
           data,
         });
         if (updated.count !== 1) throw new Error('PATIENT_HISTORY_CONFLICT');
-        if (body.teeth) await syncTeeth(existing.id, body.teeth, tx);
+        if (toothMapToSync) await syncTeeth(existing.id, toothMapToSync, tx);
       });
       patient = await prisma.patient.findFirst({ where: { id: existing.id, clinicId }, include: { teeth: true } });
       if (!patient) throw new Error('PATIENT_NOT_FOUND_AFTER_UPDATE');
@@ -240,7 +244,7 @@ patientsRouter.post('/', requirePatientMutationPermission, guardPatientCreate, a
         data: { ...data, id, clinicId, iin: iinFields!.iin, iinHash: iinFields!.iinHash, noIinReason: iinFields!.noIinReason },
         include: { teeth: true },
       });
-      if (body.teeth) await syncTeeth(patient.id, body.teeth);
+      if (toothMapToSync) await syncTeeth(patient.id, toothMapToSync);
     }
     if (targetBranchId) await setPatientBranch(patient.id, clinicId, targetBranchId);
     const refreshed = await prisma.patient.findUnique({ where: { id: patient.id }, include: { teeth: true } });
@@ -292,7 +296,11 @@ patientsRouter.patch('/:id', requirePatientMutationPermission, requireClinicWrit
       ? (previousHistory as Record<string, unknown>).teeth
       : undefined;
     const history = mergePatientMedicalHistory(existing.medicalHistory, body);
-    const toothChanges = hasToothMapUpdate(body) ? diffToothMaps(previousTeeth, history.teeth) : [];
+    const toothMapToSync = getToothMapForSync(body, history);
+    if (hasToothMapUpdate(body) && !toothMapToSync) {
+      return res.status(400).json({ ok: false, error: 'Карта зубов должна быть объектом' } satisfies ApiResponse);
+    }
+    const toothChanges = toothMapToSync ? diffToothMaps(previousTeeth, toothMapToSync) : [];
     const data = {
       firstName: names.firstName,
       lastName: names.lastName,
@@ -313,7 +321,7 @@ patientsRouter.patch('/:id', requirePatientMutationPermission, requireClinicWrit
         data,
       });
       if (updated.count !== 1) throw new Error('PATIENT_HISTORY_CONFLICT');
-      if (body.teeth) await syncTeeth(existing.id, body.teeth, tx);
+      if (toothMapToSync) await syncTeeth(existing.id, toothMapToSync, tx);
       if (targetBranchId) await setPatientBranch(existing.id, clinicId, targetBranchId, tx);
     });
 
