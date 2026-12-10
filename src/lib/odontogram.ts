@@ -145,8 +145,10 @@ export function normalizeSurfaceStatus(value?: string | null): ToothStatusKey | 
 }
 
 export function normalizeTooth(raw: string | ToothData | null | undefined): ToothData {
-  if (!raw) return { status: 'healthy', surfaces: {} }
-  if (typeof raw === 'string') return { status: raw, surfaces: {} }
+  // Missing data is not a clinical finding. Only an explicit "healthy" value
+  // means the tooth was assessed and no pathology was recorded.
+  if (!raw) return { surfaces: {} }
+  if (typeof raw === 'string') return { status: raw || undefined, surfaces: {} }
   const surfaces: ToothSurfaces = {}
   if (raw.surfaces && typeof raw.surfaces === 'object') {
     for (const [k, v] of Object.entries(raw.surfaces)) {
@@ -157,7 +159,7 @@ export function normalizeTooth(raw: string | ToothData | null | undefined): Toot
     }
   }
   return {
-    status: raw.status || 'healthy',
+    status: raw.status || undefined,
     surfaces,
     diagnosis: raw.diagnosis ?? null,
     notes: raw.notes ?? null,
@@ -196,7 +198,7 @@ export function buildPlanFromOdontogram(teeth: PatientTeeth): PlanRecommendation
 
   for (const [num, raw] of Object.entries(teeth || {})) {
     const t = normalizeTooth(raw)
-    const status = t.status || 'healthy'
+    const status = t.status
     const surfaces = t.surfaces || {}
 
     if (status === 'missing') {
@@ -310,21 +312,27 @@ export function summarizeOdontogram(teeth: PatientTeeth, patientName?: string): 
   const lines: string[] = []
   if (patientName) lines.push(`Одонтограмма: ${patientName}`)
 
-  const entries = Object.entries(teeth || {})
+  const normalized = Object.entries(teeth || {})
     .map(([n, raw]) => [n, normalizeTooth(raw)] as const)
+  const entries = normalized
     .filter(([, t]) => {
       const hasSurface = Object.keys(t.surfaces || {}).length > 0
-      return (t.status && t.status !== 'healthy') || hasSurface
+      return Boolean(t.status && t.status !== 'healthy') || hasSurface
     })
     .sort((a, b) => Number(a[0]) - Number(b[0]))
 
   if (!entries.length) {
-    lines.push('Все зубы без отметок (здоровы / не заполнены).')
+    const explicitlyHealthy = normalized.filter(([, t]) => t.status === 'healthy').length
+    lines.push(
+      explicitlyHealthy
+        ? `Без отмеченных патологий: ${explicitlyHealthy} зубов.`
+        : 'Одонтограмма не заполнена; состояние зубов не оценено.',
+    )
     return lines.join('\n')
   }
 
   for (const [num, t] of entries) {
-    const parts: string[] = [`${num}: ${statusLabel(t.status)}`]
+    const parts: string[] = [t.status ? `${num}: ${statusLabel(t.status)}` : `${num}: клинические отметки`]
     const surf = Object.entries(t.surfaces || {})
       .map(([s, v]) => `${s}=${statusLabel(v)}`)
       .join(', ')

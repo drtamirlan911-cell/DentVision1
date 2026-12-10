@@ -204,6 +204,9 @@ export function Odontogram3D({
   const tipTooth = hovered ?? selectedTooth
   const tipMorph = hoveredMorph ?? selectedMorph
   const tipStatus = tipTooth ? toothOf(tipTooth).status : undefined
+  const tipStatusLabel = tipStatus
+    ? tipStatus === 'healthy' ? 'Без отмеченной патологии' : STATUS_META[tipStatus]?.label || tipStatus
+    : 'Не обследован'
 
   const STATUS_TOOLS_PRIMARY = ['caries', 'filled', 'crown', 'implant']
   const STATUS_TOOLS_SECONDARY = ['extracted', 'fracture', 'inflammation', 'missing']
@@ -300,7 +303,7 @@ export function Odontogram3D({
                   <p className="mt-1 mb-0 text-sm font-semibold text-txt-primary">Зуб {selectedTooth} · {selectedMorph?.label || 'анатомическая модель'}</p>
                 </div>
                 <span className="rounded-full border border-cyan-400/25 bg-cyan-400/10 px-2 py-1 text-[10px] text-cyan-300">
-                  {tipStatus && tipStatus !== 'healthy' ? (STATUS_META[tipStatus]?.label || tipStatus) : 'Без отмеченной патологии'}
+                  {tipStatusLabel}
                 </span>
               </div>
               <div className="mt-3 grid grid-cols-1 gap-3">
@@ -429,11 +432,22 @@ interface ToothEditorProps {
 export function SurfaceEditor({ toothNumber, tooth, surfaces, onSave, onCancel }: ToothEditorProps & { surfaces?: ToothSurfaces }) {
   const { t } = useTranslation()
   const initial = normalizeTooth(tooth || { surfaces })
-  const [status, setStatus] = useState<ToothStatusKey>(initial.status || 'healthy')
+  const [status, setStatus] = useState<ToothStatusKey | undefined>(initial.status)
   const [editedSurfaces, setEditedSurfaces] = useState<ToothSurfaces>(initial.surfaces || {})
   const [paint, setPaint] = useState<ToothStatusKey>('caries')
   const [notes, setNotes] = useState<string>(initial.notes || '')
   const [diagnosis, setDiagnosis] = useState<string>(initial.diagnosis || '')
+
+  // Rehydrate the local draft when the selected tooth or its persisted record
+  // changes. This prevents stale clinical data from being saved to another tooth.
+  useEffect(() => {
+    const next = normalizeTooth(tooth || { surfaces })
+    setStatus(next.status)
+    setEditedSurfaces(next.surfaces || {})
+    setPaint('caries')
+    setNotes(next.notes || '')
+    setDiagnosis(next.diagnosis || '')
+  }, [toothNumber, tooth, surfaces])
 
   const applyWhole = (next: ToothStatusKey) => {
     setStatus(next)
@@ -454,16 +468,25 @@ export function SurfaceEditor({ toothNumber, tooth, surfaces, onSave, onCancel }
       return next
     })
     // Surface work implies tooth is present
-    if (status === 'missing') setStatus('healthy')
+    if (!status || status === 'missing') setStatus('healthy')
   }
 
   const handleSave = () => {
     onSave(toothNumber, {
-      status,
+      ...(status ? { status } : {}),
       surfaces: editedSurfaces,
       diagnosis: diagnosis.trim() ? diagnosis.trim() : null,
       notes: notes.trim() ? notes.trim() : null,
     })
+  }
+
+  const handleCancel = () => {
+    setStatus(initial.status)
+    setEditedSurfaces(initial.surfaces || {})
+    setPaint('caries')
+    setNotes(initial.notes || '')
+    setDiagnosis(initial.diagnosis || '')
+    onCancel()
   }
 
   return (
@@ -471,7 +494,7 @@ export function SurfaceEditor({ toothNumber, tooth, surfaces, onSave, onCancel }
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2">
           <span className="text-sm font-bold text-dv-gold">{t('diagnostics.tooth')} {toothNumber}</span>
-          <Badge variant="info">{STATUS_META[status]?.label || status}</Badge>
+          <Badge variant="info">{status ? STATUS_META[status]?.label || status : 'Не обследован'}</Badge>
         </div>
         <p className="text-[10px] sm:text-[11px] text-txt-muted m-0">{t('diagnostics.status_surface')}</p>
       </div>
@@ -605,7 +628,7 @@ export function SurfaceEditor({ toothNumber, tooth, surfaces, onSave, onCancel }
       </div>
 
       <div className="flex gap-2 justify-end">
-        <Button variant="ghost" size="sm" onClick={onCancel} icon={<X size={14} />}>
+        <Button variant="ghost" size="sm" onClick={handleCancel} icon={<X size={14} />}>
           {t('common.cancel')}
         </Button>
         <Button size="sm" onClick={handleSave} icon={<Check size={14} />}>
@@ -650,10 +673,16 @@ export function AutoTreatmentPlan({ teeth, patientId, patientName, clinicId, onA
   }
 
   if (recommendations.length === 0) {
+    const hasAssessment = Object.values(teeth || {}).some((raw) => {
+      const tooth = normalizeTooth(raw)
+      return Boolean(tooth.status) || Object.keys(tooth.surfaces || {}).length > 0
+    })
     return (
       <Card className="p-4 mt-3 space-y-3">
         <div className="text-center text-sm text-emerald-400">
-          {t('diagnostics.no_active_issues')}
+          {hasAssessment
+            ? t('diagnostics.no_active_issues')
+            : 'Одонтограмма ещё не заполнена. Внесите оценку зубов после осмотра.'}
         </div>
       </Card>
     )

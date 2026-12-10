@@ -100,6 +100,8 @@ export function ClinicalOdontogram({
 }: Props) {
   const [tool, setTool] = useState<ToothStatusKey | null>(null)
   const [open, setOpen] = useState(true)
+  const [pendingStatus, setPendingStatus] = useState<{ tooth: number; status: ToothStatusKey } | null>(null)
+  const [pendingClearTooth, setPendingClearTooth] = useState<number | null>(null)
   // The reference chart is a crown/occlusal odontogram: large anatomical crowns
   // arranged on two continuous arches. Roots belong to the selected-tooth detail,
   // not to the 32-tooth overview.
@@ -118,16 +120,51 @@ export function ClinicalOdontogram({
   const upper = archTeeth(dentition, true)
   const lower = archTeeth(dentition, false)
   const selected = selectedTooth ? normalizeTooth(patientTeeth[selectedTooth] ?? patientTeeth[String(selectedTooth)]) : null
-  const status = selected?.status || 'healthy'
+  const status = selected?.status
   const diagnosis = selected?.diagnosis?.trim() || ''
   const surfaces = Object.entries(selected?.surfaces || {}).filter(([, v]) => v)
+  const hasSurfaceFindings = surfaces.length > 0
+  const hasWholeToothFinding = Boolean(status && status !== 'healthy')
+  const hasClinicalMarks = hasWholeToothFinding || hasSurfaceFindings
+  const statusDescription = hasSurfaceFindings
+    ? status === 'healthy'
+      ? 'Осмотрен · есть отметки на поверхностях'
+      : status
+        ? `${STATUS_META[status]?.label || statusLabel(status)} · есть отметки на поверхностях`
+        : 'Есть отметки на поверхностях'
+    : status === 'healthy'
+      ? 'Без отмеченных состояний'
+      : status
+        ? STATUS_META[status]?.label || statusLabel(status)
+        : 'Не обследован'
+  const selectedBadge = hasSurfaceFindings
+    ? 'Есть отметки'
+    : status === 'healthy'
+      ? 'Норма'
+      : hasWholeToothFinding
+        ? 'Находка'
+        : 'Не обследован'
   const findings = useMemo(
     () => Object.entries(patientTeeth).filter(([, raw]) => {
       const t = normalizeTooth(raw)
-      return t.status !== 'healthy' || Object.keys(t.surfaces || {}).length > 0
+      return Boolean(t.status && t.status !== 'healthy') || Object.keys(t.surfaces || {}).length > 0
     }).length,
     [patientTeeth],
   )
+
+  const handleApplyStatus = (tooth: number, rawStatus: string) => {
+    const status = rawStatus as ToothStatusKey
+    if (['missing', 'extracted', 'implant', 'root', 'endo_fail'].includes(status)) {
+      setPendingStatus({ tooth, status })
+      return
+    }
+    onApplyStatus?.(tooth, status)
+  }
+
+  const confirmPendingStatus = () => {
+    if (pendingStatus) onApplyStatus?.(pendingStatus.tooth, pendingStatus.status)
+    setPendingStatus(null)
+  }
 
   return (
     <Card padding="none" className="overflow-hidden">
@@ -151,9 +188,23 @@ export function ClinicalOdontogram({
 
       <div className="grid xl:grid-cols-[minmax(0,1fr)_330px]">
         <section className="min-w-0 px-2 py-5 sm:px-4 sm:py-7">
+          {pendingStatus && (
+            <div className="mx-1 mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3" role="alert" data-testid="clinical-odontogram-status-confirmation">
+              <div className="min-w-0">
+                <p className="m-0 text-xs font-semibold text-txt-primary">Подтвердить изменение зуба {pendingStatus.tooth}?</p>
+                <p className="m-0 mt-1 text-[11px] text-txt-secondary">
+                  «{STATUS_META[pendingStatus.status]?.label || pendingStatus.status}» изменит клиническую запись.
+                </p>
+              </div>
+              <div className="flex shrink-0 gap-2">
+                <Button size="sm" variant="secondary" onClick={() => setPendingStatus(null)}>Отмена</Button>
+                <Button size="sm" onClick={confirmPendingStatus}>Подтвердить</Button>
+              </div>
+            </div>
+          )}
           <div className="relative mx-auto w-full max-w-[1180px] rounded-2xl border border-bdr-subtle bg-surface-1/50 px-1 py-5 sm:px-3 sm:py-7">
             <div className="mb-1 flex items-center justify-center text-[9px] uppercase tracking-[.18em] text-txt-muted">
-              <span className="text-dv-gold/75">FDI · пациентский вид · 32 зуба</span>
+              <span className="text-dv-gold/75">FDI · пациентский вид · {dentition === 'permanent' ? 32 : 20} зубов</span>
             </div>
             <div className="relative mx-auto aspect-[1.42/1] min-h-[320px] w-full max-w-[1080px] overflow-visible sm:aspect-[1.62/1] sm:min-h-[360px] lg:aspect-[1.9/1] lg:min-h-[400px]">
               <div className="pointer-events-none absolute left-1/2 top-[7%] bottom-[7%] -translate-x-1/2 border-l border-dashed border-dv-gold/40" aria-hidden />
@@ -162,8 +213,8 @@ export function ClinicalOdontogram({
               <div className="pointer-events-none absolute left-[75%] top-[18%] h-[10%] border-l border-dashed border-bdr-subtle/25" aria-hidden />
               <div className="pointer-events-none absolute left-[25%] bottom-[18%] h-[10%] border-l border-dashed border-bdr-subtle/25" aria-hidden />
               <div className="pointer-events-none absolute left-[75%] bottom-[18%] h-[10%] border-l border-dashed border-bdr-subtle/25" aria-hidden />
-              {upper.map((n, index) => <ArchTooth key={n} n={n} index={index} count={upper.length} upper patientTeeth={patientTeeth} selectedTooth={selectedTooth} tool={tool} onApplyStatus={onApplyStatus} onToothClick={onToothClick} toothSize={toothSize} />)}
-              {lower.map((n, index) => <ArchTooth key={n} n={n} index={index} count={lower.length} upper={false} patientTeeth={patientTeeth} selectedTooth={selectedTooth} tool={tool} onApplyStatus={onApplyStatus} onToothClick={onToothClick} toothSize={toothSize} />)}
+              {upper.map((n, index) => <ArchTooth key={n} n={n} index={index} count={upper.length} upper patientTeeth={patientTeeth} selectedTooth={selectedTooth} tool={tool} onApplyStatus={handleApplyStatus} onToothClick={onToothClick} toothSize={toothSize} />)}
+              {lower.map((n, index) => <ArchTooth key={n} n={n} index={index} count={lower.length} upper={false} patientTeeth={patientTeeth} selectedTooth={selectedTooth} tool={tool} onApplyStatus={handleApplyStatus} onToothClick={onToothClick} toothSize={toothSize} />)}
             </div>
             <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[9px] text-txt-muted">
               <span>M — мезиальная</span><span>O — окклюзионная</span><span>D — дистальная</span><span>B — щёчная</span><span>L — язычная</span>
@@ -201,9 +252,11 @@ export function ClinicalOdontogram({
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="text-lg font-bold text-dv-gold">Зуб {selectedTooth}</div>
-                  <div className="text-[10px] text-txt-muted">{status === 'healthy' ? 'Без отмеченных состояний' : STATUS_META[status]?.label || statusLabel(status)}</div>
+                  <div className="text-[10px] text-txt-muted">{statusDescription}</div>
                 </div>
-                <Badge variant={status === 'healthy' ? 'default' : 'warning'} size="sm">{status === 'healthy' ? 'Норма' : 'Находка'}</Badge>
+                <Badge variant={hasClinicalMarks ? 'warning' : 'default'} size="sm">
+                  {selectedBadge}
+                </Badge>
               </div>
 
               <div className="rounded-xl border border-bdr-subtle bg-surface-2/50 p-3">
@@ -223,11 +276,21 @@ export function ClinicalOdontogram({
               <div className="grid grid-cols-3 gap-1.5">
                 <Button size="sm" variant="secondary" onClick={() => onAction?.('note', selectedTooth)} icon={<FileText size={13} />}>Заметка</Button>
                 <Button size="sm" variant="secondary" onClick={() => onAction?.('photo', selectedTooth)} icon={<ImageIcon size={13} />}>Фото</Button>
-                <Button size="sm" variant="secondary" onClick={() => onAction?.('clear', selectedTooth)} icon={<RotateCcw size={13} />}>Сброс</Button>
+                <Button size="sm" variant="secondary" onClick={() => setPendingClearTooth(selectedTooth ?? null)} icon={<RotateCcw size={13} />}>Сброс</Button>
               </div>
 
+              {pendingClearTooth !== null && (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3" role="alert" data-testid="clinical-odontogram-clear-confirmation">
+                  <p className="m-0 text-xs font-semibold text-txt-primary">Сбросить все отметки, диагноз и заметку зуба {pendingClearTooth}?</p>
+                  <div className="mt-2 flex justify-end gap-2">
+                    <Button size="sm" variant="secondary" onClick={() => setPendingClearTooth(null)}>Отмена</Button>
+                    <Button size="sm" onClick={() => { onAction?.('clear', pendingClearTooth); setPendingClearTooth(null) }}>Подтвердить сброс</Button>
+                  </div>
+                </div>
+              )}
+
               {onToothDataChange && (
-                <SurfaceEditor toothNumber={selectedTooth} tooth={patientTeeth[selectedTooth] ?? patientTeeth[String(selectedTooth)]} onSave={onToothDataChange} onCancel={() => onToothClick(selectedTooth)} />
+                <SurfaceEditor key={selectedTooth} toothNumber={selectedTooth} tooth={patientTeeth[selectedTooth] ?? patientTeeth[String(selectedTooth)]} onSave={onToothDataChange} onCancel={() => onToothClick(selectedTooth)} />
               )}
             </div>
           )}
