@@ -2,7 +2,7 @@
 // ODONTOGRAM — anatomical teeth + fast surface/status editor + plan
 // ═══════════════════════════════════════════════════════════════════
 
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { T } from '../utils/constants'
@@ -422,6 +422,7 @@ interface ToothEditorProps {
   tooth?: string | ToothData
   onSave: (toothNumber: number, data: ToothData) => void
   onCancel: () => void
+  focusNoteRequest?: number
 }
 
 /**
@@ -429,7 +430,7 @@ interface ToothEditorProps {
  * - one click sets whole-tooth status (implant, endo, crown…)
  * - pick a surface paint, then tap M/O/D/B/L to apply instantly
  */
-export function SurfaceEditor({ toothNumber, tooth, surfaces, onSave, onCancel }: ToothEditorProps & { surfaces?: ToothSurfaces }) {
+export function SurfaceEditor({ toothNumber, tooth, surfaces, onSave, onCancel, focusNoteRequest = 0 }: ToothEditorProps & { surfaces?: ToothSurfaces }) {
   const { t } = useTranslation()
   const initial = normalizeTooth(tooth || { surfaces })
   const [status, setStatus] = useState<ToothStatusKey | undefined>(initial.status)
@@ -437,6 +438,7 @@ export function SurfaceEditor({ toothNumber, tooth, surfaces, onSave, onCancel }
   const [paint, setPaint] = useState<ToothStatusKey>('caries')
   const [notes, setNotes] = useState<string>(initial.notes || '')
   const [diagnosis, setDiagnosis] = useState<string>(initial.diagnosis || '')
+  const noteInputRef = useRef<HTMLTextAreaElement>(null)
 
   // Rehydrate the local draft when the selected tooth or its persisted record
   // changes. This prevents stale clinical data from being saved to another tooth.
@@ -448,6 +450,12 @@ export function SurfaceEditor({ toothNumber, tooth, surfaces, onSave, onCancel }
     setNotes(next.notes || '')
     setDiagnosis(next.diagnosis || '')
   }, [toothNumber, tooth, surfaces])
+
+  useEffect(() => {
+    if (focusNoteRequest <= 0) return
+    noteInputRef.current?.focus()
+    noteInputRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+  }, [focusNoteRequest])
 
   const applyWhole = (next: ToothStatusKey) => {
     setStatus(next)
@@ -619,6 +627,7 @@ export function SurfaceEditor({ toothNumber, tooth, surfaces, onSave, onCancel }
           {t('diagnostics.action_note')}
         </label>
         <textarea
+          ref={noteInputRef}
           id={`tooth-note-${toothNumber}`}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}

@@ -33,6 +33,7 @@ export default function DentalChart() {
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(requestedPatientId);
   const [selectedTooth, setSelectedTooth] = useState<number | undefined>();
+  const [focusNoteRequest, setFocusNoteRequest] = useState(0);
   const [teeth, setTeeth] = useState<Record<string, any>>({});
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -308,6 +309,7 @@ export default function DentalChart() {
                 </div>
                 <ClinicalOdontogram
                   patientTeeth={teeth}
+                  focusNoteRequest={focusNoteRequest}
                   selectedTooth={selectedTooth}
                   dentition={dentition}
                   onDentitionChange={(next) => { setDentition(next); setSelectedTooth(undefined); }}
@@ -341,10 +343,11 @@ export default function DentalChart() {
                     }
                     if (action === 'note') {
                       setSelectedTooth(tooth);
+                      setFocusNoteRequest((request) => request + 1);
                       return;
                     }
                     if (action === 'photo') {
-                      navigate(`/crm/patients?patient=${selected.id}&tab=photos`);
+                      navigate(`/crm/patients?patient=${encodeURIComponent(selected.id)}&tab=photos&tooth=${tooth}`);
                       return;
                     }
                     setTeeth((prev) => {

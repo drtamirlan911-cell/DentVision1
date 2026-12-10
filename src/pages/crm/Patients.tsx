@@ -24,6 +24,7 @@ import { Avatar } from '../../components/ui/ds/Avatar'
 import { PaymentQrPanel } from '@/components/payments/PaymentQrPanel'
 import { Odontogram3D, SurfaceEditor, AutoTreatmentPlan, ToothLegend } from '../../components/Odontogram3D'
 import { syncOdontogramToTreatmentPlan } from '@/lib/odontogram-plan-sync'
+import { getPatientPhotoToothNumber, parsePatientPhotoToothNumber } from '@/lib/patient-photo'
 import { T, PATIENT_CATEGORY, calculateAge, formatPhone, fd, tg, gid, today } from '../../utils/constants'
 import { cn, formatMoney } from '../../lib/utils'
 import { isOnlineQrMethod } from '@/utils/payMethod'
@@ -146,7 +147,8 @@ export default function Patients() {
   const [teethState, setTeethState] = useState<Record<number, any>>({})
   const [selectedTooth, setSelectedTooth] = useState<number | null>(null)
   const [filterCat, setFilterCat] = useState('all')
-  const [photos, setPhotos] = useState<Array<{ id: string; url: string; category: string; date: string; name: string }>>([])
+  const [photos, setPhotos] = useState<Array<{ id: string; url: string; category: string; date: string; name: string; toothNumber: number | null }>>([])
+  const [photoToothNumber, setPhotoToothNumber] = useState<number | null>(() => parsePatientPhotoToothNumber(params.get('tooth')))
   const [photoCategory, setPhotoCategory] = useState('smile')
   const [photosLoading, setPhotosLoading] = useState(false)
   const [payment, setPayment] = useState(EMPTY_PAYMENT)
@@ -222,6 +224,10 @@ export default function Patients() {
   const duplicates = useMemo(() => findDuplicatePatients(patients), [patients])
 
   useEffect(() => {
+    setPhotoToothNumber(parsePatientPhotoToothNumber(params.get('tooth')))
+  }, [params])
+
+  useEffect(() => {
     const pid = params.get('patient')
     const tab = params.get('tab')
     if (pid && patients.length) {
@@ -289,7 +295,8 @@ export default function Patients() {
       url: String(img.url || ''),
       category: derivedCategory,
       date,
-      name: String(img.name || ''),
+      name: String(img.name || meta?.originalName || ''),
+      toothNumber: getPatientPhotoToothNumber(meta),
     }
   }
 
@@ -512,6 +519,7 @@ export default function Patients() {
             originalName: file.name,
             mimeType: file.type,
             size: file.size,
+            toothNumber: photoToothNumber,
           },
         } as any)
       }
@@ -1438,6 +1446,16 @@ export default function Patients() {
 
               {activeTab === 'photos' && (
                 <motion.div key="photos" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.15 }}>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-bdr-subtle bg-surface-1/60 px-3 py-2">
+                    <p className="m-0 text-xs text-txt-secondary">
+                      {photoToothNumber !== null
+                        ? `Новые снимки будут привязаны к зубу ${photoToothNumber} (FDI).`
+                        : 'Общие снимки пациента без привязки к отдельному зубу.'}
+                    </p>
+                    {photoToothNumber !== null && (
+                      <Button size="sm" variant="ghost" onClick={() => setPhotoToothNumber(null)}>Снять привязку</Button>
+                    )}
+                  </div>
                   <div className="flex gap-2 mb-4 flex-wrap">
                     {Object.entries(PHOTO_LABELS).map(([key, label]) => (
                       <Button
@@ -1463,9 +1481,10 @@ export default function Patients() {
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
                       {photos.filter(p => p.category === photoCategory).map(photo => (
                         <div key={photo.id} className="rounded-xl overflow-hidden border border-bdr-subtle group">
-                          <img src={photo.url} alt="Patient" className="w-full h-32 object-cover" />
-                          <div className="flex items-center justify-between p-2 text-xs text-txt-muted">
+                          <img src={photo.url} alt={photo.name || (photo.toothNumber !== null ? `Фото зуба ${photo.toothNumber}` : 'Фото пациента')} className="w-full h-32 object-cover" />
+                          <div className="flex items-center justify-between gap-2 p-2 text-xs text-txt-muted">
                             <span>{fd(photo.date)}</span>
+                            <span>{photo.toothNumber !== null ? `Зуб ${photo.toothNumber}` : 'Общий снимок'}</span>
                             <button
                               onClick={async () => {
                                 try {

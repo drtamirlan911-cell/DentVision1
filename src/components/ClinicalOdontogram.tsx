@@ -17,6 +17,7 @@ interface Props {
   onAction?: (a: 'note' | 'photo' | 'clear', n?: number) => void
   dentition?: Dentition
   onDentitionChange?: (d: Dentition) => void
+  focusNoteRequest?: number
 }
 
 const STATUS_TOOLS: ToothStatusKey[] = ['caries', 'filled', 'crown', 'implant', 'fracture', 'inflammation', 'missing', 'root', 'veneer', 'endo_ok', 'endo_fail']
@@ -95,6 +96,7 @@ export function ClinicalOdontogram({
   onApplyStatus,
   onToothDataChange,
   onAction,
+  focusNoteRequest = 0,
   dentition = 'permanent',
   onDentitionChange,
 }: Props) {
@@ -290,7 +292,7 @@ export function ClinicalOdontogram({
               )}
 
               {onToothDataChange && (
-                <SurfaceEditor key={selectedTooth} toothNumber={selectedTooth} tooth={patientTeeth[selectedTooth] ?? patientTeeth[String(selectedTooth)]} onSave={onToothDataChange} onCancel={() => onToothClick(selectedTooth)} />
+                <SurfaceEditor key={selectedTooth} toothNumber={selectedTooth} tooth={patientTeeth[selectedTooth] ?? patientTeeth[String(selectedTooth)]} focusNoteRequest={focusNoteRequest} onSave={onToothDataChange} onCancel={() => onToothClick(selectedTooth)} />
               )}
             </div>
           )}

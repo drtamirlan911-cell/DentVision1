@@ -158,6 +158,18 @@ describe('SurfaceEditor data isolation', () => {
     expect(onSave).toHaveBeenCalledWith(16, updated)
   })
 
+  it('focuses the tooth note when the chart requests note editing', () => {
+    const onSave = vi.fn()
+    const onCancel = vi.fn()
+    const props = { toothNumber: 16, tooth: { notes: 'Сохранённая заметка' }, onSave, onCancel }
+    const view = render(<SurfaceEditor {...props} focusNoteRequest={0} />)
+    const note = screen.getByLabelText('diagnostics.action_note')
+
+    view.rerender(<SurfaceEditor {...props} focusNoteRequest={1} />)
+
+    expect(note).toHaveFocus()
+  })
+
   it('discards local changes when cancel is pressed', () => {
     const onSave = vi.fn()
     const onCancel = vi.fn()
