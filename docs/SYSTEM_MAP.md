@@ -7,7 +7,7 @@
 - Mounted routers: **69**
 - Unique route handlers: **772**
 - Registered HTTP routes after mount: **707**
-- Routes without detected web/mobile consumer: **107**
+- Routes without detected web/mobile consumer: **106**
 - Prisma models: **174**
 - Background jobs: **13**
 - Permission roles: **11**
@@ -26,7 +26,7 @@ Identity -> Active Workspace -> Organization -> Branch -> Role -> Permission -> 
 | /api/auth | authRouter | 12 | 1 |
 | /api/iam | iamRouter | 14 | 1 |
 | /api/clinics | clinicsRouter | 10 | 0 |
-| /api/patients | patientsRouter | 15 | 4 |
+| /api/patients | patientsRouter | 15 | 3 |
 | /api/appointments | appointmentsRouter | 6 | 1 |
 | /api/medical | medicalRouter | 15 | 4 |
 | /api/billing | billingRouter | 12 | 4 |
