@@ -51,8 +51,14 @@ function serializePatient(p: any, includeBilling = false) {
   const decodedHistory = decryptMedicalHistory(p.medicalHistory);
   const history = (decodedHistory && typeof decodedHistory === 'object' && !Array.isArray(decodedHistory) ? decodedHistory : {}) as Record<string, unknown>;
   const teeth: Record<string, unknown> = {};
-  if (history.teeth && typeof history.teeth === 'object') Object.assign(teeth, history.teeth as object);
-  if (Array.isArray(p.teeth)) for (const t of p.teeth) {
+  const hasCanonicalTeethMap = Boolean(
+    history.teeth && typeof history.teeth === 'object' && !Array.isArray(history.teeth),
+  );
+  if (hasCanonicalTeethMap) Object.assign(teeth, history.teeth as object);
+  // Tooth rows are a legacy fallback only. Once the canonical FDI map exists,
+  // stale relational rows must never resurrect a tooth intentionally cleared
+  // from the patient's clinical history.
+  if (!hasCanonicalTeethMap && Array.isArray(p.teeth)) for (const t of p.teeth) {
     let surfaces: Record<string, string> | undefined;
     if (t.notes) { try { const x = JSON.parse(t.notes); if (x && typeof x === 'object' && x.surfaces) surfaces = x.surfaces; } catch {} }
     const key = String(t.number), existing = teeth[key];

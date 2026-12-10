@@ -116,7 +116,7 @@ export default function Patients() {
   const navigate = useNavigate()
   const { patients, appointments, receipts, upsertPatient, deletePatient, upsertReceipt, isLoading: crmLoading, isError: crmError, refetchCore } = useDataQuery(clinicId || undefined)
   const { toast, showToast, clearToast } = useToast()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
 
   const [selected, setSelected] = useState<Patient | null>(null)
   /** Диалог пополнения баланса: открыт и введённая сумма. */
@@ -445,10 +445,10 @@ export default function Patients() {
         ...base,
         status: data?.status || (typeof prev === 'string' ? prev : prev?.status) || 'healthy',
         surfaces: data?.surfaces || {},
+        diagnosis: data?.diagnosis !== undefined ? data.diagnosis : base.diagnosis ?? null,
+        notes: data?.notes !== undefined ? data.notes : base.notes ?? null,
       },
     }
-    setTeethState(updated)
-    setSelectedTooth(null)
     if (selected) {
       try {
         await upsertPatient({
@@ -458,6 +458,8 @@ export default function Patients() {
           phone: selected.phone,
           teeth: updated,
         } as any)
+        setTeethState(updated)
+        setSelectedTooth(null)
         const clinicId = clinic?.id || selected.clinicId
         if (clinicId) {
           try {
@@ -479,8 +481,11 @@ export default function Patients() {
           showToast('Зубная карта обновлена', 'success')
         }
       } catch {
-        showToast('Не удалось сохранить зубную карту', 'error')
+        showToast('Не удалось сохранить зубную карту. Изменения оставлены в редакторе.', 'error')
       }
+    } else {
+      setTeethState(updated)
+      setSelectedTooth(null)
     }
   }
 
@@ -1453,7 +1458,14 @@ export default function Patients() {
                         : 'Общие снимки пациента без привязки к отдельному зубу.'}
                     </p>
                     {photoToothNumber !== null && (
-                      <Button size="sm" variant="ghost" onClick={() => setPhotoToothNumber(null)}>Снять привязку</Button>
+                      <Button size="sm" variant="ghost" onClick={() => {
+                        setPhotoToothNumber(null)
+                        setParams((current) => {
+                          const next = new URLSearchParams(current)
+                          next.delete('tooth')
+                          return next
+                        }, { replace: true })
+                      }}>Снять привязку</Button>
                     )}
                   </div>
                   <div className="flex gap-2 mb-4 flex-wrap">
