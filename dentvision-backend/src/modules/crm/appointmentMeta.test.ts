@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildMeta, findScheduleConflicts, serializeAppointment, timesOverlap } from './appointmentMeta.js'
+import { buildMeta, findScheduleConflicts, serializeAppointment, serializeAppointmentForRole, timesOverlap } from './appointmentMeta.js'
 
 type Candidate = {
   id: string
@@ -127,6 +127,66 @@ describe('findScheduleConflicts', () => {
   })
 })
 
+
+describe('role-scoped appointment response', () => {
+  const clinicalRow = {
+    id: 'appointment-sensitive',
+    clinicId: 'clinic-1',
+    patientId: 'patient-1',
+    doctorId: 'doctor-1',
+    date: new Date('2026-12-10T00:00:00.000Z'),
+    time: '10:00',
+    duration: 45,
+    status: 'pending' as const,
+    type: 'Первичная консультация',
+    notes: 'Клиническая заметка врача',
+    patient: { id: 'patient-1', firstName: 'Иван', lastName: 'Иванов', phone: '+77000000000' },
+    meta: {
+      diagnosis: 'K02.1',
+      toothNumber: '36',
+      serviceId: 'service-opaque-id',
+      serviceName: 'Лечение кариеса',
+      servicePrice: 42000,
+      matCost: 11000,
+      discount: 5000,
+      paymentStatus: 'paid',
+      receiptId: 'receipt-1',
+      reason: 'Боль в нижнем моляре',
+      services: [{ name: 'Лечение кариеса', price: 42000, matCost: 11000 }],
+      inventoryDeducted: true,
+    },
+  };
+
+  it.each(['ASSISTANT', 'MANAGER', 'CASHIER', 'LAB', 'RECEPTIONIST'])(
+    'redacts clinical notes and billing fields for %s schedule reads',
+    (role) => {
+      const result = serializeAppointmentForRole(clinicalRow, role);
+      const payload = JSON.parse(JSON.stringify(result));
+
+      expect(payload.patientName).toBe('Иван Иванов');
+      expect(payload.patientPhone).toBe('+77000000000');
+      expect(payload.date).toBe('2026-12-10');
+      expect(payload.time).toBe('10:00');
+      for (const field of [
+        'notes', 'diagnosis', 'toothNumber', 'serviceId', 'servicePrice',
+        'matCost', 'discount', 'paymentStatus', 'receiptId', 'services',
+        'inventoryDeducted',
+      ]) {
+        expect(payload, role + ' must not expose ' + field).not.toHaveProperty(field);
+      }
+      expect(payload.reason).toBe('Лечение кариеса');
+    },
+  );
+
+  it('preserves full appointment detail for clinical roles', () => {
+    const result = serializeAppointmentForRole(clinicalRow, 'DOCTOR');
+    expect(result.notes).toBe('Клиническая заметка врача');
+    expect(result.diagnosis).toBe('K02.1');
+    expect(result.toothNumber).toBe('36');
+    expect(result.servicePrice).toBe(42000);
+    expect(result.paymentStatus).toBe('paid');
+  });
+});
 
 describe('buildMeta offline service identifiers', () => {
   it('stores an opaque catalog key without copying it into readable labels', () => {
