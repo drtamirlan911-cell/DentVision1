@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - 'integrate/**'
+      - 'feature/**'
   pull_request:
     branches: [main]
 
