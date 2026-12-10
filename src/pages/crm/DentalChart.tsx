@@ -16,6 +16,7 @@ import { EmptyState } from '@/components/ui/ds/EmptyState';
 import { PageHeader } from '@/components/ui/ds/StatCard';
 import { useToast } from '@/components/ui/ds/Toast';
 import { usePatientStore } from '@/store/patient.store';
+import * as api from '@/utils/api';
 
 /**
  * Mandatory CRM section: Dental Chart (Spec §05.4.6).
@@ -34,38 +35,77 @@ export default function DentalChart() {
   const [teeth, setTeeth] = useState<Record<string, any>>({});
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [loadedPatientId, setLoadedPatientId] = useState<string | null>(null);
+  const [loadingChart, setLoadingChart] = useState(false);
+  const [chartLoadError, setChartLoadError] = useState(false);
+  const [reloadChart, setReloadChart] = useState(0);
+  const [dentition, setDentition] = useState<'permanent' | 'primary'>('permanent');
+  const [pendingPatientId, setPendingPatientId] = useState<string | null>(null);
 
-  const list = useMemo(() => {
-    const pats = Array.isArray(patients) ? patients : [];
-    return pats.filter((p: any) =>
-      !search ||
-      p.name?.toLowerCase().includes(search.toLowerCase()) ||
-      p.fullName?.toLowerCase().includes(search.toLowerCase()) ||
-      p.phone?.includes(search)
-    );
-  }, [patients, search]);
+  const allPatients = useMemo(() => Array.isArray(patients) ? patients : [], [patients]);
+  const list = useMemo(() => allPatients.filter((p: any) =>
+    !search ||
+    p.name?.toLowerCase().includes(search.toLowerCase()) ||
+    p.fullName?.toLowerCase().includes(search.toLowerCase()) ||
+    p.phone?.includes(search)
+  ), [allPatients, search]);
 
-  const selected = list.find((p: any) => p.id === selectedId) || null;
+  // Keep the active patient mounted when the search filter changes.
+  const selected = allPatients.find((p: any) => p.id === selectedId) || null;
 
   useEffect(() => {
     if (!selectedId && list.length === 1) setSelectedId(list[0].id);
   }, [list, selectedId]);
 
   useEffect(() => {
+    let cancelled = false;
     if (!selected) {
       setTeeth({});
       setDirty(false);
-      return;
+      setLoadedPatientId(null);
+      setLoadingChart(false);
+      setChartLoadError(false);
+      setSelectedTooth(undefined);
+      return () => { cancelled = true; };
     }
-    setTeeth((selected as any).teeth || (selected as any).dentalChart || {});
+
+    // The patient list omits clinical data. Do not render or save an empty
+    // fallback while the authoritative full patient record is loading.
+    setTeeth({});
     setDirty(false);
+    setLoadedPatientId(null);
+    setLoadingChart(true);
+    setChartLoadError(false);
     setSelectedTooth(undefined);
-    void usePatientStore.getState().openPatient(selected.id);
+    setDentition('permanent');
+    void usePatientStore.getState().openPatient(selected.id, { clinicalChart: true });
+
+    api.getPatient(selected.id)
+      .then((detail) => {
+        if (cancelled) return;
+        setTeeth((detail as any).teeth || (detail as any).dentalChart || {});
+        setLoadedPatientId(selected.id);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setTeeth({});
+        setLoadedPatientId(null);
+        setChartLoadError(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingChart(false);
+      });
+
+    return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected?.id]);
+  }, [selected?.id, reloadChart]);
 
   const saveChart = async () => {
     if (!selected) return;
+    if (loadedPatientId !== selected.id || loadingChart) {
+      showToast('Полная клиническая карта ещё не загружена. Сохранение заблокировано.', 'error');
+      return;
+    }
     setSaving(true);
     try {
       const clinicId = activeClinic?.id || activeMembership?.clinicId || user?.clinicId || (activeWorkspace?.scopeType === 'clinic' ? activeWorkspace.scopeId : undefined) || (selected as any).clinicId;
@@ -110,16 +150,16 @@ export default function DentalChart() {
     >
       <PageHeader
         title="Зубная карта"
-        subtitle="FDI · анатомия корней · импланты · план лечения"
+        subtitle="FDI · постоянные и молочные зубы · поверхности · клинические отметки"
         icon={<Smile size={20} />}
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="secondary" className="min-h-11 sm:min-h-10" onClick={() => navigate('/crm/treatment-plans')}>
+            <Button size="sm" variant="secondary" className="min-h-11 sm:min-h-10" onClick={() => navigate('/crm/treatment-plans')} disabled={dirty}>
               Планы лечения
               <ArrowRight size={14} className="ml-1.5" />
             </Button>
             {selected && (
-              <Button size="sm" className="min-h-11 sm:min-h-10" onClick={saveChart} disabled={!dirty || saving}>
+              <Button size="sm" className="min-h-11 sm:min-h-10" onClick={saveChart} disabled={!dirty || saving || loadingChart || loadedPatientId !== selected?.id}>
                 <Save size={14} className="mr-1.5" />
                 {saving ? 'Сохранение…' : 'Сохранить'}
               </Button>
@@ -127,6 +167,24 @@ export default function DentalChart() {
           </div>
         }
       />
+
+      {pendingPatientId && (
+        <Card className="border-amber-500/30">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-3">
+            <p className="m-0 text-xs text-txt-primary">
+              {dirty
+                ? 'Есть несохранённые изменения. При переходе к другому пациенту они будут потеряны.'
+                : 'Изменения сохранены. Перейти к выбранному пациенту?'}
+            </p>
+            <div className="flex shrink-0 gap-2">
+              <Button size="sm" variant="secondary" onClick={() => setPendingPatientId(null)}>Остаться</Button>
+              <Button size="sm" onClick={() => { setSelectedId(pendingPatientId); setPendingPatientId(null); }}>
+                {dirty ? 'Отбросить и перейти' : 'Перейти'}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-4">
         <Card className="h-fit">
@@ -148,8 +206,12 @@ export default function DentalChart() {
                   <button
                     key={p.id}
                     onClick={() => {
-                      setSelectedId(p.id)
-                      void usePatientStore.getState().openPatient(p.id)
+                      if (p.id === selectedId) return;
+                      if (dirty) {
+                        setPendingPatientId(p.id);
+                        return;
+                      }
+                      setSelectedId(p.id);
                     }}
                     className={`w-full text-left px-3 py-2 min-h-11 sm:min-h-10 rounded-lg text-sm transition-colors ${
                       selectedId === p.id
@@ -174,6 +236,15 @@ export default function DentalChart() {
                 title="Выберите пациента"
                 description="Зубная карта открывается в контексте пациента. Можно также попросить AI: «Открой зубную карту»."
               />
+            ) : loadingChart ? (
+              <div className="py-10 text-center text-sm text-txt-muted" role="status">Загружаем полную клиническую карту пациента…</div>
+            ) : chartLoadError || loadedPatientId !== selected.id ? (
+              <div className="flex flex-col items-center gap-3 py-10 text-center" role="alert">
+                <p className="m-0 max-w-md text-sm text-txt-secondary">
+                  Не удалось подтвердить загрузку полной клинической карты. Редактирование и сохранение заблокированы, чтобы не перезаписать существующие данные пустой картой.
+                </p>
+                <Button size="sm" variant="secondary" onClick={() => setReloadChart((value) => value + 1)}>Повторить загрузку</Button>
+              </div>
             ) : (
               <div className="space-y-3 sm:space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
@@ -189,6 +260,7 @@ export default function DentalChart() {
                     variant="secondary"
                     className="min-h-11 sm:min-h-10"
                     onClick={() => navigate(`/crm/patients?patient=${selected.id}&tab=odontogram`)}
+                    disabled={dirty}
                   >
                     Полная карта
                   </Button>
@@ -196,6 +268,8 @@ export default function DentalChart() {
                 <ClinicalOdontogram
                   patientTeeth={teeth}
                   selectedTooth={selectedTooth}
+                  dentition={dentition}
+                  onDentitionChange={(next) => { setDentition(next); setSelectedTooth(undefined); }}
                   onToothClick={(n) => setSelectedTooth(n)}
                   onApplyStatus={(n, status) => {
                     setTeeth((prev) => ({
@@ -247,6 +321,14 @@ export default function DentalChart() {
                   patientName={selected.name || (selected as any).fullName}
                   clinicId={clinicId || (selected as any).clinicId}
                   onAddToPlan={async () => {
+                    if (loadedPatientId !== selected.id) {
+                      showToast('Полная клиническая карта не загружена', 'error');
+                      return;
+                    }
+                    if (dirty) {
+                      showToast('Сначала сохраните изменения одонтограммы', 'warning');
+                      return;
+                    }
                     const clinicId = activeClinic?.id || activeMembership?.clinicId || user?.clinicId || (activeWorkspace?.scopeType === 'clinic' ? activeWorkspace.scopeId : undefined) || (selected as any).clinicId;
                     if (!clinicId) {
                       showToast('Выберите клинику', 'error');
