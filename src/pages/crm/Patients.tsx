@@ -152,6 +152,10 @@ export default function Patients() {
   const [photos, setPhotos] = useState<Array<{ id: string; url: string; category: string; date: string; name: string; toothNumber: number | null }>>([])
   const [photoToothNumber, setPhotoToothNumber] = useState<number | null>(() => parsePatientPhotoToothNumber(params.get('tooth')))
   const [photoCategory, setPhotoCategory] = useState('smile')
+  const photosForCategory = photos.filter((photo) => photo.category === photoCategory)
+  const visiblePhotos = photoToothNumber === null
+    ? photosForCategory
+    : photosForCategory.filter((photo) => photo.toothNumber === photoToothNumber)
   const [photosLoading, setPhotosLoading] = useState(false)
   const [payment, setPayment] = useState(EMPTY_PAYMENT)
   const [pendingPay, setPendingPay] = useState<any>(null)
@@ -1484,7 +1488,7 @@ export default function Patients() {
                           next.delete('tooth')
                           return next
                         }, { replace: true })
-                      }}>Снять привязку</Button>
+                      }}>Все фото пациента</Button>
                     )}
                   </div>
                   <div className="flex gap-2 mb-4 flex-wrap">
@@ -1508,9 +1512,11 @@ export default function Patients() {
                     Нажмите для загрузки фото
                   </label>
 
-                  {photos.filter(p => p.category === photoCategory).length > 0 ? (
+                  {photosLoading ? (
+                    <p className="py-6 text-center text-sm text-txt-muted">Загружаем снимки…</p>
+                  ) : visiblePhotos.length > 0 ? (
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                      {photos.filter(p => p.category === photoCategory).map(photo => (
+                      {visiblePhotos.map(photo => (
                         <div key={photo.id} className="rounded-xl overflow-hidden border border-bdr-subtle group">
                           <img src={photo.url} alt={photo.name || (photo.toothNumber !== null ? `Фото зуба ${photo.toothNumber}` : 'Фото пациента')} className="w-full h-32 object-cover" />
                           <div className="flex items-center justify-between gap-2 p-2 text-xs text-txt-muted">
@@ -1536,7 +1542,7 @@ export default function Patients() {
                   ) : (
                     <EmptyState
                       icon={<Camera size={32} />}
-                      title="Нет фото в этой категории"
+                      title={photoToothNumber !== null ? `Нет фото зуба ${photoToothNumber} в этой категории` : 'Нет фото в этой категории'}
                     />
                   )}
                 </motion.div>
