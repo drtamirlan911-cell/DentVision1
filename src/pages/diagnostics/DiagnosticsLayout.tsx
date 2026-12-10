@@ -67,7 +67,6 @@ export default function DiagnosticsLayout() {
 
   const inCenter = orgType === 'DIAGNOSTIC_CENTER';
   const inLab = isLaboratoryOrg;
-  const workspaceOwnsSidebarNavigation = Boolean(activeWorkspace && (inCenter || isLaboratoryOrg));
   const isActive = (path: string) => isDiagnosticsNavigationActive(location.pathname, path);
 
   const primaryIds = inCenter ? ['center-dashboard', 'results', 'calendar'] : inLab ? ['lab-dashboard', 'results', 'calendar'] : ['dashboard', 'referrals', 'results'];
@@ -84,14 +83,15 @@ export default function DiagnosticsLayout() {
 
   return (
     <div className="flex h-full min-w-0 flex-col overflow-hidden">
-      {!workspaceOwnsSidebarNavigation && <header className="shrink-0 border-b border-bdr-subtle bg-surface-1/95 backdrop-blur-xl">
+      <header className="shrink-0 border-b border-bdr-subtle bg-surface-1/95 backdrop-blur-xl">
         <div className="flex flex-col gap-2 px-3 py-2 sm:min-h-14 sm:flex-row sm:items-center sm:gap-2 sm:px-5 sm:py-0">
           <div className="mr-1 min-w-0 shrink-0">
             <div className="text-sm font-semibold text-txt-primary">{presentation.title}</div>
             <div className="hidden text-[11px] text-txt-muted sm:block">{presentation.subtitle}</div>
           </div>
 
-          <nav aria-label={`Разделы: ${presentation.title}`} className="flex w-full min-w-0 items-center gap-1 overflow-x-auto sm:ml-auto sm:w-auto">
+          {!inCenter && !inLab && (
+            <nav aria-label={`Разделы: ${presentation.title}`} className="flex w-full min-w-0 items-center gap-1 overflow-x-auto sm:ml-auto sm:w-auto">
             {primaryItems.map(item => {
               const Icon = item.icon;
               const active = isActive(item.path);
@@ -133,9 +133,10 @@ export default function DiagnosticsLayout() {
                 )}
               </div>
             )}
-          </nav>
+            </nav>
+          )}
         </div>
-      </header>}
+      </header>
 
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-[1600px] px-3 pb-3 pt-3 sm:px-5 sm:pt-4">
