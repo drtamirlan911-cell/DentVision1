@@ -406,6 +406,8 @@ const ROLE_PAGE_ALLOWLIST: Record<string, string[]> = {
   // Registration staff can handle bookings, patient intake and view the price
   // list. Their billing.write permission is action-scoped, not a Finance,
   // Cashier or clinic-subscription workspace grant.
+  // Legacy RECEPTION and canonical RECEPTIONIST share the same narrow intake surface.
+  RECEPTION: [...BASE_PAGES, 'schedule', 'reminders', 'patients', 'pricelist', 'diagnostics-referrals'],
   RECEPTIONIST: [...BASE_PAGES, 'schedule', 'reminders', 'patients', 'pricelist', 'diagnostics-referrals'],
 };
 
