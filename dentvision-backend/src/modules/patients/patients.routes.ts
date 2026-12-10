@@ -2,7 +2,7 @@ import { Router, type NextFunction, type Response } from 'express';
 import { createHash } from 'node:crypto';
 import prisma from '../../lib/prisma.js';
 import { syncTeeth } from './teethStore.js';
-import { diffToothMaps, getToothMapForSync, hasToothMapUpdate } from './toothAudit.js';
+import { diffToothMaps, getToothMapForSync, hasOnlyValidFdiToothKeys, hasToothMapUpdate } from './toothAudit.js';
 import { authenticate } from '../../middleware/auth.js';
 import { requirePermission } from '../../middleware/rbac.js';
 import { resolveUserPermissions } from '../../lib/resolvePermissions.js';
@@ -222,6 +222,9 @@ patientsRouter.post('/', requirePatientMutationPermission, guardPatientCreate, a
     if (hasToothMapUpdate(body) && !toothMapToSync) {
       return res.status(400).json({ok:false,error:'Карта зубов должна быть объектом'} satisfies ApiResponse);
     }
+    if (toothMapToSync && !hasOnlyValidFdiToothKeys(toothMapToSync)) {
+      return res.status(400).json({ok:false,error:'Карта содержит недопустимый номер зуба FDI'} satisfies ApiResponse);
+    }
     const toothChanges = existing && toothMapToSync
       ? diffToothMaps(previousTeeth, toothMapToSync)
       : [];
@@ -299,6 +302,9 @@ patientsRouter.patch('/:id', requirePatientMutationPermission, requireClinicWrit
     const toothMapToSync = getToothMapForSync(body, history);
     if (hasToothMapUpdate(body) && !toothMapToSync) {
       return res.status(400).json({ ok: false, error: 'Карта зубов должна быть объектом' } satisfies ApiResponse);
+    }
+    if (toothMapToSync && !hasOnlyValidFdiToothKeys(toothMapToSync)) {
+      return res.status(400).json({ ok: false, error: 'Карта содержит недопустимый номер зуба FDI' } satisfies ApiResponse);
     }
     const toothChanges = toothMapToSync ? diffToothMaps(previousTeeth, toothMapToSync) : [];
     const data = {

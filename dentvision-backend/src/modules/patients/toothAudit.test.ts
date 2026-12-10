@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { diffToothMaps, getToothMapForSync, hasToothMapUpdate } from './toothAudit.js'
+import { diffToothMaps, getToothMapForSync, hasOnlyValidFdiToothKeys, hasToothMapUpdate } from './toothAudit.js'
 
 describe('hasToothMapUpdate', () => {
   it('supports canonical, nested and explicit clear payloads', () => {
@@ -76,5 +76,20 @@ describe('getToothMapForSync', () => {
     expect(getToothMapForSync({ notes: 'unrelated' }, { notes: 'unrelated' })).toBeUndefined()
     expect(getToothMapForSync({ medicalHistory: { teeth: 'not-a-map' } }, { teeth: 'not-a-map' })).toBeUndefined()
     expect(getToothMapForSync({ medicalHistory: { teeth: [] } }, { teeth: [] })).toBeUndefined()
+  })
+})
+
+
+describe('hasOnlyValidFdiToothKeys', () => {
+  it('accepts valid permanent and primary FDI keys, including mixed dentition', () => {
+    expect(hasOnlyValidFdiToothKeys({ 11: {}, 48: {}, 55: {}, 85: {} })).toBe(true)
+    expect(hasOnlyValidFdiToothKeys({})).toBe(true)
+  })
+
+  it('rejects the entire map when any key is invalid or non-canonical', () => {
+    expect(hasOnlyValidFdiToothKeys({ 16: {}, 19: {} })).toBe(false)
+    expect(hasOnlyValidFdiToothKeys({ 16: {}, 99: {} })).toBe(false)
+    expect(hasOnlyValidFdiToothKeys({ '016': {} })).toBe(false)
+    expect(hasOnlyValidFdiToothKeys({ notATooth: {} })).toBe(false)
   })
 })

@@ -60,6 +60,18 @@ describe('patients route branch scope contract', () => {
     expect(route).not.toContain("requirePermission('audit.read')");
   });
 
+  it('rejects invalid FDI map keys before persistence in both collection upsert and PATCH', () => {
+    const post = source.indexOf("patientsRouter.post('/',");
+    const patch = source.indexOf("patientsRouter.patch('/:id'");
+    const postRoute = source.slice(post, source.indexOf("patientsRouter.get('/lookup'", post));
+    const patchRoute = source.slice(patch);
+    for (const route of [postRoute, patchRoute]) {
+      expect(route).toContain('hasOnlyValidFdiToothKeys(toothMapToSync)');
+      expect(route).toContain('Карта содержит недопустимый номер зуба FDI');
+      expect(route.indexOf('hasOnlyValidFdiToothKeys')).toBeLessThan(route.indexOf('prisma.$transaction'));
+    }
+  });
+
   it('synchronizes both canonical and nested odontogram payloads through the merged history map', () => {
     expect(source).toContain('getToothMapForSync(body, history)');
     expect(source).toContain('syncTeeth(existing.id, toothMapToSync, tx)');

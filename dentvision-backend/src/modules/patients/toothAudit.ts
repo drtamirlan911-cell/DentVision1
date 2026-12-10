@@ -81,6 +81,13 @@ export function getToothMapForSync(
   return asRecord(history.teeth) || undefined
 }
 
+/** Reject the entire map when any key is not a valid two-digit FDI tooth number. */
+export function hasOnlyValidFdiToothKeys(teeth: Record<string, unknown>): boolean {
+  return Object.keys(teeth).every((key) =>
+    key.length === 2 && String(Number(key)) === key && isValidFdi(Number(key)),
+  )
+}
+
 /** Build a privacy-conscious before/after diff for the immutable patient audit log. */
 export function diffToothMaps(beforeMap: unknown, afterMap: unknown): ToothAuditChange[] {
   const before = asRecord(beforeMap) || {}
