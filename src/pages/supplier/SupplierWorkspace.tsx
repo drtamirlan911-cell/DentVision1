@@ -109,6 +109,12 @@ export default function SupplierWorkspace() {
       setSearchParams(next, { replace: true })
     }
   }, [requestedTab, loading, me?.myRole, searchParams, setSearchParams])
+  const openRecommendationStock = useCallback(() => {
+    if (!canAccessSupplierWorkspaceTab('stock', me?.myRole)) return
+    const next = new URLSearchParams(searchParams)
+    next.set('tab', 'stock')
+    setSearchParams(next, { replace: true })
+  }, [me?.myRole, searchParams, setSearchParams])
   const [addOpen, setAddOpen] = useState(false)
   const [promoOpen, setPromoOpen] = useState(false)
   const [form, setForm] = useState({ name: '', price: '', stock: '', category: '', description: '', imageUrl: '' })
@@ -744,7 +750,7 @@ export default function SupplierWorkspace() {
                           {ins.productName && (
                             <button
                               className="text-xs mt-2 underline underline-offset-2 opacity-80 hover:opacity-100"
-                              onClick={() => selectTab('stock')}
+                              onClick={openRecommendationStock}
                             >
                               Открыть «{ins.productName}» <ArrowRight size={10} className="inline" />
                             </button>
