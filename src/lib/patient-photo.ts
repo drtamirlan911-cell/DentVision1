@@ -1,4 +1,5 @@
 import { archTeeth } from '@/lib/odontogram'
+import { canReadClinicalPatientChart } from './patient-access'
 
 const VALID_FDI_TEETH = new Set<number>([
   ...archTeeth('permanent', true),
@@ -25,8 +26,8 @@ export function getPatientPhotoToothNumber(metadata: unknown): number | null {
 
 
 /**
- * Image upload/deletion requires patient.write (or its legacy plural alias).
- * A read-only role may view the photo protocol but must not see write controls.
+ * Photo writes require both clinical-chart access and patient.write.
+ * Directory-only and read-only roles may view only what the backend allows.
  */
 export function canManagePatientPhotos(
   permissions: readonly string[],
@@ -34,10 +35,7 @@ export function canManagePatientPhotos(
   permissionsLoaded: boolean,
   readOnly: boolean,
 ): boolean {
-  if (readOnly) return false
-  if (permissions.includes('*') || permissions.includes('patient.write') || permissions.includes('patients.write')) {
-    return true
-  }
-  if (permissionsLoaded) return false
+  if (readOnly || !canReadClinicalPatientChart(permissions, role, permissionsLoaded)) return false
+  if (permissionsLoaded) return permissions.includes('*') || permissions.includes('patient.write') || permissions.includes('patients.write')
   return ['OWNER', 'DIRECTOR', 'ADMIN', 'DOCTOR', 'SUPERADMIN'].includes(String(role || '').toUpperCase())
 }
