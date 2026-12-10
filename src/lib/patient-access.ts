@@ -15,3 +15,21 @@ export function canReadClinicalPatientChart(
   if (permissionsLoaded) return hasPatientRead(permissions) && permissions.includes('medical.read')
   return CLINICAL_CHART_FALLBACK_ROLES.has(normalizedRole)
 }
+
+
+const PATIENT_BILLING_READ_PERMISSIONS = ['billing.read', 'billing.write', 'billing.manage', 'billing.delete'] as const
+const PATIENT_BILLING_FALLBACK_ROLES = new Set([
+  'OWNER', 'DIRECTOR', 'ADMIN', 'DOCTOR', 'SUPERADMIN', 'CASHIER',
+])
+
+/** Billing access is independent of clinical-chart access (cashiers need both patient and payment context). */
+export function canReadPatientBilling(
+  permissions: readonly string[],
+  role: string | null | undefined,
+  permissionsLoaded: boolean,
+): boolean {
+  if (permissions.includes('*') || permissions.some((permission) => PATIENT_BILLING_READ_PERMISSIONS.includes(permission as typeof PATIENT_BILLING_READ_PERMISSIONS[number]))) {
+    return true
+  }
+  return !permissionsLoaded && PATIENT_BILLING_FALLBACK_ROLES.has(String(role || '').toUpperCase())
+}

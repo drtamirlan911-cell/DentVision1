@@ -25,7 +25,7 @@ import { PaymentQrPanel } from '@/components/payments/PaymentQrPanel'
 import { Odontogram3D, SurfaceEditor, AutoTreatmentPlan, ToothLegend } from '../../components/Odontogram3D'
 import { syncOdontogramToTreatmentPlan } from '@/lib/odontogram-plan-sync'
 import { canManagePatientPhotos, getPatientPhotoToothNumber, parsePatientPhotoToothNumber } from '@/lib/patient-photo'
-import { canReadClinicalPatientChart } from '@/lib/patient-access'
+import { canReadClinicalPatientChart, canReadPatientBilling } from '@/lib/patient-access'
 import { getSurfaceDisplayKey, statusLabel, type SurfaceKey } from '@/lib/odontogram'
 import { T, PATIENT_CATEGORY, calculateAge, formatPhone, fd, tg, gid, today } from '../../utils/constants'
 import { cn, formatMoney } from '../../lib/utils'
@@ -108,7 +108,7 @@ export default function Patients() {
   const readOnly = !!roleInfo?.readOnly
   const canReadClinicalChart = canReadClinicalPatientChart(permissionList, activeRole, !permissionsNotLoaded)
   const canManagePhotos = canManagePatientPhotos(permissionList, activeRole, !permissionsNotLoaded, readOnly)
-  const canReadBilling = permissionList.includes('*') || permissionList.some(key => ['billing.read', 'billing.write', 'billing.manage', 'billing.delete'].includes(key)) || (permissionsNotLoaded && ['OWNER', 'DIRECTOR', 'ADMIN', 'DOCTOR', 'SUPERADMIN', 'CASHIER'].includes(activeRole))
+  const canReadBilling = canReadPatientBilling(permissionList, activeRole, !permissionsNotLoaded)
   const canWriteBilling = permissionList.includes('*') || permissionList.some(key => ['billing.write', 'billing.manage'].includes(key)) || (permissionsNotLoaded && ['OWNER', 'DIRECTOR', 'ADMIN', 'SUPERADMIN', 'CASHIER'].includes(activeRole))
   const canReadPatientSummary = canReadClinicalChart && canReadBilling
   const canEditPatient = permissionList.includes('*') || (permissionList.some(key => ['patients.write', 'patient.write'].includes(key)) && permissionList.includes('medical.read')) || (permissionsNotLoaded && ['OWNER', 'DIRECTOR', 'ADMIN', 'DOCTOR', 'SUPERADMIN'].includes(activeRole))
@@ -290,7 +290,7 @@ export default function Patients() {
     if (tab) {
       const allowed = tab === 'info'
         || (canReadClinicalChart && ['odontogram', 'photos', 'history'].includes(tab))
-        || (canReadPatientSummary && tab === 'payment')
+        || (canReadBilling && tab === 'payment')
         || (canAccessDiagnostics && tab === 'diagnostics')
       setActiveTab(allowed ? tab : 'info')
     }
@@ -1061,7 +1061,7 @@ export default function Patients() {
       { id: 'photos', label: 'Фотопротокол', icon: <Camera size={14} /> },
       { id: 'history', label: 'История', icon: <History size={14} /> },
     ] : []),
-    ...(canReadPatientSummary ? [
+    ...(canReadBilling ? [
       { id: 'payment', label: 'Оплата', icon: <CreditCard size={14} /> },
     ] : []),
     ...(canAccessDiagnostics ? [

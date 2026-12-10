@@ -25,3 +25,22 @@ describe('clinical patient chart access', () => {
     expect(canReadClinicalPatientChart([], 'ASSISTANT', false)).toBe(false)
   })
 })
+
+
+describe('patient billing access independent from clinical chart access', () => {
+  it('allows cashier billing permissions without granting a clinical chart', () => {
+    expect(canReadPatientBilling(['billing.read'], 'CASHIER', true)).toBe(true)
+    expect(canReadPatientBilling(['billing.write'], 'CASHIER', true)).toBe(true)
+    expect(canReadClinicalPatientChart(['patients.read', 'billing.read'], 'CASHIER', true)).toBe(false)
+  })
+
+  it('does not infer billing access from patient or medical read permissions', () => {
+    expect(canReadPatientBilling(['patients.read', 'medical.read'], 'DOCTOR', true)).toBe(false)
+  })
+
+  it('keeps the existing safe role fallback while permissions load', () => {
+    expect(canReadPatientBilling([], 'CASHIER', false)).toBe(true)
+    expect(canReadPatientBilling([], 'OWNER', false)).toBe(true)
+    expect(canReadPatientBilling([], 'ASSISTANT', false)).toBe(false)
+  })
+})
