@@ -90,21 +90,20 @@ async function waitForRenderedPage(page: Page, label: string) {
   try {
     await page.waitForFunction(() => {
       const root = document.getElementById('root');
-      const text = (root?.innerText || document.body?.innerText || '').trim();
+      // The shell/sidebar can remain populated while a protected route is
+      // redirecting or its lazy page is still loading. Read the actual page
+      // region so shell text cannot make a blank viewport look "rendered".
+      const content = document.querySelector('main,[role="main"]') || root || document.body;
+      const text = (content as HTMLElement | null)?.innerText?.trim() || '';
       if (text.length < 20) return false;
-      const scope = root || document.body;
-      const hasFullscreenSpinner = Array.from(scope.children).some((child) => {
-        const element = child as HTMLElement;
-        const rect = element.getBoundingClientRect();
-        return Boolean(element.querySelector('.animate-spin'))
-          && rect.width >= window.innerWidth * 0.85
-          && rect.height >= window.innerHeight * 0.75
-          && element.innerText.trim().length < 20;
+      const hasBlockingSpinner = Array.from(content.querySelectorAll('.animate-spin')).some((spinner) => {
+        const rect = spinner.getBoundingClientRect();
+        return rect.width >= 24 && rect.height >= 24 && text.length < 80;
       });
-      return !hasFullscreenSpinner;
+      return !hasBlockingSpinner;
     }, undefined, { timeout: 10000 });
   } catch (error) {
-    throw new Error(label + ': meaningful rendered content was not ready: ' + String(error));
+    throw new Error(label + ': meaningful page content was not ready: ' + String(error));
   }
 }
 
