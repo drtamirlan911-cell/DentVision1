@@ -148,7 +148,7 @@ describe('patients route branch scope contract', () => {
     expect(patchRoute).toContain('tx.patient.updateMany');
     expect(patchRoute).toContain('updatedAt: existing.updatedAt');
     expect(patchRoute).toContain("throw new Error('PATIENT_HISTORY_CONFLICT')");
-    expect(patchRoute).toContain('syncTeeth(existing.id, body.teeth, tx)');
+    expect(patchRoute).toContain('syncTeeth(existing.id, toothMapToSync, tx)');
     expect(patchRoute).toContain('setPatientBranch(existing.id, clinicId, targetBranchId, tx)');
     expect(patchRoute).toContain('res.status(409)');
     expect(patchRoute).not.toContain('prisma.patient.update(');
