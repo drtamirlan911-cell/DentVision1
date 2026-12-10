@@ -371,7 +371,7 @@ export function TeamTab({ config, orgId }: TabProps) {
                                 <button
                                   type="button"
                                   aria-label={`Снять доступ к филиалу ${branch.name} у ${member.firstName} ${member.lastName}`}
-                                  className="rounded-full px-1 text-txt-muted hover:bg-surface-2 hover:text-txt-primary"
+                                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm text-txt-muted hover:bg-surface-2 hover:text-txt-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold"
                                   disabled={unassignBranchMutation.isPending}
                                   onClick={() => unassignBranchMutation.mutate({ userId: member.userId, branchId: branch.id })}
                                 >
