@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildMeta, findScheduleConflicts, serializeAppointment, serializeAppointmentForRole, timesOverlap } from './appointmentMeta.js'
+import { buildMeta, findScheduleConflicts, hasClinicalAppointmentFields, serializeAppointment, serializeAppointmentForRole, timesOverlap } from './appointmentMeta.js'
 
 type Candidate = {
   id: string
@@ -127,6 +127,18 @@ describe('findScheduleConflicts', () => {
   })
 })
 
+
+describe('clinical appointment metadata writes', () => {
+  it('detects diagnosis and tooth identifiers without blocking operational appointment fields', () => {
+    expect(hasClinicalAppointmentFields(undefined)).toBe(false);
+    expect(hasClinicalAppointmentFields({})).toBe(false);
+    expect(hasClinicalAppointmentFields({ date: '2026-12-11', time: '10:00', serviceName: 'Консультация' })).toBe(false);
+    expect(hasClinicalAppointmentFields({ diagnosis: 'K02.1' })).toBe(true);
+    expect(hasClinicalAppointmentFields({ toothNumber: '36' })).toBe(true);
+    expect(hasClinicalAppointmentFields({ diagnosis: null })).toBe(true);
+    expect(hasClinicalAppointmentFields({ notes: 'Позвонить пациенту' })).toBe(false);
+  });
+});
 
 describe('role-scoped appointment response', () => {
   const clinicalRow = {
