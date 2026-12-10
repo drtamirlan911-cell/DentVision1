@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client';
 import prisma from '../../lib/prisma.js';
 import { authenticate } from '../../middleware/auth.js';
 import { requirePermission } from '../../middleware/rbac.js';
+import { requireClinicalChartRead } from '../../middleware/clinicalChartAccess.js';
 import { AuthRequest, ApiResponse } from '../../types/index.js';
 import { uid } from '../../lib/helpers.js';
 import { auditFromReq } from '../compliance/audit.service.js';
@@ -195,7 +196,7 @@ medicalRouter.patch('/visits/:id', requirePermission('patient.write'), async (re
   }
 });
 
-medicalRouter.get('/visits/:patientId', requirePermission('patient.read'), async (req: AuthRequest, res) => {
+medicalRouter.get('/visits/:patientId', requireClinicalChartRead, requirePermission('patient.read'), async (req: AuthRequest, res) => {
   try {
     const { patientId } = req.params as { patientId: string };
     if (!(await requirePatientAccess(req, res, patientId))) return;
@@ -212,7 +213,7 @@ medicalRouter.get('/visits/:patientId', requirePermission('patient.read'), async
 });
 
 // Get all visits for a clinic (for global dashboard load)
-medicalRouter.get('/visits', requirePermission('patient.read'), async (req: AuthRequest, res) => {
+medicalRouter.get('/visits', requireClinicalChartRead, requirePermission('patient.read'), async (req: AuthRequest, res) => {
   try {
     const clinicId = req.user!.clinicId;
     if (!clinicId) {
@@ -234,7 +235,7 @@ medicalRouter.get('/visits', requirePermission('patient.read'), async (req: Auth
 });
 
 // Alias for frontend compatibility: /api/medical/patients/:patientId/visits
-medicalRouter.get('/patients/:patientId/visits', requirePermission('patient.read'), async (req: AuthRequest, res) => {
+medicalRouter.get('/patients/:patientId/visits', requireClinicalChartRead, requirePermission('patient.read'), async (req: AuthRequest, res) => {
   try {
     const { patientId } = req.params as { patientId: string };
     if (!(await requirePatientAccess(req, res, patientId))) return;
@@ -337,7 +338,7 @@ medicalRouter.patch('/treatment-plan/:id', requirePermission('patient.write'), a
   }
 });
 
-medicalRouter.get('/treatment-plan/:patientId', requirePermission('patient.read'), async (req: AuthRequest, res) => {
+medicalRouter.get('/treatment-plan/:patientId', requireClinicalChartRead, requirePermission('patient.read'), async (req: AuthRequest, res) => {
   try {
     const { patientId } = req.params as { patientId: string };
     if (!(await requirePatientAccess(req, res, patientId))) return;
@@ -396,7 +397,7 @@ medicalRouter.post('/teeth', requirePermission('patient.write'), async (req: Aut
   }
 });
 
-medicalRouter.get('/teeth/:patientId', requirePermission('patient.read'), async (req: AuthRequest, res) => {
+medicalRouter.get('/teeth/:patientId', requireClinicalChartRead, requirePermission('patient.read'), async (req: AuthRequest, res) => {
   try {
     const { patientId } = req.params as { patientId: string };
     if (!(await requirePatientAccess(req, res, patientId))) return;
@@ -454,7 +455,7 @@ medicalRouter.post('/teeth/findings', requirePermission('medical.write'), async 
   }
 });
 
-medicalRouter.post('/images', requirePermission('patient.write'), async (req: AuthRequest, res) => {
+medicalRouter.post('/images', requireClinicalChartRead, requirePermission('patient.write'), async (req: AuthRequest, res) => {
   try {
     const { patientId, type, url, metadata } = req.body;
 
@@ -499,7 +500,7 @@ medicalRouter.post('/images', requirePermission('patient.write'), async (req: Au
   }
 });
 
-medicalRouter.get('/images/:patientId', requirePermission('patient.read'), async (req: AuthRequest, res) => {
+medicalRouter.get('/images/:patientId', requireClinicalChartRead, requirePermission('patient.read'), async (req: AuthRequest, res) => {
   try {
     const { patientId } = req.params as { patientId: string };
     if (!(await requirePatientAccess(req, res, patientId))) return;
@@ -517,7 +518,7 @@ medicalRouter.get('/images/:patientId', requirePermission('patient.read'), async
   }
 });
 
-medicalRouter.delete('/images/:id', requirePermission('patient.write'), async (req: AuthRequest, res) => {
+medicalRouter.delete('/images/:id', requireClinicalChartRead, requirePermission('patient.write'), async (req: AuthRequest, res) => {
   try {
     const id = req.params.id as string;
     const image = await prisma.patientImage.findUnique({

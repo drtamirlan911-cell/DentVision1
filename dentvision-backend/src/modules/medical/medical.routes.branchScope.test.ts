@@ -31,6 +31,24 @@ describe('medical routes selected-branch authorization contract', () => {
     expect(source).toContain('access.branchIds.includes(plan.patient?.branchId || \'\')');
   });
 
+  it('requires clinical-chart access for legacy visit, tooth, treatment-plan and image routes', () => {
+    const protectedRoutes = [
+      "medicalRouter.get('/visits/:patientId'",
+      "medicalRouter.get('/visits'",
+      "medicalRouter.get('/patients/:patientId/visits'",
+      "medicalRouter.get('/treatment-plan/:patientId'",
+      "medicalRouter.get('/teeth/:patientId'",
+      "medicalRouter.post('/images'",
+      "medicalRouter.get('/images/:patientId'",
+      "medicalRouter.delete('/images/:id'",
+    ];
+    for (const signature of protectedRoutes) {
+      const start = source.indexOf(signature);
+      expect(start, signature).toBeGreaterThanOrEqual(0);
+      expect(source.slice(start, start + 220), signature).toContain('requireClinicalChartRead');
+    }
+  });
+
   it('protects patient-image deletion with the same patient/branch gate', () => {
     const deleteStart = source.indexOf("medicalRouter.delete('/images/:id'");
     expect(deleteStart).toBeGreaterThanOrEqual(0);
