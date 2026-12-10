@@ -10,6 +10,23 @@ import {
 } from '@/lib/odontogram'
 import type { TreatmentPlanStage } from '@/lib/treatment-plan'
 
+type TreatmentPlanCandidate = {
+  title?: unknown;
+  status?: unknown;
+};
+
+/**
+ * Only a plan explicitly generated from the odontogram may be refreshed by
+ * this sync. Falling back to an arbitrary draft could overwrite a clinician's
+ * manually authored treatment plan.
+ */
+export function findOpenOdontogramPlan<T extends TreatmentPlanCandidate>(plans: readonly T[]): T | undefined {
+  return plans.find((plan) =>
+    /одонтограмм/i.test(String(plan.title || '')) &&
+    !['completed', 'cancelled', 'COMPLETED', 'CANCELLED'].includes(String(plan.status || '')),
+  );
+}
+
 export function recommendationsToStages(recs: PlanRecommendation[]): TreatmentPlanStage[] {
   const buckets: { title: string; urgency: PlanRecommendation['urgency'] }[] = [
     { title: 'Срочно', urgency: 'high' },
@@ -58,12 +75,7 @@ export async function syncOdontogramToTreatmentPlan(opts: {
 
   const existing = await api.getTreatmentPlans(clinicId, { patientId })
   const list = Array.isArray(existing) ? existing : []
-  const open = list.find((p: any) =>
-    /одонтограмм/i.test(String(p.title || '')) &&
-    !['completed', 'cancelled', 'COMPLETED', 'CANCELLED'].includes(String(p.status || '')),
-  ) || list.find((p: any) =>
-    ['draft', 'proposed', 'DRAFT', 'PROPOSED'].includes(String(p.status || '')),
-  )
+  const open = findOpenOdontogramPlan(list)
 
   const stages = recommendationsToStages(recs)
   const totalBudget = recs.reduce((s, r) => s + r.estimatedPrice, 0)
