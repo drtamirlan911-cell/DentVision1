@@ -10,10 +10,13 @@ import type { AuthRequest, ApiResponse } from '../../types/index.js';
 import {
   buildMeta,
   findScheduleConflicts,
+  hasClinicalAppointmentFields,
   parseMeta,
   serializeAppointmentForRole,
   toDbStatus,
 } from '../crm/appointmentMeta.js';
+import { permissionsSatisfy } from '../../lib/permissions.js';
+import { resolveUserPermissions } from '../../lib/resolvePermissions.js';
 import { metaFromClosedVisit } from '../crm/payroll.js';
 import { resolveDeductionPlan, applyDeductionPlan } from '../inventory/deductionRules.js';
 import { loadClinicAccess, blockClinicWrites, requireClinicWritable } from '../../middleware/planGate.js';
@@ -27,6 +30,33 @@ appointmentsRouter.use(loadClinicAccess);
 appointmentsRouter.use(blockClinicWrites);
 
 const patientSelect = { id: true, firstName: true, lastName: true, phone: true } as const;
+
+async function requireClinicalAppointmentWrite(
+  req: AuthRequest,
+  res: Response,
+  body: Record<string, unknown>,
+): Promise<boolean> {
+  if (!hasClinicalAppointmentFields(body)) return true;
+
+  const user = req.user;
+  if (!user?.id) {
+    res.status(401).json({ ok: false, error: 'Требуется авторизация' } satisfies ApiResponse);
+    return false;
+  }
+
+  const permissions = await resolveUserPermissions(
+    user.id,
+    user.organizationId || user.clinicId,
+    String(user.role || ''),
+  );
+  if (permissionsSatisfy(new Set(permissions), 'medical.write')) return true;
+
+  res.status(403).json({
+    ok: false,
+    error: 'Запись диагноза и номера зуба доступна только клиническим ролям',
+  } satisfies ApiResponse);
+  return false;
+}
 
 async function branchScope(req: AuthRequest, clinicId: string): Promise<Record<string, unknown>> {
   const role = String(req.user?.role || '').toUpperCase();
@@ -96,6 +126,7 @@ appointmentsRouter.post('/', requirePermission('appointment.write'), requireClin
     const clinicId = req.user?.clinicId;
     if (!clinicId) return res.status(400).json({ ok: false, error: 'Клиника не указана' } satisfies ApiResponse);
     const body = req.body || {};
+    if (!(await requireClinicalAppointmentWrite(req, res, body))) return;
     const { id, patientId: bodyPatientId, doctorId: bodyDoctorId, date: bodyDate, time, duration, type, notes, status, force, chairId } = body;
     const existing = id ? await prisma.appointment.findFirst({ where: { id, clinicId, ...(await branchScope(req, clinicId)) } }) : null;
     const patientId = bodyPatientId || existing?.patientId;
@@ -186,6 +217,7 @@ appointmentsRouter.post('/:id/close', requireClinicWritable, async (req: AuthReq
     const role = String(req.user?.role || '').toUpperCase();
     if (!['OWNER', 'ADMIN', 'MANAGER', 'SUPERADMIN'].includes(role) && existing.doctorId !== userId) return res.status(403).json({ ok: false, error: 'Можно закрыть только свои приёмы' } satisfies ApiResponse);
     const body = (req.body || {}) as Record<string, unknown>;
+    if (!(await requireClinicalAppointmentWrite(req, res, body))) return;
     const prevMeta = parseMeta(existing.meta), meta = metaFromClosedVisit(prevMeta, body);
     const deducted: string[] = [], shortages: Array<{ itemId: string; name: string; requested: number; taken: number }> = [];
     const firstClose = await prisma.appointment.updateMany({ where: { id: existing.id, clinicId, ...(await branchScope(req, clinicId)), status: { not: 'completed' } }, data: { status: 'completed' } });
