@@ -85,6 +85,11 @@ export function shouldShowDiagnosticWorkspaceTab(
 }
 
 /** Keep consumer and non-clinic contexts out of the clinic CRM tab. */
+/** Avoid showing a second /diagnostics destination while its own section navigation is visible. */
+export function shouldShowBottomNavDiagnosticsShortcut(pathname: string): boolean {
+  return !/^\/diagnostics(?:\/|$)/.test(pathname)
+}
+
 export function shouldShowClinicWorkspaceTab(
   isAuthenticated: boolean,
   isGuest: boolean,
@@ -217,7 +222,7 @@ export function BottomNav() {
       }}
     >
       <div className="mx-auto flex h-[var(--dv-bottomnav-height,3.5rem)] w-full max-w-xl items-stretch justify-between px-1 sm:px-2">
-        {ITEMS.map((item) => {
+        {ITEMS.filter((item) => item.id !== 'diagnostics' || shouldShowBottomNavDiagnosticsShortcut(location.pathname)).map((item) => {
           const isActive = item.id === 'cabinet' && item.path
             ? (() => {
                 const [targetPath, targetQuery = ''] = item.path!.split('?')
