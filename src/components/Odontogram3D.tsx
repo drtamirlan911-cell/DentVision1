@@ -34,6 +34,8 @@ import {
   type ToothData,
   type PatientTeeth,
   type SurfaceKey,
+  getSurfaceDisplayKey,
+  getSurfaceTranslationKey,
   type PlanRecommendation,
 } from '@/lib/odontogram'
 import { Sparkles, Check, X, History, Pencil, Camera, Trash2 } from 'lucide-react'
@@ -378,7 +380,7 @@ export function Odontogram3D({
                     <div className="rounded-lg border border-bdr-subtle bg-surface-2/70 px-2.5 py-2">
                       <p className="m-0 text-[9px] uppercase tracking-wide text-txt-muted">Поверхности</p>
                       <p className="mt-0.5 mb-0 text-[11px] text-txt-secondary">
-                        {surfaceEntries.map(([surface, value]) => surface + ': ' + (STATUS_META[normalizeSurfaceStatus(value) || '']?.label || normalizeSurfaceStatus(value) || value)).join(' · ')}
+                        {surfaceEntries.map(([surface, value]) => getSurfaceDisplayKey(selectedTooth, surface as SurfaceKey) + ': ' + (STATUS_META[normalizeSurfaceStatus(value) || '']?.label || normalizeSurfaceStatus(value) || value)).join(' · ')}
                       </p>
                     </div>
                   ) : null
@@ -429,7 +431,7 @@ interface ToothEditorProps {
 /**
  * Fast tooth editor:
  * - one click sets whole-tooth status (implant, endo, crown…)
- * - pick a surface paint, then tap M/O/D/B/L to apply instantly
+ * - pick a surface paint, then tap I/V on anterior teeth or O/B on posterior teeth
  */
 export function SurfaceEditor({ toothNumber, tooth, surfaces, onSave, onCancel, onDraftChange, focusNoteRequest = 0 }: ToothEditorProps & { surfaces?: ToothSurfaces }) {
   const { t } = useTranslation()
@@ -588,13 +590,9 @@ export function SurfaceEditor({ toothNumber, tooth, surfaces, onSave, onCancel, 
                   )}
                   style={color ? { background: `${color}33`, boxShadow: `inset 0 0 0 1px ${color}` } : undefined}
                 >
-                  <span className="text-xs sm:text-sm font-bold text-txt-primary">{surface}</span>
+                  <span className="text-xs sm:text-sm font-bold text-txt-primary">{getSurfaceDisplayKey(toothNumber, surface)}</span>
                   <span className="text-[7px] sm:text-[9px] text-txt-muted leading-none">
-                    {surface === 'M' && t('diagnostics.surface_med')}
-                    {surface === 'O' && t('diagnostics.surface_occl')}
-                    {surface === 'D' && t('diagnostics.surface_dist')}
-                    {surface === 'B' && t('diagnostics.surface_bucc')}
-                    {surface === 'L' && t('diagnostics.surface_ling')}
+                    {t(`diagnostics.${getSurfaceTranslationKey(toothNumber, surface)}`)}
                   </span>
                   <span className="text-[8px] sm:text-[10px] font-semibold leading-none" style={{ color: color || T.slate }}>
                     {current && current !== 'healthy' ? statusLabel(current) : '—'}

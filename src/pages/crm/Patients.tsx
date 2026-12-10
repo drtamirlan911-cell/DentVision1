@@ -25,6 +25,7 @@ import { PaymentQrPanel } from '@/components/payments/PaymentQrPanel'
 import { Odontogram3D, SurfaceEditor, AutoTreatmentPlan, ToothLegend } from '../../components/Odontogram3D'
 import { syncOdontogramToTreatmentPlan } from '@/lib/odontogram-plan-sync'
 import { getPatientPhotoToothNumber, parsePatientPhotoToothNumber } from '@/lib/patient-photo'
+import { getSurfaceDisplayKey, type SurfaceKey } from '@/lib/odontogram'
 import { T, PATIENT_CATEGORY, calculateAge, formatPhone, fd, tg, gid, today } from '../../utils/constants'
 import { cn, formatMoney } from '../../lib/utils'
 import { isOnlineQrMethod } from '@/utils/payMethod'
@@ -1599,7 +1600,7 @@ export default function Patients() {
                                       <p className="mt-0.5 mb-0">Статус: {change.before?.status || '—'} → {change.after?.status || '—'}</p>
                                     )}
                                     {change.changedFields.includes('surfaces') && (
-                                      <p className="mt-0.5 mb-0">Поверхности: {Object.keys(change.before?.surfaces || {}).join(', ') || '—'} → {Object.keys(change.after?.surfaces || {}).join(', ') || '—'}</p>
+                                      <p className="mt-0.5 mb-0">Поверхности: {Object.keys(change.before?.surfaces || {}).map((surface) => getSurfaceDisplayKey(change.tooth, surface as SurfaceKey)).join(', ') || '—'} → {Object.keys(change.after?.surfaces || {}).map((surface) => getSurfaceDisplayKey(change.tooth, surface as SurfaceKey)).join(', ') || '—'}</p>
                                     )}
                                   </div>
                                 ))}

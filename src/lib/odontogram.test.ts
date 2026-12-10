@@ -5,6 +5,8 @@ import {
   summarizeOdontogram,
   normalizeSurfaceStatus,
   archTeeth,
+  getSurfaceDisplayKey,
+  getSurfaceTranslationKey,
 } from './odontogram'
 import { getToothMorphology } from '../components/odontogram/toothMorphology'
 
@@ -16,6 +18,17 @@ describe('odontogram', () => {
     expect(normalizeTooth('healthy').status).toBe('healthy')
     expect(buildPlanFromOdontogram({ 16: {} })).toHaveLength(0)
     expect(summarizeOdontogram({})).toContain('состояние зубов не оценено')
+  })
+
+  it('uses incisal and vestibular terminology on anterior teeth while retaining posterior terminology', () => {
+    expect(getSurfaceDisplayKey(11, 'O')).toBe('I')
+    expect(getSurfaceDisplayKey(13, 'B')).toBe('V')
+    expect(getSurfaceDisplayKey(16, 'O')).toBe('O')
+    expect(getSurfaceDisplayKey(16, 'B')).toBe('B')
+    expect(getSurfaceDisplayKey(53, 'O')).toBe('I')
+    expect(getSurfaceDisplayKey(55, 'B')).toBe('B')
+    expect(getSurfaceTranslationKey(11, 'O')).toBe('surface_inc')
+    expect(getSurfaceTranslationKey(16, 'O')).toBe('surface_occl')
   })
 
   it('normalizes legacy hex surfaces to status keys', () => {
@@ -58,6 +71,12 @@ describe('odontogram', () => {
     expect(getToothMorphology(36).roots).toBe(2)
     expect(getToothMorphology(18).roots).toBe(3)
     expect(getToothMorphology(48).roots).toBe(2)
+  })
+
+  it('summarizes anterior findings with incisal/vestibular names for AI', () => {
+    const s = summarizeOdontogram({ 11: { surfaces: { O: 'caries', B: 'filled' } } })
+    expect(s).toContain('I=Кариес')
+    expect(s).toContain('V=Пломба')
   })
 
   it('summarizes odontogram for AI', () => {
