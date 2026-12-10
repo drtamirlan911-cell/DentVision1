@@ -312,14 +312,6 @@ export default function DentalLabPlatform() {
   const [filter, setFilter] = useState<string | undefined>();
   const [expandedStages, setExpandedStages] = useState<Record<string, boolean>>({});
 
-  const changeTab = (nextTab: string) => {
-    const selected = nextTab === 'priority' || nextTab === 'team' || nextTab === 'services' || nextTab === 'materials' || nextTab === 'shipping' || nextTab === 'finance' || nextTab === 'quality' ? nextTab : 'board';
-    setTab(selected);
-    const nextParams = new URLSearchParams(searchParams);
-    if (selected === 'board') nextParams.delete('tab');
-    else nextParams.set('tab', selected);
-    setSearchParams(nextParams, { replace: true });
-  };
   const qc = useQueryClient();
   const context = useEcosystemUrlContext();
   const { activeWorkspace } = useAuth();
@@ -465,8 +457,6 @@ export default function DentalLabPlatform() {
         heading: 'Работайте со счетами и выплатами лаборатории',
         description: 'Ваш основной раздел — финансы. Проверяйте выставленные счета, состояние расчётов и выплаты. Производственные действия остаются у назначенных сотрудников.',
         steps: ['Откройте финансовый раздел', 'Проверьте счета и доступный баланс', 'Подайте заявку на выплату и отслеживайте её статус'],
-        actionLabel: 'Открыть финансы',
-        action: () => changeTab('finance'),
       }
     : !canReadProduction && canManageShipping
       ? {
@@ -474,8 +464,6 @@ export default function DentalLabPlatform() {
           heading: 'Передавайте готовые работы клиникам',
           description: 'Здесь собраны заказы, которые ожидают отправки или выдачи. Фиксируйте перевозчика, отслеживание и подтверждение вручения.',
           steps: ['Откройте выдачу и доставку', 'Зарегистрируйте отправку или самовывоз', 'Подтвердите вручение с доказательством доставки'],
-          actionLabel: 'Открыть доставку',
-          action: () => changeTab('shipping'),
         }
       : canManageQc
         ? {
@@ -483,8 +471,6 @@ export default function DentalLabPlatform() {
             heading: 'Управляйте производством и сроками заказов',
             description: 'Начните с производственной доски. Назначайте ответственных, контролируйте контроль качества, переделки и отгрузки.',
             steps: ['Проверьте новые и просроченные заказы', 'Назначьте техника и проконтролируйте качество изготовления', 'Завершите выдачу и проверьте финансовое закрытие'],
-            actionLabel: 'Открыть производство',
-            action: () => changeTab('board'),
           }
         : memberRole.includes('qc')
           ? {
@@ -492,16 +478,12 @@ export default function DentalLabPlatform() {
               heading: 'Проверяйте работы, ожидающие контроля качества',
               description: 'Ваш список содержит именно те заказы, которые ожидают контроля качества. Проверьте каждый обязательный пункт, зафиксируйте результат и при несоответствии укажите причину для переделки.',
               steps: ['Откройте очередь контроля качества', 'Проверьте посадку, края, оттенок, окклюзию и комплектность', 'Подтвердите качество работы или оформите переделку с замечанием'],
-              actionLabel: 'Открыть очередь контроля качества',
-              action: () => changeTab('quality'),
             }
           : {
               role: resolveDentalLabRoleLabel(memberRole),
               heading: 'Выполняйте назначенные лабораторные работы',
               description: 'Ваш основной рабочий маршрут — приоритетные заказы и материалы. Открывайте карточку работы, проверяйте срок и отмечайте следующий выполненный этап.',
               steps: ['Откройте приоритетные задачи', 'Проверьте срок и требования к работе', 'Обновите статус своего этапа'],
-              actionLabel: 'Мои приоритетные задачи',
-              action: () => changeTab('priority'),
             };
 
   return (
@@ -513,8 +495,6 @@ export default function DentalLabPlatform() {
         heading={roleGuide.heading}
         description={roleGuide.description}
         steps={roleGuide.steps}
-        actionLabel={roleGuide.actionLabel}
-        onAction={roleGuide.action}
       />
       {dashboardEnabled && <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

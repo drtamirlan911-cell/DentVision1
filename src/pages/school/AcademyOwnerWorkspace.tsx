@@ -303,16 +303,10 @@ function AcademyManagement() {
     );
   }, [enrollments, query]);
 
-  function selectTab(nextTab: AcademyTab) {
-    setTab(nextTab);
-    setQuery('');
-    setSearchParams({ tab: nextTab }, { replace: true });
-  }
-
   function openContent(course: AcademyCourse) {
     setContentTarget(course);
     setContentModules(normalizeCourseModules(course));
-    setSearchParams({ section: 'content', courseId: course.id }, { replace: true });
+    setSearchParams({ section: 'content', courseId: course.id });
   }
 
   function closeContent() {
@@ -550,8 +544,6 @@ function AcademyManagement() {
             'Проверьте материалы и опубликуйте курс для новых учащихся',
             'Следите за зачислениями, доступом и прогрессом обучения',
           ]}
-          actionLabel="Открыть курсы"
-          onAction={() => selectTab('courses')}
           compact
         />
       )}

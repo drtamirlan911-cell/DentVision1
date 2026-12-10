@@ -109,14 +109,6 @@ export default function SupplierWorkspace() {
       setSearchParams(next, { replace: true })
     }
   }, [requestedTab, loading, me?.myRole, searchParams, setSearchParams])
-  const selectTab = useCallback((nextTab: TabId) => {
-    if (!canAccessSupplierWorkspaceTab(nextTab, me?.myRole)) return
-    const next = new URLSearchParams(searchParams)
-    if (nextTab === 'overview') next.delete('tab')
-    else next.set('tab', nextTab)
-    setSearchParams(next, { replace: true })
-  }, [me?.myRole, searchParams, setSearchParams])
-
   const [addOpen, setAddOpen] = useState(false)
   const [promoOpen, setPromoOpen] = useState(false)
   const [form, setForm] = useState({ name: '', price: '', stock: '', category: '', description: '', imageUrl: '' })
@@ -700,8 +692,6 @@ export default function SupplierWorkspace() {
           heading={supplierRoleGuide.heading}
           description={supplierRoleGuide.description}
           steps={supplierRoleGuide.steps}
-          actionLabel={supplierRoleGuide.actionLabel}
-          onAction={() => selectTab('sales')}
         />
       )}
 
