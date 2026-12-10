@@ -1,7 +1,7 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { buildOdontogramPoints, buildToothMesh, OdontogramWebGL } from './OdontogramWebGL';
+import { buildOdontogramPoints, buildToothMesh, findNearestToothWithinHitRadius, OdontogramWebGL } from './OdontogramWebGL';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -47,6 +47,28 @@ describe('FDI arch mapping', () => {
     expect(new Set(permanent.map((point) => point.tooth)).size).toBe(32);
     expect(new Set(primary.map((point) => point.tooth)).size).toBe(20);
     expect([...permanent, ...primary].every((point) => Number.isFinite(point.x) && Number.isFinite(point.y))).toBe(true);
+  });
+});
+
+describe('WebGL odontogram hit testing', () => {
+  it('selects a tooth when the pointer is within the dental arch hit radius', () => {
+    const points = buildOdontogramPoints(
+      [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28],
+      [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38],
+    );
+    const tooth = points.find((point) => point.tooth === 16)!;
+
+    expect(findNearestToothWithinHitRadius(points, tooth.x, tooth.y)).toBe(16);
+  });
+
+  it('does not select a tooth when the pointer is in empty canvas between arches or outside the model', () => {
+    const points = buildOdontogramPoints(
+      [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28],
+      [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38],
+    );
+
+    expect(findNearestToothWithinHitRadius(points, 0, 0)).toBeNull();
+    expect(findNearestToothWithinHitRadius(points, 100, 100)).toBeNull();
   });
 });
 
