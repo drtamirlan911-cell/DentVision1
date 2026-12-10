@@ -81,6 +81,8 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
   const isPatient = String(iam.role || '').toLowerCase() === 'patient';
   const isCandidate = isCandidatePersonalRole(String((user as any)?.platformRole || user?.role || ''));
   const canSee = (item: Item) => {
+    // The fixed mobile bottom bar already owns AI; do not duplicate it in the drawer.
+    if (isMobile && item.id === 'ai') return false;
     if (item.id === 'active-workspace') return true;
     if (isGuest) return Boolean(item.guest);
     if (item.id === 'career') return isCandidate && iam.canAccessPage('profile');
