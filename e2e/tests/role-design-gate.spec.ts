@@ -1032,6 +1032,10 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
 
             const drawer = page.getByTestId('ecosystem-sidebar');
             await expect(drawer, 'dental lab navigation drawer did not open').toHaveAttribute('data-mobile-open', 'true');
+            await expect(
+              drawer.getByRole('button', { name: 'DentVision AI', exact: true }),
+              'mobile drawer must not duplicate the fixed AI destination',
+            ).toHaveCount(0);
             for (const groupLabel of ['Контроль качества', 'Управление лабораторией', 'Выдача и доставка', 'Финансы']) {
               const group = drawer.getByRole('button', { name: groupLabel, exact: true });
               await expect(group, 'mobile drawer group missing: ' + groupLabel).toBeVisible();
