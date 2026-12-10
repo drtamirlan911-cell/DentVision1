@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/ds/Badge'
 import { Tabs } from '@/components/ui/ds/Misc'
 import { countAwaitingAction, countByPhase, type PhaseId } from '@/lib/referralStatus'
 import { selectWorkspaceContext } from '@/lib/workspaceContext'
-import { resolveWorkspaceTab } from '@/lib/workspaceNavigation'
+import { getWorkspaceNavigationGroups, resolveWorkspaceTab } from '@/lib/workspaceNavigation'
 import { queryKeys } from '@/queries/keys'
 import { useAuth } from '@/store/auth.store'
 import { useIam } from '@/iam'
@@ -213,9 +213,26 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
     ] : []),
   ]
 
+  // The role-aware sidebar owns cross-section navigation. Keep only the
+  // workspace-local tabs that are not already present there.
+  const sidebarScope = activeWorkspace?.scopeType || (kind === 'CENTER' ? 'DIAGNOSTIC_CENTER' : 'LABORATORY')
+  const sidebarRole = activeWorkspace?.roleKey || activeWorkspace?.role || roleKey
+  const sidebarItemIds = new Set(
+    getWorkspaceNavigationGroups(sidebarScope, sidebarRole).flatMap((group) => group.items.map((item) => item.id)),
+  )
+  const sidebarTabIds: Record<string, string> = {
+    worklist: 'queue',
+    referrals: 'referrals',
+    cashier: 'cashier',
+    finance: 'finance',
+  }
+  const navigationTabs = tabs.filter((tab) => {
+    const sidebarItemId = sidebarTabIds[tab.id]
+    return !sidebarItemId || !sidebarItemIds.has(sidebarItemId)
+  })
   const primaryTabIds = new Set(['worklist', 'referrals', 'online-bookings'])
-  const primaryTabs = tabs.filter((tab) => primaryTabIds.has(tab.id))
-  const secondaryTabs = tabs.filter((tab) => !primaryTabIds.has(tab.id))
+  const primaryTabs = navigationTabs.filter((tab) => primaryTabIds.has(tab.id))
+  const secondaryTabs = navigationTabs.filter((tab) => !primaryTabIds.has(tab.id))
   const activeSecondaryTab = secondaryTabs.find((tab) => tab.id === activeTab)
 
   const availableTabIds = tabs.map((tab) => tab.id)
@@ -338,8 +355,9 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
             </Card>
           )}
 
-          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            {primaryTabs.length > 0 && (
+          {(primaryTabs.length > 0 || secondaryTabs.length > 0) && (
+            <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              {primaryTabs.length > 0 && (
               <div className="-mx-4 min-w-0 px-4 sm:mx-0 sm:px-0">
                 <Tabs
                   tabs={primaryTabs}
@@ -362,8 +380,9 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
                   {secondaryTabs.map((tab) => <option key={tab.id} value={tab.id}>{tab.label}</option>)}
                 </select>
               </label>
-            )}
-          </div>
+              )}
+            </div>
+          )}
 
           {activeTab === 'worklist' && kind === 'CENTER' && <WorklistTab config={config} orgId={orgId} />}
           {activeTab === 'modalities' && kind === 'CENTER' && <ModalitiesTab config={config} orgId={orgId} />}

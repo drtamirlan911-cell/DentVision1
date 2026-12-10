@@ -83,8 +83,9 @@ export default function DiagnosticsLayout() {
             <div className="hidden text-[11px] text-txt-muted sm:block">{presentation.subtitle}</div>
           </div>
 
-          <nav className="ml-auto flex min-w-0 items-center gap-1 overflow-x-auto">
-            {primaryItems.map(item => {
+          {!inCenter && !inLab && (
+            <nav className="ml-auto flex min-w-0 items-center gap-1 overflow-x-auto">
+              {primaryItems.map(item => {
               const Icon = item.icon;
               return (
                 <button key={item.id} aria-label={item.label} title={item.label} onClick={() => navigate(item.path)}
@@ -113,7 +114,8 @@ export default function DiagnosticsLayout() {
                 )}
               </div>
             )}
-          </nav>
+            </nav>
+          )}
         </div>
       </header>
 
