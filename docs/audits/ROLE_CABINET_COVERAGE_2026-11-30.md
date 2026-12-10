@@ -82,7 +82,7 @@ Visual Agent artifact `48378109725` contains 1,024 PNG screenshots across 49 rol
 
 `SupplierWorkspace.tsx` maintained both local React tab state and the URL query parameter. The supplier tab resolver has been extracted to `src/lib/supplierWorkspaceNavigation.ts`; the rendered tab is now derived from the URL and the active supplier role, while tab actions update the URL. Owner-only Team and owner/manager Finance boundaries remain explicit. `src/lib/supplierWorkspaceNavigation.test.ts` covers allowed base tabs, owner/manager restrictions, role casing and invalid deep links.
 
-The Visual Agent readiness helper was also corrected to wait for meaningful content in `main` rather than counting sidebar text. The supplier screenshots above are historical evidence from the pre-fix SHA; they are not acceptance evidence for the correction. Fresh exact-HEAD CI, role-design, Visual Agent screenshots and Preview verification are still required.
+The Visual Agent readiness helper was also corrected to wait for meaningful content in `main` rather than counting sidebar text. The compact supplier workspace no longer renders a second horizontal route-tab bar: the role-aware workspace drawer is the single route-navigation surface on tablet/mobile, while page-local controls remain for filters and task actions. Visual Agent now asserts that supplier route buttons are not duplicated in the compact page content. The supplier screenshots above are historical evidence from the pre-fix SHA; they are not acceptance evidence for the correction. Fresh exact-HEAD CI, role-design, Visual Agent screenshots and Preview verification are still required.
 
 ---1 — Full Role & Cabinet Coverage Audit
 
