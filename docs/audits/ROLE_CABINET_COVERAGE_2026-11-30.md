@@ -76,6 +76,14 @@ This correction supersedes older statements in this audit that listed `visits` a
 
 The navigation unit tests already enforce this boundary. The role-design and Visual Agent fixtures had drifted by including `visits`, which caused the Visual Agent to open a forbidden route and then incorrectly expect `/crm/visits` to remain active after IAM correctly redirected to `/crm/schedule`. The fixtures have been reconciled to the server allowlist; the exhaustive role-design route matrix continues to test the direct `/crm/visits` denial. The Visual Agent readiness helper now evaluates the page's `main` content rather than sidebar text, so a populated shell cannot mask a blank/loading viewport. This is a test/documentation correction, **not** a permission expansion or reduction in the production backend.
 
+## 2026-12-10 supplier tab routing — screenshot-confirmed defect and source correction
+
+Visual Agent artifact `48378109725` contains 1,024 PNG screenshots across 49 role identities and three viewports. The supplier-owner desktop screenshots `supplier-owner/desktop-1440/01__supplier_tab_team.png` and `01__supplier_tab_finance.png` show the matching sidebar destination selected while the main content remains the supplier overview. The paired text snapshots confirm the same mismatch. This is a confirmed URL-to-view synchronization defect, not merely an empty-data state.
+
+`SupplierWorkspace.tsx` maintained both local React tab state and the URL query parameter. The supplier tab resolver has been extracted to `src/lib/supplierWorkspaceNavigation.ts`; the rendered tab is now derived from the URL and the active supplier role, while tab actions update the URL. Owner-only Team and owner/manager Finance boundaries remain explicit. `src/lib/supplierWorkspaceNavigation.test.ts` covers allowed base tabs, owner/manager restrictions, role casing and invalid deep links.
+
+The Visual Agent readiness helper was also corrected to wait for meaningful content in `main` rather than counting sidebar text. The supplier screenshots above are historical evidence from the pre-fix SHA; they are not acceptance evidence for the correction. Fresh exact-HEAD CI, role-design, Visual Agent screenshots and Preview verification are still required.
+
 ---1 — Full Role & Cabinet Coverage Audit
 
 **Audit date:** 2026-12-02 (source follow-up)  
