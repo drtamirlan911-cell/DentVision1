@@ -12,6 +12,7 @@ import {
   findScheduleConflicts,
   parseMeta,
   serializeAppointment,
+  serializeAppointmentForRole,
   toDbStatus,
 } from '../crm/appointmentMeta.js';
 import { metaFromClosedVisit } from '../crm/payroll.js';
@@ -49,7 +50,7 @@ async function branchScope(req: AuthRequest, clinicId: string): Promise<Record<s
 }
 
 
-appointmentsRouter.get('/', async (req: AuthRequest, res) => {
+appointmentsRouter.get('/', requirePermission('appointment.read'), async (req: AuthRequest, res) => {
   try {
     const clinicId = req.user?.clinicId;
     if (!clinicId) return res.status(400).json({ ok: false, error: 'Клиника не указана' } satisfies ApiResponse);
@@ -65,14 +66,14 @@ appointmentsRouter.get('/', async (req: AuthRequest, res) => {
       prisma.appointment.findMany({ where, skip, take, include: { patient: { select: patientSelect } }, orderBy: [{ date: 'asc' }, { time: 'asc' }] }),
       prisma.appointment.count({ where }),
     ]);
-    return res.json({ ok: true, data: paginatedResponse(appointments.map(serializeAppointment), total, page, limit) } satisfies ApiResponse);
+    return res.json({ ok: true, data: paginatedResponse(appointments.map((appointment) => serializeAppointmentForRole(appointment, req.user?.role)), total, page, limit) } satisfies ApiResponse);
   } catch (error) {
     console.error('List appointments error:', error);
     return res.status(500).json({ ok: false, error: 'Ошибка при получении списка записей' } satisfies ApiResponse);
   }
 });
 
-appointmentsRouter.get('/conflicts', async (req: AuthRequest, res) => {
+appointmentsRouter.get('/conflicts', requirePermission('appointment.read'), async (req: AuthRequest, res) => {
   try {
     const clinicId = req.user?.clinicId;
     if (!clinicId) return res.status(400).json({ ok: false, error: 'Клиника не указана' } satisfies ApiResponse);
@@ -84,7 +85,7 @@ appointmentsRouter.get('/conflicts', async (req: AuthRequest, res) => {
       candidates: await prisma.appointment.findMany({ where: { clinicId, ...(await branchScope(req, clinicId)), date: { gte: dayStart, lte: dayEnd }, status: { notIn: ['cancelled', 'no_show'] }, ...(excludeId ? { id: { not: excludeId } } : {}) }, include: { patient: { select: patientSelect } } }),
       doctorId, patientId, chairId, time, duration: parseInt(duration || '30', 10) || 30, excludeId,
     });
-    return res.json({ ok: true, data: { hasConflict: conflicts.length > 0, conflicts: conflicts.map(serializeAppointment) } } satisfies ApiResponse);
+    return res.json({ ok: true, data: { hasConflict: conflicts.length > 0, conflicts: conflicts.map((appointment) => serializeAppointmentForRole(appointment, req.user?.role)) } } satisfies ApiResponse);
   } catch (error) {
     console.error('Appointment conflicts error:', error);
     return res.status(500).json({ ok: false, error: 'Не удалось проверить конфликты' } satisfies ApiResponse);
