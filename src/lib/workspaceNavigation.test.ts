@@ -302,6 +302,19 @@ describe('role-aware workspace navigation', () => {
     expect(items.find((entry) => entry.id === 'analytics')?.path).toBe('/analytics')
   })
 
+  it('does not duplicate clinic routes for mixed management, front-desk and accounting memberships', () => {
+    for (const roleKey of [
+      'clinic.owner,accountant',
+      'clinic.admin,clinic.accountant',
+      'clinic.receptionist,accountant',
+      'clinic.manager,receptionist,accountant',
+    ]) {
+      const ids = getWorkspaceNavigationGroups('CLINIC', roleKey).flatMap((entry) => entry.items).map((entry) => entry.id)
+      const duplicates = ids.filter((id, index) => ids.indexOf(id) !== index)
+      expect(duplicates, roleKey + ': duplicate workspace destinations').toEqual([])
+    }
+  })
+
   it('recognizes accountant-only clinic contexts without stripping an additional cashier role', () => {
     expect(isClinicAccountantOnlyRole('clinic.accountant')).toBe(true)
     expect(isClinicAccountantOnlyRole('accountant,cashier')).toBe(false)

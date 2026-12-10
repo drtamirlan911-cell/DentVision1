@@ -192,7 +192,7 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
         item('schedule', 'Расписание приёма', '/crm/schedule', 'schedule'),
         item('patients', 'Пациенты', '/crm/patients', 'patients'),
         item('visits', 'Приёмы и посещения', '/crm/visits', 'visits'),
-        ...(has('receptionist', 'reception')
+        ...(!management && !has('accountant') && has('receptionist', 'reception')
           ? [item('pricelist', 'Прайс и услуги', '/crm/pricelist', 'pricelist')]
           : []),
       ]))
@@ -218,9 +218,11 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
       groups.push(group('clinic-management', 'Управление клиникой', [
         item('staff', 'Сотрудники', '/crm/staff', 'staff'),
         item('inventory', 'Склад и материалы', '/crm/inventory', 'inventory'),
-        item('pricelist', 'Прайс и услуги', '/crm/pricelist', 'pricelist'),
+        ...(!has('accountant') ? [
+          item('pricelist', 'Прайс и услуги', '/crm/pricelist', 'pricelist'),
+          item('analytics', 'Аналитика клиники', '/analytics', 'analytics'),
+        ] : []),
         item('clinic-settings', 'Настройки клиники', '/crm/clinic-settings', 'clinic-settings'),
-        item('analytics', 'Аналитика клиники', '/analytics', 'analytics'),
       ]))
     }
 
