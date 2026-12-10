@@ -3293,3 +3293,10 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - Employer viewers no longer receive the general public Jobs market shortcut in their secondary menu; their primary surface remains hiring status. Recruiter/owner workflows keep the job-market route when their scoped menu grants it.
 - These corrections are on the same existing PR #355 integration branch. They do not grant production or clinical access to finance roles and do not alter backend resource/action authorization.
 - Exact-head Quality Gate/CI and visual E2E have not yet completed after the latest code commits. Ancestor checks and 2026-12-09 visual screenshots remain historical evidence, not current acceptance. RB-035 and release readiness remain OPEN / NOT READY.
+
+## 2026-12-10 — Role-first navigation and partner touch-target follow-up (PR #355)
+
+- Corrected the diagnostic-center cashier home destination: the cashier role now opens the URL-backed cash-desk tab (/diagnostics/center?tab=cashier), while diagnostic_finance continues to open Finance. The cashier item is present in the cashier's role-aware navigation group; existing tests already assert both destinations and menu shape.
+- Enlarged the medical-lab/diagnostic team branch-access removal control to a 44 × 44 px touch target with a visible keyboard-focus ring. The action remains explicitly labelled and retains the existing mutation, authorization and pending-state behavior.
+- Reconciled six brittle UX source-contract assertions with the actual implementation: the dental-lab guide's Russian wording, employer candidate-search permission guard, diagnostics workspace-owned navigation and secondary-route de-duplication. The assertions still verify the implemented access/navigation constraints; they no longer require obsolete source fragments.
+- Changes are committed directly to the existing PR #355 branch; no new branch was created and no PR was merged. Exact-head CI is required after this checkpoint. The follow-up does not certify all partner cabinets or close RB-035, PHI, staging, provider, Android or production release requirements.
