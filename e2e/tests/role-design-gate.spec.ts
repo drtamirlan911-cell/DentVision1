@@ -1049,7 +1049,7 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
             }
 
             await expect(
-              drawer.getByRole('button', { name: 'Производство', exact: true }).last(),
+              drawer.getByRole('button', { name: 'Производственная доска', exact: true }),
               'mobile drawer must expose the production-board route',
             ).toBeVisible();
 
