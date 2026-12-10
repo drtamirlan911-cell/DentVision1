@@ -8,6 +8,7 @@ const authorization = read('dentvision-backend/src/modules/lab/labPlatform.autho
 const payoutService = read('dentvision-backend/src/modules/finance/payout.service.ts');
 const api = read('src/utils/labPlatformApi.ts');
 const ui = read('src/pages/diagnostics/DentalLabPlatform.tsx');
+const workspaceNavigation = read('src/lib/workspaceNavigation.ts');
 
 describe('Dental Laboratory Finance Hub and payout boundaries', () => {
   it('scopes wallet, available balance, payouts and economics to the resolved lab membership', () => {
@@ -68,7 +69,7 @@ describe('Dental Laboratory Finance Hub and payout boundaries', () => {
   it('wires the finance tab to server-authoritative decimal-string payout requests', () => {
     expect(api).toContain("getLabPlatformFinance = () => request<LabPlatformFinance>('/finance')");
     expect(api).toContain("requestLabPlatformPayout = (amount: string)");
-    expect(ui).toContain("id: 'finance', label: 'Финансы'");
+    expect(workspaceNavigation).toContain("item('finance', 'Счета и выплаты', '/diagnostics/lab?workspace=dental-lab&tab=finance', 'diagnostics')");
     expect(ui).toContain("effectiveTab === 'finance' && canManageFinance");
     expect(ui).toContain('function payoutAmountToMinor(value: string): bigint | null');
     expect(ui).toContain('BigInt(finance.data.availableBalanceMinor)');
