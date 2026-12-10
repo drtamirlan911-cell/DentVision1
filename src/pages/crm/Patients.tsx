@@ -25,7 +25,7 @@ import { PaymentQrPanel } from '@/components/payments/PaymentQrPanel'
 import { Odontogram3D, SurfaceEditor, AutoTreatmentPlan, ToothLegend } from '../../components/Odontogram3D'
 import { syncOdontogramToTreatmentPlan } from '@/lib/odontogram-plan-sync'
 import { getPatientPhotoToothNumber, parsePatientPhotoToothNumber } from '@/lib/patient-photo'
-import { getSurfaceDisplayKey, type SurfaceKey } from '@/lib/odontogram'
+import { getSurfaceDisplayKey, statusLabel, type SurfaceKey } from '@/lib/odontogram'
 import { T, PATIENT_CATEGORY, calculateAge, formatPhone, fd, tg, gid, today } from '../../utils/constants'
 import { cn, formatMoney } from '../../lib/utils'
 import { isOnlineQrMethod } from '@/utils/payMethod'
@@ -1597,10 +1597,10 @@ export default function Patients() {
                                     <span className="font-semibold text-txt-primary">Зуб {change.tooth}</span>
                                     <span> · {change.changedFields.map((field: string) => ({ status: 'статус', surfaces: 'поверхности', diagnosis: 'диагноз', note: 'заметка' }[field] || field)).join(', ')}</span>
                                     {change.changedFields.includes('status') && (
-                                      <p className="mt-0.5 mb-0">Статус: {change.before?.status || '—'} → {change.after?.status || '—'}</p>
+                                      <p className="mt-0.5 mb-0">Статус: {change.before?.status ? statusLabel(change.before.status) : '—'} → {change.after?.status ? statusLabel(change.after.status) : '—'}</p>
                                     )}
                                     {change.changedFields.includes('surfaces') && (
-                                      <p className="mt-0.5 mb-0">Поверхности: {Object.keys(change.before?.surfaces || {}).map((surface) => getSurfaceDisplayKey(change.tooth, surface as SurfaceKey)).join(', ') || '—'} → {Object.keys(change.after?.surfaces || {}).map((surface) => getSurfaceDisplayKey(change.tooth, surface as SurfaceKey)).join(', ') || '—'}</p>
+                                      <p className="mt-0.5 mb-0">Поверхности: {Object.entries(change.before?.surfaces || {}).map(([surface, value]) => `${getSurfaceDisplayKey(change.tooth, surface as SurfaceKey)}: ${statusLabel(String(value))}`).join(', ') || '—'} → {Object.entries(change.after?.surfaces || {}).map(([surface, value]) => `${getSurfaceDisplayKey(change.tooth, surface as SurfaceKey)}: ${statusLabel(String(value))}`).join(', ') || '—'}</p>
                                     )}
                                   </div>
                                 ))}
