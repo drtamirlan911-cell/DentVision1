@@ -24,7 +24,6 @@ import SupplierTeamTab from './SupplierTeamTab';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { resolveSupplierWorkspaceRoleGuide } from '@/lib/supplierWorkspaceRoleGuide';
 import { canAccessSupplierWorkspaceTab, resolveSupplierWorkspaceTab, type SupplierWorkspaceTab } from '@/lib/supplierWorkspaceNavigation';
-import { useCompactShell } from '@/hooks/useCompactShell';
 
 type TabId = SupplierWorkspaceTab
 type SupplierDisputeResponseType = 'ACKNOWLEDGE_RETURN_REQUEST' | 'CONTEST_RETURN_REQUEST'
@@ -90,7 +89,6 @@ const severityClass: Record<string, string> = {
 }
 
 export default function SupplierWorkspace() {
-  const compactShell = useCompactShell();
   const toast = useToast()
   const navigate = useNavigate()
   const { activeWorkspace } = useAuth()
@@ -680,19 +678,6 @@ export default function SupplierWorkspace() {
   const isSupplierOwner = me?.myRole === 'owner';
   const supplierRoleGuide = resolveSupplierWorkspaceRoleGuide(me?.myRole);
 
-  const TABS: Array<{ id: TabId; label: string; icon: React.ReactNode; count?: number }> = [
-    { id: 'overview', label: 'Обзор', icon: <Sparkles size={15} /> },
-    { id: 'sales', label: 'Продажи', icon: <Truck size={15} />, count: (dash?.orders || []).length },
-    { id: 'stock', label: 'Остатки', icon: <Box size={15} />, count: kpis.lowStockCount },
-    { id: 'returns', label: 'Возвраты', icon: <RotateCcw size={15} />, count: kpis.openReturns },
-    { id: 'ads', label: 'Реклама', icon: <Megaphone size={15} /> },
-    { id: 'analytics', label: 'Спрос', icon: <BarChart3 size={15} /> },
-    ...(canWrite ? [{ id: 'finance' as const, label: 'Финансы и выплаты', icon: <Wallet size={15} /> }] : []),
-    { id: 'catalog', label: 'Каталог', icon: <Package size={15} /> },
-    ...(me?.myRole === 'owner' ? [{ id: 'team' as const, label: 'Команда', icon: <Users size={15} /> }] : []),
-    { id: 'profile', label: 'Профиль', icon: <Building2 size={15} /> },
-  ]
-
   return (
     <div className="p-4 md:p-6 max-w-full xl:max-w-[1280px] overflow-x-hidden mx-auto space-y-5">
       <PageHeader
@@ -729,23 +714,6 @@ export default function SupplierWorkspace() {
         <StatCell icon={<AlertTriangle size={16} />} label="Низкий остаток" value={String(kpis.lowStockCount || 0)} />
         <StatCell icon={<RotateCcw size={16} />} label="Возвраты" value={String(kpis.openReturns || 0)} />
       </div>
-      <div className={compactShell ? 'flex gap-1 overflow-x-auto border-b border-white/[0.06] pb-px' : 'hidden'}>
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => selectTab(t.id)}
-            className={`flex items-center gap-1.5 px-3 py-2.5 min-h-11 text-sm font-medium border-b-2 -mb-px whitespace-nowrap transition-colors ${
-              tab === t.id ? 'border-dv-gold text-dv-gold' : 'border-transparent text-txt-muted hover:text-txt-primary'
-            }`}
-          >
-            {t.icon}{t.label}
-            {t.count != null && t.count > 0 && (
-              <span className="ml-1 text-[10px] px-1.5 py-0.5 rounded-full bg-surface-2">{t.count}</span>
-            )}
-          </button>
-        ))}
-      </div>
-
       <AnimatePresence mode="wait">
         <motion.div
           key={tab}
