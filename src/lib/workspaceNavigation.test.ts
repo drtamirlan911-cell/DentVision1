@@ -333,15 +333,17 @@ describe('role-aware workspace navigation', () => {
   it('exposes production, management, shipping and finance sections to a dental-lab manager', () => {
     const items = getWorkspaceNavigationGroups('LABORATORY', 'dental_lab_manager').flatMap((entry) => entry.items)
     expect(items.map((entry) => entry.id)).toEqual(expect.arrayContaining([
-      'priority', 'materials', 'team', 'services', 'shipping', 'finance',
+      'board', 'priority', 'materials', 'team', 'services', 'shipping', 'finance',
     ]))
+    expect(items.find((entry) => entry.id === 'board')?.path)
+      .toBe('/diagnostics/lab?workspace=dental-lab')
     expect(items.find((entry) => entry.id === 'team')?.path)
       .toBe('/diagnostics/lab?workspace=dental-lab&tab=team')
   })
 
   it('keeps dental technicians in assigned production work without exposing management or finance tabs', () => {
     const items = getWorkspaceNavigationGroups('LABORATORY', 'dental_technician').flatMap((entry) => entry.items)
-    expect(items.map((entry) => entry.id)).toEqual(['priority', 'materials'])
+    expect(items.map((entry) => entry.id)).toEqual(['board', 'priority', 'materials'])
     expect(items.some((entry) => entry.id === 'team' || entry.id === 'finance')).toBe(false)
   })
 

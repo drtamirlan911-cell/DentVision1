@@ -1026,34 +1026,46 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
             && info.project.name === 'mobile-390'
             && new URL(route, BASE_URL).pathname === '/diagnostics/lab'
           ) {
-            const tablist = page.getByRole('tablist').last();
-            const expectedTabs = [
-              'Контроль качества',
-              'Производство',
-              'Приоритет',
-              'Материалы',
-              'Команда',
-              'Услуги и цены',
-              'Выдача и доставка',
-              'Финансы',
+            const openMenu = page.getByRole('button', { name: 'Открыть меню' });
+            await expect(openMenu, 'dental lab mobile drawer opener missing').toBeVisible();
+            await openMenu.click();
+
+            const drawer = page.getByTestId('ecosystem-sidebar');
+            await expect(drawer, 'dental lab navigation drawer did not open').toHaveAttribute('data-mobile-open', 'true');
+            for (const groupLabel of ['Контроль качества', 'Управление лабораторией', 'Выдача и доставка', 'Финансы']) {
+              const group = drawer.getByRole('button', { name: groupLabel, exact: true });
+              await expect(group, 'mobile drawer group missing: ' + groupLabel).toBeVisible();
+              await group.click();
+            }
+
+            const expectedWorkflows = [
+              'Производство', 'Мои приоритетные задачи', 'Материалы', 'Очередь QC',
+              'Команда и назначения', 'Услуги и цены', 'Отправка и выдача', 'Счета и выплаты',
             ];
-            await expect(tablist.getByRole('tab'), 'dental lab mobile navigation must expose every owner workflow').toHaveCount(expectedTabs.length);
-            for (const label of expectedTabs) {
-              await expect(tablist.getByRole('tab', { name: label, exact: true }), 'mobile tab must be visible: ' + label).toBeVisible();
+            for (const label of expectedWorkflows) {
+              await expect(
+                drawer.getByRole('button', { name: label, exact: true }),
+                'mobile drawer must expose owner workflow: ' + label,
+              ).toBeVisible();
             }
-            const bounds = await tablist.evaluate((element) => {
-              const parent = element.getBoundingClientRect();
-              return Array.from(element.querySelectorAll('[role="tab"]')).map((node) => {
-                const rect = node.getBoundingClientRect();
-                return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, parentLeft: parent.left, parentRight: parent.right };
-              });
-            });
-            expect(bounds, 'all dental lab tabs must wrap inside the viewport-width tablist').toHaveLength(expectedTabs.length);
-            for (const bound of bounds) {
-              expect(bound.left).toBeGreaterThanOrEqual(bound.parentLeft - 1);
-              expect(bound.right).toBeLessThanOrEqual(bound.parentRight + 1);
-              expect(bound.right).toBeLessThanOrEqual(390 + 1);
-            }
+
+            await drawer.getByRole('button', { name: 'Материалы', exact: true }).click();
+            await expect.poll(() => {
+              const current = new URL(page.url());
+              return current.pathname + current.search;
+            }, {
+              timeout: 10000,
+              message: 'dental lab mobile drawer did not navigate to materials',
+            }).toBe('/diagnostics/lab?workspace=dental-lab&tab=materials');
+
+            await page.goBack({ waitUntil: 'domcontentloaded', timeout: 30000 });
+            await expect.poll(() => {
+              const current = new URL(page.url());
+              return current.pathname + current.search;
+            }, {
+              timeout: 10000,
+              message: 'browser back did not restore the dental lab home route',
+            }).toBe('/diagnostics/lab?workspace=dental-lab');
           }
 
           // Shared route-level DOM/text snapshots are written by the exhaustive role-1280 matrix.

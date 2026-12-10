@@ -363,6 +363,7 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
       const groups: WorkspaceNavigationGroup[] = []
       if (access.canReadProduction) {
         groups.push(group('dental-lab-work', 'Производство', [
+          item('board', 'Производство', '/diagnostics/lab?workspace=dental-lab', 'diagnostics'),
           item('priority', 'Мои приоритетные задачи', '/diagnostics/lab?workspace=dental-lab&tab=priority', 'diagnostics'),
           item('materials', 'Материалы', '/diagnostics/lab?workspace=dental-lab&tab=materials', 'diagnostics'),
         ]))
