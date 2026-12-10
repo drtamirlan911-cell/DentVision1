@@ -105,9 +105,10 @@ export default function Patients() {
   const chartRole = ['OWNER', 'DIRECTOR', 'ADMIN', 'DOCTOR', 'SUPERADMIN', 'CASHIER'].includes(activeRole)
   const canReadClinicalChart = chartRole
   const permissionList = Array.isArray(permissions) ? permissions : []
+  const permissionsNotLoaded = permissionList.length === 0
+  const readOnly = !!roleInfo?.readOnly
   const canReadPatientAudit = permissionList.includes('*') || permissionList.includes('audit.read')
   const canManagePhotos = canManagePatientPhotos(permissionList, activeRole, !permissionsNotLoaded, readOnly)
-  const permissionsNotLoaded = permissionList.length === 0
   const canReadBilling = permissionList.includes('*') || permissionList.some(key => ['billing.read', 'billing.write', 'billing.manage', 'billing.delete'].includes(key)) || (permissionsNotLoaded && chartRole)
   const canWriteBilling = permissionList.includes('*') || permissionList.some(key => ['billing.write', 'billing.manage'].includes(key)) || (permissionsNotLoaded && ['OWNER', 'DIRECTOR', 'ADMIN', 'SUPERADMIN', 'CASHIER'].includes(activeRole))
   const canReadPatientSummary = canReadClinicalChart && canReadBilling
