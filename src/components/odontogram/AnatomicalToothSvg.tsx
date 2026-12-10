@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 import { crownPath } from './toothCrownShapes'
 import { getToothMorphology, isUpperArch, type RootPattern, type ToothVariant } from './toothMorphology'
+import { getOcclusalSurfaceZones, shouldFlipOcclusalTooth } from './toothSurfaceGeometry'
 import {
   STATUS_META,
   statusColor,
@@ -493,25 +494,17 @@ function OcclusalTooth({
       ) : (
         <StatusMarks status={status} pattern={pattern} occlusal cx={cx} cy={cy} />
       )}
-      <OcclusalSurfaceMarks surfaces={surfaces} pattern={pattern} />
+      <OcclusalSurfaceMarks surfaces={surfaces} pattern={pattern} toothNumber={toothNumber} />
     </g>
   )
 }
 
 /** MODBL paint mapped onto the occlusal table's five zones. */
-function OcclusalSurfaceMarks({ surfaces, pattern }: { surfaces?: ToothSurfaces | null; pattern: RootPattern }) {
+function OcclusalSurfaceMarks({ surfaces, pattern, toothNumber }: { surfaces?: ToothSurfaces | null; pattern: RootPattern; toothNumber: number }) {
   if (!surfaces) return null
   const entries = Object.entries(surfaces) as [SurfaceKey, string][]
   if (!entries.length) return null
-  const wide = pattern === 'molarUpper' || pattern === 'molarLower'
-  const r = wide ? 11 : 8
-  const zones: Record<SurfaceKey, { x: number; y: number }> = {
-    O: { x: 20, y: 20 },
-    M: { x: 20, y: 20 - r },
-    D: { x: 20, y: 20 + r },
-    B: { x: 20 - r, y: 20 },
-    L: { x: 20 + r, y: 20 },
-  }
+  const zones = getOcclusalSurfaceZones(toothNumber, pattern)
   return (
     <g>
       {entries.map(([key, raw]) => {
@@ -519,7 +512,7 @@ function OcclusalSurfaceMarks({ surfaces, pattern }: { surfaces?: ToothSurfaces 
         if (!st || st === 'healthy') return null
         const z = zones[key]
         if (!z) return null
-        return <circle key={key} cx={z.x} cy={z.y} r="2.6" fill={statusColor(st)} stroke="#FFFFFF" strokeOpacity="0.8" strokeWidth="0.7" />
+        return <ellipse key={key} cx={z.cx} cy={z.cy} rx={z.rx} ry={z.ry} fill={statusColor(st)} fillOpacity="0.88" stroke="#FFFFFF" strokeOpacity="0.85" strokeWidth="0.7" />
       })}
     </g>
   )
@@ -607,14 +600,16 @@ export function AnatomicalToothSvg({
             </feMerge>
           </filter>
         </defs>
-        <OcclusalTooth
-          toothNumber={toothNumber}
-          status={status}
-          surfaces={surfaces}
-          pattern={morph.pattern}
-          variant={morph.variant}
-          selected={selected}
-        />
+        <g transform={shouldFlipOcclusalTooth(toothNumber) ? 'translate(0 40) scale(1 -1)' : undefined}>
+          <OcclusalTooth
+            toothNumber={toothNumber}
+            status={status}
+            surfaces={surfaces}
+            pattern={morph.pattern}
+            variant={morph.variant}
+            selected={selected}
+          />
+        </g>
         </g>
       </svg>,
       size + 8,
