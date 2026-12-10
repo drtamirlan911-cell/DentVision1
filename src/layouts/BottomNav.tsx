@@ -114,6 +114,11 @@ export function shouldShowClinicWorkspaceTab(
   return !isAuthenticated || isGuest || (hasActiveClinicWorkspace && canAccessSchedule);
 }
 
+/** Cross-ecosystem discovery stays secondary after sign-in; guests keep direct marketplace access. */
+export function shouldShowBottomNavMarketTab(isAuthenticated: boolean, isGuest: boolean): boolean {
+  return !isAuthenticated || isGuest;
+}
+
 export function BottomNav() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -195,10 +200,10 @@ export function BottomNav() {
       });
     }
 
-    items.push(
-      { id: 'shop', label: t('nav.market', 'Маркет'), icon: <ShoppingCart size={19} />, path: '/shop', color: '#A47B35' },
-      { id: 'more', label: t('nav.more', 'Ещё'), icon: <MoreHorizontal size={20} />, color: '#A47B35' },
-    );
+    if (shouldShowBottomNavMarketTab(isAuthenticated, isGuest)) {
+      items.push({ id: 'shop', label: t('nav.market', 'Маркет'), icon: <ShoppingCart size={19} />, path: '/shop', color: '#A47B35' });
+    }
+    items.push({ id: 'more', label: t('nav.more', 'Ещё'), icon: <MoreHorizontal size={20} />, color: '#A47B35' });
     return items;
   }, [activeWorkspace, pages, iam, isAuthenticated, isGuest, t, user, workspaceContexts]);
 

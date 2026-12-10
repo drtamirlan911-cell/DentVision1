@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveBottomNavWorkspaceHomePath, resolveBottomNavWorkspaceLabel, shouldShowClinicWorkspaceTab, shouldShowDiagnosticWorkspaceTab } from './BottomNav';
+import { resolveBottomNavWorkspaceHomePath, resolveBottomNavWorkspaceLabel, shouldShowBottomNavMarketTab, shouldShowClinicWorkspaceTab, shouldShowDiagnosticWorkspaceTab } from './BottomNav';
 import { getPersonalWorkspaceHomeTarget } from '@/lib/workspaceNavigation';
 
 describe('resolveBottomNavWorkspaceLabel', () => {
@@ -83,6 +83,17 @@ describe('shouldShowDiagnosticWorkspaceTab', () => {
   it('hides protected diagnostics from anonymous and guest navigation', () => {
     expect(shouldShowDiagnosticWorkspaceTab(false, false, false, false, true)).toBe(false);
     expect(shouldShowDiagnosticWorkspaceTab(true, true, false, false, true)).toBe(false);
+  });
+});
+
+describe('shouldShowBottomNavMarketTab', () => {
+  it('keeps direct marketplace access available to guests and unauthenticated visitors', () => {
+    expect(shouldShowBottomNavMarketTab(false, false)).toBe(true);
+    expect(shouldShowBottomNavMarketTab(true, true)).toBe(true);
+  });
+
+  it('moves marketplace out of primary mobile navigation after sign-in', () => {
+    expect(shouldShowBottomNavMarketTab(true, false)).toBe(false);
   });
 });
 
