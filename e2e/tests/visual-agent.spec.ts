@@ -291,8 +291,8 @@ async function inspect(page: Page, role: AgentRole, route: string, viewportId: s
   await writeEvidence(page, role, viewportId, '01_' + route);
 }
 
-async function assertSupplierMobileNavigationIsNotDuplicated(page: Page, role: AgentRole, viewportId: string, route: string) {
-  if (viewportId !== 'mobile-390' || !role.id.startsWith('supplier-')) return;
+async function assertSupplierCompactNavigationIsNotDuplicated(page: Page, role: AgentRole, viewportId: string, route: string) {
+  if (viewportId === 'desktop-1440' || !role.id.startsWith('supplier-')) return;
   const content = page.locator('main,[role="main"]').first();
   const duplicateRouteTabs = content.getByRole('button', {
     name: /^(Обзор|Продажи|Остатки|Возвраты|Реклама|Спрос|Финансы и выплаты|Каталог|Команда|Профиль)$/,
@@ -403,7 +403,7 @@ for (const viewport of VIEWPORTS) {
         for (const route of role.journeys) {
           await page.goto(BASE_URL + route, { waitUntil: 'domcontentloaded', timeout: 30000 });
           await waitForRenderedPage(page, role.id + ' ' + route);
-          await assertSupplierMobileNavigationIsNotDuplicated(page, role, viewport.id, route);
+          await assertSupplierCompactNavigationIsNotDuplicated(page, role, viewport.id, route);
           await inspect(page, role, route, viewport.id);
           await exerciseHands(page, role, route, viewport.id);
         }
