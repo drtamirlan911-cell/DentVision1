@@ -343,7 +343,7 @@ export default function Patients() {
     }
   }
 
-  const loadPhotos = async (patientId: string) => {
+  const loadPhotos = useCallback(async (patientId: string) => {
     // An upload may finish after the user has switched patients. Never let an
     // older closure initiate a request for a patient that is no longer active.
     if (activePhotosPatientId.current !== patientId) return
@@ -364,7 +364,7 @@ export default function Patients() {
     } finally {
       if (photoLoadRequest.current === requestId) setPhotosLoading(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
     activePhotosPatientId.current = selected?.id || null
@@ -376,12 +376,10 @@ export default function Patients() {
       return
     }
     void loadPhotos(selected.id)
-    // loadPhotos defined inline, varies per render
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     return () => {
       photoLoadRequest.current += 1
     }
-  }, [selected?.id, canReadClinicalChart])
+  }, [selected?.id, canReadClinicalChart, loadPhotos])
 
   useEffect(() => {
     const iin = normalizeIin(search)
