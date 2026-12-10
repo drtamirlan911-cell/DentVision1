@@ -2,6 +2,46 @@ import prisma from '../../lib/prisma.js';
 import { getOrCreateWallet } from '../finance/finance.service.js';
 import { availableBalanceMinor } from '../finance/payout.service.js';
 
+/**
+ * Supplier finance is an owner/manager capability. Operational supplier staff
+ * may read their orders, stock, returns and product analytics, but never
+ * balances, seller earnings, turnover or payout records.
+ */
+export function canViewSupplierFinance(role?: string | null): boolean {
+  const normalized = String(role || '').trim().toLowerCase();
+  return normalized === 'owner' || normalized === 'manager';
+}
+
+/** Project the shared dashboard to the finance visibility of the active member. */
+export function projectSupplierDashboardForRole<T extends { kpis: object; payouts?: unknown }>(
+  dashboard: T,
+  role?: string | null,
+) {
+  if (canViewSupplierFinance(role)) return dashboard;
+
+  const safeDashboard = { ...dashboard } as T & { payouts?: unknown; kpis: Record<string, unknown> };
+  const safeKpis = { ...(dashboard.kpis as Record<string, unknown>) };
+  for (const key of ['balanceMinor', 'accountingBalanceMinor', 'earnedMinor', 'revenue30', 'currency']) {
+    delete safeKpis[key];
+  }
+  delete safeDashboard.payouts;
+  return { ...safeDashboard, kpis: safeKpis };
+}
+
+/** Project standalone analytics with the same deny-by-default finance boundary. */
+export function projectSupplierAnalyticsForRole<T extends Record<string, unknown>>(
+  analytics: T,
+  role?: string | null,
+) {
+  if (canViewSupplierFinance(role)) return analytics;
+
+  const safeAnalytics = { ...analytics };
+  for (const key of ['balanceMinor', 'earnedMinor', 'revenue30', 'currency']) {
+    delete safeAnalytics[key];
+  }
+  return safeAnalytics;
+}
+
 export interface SupplierInsight {
   id: string;
   type: 'stock' | 'demand' | 'price' | 'rating' | 'promo' | 'return';
