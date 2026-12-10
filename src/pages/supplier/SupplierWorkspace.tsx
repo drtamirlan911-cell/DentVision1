@@ -124,7 +124,7 @@ export default function SupplierWorkspace() {
     const next = new URLSearchParams(searchParams)
     if (nextTab === 'overview') next.delete('tab')
     else next.set('tab', nextTab)
-    setSearchParams(next, { replace: true })
+    setSearchParams(next)
   }, [me?.myRole, searchParams, setSearchParams])
 
   const [addOpen, setAddOpen] = useState(false)

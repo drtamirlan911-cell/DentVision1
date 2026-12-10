@@ -238,7 +238,7 @@ function AcademyManagement() {
       next.delete('section');
       next.set('tab', nextTab);
     }
-    setSearchParams(next, { replace: true });
+    setSearchParams(next);
   }
 
   const [formOpen, setFormOpen] = useState(false);
@@ -320,7 +320,7 @@ function AcademyManagement() {
   function openContent(course: AcademyCourse) {
     setContentTarget(course);
     setContentModules(normalizeCourseModules(course));
-    setSearchParams({ section: 'content', courseId: course.id }, { replace: true });
+    setSearchParams({ section: 'content', courseId: course.id });
   }
 
   function closeContent() {

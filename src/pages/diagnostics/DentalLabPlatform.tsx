@@ -319,7 +319,7 @@ export default function DentalLabPlatform() {
     const nextParams = new URLSearchParams(searchParams);
     if (selected === 'board') nextParams.delete('tab');
     else nextParams.set('tab', selected);
-    setSearchParams(nextParams, { replace: true });
+    setSearchParams(nextParams);
   };
   const qc = useQueryClient();
   const context = useEcosystemUrlContext();

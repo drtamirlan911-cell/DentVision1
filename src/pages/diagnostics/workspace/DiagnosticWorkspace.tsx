@@ -65,7 +65,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
     setActiveTabState(nextTab)
     const next = new URLSearchParams(searchParams)
     next.set('tab', nextTab)
-    setSearchParams(next, { replace: true })
+    setSearchParams(next)
   }
   const [phaseFilter, setPhaseFilter] = useState<PhaseId | null>(null)
 

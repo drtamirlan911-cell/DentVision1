@@ -74,7 +74,7 @@ export default function SchoolWorkspace() {
     const next = new URLSearchParams(searchParams);
     if (nextTab === 'courses') next.delete('tab');
     else next.set('tab', nextTab);
-    setSearchParams(next, { replace: true });
+    setSearchParams(next);
   }, [searchParams, setSearchParams]);
   const [loading, setLoading] = useState(true);
   const [contexts, setContexts] = useState<LecturerCtx[]>([]);

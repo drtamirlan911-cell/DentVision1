@@ -75,7 +75,7 @@ export default function MedicalLabWorkspace() {
     const next = new URLSearchParams(searchParams);
     if (section === 'finance') next.set('tab', 'finance');
     else next.delete('tab');
-    setSearchParams(next, { replace: true });
+    setSearchParams(next);
   };
   useEffect(() => {
     const availableSections = [
