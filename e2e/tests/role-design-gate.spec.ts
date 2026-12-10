@@ -181,7 +181,7 @@ const RESPONSIVE_ROUTES_BY_ROLE: Record<string, string[]> = {
   admin: ['/crm/schedule','/crm/patients','/crm/cashier'],
   cashier: ['/crm/cashier'],
   accountant: ['/crm/finance','/crm/finance?tab=transactions','/crm/finance?tab=reports','/crm/finance?tab=expenses','/crm/pricelist','/analytics','/bi','/audit'],
-  receptionist: ['/crm/schedule','/crm/patients','/crm/visits','/crm/pricelist'],
+  receptionist: ['/crm/schedule','/crm/patients','/crm/reminders','/crm/pricelist'],
   doctor: ['/crm/schedule','/crm/patients','/crm/visits'],
   assistant: ['/crm/schedule','/crm/patients','/crm/documents'],
   manager: ['/crm/schedule','/crm/patients','/analytics'],
