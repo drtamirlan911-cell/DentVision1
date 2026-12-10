@@ -174,14 +174,17 @@ export function getWorkspaceHomeTarget(source: WorkspaceHomeSource): WorkspaceHo
       const cashierRole = tokens.some((token) =>
         token === 'cashier' || token.endsWith('_cashier'),
       )
-      const financeOnlyRole = (tokens.some((token) => token.includes('finance') || token === 'accountant') || cashierRole)
+      const financeOnlyRole = !cashierRole
+        && tokens.some((token) => token.includes('finance') || token === 'accountant')
         && !tokens.some((token) => /(?:^|_)(owner|admin|manager|director|reception|operator|radiologist|technician|quality)$/.test(token))
       const qualityRole = tokens.some((token) => token.includes('quality'))
       const radiologyRole = tokens.some((token) => token.includes('radiologist') || token.includes('radiology_technician'))
       return {
         scopeType,
-        path: financeOnlyRole
-          ? '/diagnostics/center?tab=finance'
+        path: cashierRole
+          ? '/diagnostics/center?tab=cashier'
+          : financeOnlyRole
+            ? '/diagnostics/center?tab=finance'
           : qualityRole
             ? '/diagnostics/results'
             : radiologyRole
@@ -385,6 +388,9 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
 
     if (financeOnly) {
       groups.push(group('diagnostic-finance', 'Финансовая работа', [
+        ...(cashierRoles
+          ? [item('cashier', 'Касса и оплаты', '/diagnostics/center?tab=cashier', 'diagnostics')]
+          : []),
         item('finance', 'Расчёты и выплаты', '/diagnostics/center?tab=finance', 'diagnostics'),
         item('analytics', 'Финансовая аналитика', '/diagnostics/statistics', 'diagnostics-statistics'),
       ]))
