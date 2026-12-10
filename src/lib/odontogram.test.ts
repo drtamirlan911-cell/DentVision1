@@ -60,7 +60,7 @@ describe('odontogram', () => {
     expect(anterior.procedure).toContain('И/В')
     expect(anterior.reason).toContain('I, V')
     expect(anterior.urgency).toBe('medium')
-    expect(posterior.procedure).toContain('О/М')
+    expect(posterior.procedure).toContain('М/О')
     expect(posterior.urgency).toBe('high')
   })
 
