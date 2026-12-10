@@ -9,6 +9,15 @@ import {
 import { getToothMorphology } from '../components/odontogram/toothMorphology'
 
 describe('odontogram', () => {
+  it('does not interpret a missing tooth record as an explicit healthy assessment', () => {
+    expect(normalizeTooth(undefined).status).toBeUndefined()
+    expect(normalizeTooth(null).status).toBeUndefined()
+    expect(normalizeTooth({}).status).toBeUndefined()
+    expect(normalizeTooth('healthy').status).toBe('healthy')
+    expect(buildPlanFromOdontogram({ 16: {} })).toHaveLength(0)
+    expect(summarizeOdontogram({})).toContain('состояние зубов не оценено')
+  })
+
   it('normalizes legacy hex surfaces to status keys', () => {
     const t = normalizeTooth({
       status: 'healthy',

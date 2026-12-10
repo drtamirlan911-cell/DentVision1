@@ -454,7 +454,7 @@ export function OdontogramWebGL({
             <button
               key={toothNumber}
               type="button"
-              aria-label={`Зуб ${toothNumber} · ${tooth.status || 'healthy'}`}
+              aria-label={`Зуб ${toothNumber} · ${tooth.status || 'Не обследован'}`}
               aria-pressed={selectedTooth === toothNumber}
               onClick={() => onToothClick(toothNumber)}
             >

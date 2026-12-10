@@ -89,9 +89,9 @@ describe('WebGL odontogram interaction and fallback', () => {
     );
 
     expect(await screen.findByText('WebGL недоступен в этом браузере')).toBeTruthy();
-    const toothButtons = screen.getAllByRole('button', { name: /^Зуб \d+ · healthy$/ });
+    const toothButtons = screen.getAllByRole('button', { name: /^Зуб \d+ · Не обследован$/ });
     expect(toothButtons).toHaveLength(32);
-    fireEvent.click(screen.getByRole('button', { name: 'Зуб 16 · healthy' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Зуб 16 · Не обследован' }));
     expect(onToothClick).toHaveBeenCalledWith(16);
   });
 });

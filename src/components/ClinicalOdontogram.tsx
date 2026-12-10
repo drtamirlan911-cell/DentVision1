@@ -118,13 +118,21 @@ export function ClinicalOdontogram({
   const upper = archTeeth(dentition, true)
   const lower = archTeeth(dentition, false)
   const selected = selectedTooth ? normalizeTooth(patientTeeth[selectedTooth] ?? patientTeeth[String(selectedTooth)]) : null
-  const status = selected?.status || 'healthy'
+  const status = selected?.status
   const diagnosis = selected?.diagnosis?.trim() || ''
   const surfaces = Object.entries(selected?.surfaces || {}).filter(([, v]) => v)
+  const hasSurfaceFindings = surfaces.length > 0
+  const statusDescription = status === 'healthy'
+    ? 'Без отмеченных состояний'
+    : status
+      ? STATUS_META[status]?.label || statusLabel(status)
+      : hasSurfaceFindings
+        ? 'Есть отметки на поверхностях'
+        : 'Не обследован'
   const findings = useMemo(
     () => Object.entries(patientTeeth).filter(([, raw]) => {
       const t = normalizeTooth(raw)
-      return t.status !== 'healthy' || Object.keys(t.surfaces || {}).length > 0
+      return Boolean(t.status && t.status !== 'healthy') || Object.keys(t.surfaces || {}).length > 0
     }).length,
     [patientTeeth],
   )
@@ -153,7 +161,7 @@ export function ClinicalOdontogram({
         <section className="min-w-0 px-2 py-5 sm:px-4 sm:py-7">
           <div className="relative mx-auto w-full max-w-[1180px] rounded-2xl border border-bdr-subtle bg-surface-1/50 px-1 py-5 sm:px-3 sm:py-7">
             <div className="mb-1 flex items-center justify-center text-[9px] uppercase tracking-[.18em] text-txt-muted">
-              <span className="text-dv-gold/75">FDI · пациентский вид · 32 зуба</span>
+              <span className="text-dv-gold/75">FDI · пациентский вид · {dentition === 'permanent' ? 32 : 20} зубов</span>
             </div>
             <div className="relative mx-auto aspect-[1.42/1] min-h-[320px] w-full max-w-[1080px] overflow-visible sm:aspect-[1.62/1] sm:min-h-[360px] lg:aspect-[1.9/1] lg:min-h-[400px]">
               <div className="pointer-events-none absolute left-1/2 top-[7%] bottom-[7%] -translate-x-1/2 border-l border-dashed border-dv-gold/40" aria-hidden />
@@ -201,9 +209,11 @@ export function ClinicalOdontogram({
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="text-lg font-bold text-dv-gold">Зуб {selectedTooth}</div>
-                  <div className="text-[10px] text-txt-muted">{status === 'healthy' ? 'Без отмеченных состояний' : STATUS_META[status]?.label || statusLabel(status)}</div>
+                  <div className="text-[10px] text-txt-muted">{statusDescription}</div>
                 </div>
-                <Badge variant={status === 'healthy' ? 'default' : 'warning'} size="sm">{status === 'healthy' ? 'Норма' : 'Находка'}</Badge>
+                <Badge variant={status === 'healthy' || (!status && !hasSurfaceFindings) ? 'default' : 'warning'} size="sm">
+                  {status === 'healthy' ? 'Норма' : status || hasSurfaceFindings ? 'Находка' : 'Не обследован'}
+                </Badge>
               </div>
 
               <div className="rounded-xl border border-bdr-subtle bg-surface-2/50 p-3">
