@@ -140,10 +140,7 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
     && String(activeWorkspaceRole).toLowerCase().split(/[\s,]+/).some((role) => role.includes('viewer'));
   const contextualMoreItems = contextualWorkspace
     ? (groups.find((group) => group.id === 'market')?.items || [])
-        // The compact bottom navigation already owns the global Market entry.
-        // Keep it in the desktop secondary menu, but do not show a second
-        // identical /shop destination inside the mobile drawer.
-        .filter((item) => !(employerViewer && item.id === 'jobs') && !(isMobile && item.id === 'shop'))
+        .filter((item) => !(employerViewer && item.id === 'jobs'))
     : [];
   const contextualPaths = new Set(contextualGroups.flatMap((group) => group.items.map((item) => item.path)));
   const visibleMore = (requiresWorkspaceSelection

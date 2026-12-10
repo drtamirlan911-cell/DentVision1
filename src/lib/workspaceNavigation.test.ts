@@ -224,9 +224,15 @@ describe('workspace home navigation', () => {
       .toBe('/diagnostics/results')
   })
 
-  it('gives employer recruiters a candidate-focused menu', () => {
+  it('gives employer recruiters a candidate-focused menu with a direct route to the resume database', () => {
     const items = getWorkspaceNavigationGroups('EMPLOYER', 'employer_recruiter').flatMap((entry) => entry.items)
     expect(items.map((entry) => entry.label)).toEqual(['Отклики и собеседования', 'Рынок специалистов'])
+    expect(items.find((entry) => entry.id === 'jobs-market')?.path).toBe('/employer?section=candidates')
+  })
+
+  it('gives employer owners a direct candidate database route', () => {
+    const items = getWorkspaceNavigationGroups('EMPLOYER', 'employer_owner').flatMap((entry) => entry.items)
+    expect(items.find((entry) => entry.id === 'jobs-market')?.path).toBe('/employer?section=candidates')
   })
 
   it('keeps employer viewers on vacancy and hiring status monitoring', () => {
@@ -255,6 +261,39 @@ describe('workspace home navigation', () => {
 })
 
 describe('role-aware workspace navigation', () => {
+  it('never duplicates item ids, route destinations or labels across the role matrix', () => {
+    const roleCases: Array<[string, string]> = [
+      ['CLINIC', 'clinic.owner'], ['CLINIC', 'clinic.admin'], ['CLINIC', 'clinic.cashier'],
+      ['CLINIC', 'clinic.accountant'], ['CLINIC', 'clinic.receptionist'], ['CLINIC', 'clinic.doctor'],
+      ['CLINIC', 'clinic.assistant'], ['CLINIC', 'clinic.manager'], ['CLINIC', 'clinic.lab_tech'],
+      ['SUPPLIER', 'supplier.owner'], ['SUPPLIER', 'supplier.manager'], ['SUPPLIER', 'supplier.seller'],
+      ['LECTURER', 'lecturer'], ['ACADEMY', 'academy.owner'],
+      ['EMPLOYER', 'employer.owner'], ['EMPLOYER', 'employer.recruiter'], ['EMPLOYER', 'employer.viewer'],
+      ['DIAGNOSTIC_CENTER', 'diagnostic.owner'], ['DIAGNOSTIC_CENTER', 'diagnostic.admin'],
+      ['DIAGNOSTIC_CENTER', 'diagnostic.manager'], ['DIAGNOSTIC_CENTER', 'diagnostic.operator'],
+      ['DIAGNOSTIC_CENTER', 'diagnostic.radiologist'], ['DIAGNOSTIC_CENTER', 'diagnostic.radiology_technician'],
+      ['DIAGNOSTIC_CENTER', 'diagnostic.reception'], ['DIAGNOSTIC_CENTER', 'diagnostic.finance'],
+      ['DIAGNOSTIC_CENTER', 'diagnostic.quality'],
+      ['LABORATORY', 'medical_lab.owner'], ['LABORATORY', 'medical_lab.admin'],
+      ['LABORATORY', 'medical_lab.manager'], ['LABORATORY', 'medical_lab.reception'],
+      ['LABORATORY', 'medical_lab.technician'], ['LABORATORY', 'medical_lab.validator'],
+      ['LABORATORY', 'medical_lab.doctor'], ['LABORATORY', 'medical_lab.finance'],
+      ['LABORATORY', 'medical_lab.quality'],
+      ['LABORATORY', 'dental_lab.owner'], ['LABORATORY', 'dental_lab.admin'],
+      ['LABORATORY', 'dental_lab.manager'], ['LABORATORY', 'dental_lab.technician'],
+      ['LABORATORY', 'lab.coordinator'], ['LABORATORY', 'cad_designer'],
+      ['LABORATORY', 'ceramist'], ['LABORATORY', 'orthodontic_technician'],
+      ['LABORATORY', 'qc_specialist'], ['LABORATORY', 'lab.finance'],
+    ]
+    for (const [scope, roleKey] of roleCases) {
+      const items = getWorkspaceNavigationGroups(scope, roleKey).flatMap((entry) => entry.items)
+      const duplicates = (values: string[]) => values.filter((value, index) => values.indexOf(value) !== index)
+      expect(duplicates(items.map((entry) => entry.id)), scope + '/' + roleKey + ': duplicate navigation ids').toEqual([])
+      expect(duplicates(items.map((entry) => entry.path)), scope + '/' + roleKey + ': duplicate route destinations').toEqual([])
+      expect(duplicates(items.map((entry) => entry.label)), scope + '/' + roleKey + ': duplicate navigation labels').toEqual([])
+    }
+  })
+
   it('exposes operational supplier tabs as direct sidebar destinations', () => {
     const items = getWorkspaceNavigationGroups('SUPPLIER', 'supplier.seller').flatMap((entry) => entry.items)
     expect(items.map((entry) => entry.path)).toContain('/supplier?tab=sales')
@@ -409,21 +448,24 @@ describe('role-aware workspace navigation', () => {
   it('exposes production, management, shipping and finance sections to a dental-lab manager', () => {
     const items = getWorkspaceNavigationGroups('LABORATORY', 'dental_lab_manager').flatMap((entry) => entry.items)
     expect(items.map((entry) => entry.id)).toEqual(expect.arrayContaining([
-      'priority', 'materials', 'team', 'services', 'shipping', 'finance',
+      'board', 'priority', 'materials', 'team', 'services', 'shipping', 'finance',
     ]))
+    expect(items.find((entry) => entry.id === 'board')?.path).toBe('/diagnostics/lab?workspace=dental-lab')
     expect(items.find((entry) => entry.id === 'team')?.path)
       .toBe('/diagnostics/lab?workspace=dental-lab&tab=team')
   })
 
   it('keeps dental technicians in assigned production work without exposing management or finance tabs', () => {
     const items = getWorkspaceNavigationGroups('LABORATORY', 'dental_technician').flatMap((entry) => entry.items)
-    expect(items.map((entry) => entry.id)).toEqual(['priority', 'materials'])
+    expect(items.map((entry) => entry.id)).toEqual(['board', 'priority', 'materials'])
+    expect(items.find((entry) => entry.id === 'board')?.path).toBe('/diagnostics/lab?workspace=dental-lab')
     expect(items.some((entry) => entry.id === 'team' || entry.id === 'finance')).toBe(false)
   })
 
   it('gives a dental-lab QC specialist a dedicated QC queue without management tabs', () => {
     const items = getWorkspaceNavigationGroups('LABORATORY', 'qc_specialist').flatMap((entry) => entry.items)
-    expect(items.map((entry) => entry.id)).toEqual(['priority', 'materials', 'quality'])
+    expect(items.map((entry) => entry.id)).toEqual(['board', 'priority', 'materials', 'quality'])
+    expect(items.find((entry) => entry.id === 'board')?.path).toBe('/diagnostics/lab?workspace=dental-lab')
     expect(items.find((entry) => entry.id === 'quality')?.path)
       .toBe('/diagnostics/lab?workspace=dental-lab&tab=quality')
     expect(items.some((entry) => ['team', 'services', 'finance', 'shipping'].includes(entry.id))).toBe(false)

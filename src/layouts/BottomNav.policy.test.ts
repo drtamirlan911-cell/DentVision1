@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveBottomNavWorkspaceHomePath, resolveBottomNavWorkspaceLabel, shouldShowBottomNavDiagnosticsShortcut, shouldShowClinicWorkspaceTab, shouldShowDiagnosticWorkspaceTab } from './BottomNav';
+import { resolveBottomNavWorkspaceHomePath, resolveBottomNavWorkspaceLabel, shouldShowBottomNavMarketTab, shouldShowClinicWorkspaceTab, shouldShowDiagnosticWorkspaceTab } from './BottomNav';
 import { getPersonalWorkspaceHomeTarget } from '@/lib/workspaceNavigation';
 
 describe('resolveBottomNavWorkspaceLabel', () => {
@@ -133,16 +133,12 @@ describe('personal mobile cabinet destinations', () => {
 })
 
 
-describe('bottom navigation destination deduplication', () => {
-  it('hides the global diagnostics shortcut while diagnostics section navigation is active', () => {
-    expect(shouldShowBottomNavDiagnosticsShortcut('/diagnostics')).toBe(false);
-    expect(shouldShowBottomNavDiagnosticsShortcut('/diagnostics/referrals')).toBe(false);
-    expect(shouldShowBottomNavDiagnosticsShortcut('/diagnostics/lab?workspace=medical-lab')).toBe(false);
+describe('shouldShowBottomNavMarketTab', () => {
+  it('keeps direct marketplace access for visitors and guest sessions', () => {
+    expect(shouldShowBottomNavMarketTab(false, false)).toBe(true);
+    expect(shouldShowBottomNavMarketTab(true, true)).toBe(true);
   });
-
-  it('keeps the diagnostics shortcut available from other workspaces', () => {
-    expect(shouldShowBottomNavDiagnosticsShortcut('/crm/patients')).toBe(true);
-    expect(shouldShowBottomNavDiagnosticsShortcut('/shop')).toBe(true);
-    expect(shouldShowBottomNavDiagnosticsShortcut('/diagnostics-public')).toBe(true);
+  it('moves marketplace into secondary navigation after sign-in', () => {
+    expect(shouldShowBottomNavMarketTab(true, false)).toBe(false);
   });
 });

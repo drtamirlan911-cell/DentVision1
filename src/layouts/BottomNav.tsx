@@ -85,11 +85,6 @@ export function shouldShowDiagnosticWorkspaceTab(
 }
 
 /** Keep consumer and non-clinic contexts out of the clinic CRM tab. */
-/** Avoid showing a second /diagnostics destination while its own section navigation is visible. */
-export function shouldShowBottomNavDiagnosticsShortcut(pathname: string): boolean {
-  return !/^\/diagnostics(?:\/|$)/.test(pathname)
-}
-
 export function shouldShowClinicWorkspaceTab(
   isAuthenticated: boolean,
   isGuest: boolean,
@@ -99,6 +94,11 @@ export function shouldShowClinicWorkspaceTab(
   // Logged-in users enter the CRM only after selecting a clinic context.
   // Public/guest demo entry remains available without an organization.
   return !isAuthenticated || isGuest || (hasActiveClinicWorkspace && canAccessSchedule);
+}
+
+/** Cross-ecosystem discovery stays secondary after sign-in; guests keep direct marketplace access. */
+export function shouldShowBottomNavMarketTab(isAuthenticated: boolean, isGuest: boolean): boolean {
+  return !isAuthenticated || isGuest;
 }
 
 export function BottomNav() {
@@ -182,10 +182,10 @@ export function BottomNav() {
       });
     }
 
-    items.push(
-      { id: 'shop', label: t('nav.market', 'Маркет'), icon: <ShoppingCart size={19} />, path: '/shop', color: '#A47B35' },
-      { id: 'more', label: t('nav.more', 'Ещё'), icon: <MoreHorizontal size={20} />, color: '#A47B35' },
-    );
+    if (shouldShowBottomNavMarketTab(isAuthenticated, isGuest)) {
+      items.push({ id: 'shop', label: t('nav.market', 'Маркет'), icon: <ShoppingCart size={19} />, path: '/shop', color: '#A47B35' });
+    }
+    items.push({ id: 'more', label: t('nav.more', 'Ещё'), icon: <MoreHorizontal size={20} />, color: '#A47B35' });
     return items;
   }, [activeWorkspace, pages, iam, isAuthenticated, isGuest, t, user, workspaceContexts]);
 
@@ -222,7 +222,7 @@ export function BottomNav() {
       }}
     >
       <div className="mx-auto flex h-[var(--dv-bottomnav-height,3.5rem)] w-full max-w-xl items-stretch justify-between px-1 sm:px-2">
-        {ITEMS.filter((item) => item.id !== 'diagnostics' || shouldShowBottomNavDiagnosticsShortcut(location.pathname)).map((item) => {
+        {ITEMS.map((item) => {
           const isActive = item.id === 'cabinet' && item.path
             ? (() => {
                 const [targetPath, targetQuery = ''] = item.path!.split('?')

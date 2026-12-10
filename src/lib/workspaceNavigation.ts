@@ -181,7 +181,7 @@ export function getWorkspaceHomeTarget(source: WorkspaceHomeSource): WorkspaceHo
       return {
         scopeType,
         path: financeOnlyRole
-          ? cashierRole ? '/diagnostics/center?tab=cashier' : '/diagnostics/center?tab=finance'
+          ? '/diagnostics/center?tab=finance'
           : qualityRole
             ? '/diagnostics/results'
             : radiologyRole
@@ -256,7 +256,7 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
         ...(has('owner', 'org_owner', 'director', 'admin', 'org_admin', 'doctor', 'assistant', 'nurse', 'reception', 'receptionist')
           ? [item('reminders', 'Напоминания пациентам', '/crm/reminders', 'reminders')]
           : []),
-        ...(frontDesk
+        ...(frontDesk && !management && !has('accountant')
           ? [item('pricelist', 'Прайс и услуги', '/crm/pricelist', 'pricelist')]
           : []),
       ]))
@@ -309,9 +309,9 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
       groups.push(group('clinic-management', 'Управление клиникой', [
         item('staff', 'Сотрудники', '/crm/staff', 'staff'),
         item('inventory', 'Склад и материалы', '/crm/inventory', 'inventory'),
-        item('pricelist', 'Прайс и услуги', '/crm/pricelist', 'pricelist'),
+        ...(!has('accountant') ? [item('pricelist', 'Прайс и услуги', '/crm/pricelist', 'pricelist')] : []),
         item('clinic-settings', 'Настройки клиники', '/crm/clinic-settings', 'clinic-settings'),
-        item('analytics', 'Аналитика клиники', '/analytics', 'analytics'),
+        ...(!has('accountant') ? [item('analytics', 'Аналитика клиники', '/analytics', 'analytics')] : []),
         item('patient-inbox', 'Диалоги с пациентами', '/crm/patient-inbox', 'patient-inbox'),
         item('marketing', 'Акции и маркетинг', '/crm/marketing', 'promotions'),
         item('workflow', 'Рабочие процессы', '/crm/workflow', 'workflow'),
@@ -320,8 +320,8 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
       groups.push(group('clinic-management', 'Управление клиникой', [
         item('staff', 'Сотрудники', '/crm/staff', 'staff'),
         item('inventory', 'Склад и материалы', '/crm/inventory', 'inventory'),
-        item('pricelist', 'Прайс и услуги', '/crm/pricelist', 'pricelist'),
-        item('analytics', 'Аналитика клиники', '/analytics', 'analytics'),
+        ...(!has('accountant') ? [item('pricelist', 'Прайс и услуги', '/crm/pricelist', 'pricelist')] : []),
+        ...(!has('accountant') ? [item('analytics', 'Аналитика клиники', '/analytics', 'analytics')] : []),
       ]))
     }
 
@@ -385,7 +385,6 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
 
     if (financeOnly) {
       groups.push(group('diagnostic-finance', 'Финансовая работа', [
-        ...(cashierRoles ? [item('cashier', 'Касса и оплаты', '/diagnostics/center?tab=cashier', 'diagnostics')] : []),
         item('finance', 'Расчёты и выплаты', '/diagnostics/center?tab=finance', 'diagnostics'),
         item('analytics', 'Финансовая аналитика', '/diagnostics/statistics', 'diagnostics-statistics'),
       ]))
@@ -478,6 +477,7 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
       const groups: WorkspaceNavigationGroup[] = []
       if (access.canReadProduction) {
         groups.push(group('dental-lab-work', 'Производство', [
+          item('board', 'Производственная доска', '/diagnostics/lab?workspace=dental-lab', 'diagnostics'),
           item('priority', 'Мои приоритетные задачи', '/diagnostics/lab?workspace=dental-lab&tab=priority', 'diagnostics'),
           item('materials', 'Материалы', '/diagnostics/lab?workspace=dental-lab&tab=materials', 'diagnostics'),
         ]))
@@ -582,14 +582,14 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
       return [
         group('employer-recruitment', 'Работа с кандидатами', [
           item('vacancies', 'Отклики и собеседования', '/employer', 'employer'),
-          item('jobs-market', 'Рынок специалистов', '/jobs', 'jobs'),
+          item('jobs-market', 'Рынок специалистов', '/employer?section=candidates', 'employer'),
         ]),
       ]
     }
     return [
       group('employer-management', 'Управление наймом', [
         item('vacancies', 'Вакансии и найм', '/employer', 'employer'),
-        item('jobs-market', 'Рынок специалистов', '/jobs', 'jobs'),
+        item('jobs-market', 'Рынок специалистов', '/employer?section=candidates', 'employer'),
       ]),
     ]
   }
