@@ -57,6 +57,27 @@ patientPortalRouter.get('/me', async (req: AuthRequest, res) => { try { const pa
 function resolvePatientId(req: AuthRequest): string | null { return (req as any)._patientId || req.user?.id || null; }
 async function ensurePatient(req: AuthRequest, res: any, next: any) { const match = await resolvePatientForUser(req.user!); if (!match) return res.status(403).json({ ok: false, error: 'Patient record not found. Ask your clinic to link your account.' }); (req as any)._patientId = match.id; return next(); }
 
+patientPortalRouter.get('/medical-history', ensurePatient, async (req: AuthRequest, res) => {
+  try {
+    const patientId = resolvePatientId(req);
+    const patient = await (prisma as any).patient.findUnique({
+      where: { id: patientId },
+      select: { medicalHistory: true, updatedAt: true },
+    });
+    if (!patient) return res.status(404).json({ ok: false, error: 'Карточка пациента не найдена' });
+    const decoded = decryptPatientFields(patient);
+    return res.json({
+      ok: true,
+      data: {
+        medicalHistory: decoded?.medicalHistory ?? null,
+        updatedAt: patient.updatedAt,
+      },
+    });
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить медицинскую историю. Попробуйте позже.' });
+  }
+});
+
 patientPortalRouter.get('/appointments', ensurePatient, async (req: AuthRequest, res) => { try { return res.json({ ok: true, data: await portalSvc.getAppointments(resolvePatientId(req)) }); } catch (e: any) { return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); } });
 patientPortalRouter.get('/treatments', ensurePatient, async (req: AuthRequest, res) => { try { return res.json({ ok: true, data: await portalSvc.getTreatments(resolvePatientId(req)) }); } catch (e: any) { return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); } });
 patientPortalRouter.get('/treatment-plans', ensurePatient, async (req: AuthRequest, res) => { try { return res.json({ ok: true, data: await portalSvc.getTreatmentPlans(resolvePatientId(req)) }); } catch (e: any) { return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); } });
