@@ -5,7 +5,7 @@ import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
 import { Loader2, UserPlus, AlertTriangle } from 'lucide-react';
 
 interface RegisterProps { onBack: () => void; }
-interface RegisterForm { name: string; firstName: string; lastName: string; login: string; email: string; phone: string; iin: string; spec: string; city: string; clinicName: string; password: string; confirmPassword: string; }
+interface RegisterForm { name: string; firstName: string; lastName: string; login: string; email: string; phone: string; spec: string; city: string; clinicName: string; password: string; confirmPassword: string; }
 
 const ROLE_COPY: Record<string, { title: string; subtitle: string; organization?: string }> = {
   doctor: { title: 'Создать аккаунт врача', subtitle: 'AI Workspace, клинический контекст и инструменты DentVision.' },
@@ -30,11 +30,17 @@ const ORGANIZATION_ROLE_TO_TYPE: Record<string, string> = {
 
 export default function Register({ onBack }: RegisterProps) {
   const [params] = useSearchParams();
-  const role = params.get('role') || '';
-  const returnTo = params.get('returnTo') || '';
+  const role = params.get('role') || (params.get('portal') === 'patient' ? 'patient' : '');
+  const requestedReturnTo = params.get('returnUrl') || params.get('returnTo') || '';
+  const safeReturnTo = requestedReturnTo.startsWith('/')
+    && !requestedReturnTo.startsWith('//')
+    && !requestedReturnTo.includes('\\')
+    && !requestedReturnTo.startsWith('/login')
+    ? requestedReturnTo
+    : role === 'patient' ? '/patient-portal' : '/ai';
   const copy = ROLE_COPY[role] || { title: 'Создать аккаунт DentVision', subtitle: 'Один аккаунт для экосистемы DentVision.' };
   const organizationType = ORGANIZATION_ROLE_TO_TYPE[role];
-  const [form, setForm] = useState<RegisterForm>({ name: '', firstName: '', lastName: '', login: '', email: '', phone: '', iin: '', spec: '', city: '', clinicName: '', password: '', confirmPassword: '' });
+  const [form, setForm] = useState<RegisterForm>({ name: '', firstName: '', lastName: '', login: '', email: '', phone: '', spec: '', city: '', clinicName: '', password: '', confirmPassword: '' });
   const [localError, setLocalError] = useState('');
   const [loading, setLoading] = useState(false);
   const [agreed, setAgreed] = useState(false);
@@ -46,21 +52,10 @@ export default function Register({ onBack }: RegisterProps) {
     return true;
   };
 
-  const validatePatientIdentity = () => {
-    if (role !== 'patient') return true;
-    if (form.iin.replace(/\D/g, '').length !== 12) { setLocalError('ИИН пациента должен содержать 12 цифр'); return false; }
-    return true;
-  };
-
-  const linkPatient = async () => {
-    if (role !== 'patient') return;
-    await apiRequest('/api/patient-portal/claim', { method: 'POST', body: JSON.stringify({ iin: form.iin, phone: form.phone.trim() || undefined, releaseId: returnTo.match(/^\/plan\/([^/?#]+)/)?.[1] || undefined }) });
-  };
-
   const finishGoogleSignup = async (idToken: string) => {
     setLocalError('');
     if (role === 'admin') { setLocalError('Администратор подключается к существующей клинике по приглашению владельца.'); return; }
-    if (!validatePatientIdentity() || !validateOrganization()) return;
+    if (!validateOrganization()) return;
     setLoading(true);
     try {
       const result = await apiRequest('/api/auth/google', { method: 'POST', body: JSON.stringify({ idToken }) });
@@ -68,8 +63,7 @@ export default function Register({ onBack }: RegisterProps) {
       setTokens(result.accessToken, result.refreshToken || null);
       if (organizationType) await apiRequest('/api/organizations/self-service', { method: 'POST', body: JSON.stringify({ type: organizationType, name: form.clinicName.trim(), city: form.city.trim() || undefined, phone: form.phone.trim() || undefined, email: result?.user?.email || undefined }) });
       else if (role === 'lecturer') await apiRequest('/api/lecturer/register', { method: 'POST', body: JSON.stringify({ bio: '', academyId: undefined }) });
-      else if (role === 'patient') await linkPatient();
-      window.location.assign(returnTo || '/ai');
+      window.location.assign(safeReturnTo);
     } catch (err) { setLocalError((err as Error)?.message || 'Не удалось завершить регистрацию через Google'); }
     finally { setLoading(false); }
   };
@@ -80,7 +74,7 @@ export default function Register({ onBack }: RegisterProps) {
     if (!form.name.trim()) { setLocalError('Введите имя'); return; }
     if (!form.login.trim() || form.login.length < 4) { setLocalError('Логин должен быть не менее 4 символов'); return; }
     if (!form.email.trim()) { setLocalError('Введите email'); return; }
-    if (!validatePatientIdentity() || !validateOrganization()) return;
+    if (!validateOrganization()) return;
     if (form.password.length < 8) { setLocalError('Пароль должен быть не менее 8 символов'); return; }
     if (!/[A-Za-zА-Яа-я]/.test(form.password) || !/\d/.test(form.password)) { setLocalError('Пароль должен содержать буквы и цифры'); return; }
     if (form.password !== form.confirmPassword) { setLocalError('Пароли не совпадают'); return; }
@@ -93,8 +87,7 @@ export default function Register({ onBack }: RegisterProps) {
       setTokens(result.accessToken, result.refreshToken || null);
       if (organizationType) await apiRequest('/api/organizations/self-service', { method: 'POST', body: JSON.stringify({ type: organizationType, name: form.clinicName.trim(), city: form.city.trim() || undefined, phone: form.phone.trim() || undefined, email: form.email.trim().toLowerCase() }) });
       else if (role === 'lecturer') await apiRequest('/api/lecturer/register', { method: 'POST', body: JSON.stringify({ bio: '', academyId: undefined }) });
-      else if (role === 'patient') await linkPatient();
-      window.location.assign(returnTo || '/ai');
+      window.location.assign(safeReturnTo);
     } catch (err) { setLocalError((err as Error)?.message || 'Не удалось завершить регистрацию'); }
     finally { setLoading(false); }
   };
@@ -108,7 +101,11 @@ export default function Register({ onBack }: RegisterProps) {
         <div className="mt-6 grid gap-4 sm:grid-cols-2">
           <label className="text-xs"><span className="mb-1.5 block text-txt-secondary">Имя и фамилия</span><input value={form.name} onChange={e => set('name', e.target.value)} className="w-full rounded-xl border border-bdr-subtle bg-surface-0 px-3 py-3 outline-none focus:border-dv-gold/50" /></label>
           <label className="text-xs"><span className="mb-1.5 block text-txt-secondary">Логин</span><input value={form.login} onChange={e => set('login', e.target.value)} className="w-full rounded-xl border border-bdr-subtle bg-surface-0 px-3 py-3 outline-none focus:border-dv-gold/50" /></label>
-          {role === 'patient' && <label className="text-xs sm:col-span-2"><span className="mb-1.5 block text-txt-secondary">ИИН</span><input inputMode="numeric" autoComplete="off" maxLength={12} value={form.iin} onChange={e => set('iin', e.target.value.replace(/\D/g, '').slice(0, 12))} placeholder="12 цифр" className="w-full rounded-xl border border-dv-gold/30 bg-surface-0 px-3 py-3 outline-none focus:border-dv-gold/50" /><span className="mt-1.5 block text-[11px] text-txt-muted">Нужен для привязки к существующей карточке пациента. ИИН не попадает в ссылку плана.</span></label>}
+          {role === 'patient' && (
+            <div className="rounded-xl border border-dv-gold/20 bg-dv-gold/5 px-3 py-3 text-xs leading-relaxed text-txt-secondary sm:col-span-2">
+              После регистрации откроется личный кабинет. Для безопасной привязки медицинской карты вставьте одноразовую ссылку, которую выдаст ваша клиника. ИИН для регистрации не требуется.
+            </div>
+          )}
           <label className="text-xs"><span className="mb-1.5 block text-txt-secondary">Email</span><input type="email" value={form.email} onChange={e => set('email', e.target.value)} className="w-full rounded-xl border border-bdr-subtle bg-surface-0 px-3 py-3 outline-none focus:border-dv-gold/50" /></label>
           <label className="text-xs"><span className="mb-1.5 block text-txt-secondary">Телефон</span><input value={form.phone} onChange={e => set('phone', e.target.value)} className="w-full rounded-xl border border-bdr-subtle bg-surface-0 px-3 py-3 outline-none focus:border-dv-gold/50" /></label>
           {organizationType && <label className="text-xs sm:col-span-2"><span className="mb-1.5 block text-txt-secondary">{copy.organization}</span><input value={form.clinicName} onChange={e => set('clinicName', e.target.value)} placeholder={copy.organization} className="w-full rounded-xl border border-bdr-subtle bg-surface-0 px-3 py-3 outline-none focus:border-dv-gold/50" /></label>}
