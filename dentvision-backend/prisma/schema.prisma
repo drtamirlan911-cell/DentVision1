@@ -304,7 +304,6 @@ model Clinic {
   crossClinicGrantsAsReceiving CrossClinicAccessGrant[] @relation("CrossClinicGrantAsReceiving")
   patientConversations         PatientConversation[]
   treatmentPlanReleases        TreatmentPlanRelease[]
-  portalLinkTokens             PatientPortalLinkToken[]
   patientPresentations         PatientPresentation[]
 
   @@map("clinics")
@@ -461,6 +460,7 @@ model Patient {
   crossClinicGrantsAsReceiving CrossClinicAccessGrant[] @relation("CrossClinicGrantReceivingPatient")
   treatmentCases               TreatmentCase[]
   treatmentPlanReleases        TreatmentPlanRelease[]
+  portalLinkTokens             PatientPortalLinkToken[]
 
   createdAt DateTime  @default(now())
   updatedAt DateTime? @updatedAt
