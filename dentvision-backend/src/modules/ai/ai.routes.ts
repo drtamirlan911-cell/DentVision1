@@ -351,9 +351,9 @@ function responseActions(response: ProcessedResponse): Array<Record<string, unkn
 
 /**
  * Single entry point for both /query and /query/stream.
- * Authenticated users with a working OPENAI_API_KEY get the full AI OS
- * orchestrator (tool calling over live clinic data). Guests and
- * LLM-unavailable situations fall back to the deterministic intent router.
+ * Authenticated users with a working OPENAI_API_KEY get the branch-aware AI OS
+ * tool kernel. Guests retain the product-concierge fallback; the legacy
+ * deterministic clinic router is restricted to verified clinic-wide owners/admins.
  */
 async function processQuery(
   req: AuthRequest,

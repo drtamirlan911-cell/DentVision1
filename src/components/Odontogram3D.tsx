@@ -2,10 +2,9 @@
 // ODONTOGRAM — anatomical teeth + fast surface/status editor + plan
 // ═══════════════════════════════════════════════════════════════════
 
-import React, { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { T } from '../utils/constants'
 import { Card } from './ui/ds/Card'
 import { Badge } from './ui/ds/Badge'
 import { Button } from './ui/ds/Button'
@@ -17,11 +16,7 @@ import { getToothMorphology } from './odontogram/toothMorphology'
 import { cn } from '@/lib/utils'
 import {
   WHOLE_TOOTH_STATUSES,
-  SURFACE_STATUSES,
-  SURFACE_KEYS,
   STATUS_META,
-  statusColor,
-  statusLabel,
   normalizeTooth,
   normalizeSurfaceStatus,
   buildPlanFromOdontogram,
@@ -29,13 +24,9 @@ import {
   summarizeOdontogram,
   archTeeth,
   type Dentition,
-  type ToothStatusKey,
-  type ToothSurfaces,
-  type ToothData,
   type PatientTeeth,
   type SurfaceKey,
   getSurfaceDisplayKey,
-  getSurfaceTranslationKey,
   type PlanRecommendation,
 } from '@/lib/odontogram'
 import { Sparkles, History, Pencil, Camera, Trash2 } from 'lucide-react'
