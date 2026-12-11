@@ -15,7 +15,7 @@ function ClaimPatientCard() {
   const toast = useToast();
   const [iin, setIin] = useState('');
   const [error, setError] = useState('');
-  const digits = iin.replace(/\\D/g, '');
+  const digits = iin.replace(/[^0-9]/g, '');
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -57,7 +57,7 @@ function ClaimPatientCard() {
                 autoComplete="off"
                 maxLength={12}
                 value={iin}
-                onChange={(event) => { setIin(event.target.value.replace(/\\D/g, '').slice(0, 12)); setError(''); }}
+                onChange={(event) => { setIin(event.target.value.replace(/[^0-9]/g, '').slice(0, 12)); setError(''); }}
                 placeholder="000000000000"
                 className="min-h-12 w-full rounded-xl border border-bdr-subtle bg-surface-0 px-4 text-base tracking-[0.15em] text-txt-primary outline-none transition focus:border-dv-gold focus:ring-2 focus:ring-dv-gold/20"
                 aria-describedby="patient-card-claim-hint"
@@ -65,7 +65,7 @@ function ClaimPatientCard() {
             </label>
             <p id="patient-card-claim-hint" className="text-xs leading-relaxed text-txt-muted">{t('patientPortal.claim.hint')}</p>
             {error && <p role="alert" className="text-sm text-error">{error}</p>}
-            <Button type="submit" block className="min-h-11 w-full" disabled={digits.length !== 12}>
+            <Button type="submit" className="min-h-11 w-full" disabled={digits.length !== 12}>
               {t('patientPortal.claim.submit')}
             </Button>
           </form>
@@ -80,7 +80,6 @@ function ClaimPatientCard() {
 }
 
 export function PatientRecordGate({ children }: { children: React.ReactNode }) {
-  const { t } = useTranslation();
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['pp-me'],
     queryFn: () => api.apiRequest('/api/patient-portal/me'),
