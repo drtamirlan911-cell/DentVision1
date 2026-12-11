@@ -48,6 +48,7 @@ describe('patient portal visit history', () => {
 
   it('does not select internal notes for patient-facing output', async () => {
     await getVisits('patient-1');
+    expect(visitFindMany.mock.calls[0][0].where).toMatchObject({ patientId: 'patient-1', deletedAt: null });
     const selection = visitFindMany.mock.calls[0][0].select;
     expect(selection).not.toHaveProperty('notes');
     expect(selection).toMatchObject({
