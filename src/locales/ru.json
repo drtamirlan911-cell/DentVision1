@@ -1411,7 +1411,13 @@
       "clinic": "Клиника",
       "date": "Дата",
       "time": "Время",
-      "status": "Статус"
+      "status": "Статус",
+      "cancel": "Отменить запись",
+      "cancelTitle": "Отмена записи",
+      "cancelMessage": "Отменить запись на {{date}} {{time}}?",
+      "confirmCancel": "Да, отменить",
+      "cancelled": "Запись отменена",
+      "cancelError": "Не удалось отменить запись"
     },
     "treatments": {
       "procedure": "Процедура",
