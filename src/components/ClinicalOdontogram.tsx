@@ -20,7 +20,6 @@ interface Props {
   onDentitionChange?: (d: Dentition) => void
   onDraftChange?: (dirty: boolean) => void
   focusNoteRequest?: number
-  readOnly?: boolean
 }
 
 const STATUS_TOOLS: ToothStatusKey[] = ['caries', 'filled', 'crown', 'implant', 'fracture', 'inflammation', 'missing', 'root', 'veneer', 'endo_ok', 'endo_fail']
@@ -101,7 +100,6 @@ export function ClinicalOdontogram({
   onAction,
   onDraftChange,
   focusNoteRequest = 0,
-  readOnly = false,
   dentition = 'permanent',
   onDentitionChange,
 }: Props) {
@@ -196,7 +194,7 @@ export function ClinicalOdontogram({
 
       <div className="grid xl:grid-cols-[minmax(0,1fr)_330px]">
         <section className="min-w-0 px-2 py-5 sm:px-4 sm:py-7">
-          {!readOnly && pendingStatus && (
+          {pendingStatus && (
             <div className="mx-1 mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3" role="alert" data-testid="clinical-odontogram-status-confirmation">
               <div className="min-w-0">
                 <p className="m-0 text-xs font-semibold text-txt-primary">Подтвердить изменение зуба {pendingStatus.tooth}?</p>
@@ -227,8 +225,8 @@ export function ClinicalOdontogram({
               <div className="pointer-events-none absolute left-[75%] top-[18%] h-[10%] border-l border-dashed border-bdr-subtle/25" aria-hidden />
               <div className="pointer-events-none absolute left-[25%] bottom-[18%] h-[10%] border-l border-dashed border-bdr-subtle/25" aria-hidden />
               <div className="pointer-events-none absolute left-[75%] bottom-[18%] h-[10%] border-l border-dashed border-bdr-subtle/25" aria-hidden />
-              {upper.map((n, index) => <ArchTooth key={n} n={n} index={index} count={upper.length} upper patientTeeth={patientTeeth} selectedTooth={selectedTooth} tool={readOnly ? null : tool} onApplyStatus={readOnly ? undefined : handleApplyStatus} onToothClick={onToothClick} toothSize={toothSize} />)}
-              {lower.map((n, index) => <ArchTooth key={n} n={n} index={index} count={lower.length} upper={false} patientTeeth={patientTeeth} selectedTooth={selectedTooth} tool={readOnly ? null : tool} onApplyStatus={readOnly ? undefined : handleApplyStatus} onToothClick={onToothClick} toothSize={toothSize} />)}
+              {upper.map((n, index) => <ArchTooth key={n} n={n} index={index} count={upper.length} upper patientTeeth={patientTeeth} selectedTooth={selectedTooth} tool={tool} onApplyStatus={handleApplyStatus} onToothClick={onToothClick} toothSize={toothSize} />)}
+              {lower.map((n, index) => <ArchTooth key={n} n={n} index={index} count={lower.length} upper={false} patientTeeth={patientTeeth} selectedTooth={selectedTooth} tool={tool} onApplyStatus={handleApplyStatus} onToothClick={onToothClick} toothSize={toothSize} />)}
             </div>
             <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[9px] text-txt-muted">
               <span>{t('diagnostics.surface_legend')}</span>
@@ -236,18 +234,18 @@ export function ClinicalOdontogram({
             </div>
           </div>
 
-                    {!readOnly && <div className="mt-7 flex flex-wrap justify-center gap-1.5">
+                    <div className="mt-7 flex flex-wrap justify-center gap-1.5">
             {STATUS_TOOLS.map((s) => (
               <button key={s} type="button" aria-pressed={tool === s} onClick={() => setTool(tool === s ? null : s)} className={cn('min-h-9 rounded-lg border px-2 py-1.5 text-[10px] transition-colors', tool === s ? 'border-dv-gold/50 bg-dv-gold/10 text-txt-primary' : 'border-bdr-subtle text-txt-secondary hover:bg-surface-2')}>
                 <i className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ background: STATUS_META[s]?.color }} />
                 {STATUS_META[s]?.label || statusLabel(s)}
               </button>
             ))}
-          </div>}
+          </div>
 
-          {!readOnly && <div className="mt-3 flex items-center justify-center gap-2 text-center text-[10px] text-txt-muted">
+          <div className="mt-3 flex items-center justify-center gap-2 text-center text-[10px] text-txt-muted">
             {tool ? <><span className="h-2 w-2 rounded-full" style={{ background: STATUS_META[tool]?.color }} />{STATUS_META[tool]?.label || statusLabel(tool)} → выберите зуб</> : 'Клик по зубу открывает его клинический контекст'}
-          </div>}
+          </div>
         </section>
 
         <aside className={cn('border-t border-bdr-subtle bg-surface-1/40 xl:border-l xl:border-t-0', !open && 'hidden xl:block')}>
@@ -260,7 +258,7 @@ export function ClinicalOdontogram({
             <div className="px-5 py-12 text-center">
               <Stethoscope size={20} className="mx-auto mb-3 text-txt-muted" />
               <p className="m-0 text-xs text-txt-secondary">Выберите зуб</p>
-              <p className="m-0 mt-1 text-[10px] text-txt-muted">{readOnly ? "Нажмите на зуб, чтобы посмотреть его состояние и отметки." : "Находка, поверхности, диагноз и действия появятся здесь."}</p>
+              <p className="m-0 mt-1 text-[10px] text-txt-muted">Находка, поверхности, диагноз и действия появятся здесь.</p>
             </div>
           ) : (
             <div className="space-y-4 p-4">
@@ -288,13 +286,13 @@ export function ClinicalOdontogram({
                 ) : <div className="text-[10px] text-txt-muted">Нет отметок</div>}
               </div>
 
-              {!readOnly && <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-3 gap-1.5">
                 <Button size="sm" variant="secondary" onClick={() => onAction?.('note', selectedTooth)} icon={<FileText size={13} />}>Заметка</Button>
                 <Button size="sm" variant="secondary" onClick={() => onAction?.('photo', selectedTooth)} icon={<ImageIcon size={13} />}>Фото</Button>
                 <Button size="sm" variant="secondary" onClick={() => setPendingClearTooth(selectedTooth ?? null)} icon={<RotateCcw size={13} />}>Сброс</Button>
-              </div>}
+              </div>
 
-              {!readOnly && pendingClearTooth !== null && (
+              {pendingClearTooth !== null && (
                 <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3" role="alert" data-testid="clinical-odontogram-clear-confirmation">
                   <p className="m-0 text-xs font-semibold text-txt-primary">Сбросить все отметки, диагноз и заметку зуба {pendingClearTooth}?</p>
                   <div className="mt-2 flex justify-end gap-2">
@@ -304,7 +302,7 @@ export function ClinicalOdontogram({
                 </div>
               )}
 
-              {!readOnly && onToothDataChange && (
+              {onToothDataChange && (
                 <SurfaceEditor key={selectedTooth} toothNumber={selectedTooth} tooth={patientTeeth[selectedTooth] ?? patientTeeth[String(selectedTooth)]} focusNoteRequest={focusNoteRequest} onDraftChange={onDraftChange} onSave={onToothDataChange} onCancel={() => onToothClick(selectedTooth)} />
               )}
             </div>
