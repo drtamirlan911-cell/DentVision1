@@ -62,7 +62,8 @@ describe('patient portal structured medical-history persistence contract', () =>
     const route = patientPortalRoute.slice(routeStart, routeEnd);
     expect(route).toContain('select: { medicalHistory: true, notes: true, updatedAt: true }');
     expect(route).toContain('const decoded = decryptPatientFields(patient)');
-    expect(route).toContain('medicalHistory: decoded?.medicalHistory ?? null');
+    expect(route).toContain('const medicalHistory = decoded?.medicalHistory ?? null;');
+    expect(route).toContain('medicalHistory,');
     expect(route).toContain('clinicNotes: decoded?.notes ?? null');
     expect(route).not.toContain('iin: true');
     expect(route).not.toContain('phone: true');

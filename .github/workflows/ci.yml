@@ -51,14 +51,6 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
-      - name: Apply non-breaking root dependency security fixes
-        # Keep dependency remediation visible without aborting the lint/test job
-        # on npm Arborist internal graph errors. The audit report below remains
-        # an explicit artifact, so this does not mark vulnerabilities as fixed.
-        continue-on-error: true
-        run: npm audit fix --package-lock-only --no-fund --no-progress
-      - name: Install root dependencies from the remediated lockfile
-        run: npm ci
       - name: Generate project index
         run: npm run project:index
       - name: Validate generated project index
@@ -70,17 +62,10 @@ jobs:
       - name: Install backend dependencies for backend unit tests
         run: npm ci
         working-directory: dentvision-backend
-      - name: Apply non-breaking backend dependency security fixes
-        # Keep dependency remediation visible without aborting the lint/test job
-        # on npm Arborist internal graph errors. The audit report below remains
-        # an explicit artifact, so this does not mark vulnerabilities as fixed.
-        continue-on-error: true
-        run: npm audit fix --package-lock-only --no-fund --no-progress
-        working-directory: dentvision-backend
-      - name: Reinstall backend dependencies from the remediated lockfile
-        run: npm ci
-        working-directory: dentvision-backend
-      - name: Capture root and backend npm audit reports
+      # Audit the checked-in lockfiles exactly as committed. Never run
+      # "npm audit fix" in CI: it can mutate only the ephemeral runner tree,
+      # making tests run against dependencies not represented by this commit.
+      - name: Capture root and backend npm audit reports from committed lockfiles
         run: |
           mkdir -p security-audit
           npm audit --json > security-audit/root-npm-audit.json || true

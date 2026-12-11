@@ -110,7 +110,8 @@ describe('the tenant guards deliberately stay on the patient', () => {
     // performance change's clothes — and a row whose column is null would
     // simply vanish from the list.
     const crm = readFileSync(join(BACKEND, 'src/modules/crm/crm.routes.ts'), 'utf8');
-    expect(crm).toMatch(/patient:\s*\{\s*clinicId\s*\}/);
+    expect(crm).toMatch(/patient:\s*\{\s*clinicId\b/);
+    expect(crm).toContain('treatmentPlanPatientBranchWhere(branchScope)');
   });
 });
 
