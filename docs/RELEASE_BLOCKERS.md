@@ -1,3 +1,16 @@
+## Follow-up checkpoint — 2026-12-11 (odontogram main-divergence review)
+
+- A file-level comparison of the 8 commits present on `main` but missing from PR #355 found 11 changed paths, all in the odontogram / patient-chart area. A blanket merge or rebase would overwrite meaningful work already present on the integration branch.
+- **Preserved stronger feature-branch behavior:** clinical-chart/photo/billing access remains routed through explicit permission helpers; the chart/editor retains dirty-draft and patient-switch protection; odontogram plan sync remains limited to the DentVision-generated unapproved draft and does not delete or overwrite clinician-authored plans. The corresponding `main` versions remove or weaken these protections, so they were not copied.
+- **Safely ported from `main`:** WebGL hit testing now selects a tooth only within a bounded radius of the dental arch. Empty-canvas clicks no longer select an unrelated nearest tooth. Keyboard fallback labels a tooth with no saved assessment as `Не обследован`, not `healthy`.
+- **Regression tests added:** the WebGL test suite covers selection within the hit radius, rejection between the arches / outside the model, and the unexamined accessibility label.
+- **Source-of-truth alignment:** this preserves the master specification distinction between a saved clinical finding and missing data, and the cabinet UX rule that critical clinical state must be explicit. Missing data is not a healthy finding.
+- **Current code checkpoint:** `b83e61af5e722e73fc6a71270741d92052ba0af7` on `feature/medical-lab-role-queues-20261204`. Exact-head CI, Quality Gate, Vercel and fresh visual artifacts must be re-read for this SHA; results from earlier commits do not certify it.
+- **Integration boundary:** PR #355 remains unmerged; 442 commits ahead / 8 behind `main` at the preceding comparison. No blanket merge, rebase, main write or history rewrite was performed. Continue with selective review only.
+- **Release classification: NOT READY.** Clinical/mobile acceptance of the odontogram and the remaining RB-035 / PHI / legal / provider / staging / DICOM-PACS-LIS / Android / partner lifecycle gates remain OPEN/PARTIAL.
+
+---
+
 ## Follow-up checkpoint — 2026-12-11 (supplier status visual correction)
 
 - **Evidence inspected:** the supplier-owner desktop and mobile PNGs in the Visual Agent artifact from run `48713289522` showed the Russian supplier cabinet displaying the raw lowercase status `pending`. The component indexed a case-sensitive `STATUS_LABEL[me.status]` map and also compared approval states case-sensitively; therefore lower-case backend values bypassed localization and could receive the wrong status styling.
