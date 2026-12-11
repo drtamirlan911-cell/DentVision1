@@ -51,6 +51,10 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
+      - name: Apply non-breaking root dependency security fixes
+        run: npm audit fix --package-lock-only --no-fund --no-progress
+      - name: Install root dependencies from the remediated lockfile
+        run: npm ci
       - name: Generate project index
         run: npm run project:index
       - name: Validate generated project index
@@ -60,6 +64,12 @@ jobs:
       - run: npx tsc --noEmit
       - run: npx tsx quality-scripts/command-center-audit.ts
       - name: Install backend dependencies for backend unit tests
+        run: npm ci
+        working-directory: dentvision-backend
+      - name: Apply non-breaking backend dependency security fixes
+        run: npm audit fix --package-lock-only --no-fund --no-progress
+        working-directory: dentvision-backend
+      - name: Reinstall backend dependencies from the remediated lockfile
         run: npm ci
         working-directory: dentvision-backend
       - name: Capture root and backend npm audit reports
@@ -80,7 +90,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: npm-audit-reports-${{ github.run_id }}
-          path: security-audit/
+          path: |
+            security-audit/
+            package-lock.json
+            dentvision-backend/package-lock.json
           if-no-files-found: warn
           retention-days: 14
 
