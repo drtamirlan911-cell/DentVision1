@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import { Navigate, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import {
   Calendar, FileText, Receipt, Activity, LogIn, UserPlus,
-  ClipboardList, FileImage, User, CheckCircle2, Sparkles, HeartPulse,
+  ClipboardList, FileImage, User, CheckCircle2, Sparkles, HeartPulse, ContactRound,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Tabs } from '@/components/ui/ds/Misc';
@@ -20,6 +20,7 @@ import { AppointmentsTab } from './tabs/AppointmentsTab';
 import { TreatmentsTab } from './tabs/TreatmentsTab';
 import { VisitsTab } from './tabs/VisitsTab';
 import { MedicalHistoryTab } from './tabs/MedicalHistoryTab';
+import { ProfileTab } from './tabs/ProfileTab';
 import { PatientRecordGate } from './PatientRecordGate';
 import { PaymentsTab } from './tabs/PaymentsTab';
 import { DocumentsTab } from './tabs/DocumentsTab';
@@ -75,6 +76,7 @@ export default function PatientPortal() {
 
   const tabs = useMemo(() => [
     { id: 'assistant' as PortalTab, label: t('patientPortal.tabs.assistant'), icon: <Sparkles size={14} /> },
+    { id: 'profile' as PortalTab, label: t('patientPortal.tabs.profile'), icon: <ContactRound size={14} /> },
     { id: 'appointments' as PortalTab, label: t('patientPortal.tabs.appointments'), icon: <Calendar size={14} /> },
     { id: 'treatments' as PortalTab, label: t('patientPortal.tabs.treatments'), icon: <Activity size={14} /> },
     { id: 'visits' as PortalTab, label: t('patientPortal.tabs.visits'), icon: <ClipboardList size={14} /> },
@@ -139,6 +141,7 @@ export default function PatientPortal() {
 
       <div className="min-h-[200px]">
         {activeTab === 'assistant' && <Assistant />}
+        {activeTab === 'profile' && <ProfileTab />}
         {activeTab === 'appointments' && <AppointmentsTab />}
         {activeTab === 'treatments' && <TreatmentsTab />}
         {activeTab === 'visits' && <VisitsTab />}
