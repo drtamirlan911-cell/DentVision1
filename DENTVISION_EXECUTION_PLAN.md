@@ -1,3 +1,13 @@
+## Follow-up checkpoint — 2026-12-11 (visual evidence animation stability)
+
+- **Artifact issue identified:** several pre-fix diagnostic-center screenshots (including `diagnostic-admin/mobile-390/01__diagnostics_center_tab_worklist.png`) were substantially dimmer than their own `00_entry` captures. The DOM evidence showed a populated page and no horizontal overflow; the shared diagnostic route uses a Framer Motion entrance wrapper starting at opacity 0. The Visual Agent waited for non-empty text / skeleton removal but captured immediately afterward, so it could record an in-progress page fade as a persistent dim overlay.
+- **Correction:** `e2e/tests/visual-agent.spec.ts` now waits for first-level animated route containers inside `main` to reach final opacity before screenshot capture and disables finite browser animations for the screenshot. The wait is a gate (5 seconds), not a swallowed best-effort delay: if the route does not settle, the visual test fails instead of publishing misleading evidence.
+- **Acceptance scope:** new diagnostic-center, medical-lab, dental-lab, supplier, lecturer and employer images must be inspected from the exact post-fix run. Old dimmed screenshots remain historical evidence, not a valid visual acceptance baseline for those animated routes.
+- **Current code checkpoint before this documentation update:** `6fd86e701483882bdfa57ad92b54eab97f0785e7`. Any CI started on an earlier SHA is superseded; verify new exact-head CI / Quality Gate / Vercel before acceptance.
+- **Release classification: NOT READY.** This corrects capture reliability; it does not itself certify any cabinet design.
+
+---
+
 ## Follow-up checkpoint — 2026-12-11 (long role-label wrapping)
 
 - **Visual evidence reviewed:** the diagnostic-admin mobile capture `diagnostic-admin/mobile-390/01__diagnostics_center_tab_worklist.png` showed the scoped role pill truncating the long label “Администратор диагностического центра” without wrapping. The shared `Badge` base style sets `white-space: nowrap`, which caused the issue inside `WorkspaceRoleStart`.
