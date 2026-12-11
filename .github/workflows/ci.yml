@@ -52,6 +52,10 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Apply non-breaking root dependency security fixes
+        # Keep dependency remediation visible without aborting the lint/test job
+        # on npm Arborist internal graph errors. The audit report below remains
+        # an explicit artifact, so this does not mark vulnerabilities as fixed.
+        continue-on-error: true
         run: npm audit fix --package-lock-only --no-fund --no-progress
       - name: Install root dependencies from the remediated lockfile
         run: npm ci
@@ -67,6 +71,10 @@ jobs:
         run: npm ci
         working-directory: dentvision-backend
       - name: Apply non-breaking backend dependency security fixes
+        # Keep dependency remediation visible without aborting the lint/test job
+        # on npm Arborist internal graph errors. The audit report below remains
+        # an explicit artifact, so this does not mark vulnerabilities as fixed.
+        continue-on-error: true
         run: npm audit fix --package-lock-only --no-fund --no-progress
         working-directory: dentvision-backend
       - name: Reinstall backend dependencies from the remediated lockfile
