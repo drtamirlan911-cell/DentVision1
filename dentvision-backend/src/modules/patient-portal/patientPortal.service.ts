@@ -10,7 +10,7 @@ import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js';
 export class PortalActionError extends Error { constructor(message: string, readonly code: 'NOT_FOUND' | 'BAD_STATUS') { super(message); } }
 
 export async function getAppointments(patientId: string) {
-  const rows = await (prisma as any).appointment.findMany({ where: { patientId }, select: { id: true, date: true, time: true, status: true, type: true, notes: true, meta: true, doctor: { select: { firstName: true, lastName: true } }, clinic: { select: { id: true, name: true } } }, orderBy: { date: 'desc' }, take: 50 });
+  const rows = await (prisma as any).appointment.findMany({ where: { patientId }, select: { id: true, date: true, time: true, status: true, type: true, notes: true, meta: true, doctor: { select: { firstName: true, lastName: true } }, clinic: { select: { id: true, name: true } } }, orderBy: { date: 'desc' }, take, skip });
   return rows.map((a: any) => { const meta = parseMeta(a.meta); return { id: a.id, date: a.date, time: a.time, status: a.status, notes: a.notes, doctor: a.doctor, clinic: a.clinic, procedureType: meta.serviceName || a.type || '', toothNumber: meta.toothNumber ?? '', reason: meta.reason || meta.serviceName || a.type || '' }; });
 }
 
@@ -24,7 +24,11 @@ export async function getTreatmentPlans(patientId: string) {
   const releases = await listPublishedReleases(patientId); return releases.map((r: any) => { const items = normalizePlanItems(r.snapshot); const stages = enrichStages(items.stages); const teeth = collectPlanTeeth(stages); return { id: r.id, planId: r.planId, version: r.version, title: (items as any).title ?? null, diagnosis: items.diagnosis ?? null, teeth: teeth.length ? teeth : (items.teeth || []), stages, totalBudget: r.totalAmount, approvedAt: r.approvedAt, publishedAt: r.publishedAt, expiresAt: r.expiresAt, createdAt: r.approvedAt, clinic: r.clinic ?? null }; });
 }
 
-export async function getVisits(patientId: string) {
+export async function getVisits(patientId: string, options: { limit?: number; offset?: number } = {}) {
+  const requestedLimit = Number(options.limit ?? 50);
+  const requestedOffset = Number(options.offset ?? 0);
+  const take = Number.isFinite(requestedLimit) ? Math.min(100, Math.max(1, Math.trunc(requestedLimit))) : 50;
+  const skip = Number.isFinite(requestedOffset) ? Math.min(100000, Math.max(0, Math.trunc(requestedOffset))) : 0;
   const patient = await (prisma as any).patient.findUnique({ where: { id: patientId }, select: { clinic: { select: { id: true, name: true } } } });
   const visits = await (prisma as any).visit.findMany({ where: { patientId, deletedAt: null }, select: { id: true, date: true, diagnosis: true, complaints: true, anamnesis: true, treatment: true, doctorId: true }, orderBy: { date: 'desc' }, take: 50 });
   const ids = [...new Set(visits.map((v: any) => v.doctorId).filter(Boolean))]; const doctors = ids.length ? await (prisma as any).user.findMany({ where: { id: { in: ids } }, select: { id: true, firstName: true, lastName: true } }) : []; const map = new Map(doctors.map((d: any) => [d.id, d]));
