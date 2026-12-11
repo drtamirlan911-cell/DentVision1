@@ -76,22 +76,34 @@
       "checkpoint_commit": "cc9a0f5a7e2c616a70d39bbe03fbf2e3792c1ac0",
       "checks_on_latest_head": {
         "ci_run_id": 48860068994,
+        "ci_run_created_at": "2026-12-11T19:36:58Z",
+        "ci_run_last_updated_at": "2026-12-11T19:37:14Z",
         "quality_gate_run_id": 48860069095,
+        "quality_gate": {
+          "status": "completed",
+          "conclusion": "success",
+          "updated_at": "2026-12-11T19:39:24Z"
+        },
         "rb034_run_id": 48860068975,
-        "latest_observed": {
+        "rb034": {
+          "status": "completed",
+          "conclusion": "success",
+          "updated_at": "2026-12-11T19:39:00Z"
+        },
+        "checks": {
           "frontend-lint": "success",
           "backend-lint": "success",
           "focused-context": "success",
-          "RB-034": "success",
-          "lint-test": "in_progress (npm test)",
-          "e2e": "in_progress (Playwright browser installation)",
-          "quality_gate": "in_progress"
+          "quality": "success",
+          "lint-test": "in_progress; last active step Run npm test started 2026-12-11T19:39:19Z; no completed_at",
+          "e2e": "in_progress; last active step Install Playwright browsers started 2026-12-11T19:38:43Z; Run E2E suite not yet started"
         },
-        "external_status": {
-          "Vercel": "failure",
-          "reason": "Deployment rate limited — retry in 24 hours."
-        },
-        "note": "These observations are for exact head cc9a0f5a7e2c616a70d39bbe03fbf2e3792c1ac0 only."
+        "stale_runner_observation": {
+          "observed_date_utc": "2026-12-12",
+          "finding": "CI run and two job states still report in_progress without any update after 2026-12-11T19:39Z.",
+          "action": "Do not claim checks passed; do not create another overlapping run or rewrite branch while those jobs still report in_progress. Re-check exact run/job state before retry.",
+          "external_vercel": "Deployment rate limited — retry in 24 hours."
+        }
       },
       "previous_run": {
         "run_id": 48858527848,
@@ -182,7 +194,8 @@
           }
         },
         "note": "Full first and second changed-file pages reviewed; preserve PR #355 as an integrated workstream. Do not discard files by subsystem label alone."
-      }
+      },
+      "release_state": "NOT READY — exact-head unit tests and E2E jobs have no terminal result; Vercel preview is rate-limited; unresolved review threads remain."
     },
     {
       "number": 351,
