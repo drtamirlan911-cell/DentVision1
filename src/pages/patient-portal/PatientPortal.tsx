@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { Navigate, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import {
   Calendar, FileText, Receipt, Activity, LogIn, UserPlus,
-  ClipboardList, FileImage, User, CheckCircle2, Sparkles, HeartPulse, UserRound,
+  ClipboardList, FileImage, User, CheckCircle2, Sparkles, HeartPulse, UserRound, Smile,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Tabs } from '@/components/ui/ds/Misc';
@@ -18,6 +18,7 @@ import { AppointmentsTab } from './tabs/AppointmentsTab';
 import { TreatmentsTab } from './tabs/TreatmentsTab';
 import { VisitsTab } from './tabs/VisitsTab';
 import { MedicalHistoryTab } from './tabs/MedicalHistoryTab';
+import { DentitionTab } from './tabs/DentitionTab';
 import { ProfileTab } from './tabs/ProfileTab';
 import { PatientRecordGate } from './PatientRecordGate';
 import { PaymentsTab } from './tabs/PaymentsTab';
@@ -56,6 +57,7 @@ export default function PatientPortal() {
     { id: 'treatments' as PortalTab, label: t('patientPortal.tabs.treatments'), icon: <Activity size={14} /> },
     { id: 'visits' as PortalTab, label: t('patientPortal.tabs.visits'), icon: <ClipboardList size={14} /> },
     { id: 'medicalHistory' as PortalTab, label: t('patientPortal.tabs.medicalHistory'), icon: <HeartPulse size={14} /> },
+    { id: 'dentition' as PortalTab, label: t('patientPortal.tabs.dentition'), icon: <Smile size={14} /> },
     { id: 'payments' as PortalTab, label: t('patientPortal.tabs.payments'), icon: <Receipt size={14} /> },
     { id: 'documents' as PortalTab, label: t('patientPortal.tabs.documents'), icon: <FileImage size={14} /> },
     { id: 'diagnostics' as PortalTab, label: t('patientPortal.tabs.diagnostics'), icon: <FileText size={14} /> },
@@ -126,6 +128,7 @@ export default function PatientPortal() {
         {activeTab === 'treatments' && <TreatmentsTab />}
         {activeTab === 'visits' && <VisitsTab />}
         {activeTab === 'medicalHistory' && <MedicalHistoryTab />}
+        {activeTab === 'dentition' && <DentitionTab />}
         {activeTab === 'payments' && <PaymentsTab />}
         {activeTab === 'documents' && <DocumentsTab />}
         {activeTab === 'diagnostics' && <DiagnosticsTab />}
