@@ -13,7 +13,7 @@ export function DiagnosticsTab() {
     queryFn: () => api.apiRequest('/api/patient-portal/diagnostics'),
   });
   const fmt = useFormatters();
-  const items = data?.data || [];
+  const items = Array.isArray(data) ? data : [];
   if (isLoading) return <TabLoader />;
   if (isError) return <TabError onRetry={refetch} />;
   if (!items.length) {
