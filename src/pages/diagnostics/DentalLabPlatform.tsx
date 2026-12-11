@@ -17,6 +17,7 @@ import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail'
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { hasDentalLabRole, resolveDentalLabRoleCapabilities, resolveDentalLabRoleLabel, shouldLoadDentalLabProductionDashboard } from '@/lib/dentalLabWorkspaceRole';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
+import { getVisibleDentalLabBoardStages } from '@/lib/dentalLabBoard';
 
 const STAGES = [
   { id: 'pending', label: 'Новые' },
@@ -425,6 +426,12 @@ export default function DentalLabPlatform() {
     for (const order of orders.data || []) (map[order.status] ||= []).push(order);
     return map;
   }, [orders.data]);
+  // Keep the complete stage filter available, but do not fill the default board
+  // with empty columns. Selecting a stage still reveals its explicit empty state.
+  const visibleBoardStages = useMemo(
+    () => getVisibleDentalLabBoardStages(STAGES, grouped, filter),
+    [grouped, filter],
+  );
 
   if (dashboardEnabled && dashboard.isLoading) return <div className="p-6"><Card padding="lg"><div className="h-32 animate-pulse rounded-xl bg-surface-2" /></Card></div>;
   if (dashboardEnabled && dashboard.isError) return <div className="p-6"><QueryError what="кабинет лаборатории" onRetry={() => dashboard.refetch()} /></div>;
@@ -514,24 +521,36 @@ export default function DentalLabPlatform() {
       </Card>
       </>}
       {effectiveTab === 'board' && <>
-        <div className="flex gap-2 overflow-x-auto pb-1">
+        <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Фильтр по этапам производства">
           <Button size="sm" variant={!filter ? 'secondary' : 'ghost'} onClick={() => setFilter(undefined)}>Все</Button>
           {STAGES.map((stage) => <Button key={stage.id} size="sm" variant={filter === stage.id ? 'secondary' : 'ghost'} onClick={() => setFilter(stage.id)}>{stage.label} {d.byStatus[stage.id] || 0}</Button>)}
         </div>
-        <div className="grid gap-4 xl:grid-cols-4 2xl:grid-cols-6">
-          {(filter ? [{ id: filter, label: STAGES.find((s) => s.id === filter)?.label || filter }] : STAGES).map((stage) => (
-            <section key={stage.id} className="min-w-0 space-y-3 rounded-2xl bg-surface-0/60 p-2">
-              <div className="flex items-center justify-between px-1"><h3 className="text-xs font-semibold text-txt-secondary">{stage.label}</h3><Badge variant="outline">{grouped[stage.id]?.length || 0}</Badge></div>
-              {(grouped[stage.id] || []).slice(0, expandedStages[stage.id] ? undefined : 20).map((order) => <OrderCard key={order.id} order={order} workspaceCacheScope={workspaceCacheScope} canManageQc={canManageQc} canPerformQc={canPerformQc} canManageShipping={canManageShipping} canManageFinance={canManageFinance} invoiceBusy={invoiceMutation.isPending} onIssueInvoice={(id) => invoiceMutation.mutate(id)} canAssignTechnician={canManageQc} canViewDetails={canManageQc || canReadProduction} technicians={technicians} assignmentBusy={technicianMutation.isPending} onAssignTechnician={(id, technicianId) => technicianMutation.mutate({ id, technicianId })} qcBusy={qcMutation.isPending} remakeBusy={remakeMutation.isPending} shipmentBusy={shipmentMutation.isPending} deliveryBusy={deliveryMutation.isPending} onQc={(id, checks, note) => qcMutation.mutate({ id, checks, note })} onRemakeDecision={(id, decision, note) => remakeMutation.mutate({ id, decision, note })} onStatus={(id, status) => statusMutation.mutate({ id, status })} onDispatch={(id, body) => shipmentMutation.mutate({ id, body })} onConfirmDelivery={(id, body) => deliveryMutation.mutate({ id, body })} />)}
-               {(grouped[stage.id]?.length || 0) > 20 && (
-                 <Button size="sm" variant="ghost" className="min-h-10 w-full" onClick={() => setExpandedStages((current) => ({ ...current, [stage.id]: !current[stage.id] }))}>
-                   {expandedStages[stage.id] ? 'Свернуть' : 'Показать ещё ' + ((grouped[stage.id]?.length || 0) - 20)}
-                 </Button>
-               )}
-              {!grouped[stage.id]?.length && <div className="rounded-xl border border-dashed border-bdr-subtle p-5 text-center text-xs text-txt-muted">Нет работ</div>}
-            </section>
-          ))}
-        </div>
+        {visibleBoardStages.length === 0 ? (
+          <Card padding="lg">
+            <div className="flex flex-col items-start gap-2">
+              <p className="m-0 text-sm font-semibold text-txt-primary">Производственная очередь пока пуста</p>
+              <p className="m-0 max-w-2xl text-xs leading-5 text-txt-muted">
+                Новые заказы появятся здесь после того, как клиника отправит заявку и лаборатория примет её в работу.
+                Этапы производства остаются доступны в фильтре выше.
+              </p>
+            </div>
+          </Card>
+        ) : (
+          <div className="grid gap-4 xl:grid-cols-4 2xl:grid-cols-6">
+            {visibleBoardStages.map((stage) => (
+              <section key={stage.id} className="min-w-0 space-y-3 rounded-2xl bg-surface-0/60 p-2">
+                <div className="flex items-center justify-between px-1"><h3 className="text-xs font-semibold text-txt-secondary">{stage.label}</h3><Badge variant="outline">{grouped[stage.id]?.length || 0}</Badge></div>
+                {(grouped[stage.id] || []).slice(0, expandedStages[stage.id] ? undefined : 20).map((order) => <OrderCard key={order.id} order={order} workspaceCacheScope={workspaceCacheScope} canManageQc={canManageQc} canPerformQc={canPerformQc} canManageShipping={canManageShipping} canManageFinance={canManageFinance} invoiceBusy={invoiceMutation.isPending} onIssueInvoice={(id) => invoiceMutation.mutate(id)} canAssignTechnician={canManageQc} canViewDetails={canManageQc || canReadProduction} technicians={technicians} assignmentBusy={technicianMutation.isPending} onAssignTechnician={(id, technicianId) => technicianMutation.mutate({ id, technicianId })} qcBusy={qcMutation.isPending} remakeBusy={remakeMutation.isPending} shipmentBusy={shipmentMutation.isPending} deliveryBusy={deliveryMutation.isPending} onQc={(id, checks, note) => qcMutation.mutate({ id, checks, note })} onRemakeDecision={(id, decision, note) => remakeMutation.mutate({ id, decision, note })} onStatus={(id, status) => statusMutation.mutate({ id, status })} onDispatch={(id, body) => shipmentMutation.mutate({ id, body })} onConfirmDelivery={(id, body) => deliveryMutation.mutate({ id, body })} />)}
+                {(grouped[stage.id]?.length || 0) > 20 && (
+                  <Button size="sm" variant="ghost" className="min-h-10 w-full" onClick={() => setExpandedStages((current) => ({ ...current, [stage.id]: !current[stage.id] }))}>
+                    {expandedStages[stage.id] ? 'Свернуть' : 'Показать ещё ' + ((grouped[stage.id]?.length || 0) - 20)}
+                  </Button>
+                )}
+                {!grouped[stage.id]?.length && <div className="rounded-xl border border-dashed border-bdr-subtle p-5 text-center text-xs text-txt-muted">На этом этапе пока нет заказов</div>}
+              </section>
+            ))}
+          </div>
+        )}
       </>}
       {effectiveTab === 'priority' && <div className="grid gap-3 lg:grid-cols-2">{d.priority.map((order) => <OrderCard key={order.id} order={order} workspaceCacheScope={workspaceCacheScope} canManageQc={canManageQc} canPerformQc={canPerformQc} canManageShipping={canManageShipping} canManageFinance={canManageFinance} invoiceBusy={invoiceMutation.isPending} onIssueInvoice={(id) => invoiceMutation.mutate(id)} canAssignTechnician={canManageQc} canViewDetails={canManageQc || canReadProduction} technicians={technicians} assignmentBusy={technicianMutation.isPending} onAssignTechnician={(id, technicianId) => technicianMutation.mutate({ id, technicianId })} qcBusy={qcMutation.isPending} remakeBusy={remakeMutation.isPending} shipmentBusy={shipmentMutation.isPending} deliveryBusy={deliveryMutation.isPending} onQc={(id, checks, note) => qcMutation.mutate({ id, checks, note })} onRemakeDecision={(id, decision, note) => remakeMutation.mutate({ id, decision, note })} onStatus={(id, status) => statusMutation.mutate({ id, status })} onDispatch={(id, body) => shipmentMutation.mutate({ id, body })} onConfirmDelivery={(id, body) => deliveryMutation.mutate({ id, body })} />)}{!d.priority.length && <Card padding="lg"><p className="text-sm text-txt-muted">Критических работ сейчас нет.</p></Card>}</div>}
       {effectiveTab === 'quality' && <div className="space-y-3">
