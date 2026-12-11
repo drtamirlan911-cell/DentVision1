@@ -69,4 +69,16 @@ describe('patient portal structured medical-history persistence contract', () =>
     expect(route).not.toContain('email: true');
   });
 
+
+  it('falls back to the patient-scoped Tooth rows for legacy charts', () => {
+    const routeStart = patientPortalRoute.indexOf("patientPortalRouter.get('/medical-history', ensurePatient");
+    const routeEnd = patientPortalRoute.indexOf("patientPortalRouter.get('/appointments'", routeStart);
+    const route = patientPortalRoute.slice(routeStart, routeEnd);
+    expect(route).toContain('prisma.tooth.findMany');
+    expect(route).toContain('where: { patientId }');
+    expect(route).toContain('select: { number: true, condition: true, diagnosis: true, notes: true }');
+    expect(route).toContain('teeth,');
+    expect(route).toContain('surfaces,');
+  });
+
 });
