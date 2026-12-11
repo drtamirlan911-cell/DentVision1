@@ -57,4 +57,14 @@ describe('patient portal visit history', () => {
       treatment: true,
     });
   });
+
+  it('returns older visits through bounded offset pagination', async () => {
+    await getVisits('patient-1', { limit: 25, offset: 50 });
+    expect(visitFindMany.mock.calls[0][0]).toMatchObject({
+      where: { patientId: 'patient-1', deletedAt: null },
+      take: 25,
+      skip: 50,
+    });
+  });
+
 });
