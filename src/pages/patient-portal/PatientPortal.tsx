@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import { Navigate, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import {
   Calendar, FileText, Receipt, Activity, LogIn, UserPlus,
-  ClipboardList, FileImage, User, CheckCircle2, Sparkles,
+  ClipboardList, FileImage, User, CheckCircle2, Sparkles, HeartPulse,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Tabs } from '@/components/ui/ds/Misc';
@@ -19,6 +19,7 @@ import type { PortalTab } from './shared';
 import { AppointmentsTab } from './tabs/AppointmentsTab';
 import { TreatmentsTab } from './tabs/TreatmentsTab';
 import { VisitsTab } from './tabs/VisitsTab';
+import { MedicalHistoryTab } from './tabs/MedicalHistoryTab';
 import { PaymentsTab } from './tabs/PaymentsTab';
 import { DocumentsTab } from './tabs/DocumentsTab';
 import { DiagnosticsTab } from './tabs/DiagnosticsTab';
@@ -63,7 +64,7 @@ export default function PatientPortal() {
         // Every tab was fetched before the link existed and answered 403.
         // The keys are flat strings rather than a shared prefix, so they are
         // named here; a new tab has to be added to this list.
-        for (const key of ['pp-appointments', 'pp-treatments', 'pp-visits', 'pp-invoices', 'pp-documents', 'pp-diagnostics']) {
+        for (const key of ['pp-appointments', 'pp-treatments', 'pp-treatment-plans', 'pp-visits', 'pp-medical-history', 'pp-invoices', 'pp-documents', 'pp-diagnostics']) {
           queryClient.invalidateQueries({ queryKey: [key] });
         }
       })
@@ -75,6 +76,7 @@ export default function PatientPortal() {
     { id: 'appointments' as PortalTab, label: t('patientPortal.tabs.appointments'), icon: <Calendar size={14} /> },
     { id: 'treatments' as PortalTab, label: t('patientPortal.tabs.treatments'), icon: <Activity size={14} /> },
     { id: 'visits' as PortalTab, label: t('patientPortal.tabs.visits'), icon: <ClipboardList size={14} /> },
+    { id: 'medicalHistory' as PortalTab, label: t('patientPortal.tabs.medicalHistory'), icon: <HeartPulse size={14} /> },
     { id: 'payments' as PortalTab, label: t('patientPortal.tabs.payments'), icon: <Receipt size={14} /> },
     { id: 'documents' as PortalTab, label: t('patientPortal.tabs.documents'), icon: <FileImage size={14} /> },
     { id: 'diagnostics' as PortalTab, label: t('patientPortal.tabs.diagnostics'), icon: <FileText size={14} /> },
@@ -137,6 +139,7 @@ export default function PatientPortal() {
         {activeTab === 'appointments' && <AppointmentsTab />}
         {activeTab === 'treatments' && <TreatmentsTab />}
         {activeTab === 'visits' && <VisitsTab />}
+        {activeTab === 'medicalHistory' && <MedicalHistoryTab />}
         {activeTab === 'payments' && <PaymentsTab />}
         {activeTab === 'documents' && <DocumentsTab />}
         {activeTab === 'diagnostics' && <DiagnosticsTab />}
