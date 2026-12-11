@@ -1377,7 +1377,8 @@
       "documents": "Documents",
       "diagnostics": "Diagnostics",
       "access": "Clinic access",
-      "medicalHistory": "Medical history"
+      "medicalHistory": "Medical history",
+      "profile": "Profile"
     },
     "loading": "Loading...",
     "error": "Failed to load data",
@@ -1579,6 +1580,18 @@
       "invalidIin": "Enter 12 digits.",
       "success": "Your patient record is now linked.",
       "error": "Could not link the record. Check the details or contact your clinic."
+    },
+    "profile": {
+      "title": "My details",
+      "fullName": "Full name",
+      "birthDate": "Date of birth",
+      "phone": "Phone",
+      "email": "Email",
+      "address": "Address",
+      "clinicManaged": "Your clinic manages your name and date of birth. Keep your contact details up to date so the clinic can reach you.",
+      "save": "Save changes",
+      "saved": "Contact details saved.",
+      "saveError": "Could not save your contact details."
     }
   },
   "presentation": {
