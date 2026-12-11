@@ -59,7 +59,7 @@ export default function DentalChart() {
   const editRevisionRef = useRef(0);
   const markChartDirty = () => {
     editRevisionRef.current += 1;
-    markChartDirty();
+    setDirty(true);
   };
 
   const updatePatientQuery = (patientId: string) => {
