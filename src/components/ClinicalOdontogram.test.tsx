@@ -199,6 +199,34 @@ describe('SurfaceEditor data isolation', () => {
     expect(note).toHaveFocus()
   })
 
+  it('confirms extraction before saving and removes impossible surface marks', () => {
+    const onSave = vi.fn()
+    const onCancel = vi.fn()
+    const onDraftChange = vi.fn()
+    render(<SurfaceEditor toothNumber={16} tooth={{ status: 'healthy', surfaces: { O: 'caries' } }} onSave={onSave} onCancel={onCancel} onDraftChange={onDraftChange} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Удалён' }))
+    expect(screen.getByTestId('surface-editor-status-confirmation')).toBeTruthy()
+    expect(onSave).not.toHaveBeenCalled()
+    expect(onDraftChange).not.toHaveBeenCalledWith(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Подтвердить' }))
+    expect(onDraftChange).toHaveBeenLastCalledWith(true)
+    expect(screen.queryByText('diagnostics.surfaces_hint')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
+    expect(onSave).toHaveBeenCalledWith(16, { status: 'extracted', surfaces: {}, diagnosis: null, notes: null })
+  })
+
+  it('does not apply an implant status when its confirmation is cancelled', () => {
+    const onSave = vi.fn()
+    const onCancel = vi.fn()
+    render(<SurfaceEditor toothNumber={26} tooth={{ status: 'healthy', surfaces: { O: 'caries' } }} onSave={onSave} onCancel={onCancel} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Имплант' }))
+    expect(screen.getByTestId('surface-editor-status-confirmation')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Отмена' }))
+    expect(screen.queryByTestId('surface-editor-status-confirmation')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
+    expect(onSave).toHaveBeenCalledWith(26, { status: 'healthy', surfaces: { O: 'caries' }, diagnosis: null, notes: null })
+  })
+
   it('discards local changes when cancel is pressed', () => {
     const onSave = vi.fn()
     const onCancel = vi.fn()

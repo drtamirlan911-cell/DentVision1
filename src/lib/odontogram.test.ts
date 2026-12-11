@@ -31,6 +31,12 @@ describe('odontogram', () => {
     expect(getSurfaceTranslationKey(16, 'O')).toBe('surface_occl')
   })
 
+  it('removes contradictory crown-surface findings from absent teeth', () => {
+    expect(normalizeTooth({ status: 'missing', surfaces: { O: 'caries' }, diagnosis: 'historical diagnosis' })).toEqual({ status: 'missing', surfaces: {}, diagnosis: 'historical diagnosis', notes: null })
+    expect(normalizeTooth({ status: 'extracted', surfaces: { M: 'filled' } }).surfaces).toEqual({})
+    expect(normalizeTooth({ status: 'implant', surfaces: { O: 'caries' } }).surfaces).toEqual({})
+  })
+
   it('normalizes legacy hex surfaces to status keys', () => {
     const t = normalizeTooth({
       status: 'healthy',

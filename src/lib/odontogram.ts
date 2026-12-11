@@ -182,8 +182,10 @@ export function normalizeTooth(raw: string | ToothData | null | undefined): Toot
   // means the tooth was assessed and no pathology was recorded.
   if (!raw) return { surfaces: {} }
   if (typeof raw === 'string') return { status: raw || undefined, surfaces: {} }
+  const status = raw.status || undefined
   const surfaces: ToothSurfaces = {}
-  if (raw.surfaces && typeof raw.surfaces === 'object') {
+  const toothHasCrownSurfaces = status !== 'missing' && status !== 'extracted' && status !== 'implant'
+  if (toothHasCrownSurfaces && raw.surfaces && typeof raw.surfaces === 'object') {
     for (const [k, v] of Object.entries(raw.surfaces)) {
       const key = k as SurfaceKey
       if (!SURFACE_KEYS.includes(key)) continue
@@ -192,7 +194,7 @@ export function normalizeTooth(raw: string | ToothData | null | undefined): Toot
     }
   }
   return {
-    status: raw.status || undefined,
+    status,
     surfaces,
     diagnosis: raw.diagnosis ?? null,
     notes: raw.notes ?? null,

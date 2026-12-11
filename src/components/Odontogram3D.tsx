@@ -441,6 +441,7 @@ export function SurfaceEditor({ toothNumber, tooth, surfaces, onSave, onCancel, 
   const [paint, setPaint] = useState<ToothStatusKey>('caries')
   const [notes, setNotes] = useState<string>(initial.notes || '')
   const [diagnosis, setDiagnosis] = useState<string>(initial.diagnosis || '')
+  const [pendingWholeStatus, setPendingWholeStatus] = useState<ToothStatusKey | null>(null)
   const noteInputRef = useRef<HTMLTextAreaElement>(null)
 
   // Rehydrate the local draft when the selected tooth or its persisted record
@@ -463,10 +464,21 @@ export function SurfaceEditor({ toothNumber, tooth, surfaces, onSave, onCancel, 
   const applyWhole = (next: ToothStatusKey) => {
     onDraftChange?.(true)
     setStatus(next)
-    // Whole-tooth replacements clear surface paint noise for missing/implant
-    if (next === 'missing' || next === 'implant') {
-      setEditedSurfaces({})
+    if (next === 'missing' || next === 'extracted' || next === 'implant') setEditedSurfaces({})
+  }
+
+  const requestWholeStatus = (next: ToothStatusKey) => {
+    if (['missing', 'extracted', 'implant', 'root', 'endo_fail'].includes(next) && next !== status) {
+      setPendingWholeStatus(next)
+      return
     }
+    applyWhole(next)
+  }
+
+  const confirmWholeStatus = () => {
+    if (!pendingWholeStatus) return
+    applyWhole(pendingWholeStatus)
+    setPendingWholeStatus(null)
   }
 
   const paintSurface = (surface: SurfaceKey) => {
@@ -501,6 +513,7 @@ export function SurfaceEditor({ toothNumber, tooth, surfaces, onSave, onCancel, 
     setPaint('caries')
     setNotes(initial.notes || '')
     setDiagnosis(initial.diagnosis || '')
+    setPendingWholeStatus(null)
     onCancel()
   }
 
@@ -514,6 +527,17 @@ export function SurfaceEditor({ toothNumber, tooth, surfaces, onSave, onCancel, 
         <p className="text-[10px] sm:text-[11px] text-txt-muted m-0">{t('diagnostics.status_surface')}</p>
       </div>
 
+      {pendingWholeStatus && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3" role="alert" data-testid="surface-editor-status-confirmation">
+          <p className="m-0 text-xs font-semibold text-txt-primary">Подтвердить изменение зуба {toothNumber}: «{STATUS_META[pendingWholeStatus]?.label || pendingWholeStatus}»?</p>
+          <p className="mt-1 mb-0 text-[11px] text-txt-secondary">Это изменит клиническую запись и может повлиять на план лечения.</p>
+          <div className="mt-2 flex justify-end gap-2">
+            <Button size="sm" variant="secondary" onClick={() => setPendingWholeStatus(null)}>Отмена</Button>
+            <Button size="sm" onClick={confirmWholeStatus}>Подтвердить</Button>
+          </div>
+        </div>
+      )}
+
       {/* Whole-tooth statuses */}
       <div>
         <p className="text-[9px] sm:text-[10px] uppercase tracking-wide text-txt-muted font-semibold mb-1.5 sm:mb-2">{t('diagnostics.tooth_status')}</p>
@@ -525,7 +549,7 @@ export function SurfaceEditor({ toothNumber, tooth, surfaces, onSave, onCancel, 
               <button
                 key={key}
                 type="button"
-                onClick={() => applyWhole(key)}
+                onClick={() => requestWholeStatus(key)}
                 className={cn(
                   'px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg text-[10px] sm:text-[11px] font-semibold border transition-colors flex items-center gap-1 sm:gap-1.5',
                   active
@@ -549,7 +573,7 @@ export function SurfaceEditor({ toothNumber, tooth, surfaces, onSave, onCancel, 
       </div>
 
       {/* Surface paint */}
-      {status !== 'missing' && status !== 'implant' && (
+      {status !== 'missing' && status !== 'extracted' && status !== 'implant' && (
         <div>
           <p className="text-[9px] sm:text-[10px] uppercase tracking-wide text-txt-muted font-semibold mb-1.5 sm:mb-2">
             {t('diagnostics.surfaces_hint')}
@@ -646,10 +670,10 @@ export function SurfaceEditor({ toothNumber, tooth, surfaces, onSave, onCancel, 
       </div>
 
       <div className="flex gap-2 justify-end">
-        <Button variant="ghost" size="sm" onClick={handleCancel} icon={<X size={14} />}>
+        <Button variant="ghost" size="sm" onClick={handleCancel} disabled={Boolean(pendingWholeStatus)} icon={<X size={14} />}>
           {t('common.cancel')}
         </Button>
-        <Button size="sm" onClick={handleSave} icon={<Check size={14} />}>
+        <Button size="sm" onClick={handleSave} disabled={Boolean(pendingWholeStatus)} icon={<Check size={14} />}>
           {t('common.save')}
         </Button>
       </div>

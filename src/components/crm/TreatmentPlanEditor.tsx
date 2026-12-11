@@ -27,6 +27,7 @@ import {
   type TreatmentPlanStage,
 } from '@/lib/treatment-plan'
 import { PlanItemAlternatives } from '@/components/crm/PlanItemAlternatives'
+import { ODONTOGRAM_AUTO_PLAN_NOTE } from '@/lib/odontogram-plan-sync'
 import { printTreatmentPlan } from '@/lib/treatment-plan-print'
 import type { Clinic, Patient } from '@/types'
 import { useTranslation } from 'react-i18next'
@@ -145,7 +146,7 @@ export function TreatmentPlanEditor({
         id: String(plan.id || ''),
         patientId: String(plan.patientId || ''),
         title: String(plan.title || t('treatmentPlan.title')),
-        diagnosis: String(plan.diagnosis || plan.notes || ''),
+        diagnosis: String(plan.diagnosis || (plan.notes === ODONTOGRAM_AUTO_PLAN_NOTE ? '' : plan.notes) || ''),
         status: String(plan.status || 'proposed'),
         stages: stages.length ? stages : [createEmptyStage(1)],
       })
@@ -300,6 +301,7 @@ export function TreatmentPlanEditor({
         totalBudget: planTotal(stages),
         teeth: collectPlanTeeth(stages),
         stages,
+        notes: plan?.notes === ODONTOGRAM_AUTO_PLAN_NOTE ? '' : undefined,
       })
       showToast(draft.id ? t('treatmentPlan.toast_updated') : t('treatmentPlan.toast_created'), 'success')
       onSaved()
@@ -349,6 +351,7 @@ export function TreatmentPlanEditor({
         totalBudget: planTotal(stages),
         teeth: collectPlanTeeth(stages),
         stages,
+        notes: plan?.notes === ODONTOGRAM_AUTO_PLAN_NOTE ? '' : undefined,
       })
       const planId = draft.id || saved?.id || saved?.data?.id
       if (!planId) throw new Error('no plan id')

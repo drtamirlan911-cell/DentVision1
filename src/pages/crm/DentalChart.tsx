@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Smile, Search, ArrowRight, Save } from 'lucide-react';
@@ -47,6 +47,7 @@ export default function DentalChart() {
   const [pendingPatientId, setPendingPatientId] = useState<string | null>(null);
 
   const chartContextKey = [
+    user?.id || '',
     clinicId || '',
     activeWorkspace?.scopeType || '',
     activeWorkspace?.scopeId || '',
@@ -54,6 +55,12 @@ export default function DentalChart() {
     String((activeWorkspace as any)?.branchId || ''),
     String((activeWorkspace as any)?.roleKey || ''),
   ].join(':');
+  const chartGenerationRef = useRef(0);
+  const editRevisionRef = useRef(0);
+  const markChartDirty = () => {
+    editRevisionRef.current += 1;
+    markChartDirty();
+  };
 
   const updatePatientQuery = (patientId: string) => {
     setParams((current) => {
@@ -94,6 +101,8 @@ export default function DentalChart() {
 
   useEffect(() => {
     let cancelled = false;
+    chartGenerationRef.current += 1;
+    editRevisionRef.current += 1;
     if (!selected) {
       setTeeth({});
       setDirty(false);
@@ -148,6 +157,10 @@ export default function DentalChart() {
       showToast('Полная клиническая карта ещё не загружена. Сохранение заблокировано.', 'error');
       return;
     }
+    const saveGeneration = chartGenerationRef.current;
+    const saveRevision = editRevisionRef.current;
+    const isSaveContextCurrent = () => chartGenerationRef.current === saveGeneration;
+    const teethSnapshot = JSON.parse(JSON.stringify(teeth)) as Record<string, any>;
     setSaving(true);
     try {
       const clinicId = activeClinic?.id || activeMembership?.clinicId || user?.clinicId || (activeWorkspace?.scopeType === 'clinic' ? activeWorkspace.scopeId : undefined) || (selected as any).clinicId;
@@ -156,29 +169,27 @@ export default function DentalChart() {
         clinicId,
         name: selected.name || (selected as any).fullName,
         phone: selected.phone,
-        teeth,
+        teeth: teethSnapshot,
       } as any);
-      setDirty(false);
+      if (isSaveContextCurrent() && editRevisionRef.current === saveRevision) setDirty(false);
+      if (!isSaveContextCurrent()) return;
       if (clinicId) {
         try {
           const synced = await syncOdontogramToTreatmentPlan({
             clinicId,
             patientId: selected.id,
             patientName: selected.name || (selected as any).fullName,
-            teeth,
+            teeth: teethSnapshot,
           });
-          showToast(
-            synced ? `Карта сохранена · план: ${synced.count} поз.` : 'Зубная карта сохранена',
-            'success',
-          );
+          if (isSaveContextCurrent()) showToast(synced ? `Карта сохранена · план: ${synced.count} поз.` : 'Зубная карта сохранена', 'success');
         } catch {
-          showToast('Зубная карта сохранена', 'success');
+          if (isSaveContextCurrent()) showToast('Карта сохранена, но план лечения не синхронизирован.', 'warning');
         }
-      } else {
+      } else if (isSaveContextCurrent()) {
         showToast('Зубная карта сохранена', 'success');
       }
     } catch {
-      showToast('Не удалось сохранить карту', 'error');
+      if (isSaveContextCurrent()) showToast('Не удалось сохранить карту', 'error');
     } finally {
       setSaving(false);
     }
@@ -350,7 +361,7 @@ export default function DentalChart() {
                       },
                     }));
                     setSelectedTooth(n);
-                    setDirty(true);
+                    markChartDirty();
                   }}
                   onToothDataChange={(n, data) => {
                     setTeeth((prev) => ({
@@ -360,7 +371,7 @@ export default function DentalChart() {
                         ...data,
                       },
                     }));
-                    setDirty(true);
+                    markChartDirty();
                   }}
                   onAction={(action, tooth) => {
                     if (!tooth) {
@@ -390,7 +401,7 @@ export default function DentalChart() {
                       delete next[String(tooth)];
                       return next;
                     });
-                    setDirty(true);
+                    markChartDirty();
                   }}
                 />
                 <AutoTreatmentPlan

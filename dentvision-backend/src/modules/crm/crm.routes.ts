@@ -49,7 +49,7 @@ function serializePlan(plan: {
       patientName: plan.patient ? `${plan.patient.firstName} ${plan.patient.lastName}`.trim() : undefined,
       title: plan.title,
       status: plan.status,
-      diagnosis: items.diagnosis ?? plan.notes ?? null,
+      diagnosis: items.diagnosis ?? (plan.notes === 'auto:odontogram' ? null : plan.notes ?? null),
       notes: plan.notes,
       totalBudget: computedTotal > 0 ? computedTotal : (plan.price ?? items.totalBudget ?? null),
       teeth: collectPlanTeeth(stages).length ? collectPlanTeeth(stages) : (items.teeth || []),

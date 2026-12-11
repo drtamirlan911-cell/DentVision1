@@ -204,7 +204,7 @@ export function useDataQuery(clinicId?: string | null): UseDataQueryReturn {
       queryClient.setQueryData<Patient[]>([...queryKeys.patients, safeClinicId], (old) => {
         const list = old || [];
         const idx = list.findIndex((p) => p.id === data.id);
-        const record = { ...data, clinicId: safeClinicId } as Patient;
+        const record = { ...(idx >= 0 ? list[idx] : {}), ...data, clinicId: safeClinicId } as Patient;
         if (idx >= 0) { const next = [...list]; next[idx] = record; return next; }
         return [...list, record];
       });

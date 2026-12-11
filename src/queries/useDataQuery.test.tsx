@@ -103,6 +103,27 @@ describe('useDataQuery mutation identity isolation', () => {
     queryClient.clear();
   });
 
+  it('preserves omitted patient fields during an optimistic partial update', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity }, mutations: { retry: false } } })
+    const originalPatient = { id: 'patient-chart', clinicId, name: 'Patient Original', email: 'patient@example.test', notes: 'Existing note', medicalHistory: { allergies: 'latex' }, teeth: { 26: { status: 'crown' } } }
+    const updatedPatient = { ...originalPatient, teeth: { 16: { status: 'caries' } } }
+    queryClient.setQueryData(patientQueryKey, [originalPatient])
+    setAuthContext('user-a', 'branch-a')
+    let resolveMutation!: (value: unknown) => void
+    const upsertPatient = vi.spyOn(api, 'upsertPatient').mockImplementation(() => new Promise((resolve) => { resolveMutation = resolve }))
+    vi.spyOn(api, 'getPatients').mockResolvedValue([updatedPatient] as any)
+    const { result, unmount } = renderHook(() => useDataQuery(clinicId), { wrapper: createWrapper(queryClient) })
+    let pendingMutation!: Promise<any>
+    act(() => { pendingMutation = result.current.upsertPatient({ id: originalPatient.id, teeth: updatedPatient.teeth }) })
+    await waitFor(() => {
+      expect(upsertPatient).toHaveBeenCalledTimes(1)
+      expect(queryClient.getQueryData(patientQueryKey)).toEqual([updatedPatient])
+    })
+    await act(async () => { resolveMutation({ ok: true }); await pendingMutation })
+    unmount()
+    queryClient.clear()
+  })
+
   it('still rolls back a failed optimistic mutation for the same authenticated workspace', async () => {
     const queryClient = new QueryClient({
       defaultOptions: {

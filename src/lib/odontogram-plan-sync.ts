@@ -10,6 +10,8 @@ import {
 } from '@/lib/odontogram'
 import type { TreatmentPlanStage } from '@/lib/treatment-plan'
 
+export const ODONTOGRAM_AUTO_PLAN_NOTE = 'auto:odontogram' as const;
+
 type TreatmentPlanCandidate = {
   id?: unknown;
   title?: unknown;
@@ -26,7 +28,7 @@ export function findOpenOdontogramPlan<T extends TreatmentPlanCandidate>(plans: 
   return plans.find((plan) => {
     const status = String(plan.status || '').toLowerCase();
     return /одонтограмм/i.test(String(plan.title || '')) &&
-      plan.notes === 'auto:odontogram' &&
+      plan.notes === ODONTOGRAM_AUTO_PLAN_NOTE &&
       (status === 'draft' || status === 'proposed');
   });
 }
@@ -103,7 +105,7 @@ export async function syncOdontogramToTreatmentPlan(opts: {
     totalBudget,
     teeth: teethNums,
     stages,
-    notes: 'auto:odontogram',
+    notes: ODONTOGRAM_AUTO_PLAN_NOTE,
   })
 
   const planId = saved?.id || saved?.data?.id || open?.id
