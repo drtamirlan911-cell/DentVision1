@@ -23,7 +23,7 @@ export function ProfileTab() {
     queryFn: () => api.apiRequest('/api/patient-portal/me'),
     retry: false,
   });
-  const patient = data?.data;
+  const patient = data;
 
   useEffect(() => {
     if (!patient || patient.noPatientRecord) return;
