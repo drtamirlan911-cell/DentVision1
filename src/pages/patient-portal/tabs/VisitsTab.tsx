@@ -57,7 +57,20 @@ export function VisitsTab() {
   return (
     <div className="space-y-3">
       {items.map((visit: any) => {
-        const treatment = clinicalText(visit.treatment);
+        const treatment = visit.treatment && typeof visit.treatment === 'object' && !Array.isArray(visit.treatment)
+          ? visit.treatment as Record<string, unknown>
+          : {};
+        const treatmentSections = [
+          ['icd10Codes', t('patientPortal.visits.icd10')],
+          ['plan', t('patientPortal.visits.treatmentPlan')],
+          ['proceduresDone', t('patientPortal.visits.proceduresDone')],
+          ['prescriptions', t('patientPortal.visits.prescriptions')],
+          ['nextVisitDate', t('patientPortal.visits.nextVisitDate')],
+        ].map(([key, label]) => ({
+          key,
+          label,
+          value: clinicalText(treatment[key]),
+        })).filter((entry) => entry.value);
         return (
           <Card key={visit.id} padding="md">
             <CardHeader>
@@ -77,12 +90,12 @@ export function VisitsTab() {
                   <p className="mt-1 whitespace-pre-wrap text-sm text-txt-secondary">{visit.anamnesis}</p>
                 </section>
               )}
-              {treatment && (
-                <section>
-                  <p className="text-xs font-semibold text-txt-muted">{t('patientPortal.visits.treatment')}</p>
-                  <p className="mt-1 whitespace-pre-wrap text-sm text-txt-secondary">{treatment}</p>
+              {treatmentSections.map((entry) => (
+                <section key={entry.key}>
+                  <p className="text-xs font-semibold text-txt-muted">{entry.label}</p>
+                  <p className="mt-1 whitespace-pre-wrap text-sm text-txt-secondary">{entry.value}</p>
                 </section>
-              )}
+              ))}
               <p className="border-t border-bdr-subtle pt-2 text-xs text-txt-ghost">
                 {visit.doctor?.firstName} {visit.doctor?.lastName}
                 {visit.clinic?.name ? ` — ${visit.clinic.name}` : ''}
