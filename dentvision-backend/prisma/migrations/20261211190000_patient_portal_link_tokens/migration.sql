@@ -37,7 +37,7 @@ BEGIN
   ) THEN
     ALTER TABLE "patient_portal_link_tokens"
       ADD CONSTRAINT "patient_portal_link_tokens_createdById_fkey"
-      FOREIGN KEY ("createdById") REFERENCES "User"("id")
+      FOREIGN KEY ("createdById") REFERENCES "users"("id")
       ON DELETE SET NULL ON UPDATE CASCADE;
   END IF;
 END $$;
