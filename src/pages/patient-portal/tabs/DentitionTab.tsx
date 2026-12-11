@@ -17,7 +17,7 @@ import {
   type SurfaceKey,
 } from '@/lib/odontogram';
 import * as api from '@/utils/api';
-import { useFormatters, TabLoader, TabError } from '../shared';
+import { TabLoader, TabError } from '../shared';
 
 const STATUS_TRANSLATION_KEYS: Record<string, string> = {
   healthy: 'healthy',
@@ -45,7 +45,6 @@ function translatedStatus(value: unknown, t: (key: string) => string): string {
 
 export function DentitionTab() {
   const { t } = useTranslation();
-  const fmt = useFormatters();
   const [dentition, setDentition] = useState<Dentition>('permanent');
   const [selectedTooth, setSelectedTooth] = useState<number | null>(null);
 
@@ -95,9 +94,8 @@ export function DentitionTab() {
         aria-label={label}
         aria-pressed={isSelected}
         onClick={() => setSelectedTooth(number)}
-        className="flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border border-transparent px-0.5 py-1 text-txt-muted transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50"
+        className={`flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border px-0.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50 ${isSelected ? 'border-dv-gold/50 bg-dv-gold/10 text-txt-primary' : 'border-transparent text-txt-muted hover:bg-surface-2'}`}
         data-selected={isSelected ? 'true' : 'false'}
-        style={isSelected ? { background: 'var(--color-surface-2, rgba(180, 145, 75, 0.12))', borderColor: 'var(--color-dv-gold, #b8914b)' } : undefined}
       >
         <AnatomicalToothSvg
           toothNumber={number}
