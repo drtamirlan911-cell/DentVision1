@@ -228,7 +228,7 @@ export function ClinicalOdontogram({
               <div className="pointer-events-none absolute left-[25%] bottom-[18%] h-[10%] border-l border-dashed border-bdr-subtle/25" aria-hidden />
               <div className="pointer-events-none absolute left-[75%] bottom-[18%] h-[10%] border-l border-dashed border-bdr-subtle/25" aria-hidden />
               {upper.map((n, index) => <ArchTooth key={n} n={n} index={index} count={upper.length} upper patientTeeth={patientTeeth} selectedTooth={selectedTooth} tool={readOnly ? null : tool} onApplyStatus={readOnly ? undefined : handleApplyStatus} onToothClick={onToothClick} toothSize={toothSize} />)}
-              {lower.map((n, index) => <ArchTooth key={n} n={n} index={index} count={lower.length} upper={false} patientTeeth={patientTeeth} selectedTooth={selectedTooth} tool={tool} onApplyStatus={handleApplyStatus} onToothClick={onToothClick} toothSize={toothSize} />)}
+              {lower.map((n, index) => <ArchTooth key={n} n={n} index={index} count={lower.length} upper={false} patientTeeth={patientTeeth} selectedTooth={selectedTooth} tool={readOnly ? null : tool} onApplyStatus={readOnly ? undefined : handleApplyStatus} onToothClick={onToothClick} toothSize={toothSize} />)}
             </div>
             <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[9px] text-txt-muted">
               <span>{t('diagnostics.surface_legend')}</span>
@@ -243,11 +243,11 @@ export function ClinicalOdontogram({
                 {STATUS_META[s]?.label || statusLabel(s)}
               </button>
             ))}
-          </div>
+          </div>}
 
           {!readOnly && <div className="mt-3 flex items-center justify-center gap-2 text-center text-[10px] text-txt-muted">
             {tool ? <><span className="h-2 w-2 rounded-full" style={{ background: STATUS_META[tool]?.color }} />{STATUS_META[tool]?.label || statusLabel(tool)} → выберите зуб</> : 'Клик по зубу открывает его клинический контекст'}
-          </div>
+          </div>}
         </section>
 
         <aside className={cn('border-t border-bdr-subtle bg-surface-1/40 xl:border-l xl:border-t-0', !open && 'hidden xl:block')}>
@@ -292,7 +292,7 @@ export function ClinicalOdontogram({
                 <Button size="sm" variant="secondary" onClick={() => onAction?.('note', selectedTooth)} icon={<FileText size={13} />}>Заметка</Button>
                 <Button size="sm" variant="secondary" onClick={() => onAction?.('photo', selectedTooth)} icon={<ImageIcon size={13} />}>Фото</Button>
                 <Button size="sm" variant="secondary" onClick={() => setPendingClearTooth(selectedTooth ?? null)} icon={<RotateCcw size={13} />}>Сброс</Button>
-              </div>
+              </div>}
 
               {!readOnly && pendingClearTooth !== null && (
                 <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3" role="alert" data-testid="clinical-odontogram-clear-confirmation">
