@@ -1,7 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { PARTNER_ECONOMICS_POLICY_EFFECTIVE_DATE, PARTNER_ECONOMICS_POLICY_VERSION, calculatePartnerBranchSubscriptionQuote, calculatePartnerTransactionFee, resolveAcademyRevenueSplit } from './partnerEconomics.js';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { PARTNER_ECONOMICS_POLICY_EFFECTIVE_DATE, PARTNER_ECONOMICS_POLICY_VERSION, STANDARD_SUPPLIER_TAKE_RATE_BPS, STANDARD_SUPPLIER_TAKE_RATE_PERCENT, calculatePartnerBranchSubscriptionQuote, calculatePartnerTransactionFee, resolveAcademyRevenueSplit } from './partnerEconomics.js';
+
+const startupSource = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/index.ts'), 'utf8');
+const legalServiceSource = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/legal/legal.service.ts'), 'utf8');
 
 describe('canonical partner economics v1.3', () => {
+  it('uses one 8% standard supplier rate in checkout, legal onboarding and legacy backfill', () => {
+    expect(STANDARD_SUPPLIER_TAKE_RATE_BPS).toBe(800);
+    expect(STANDARD_SUPPLIER_TAKE_RATE_PERCENT).toBe(8);
+    expect(calculatePartnerTransactionFee({
+      domain: 'MARKETPLACE_SALE',
+      grossAmountKzt: 10_000,
+      supplierTier: 'STANDARD',
+    }).commissionKzt).toBe(800);
+
+    expect(legalServiceSource).toContain('SUPPLIER: STANDARD_SUPPLIER_TAKE_RATE_PERCENT');
+    expect(legalServiceSource).toContain('RESELLER: STANDARD_SUPPLIER_TAKE_RATE_PERCENT');
+    expect(startupSource).toContain('commission: STANDARD_SUPPLIER_TAKE_RATE_PERCENT');
+    expect(startupSource).toContain('commissionRate: STANDARD_SUPPLIER_TAKE_RATE_BPS');
+    // Existing legal agreements are not repriced by a later startup.
+    expect(startupSource).toContain('if (existing) continue;');
+  });
   it.each([[5_000, 500], [10_000, 700], [50_000, 3_000]])('calculates diagnostic fee', (gross, expected) => {
     expect(calculatePartnerTransactionFee({ domain: 'DIAGNOSTIC_STUDY', grossAmountKzt: gross }).commissionKzt).toBe(expected);
   });
