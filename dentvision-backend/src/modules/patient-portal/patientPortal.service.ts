@@ -26,7 +26,7 @@ export async function getTreatmentPlans(patientId: string) {
 
 export async function getVisits(patientId: string) {
   const patient = await (prisma as any).patient.findUnique({ where: { id: patientId }, select: { clinic: { select: { id: true, name: true } } } });
-  const visits = await (prisma as any).visit.findMany({ where: { patientId }, select: { id: true, date: true, diagnosis: true, complaints: true, anamnesis: true, treatment: true, doctorId: true }, orderBy: { date: 'desc' }, take: 50 });
+  const visits = await (prisma as any).visit.findMany({ where: { patientId, deletedAt: null }, select: { id: true, date: true, diagnosis: true, complaints: true, anamnesis: true, treatment: true, doctorId: true }, orderBy: { date: 'desc' }, take: 50 });
   const ids = [...new Set(visits.map((v: any) => v.doctorId).filter(Boolean))]; const doctors = ids.length ? await (prisma as any).user.findMany({ where: { id: { in: ids } }, select: { id: true, firstName: true, lastName: true } }) : []; const map = new Map(doctors.map((d: any) => [d.id, d]));
   return visits.map((v: any) => ({ id: v.id, date: v.date, diagnosis: v.diagnosis, complaints: v.complaints, anamnesis: v.anamnesis, treatment: v.treatment, doctor: map.get(v.doctorId) || null, clinic: patient?.clinic || null }));
 }
