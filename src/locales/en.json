@@ -1443,7 +1443,12 @@
       "anamnesis": "Medical background",
       "treatment": "Treatment performed",
       "loadMore": "Load earlier visits",
-      "loadMoreError": "Could not load the next records. Please try again."
+      "loadMoreError": "Could not load the next records. Please try again.",
+      "icd10": "ICD-10 code",
+      "treatmentPlan": "Treatment plan",
+      "proceduresDone": "Procedures performed",
+      "prescriptions": "Prescriptions and recommendations",
+      "nextVisitDate": "Next visit"
     },
     "payments": {
       "summary": {
