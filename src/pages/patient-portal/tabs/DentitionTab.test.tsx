@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { STATUS_META } from '@/lib/odontogram';
 
 const { useQueryMock } = vi.hoisted(() => ({
   useQueryMock: vi.fn(),
@@ -40,7 +41,7 @@ describe('patient dental chart', () => {
     render(<DentitionTab />);
 
     const tooth = screen.getByRole('button', {
-      name: 'patientPortal.dentition.tooth 16: diagnostics.caries',
+      name: `patientPortal.dentition.tooth 16: ${STATUS_META.caries.label}`,
     });
     expect(tooth).toBeTruthy();
     fireEvent.click(tooth);
@@ -48,7 +49,7 @@ describe('patient dental chart', () => {
     expect(screen.getByText('K02.1')).toBeTruthy();
     expect(screen.getByText('Осмотрено врачом')).toBeTruthy();
     expect(screen.getByText('diagnostics.surface_occl')).toBeTruthy();
-    expect(screen.getAllByText('diagnostics.caries').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(STATUS_META.caries.label).length).toBeGreaterThan(0);
   });
 
   it('shows a clear empty state when the patient chart has not been recorded', () => {
