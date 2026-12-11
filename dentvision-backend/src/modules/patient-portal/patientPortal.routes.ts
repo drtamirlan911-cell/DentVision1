@@ -117,6 +117,13 @@ patientPortalRouter.get('/me/summary', async (req: AuthRequest, res) => {
 });
 
 
+function getPortalPageOptions(req: AuthRequest) {
+  return {
+    limit: Number.parseInt(String(req.query.limit ?? '50'), 10),
+    offset: Number.parseInt(String(req.query.offset ?? '0'), 10),
+  };
+}
+
 function resolvePatientId(req: AuthRequest): string | null { return (req as any)._patientId || req.user?.id || null; }
 async function ensurePatient(req: AuthRequest, res: any, next: any) { const match = await resolvePatientForUser(req.user!); if (!match) return res.status(403).json({ ok: false, error: 'Patient record not found. Ask your clinic to link your account.' }); (req as any)._patientId = match.id; return next(); }
 
@@ -185,17 +192,14 @@ patientPortalRouter.get('/medical-history', ensurePatient, async (req: AuthReque
   }
 });
 
-patientPortalRouter.get('/appointments', ensurePatient, async (req: AuthRequest, res) => { try { return res.json({ ok: true, data: await portalSvc.getAppointments(resolvePatientId(req)) }); } catch (e: any) { return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); } });
+patientPortalRouter.get('/appointments', ensurePatient, async (req: AuthRequest, res) => { try { return res.json({ ok: true, data: await portalSvc.getAppointments(resolvePatientId(req), getPortalPageOptions(req)) }); } catch (e: any) { return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); } });
 patientPortalRouter.get('/treatments', ensurePatient, async (req: AuthRequest, res) => { try { return res.json({ ok: true, data: await portalSvc.getTreatments(resolvePatientId(req)) }); } catch (e: any) { return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); } });
-patientPortalRouter.get('/treatment-plans', ensurePatient, async (req: AuthRequest, res) => { try { return res.json({ ok: true, data: await portalSvc.getTreatmentPlans(resolvePatientId(req)) }); } catch (e: any) { return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); } });
-patientPortalRouter.get('/visits', ensurePatient, async (req: AuthRequest, res) => { try { return res.json({ ok: true, data: await portalSvc.getVisits(resolvePatientId(req), {
-        limit: Number.parseInt(String(req.query.limit ?? '50'), 10),
-        offset: Number.parseInt(String(req.query.offset ?? '0'), 10),
-      }) }); } catch (e: any) { return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); } });
-patientPortalRouter.get('/invoices', ensurePatient, async (req: AuthRequest, res) => { try { return res.json({ ok: true, data: await portalSvc.getInvoices(resolvePatientId(req)) }); } catch (e: any) { return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); } });
-patientPortalRouter.get('/documents', ensurePatient, async (req: AuthRequest, res) => { try { return res.json({ ok: true, data: await portalSvc.getDocuments(resolvePatientId(req)) }); } catch (e: any) { return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); } });
+patientPortalRouter.get('/treatment-plans', ensurePatient, async (req: AuthRequest, res) => { try { return res.json({ ok: true, data: await portalSvc.getTreatmentPlans(resolvePatientId(req), getPortalPageOptions(req)) }); } catch (e: any) { return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); } });
+patientPortalRouter.get('/visits', ensurePatient, async (req: AuthRequest, res) => { try { return res.json({ ok: true, data: await portalSvc.getVisits(resolvePatientId(req), getPortalPageOptions(req)) }); } catch (e: any) { return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); } });
+patientPortalRouter.get('/invoices', ensurePatient, async (req: AuthRequest, res) => { try { return res.json({ ok: true, data: await portalSvc.getInvoices(resolvePatientId(req), getPortalPageOptions(req)) }); } catch (e: any) { return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); } });
+patientPortalRouter.get('/documents', ensurePatient, async (req: AuthRequest, res) => { try { return res.json({ ok: true, data: await portalSvc.getDocuments(resolvePatientId(req), getPortalPageOptions(req)) }); } catch (e: any) { return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); } });
 patientPortalRouter.get('/documents/:id/content', ensurePatient, async (req: AuthRequest, res) => { try { const pid = resolvePatientId(req); const doc = await (prisma as any).document.findFirst({ where: { id: req.params.id, patientId: pid }, select: { url: true, type: true, name: true } }); if (!doc) return res.status(404).json({ ok: false, error: 'Документ не найден' }); const url = String(doc.url || ''); if (url.startsWith('data:text/plain')) { const base64Match = url.match(/;base64,(.+)$/); const content = base64Match ? Buffer.from(base64Match[1], 'base64').toString('utf-8') : decodeURIComponent(url.replace(/^data:text\/plain;charset=utf-8,/, '')); res.setHeader('Content-Type', 'text/plain; charset=utf-8'); res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(doc.name || 'document')}.txt"`); return res.send(content); } if (url.startsWith('http://') || url.startsWith('https://')) return res.redirect(url); if (isStorageKey(url)) { if (!storageConfigured()) return res.status(503).json({ ok: false, error: 'Файловое хранилище не настроено' }); return res.redirect(await signedDownloadUrl(keyFromStorageUrl(url))); } return res.status(410).json({ ok: false, error: 'Документ недоступен для скачивания' }); } catch (e: any) { return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); } });
-patientPortalRouter.get('/diagnostics', ensurePatient, async (req: AuthRequest, res) => { try { return res.json({ ok: true, data: await portalSvc.getDiagnostics(resolvePatientId(req)) }); } catch (e: any) { return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); } });
+patientPortalRouter.get('/diagnostics', ensurePatient, async (req: AuthRequest, res) => { try { return res.json({ ok: true, data: await portalSvc.getDiagnostics(resolvePatientId(req), getPortalPageOptions(req)) }); } catch (e: any) { return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); } });
 patientPortalRouter.put('/me/profile', ensurePatient, async (req: AuthRequest, res) => {
   try {
     const pid = resolvePatientId(req);
