@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
 import { Link2, ShieldCheck } from 'lucide-react';
 
 import { Button } from '@/components/ui/ds/Button';
@@ -9,31 +10,45 @@ import { useToast } from '@/components/ui/ds/Toast';
 import * as api from '@/utils/api';
 import { TabLoader, TabError } from './shared';
 
-function ClaimPatientCard() {
+function tokenFromInput(value: string): string {
+  const text = value.trim();
+  try {
+    const parsed = new URL(text);
+    return parsed.searchParams.get('invite') || text;
+  } catch {
+    return text;
+  }
+}
+
+function ClaimPatientCard({ initialToken, onClaimed }: { initialToken: string; onClaimed: () => void }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const [iin, setIin] = useState('');
+  const [token, setToken] = useState(initialToken);
   const [error, setError] = useState('');
-  const digits = iin.replace(/[^0-9]/g, '');
+  const [submitting, setSubmitting] = useState(false);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (digits.length !== 12) {
-      setError(t('patientPortal.claim.invalidIin'));
+    const invitationToken = tokenFromInput(token);
+    if (invitationToken.length < 40) {
+      setError(t('patientPortal.claim.invalidToken'));
       return;
     }
     setError('');
+    setSubmitting(true);
     try {
       await api.apiRequest('/api/patient-portal/claim', {
         method: 'POST',
-        body: JSON.stringify({ iin: digits }),
+        body: JSON.stringify({ token: invitationToken }),
       });
-      setIin('');
       toast.success(t('patientPortal.claim.success'));
+      onClaimed();
       await queryClient.invalidateQueries({ queryKey: ['pp-me'] });
     } catch (claimError: any) {
       setError(claimError?.message || t('patientPortal.claim.error'));
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -50,22 +65,20 @@ function ClaimPatientCard() {
           </div>
           <form onSubmit={submit} className="space-y-3">
             <label className="block space-y-1.5">
-              <span className="text-sm font-medium text-txt-primary">{t('patientPortal.claim.iin')}</span>
+              <span className="text-sm font-medium text-txt-primary">{t('patientPortal.claim.inviteLink')}</span>
               <input
                 type="text"
-                inputMode="numeric"
                 autoComplete="off"
-                maxLength={12}
-                value={iin}
-                onChange={(event) => { setIin(event.target.value.replace(/[^0-9]/g, '').slice(0, 12)); setError(''); }}
-                placeholder="000000000000"
-                className="min-h-12 w-full rounded-xl border border-bdr-subtle bg-surface-0 px-4 text-base tracking-[0.15em] text-txt-primary outline-none transition focus:border-dv-gold focus:ring-2 focus:ring-dv-gold/20"
+                value={token}
+                onChange={(event) => { setToken(event.target.value); setError(''); }}
+                placeholder={t('patientPortal.claim.placeholder')}
+                className="min-h-12 w-full rounded-xl border border-bdr-subtle bg-surface-0 px-4 text-sm text-txt-primary outline-none transition focus:border-dv-gold focus:ring-2 focus:ring-dv-gold/20"
                 aria-describedby="patient-card-claim-hint"
               />
             </label>
             <p id="patient-card-claim-hint" className="text-xs leading-relaxed text-txt-muted">{t('patientPortal.claim.hint')}</p>
             {error && <p role="alert" className="text-sm text-error">{error}</p>}
-            <Button type="submit" className="min-h-11 w-full" disabled={digits.length !== 12}>
+            <Button type="submit" className="min-h-11 w-full" disabled={tokenFromInput(token).length < 40 || submitting} loading={submitting}>
               {t('patientPortal.claim.submit')}
             </Button>
           </form>
@@ -80,6 +93,8 @@ function ClaimPatientCard() {
 }
 
 export function PatientRecordGate({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['pp-me'],
     queryFn: () => api.apiRequest('/api/patient-portal/me'),
@@ -88,7 +103,19 @@ export function PatientRecordGate({ children }: { children: React.ReactNode }) {
 
   if (isLoading) return <div className="mx-auto max-w-5xl p-4 sm:p-6"><TabLoader /></div>;
   if (isError) return <div className="mx-auto max-w-5xl p-4 sm:p-6"><TabError onRetry={refetch} /></div>;
-  if (data?.data?.noPatientRecord) return <ClaimPatientCard />;
+  if (data?.data?.noPatientRecord) {
+    return (
+      <ClaimPatientCard
+        initialToken={searchParams.get('invite') || ''}
+        onClaimed={() => {
+          const next = new URLSearchParams(searchParams);
+          next.delete('invite');
+          setSearchParams(next, { replace: true });
+          void queryClient.invalidateQueries({ queryKey: ['pp-me'] });
+        }}
+      />
+    );
+  }
 
   return <>{children}</>;
 }
