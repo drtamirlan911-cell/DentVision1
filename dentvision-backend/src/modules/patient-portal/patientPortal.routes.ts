@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { createHash } from 'node:crypto';
 import prisma from '../../lib/prisma.js';
 import { authenticate } from '../../middleware/auth.js';
 import { requireConsent } from '../../middleware/consentGate.js';
@@ -19,32 +20,61 @@ patientPortalRouter.use(authenticate);
 
 /** Registration claim is intentionally before the medical-data consent gate.
  * It only links an already-existing card and does not expose medical data. */
+/** Claim only with a short-lived, single-use invitation issued by clinic staff. */
 patientPortalRouter.post('/claim', async (req: AuthRequest, res) => {
   try {
-    const iin = String(req.body?.iin || '');
-    const releaseId = typeof req.body?.releaseId === 'string' ? req.body.releaseId : null;
-    const hash = hmacIin(iin);
-    if (!hash) return res.status(400).json({ ok: false, error: 'ИИН обязателен и должен содержать 12 цифр' });
-    let clinicId: string | null = null;
-    let releasePatientId: string | null = null;
-    if (releaseId) {
-      const release = await prisma.treatmentPlanRelease.findFirst({ where: { id: releaseId, status: 'approved', publishedAt: { not: null } }, select: { clinicId: true, patientId: true } });
-      if (!release) return res.status(404).json({ ok: false, error: 'Публичный план не найден или больше недоступен' });
-      clinicId = release.clinicId;
-      releasePatientId = release.patientId;
+    const token = String(req.body?.token || '').trim();
+    if (!/^[A-Za-z0-9_-]{40,128}$/.test(token)) {
+      return res.status(400).json({ ok: false, error: 'Ссылка для привязки недействительна или истекла' });
     }
-    const patient = await prisma.patient.findFirst({ where: { iinHash: hash, userId: null, ...(clinicId ? { clinicId } : {}) }, select: { id: true, clinicId: true } });
-    if (!patient) return res.status(404).json({ ok: false, error: 'Не найдена подходящая карточка пациента в этой клинике' });
-    if (releasePatientId && patient.id !== releasePatientId) return res.status(403).json({ ok: false, error: 'Данные пациента не совпадают с карточкой плана' });
-    const existing = await prisma.patient.findFirst({ where: { userId: req.user!.id }, select: { id: true, clinicId: true } });
-    if (existing && existing.id !== patient.id) return res.status(409).json({ ok: false, error: 'Аккаунт уже привязан к другой карточке пациента' });
-    const linked = await prisma.patient.updateMany({ where: { id: patient.id, userId: null }, data: { userId: req.user!.id } });
-    if (linked.count !== 1) return res.status(409).json({ ok: false, error: 'Карточка уже была привязана. Повторите вход.' });
-    return res.json({ ok: true, data: { linked: true, patientId: patient.id, clinicId: patient.clinicId, matchedBy: 'iin' } });
-  } catch (e: any) { return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); }
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const now = new Date();
+    const result = await prisma.$transaction(async (tx: any) => {
+      const invitation = await tx.patientPortalLinkToken.findFirst({
+        where: { tokenHash, usedAt: null, expiresAt: { gt: now } },
+        select: { id: true, patientId: true },
+      });
+      if (!invitation) return { kind: 'invalid' as const };
+
+      const patient = await tx.patient.findFirst({
+        where: { id: invitation.patientId, deletedAt: null },
+        select: { id: true, clinicId: true, userId: true },
+      });
+      if (!patient) return { kind: 'invalid' as const };
+      if (patient.userId && patient.userId !== req.user!.id) return { kind: 'claimed' as const };
+
+      const existing = await tx.patient.findFirst({
+        where: { userId: req.user!.id, clinicId: patient.clinicId, deletedAt: null },
+        select: { id: true },
+      });
+      if (existing && existing.id !== patient.id) return { kind: 'account-conflict' as const };
+
+      if (!patient.userId) {
+        const linked = await tx.patient.updateMany({
+          where: { id: patient.id, userId: null, deletedAt: null },
+          data: { userId: req.user!.id },
+        });
+        if (linked.count !== 1) return { kind: 'claimed' as const };
+      }
+
+      const consumed = await tx.patientPortalLinkToken.updateMany({
+        where: { id: invitation.id, usedAt: null, expiresAt: { gt: now } },
+        data: { usedAt: now },
+      });
+      if (consumed.count !== 1) throw new Error('PATIENT_PORTAL_INVITATION_RACE');
+      return { kind: 'linked' as const, clinicId: patient.clinicId };
+    });
+
+    if (result.kind === 'invalid') return res.status(404).json({ ok: false, error: 'Ссылка для привязки недействительна или истекла' });
+    if (result.kind === 'claimed') return res.status(409).json({ ok: false, error: 'Эта ссылка уже использована. Попросите клинику выдать новую.' });
+    if (result.kind === 'account-conflict') return res.status(409).json({ ok: false, error: 'В этом аккаунте уже связана другая карта этой клиники.' });
+    return res.json({ ok: true, data: { linked: true, clinicId: result.clinicId, matchedBy: 'clinic_invitation' } });
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: 'Не удалось привязать карту. Попробуйте позже.' });
+  }
 });
 
-patientPortalRouter.post('/link', async (req: AuthRequest, res) => { try { const body = req.body || {}; const clinicId = body.clinicId as string; if (!clinicId) return res.status(400).json({ ok: false, error: 'clinicId обязателен' }); if (await isClinicOrganizationArchived(clinicId)) return res.status(404).json({ ok: false, error: 'Клиника не найдена' }); const clinic = await (prisma as any).clinic.findUnique({ where: { id: clinicId }, select: { id: true, name: true } }); if (!clinic) return res.status(404).json({ ok: false, error: 'Клиника не найдена' }); const phoneHint = typeof body.phone === 'string' ? body.phone : null; const match = await resolvePatientForUser(req.user!, { clinicId: clinic.id, phoneHint }); if (match) return res.json({ ok: true, data: { clinicName: clinic.name, alreadyLinked: match.via === 'userId', linkedExisting: match.via !== 'userId', matchedBy: match.via } }); return res.status(403).json({ ok: false, error: 'Не найдено существующее приглашение или карточка пациента для этой клиники' }); } catch (e: any) { return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); } });
+patientPortalRouter.post('/link', async (req: AuthRequest, res) => { try { const body = req.body || {}; const clinicId = body.clinicId as string; if (!clinicId) return res.status(400).json({ ok: false, error: 'clinicId обязателен' }); if (await isClinicOrganizationArchived(clinicId)) return res.status(404).json({ ok: false, error: 'Клиника не найдена' }); const clinic = await (prisma as any).clinic.findUnique({ where: { id: clinicId }, select: { id: true, name: true } }); if (!clinic) return res.status(404).json({ ok: false, error: 'Клиника не найдена' }); const match = await resolvePatientForUser(req.user!, { clinicId: clinic.id }); if (match) return res.json({ ok: true, data: { clinicName: clinic.name, alreadyLinked: match.via === 'userId', linkedExisting: match.via !== 'userId', matchedBy: match.via } }); return res.status(403).json({ ok: false, error: 'Аккаунт ещё не связан с картой. Попросите клинику выдать одноразовую ссылку для привязки' }); } catch (e: any) { return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); } });
 
 patientPortalRouter.use(requireConsent());
 
