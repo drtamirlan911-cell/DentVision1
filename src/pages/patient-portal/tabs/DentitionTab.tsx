@@ -8,7 +8,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/ds/Car
 import { EmptyState } from '@/components/ui/ds/EmptyState';
 import {
   archTeeth,
-  getSurfaceDisplayKey,
   getSurfaceTranslationKey,
   normalizeTooth,
   STATUS_META,
