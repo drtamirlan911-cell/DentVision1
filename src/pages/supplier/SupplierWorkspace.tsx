@@ -688,6 +688,7 @@ export default function SupplierWorkspace() {
 
       {tab === 'overview' && (
         <WorkspaceRoleStart
+          compact
           roleLabel={supplierRoleGuide.roleLabel}
           heading={supplierRoleGuide.heading}
           description={supplierRoleGuide.description}
