@@ -130,11 +130,28 @@ async function writeEvidence(page: Page, role: AgentRole, viewportId: string, ch
   // and HTML at every checkpoint made CI artifacts exceed 1.7 GB.
   const detailedCheckpoint = checkpoint === '00_entry' || checkpoint.startsWith('01_') || checkpoint.includes('_after_action') || checkpoint.endsWith('_read_only') || checkpoint.endsWith('_read_only_scrolled');
   if (detailedCheckpoint) {
+    // The route text can be ready while a Framer Motion page-entry animation is
+    // still fading in. Wait for first-level route containers inside <main> to
+    // reach their final opacity before capturing; otherwise valid screens look
+    // artificially dim in the evidence even though no modal/backdrop is open.
+    await page.waitForFunction(() => {
+      const main = document.querySelector('main,[role="main"]');
+      if (!main) return false;
+      const routeRoots = Array.from(main.querySelectorAll<HTMLElement>(
+        ':scope > [style*="opacity"], :scope > div > [style*="opacity"]',
+      ));
+      return routeRoots.every((element) => Number.parseFloat(getComputedStyle(element).opacity || '1') >= 0.99);
+    }, undefined, { timeout: 5000 }).catch(() => undefined);
+
     // Full-page captures at 390px repeatedly exhausted the mobile Chromium
     // renderer in the role matrix. The mobile route still gets a viewport
     // screenshot; document geometry and scroll checkpoints preserve its evidence.
     const fullPageCapture = checkpoint.startsWith('01_') && viewportId !== 'mobile-390';
-    await page.screenshot({ path: path.join(dir, stem + '.png'), fullPage: fullPageCapture });
+    await page.screenshot({
+      path: path.join(dir, stem + '.png'),
+      fullPage: fullPageCapture,
+      animations: 'disabled',
+    });
   }
   // Detailed checkpoints keep bounded text and a screenshot; geometry/accessibility
   // metrics remain available at every checkpoint. HTML DOM dumps are failure-only via trace.
