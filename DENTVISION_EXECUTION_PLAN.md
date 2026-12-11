@@ -1,3 +1,14 @@
+## Follow-up checkpoint — 2026-12-11 (partner first-screen density consistency)
+
+- **Visual evidence reviewed:** supplier-owner mobile and ceramist desktop/mobile screenshots in `visual-evidence-agent-48713289522` show expanded multi-step role guides before the operational KPIs / production queue. The Academy and medical-laboratory workspaces already used the shared compact role-start presentation.
+- **Corrections:** both `SupplierWorkspace.tsx` (overview only) and `DentalLabPlatform.tsx` now pass the existing `compact` option to `WorkspaceRoleStart`. Role, heading, short description and all three workflow steps remain available; the detail steps are collapsed by default. The supplier status badge also now renders lowercase/uppercase status values correctly through the normalization helper and regression tests.
+- **UX contract:** `docs/PRODUCT/CABINET_UX_AND_WORKFLOW_STANDARD.md` §2.10 now requires mobile role guidance to preserve space for the live workload and keep detailed instruction steps expandable rather than expanded by default.
+- **Visual acceptance is pending:** the screenshots above are pre-fix. A fresh exact-head Visual Agent artifact must confirm that the role-guide step lists are collapsed on supplier and dental-lab mobile views, and that KPIs / active work queues move up. Do not infer post-fix visual acceptance from the old images.
+- **Current code checkpoint before this documentation update:** `ea3a1e7aa4b3c2eedb4274df5d7cbcde57613600`. Exact-head CI, Quality Gate, Vercel and role/mobile/visual artifacts must be inspected after this checkpoint.
+- **Release classification: NOT READY.** PR #355 remains unmerged; exact-head regression and the other release blockers remain open.
+
+---
+
 ## Follow-up checkpoint — 2026-12-11 (dental-lab first-screen density)
 
 - **Visual evidence:** the pre-fix Visual Agent mobile capture `ceramist/mobile-390/01__diagnostics_lab_workspace_dental-lab_tab_priority.png` showed the role guide expanded to three full instruction rows above the production counters. It consumed a large portion of the first mobile viewport. The same partner UX already used the component's compact/collapsible mode in the medical-lab and shared diagnostic workspaces.
