@@ -122,7 +122,7 @@ async function ensurePatient(req: AuthRequest, res: any, next: any) { const matc
 
 patientPortalRouter.get('/medical-history', ensurePatient, async (req: AuthRequest, res) => {
   try {
-    const patientId = resolvePatientId(req);
+    const patientId = resolvePatientId(req)!;
     const patient = await (prisma as any).patient.findUnique({
       where: { id: patientId },
       select: { medicalHistory: true, notes: true, updatedAt: true },
