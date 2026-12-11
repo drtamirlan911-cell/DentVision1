@@ -100,7 +100,7 @@ export function DocumentsTab() {
     <>
       <div className="space-y-3">
         {items.map((d: any) => {
-          const isSigned = !!d.signedAt;
+          const isSigned = Boolean(d.signed || d.signedAt);
           return (
             <Card key={d.id} padding="md" className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div className="flex items-start gap-3 min-w-0">
