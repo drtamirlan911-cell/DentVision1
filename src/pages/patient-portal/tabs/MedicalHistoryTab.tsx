@@ -98,6 +98,16 @@ export function MedicalHistoryTab() {
     })
     .filter((entry): entry is { key: string; label: string; text: string } => Boolean(entry));
 
+  if (!clinicNotes && entries.length === 0) {
+    return (
+      <EmptyState
+        icon={<HeartPulse size={28} className="text-dv-gold" />}
+        title={t('patientPortal.empty.medicalHistory')}
+        description={t('patientPortal.empty.medicalHistory_desc')}
+      />
+    );
+  }
+
   return (
     <div className="space-y-3">
       <Card padding="md">
