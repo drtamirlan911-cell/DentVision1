@@ -1,6 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ClipboardList } from 'lucide-react';
+import { Button } from '@/components/ui/ds/Button';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/ds/Card';
 import { EmptyState } from '@/components/ui/ds/EmptyState';
 import * as api from '@/utils/api';
@@ -29,14 +30,20 @@ function clinicalText(value: unknown): string | null {
 
 export function VisitsTab() {
   const { t } = useTranslation();
-  const { data, isLoading, isError, refetch } = useQuery({
+  const query = useInfiniteQuery({
     queryKey: ['pp-visits'],
-    queryFn: () => api.apiRequest('/api/patient-portal/visits'),
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => api.apiRequest(`/api/patient-portal/visits?limit=50&offset=${pageParam}`),
+    getNextPageParam: (lastPage: any, pages) => {
+      const count = Array.isArray(lastPage?.data) ? lastPage.data.length : 0;
+      return count === 50 ? pages.length * 50 : undefined;
+    },
   });
   const fmt = useFormatters();
-  const items = data?.data || [];
-  if (isLoading) return <TabLoader />;
-  if (isError) return <TabError onRetry={refetch} />;
+  const items = query.data?.pages.flatMap((page: any) => page?.data || []) || [];
+
+  if (query.isLoading) return <TabLoader />;
+  if (query.isError && !query.data) return <TabError onRetry={query.refetch} />;
   if (!items.length) {
     return (
       <EmptyState
@@ -84,6 +91,16 @@ export function VisitsTab() {
           </Card>
         );
       })}
+      {query.hasNextPage && (
+        <div className="flex justify-center pt-1">
+          <Button type="button" variant="outline" className="min-h-11" loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
+            {t('patientPortal.visits.loadMore')}
+          </Button>
+        </div>
+      )}
+      {query.isFetchNextPageError && (
+        <p role="alert" className="text-center text-xs text-error">{t('patientPortal.visits.loadMoreError')}</p>
+      )}
     </div>
   );
 }
