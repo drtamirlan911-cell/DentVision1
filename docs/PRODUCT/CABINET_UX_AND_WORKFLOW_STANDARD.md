@@ -182,6 +182,11 @@ All cabinets use the shared platform capabilities instead of re-implementing the
 - During IAM hydration, a clinic cabinet return must not resolve to `/` just because the page list has not loaded yet. Preserve the role-derived clinic home until a non-empty allowed-page list is available.
 - Automated coverage must include: return to the same cabinet from another module; switch A → B → A; same-named organizations of different types; branch selection; role-specific menu visibility; query-backed tab activation; unauthorized-tab fallback; and browser history restoration.
 
+### 2.10 Role-start guidance and first-screen density
+
+- Role-start guidance must identify the employee's responsibility and the next useful action without displacing the operational queue. On mobile, use the compact presentation: keep the role/heading/short description visible and collapse explanatory steps by default; retain all steps for users who choose to expand them.
+- Do not render an expanded multi-step introduction above the work queue when a compact role-start variant already exists for that cabinet. Keep the first screen focused on live workload, exceptions and the next action.
+
 ## 3. Domain-specific operating contracts
 
 ## 3.1 Diagnostic Center OS — RIS/PACS, not just referrals
