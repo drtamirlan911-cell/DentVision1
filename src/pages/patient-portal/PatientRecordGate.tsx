@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
@@ -28,7 +29,7 @@ function ClaimPatientCard({ initialToken, onClaimed }: { initialToken: string; o
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const submit = async (event: React.FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
     const invitationToken = tokenFromInput(token);
     if (invitationToken.length < 40) {
@@ -92,7 +93,7 @@ function ClaimPatientCard({ initialToken, onClaimed }: { initialToken: string; o
   );
 }
 
-export function PatientRecordGate({ children }: { children: React.ReactNode }) {
+export function PatientRecordGate({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const { data, isLoading, isError, refetch } = useQuery({
