@@ -1185,6 +1185,13 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
   test('cross-tenant: Clinic A never exposes Clinic B identity',async({page},info)=>{
     test.skip(info.project.name !== 'role-1280', 'Tenant isolation is a data-scope contract; execute once per CI run');
     const problems=collectors(page);
+    const branchInventoryRequests: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() !== 'GET') return;
+      try {
+        if (new URL(request.url()).pathname === '/api/branches') branchInventoryRequests.push(request.url());
+      } catch { /* ignore non-URL requests */ }
+    });
     await login(page,'owner-a@test.com');
     await activateSeededClinicWorkspace(page);
     // Route changes can settle before the workspace context label is hydrated.
@@ -1201,6 +1208,7 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
     expect(problems.console).toEqual([]);
     expect(problems.page).toEqual([]);
     expect(problems.requests).toEqual([]);
+    expect(branchInventoryRequests, 'workspace switching must not fetch branch inventory until the user opens Филиалы').toEqual([]);
   });
 
   test('anonymous can browse a sanitized Academy course preview', async ({ page }) => {

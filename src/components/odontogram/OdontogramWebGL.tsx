@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { STATUS_META, normalizeTooth, type PatientTeeth } from '@/lib/odontogram';
+import { STATUS_META, normalizeTooth, statusLabel, type PatientTeeth } from '@/lib/odontogram';
 import { getToothMorphology } from './toothMorphology';
 
 type ToothPoint = { tooth: number; x: number; y: number; upper: boolean };
@@ -453,7 +453,7 @@ export function OdontogramWebGL({
             <button
               key={toothNumber}
               type="button"
-              aria-label={`Зуб ${toothNumber} · ${tooth.status || 'Не обследован'}`}
+              aria-label={`Зуб ${toothNumber} · ${tooth.status ? statusLabel(tooth.status) : 'Не обследован'}`}
               aria-pressed={selectedTooth === toothNumber}
               onClick={() => onToothClick(toothNumber)}
             >

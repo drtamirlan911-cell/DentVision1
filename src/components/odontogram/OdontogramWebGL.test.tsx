@@ -73,7 +73,7 @@ describe('WebGL odontogram hit testing', () => {
 });
 
 describe('WebGL odontogram interaction and fallback', () => {
-  it('keeps all permanent FDI teeth keyboard-selectable when WebGL is unavailable', async () => {
+  it('keeps all permanent FDI teeth accessible and selectable when WebGL is unavailable', async () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     const onToothClick = vi.fn();
     const upper = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28];
@@ -83,15 +83,18 @@ describe('WebGL odontogram interaction and fallback', () => {
       <OdontogramWebGL
         upperTeeth={upper}
         lowerTeeth={lower}
-        patientTeeth={{}}
+        patientTeeth={{ 16: { status: 'healthy' } }}
         onToothClick={onToothClick}
       />,
     );
 
     expect(await screen.findByText('WebGL недоступен в этом браузере')).toBeTruthy();
-    const toothButtons = screen.getAllByRole('button', { name: /^Зуб \d+ · healthy$/ });
+    const toothButtons = screen.getAllByRole('button', { name: /^Зуб \d+ · (?:Здоров|Не обследован)$/ });
     expect(toothButtons).toHaveLength(32);
-    fireEvent.click(screen.getByRole('button', { name: 'Зуб 16 · Не обследован' }));
+    expect(new Set(toothButtons.map((button) => button.getAttribute('aria-label')).size).toBe(32);
+    expect(screen.getByRole('button', { name: 'Зуб 16 · Здоров' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Зуб 18 · Не обследован' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Зуб 16 · Здоров' }));
     expect(onToothClick).toHaveBeenCalledWith(16);
   });
 });
