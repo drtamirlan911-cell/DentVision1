@@ -141,7 +141,7 @@ async function writeEvidence(page: Page, role: AgentRole, viewportId: string, ch
         ':scope > [style*="opacity"], :scope > div > [style*="opacity"]',
       ));
       return routeRoots.every((element) => Number.parseFloat(getComputedStyle(element).opacity || '1') >= 0.99);
-    }, undefined, { timeout: 5000 }).catch(() => undefined);
+    }, undefined, { timeout: 5000 });
 
     // Full-page captures at 390px repeatedly exhausted the mobile Chromium
     // renderer in the role matrix. The mobile route still gets a viewport
