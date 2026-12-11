@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { FileImage, FileSignature, Eye, AlertCircle } from 'lucide-react';
 import { Card } from '@/components/ui/ds/Card';
@@ -78,15 +78,19 @@ function SignDocumentModal({ document, onClose }: { document: any; onClose: () =
 
 export function DocumentsTab() {
   const { t } = useTranslation();
-  const { data, isLoading, isError, refetch } = useQuery({
+  const query = useInfiniteQuery({
     queryKey: ['pp-documents'],
-    queryFn: () => api.apiRequest('/api/patient-portal/documents'),
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => api.apiRequest(`/api/patient-portal/documents?limit=50&offset=${pageParam}`),
+    getNextPageParam: (lastPage: any, pages) => Array.isArray(lastPage) && lastPage.length === 50
+      ? pages.length * 50
+      : undefined,
   });
   const fmt = useFormatters();
   const [signDoc, setSignDoc] = useState<any>(null);
-  const items = Array.isArray(data) ? data : [];
-  if (isLoading) return <TabLoader />;
-  if (isError) return <TabError onRetry={refetch} />;
+  const items = query.data?.pages.flatMap((page: any) => Array.isArray(page) ? page : []) || [];
+  if (query.isLoading) return <TabLoader />;
+  if (query.isError && !query.data) return <TabError onRetry={query.refetch} />;
   if (!items.length) {
     return (
       <EmptyState
@@ -136,6 +140,14 @@ export function DocumentsTab() {
           );
         })}
       </div>
+      {query.hasNextPage && (
+        <div className="flex justify-center pt-3">
+          <Button type="button" variant="outline" className="min-h-11" loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
+            {t('patientPortal.documents.loadMore')}
+          </Button>
+        </div>
+      )}
+      {query.isFetchNextPageError && <p role="alert" className="text-center text-xs text-error">{t('patientPortal.documents.loadMoreError')}</p>}
       {signDoc && <SignDocumentModal document={signDoc} onClose={() => setSignDoc(null)} />}
     </>
   );
