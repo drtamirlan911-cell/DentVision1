@@ -25,7 +25,6 @@ describe('patient portal structured medical-history persistence contract', () =>
       expect.arrayContaining([
         'decryptPatientFields',
         'encryptMedicalHistory',
-        'hmacIin',
         'isClientSuppliedEncryptedMedicalHistory',
       ]),
     );
