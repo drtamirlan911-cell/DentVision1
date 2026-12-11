@@ -9,13 +9,14 @@ describe('clinical patient chart access', () => {
     expect(canReadClinicalPatientChart(['medical.read'], 'DOCTOR', true)).toBe(false)
   })
   it('denies backend-excluded operational roles even with a wildcard grant', () => {
-    for (const role of ['ASSISTANT', 'MANAGER', 'LAB', 'SUPPORT', 'STUDENT', 'PATIENT', 'RECEPTION', 'RECEPTIONIST']) {
+    for (const role of ['ASSISTANT', 'MANAGER', 'LAB', 'CASHIER', 'SUPPORT', 'STUDENT', 'PATIENT', 'RECEPTION', 'RECEPTIONIST']) {
       expect(canReadClinicalPatientChart(['*'], role, true)).toBe(false)
     }
   })
-  it('allows a cashier only when the resolved scope really includes medical.read', () => {
+  it('denies cashier clinical-chart reads even if unrelated grants are accidentally added', () => {
     expect(canReadClinicalPatientChart(['patients.read', 'billing.read'], 'CASHIER', true)).toBe(false)
-    expect(canReadClinicalPatientChart(['patients.read', 'medical.read'], 'CASHIER', true)).toBe(true)
+    expect(canReadClinicalPatientChart(['patients.read', 'medical.read'], 'CASHIER', true)).toBe(false)
+    expect(canReadClinicalPatientChart(['*'], 'CASHIER', true)).toBe(false)
   })
   it('uses a conservative role fallback before permissions load', () => {
     for (const role of ['OWNER', 'DIRECTOR', 'ADMIN', 'DOCTOR', 'SUPERADMIN']) {
