@@ -80,6 +80,10 @@ export default function DentalChart() {
 
   // Keep the active patient mounted when the search filter changes.
   const selected = allPatients.find((p: any) => p.id === selectedId) || null;
+  const activeChartIdentityRef = useRef({ patientId: selectedId, contextKey: chartContextKey });
+  // Update synchronously during render: an old request may settle after React
+  // commits a patient/workspace switch but before passive effects run.
+  activeChartIdentityRef.current = { patientId: selectedId, contextKey: chartContextKey };
 
   useEffect(() => {
     if (!selectedId && list.length === 1) {
@@ -159,7 +163,12 @@ export default function DentalChart() {
     }
     const saveGeneration = chartGenerationRef.current;
     const saveRevision = editRevisionRef.current;
-    const isSaveContextCurrent = () => chartGenerationRef.current === saveGeneration;
+    const saveIdentity = { patientId: selected.id, contextKey: chartContextKey };
+    const isSaveContextCurrent = () => (
+      chartGenerationRef.current === saveGeneration
+      && activeChartIdentityRef.current.patientId === saveIdentity.patientId
+      && activeChartIdentityRef.current.contextKey === saveIdentity.contextKey
+    );
     const teethSnapshot = JSON.parse(JSON.stringify(teeth)) as Record<string, any>;
     setSaving(true);
     try {

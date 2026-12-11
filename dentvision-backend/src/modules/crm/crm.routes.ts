@@ -12,6 +12,7 @@ import {
   collectPlanTeeth,
   enrichStages,
   normalizePlanItems,
+  publicTreatmentPlanNotes,
   planTotal,
   stageTotal,
   type TreatmentPlanItems,
@@ -43,14 +44,15 @@ function serializePlan(plan: {
     const items = normalizePlanItems(plan.items);
     const stages = enrichStages(items.stages);
     const computedTotal = planTotal(stages);
+    const clinicianNotes = publicTreatmentPlanNotes(plan.notes);
     return {
       id: plan.id,
       patientId: plan.patientId,
       patientName: plan.patient ? `${plan.patient.firstName} ${plan.patient.lastName}`.trim() : undefined,
       title: plan.title,
       status: plan.status,
-      diagnosis: items.diagnosis ?? (plan.notes === 'auto:odontogram' ? null : plan.notes ?? null),
-      notes: plan.notes,
+      diagnosis: items.diagnosis ?? clinicianNotes,
+      notes: clinicianNotes,
       totalBudget: computedTotal > 0 ? computedTotal : (plan.price ?? items.totalBudget ?? null),
       teeth: collectPlanTeeth(stages).length ? collectPlanTeeth(stages) : (items.teeth || []),
       stages,

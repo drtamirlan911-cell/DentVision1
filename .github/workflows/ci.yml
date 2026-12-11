@@ -62,6 +62,12 @@ jobs:
       - name: Install backend dependencies for backend unit tests
         run: npm ci
         working-directory: dentvision-backend
+      - name: Capture root and backend npm audit reports
+        run: |
+          mkdir -p security-audit
+          npm audit --json > security-audit/root-npm-audit.json || true
+          (cd dentvision-backend && npm audit --json > ../security-audit/backend-npm-audit.json || true)
+          node -e "for (const f of ['security-audit/root-npm-audit.json','security-audit/backend-npm-audit.json']) { try { const r=require('./'+f); console.log(f, JSON.stringify(r.metadata?.vulnerabilities || {})); } catch (e) { console.error(f, 'report unavailable:', e.message); } }"
       - name: Generate system map
         run: npm run system-map --prefix dentvision-backend
       - name: Output generated system map for reconciliation
@@ -69,6 +75,14 @@ jobs:
       - name: Validate generated system map
         run: git diff --exit-code -- docs/SYSTEM_MAP.md
       - run: npm test
+      - name: Upload npm audit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit-reports-${{ github.run_id }}
+          path: security-audit/
+          if-no-files-found: warn
+          retention-days: 14
 
   e2e:
     runs-on: ubuntu-latest
