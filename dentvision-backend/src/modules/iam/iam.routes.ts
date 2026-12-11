@@ -7,7 +7,7 @@ import { resolveUserPermissions } from '../../lib/resolvePermissions.js';
 import { uid } from '../../lib/helpers.js';
 import { resolveClinicAccess } from '../../lib/orgContext.js';
 import { resolveClinicAccess as resolveClinicSubscriptionAccess } from '../billing/planEntitlements.js';
-import { attachWorkspaceBranchHints, buildWorkspaceContexts, roleLabelFor, userRoleForPartnerRole } from './contexts.js';
+import { attachWorkspaceBranchHints, buildWorkspaceContexts, roleLabelFor, shouldAttachMemberPartnerBranchHint, userRoleForPartnerRole } from './contexts.js';
 import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
 import { grantDiagnosticsAccess } from '../diagnostics/diagnostics.service.js';
 import type { ScopeType } from './contexts.js';
