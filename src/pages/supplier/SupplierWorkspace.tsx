@@ -23,6 +23,7 @@ import { SUPPLIER_BENEFITS, PartnerBenefits } from '@/components/PartnerBenefits
 import SupplierTeamTab from './SupplierTeamTab';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { resolveSupplierWorkspaceRoleGuide } from '@/lib/supplierWorkspaceRoleGuide';
+import { getSupplierVerificationStatusLabel, isSupplierVerificationApproved } from '@/lib/supplierWorkspacePresentation';
 import { canAccessSupplierWorkspaceTab, resolveSupplierWorkspaceTab, type SupplierWorkspaceTab } from '@/lib/supplierWorkspaceNavigation';
 
 type TabId = SupplierWorkspaceTab
@@ -35,14 +36,6 @@ interface SupplierCtx {
   roleLabel?: string
   role: string
   supplier?: { id: string; name: string; status: string }
-}
-
-const STATUS_LABEL: Record<string, string> = {
-  PENDING: 'На проверке',
-  DOCUMENTS_REVIEW: 'Проверка документов',
-  VERIFIED: 'Проверен',
-  OFFICIAL_PARTNER: 'Официальный партнёр',
-  SUSPENDED: 'Приостановлен',
 }
 
 const ORDER_STATUS: Record<string, string> = {
@@ -682,11 +675,11 @@ export default function SupplierWorkspace() {
         subtitle={`${me?.name || 'Поставщик'} · заказы клиник, каталог, остатки и отгрузки`}
         icon={<Store size={22} />}
         actions={me && (
-          <Badge variant={me.status === 'VERIFIED' || me.status === 'OFFICIAL_PARTNER' ? 'success' : 'gold'}>
-            {me.status === 'VERIFIED' || me.status === 'OFFICIAL_PARTNER'
+          <Badge variant={isSupplierVerificationApproved(me.status) ? 'success' : 'gold'}>
+            {isSupplierVerificationApproved(me.status)
               ? <ShieldCheck size={12} className="inline mr-1" />
               : <Clock size={12} className="inline mr-1" />}
-            {STATUS_LABEL[me.status] || me.status}
+            {getSupplierVerificationStatusLabel(me.status)}
           </Badge>
         )}
       />
