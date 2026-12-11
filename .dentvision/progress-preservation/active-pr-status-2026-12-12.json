@@ -75,17 +75,23 @@
       },
       "checkpoint_commit": "cc9a0f5a7e2c616a70d39bbe03fbf2e3792c1ac0",
       "checks_on_latest_head": {
-        "ci_run_id": 48858527848,
-        "quality_gate_run_id": 48858527853,
-        "rb034_run_id": 48858527843,
-        "status": "in_progress",
-        "unit_test_job_id": 150242990968,
-        "e2e_job_id": 150242991394,
-        "vercel": {
-          "state": "failure",
+        "ci_run_id": 48860068994,
+        "quality_gate_run_id": 48860069095,
+        "rb034_run_id": 48860068975,
+        "latest_observed": {
+          "frontend-lint": "success",
+          "backend-lint": "success",
+          "focused-context": "success",
+          "RB-034": "success",
+          "lint-test": "in_progress (npm test)",
+          "e2e": "in_progress (Playwright browser installation)",
+          "quality_gate": "in_progress"
+        },
+        "external_status": {
+          "Vercel": "failure",
           "reason": "Deployment rate limited — retry in 24 hours."
         },
-        "note": "Fresh exact-head verification; no results claimed yet."
+        "note": "These observations are for exact head cc9a0f5a7e2c616a70d39bbe03fbf2e3792c1ac0 only."
       },
       "previous_run": {
         "run_id": 48858527848,
@@ -103,6 +109,79 @@
           "Vercel": "failure",
           "reason": "Deployment rate limited — retry in 24 hours."
         }
+      },
+      "scope_inventory": {
+        "changed_files": 189,
+        "additions": 11277,
+        "deletions": 1556,
+        "categories": {
+          "backend/medical-lab": {
+            "files": 5,
+            "additions": 1002,
+            "deletions": 20
+          },
+          "backend/patient-portal": {
+            "files": 9,
+            "additions": 719,
+            "deletions": 194
+          },
+          "backend/other": {
+            "files": 43,
+            "additions": 1730,
+            "deletions": 147
+          },
+          "database/migrations": {
+            "files": 3,
+            "additions": 196,
+            "deletions": 0
+          },
+          "database/schema": {
+            "files": 1,
+            "additions": 22,
+            "deletions": 0
+          },
+          "frontend/lab-diagnostics": {
+            "files": 14,
+            "additions": 794,
+            "deletions": 139
+          },
+          "frontend/patient-portal": {
+            "files": 14,
+            "additions": 1069,
+            "deletions": 161
+          },
+          "frontend/odontogram": {
+            "files": 9,
+            "additions": 645,
+            "deletions": 260
+          },
+          "frontend/other": {
+            "files": 73,
+            "additions": 3880,
+            "deletions": 580
+          },
+          "e2e": {
+            "files": 7,
+            "additions": 272,
+            "deletions": 40
+          },
+          "documentation": {
+            "files": 9,
+            "additions": 922,
+            "deletions": 13
+          },
+          "ci": {
+            "files": 1,
+            "additions": 24,
+            "deletions": 0
+          },
+          "quality-gates": {
+            "files": 1,
+            "additions": 2,
+            "deletions": 2
+          }
+        },
+        "note": "Full first and second changed-file pages reviewed; preserve PR #355 as an integrated workstream. Do not discard files by subsystem label alone."
       }
     },
     {
