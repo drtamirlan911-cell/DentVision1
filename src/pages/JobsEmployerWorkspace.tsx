@@ -504,6 +504,7 @@ export default function JobsEmployerWorkspace() {
       />
 
       <WorkspaceRoleStart
+        compact
         roleLabel={employerRoleGuide.role}
         heading={employerRoleGuide.heading}
         description={employerRoleGuide.description}
