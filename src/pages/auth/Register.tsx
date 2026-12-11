@@ -37,7 +37,7 @@ export default function Register({ onBack }: RegisterProps) {
     && !requestedReturnTo.includes('\\')
     && !requestedReturnTo.startsWith('/login')
     ? requestedReturnTo
-    : role === 'patient' ? '/patient-portal' : '/ai';
+    : role === 'patient' ? '/patient-portal?portal=patient' : '/ai';
   const copy = ROLE_COPY[role] || { title: 'Создать аккаунт DentVision', subtitle: 'Один аккаунт для экосистемы DentVision.' };
   const organizationType = ORGANIZATION_ROLE_TO_TYPE[role];
   const [form, setForm] = useState<RegisterForm>({ name: '', firstName: '', lastName: '', login: '', email: '', phone: '', spec: '', city: '', clinicName: '', password: '', confirmPassword: '' });
