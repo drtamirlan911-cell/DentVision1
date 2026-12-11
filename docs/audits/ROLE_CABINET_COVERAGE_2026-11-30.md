@@ -1,3 +1,12 @@
+## 2026-12-11 visual follow-up — diagnostic workspace heading duplication
+
+- Visual Agent artifact `diagnostic-owner/desktop-1440/01__diagnostics_center_tab_worklist.png` shows the organization context in the global workspace switcher, then repeats “Диагностический центр” in both the DiagnosticsLayout sub-header and the page-level heading. The center/laboratory layout had no secondary navigation in that sub-header, so it consumed vertical space without adding a distinct navigation action.
+- The candidate now suppresses that redundant DiagnosticsLayout header only for diagnostic-center and laboratory contexts; the page-level heading and global organization/workspace context remain. Generic clinic diagnostics retains its compact section header/navigation.
+- The same exact-head review found a backend TypeScript error: `iam.routes.ts` called `shouldAttachMemberPartnerBranchHint` without importing the existing exported helper from `contexts.ts`. The import is corrected without changing the branch-scope policy.
+- These are source corrections grounded in the screenshot and CI log. They are **not yet accepted**: fresh CI, Quality Gate, Vercel Preview and new role-specific visual artifacts must pass on the resulting HEAD. The prior PNG is pre-fix evidence and must not be represented as post-fix acceptance evidence.
+
+---
+
 ## 2026-12-02 follow-up — hide unused diagnostic discovery from clinic finance roles
 
 - Extended the nested diagnostics policy: clinic-only catalog discovery (`centers` / `laboratories`) requires `diagnostics.read`; the diagnostic registration action requires `diagnostics.write`; clinic settings require `settings.manage`.
