@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import prisma from '../../lib/prisma.js';
 import { authenticate } from '../../middleware/auth.js';
 import { requireConsent } from '../../middleware/consentGate.js';
-import { decryptPatientFields, encryptMedicalHistory, hmacIin, isClientSuppliedEncryptedMedicalHistory, isStructuredMedicalHistoryRoot } from '../../lib/phi.js';
+import { decryptPatientFields, encryptMedicalHistory , isClientSuppliedEncryptedMedicalHistory, isStructuredMedicalHistoryRoot } from '../../lib/phi.js';
 import { resolvePatientForUser } from './patientLink.js';
 import { isStorageKey, keyFromStorageUrl, signedDownloadUrl, storageConfigured } from '../../lib/storage.js';
 import * as crossClinicSvc from '../cross-clinic/cross-clinic.service.js';
@@ -18,8 +18,7 @@ function safeErrorKind(error: unknown): 'Error' | 'NonError' {
 export const patientPortalRouter = Router();
 patientPortalRouter.use(authenticate);
 
-/** Registration claim is intentionally before the medical-data consent gate.
- * It only links an already-existing card and does not expose medical data. */
+/** Patient invitation claims run before the medical-data consent gate, but never return clinical data. */
 /** Claim only with a short-lived, single-use invitation issued by clinic staff. */
 patientPortalRouter.post('/claim', async (req: AuthRequest, res) => {
   try {
