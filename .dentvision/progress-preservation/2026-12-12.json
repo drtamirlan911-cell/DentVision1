@@ -1,0 +1,1583 @@
+{
+  "schema_version": 1,
+  "checkpoint_date_utc": "2026-12-12",
+  "repository": "drtamirlan911-cell/DentVision1",
+  "purpose": "Preserve repository progress and provide a recovery point before branch reconciliation.",
+  "invariants": [
+    "Do not force-push or rewrite existing branch history.",
+    "Do not delete branches before complete audit and explicit decision.",
+    "Do not merge unverified or draft pull requests.",
+    "Re-check exact base/head SHAs and CI before every merge.",
+    "Production deployment and production data changes are not authorized by this checkpoint."
+  ],
+  "default_branch": {
+    "name": "main",
+    "sha": "8773371e9bdb450108ae9b630fbf6f9e994c0674"
+  },
+  "branch_inventory": {
+    "count": 282,
+    "pages_captured": 3,
+    "branches": [
+      {
+        "name": "синхронизация-с-базой-данных-0ee69",
+        "head_sha": "063551493637daf9019f7216e096880ee285b962",
+        "protected": false
+      },
+      {
+        "name": "фронтенд-и-бэкенд-интеграция-3fd94",
+        "head_sha": "e8c6b4497a00a75d2fc5ea4e8d84d8175436a041",
+        "protected": false
+      },
+      {
+        "name": "критические-ошибки-и-улучшения-532ea",
+        "head_sha": "21344fe6bbbc1e47bd532253a1728435794d2ece",
+        "protected": false
+      },
+      {
+        "name": "ошибки-в-системе-записи-93495",
+        "head_sha": "1304af24f4bf5b4985bdbda1c9b0cb19129779a4",
+        "protected": false
+      },
+      {
+        "name": "обновление-базы-данных-8b4ee",
+        "head_sha": "3f544e0b215fadd019bf328d255ae0cfbb6b7309",
+        "protected": false
+      },
+      {
+        "name": "проверка-всех-данных-8cd9c",
+        "head_sha": "befae67bb6570771ffe0b7f6334c55c0b6a88d84",
+        "protected": false
+      },
+      {
+        "name": "проблемы-добавления-сотрудников-302b7",
+        "head_sha": "771c313e29be7e924354527a82c446ca1e6622ca",
+        "protected": false
+      },
+      {
+        "name": "реализация-доработок-дашборда-a82b0",
+        "head_sha": "36bca927dc7f481cbd5cb4d4771a61d182ebd35b",
+        "protected": false
+      },
+      {
+        "name": "улучшение-рекомендаций-adc63",
+        "head_sha": "87e4c9ff3ed0b9824a8a0ff1eca52516fe76f0ee",
+        "protected": false
+      },
+      {
+        "name": "agent/release-gate-fix-2026-09-23",
+        "head_sha": "205cd8d28f3595df48e1108285e2917080a12c16",
+        "protected": false
+      },
+      {
+        "name": "agent-work/dentvision1-autonomous-20261113",
+        "head_sha": "93472635f1788f27f4bb6666909ea0a82b339471",
+        "protected": false
+      },
+      {
+        "name": "android-guest-shell-ui-alignment-7928342359698286807",
+        "head_sha": "69ad6c3ddd8c64f61442f914928eecd2c90d768d",
+        "protected": false
+      },
+      {
+        "name": "architecture/ai-code-mode-evaluation-20261107",
+        "head_sha": "66f09d764e23e523dfd997ef4e8e15d4d22b63b4",
+        "protected": false
+      },
+      {
+        "name": "audit/ecosystem-parity-remediation-2026-11-15",
+        "head_sha": "3647184c2f082486614d676981eab55b99546f99",
+        "protected": false
+      },
+      {
+        "name": "audit/full-parity-2026-09-08",
+        "head_sha": "f9d1d65b04c949b2b90dfc62903145ef06fb12d9",
+        "protected": false
+      },
+      {
+        "name": "audit/iin-patient-20260916",
+        "head_sha": "f5b84d1515ee1b95021474393b8858787ef91fa6",
+        "protected": false
+      },
+      {
+        "name": "audit/pre-launch",
+        "head_sha": "c3f90b0d4bf664bd81827536f0b7e8cd5f9b8153",
+        "protected": false
+      },
+      {
+        "name": "audit/safe-sync-2026-09-09",
+        "head_sha": "67b2a918d79f9e4936c633d5d15295b9da971088",
+        "protected": false
+      },
+      {
+        "name": "audit/ui-functional-parity-20260916",
+        "head_sha": "e6881db7b7a81cebff59a1dc7be6064b0465eca4",
+        "protected": false
+      },
+      {
+        "name": "autonomous/ai-employee-safety-20260910",
+        "head_sha": "fb83ac7b7248616eaef41c9e63e82d00c8c8dc65",
+        "protected": false
+      },
+      {
+        "name": "autonomous/android-release-ci-20260910",
+        "head_sha": "69cbd1a8d18ce184e069d3c8cc0788303e95234f",
+        "protected": false
+      },
+      {
+        "name": "autonomous/design-system-ux-20260910",
+        "head_sha": "1322a4fb04adf72b7f589308eec33e608947a703",
+        "protected": false
+      },
+      {
+        "name": "autonomous/mobile-ui-polish-20260910",
+        "head_sha": "e8141213d4f1084125f37292ed96ac978f3421c2",
+        "protected": false
+      },
+      {
+        "name": "autonomous/reconcile-pr247-20260910",
+        "head_sha": "4050e072cc70775a9a6b18f12c8fdea247c29531",
+        "protected": false
+      },
+      {
+        "name": "autonomous/release-control-audit-20261024",
+        "head_sha": "f30119b4f6752e540327666f9f34afe4a17bfe96",
+        "protected": false
+      },
+      {
+        "name": "autonomous/release-hardening-2026-09-10",
+        "head_sha": "8309f16793c0a85b9519232ceefb91ce56dcb418",
+        "protected": false
+      },
+      {
+        "name": "autonomous/restore-execution-log-2026-09-09",
+        "head_sha": "31797ad3cd8b5a574821a6032e458d9d13fde670",
+        "protected": false
+      },
+      {
+        "name": "autonomous/superapp-foundation-2026-09-09",
+        "head_sha": "3c3f9ec211cd9d84ca58d71662972706bcb9eba8",
+        "protected": false
+      },
+      {
+        "name": "backup/rb029-phi-codec-draft-20261113",
+        "head_sha": "03697498af9efda8f2eb631b2b6b3e07c7857e52",
+        "protected": false
+      },
+      {
+        "name": "chore/release-evidence-20260929",
+        "head_sha": "6353243c684ddb58ab6c5e69b6dc0cdf19863aea",
+        "protected": false
+      },
+      {
+        "name": "chore/repo-cleanup",
+        "head_sha": "b78a0434a59a940cea84aed2cc9fc05055e146fc",
+        "protected": false
+      },
+      {
+        "name": "ci/ai-employee-task-gate",
+        "head_sha": "192d0bd2e78805cbee7b23315c9918bae94f21d4",
+        "protected": false
+      },
+      {
+        "name": "claude/business-logic-functions-review-xck4wl",
+        "head_sha": "a544ea4980b4496de9af9b7db1983257a29f0ec3",
+        "protected": false
+      },
+      {
+        "name": "claude/diagnostic-workspace",
+        "head_sha": "244535da0e7a3980a7e65b527f26c9a727cb4591",
+        "protected": false
+      },
+      {
+        "name": "claude/fix-page-lockout",
+        "head_sha": "7b707e0ffc23d19c8381d9d4075a07045ceaeb20",
+        "protected": false
+      },
+      {
+        "name": "claude/person-compensation",
+        "head_sha": "f76c6d73e256c2ad2217df9a090acf9b9255808c",
+        "protected": false
+      },
+      {
+        "name": "claude/platform-page-parity",
+        "head_sha": "ede9b8033a74185578d8bfa1f2f32145f6f98b5b",
+        "protected": false
+      },
+      {
+        "name": "claude/server-page-parity",
+        "head_sha": "cc29c09f09e840ee6e4129c427a757b753438a92",
+        "protected": false
+      },
+      {
+        "name": "cleanup/flatten-repo",
+        "head_sha": "3c908315c4e5d605959b46efd8436ecfadfc9779",
+        "protected": false
+      },
+      {
+        "name": "codex",
+        "head_sha": "b8df8a51a627d2df70119ce3b234036c899c0869",
+        "protected": false
+      },
+      {
+        "name": "codex-9eqne9",
+        "head_sha": "078350d4936219729253e9174f17016a0c290a3c",
+        "protected": false
+      },
+      {
+        "name": "cursor/academy-os-63e2",
+        "head_sha": "1b6157156ed1849566c6ac7545c7c336c0d21c03",
+        "protected": false
+      },
+      {
+        "name": "cursor/academy-payment-qr-ff74",
+        "head_sha": "c0f627d23c9ce4823bf79d62a3f22a4a37ce177a",
+        "protected": false
+      },
+      {
+        "name": "cursor/ai-agents-os-spec-63e2",
+        "head_sha": "7cf3710fb1cfa08b76925727ce7b189a2d26f809",
+        "protected": false
+      },
+      {
+        "name": "cursor/ai-alerts-compact-ff74",
+        "head_sha": "885b10ea24798c46ac62523c1a5a7b4bc4ff7bca",
+        "protected": false
+      },
+      {
+        "name": "cursor/ai-clinic-load-data-ff74",
+        "head_sha": "7c22823e8e04e3a97dd4b7262f1fd260894b19ad",
+        "protected": false
+      },
+      {
+        "name": "cursor/ai-inline-nav-buttons-ff74",
+        "head_sha": "7f8cb040527c031ccfd74b75901534eb92a8e54a",
+        "protected": false
+      },
+      {
+        "name": "cursor/ai-jobs-query-ff74",
+        "head_sha": "6f9b7d26edba4aaa40faaa88998f2e160a247f53",
+        "protected": false
+      },
+      {
+        "name": "cursor/ai-memory-school-tutor-63e2",
+        "head_sha": "4b91c29c6098846cb955016722027eef7f7078b9",
+        "protected": false
+      },
+      {
+        "name": "cursor/ai-os-orchestrator-63e2",
+        "head_sha": "8f15eb40900978045a37638622e407a593bd5d30",
+        "protected": false
+      },
+      {
+        "name": "cursor/ai-preference-learning-ff74",
+        "head_sha": "56723ef8dff5106b45f2393241669eb47573e017",
+        "protected": false
+      },
+      {
+        "name": "cursor/ai-proactive-clinic-load-ff74",
+        "head_sha": "73f650a57f95115e7c4cf5ae4099d2c24294d41d",
+        "protected": false
+      },
+      {
+        "name": "cursor/ai-smart-platform-ff74",
+        "head_sha": "0bfaedecf9a0002b477472e2dba39d0bd8d4c729",
+        "protected": false
+      },
+      {
+        "name": "cursor/ai-strategy-personas-ff74",
+        "head_sha": "2e31ed205fb4557beb359405fffc9a9415cdf592",
+        "protected": false
+      },
+      {
+        "name": "cursor/ai-workspace-premium-ff74",
+        "head_sha": "2f78f17397b8e5f5018b27eee8cbb8860ff4f0c6",
+        "protected": false
+      },
+      {
+        "name": "cursor/app-polish-63e2",
+        "head_sha": "746f0be4ea2f6f9d6ac90733c994354e47455825",
+        "protected": false
+      },
+      {
+        "name": "cursor/audit-api-contracts-63e2",
+        "head_sha": "156686524f0176a133c64dff01f1c4e0f7c64c7f",
+        "protected": false
+      },
+      {
+        "name": "cursor/chunk-load-recovery-ff74",
+        "head_sha": "a10b06a460e12db09c9c80df0923836266491784",
+        "protected": false
+      },
+      {
+        "name": "cursor/clean-test-clinic-63e2",
+        "head_sha": "e1ace06c97a1d997f48f0e1af3752db9401c6aa8",
+        "protected": false
+      },
+      {
+        "name": "cursor/clean-test-users-63e2",
+        "head_sha": "8f1391a6078dde1e9af28bf6836e73ac56de6de0",
+        "protected": false
+      },
+      {
+        "name": "cursor/clinic-kaspi-merchant-ff74",
+        "head_sha": "baacd5579d336ea00a8b5be84404abfc3f861d0d",
+        "protected": false
+      },
+      {
+        "name": "cursor/clinic-pricelist-staff-invite-63e2",
+        "head_sha": "81e1e3eac0b9c4e35dffc47320ba5c32fba40146",
+        "protected": false
+      },
+      {
+        "name": "cursor/clinic-subscription-billing-8deb",
+        "head_sha": "166a202a1d1b4ad5b2527a344a601122f6e822a7",
+        "protected": false
+      },
+      {
+        "name": "cursor/clinic-switcher-chat-scope-ff74",
+        "head_sha": "314ab4ad9fb8cfe92ca88857417f0f1aa7cb6a0a",
+        "protected": false
+      },
+      {
+        "name": "cursor/crm-chairs-cron-offline-ai-63e2",
+        "head_sha": "c2ba7656e097dd6422560eb173b3351163b87e8a",
+        "protected": false
+      },
+      {
+        "name": "cursor/crm-clinic-settings-no-cashier-63e2",
+        "head_sha": "64c7f820cdc099965895bb5090c86d00ff55192d",
+        "protected": false
+      },
+      {
+        "name": "cursor/crm-competitive-ideal-63e2",
+        "head_sha": "a6d587af70cb0dc6e77eb0dc8051084e9da48ed1",
+        "protected": false
+      },
+      {
+        "name": "cursor/crm-production-ready-63e2",
+        "head_sha": "34a076bead182e66a8bc5a95284ee1d9376d5b3f",
+        "protected": false
+      },
+      {
+        "name": "cursor/crm-realtime-recall-63e2",
+        "head_sha": "b0b2a2d22cdd414df810e2d87bfaa3741dea2664",
+        "protected": false
+      },
+      {
+        "name": "cursor/crm-role-tabs-ff74",
+        "head_sha": "8ad1e47c05385becdb1c47d5a397a7c2e515a2a5",
+        "protected": false
+      },
+      {
+        "name": "cursor/crm-week-lab-reminders-63e2",
+        "head_sha": "75812144c00d3ce7893cf88302b16996b1ce5f3b",
+        "protected": false
+      },
+      {
+        "name": "cursor/dentvision-platform-spec-63e2",
+        "head_sha": "d11ae59805e3574d6bb073bdd901e3b43c83b4bb",
+        "protected": false
+      },
+      {
+        "name": "cursor/doctor-payroll-63e2",
+        "head_sha": "db481802d8660700450e672a9b6c99a221f86594",
+        "protected": false
+      },
+      {
+        "name": "cursor/doctor-role-guardrails-ff74",
+        "head_sha": "01c087ce699f06af1cd9a089524c46d53c984bcb",
+        "protected": false
+      },
+      {
+        "name": "cursor/ecosystem-finance-iam-integration-plan-48fa",
+        "head_sha": "6c2f58fb09108b6eeb098b04c7e3650bfd2d8298",
+        "protected": false
+      },
+      {
+        "name": "cursor/feat-ai-cheap-model-router-8deb",
+        "head_sha": "b3f32566eefe65c89a115afc975a4eaf61682f53",
+        "protected": false
+      },
+      {
+        "name": "cursor/feat-community-social-dm-8deb",
+        "head_sha": "efe309d4c5c0b26f5e4ea55d4a8b77d9c3587b48",
+        "protected": false
+      },
+      {
+        "name": "cursor/feat-dentcash-wallet-8deb",
+        "head_sha": "f01653efd0b3978c7f79bf7935d78afb7ee7d62d",
+        "protected": false
+      },
+      {
+        "name": "cursor/feat-jarvis-role-briefing-8deb",
+        "head_sha": "427456315f2a045c7f44cacc2a2314eba6be8fe1",
+        "protected": false
+      },
+      {
+        "name": "cursor/feat-shop-school-buy-photos-8deb",
+        "head_sha": "69e66a3b4f5b33320d8691fcea6bb2a6166b24b9",
+        "protected": false
+      },
+      {
+        "name": "cursor/finance-block-ff74",
+        "head_sha": "9c2d154694ec8d160b87d332c5ba18af5a4af0da",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-admin-prisma-import-63e2",
+        "head_sha": "3cd0c0761d70b553d2425dc0f01d555c8afc6bb6",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-ai-currency-kzt-8deb",
+        "head_sha": "6196c0f8f93ab80cbd6fe1f722d01ac3be2acbf0",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-ai-runtime-ff74",
+        "head_sha": "4ad621e252c9f2c5ca789634822bbba4adfe1dc0",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-ai-timezone-greeting-8deb",
+        "head_sha": "bc3d7e497a682951747948e3c22b18a3b84c2b44",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-alert-bell-ff74",
+        "head_sha": "757500ae04f8f5cbb28f15c21b6aa48944d218bb",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-alert-dropdown-syntax-ff74",
+        "head_sha": "6c585df9a8e2dddde0f457f939d8aabab9274737",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-alerts-crm-auth-63e2",
+        "head_sha": "26c63ac8cbd4f4a4eece268f7b930f63f83d7bdb",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-api-ai-cashier-63e2",
+        "head_sha": "80849ac7f8f86f39734f97b83b6e97c2142fa67a",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-api-cors-8deb",
+        "head_sha": "2dd1b3f0857f5f10ef5cefb2b4b9487d7f644bf1",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-avatar-mobile-ff74",
+        "head_sha": "765f10522099b5e7a08acbfe36caf025f1900753",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-blank-outlet-transition-8deb",
+        "head_sha": "4aeec264c7c39826aa892f7473b3be256bc02d36",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-cashback-visibility-8deb",
+        "head_sha": "bd5e6078c6e5b4b1123e85bc6ce0e7cf84cdd971",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-clinic-settings-visible-63e2",
+        "head_sha": "71d49e5653ef06e2b75c747fe7c1863a026ae7d9",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-collapsed-sidebar-ff74",
+        "head_sha": "f2330b81e411c885260b6b4f09e8b2186ebc7a70",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-community-lab-ai-session-63e2",
+        "head_sha": "8d04ae5f11dc4c51d617071be633b94ea34871e9",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-cors-staff-delete-ff74",
+        "head_sha": "2f309cca6359edde73a20bd77b5c456fbaaf6632",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-dentcash-import-ff74",
+        "head_sha": "d9b229a722560e94d498860a2b5132bd6bfca9fa",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-digital-twin-roles-8deb",
+        "head_sha": "8e07098618cc1e0a04d6197720af9b356edb5c9d",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-empty-ai-message-8deb",
+        "head_sha": "9b0c802e1d93f1e3d09e171f71ce97ad61c99e15",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-guest-ai-welcome-8deb",
+        "head_sha": "ed2c1459d6708d8fa1c479a8060cd52a7eed18e5",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-interface-settings-ff74",
+        "head_sha": "40329cfebfbad24b21ad6c01ffb416c4c39232df",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-login-memberships-63e2",
+        "head_sha": "3184a01e6509d6f5f4805950025b7a29a98a5409",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-missing-router-imports-8deb",
+        "head_sha": "1c36e823f259d7329cbd0b8d6dfb14e77bbf2560",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-mobile-ux-8deb",
+        "head_sha": "adab1d70e28d0563e470dfb7222b7efcc67e4ce9",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-ops-lecturer-name-8deb",
+        "head_sha": "7f153dfd09fa669606ef837897a02be136d970d0",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-ops-superadmin-check-8deb",
+        "head_sha": "16d913b778c7d9552c5ff70e3ecf7add698cef6a",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-payment-accept-save-8deb",
+        "head_sha": "9003c5639b8c8e0d0b35f2fe4e6bcc4f7cc5795f",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-payment-admin-only-8deb",
+        "head_sha": "7d74e49eaabdc9907aa05aa7247bc21940751c7e",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-plan-access-banner-ff74",
+        "head_sha": "1a4a59d0ded51308dac5db02bcac55f308d3c4ee",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-plan-banner-ai-guest-ff74",
+        "head_sha": "e23730e73643339da0ac78043afd66134cedb43a",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-proactive-execute-ff74",
+        "head_sha": "3ff109b894c5a87600ab955fc231bf92dc802aed",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-profile-odontogram-8deb",
+        "head_sha": "491474203565907bd4c91470f7e4f3f89582d2aa",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-profile-supplier-jobs-8deb",
+        "head_sha": "45e2426d4c1210608b0997239dd304a1d153cf0d",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-render-prisma-63e2",
+        "head_sha": "5286adb4c53051ef8adcf916da881fc2f223094b",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-safe-prisma-cjs-63e2",
+        "head_sha": "4eb986510daf483841e3379da60568ece4586a5f",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-schedule-bookings-63e2",
+        "head_sha": "b63bff84e43b034a48629c50db854a916dabee0b",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-schedule-doctors-8deb",
+        "head_sha": "046d9b145ee16b8592bf23ba0505ecf75abbc719",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-schedule-payroll-lecturer-8deb",
+        "head_sha": "ad10771581228a93f2f18a540c4c1ff1eb696269",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-select-contrast-b83b",
+        "head_sha": "f76f1fc3eaad1bda5ed21101eaf5302dd214e22d",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-staff-delete-ff74",
+        "head_sha": "a67359ce7b02848ead5be9243e1e79849f1ed822",
+        "protected": false
+      },
+      {
+        "name": "cursor/fix-staff-invite-async-63e2",
+        "head_sha": "ea07769685f5b128fdf66797aa0d3e6fd869fc19",
+        "protected": false
+      },
+      {
+        "name": "cursor/guest-acl-security-ff74",
+        "head_sha": "5aed3a9cea5bc0952f9d0da81bf40423add44872",
+        "protected": false
+      },
+      {
+        "name": "cursor/guest-acl-unknown-ff74",
+        "head_sha": "e55ec75ba9069177ad4e1f970c211a18cc0aef34",
+        "protected": false
+      },
+      {
+        "name": "cursor/icd10-directory-fix-ff74",
+        "head_sha": "288defd43220aac529ff2881de09d9b4c8705b3e",
+        "protected": false
+      },
+      {
+        "name": "cursor/jarvis-live-greeting-ff74",
+        "head_sha": "ac5a17d469604cf8b0a1c84f153dff361300ccf0",
+        "protected": false
+      },
+      {
+        "name": "cursor/launch-polish-ff74",
+        "head_sha": "32dc901d144f45c402502018fcf99da724a0b970",
+        "protected": false
+      },
+      {
+        "name": "cursor/lecturer-webinars-textbooks-ff74",
+        "head_sha": "17841691e9e00e20cdbf0c7d5596adc2fb2fcf47",
+        "protected": false
+      },
+      {
+        "name": "cursor/marketplace-kaspi-cabinet-63e2",
+        "head_sha": "d845d17a002170f047abf42fbe883259e2b51dc5",
+        "protected": false
+      },
+      {
+        "name": "cursor/odontogram-plan-ai-402-ff74",
+        "head_sha": "c7361706abb67ee2740b3d92373317c3e55d8eb8",
+        "protected": false
+      },
+      {
+        "name": "cursor/odontogram-polish-ff74",
+        "head_sha": "3bf9c0cd1051b09e3ac060cc0a1fdb3f871b4070",
+        "protected": false
+      },
+      {
+        "name": "cursor/online-booking-patient-63e2",
+        "head_sha": "1205d8bfa0d3f1a60feaa8342498a9b1a5309ca5",
+        "protected": false
+      },
+      {
+        "name": "cursor/platform-ops-command-center-8deb",
+        "head_sha": "4c75248481d6cf7bf322f30c704bb02b43d19078",
+        "protected": false
+      },
+      {
+        "name": "cursor/promo-feature-videos-ff74",
+        "head_sha": "61f6d3f5956f1308d1059db76a5663ce69dad7c7",
+        "protected": false
+      },
+      {
+        "name": "cursor/promo-videos-audiences-ff74",
+        "head_sha": "6b2daf49967269a0900b172fe39c47a9f5349df9",
+        "protected": false
+      },
+      {
+        "name": "cursor/release-harden-ff74",
+        "head_sha": "25ba26c4639772e71dd5f9094ea0a5c310f854f2",
+        "protected": false
+      },
+      {
+        "name": "cursor/release-prep-b83b",
+        "head_sha": "5d0249a35f3cf7afcb0197b350dcd8427da7dc0d",
+        "protected": false
+      },
+      {
+        "name": "cursor/remove-ai-team-ff74",
+        "head_sha": "54b94365fbe080e06bf8f71ab4926a70d371d576",
+        "protected": false
+      },
+      {
+        "name": "cursor/render-server-bridge-63e2",
+        "head_sha": "0c4545f67b80b39b9712fb66bb5e1a4cb6ffd220",
+        "protected": false
+      },
+      {
+        "name": "cursor/responsive-device-polish-ff74",
+        "head_sha": "b62e1ea88fe59e542800de3b49d2bc0d11da071c",
+        "protected": false
+      },
+      {
+        "name": "cursor/restore-phase-prisma-models-8deb",
+        "head_sha": "1450ae9ac9e58fad277ccd812732552bbb6f9897",
+        "protected": false
+      },
+      {
+        "name": "cursor/ru-section-labels-ff74",
+        "head_sha": "fe739272a54f7318f4c8b90a2f54957d0e37f89b",
+        "protected": false
+      },
+      {
+        "name": "cursor/saas-plan-gating-ff74",
+        "head_sha": "c34781549092ebee1de47d89431a0f6284b57397",
+        "protected": false
+      },
+      {
+        "name": "cursor/schedule-payment-accept-8deb",
+        "head_sha": "6da202fbb5f3330f02d0f37d7ba7fbae5e519b43",
+        "protected": false
+      },
+      {
+        "name": "cursor/school-cabinet-context-panel-8deb",
+        "head_sha": "0176bdc95ab73c71521f1417ca722d7480c53ad1",
+        "protected": false
+      },
+      {
+        "name": "cursor/shop-guest-stock-ff74",
+        "head_sha": "8fc154ca7171e081799cbeba0a301d7fa7bd5fb2",
+        "protected": false
+      },
+      {
+        "name": "cursor/shop-stock-seller-only-ff74",
+        "head_sha": "39f55eb0c9d2a59153d3fea131c92a0af9aade53",
+        "protected": false
+      },
+      {
+        "name": "cursor/sidebar-beauty-ff74",
+        "head_sha": "6075c75c5e87c462935591a654f976d483871072",
+        "protected": false
+      },
+      {
+        "name": "cursor/stabilization-phase-0-5-fixes-48fa",
+        "head_sha": "e5268460cead34e9fe30056e30a83624cf4500a3",
+        "protected": false
+      },
+      {
+        "name": "cursor/treatment-plan-editor-63e2",
+        "head_sha": "3ba4a7380e80a7ceb345738544d1695c0cdc29ce",
+        "protected": false
+      },
+      {
+        "name": "cursor/v2-phase1-iam-permissions-48fa",
+        "head_sha": "cad0aa7f1fe34fa2075b328269671d6619c7f3df",
+        "protected": false
+      },
+      {
+        "name": "cursor/v2-phase2-suppliers-48fa",
+        "head_sha": "d9e3657901150c933cb4337e5e17d1caa79878b6",
+        "protected": false
+      },
+      {
+        "name": "cursor/v2-phase3-academy-48fa",
+        "head_sha": "309d0a69f6fa041bc09cbfcc2af70cf837eaff48",
+        "protected": false
+      },
+      {
+        "name": "cursor/v2-phase4-finance-48fa",
+        "head_sha": "5d1be486a8c55038871c66727eadcad91ef3828e",
+        "protected": false
+      },
+      {
+        "name": "cursor/v2-phase5-payments-48fa",
+        "head_sha": "ec644502c681152fdab3e46b59cbfc95c59912bb",
+        "protected": false
+      },
+      {
+        "name": "cursor/v2-phase6-ai-governance-48fa",
+        "head_sha": "f73df6bcd1a1e764fa5814924b3f511cfd461044",
+        "protected": false
+      },
+      {
+        "name": "cursor/v2-phase7-compliance-analytics-48fa",
+        "head_sha": "f4a44fb8966e45f46fec574155a6b430f9dd8c69",
+        "protected": false
+      },
+      {
+        "name": "cursor/v2-phase8-developer-platform-48fa",
+        "head_sha": "0bda3ff41e826fe740308a7a3f95503a35e0de81",
+        "protected": false
+      },
+      {
+        "name": "cursor/v2-phase9-workflow-48fa",
+        "head_sha": "f279acf7cc5fe7e731324c644643baea3e148c1b",
+        "protected": false
+      },
+      {
+        "name": "cursor/v2-phase10-data-intelligence-48fa",
+        "head_sha": "ff9362761f443b8ac6c729bea1ca4ed8a6373d8c",
+        "protected": false
+      },
+      {
+        "name": "cursor/v2-phase11-partners-48fa",
+        "head_sha": "27c115ff0f6805dff78d0733aba15e3625fcf857",
+        "protected": false
+      },
+      {
+        "name": "cursor/v2-school-workspace-48fa",
+        "head_sha": "fef49c93ec1da185e7bc27619474eb2db8db000b",
+        "protected": false
+      },
+      {
+        "name": "cursor/v2-supplier-workspace-48fa",
+        "head_sha": "710a7f24259394885ef473fd25e494617dd0df63",
+        "protected": false
+      },
+      {
+        "name": "cursor/vercel-spa-rewrite-8deb",
+        "head_sha": "24f32134745676349e4d401afc70dc08836ca6ae",
+        "protected": false
+      },
+      {
+        "name": "cursor/verify-subscription-payment-8deb",
+        "head_sha": "8860414382ef4bfb5dba3861e1359a233e77c7b5",
+        "protected": false
+      },
+      {
+        "name": "dentvision-superapp-release-641431333165904803",
+        "head_sha": "8e432e4e5e28fd216871200380973d79cf1c0d1d",
+        "protected": false
+      },
+      {
+        "name": "dev-env/codespaces-bootstrap-20261025",
+        "head_sha": "f4fb1f5b8e2729a4cda00207593bc0d9e20d866a",
+        "protected": false
+      },
+      {
+        "name": "devin/blueprint-audit",
+        "head_sha": "e99897475e3c1c10f083fb50e4e64930a5d2f928",
+        "protected": false
+      },
+      {
+        "name": "devin/p0-fixes",
+        "head_sha": "97878bb9fa44542f980109b8b99d072c6f3d7cc4",
+        "protected": false
+      },
+      {
+        "name": "docs/ai-employee-task-lifecycle-recovery-20261025",
+        "head_sha": "d184d6156537d2a1412039e2a87e58eeec277678",
+        "protected": false
+      },
+      {
+        "name": "docs/ai-thread-lifecycle-audit-2026-11-17",
+        "head_sha": "7289f369b1effa28db94e3e1e4541e4500bc5ee0",
+        "protected": false
+      },
+      {
+        "name": "docs/branch-management-current-main",
+        "head_sha": "e88bc986eba39a7bdbc65c059521ee24752cb91f",
+        "protected": false
+      },
+      {
+        "name": "docs/log-finance-hub-20260912",
+        "head_sha": "e4b79493c05f4aad3cd3a7c7942bb9fe1ebe5672",
+        "protected": false
+      },
+      {
+        "name": "docs/reconcile-rb037-register-20261204",
+        "head_sha": "b65fea698a505c558f9cb9d20eee337f0e63a251",
+        "protected": false
+      },
+      {
+        "name": "docs/release-blocker-checkpoint-20261107",
+        "head_sha": "a0402dfd0fef218d44a013d999cf4fcbdf376ba0",
+        "protected": false
+      },
+      {
+        "name": "feat/branch-management-control-plane",
+        "head_sha": "d4cf46d7fe49ffce467867486b9a5c7d86e8f668",
+        "protected": false
+      },
+      {
+        "name": "feat/branch-management-documentation",
+        "head_sha": "21cead16df30159a5bed1664f991aa053345a3dc",
+        "protected": false
+      },
+      {
+        "name": "feat/clinical-odontogram-20261004",
+        "head_sha": "d3b50d7cde0065e2c93d215e78f9973902ce3ba7",
+        "protected": false
+      },
+      {
+        "name": "feat/content-access-hardening",
+        "head_sha": "57615fd02ea9811a9102ead5bca07982149377a8",
+        "protected": false
+      },
+      {
+        "name": "feat/dental-lab-economics-vertical",
+        "head_sha": "bc933e5f3396043c60f21d91e77ad34e69cae74b",
+        "protected": false
+      },
+      {
+        "name": "feat/ecosystem-support-ops-20261023",
+        "head_sha": "1b984c200d5c5469684de3ab5abd7e8326a4f156",
+        "protected": false
+      },
+      {
+        "name": "feat/enterprise-superadmin-complete",
+        "head_sha": "b4822b4ad07a72c5bf71dcb42b139d5384edb69f",
+        "protected": false
+      },
+      {
+        "name": "feat/home-dashboard-ai-services",
+        "head_sha": "35bb02408da8fcf62ad9873c91ecbdfd7cb0470d",
+        "protected": false
+      },
+      {
+        "name": "feat/home-dashboard-proactive-ai-custom-grid-14172438245139088814",
+        "head_sha": "226ddbb5fd58c034aa477890c59b44b0b9c98ac4",
+        "protected": false
+      },
+      {
+        "name": "feat/iam-role-matrix-v2",
+        "head_sha": "b1e465e20cc8940926ca62e76897199a05629266",
+        "protected": false
+      },
+      {
+        "name": "feat/invitation-service",
+        "head_sha": "6c730102255dda43aceeaf4e10987b25e66a2144",
+        "protected": false
+      },
+      {
+        "name": "feat/partner-value-foundation-20261212",
+        "head_sha": "e3e363d9c558aa28ba7c51c71cca347d0c2190a5",
+        "protected": false
+      },
+      {
+        "name": "feat/unified-dentvision-visual-system",
+        "head_sha": "d6007e364d4e5341db1e96df8c536b7406b11bd1",
+        "protected": false
+      },
+      {
+        "name": "feat/user-jarvis-product-knowledge-20261120",
+        "head_sha": "a3b712846c68816ec004c7aa5f32e35fb5d8c9e1",
+        "protected": false
+      },
+      {
+        "name": "feature/cross-clinic-patient-history",
+        "head_sha": "afb4befd5c2d176e6346a7264f3d2c39a6566e8e",
+        "protected": false
+      },
+      {
+        "name": "feature/medical-lab-role-queues-20261204",
+        "head_sha": "d2a00476834f6e45bd1cdcd8a4f5b8ac8ef3297b",
+        "protected": false
+      },
+      {
+        "name": "fix/ai-provider-circuit-breaker",
+        "head_sha": "659d7bcde14d8c2fedaafd9de322976f291183b0",
+        "protected": false
+      },
+      {
+        "name": "fix/ai-provider-circuit-breaker-current-main",
+        "head_sha": "7986605cb5be2e706646bda002a2310e337012bd",
+        "protected": false
+      },
+      {
+        "name": "fix/appt-006-diagnostics",
+        "head_sha": "8de0ee698b4e75c152405f6f382df4a1fdc09ae4",
+        "protected": false
+      },
+      {
+        "name": "fix/auth-diagnostics-endpoints-20261025",
+        "head_sha": "470c8a93b67f46eae4ba138fadc519d923ad3930",
+        "protected": false
+      },
+      {
+        "name": "fix/auth-refresh-origin-2026-09-10",
+        "head_sha": "03b77825f279586244770b94edb282f588b40c5c",
+        "protected": false
+      },
+      {
+        "name": "fix/clinical-diagnostics-signoff-p0",
+        "head_sha": "140af15c5c2369d8a7d94fdcab61f999878f26ad",
+        "protected": false
+      },
+      {
+        "name": "fix/consumer-nav-role-context-20261026",
+        "head_sha": "4def5b9a66115fb83692a53a6765e16935712235",
+        "protected": false
+      },
+      {
+        "name": "fix/d1-d10-trial-archive-signing-api-20261029",
+        "head_sha": "0de83c7331bc062444cd4d6701948cb97f6f44f5",
+        "protected": false
+      },
+      {
+        "name": "fix/durable-event-bus",
+        "head_sha": "f997feac1fa3a3b268206047c1eb72a13577c61d",
+        "protected": false
+      },
+      {
+        "name": "fix/e2e-branch-seed-schema-alignment",
+        "head_sha": "0a4e904ff4295d405aaa0f3c8db9f0ff43a2e8c4",
+        "protected": false
+      },
+      {
+        "name": "fix/e2e-compact-failure-summary-20261025",
+        "head_sha": "381846c25b80fac1587137d5e4893873a6e752d0",
+        "protected": false
+      },
+      {
+        "name": "fix/e2e-response-capture-mobile-targets-20261025",
+        "head_sha": "848e58cfd8d8b841821ddeeaa82190daab508dbf",
+        "protected": false
+      },
+      {
+        "name": "fix/iam-supplier-context-test-contract",
+        "head_sha": "0a2ba23a712166ccedf17b410bf4cbac5709aa2e",
+        "protected": false
+      },
+      {
+        "name": "fix/laboratory-workspace-context-2026-09-25",
+        "head_sha": "a97da5b948fc2262fd39608d702fb880612443c9",
+        "protected": false
+      },
+      {
+        "name": "fix/lecturer-academy-org-backfill",
+        "head_sha": "6097bff8e9c751e16004ee235607f1f061be648c",
+        "protected": false
+      },
+      {
+        "name": "fix/lecturer-canonical-academy-scope",
+        "head_sha": "c1cfe12bd6c790d7275f35d9847aaa39a709b220",
+        "protected": false
+      },
+      {
+        "name": "fix/mobile-sidebar-section-state-20260911",
+        "head_sha": "1cbaa49be68e90064f0b6603fb21465a13d1e354",
+        "protected": false
+      },
+      {
+        "name": "fix/openai-shared-provider-polish-20261031",
+        "head_sha": "3ec32abf57d37f3c00e0fbb195a6956be6dec510",
+        "protected": false
+      },
+      {
+        "name": "fix/p0-security-and-mobile-sidebar-20260911",
+        "head_sha": "50a587f2a21632314cc19fbc264eb94298594db1",
+        "protected": false
+      },
+      {
+        "name": "fix/partner-role-switch-matrix-2026-09-25",
+        "head_sha": "c8c08ec1fb8a86ede268410d9ef07f925ab183fc",
+        "protected": false
+      },
+      {
+        "name": "fix/partner-workspace-context-ux-20261120",
+        "head_sha": "3029f7b13a5afb3834d376ebea3c5ac323d1ac03",
+        "protected": false
+      },
+      {
+        "name": "fix/payment-integration-gates-20261025",
+        "head_sha": "3bab6fed540465a6817fe925bf18f350510bfef4",
+        "protected": false
+      },
+      {
+        "name": "fix/payment-route-reconciliation-20261025",
+        "head_sha": "510f8756c8a76070d536ed92438a9ff5f14a7c1e",
+        "protected": false
+      },
+      {
+        "name": "fix/rb029-ai-admin-phi-at-rest-20261108",
+        "head_sha": "e607782e812aa7a9125fcbcb2d218e4f57838aea",
+        "protected": false
+      },
+      {
+        "name": "fix/rb029-ai-admin-phi-current-main-20261108",
+        "head_sha": "1ccbe3ec3c3f5f8f7b45331b876fd7087d41b187",
+        "protected": false
+      },
+      {
+        "name": "fix/rb030-offline-appointment-sync-20261108",
+        "head_sha": "9ea3cbb4c535bda9ca7ddc0b02550c91fb4d8e8a",
+        "protected": false
+      },
+      {
+        "name": "fix/rb030-offline-appointment-sync-final-20261108",
+        "head_sha": "3577a57d46d58c0fbfbbd26a6bf8696c85cb0a8b",
+        "protected": false
+      },
+      {
+        "name": "fix/rb037-doctor-only-clinical-signoff-20261107",
+        "head_sha": "867277dc6cc87cabb3c0bbdff4938c2442cda770",
+        "protected": false
+      },
+      {
+        "name": "fix/rb037-doctor-signoff-current-main-20261107",
+        "head_sha": "b1450bac3525481a5df65c4abdbbfd9884ce0d3a",
+        "protected": false
+      },
+      {
+        "name": "fix/release-blockers-20261006",
+        "head_sha": "8855e522dce91b01652520bef2ccec6e21f5630f",
+        "protected": false
+      },
+      {
+        "name": "fix/release-blockers-cycle2-20261008",
+        "head_sha": "b8103432fe312e26d365c82374fda76377cd8c63",
+        "protected": false
+      },
+      {
+        "name": "fix/release-blockers-cycle3-20261008",
+        "head_sha": "79981c83ccf9327f60bf0654c563c1755a282487",
+        "protected": false
+      },
+      {
+        "name": "fix/release-blockers-cycle4-20261008",
+        "head_sha": "4a1b2358e2c18718acf76805d200f73e532325b9",
+        "protected": false
+      },
+      {
+        "name": "fix/release-evidence-reconciliation-20261025",
+        "head_sha": "c9336da421f1955a57c224fc095a6ec7026faa47",
+        "protected": false
+      },
+      {
+        "name": "fix/release-gate-and-accessibility-9211833639157158689",
+        "head_sha": "83d45be4344f039ce5fe7ef48cbdfcd54f3b3585",
+        "protected": false
+      },
+      {
+        "name": "fix/release-gate-owner-label-2026-09-25",
+        "head_sha": "a397abce83061fe23b7c3b0e0ae89702932fb05b",
+        "protected": false
+      },
+      {
+        "name": "fix/release-gate-owner-label-main-2026-09-25",
+        "head_sha": "7594cf448ec393d55845f5bb653fbd3eebe9788d",
+        "protected": false
+      },
+      {
+        "name": "fix/release-gate-partner-context-ux",
+        "head_sha": "ebc2d2c72833ae2ded04d91a0d2ca2e8e10203d4",
+        "protected": false
+      },
+      {
+        "name": "fix/role-journey-and-cabinet-gates-20261204",
+        "head_sha": "5833c23d3a6f85fb39a948e368918f85d122588e",
+        "protected": false
+      },
+      {
+        "name": "fix/role-visual-gate-notifications",
+        "head_sha": "ba56f21aa8ad9fb5157db3440d102320be3036a7",
+        "protected": false
+      },
+      {
+        "name": "fix/session-expire-ownership-20261025",
+        "head_sha": "6168efae76efec4e798d0ab31ddb4b8ba956f7ed",
+        "protected": false
+      },
+      {
+        "name": "fix/support-api-contract-20261025",
+        "head_sha": "1f5efb66d052965fd6e19351bd05c9cb85b1c6cf",
+        "protected": false
+      },
+      {
+        "name": "fix/system-map-sync-20261001",
+        "head_sha": "2d1a838d96603983c2907758424ae8004dc620d6",
+        "protected": false
+      },
+      {
+        "name": "fix/vercel-branches-alignment-1790140788188047040",
+        "head_sha": "9fd96f725f89d365094adadbe6fcc5b134180cf2",
+        "protected": false
+      },
+      {
+        "name": "fix/workspace-switcher-menu-overflow-20261026",
+        "head_sha": "4a27f2e6c6c75f71a84bfe2324beb68d86441287",
+        "protected": false
+      },
+      {
+        "name": "iam-action-revocation-hardening",
+        "head_sha": "882e3b2dae16ebdc9ae997a6d2c76c948d7373fa",
+        "protected": false
+      },
+      {
+        "name": "iam-action-revocation-hardening-main",
+        "head_sha": "9827a0eb0cd8ffed3c4c33aa8a47bf0b03ed6fe2",
+        "protected": false
+      },
+      {
+        "name": "integrate/jarvis-product-knowledge-20261125",
+        "head_sha": "78255744b7937594f47bce88e1c0451e40fcd2c8",
+        "protected": false
+      },
+      {
+        "name": "integration/ai-provider-polish-d1d10-20261107",
+        "head_sha": "a05f4331847b41718780ce766caaaf379e527798",
+        "protected": false
+      },
+      {
+        "name": "integration/merge-all-20261025",
+        "head_sha": "41bd18baaddc22e97c4f09df7541e56f3aa0bb0c",
+        "protected": false
+      },
+      {
+        "name": "integration/merge-train-20261025",
+        "head_sha": "0b72e76b9b955a749279b66009a812e57b5a0d39",
+        "protected": false
+      },
+      {
+        "name": "integration/rb037-signoff-and-checkout-20261107",
+        "head_sha": "9f38971a28c167fa313595d8fcaf675c78f1ad4f",
+        "protected": false
+      },
+      {
+        "name": "jules-16144970178050850721-5c39dcbf",
+        "head_sha": "1ad98522426c76ba3c4fbed2bfa2aa06220442e1",
+        "protected": false
+      },
+      {
+        "name": "jules-8394512741542577388-45c90105",
+        "head_sha": "fc630cc25ccc89ddca225fd1708e4e85d7aac15f",
+        "protected": false
+      },
+      {
+        "name": "kaspi-superapp-ux-upgrade-441408188398633409",
+        "head_sha": "c16830a8a019ed5b1d4eece9bfb647224fd1a6cd",
+        "protected": false
+      },
+      {
+        "name": "main",
+        "head_sha": "8773371e9bdb450108ae9b630fbf6f9e994c0674",
+        "protected": false
+      },
+      {
+        "name": "master",
+        "head_sha": "27e69f3347a3c2c578f4fb8d0d03e3b48ffa0958",
+        "protected": false
+      },
+      {
+        "name": "migration-only",
+        "head_sha": "09c3c3ce117fe385080a3984165d5ddf8ce25396",
+        "protected": false
+      },
+      {
+        "name": "onboarding-277-rebased",
+        "head_sha": "fe384994bb0bcb7adaac545be42a5c6b6003c3ca",
+        "protected": false
+      },
+      {
+        "name": "rebase/checkout-route-contract-20261107",
+        "head_sha": "38d534704bd6ed3602db00af4d918562a82f7565",
+        "protected": false
+      },
+      {
+        "name": "rebase/rb037-doctor-only-clinical-signoff-20261107",
+        "head_sha": "e0c3ba59b11704941a402c731170c012e1f7f999",
+        "protected": false
+      },
+      {
+        "name": "reconcile/pr247-main-20260910",
+        "head_sha": "e915c5d7ce31e2ec2190d352692be8e00650fbec",
+        "protected": false
+      },
+      {
+        "name": "refactor/master-spec-v5-organization-scope",
+        "head_sha": "003d5fe31b770e99b7ccb855b67e0435a1a9d894",
+        "protected": false
+      },
+      {
+        "name": "release/verification-20260929-b",
+        "head_sha": "000d928cf280e3cf6a1090b86d4cad11e5f4cf21",
+        "protected": false
+      },
+      {
+        "name": "release/verification-20260929",
+        "head_sha": "62a002cfe8a5a1f99d6b7436445b80a558bf0a3f",
+        "protected": false
+      },
+      {
+        "name": "security/doctor-agent-tenant-isolation-20261025",
+        "head_sha": "24d82d3ff4a472e23cd3f70715d25e2c5bb91366",
+        "protected": false
+      },
+      {
+        "name": "security/payment-hardening-20261017",
+        "head_sha": "adaaa90794018911451d9faa649aa880d9b093de",
+        "protected": false
+      },
+      {
+        "name": "security/phi-medical-history-encryption-20261025",
+        "head_sha": "371b0351c207f56377bce6e76527d82c0b78e8d6",
+        "protected": false
+      },
+      {
+        "name": "security/rb029-ai-admin-booking-log-redaction-20261118",
+        "head_sha": "3dd1d17bc1978a0f7d695adbadc59969950505cf",
+        "protected": false
+      },
+      {
+        "name": "security/rb029-ai-admin-external-id-20261114",
+        "head_sha": "18ad7387be7bb078ae87744afcdf53c4b5aaf453",
+        "protected": false
+      },
+      {
+        "name": "security/rb029-fewshot-workspace-isolation-20261113",
+        "head_sha": "66a68cdb3f611bf5262f552ab066325c4316ac2d",
+        "protected": false
+      },
+      {
+        "name": "security/rb029-medical-history-inventory-20261025",
+        "head_sha": "03697498af9efda8f2eb631b2b6b3e07c7857e52",
+        "protected": false
+      },
+      {
+        "name": "security/rb029-patient-portal-history-envelope-20261026",
+        "head_sha": "c2e5951ba631da1762bd3380c3bbc35c51953770",
+        "protected": false
+      },
+      {
+        "name": "security/rb035-inactive-branch-access-guard-20261118",
+        "head_sha": "9705a33a3a2f7d8aa458fb39156fb3945f825aec",
+        "protected": false
+      },
+      {
+        "name": "security/rb035-inactive-branch-access-main-20261119",
+        "head_sha": "b9daa8e87bcd8e5a979978dfe1e18d4213cc2733",
+        "protected": false
+      },
+      {
+        "name": "security/rb037-clinical-diagnostic-signoff-20261107",
+        "head_sha": "4c5632aa09fe95602c26ba16091eda2765b00e70",
+        "protected": false
+      },
+      {
+        "name": "security/staged-release-fixes-20261023",
+        "head_sha": "dbe5cd7259f7702e9a1835940a32d3f822251b3a",
+        "protected": false
+      },
+      {
+        "name": "test/checkout-route-contract-guard-20261107",
+        "head_sha": "3e4e52fa53d6f1851313e49e2d99fc8ee96ca697",
+        "protected": false
+      },
+      {
+        "name": "test/clinical-tenant-idor-main-20260911",
+        "head_sha": "45aa3ddfadb19094fc7cad901a8b33afdefa10ab",
+        "protected": false
+      },
+      {
+        "name": "test/preserve-payment-checkout-regression-20261025",
+        "head_sha": "25d253558a607d40e8562356790665c163917a3f",
+        "protected": false
+      },
+      {
+        "name": "test-env/compact-e2e-output-20261025",
+        "head_sha": "0433b39fc161fb93219ff66841a18a02efa1dc66",
+        "protected": false
+      },
+      {
+        "name": "tmp/cleanup-247-2",
+        "head_sha": "7a03535f7e42c6643c3c60de3f5db15bd2f10825",
+        "protected": false
+      },
+      {
+        "name": "tmp/cleanup-247-3",
+        "head_sha": "7a03535f7e42c6643c3c60de3f5db15bd2f10825",
+        "protected": false
+      },
+      {
+        "name": "tmp/cleanup-247-4",
+        "head_sha": "7a03535f7e42c6643c3c60de3f5db15bd2f10825",
+        "protected": false
+      },
+      {
+        "name": "tmp/cleanup-247",
+        "head_sha": "7a03535f7e42c6643c3c60de3f5db15bd2f10825",
+        "protected": false
+      },
+      {
+        "name": "tmp/merge-main-into-247",
+        "head_sha": "7a03535f7e42c6643c3c60de3f5db15bd2f10825",
+        "protected": false
+      },
+      {
+        "name": "tmp/rebase-247-20260910",
+        "head_sha": "7a03535f7e42c6643c3c60de3f5db15bd2f10825",
+        "protected": false
+      },
+      {
+        "name": "tmp/247-main-base",
+        "head_sha": "7a03535f7e42c6643c3c60de3f5db15bd2f10825",
+        "protected": false
+      },
+      {
+        "name": "tmp/247-main-into-head",
+        "head_sha": "7a03535f7e42c6643c3c60de3f5db15bd2f10825",
+        "protected": false
+      },
+      {
+        "name": "tmp/247-merge-main",
+        "head_sha": "7a03535f7e42c6643c3c60de3f5db15bd2f10825",
+        "protected": false
+      },
+      {
+        "name": "tmp/247-merge-main-check",
+        "head_sha": "7a03535f7e42c6643c3c60de3f5db15bd2f10825",
+        "protected": false
+      }
+    ]
+  },
+  "open_pull_requests": [
+    {
+      "number": 357,
+      "title": "fix(partners): secure partner console and unify supplier economics",
+      "state": "open",
+      "draft": false,
+      "merged_at": null,
+      "head_branch": "feat/partner-value-foundation-20261212",
+      "head_sha": "e3e363d9c558aa28ba7c51c71cca347d0c2190a5",
+      "base_branch": "main",
+      "base_sha": "8773371e9bdb450108ae9b630fbf6f9e994c0674",
+      "html_url": "https://github.com/drtamirlan911-cell/DentVision1/pull/357"
+    },
+    {
+      "number": 355,
+      "title": "feat(medical-lab): enforce role-scoped queues and assignments",
+      "state": "open",
+      "draft": false,
+      "merged_at": null,
+      "head_branch": "feature/medical-lab-role-queues-20261204",
+      "head_sha": "d2a00476834f6e45bd1cdcd8a4f5b8ac8ef3297b",
+      "base_branch": "main",
+      "base_sha": "8773371e9bdb450108ae9b630fbf6f9e994c0674",
+      "html_url": "https://github.com/drtamirlan911-cell/DentVision1/pull/355"
+    },
+    {
+      "number": 351,
+      "title": "feat(ai): teach user Jarvis the DentVision product",
+      "state": "open",
+      "draft": true,
+      "merged_at": null,
+      "head_branch": "feat/user-jarvis-product-knowledge-20261120",
+      "head_sha": "a3b712846c68816ec004c7aa5f32e35fb5d8c9e1",
+      "base_branch": "main",
+      "base_sha": "28980be3ed4a0042c539aa25340443da08d4c8d8",
+      "html_url": "https://github.com/drtamirlan911-cell/DentVision1/pull/351"
+    }
+  ],
+  "current_work": {
+    "partner_value_pr": {
+      "number": 357,
+      "title": "fix(partners): secure partner console and unify supplier economics",
+      "html_url": "https://github.com/drtamirlan911-cell/DentVision1/pull/357",
+      "state": "open",
+      "draft": false,
+      "head_branch": "feat/partner-value-foundation-20261212",
+      "head_sha": "e3e363d9c558aa28ba7c51c71cca347d0c2190a5",
+      "base_branch": "main",
+      "base_sha": "8773371e9bdb450108ae9b630fbf6f9e994c0674"
+    },
+    "check_runs": [
+      {
+        "name": "Supabase Preview",
+        "status": "completed",
+        "conclusion": "skipped",
+        "started_at": "2026-12-11T19:13:35Z",
+        "completed_at": "2026-12-11T19:13:35Z",
+        "details_url": "https://vercel.com/api/marketplace/sso?product_id=supabase&integrationConfigurationId=icfg_LZiVx7iqKaJhKIF16x30qe8Y&resource_id=cmuqpytwvsqtmpjdwpxk&integration_settings=true"
+      },
+      {
+        "name": "backend-lint",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-12-11T19:13:38Z",
+        "completed_at": "2026-12-11T19:15:20Z",
+        "details_url": "https://github.com/drtamirlan911-cell/DentVision1/actions/runs/48855888783/job/150233420734"
+      },
+      {
+        "name": "lint-test",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-12-11T19:13:38Z",
+        "completed_at": "2026-12-11T19:16:08Z",
+        "details_url": "https://github.com/drtamirlan911-cell/DentVision1/actions/runs/48855888783/job/150233420731"
+      },
+      {
+        "name": "e2e",
+        "status": "in_progress",
+        "conclusion": null,
+        "started_at": "2026-12-11T19:13:38Z",
+        "completed_at": null,
+        "details_url": "https://github.com/drtamirlan911-cell/DentVision1/actions/runs/48855888783/job/150233420671"
+      },
+      {
+        "name": "frontend-lint",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-12-11T19:13:38Z",
+        "completed_at": "2026-12-11T19:14:53Z",
+        "details_url": "https://github.com/drtamirlan911-cell/DentVision1/actions/runs/48855888783/job/150233420351"
+      },
+      {
+        "name": "quality",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-12-11T19:13:38Z",
+        "completed_at": "2026-12-11T19:15:25Z",
+        "details_url": "https://github.com/drtamirlan911-cell/DentVision1/actions/runs/48855888699/job/150233419719"
+      },
+      {
+        "name": "quality",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-12-11T19:13:06Z",
+        "completed_at": "2026-12-11T19:15:01Z",
+        "details_url": "https://github.com/drtamirlan911-cell/DentVision1/actions/runs/48855791112/job/150233076300"
+      }
+    ],
+    "combined_status": {
+      "state": "failure",
+      "statuses": [
+        {
+          "context": "Vercel",
+          "state": "failure",
+          "description": "Deployment rate limited — retry in 24 hours.",
+          "target_url": "https://vercel.com/drtamirlan911-5163s-projects?upgradeToPro=build-rate-limit",
+          "updated_at": "2026-12-11T19:13:03Z"
+        }
+      ]
+    },
+    "workflow_run": {
+      "id": 48855888783,
+      "name": "CI",
+      "event": "pull_request",
+      "status": "in_progress",
+      "conclusion": null,
+      "created_at": "2026-12-11T19:13:35Z",
+      "updated_at": "2026-12-11T19:13:45Z",
+      "run_attempt": 1,
+      "html_url": "https://github.com/drtamirlan911-cell/DentVision1/actions/runs/48855888783"
+    }
+  },
+  "tracked_issues": [
+    {
+      "number": 311,
+      "title": "Integration control plane: preserve and reconcile all DentVision branches into main",
+      "url": "https://github.com/drtamirlan911-cell/DentVision1/issues/311"
+    },
+    {
+      "number": 358,
+      "title": "P1: Make DentVision indispensable to partners with measurable value and first-value workflows",
+      "url": "https://github.com/drtamirlan911-cell/DentVision1/issues/358"
+    },
+    {
+      "number": 259,
+      "title": "RELEASE: Protect main branch with required CI gates",
+      "url": "https://github.com/drtamirlan911-cell/DentVision1/issues/259"
+    }
+  ],
+  "scope_note": "This is a point-in-time inventory, not a claim that all branch contents have been semantically reviewed or merged."
+}
