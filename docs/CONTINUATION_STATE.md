@@ -145,3 +145,10 @@ PR #275 remains blocked from merge until:
 
 ## Working principle
 Use the repository as the source of truth. Never claim a feature is implemented merely because a test was changed. Product behavior, authorization, data model, UI and E2E must agree.
+
+
+## 2026-12-11 visual artifact correction
+
+- Separate Visual Agent evidence was reviewed for 49 roles on desktop 1440, tablet 820 and mobile 390; 147 runtime summaries showed no runtime errors.
+- Additional role-design Playwright projects were intentionally skipped, but the artifact hook had incorrectly saved their blank `about:blank` page as white screenshots. The hook now deletes skipped PNGs and records `screenshotCaptured: false`. Those sizes are covered by the dedicated Visual Agent/Mobile Design evidence, not by the skipped role screenshots.
+- The latest PR commits also restore the IAM branch-scope helper import and remove the redundant DiagnosticsLayout header for diagnostic-center/laboratory contexts. Verify all on the new exact HEAD.

@@ -1,3 +1,12 @@
+## Follow-up checkpoint — 2026-12-11 (compile + screenshot evidence integrity)
+
+- Exact head `3b62b6a6132ef74128e05738f034809caf26cf87` includes the missing IAM helper import correction and the diagnostic center/laboratory duplicate sub-header suppression. Both are source corrections, not release acceptance evidence.
+- Visual Agent artifact `visual-evidence-agent-48713289522` covers 49 roles × desktop 1440, tablet 820 and mobile 390. All 147 runtime summaries reported zero console, page, failed-request, HTTP or server errors.
+- The role-evidence ZIP also contained fully white 1440/1920/768/mobile-Safari images. Its runtime files marked those projects `skipped`; the E2E `afterEach` hook was incorrectly screenshotting `about:blank` for every non-passed status. The hook now removes skipped screenshots and writes explicit `screenshotCaptured: false` metadata. Skipped viewports are not counted as visual evidence; the separate Visual Agent/Mobile Design artifacts are authoritative for those sizes.
+- Do not close the role/context blocker or call the viewport matrix complete until a fresh exact-head artifact confirms: three canonical role captures, skipped project metadata without placeholder PNGs, and full Visual Agent/Mobile Design results.
+
+---
+
 ## Continuation checkpoint — 2026-12-11 (PR #355 branch-selector request lifecycle)
 
 - **Active line:** `drtamirlan911-cell/DentVision1`, branch `feature/medical-lab-role-queues-20261204`, PR #355 → `main`. The pre-change audited HEAD was `c62fdba5da535654218d4d332a73ada835f3c85f`. No branch creation, force-push, direct `main` write or merge.

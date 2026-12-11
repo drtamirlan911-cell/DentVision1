@@ -1,3 +1,14 @@
+## Follow-up checkpoint — 2026-12-11 (visual evidence integrity)
+
+- The next exact-head verification must include the backend import correction and diagnostic center/laboratory header correction now present in the PR branch.
+- Visual Agent artifact `visual-evidence-agent-48713289522` covers 49 roles × 3 viewport sizes (desktop 1440, tablet 820, mobile 390); all 147 runtime summaries have empty console/page/failed-request/HTTP/server error arrays.
+- White PNGs in the role-design ZIP were not failed layouts: their runtime metadata was `skipped`. The role-gate `afterEach` hook captured `about:blank` for skipped projects. It now deletes skipped PNGs and records `screenshotCaptured: false`; failed tests still keep diagnostic screenshots, and passed projects keep their actual captures.
+- Exact-head CI must confirm the artifact change and role/context workflow. Do not infer extra viewport acceptance from skipped role screenshots or close the visual blocker without the separate agent/mobile results.
+
+**Release classification: NOT READY.**
+
+---
+
 ## Current continuation checkpoint — 2026-12-11 (PR #355)
 
 - Active integration remains `feature/medical-lab-role-queues-20261204` → PR #355 → `main`; no new branch, merge, main write or history rewrite.

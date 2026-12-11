@@ -3320,3 +3320,12 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - Server-side organization/branch membership checks, branch archive checks, clinic subscription read/write rules and switch-context authorization are unchanged.
 - **Verification remains pending on the new exact HEAD.** Do not close the assistant E2E blocker until CI, Quality Gate, RB-034, role/context, visual-agent and mobile artifacts have been read on the new SHA. The retry's auth 401 signals are not declared fixed by this UI/read-model correction alone.
 - Release remains **NOT READY**; RB-035 and the existing PHI/legal/provider/staging/mobile/domain-completion blockers remain open or partial.
+
+
+## 2026-12-11 — Skipped viewport screenshot integrity
+
+- The separate Visual Agent artifact `visual-evidence-agent-48713289522` was inspected across 49 roles and desktop 1440 / tablet 820 / mobile 390. All 147 runtime summaries had no console, page, failed-request, HTTP or server errors.
+- The role-design artifact ZIP also contained blank white PNGs for additional Playwright projects. Their paired runtime JSON said `testStatus: skipped`; the test's `afterEach` handler had saved the blank page because it treated every non-passed state as a failure.
+- Updated the role-design evidence hook: skipped projects remove any stale PNG and write explicit `screenshotCaptured: false` metadata; actual failed attempts still preserve diagnostic screenshots; passed attempts retain screenshots.
+- Also reviewed the diagnostic-center and medical/dental-lab visual sub-header. The 2026-12-11 correction suppresses the redundant DiagnosticsLayout header only for those partner workspaces; the page heading and global active workspace selector remain. Generic clinic diagnostics keeps its compact navigation header.
+- Exact-head CI and new artifacts must verify these changes. Do not count skipped role projects as visual evidence.

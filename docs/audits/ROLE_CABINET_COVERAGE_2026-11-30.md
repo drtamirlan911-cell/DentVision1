@@ -393,3 +393,10 @@ The medical-laboratory workspace now has server-side scope enforcement matching 
 **Acceptance boundary:** the targeted clarity findings above are corrected in source and regression tests. Exact-head CI, Quality Gate, RB-034, responsive role journeys, Visual Agent screenshots and owner lifecycle gates must pass on the final documentation head before this slice is marked accepted. The current Preview must also be READY for that same SHA before visual inspection is claimed.
 
 **Release remains NOT READY.** RB-035, PHI lifecycle/restore, production browser/network evidence, branch protection, legal/EDS, payments, DICOM/PACS/LIS, Android hardware and full partner/Marketplace/Academy/Community/employer lifecycle acceptance remain OPEN/PARTIAL.
+
+
+## 2026-12-11 — Role screenshot evidence status
+
+- The Visual Agent archive `visual-evidence-agent-48713289522` contains authenticated role workflows for 49 role identities across desktop 1440, tablet 820 and mobile 390. The paired 147 runtime summaries contain no console, page, failed-request, HTTP or server errors.
+- Additional viewport files in the role-design ZIP whose runtime metadata is `skipped` are not role screenshots. The role-gate artifact writer now removes stale/blank PNGs for skipped projects and marks `screenshotCaptured: false`; use the dedicated Visual Agent/Mobile Design artifacts for the corresponding viewport acceptance.
+- Do not treat a file's presence alone as evidence of a rendered cabinet: pair images with a passing runtime record and test status.

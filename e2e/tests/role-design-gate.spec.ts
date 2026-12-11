@@ -970,6 +970,17 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
     const screenshotPath = `${dir}/${info.project.name}.png`;
     const runtimePath = `${dir}/${info.project.name}-runtime.json`;
     await fs.mkdir(dir, { recursive: true });
+    if (info.status === 'skipped') {
+      // A skipped viewport never logged in/rendered a role workspace. Do not
+      // package its about:blank page as a white "visual" screenshot.
+      await fs.rm(screenshotPath, { force: true });
+      await fs.writeFile(runtimePath, JSON.stringify({
+        testStatus: info.status,
+        screenshotCaptured: false,
+        evidenceNote: 'Intentionally skipped in the role gate; covered by the Visual Agent/Mobile Design viewport matrix.',
+      }, null, 2), 'utf8');
+      return;
+    }
     if (info.status !== 'passed') {
       // Replace earlier retry evidence: never leave a stale passing/failed screenshot behind.
       await page.screenshot({ path: screenshotPath, fullPage: true }).catch(() => {});
