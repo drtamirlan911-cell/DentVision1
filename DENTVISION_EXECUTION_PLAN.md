@@ -1,3 +1,14 @@
+## Follow-up checkpoint — 2026-12-11 (long role-label wrapping)
+
+- **Visual evidence reviewed:** the diagnostic-admin mobile capture `diagnostic-admin/mobile-390/01__diagnostics_center_tab_worklist.png` showed the scoped role pill truncating the long label “Администратор диагностического центра” without wrapping. The shared `Badge` base style sets `white-space: nowrap`, which caused the issue inside `WorkspaceRoleStart`.
+- **Correction:** `WorkspaceRoleStart.tsx` now overrides the badge with `max-w-full whitespace-normal`, keeps the role icon from shrinking and wraps the full role label at word boundaries. This applies to every cabinet using the shared component; no per-role labels were shortened.
+- **Regression coverage:** `WorkspaceRoleStart.test.tsx` asserts the long role label remains fully present in a wrapping container and that compact workflow details stay collapsed until the user expands them.
+- **Verification:** the earlier exact-head build had Frontend ESLint, Backend ESLint and Quality Gate pass, while unit tests / E2E / Vercel were still running. The latest UI + test commits superseded that run; fresh exact-head CI and screenshot artifacts are required.
+- **Current code checkpoint before this documentation update:** `9bf4616eb5958d4c7d55022729873c299d98d5c0`.
+- **Release classification: NOT READY.** No visual acceptance is inferred from the pre-fix screenshot.
+
+---
+
 ## Follow-up checkpoint — 2026-12-11 (role-start density across partner workspaces)
 
 - **Additional visual evidence:** the pre-fix mobile captures `lecturer/mobile-390/01__school_workspace_tab_courses.png` and `employer-recruiter/mobile-390/01__employer.png` also show expanded three-step role guides occupying much of the initial viewport and pushing verification/readiness information and operational content down.
