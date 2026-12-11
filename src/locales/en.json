@@ -1371,12 +1371,13 @@
     "tabs": {
       "assistant": "Assistant",
       "appointments": "Appointments",
-      "treatments": "Treatment",
+      "treatments": "Treatment plans",
       "visits": "Visits",
       "payments": "Payments",
       "documents": "Documents",
       "diagnostics": "Diagnostics",
-      "access": "Clinic access"
+      "access": "Clinic access",
+      "medicalHistory": "Medical history"
     },
     "loading": "Loading...",
     "error": "Failed to load data",
@@ -1393,7 +1394,11 @@
       "documents": "No documents",
       "documents_desc": "Clinic documents will be available here",
       "diagnostics": "No referrals",
-      "diagnostics_desc": "Diagnostic referrals will appear here"
+      "diagnostics_desc": "Diagnostic referrals will appear here",
+      "treatmentPlans": "No published treatment plans",
+      "treatmentPlans_desc": "A plan will appear here after your doctor approves and publishes it.",
+      "medicalHistory": "Medical history has not been filled in yet",
+      "medicalHistory_desc": "Health information, allergies and medications will appear here after your clinic adds them."
     },
     "book_online": "Book online",
     "appointments": {
@@ -1408,7 +1413,16 @@
       "procedure": "Procedure",
       "tooth": "Tooth",
       "cost": "Cost",
-      "date": "Date"
+      "date": "Date",
+      "planVersion": "Treatment plan #{{version}}",
+      "published": "Published by your doctor",
+      "stage": "Stage {{number}}",
+      "quantity": "Quantity",
+      "unitPrice": "Unit price",
+      "expiry": "Valid until",
+      "noExpiry": "No expiry date",
+      "total": "Plan total",
+      "planNotice": "This is an approved treatment plan. It does not mean that the listed procedures have already been completed."
     },
     "visits": {
       "diagnosis": "Diagnosis",
@@ -1417,7 +1431,10 @@
       "prescription": "Prescription",
       "doctor": "Doctor",
       "clinic": "Clinic",
-      "date": "Date"
+      "date": "Date",
+      "complaints": "Complaints",
+      "anamnesis": "Medical background",
+      "treatment": "Treatment performed"
     },
     "payments": {
       "summary": {
@@ -1529,6 +1546,22 @@
       "submit": "Book appointment",
       "next": "Next",
       "back": "Back"
+    },
+    "medicalHistory": {
+      "title": "Medical history",
+      "updated": "Last updated",
+      "note": "This information was provided by your clinic. Ask your doctor to update your record if anything is incorrect or your health changes.",
+      "fields": {
+        "allergies": "Allergies",
+        "chronicDiseases": "Chronic conditions",
+        "medications": "Current medications",
+        "surgeries": "Surgeries and procedures",
+        "complaints": "Complaints",
+        "anamnesis": "Medical background",
+        "bloodType": "Blood type",
+        "conditions": "Health conditions",
+        "other": "Additional information"
+      }
     }
   },
   "presentation": {
