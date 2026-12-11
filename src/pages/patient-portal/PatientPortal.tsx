@@ -20,6 +20,7 @@ import { AppointmentsTab } from './tabs/AppointmentsTab';
 import { TreatmentsTab } from './tabs/TreatmentsTab';
 import { VisitsTab } from './tabs/VisitsTab';
 import { MedicalHistoryTab } from './tabs/MedicalHistoryTab';
+import { PatientRecordGate } from './PatientRecordGate';
 import { PaymentsTab } from './tabs/PaymentsTab';
 import { DocumentsTab } from './tabs/DocumentsTab';
 import { DiagnosticsTab } from './tabs/DiagnosticsTab';
@@ -64,7 +65,7 @@ export default function PatientPortal() {
         // Every tab was fetched before the link existed and answered 403.
         // The keys are flat strings rather than a shared prefix, so they are
         // named here; a new tab has to be added to this list.
-        for (const key of ['pp-appointments', 'pp-treatments', 'pp-treatment-plans', 'pp-visits', 'pp-medical-history', 'pp-invoices', 'pp-documents', 'pp-diagnostics']) {
+        for (const key of ['pp-appointments', 'pp-treatments', 'pp-treatment-plans', 'pp-visits', 'pp-medical-history', 'pp-me', 'pp-invoices', 'pp-documents', 'pp-diagnostics']) {
           queryClient.invalidateQueries({ queryKey: [key] });
         }
       })
@@ -118,6 +119,7 @@ export default function PatientPortal() {
     // Every portal route is behind `requireConsent()`, so the agreements come
     // first or nothing below can load at all.
     <ConsentGate>
+    <PatientRecordGate>
     <main className="min-h-screen bg-surface-0">
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="p-4 sm:p-6 max-w-5xl mx-auto space-y-6">
       <div className="flex"><span title="Пациент" aria-label="Текущая роль: Пациент" className="inline-flex items-center rounded-full border border-bdr-subtle bg-surface-1 px-3 py-1 text-xs font-medium text-txt-muted">Пациент</span></div>
@@ -147,6 +149,7 @@ export default function PatientPortal() {
       </div>
     </motion.div>
     </main>
+    </PatientRecordGate>
     </ConsentGate>
   );
 }
