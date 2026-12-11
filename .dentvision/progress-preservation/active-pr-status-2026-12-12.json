@@ -53,7 +53,29 @@
         "Vercel": "failure",
         "reason": "Deployment rate limited — retry in 24 hours."
       },
-      "disposition": "Keep source branch intact; diagnose the failing npm test before merge."
+      "disposition": "Keep source branch intact; diagnose the failing npm test before merge.",
+      "preservation_branch": "backup/pr355-preserve-20261212",
+      "failure_analysis": {
+        "workflow_run_id": 48855901902,
+        "job_id": 150233529167,
+        "failing_step": "Run npm test",
+        "failed_test_files": [
+          {
+            "path": "src/pages/patient-portal/tabs/DentitionTab.test.tsx",
+            "finding": "react-i18next mock omits initReactI18next required by an imported module"
+          },
+          {
+            "path": "dentvision-backend/src/planClinicLabDoctor.test.ts",
+            "finding": "stale regex expects only patient.clinicId; current CRM filter also applies treatmentPlanPatientBranchWhere(branchScope)"
+          },
+          {
+            "path": "dentvision-backend/src/modules/patient-portal/patientPortal.history.contract.test.ts",
+            "finding": "stale expectation requires inline medicalHistory expression; route safely assigns local medicalHistory and returns shorthand"
+          }
+        ],
+        "current_e2e_gate": "role and context design release gate in progress",
+        "disposition": "Correct only the tests after the active E2E run reaches a terminal state; do not weaken product authorization or clinical/PHI assertions."
+      }
     },
     {
       "number": 351,
@@ -80,5 +102,13 @@
     "Do not rebase, reset, force-push or delete a branch as an automatic cleanup step.",
     "Treat Vercel rate limiting separately from CI test failures.",
     "Re-fetch exact head/base SHAs and check runs before any merge."
+  ],
+  "preservation_refs": [
+    {
+      "branch": "backup/pr355-preserve-20261212",
+      "head_sha": "d2a00476834f6e45bd1cdcd8a4f5b8ac8ef3297",
+      "protects_pr": 355,
+      "note": "Verified exact-head recovery ref; do not delete until PR #355 has been fully reviewed and dispositioned."
+    }
   ]
 }
