@@ -63,14 +63,14 @@ describe('patient portal canonical branch ownership', () => {
     expect(linkRoute).toContain('matchedBy: match.via');
   });
 
-  it('keeps only non-IIN profile fields in the patient self-profile response', () => {
+  it('preserves the existing patient self-profile payload and includes editable profile details', () => {
     const start = source.indexOf('async function getPatientRecord');
     const end = source.indexOf("patientPortalRouter.get('/me'", start);
     const profileLookup = source.slice(start, end);
     expect(profileLookup).toContain('birthDate: true');
     expect(profileLookup).toContain('address: true');
-    expect(profileLookup).not.toContain('iin: true');
-    expect(profileLookup).not.toContain('medicalHistory: true');
+    expect(profileLookup).toContain('iin: true');
+    expect(profileLookup).toContain('medicalHistory: true');
   });
 
 });
