@@ -1,3 +1,17 @@
+export const DENTAL_LAB_BOARD_STAGES = [
+  { id: 'pending', label: 'Новые' },
+  { id: 'sent', label: 'Приняты' },
+  { id: 'in_progress', label: 'В работе' },
+  { id: 'try_in', label: 'Примерка' },
+  { id: 'adjustment', label: 'Коррекция' },
+  { id: 'qc', label: 'Контроль качества' },
+  { id: 'ready', label: 'Готово' },
+  { id: 'delivered', label: 'Выдано' },
+  { id: 'remake', label: 'Переделка' },
+  { id: 'delayed', label: 'Задержано' },
+  { id: 'cancelled', label: 'Отменено' },
+] as const;
+
 export interface DentalLabBoardStage {
   id: string;
   label: string;

@@ -17,20 +17,9 @@ import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail'
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { hasDentalLabRole, resolveDentalLabRoleCapabilities, resolveDentalLabRoleLabel, shouldLoadDentalLabProductionDashboard } from '@/lib/dentalLabWorkspaceRole';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
-import { getVisibleDentalLabBoardStages } from '@/lib/dentalLabBoard';
+import { DENTAL_LAB_BOARD_STAGES, getVisibleDentalLabBoardStages } from '@/lib/dentalLabBoard';
 
-const STAGES = [
-  { id: 'pending', label: 'Новые' },
-  { id: 'sent', label: 'Приняты' },
-  { id: 'in_progress', label: 'В работе' },
-  { id: 'try_in', label: 'Примерка' },
-  { id: 'adjustment', label: 'Коррекция' },
-  { id: 'qc', label: 'Контроль качества' },
-  { id: 'ready', label: 'Готово' },
-  { id: 'delivered', label: 'Выдано' },
-  { id: 'remake', label: 'Переделка' },
-  { id: 'delayed', label: 'Задержано' },
-] as const;
+const STAGES = DENTAL_LAB_BOARD_STAGES;
 
 const NEXT: Record<string, string[]> = {
   pending: ['sent'], sent: ['in_progress'], in_progress: ['try_in', 'adjustment', 'qc', 'remake', 'delayed'],

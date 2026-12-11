@@ -1,14 +1,38 @@
 import { describe, expect, it } from 'vitest';
-import { getVisibleDentalLabBoardStages } from './dentalLabBoard';
+import { DENTAL_LAB_BOARD_STAGES, getVisibleDentalLabBoardStages } from './dentalLabBoard';
 
-const stages = [
-  { id: 'pending', label: 'Новые' },
-  { id: 'sent', label: 'Приняты' },
-  { id: 'in_progress', label: 'В работе' },
-  { id: 'qc', label: 'Контроль качества' },
-] as const;
+const stages = DENTAL_LAB_BOARD_STAGES;
 
 describe('dental-lab production board visibility', () => {
+  it('matches every backend lifecycle status, including terminal cancellation', () => {
+    expect(stages.map((stage) => stage.id)).toEqual([
+      'pending',
+      'sent',
+      'in_progress',
+      'try_in',
+      'adjustment',
+      'qc',
+      'ready',
+      'delivered',
+      'remake',
+      'delayed',
+      'cancelled',
+    ]);
+    expect(stages.find((stage) => stage.id === 'cancelled')?.label).toBe('Отменено');
+  });
+
+  it('shows cancelled orders in the all-stages board and in their explicit filter', () => {
+    const all = getVisibleDentalLabBoardStages(stages, {
+      cancelled: [{ id: 'cancelled-order' }],
+    });
+    const selected = getVisibleDentalLabBoardStages(stages, {
+      cancelled: [{ id: 'cancelled-order' }],
+    }, 'cancelled');
+
+    expect(all.map((stage) => stage.id)).toEqual(['cancelled']);
+    expect(selected.map((stage) => stage.id)).toEqual(['cancelled']);
+  });
+
   it('shows only stages containing orders in the default all-stages view', () => {
     const visible = getVisibleDentalLabBoardStages(stages, {
       pending: [{ id: 'order-1' }],
