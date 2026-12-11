@@ -1441,7 +1441,9 @@
       "date": "Date",
       "complaints": "Complaints",
       "anamnesis": "Medical background",
-      "treatment": "Treatment performed"
+      "treatment": "Treatment performed",
+      "loadMore": "Load earlier visits",
+      "loadMoreError": "Could not load the next records. Please try again."
     },
     "payments": {
       "summary": {
