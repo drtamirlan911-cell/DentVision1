@@ -1,0 +1,63 @@
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+
+const { useQueryMock } = vi.hoisted(() => ({
+  useQueryMock: vi.fn(),
+}));
+
+vi.mock('@tanstack/react-query', () => ({
+  useQuery: useQueryMock,
+}));
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
+
+import { DentitionTab } from './DentitionTab';
+
+describe('patient dental chart', () => {
+  it('shows read-only tooth findings and their clinical detail', () => {
+    useQueryMock.mockReturnValue({
+      data: {
+        teeth: {
+          '16': {
+            status: 'caries',
+            diagnosis: 'K02.1',
+            notes: 'Осмотрено врачом',
+            surfaces: { O: 'caries' },
+          },
+        },
+      },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+
+    render(<DentitionTab />);
+
+    const tooth = screen.getByRole('button', {
+      name: 'patientPortal.dentition.tooth 16: diagnostics.caries',
+    });
+    expect(tooth).toBeTruthy();
+    fireEvent.click(tooth);
+
+    expect(screen.getByText('K02.1')).toBeTruthy();
+    expect(screen.getByText('Осмотрено врачом')).toBeTruthy();
+    expect(screen.getByText('diagnostics.surface_occl')).toBeTruthy();
+    expect(screen.getAllByText('diagnostics.caries').length).toBeGreaterThan(0);
+  });
+
+  it('shows a clear empty state when the patient chart has not been recorded', () => {
+    useQueryMock.mockReturnValue({
+      data: { teeth: {} },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+
+    render(<DentitionTab />);
+
+    expect(screen.getByText('patientPortal.dentition.emptyTitle')).toBeTruthy();
+    expect(screen.getByText('patientPortal.dentition.emptyDescription')).toBeTruthy();
+  });
+});
