@@ -473,7 +473,8 @@ test.describe('Canonical organization branch management', () => {
     const workspaceMenu = page.getByTestId('workspace-switcher-menu');
     await expect(workspaceMenu).toBeVisible();
 
-    const branchOption = () => workspaceMenu.getByRole('button', { name: new RegExp(branchName) });
+    const branchList = () => workspaceMenu.getByRole('group', { name: 'Филиалы организации' });
+    const branchOption = () => branchList().getByRole('button', { name: new RegExp(branchName) });
     await workspaceMenu.getByRole('button', { name: /^Филиалы/ }).click();
     // Workspace contexts are listed before branches. Scroll the actual menu
     // container to the branch section instead of asking Playwright to scroll an

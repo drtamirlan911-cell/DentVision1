@@ -497,12 +497,13 @@ export default function Patients() {
   const handleSaveToothSurfaces = async (toothNum: number, data: any) => {
     const prev = teethState[toothNum]
     const base = typeof prev === 'object' && prev ? prev : {}
+    const nextStatus = data?.status ?? (typeof prev === 'string' ? prev : prev?.status)
     const updated = {
       ...teethState,
       [toothNum]: {
         ...base,
-        status: data?.status || (typeof prev === 'string' ? prev : prev?.status) || 'healthy',
-        surfaces: data?.surfaces || {},
+        ...(nextStatus ? { status: nextStatus } : {}),
+        surfaces: data?.surfaces ?? base.surfaces ?? {},
         diagnosis: data?.diagnosis !== undefined ? data.diagnosis : base.diagnosis ?? null,
         notes: data?.notes !== undefined ? data.notes : base.notes ?? null,
       },
