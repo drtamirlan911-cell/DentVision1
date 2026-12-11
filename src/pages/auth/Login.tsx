@@ -38,7 +38,15 @@ export default function Login() {
 
   useEffect(() => {
     if (!user) return
-    if (params.get('portal') === 'patient' || user.role === 'patient' || String(effectiveRole || '').toLowerCase() === 'patient') { navigate('/patient-portal', { replace: true }); return }
+    if (params.get('portal') === 'patient' || user.role === 'patient' || String(effectiveRole || '').toLowerCase() === 'patient') {
+      const patientReturnUrl = returnUrl.startsWith('/patient-portal')
+        && !returnUrl.startsWith('//')
+        && !returnUrl.includes('\\')
+        ? returnUrl
+        : '/patient-portal';
+      navigate(patientReturnUrl, { replace: true });
+      return;
+    }
     const partnerRole = String(effectiveRole || '').toLowerCase()
     const baseRole = String(user.role || '').toLowerCase()
     if (['student', 'regular', 'learner'].includes(partnerRole) || (!partnerRole && ['student', 'regular', 'learner'].includes(baseRole))) { navigate('/school', { replace: true }); return }
