@@ -1367,7 +1367,7 @@
     "welcome": "Welcome, {{name}}",
     "login": "Sign in as patient",
     "register": "Register",
-    "link_hint": "After registration, ask your clinic to link your account to your patient card",
+    "link_hint": "After registering, ask your clinic to send you a one-time link to connect your patient record.",
     "tabs": {
       "assistant": "Assistant",
       "appointments": "Appointments",
