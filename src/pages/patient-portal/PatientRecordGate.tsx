@@ -104,7 +104,7 @@ export function PatientRecordGate({ children }: { children: ReactNode }) {
 
   if (isLoading) return <div className="mx-auto max-w-5xl p-4 sm:p-6"><TabLoader /></div>;
   if (isError) return <div className="mx-auto max-w-5xl p-4 sm:p-6"><TabError onRetry={refetch} /></div>;
-  if (data?.data?.noPatientRecord) {
+  if (data?.noPatientRecord === true) {
     return (
       <ClaimPatientCard
         initialToken={searchParams.get('invite') || ''}
