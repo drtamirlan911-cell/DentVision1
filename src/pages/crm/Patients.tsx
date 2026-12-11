@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import {
   UserPlus, Search, ArrowLeft, Phone, Mail, MapPin, Calendar, FileText, Camera,
   AlertTriangle, CreditCard, History, Smile, Star, User, Send, Trash2, Receipt, RefreshCw,
-  Microscope,
+  Microscope, Link2,
 } from 'lucide-react'
 import { useToast } from '@/components/ui/ds/Toast'
 import { useAuth } from '@/store/auth.store'
@@ -146,6 +146,7 @@ export default function Patients() {
   const [iinChecking, setIinChecking] = useState(false)
   const noIin = Boolean(form.noIinReason)
   const [editPatient, setEditPatient] = useState<Patient | null>(null)
+  const [portalInviteUrl, setPortalInviteUrl] = useState('')
   const [teethState, setTeethState] = useState<Record<number, any>>({})
   const [selectedTooth, setSelectedTooth] = useState<number | null>(null)
   const [filterCat, setFilterCat] = useState('all')
@@ -404,6 +405,7 @@ export default function Patients() {
   })
 
   const openNew = () => {
+    setPortalInviteUrl('')
     setEditPatient(null)
     setForm(EMPTY_FORM)
     setIinLookup(null)
@@ -411,6 +413,7 @@ export default function Patients() {
   }
 
   const openEdit = (p: Patient) => {
+    setPortalInviteUrl('')
     setEditPatient(p)
     setForm({
       name: p.name || '', phone: p.phone || '', email: p.email || '',
@@ -606,6 +609,23 @@ export default function Patients() {
     ? appointments.filter(a => a.patientId === selected.id).sort((a, b) => b.date.localeCompare(a.date))
     : []
 
+  const createPatientPortalInvite = async () => {
+    if (!editPatient) return
+    try {
+      const result = await api.apiRequest(`/api/patients/${editPatient.id}/portal-invitation`, { method: 'POST' })
+      const token = result?.data?.token
+      const invitedClinicId = result?.data?.clinicId || clinicId
+      if (!token) throw new Error('Сервер не вернул ссылку для привязки')
+      const inviteUrl = new URL('/patient-portal', window.location.origin)
+      inviteUrl.searchParams.set('invite', String(token))
+      if (invitedClinicId) inviteUrl.searchParams.set('clinic', String(invitedClinicId))
+      setPortalInviteUrl(inviteUrl.toString())
+      showToast('Одноразовая ссылка создана. Передайте её пациенту.', 'success')
+    } catch (error: any) {
+      showToast(error?.message || 'Не удалось создать ссылку для кабинета пациента', 'error')
+    }
+  }
+
   const formModal = (
     <Modal
       open={modalOpen}
@@ -764,6 +784,41 @@ export default function Patients() {
           rows={3}
           placeholder="Аллергия на лидокаин, гипертония..."
         />
+        {editPatient && (
+          <section className="space-y-3 rounded-xl border border-bdr-subtle bg-surface-1 p-3">
+            <div>
+              <p className="text-sm font-semibold text-txt-primary">Кабинет пациента</p>
+              <p className="mt-1 text-xs leading-relaxed text-txt-muted">Создайте одноразовую ссылку для безопасной привязки аккаунта. Ссылка действует 48 часов и может быть использована один раз.</p>
+            </div>
+            <Button type="button" variant="outline" className="min-h-11 w-full" icon={<Link2 size={16} />} onClick={() => void createPatientPortalInvite()}>
+              Создать ссылку для пациента
+            </Button>
+            {portalInviteUrl && (
+              <div className="space-y-2">
+                <input
+                  aria-label="Одноразовая ссылка для пациента"
+                  readOnly
+                  value={portalInviteUrl}
+                  onFocus={(event) => event.currentTarget.select()}
+                  className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-0 px-3 text-xs text-txt-secondary"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  className="w-full"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(portalInviteUrl)
+                      .then(() => showToast('Ссылка скопирована', 'success'))
+                      .catch(() => showToast('Выделите ссылку и скопируйте её вручную', 'info'))
+                  }}
+                >
+                  Скопировать ссылку
+                </Button>
+              </div>
+            )}
+          </section>
+        )}
         <div className="flex gap-2 pt-2">
           <Button type="submit" className="flex-1" disabled={submitting}>
             {submitting ? 'Сохранение…' : (editPatient ? 'Сохранить' : 'Добавить')}
