@@ -47,7 +47,7 @@ export default function PatientPortal() {
   const linkClinicId = searchParams.get('clinic');
   const bookingClinicId = user?.clinicId || linkClinicId || null;
   const hasPatientInvitation = searchParams.get('portal') === 'patient' || searchParams.has('invite');
-  const isConsumerAccount = activeRole === 'STUDENT' || activeRole === 'PATIENT' || activePersonType === 'PATIENT';
+  const isConsumerAccount = ['USER', 'STUDENT', 'PATIENT'].includes(activeRole) || activePersonType === 'PATIENT';
   const patientPortalRequested = hasPatientInvitation && isConsumerAccount && (!activeScopeType || activeScopeType === 'PATIENT' || activeScopeType === 'PERSON');
 
   const tabs = useMemo(() => [
