@@ -13,6 +13,7 @@ export type PortalTab =
   | 'appointments'
   | 'treatments'
   | 'visits'
+  | 'medicalHistory'
   | 'payments'
   | 'documents'
   | 'diagnostics'
