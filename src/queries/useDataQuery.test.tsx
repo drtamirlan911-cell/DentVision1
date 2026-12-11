@@ -150,4 +150,42 @@ describe('useDataQuery mutation identity isolation', () => {
     unmount();
     queryClient.clear();
   });
+  it.each([
+    ['manager', ['patients.read', 'medical.read']],
+    ['assistant', ['patients.read', 'medical.read']],
+    ['receptionist', ['patients.read', 'medical.read']],
+    ['cashier', ['patients.read']],
+  ])('does not request clinical visit history for %s even when patient directory is readable', async (role, permissions) => {
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false, staleTime: Infinity, gcTime: Infinity },
+        mutations: { retry: false },
+      },
+    });
+    const userId = `restricted-${role}`;
+    setAuthContext(userId, 'branch-a');
+    const activeWorkspace = useAuthStore.getState().activeWorkspace;
+    useAuthStore.setState({
+      user: { id: userId, role } as any,
+      effectiveRole: role.toUpperCase(),
+      activeWorkspace: { ...activeWorkspace, roleKey: role } as any,
+      permissions,
+    } as any);
+
+    vi.spyOn(api, 'getPatients').mockResolvedValue([] as any);
+    vi.spyOn(api, 'getDocuments').mockResolvedValue([] as any);
+    const getVisits = vi.spyOn(api, 'getVisits').mockResolvedValue([] as any);
+
+    const { unmount } = renderHook(() => useDataQuery(clinicId), {
+      wrapper: createWrapper(queryClient),
+    });
+
+    await waitFor(() => expect(api.getPatients).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(getVisits).not.toHaveBeenCalled();
+
+    unmount();
+    queryClient.clear();
+  });
+
 });
