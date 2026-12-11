@@ -13,7 +13,7 @@ export function TreatmentsTab() {
     queryFn: () => api.apiRequest('/api/patient-portal/treatment-plans'),
   });
   const fmt = useFormatters();
-  const plans = data?.data || [];
+  const plans = Array.isArray(data) ? data : [];
 
   if (isLoading) return <TabLoader />;
   if (isError) return <TabError onRetry={refetch} />;
