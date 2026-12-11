@@ -14,7 +14,7 @@ export function PaymentsTab() {
     queryFn: () => api.apiRequest('/api/patient-portal/invoices'),
   });
   const fmt = useFormatters();
-  const result = data?.data || {};
+  const result = data && typeof data === 'object' ? data : {};
   const invoices = result.invoices || [];
   const summary = result.summary || {};
   if (isLoading) return <TabLoader />;
