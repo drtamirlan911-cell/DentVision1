@@ -51,11 +51,43 @@ patientPortalRouter.use(requireConsent());
 async function getPatientRecord(user: { id: string; email?: string | null; phone?: string | null }) {
   const match = await resolvePatientForUser(user);
   if (!match) return null;
-  const patient = await (prisma as any).patient.findUnique({ where: { id: match.id }, select: { id: true, firstName: true, lastName: true, phone: true, email: true, birthDate: true, gender: true, address: true, clinicId: true, clinic: { select: { id: true, name: true } } } });
+  const patient = await (prisma as any).patient.findUnique({ where: { id: match.id }, select: { id: true, firstName: true, lastName: true, phone: true, email: true, iin: true, birthDate: true, gender: true, address: true, medicalHistory: true, clinicId: true, clinic: { select: { id: true, name: true } } } });
   return decryptPatientFields(patient);
 }
 
 patientPortalRouter.get('/me', async (req: AuthRequest, res) => { try { const patient = await getPatientRecord(req.user!); if (!patient) return res.json({ ok: true, data: { noPatientRecord: true } }); return res.json({ ok: true, data: patient }); } catch (e: any) { return res.status(500).json({ ok: false, error: 'Не удалось выполнить запрос. Попробуйте позже.' }); } });
+
+async function getPatientSummary(user: { id: string; email?: string | null; phone?: string | null }) {
+  const match = await resolvePatientForUser(user);
+  if (!match) return null;
+  return (prisma as any).patient.findUnique({
+    where: { id: match.id },
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      phone: true,
+      email: true,
+      birthDate: true,
+      gender: true,
+      address: true,
+      clinicId: true,
+      clinic: { select: { id: true, name: true } },
+    },
+  });
+}
+
+patientPortalRouter.get('/me/summary', async (req: AuthRequest, res) => {
+  try {
+    const patient = await getPatientSummary(req.user!);
+    if (!patient) return res.json({ ok: true, data: { noPatientRecord: true } });
+    return res.json({ ok: true, data: patient });
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить профиль. Попробуйте позже.' });
+  }
+});
+
+
 function resolvePatientId(req: AuthRequest): string | null { return (req as any)._patientId || req.user?.id || null; }
 async function ensurePatient(req: AuthRequest, res: any, next: any) { const match = await resolvePatientForUser(req.user!); if (!match) return res.status(403).json({ ok: false, error: 'Patient record not found. Ask your clinic to link your account.' }); (req as any)._patientId = match.id; return next(); }
 
