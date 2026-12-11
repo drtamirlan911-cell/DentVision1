@@ -1419,7 +1419,9 @@
       "cancelMessage": "Cancel the appointment on {{date}} at {{time}}?",
       "confirmCancel": "Yes, cancel",
       "cancelled": "Appointment cancelled",
-      "cancelError": "Could not cancel the appointment"
+      "cancelError": "Could not cancel the appointment",
+      "loadMore": "Load more appointments",
+      "loadMoreError": "Could not load more appointments. Please try again."
     },
     "treatments": {
       "procedure": "Procedure",
@@ -1434,7 +1436,9 @@
       "expiry": "Valid until",
       "noExpiry": "No expiry date",
       "total": "Plan total",
-      "planNotice": "This is an approved treatment plan. It does not mean that the listed procedures have already been completed."
+      "planNotice": "This is an approved treatment plan. It does not mean that the listed procedures have already been completed.",
+      "loadMore": "Load more plans",
+      "loadMoreError": "Could not load more treatment plans. Please try again."
     },
     "visits": {
       "diagnosis": "Diagnosis",
@@ -1465,7 +1469,9 @@
       "date": "Date",
       "amount": "Amount",
       "status": "Status",
-      "pay": "Pay"
+      "pay": "Pay",
+      "loadMore": "Load more invoices",
+      "loadMoreError": "Could not load more invoices. Please try again."
     },
     "documents": {
       "title": "Document",
@@ -1490,7 +1496,9 @@
       "apply_signature": "Apply Signature",
       "document_content_missing": "Document content is missing",
       "signed_page_title": "Document signed",
-      "signed_by": "Signed by: {{name}}"
+      "signed_by": "Signed by: {{name}}",
+      "loadMore": "Load more documents",
+      "loadMoreError": "Could not load more documents. Please try again."
     },
     "diagnostics": {
       "study": "Study",
@@ -1500,7 +1508,9 @@
       "lab": "Laboratory",
       "report": "Report",
       "cost": "Cost",
-      "no_report": "No report available"
+      "no_report": "No report available",
+      "loadMore": "Load more studies",
+      "loadMoreError": "Could not load more diagnostic results. Please try again."
     },
     "publicBooking": {
       "title": "Online booking",
