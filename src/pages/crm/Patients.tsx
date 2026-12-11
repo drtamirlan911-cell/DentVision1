@@ -617,6 +617,7 @@ export default function Patients() {
       const invitedClinicId = result?.data?.clinicId || clinicId
       if (!token) throw new Error('Сервер не вернул ссылку для привязки')
       const inviteUrl = new URL('/patient-portal', window.location.origin)
+      inviteUrl.searchParams.set('portal', 'patient')
       inviteUrl.searchParams.set('invite', String(token))
       if (invitedClinicId) inviteUrl.searchParams.set('clinic', String(invitedClinicId))
       setPortalInviteUrl(inviteUrl.toString())
