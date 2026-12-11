@@ -36,8 +36,38 @@ export async function getVisits(patientId: string, options: { limit?: number; of
 }
 
 export async function getInvoices(patientId: string) {
-  const invoices = await (prisma as any).invoice.findMany({ where: { patientId }, select: { id: true, amount: true, status: true, items: true, createdAt: true, clinic: { select: { id: true, name: true } } }, orderBy: { createdAt: 'desc' }, take: 50 });
-  return { invoices, summary: { total: invoices.reduce((s: number, i: any) => s + Number(i.amount || 0), 0), unpaid: invoices.filter((i: any) => ['pending', 'unpaid'].includes(i.status)).reduce((s: number, i: any) => s + Number(i.amount || 0), 0), paid: invoices.filter((i: any) => i.status === 'paid').reduce((s: number, i: any) => s + Number(i.amount || 0), 0) } };
+  const billableStatuses = ['paid', 'unpaid', 'partial', 'pending', 'overdue'];
+  const [invoices, totals, fullyPaid, partialPaid] = await Promise.all([
+    (prisma as any).invoice.findMany({
+      where: { patientId },
+      select: { id: true, amount: true, status: true, items: true, createdAt: true, clinic: { select: { id: true, name: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    }),
+    (prisma as any).invoice.aggregate({
+      where: { patientId, status: { in: billableStatuses } },
+      _sum: { amount: true },
+    }),
+    (prisma as any).invoice.aggregate({
+      where: { patientId, status: 'paid' },
+      _sum: { amount: true },
+    }),
+    (prisma as any).invoice.aggregate({
+      where: { patientId, status: 'partial' },
+      _sum: { paidAmount: true },
+    }),
+  ]);
+
+  const total = Number(totals?._sum?.amount || 0);
+  const paid = Number(fullyPaid?._sum?.amount || 0) + Number(partialPaid?._sum?.paidAmount || 0);
+  return {
+    invoices,
+    summary: {
+      total,
+      paid,
+      unpaid: Math.max(0, total - paid),
+    },
+  };
 }
 
 export async function getDocuments(patientId: string) {
