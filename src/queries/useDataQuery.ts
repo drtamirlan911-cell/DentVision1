@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import * as api from '@/utils/api';
 import { queryKeys } from './keys';
+import { canReadClinicalPatientChart } from '@/lib/patient-access';
 import { useAuth, useAuthStore } from '@/store/auth.store';
 import type {
   Patient,
@@ -97,7 +98,7 @@ export function useDataQuery(clinicId?: string | null): UseDataQueryReturn {
 
   // Invoice history is available to billing managers (including cashiers);
   // expenses and clinic-wide reports remain behind the finance capability.
-  const { roleInfo, permissions } = useAuth();
+  const { roleInfo, permissions, role, effectiveRole, user } = useAuth();
   const granted = new Set(permissions || []);
   const can = (...keys: string[]) => granted.has('*') || keys.some((key) => granted.has(key));
   const canPatients = can('patients.read', 'patient.read');
@@ -105,7 +106,11 @@ export function useDataQuery(clinicId?: string | null): UseDataQueryReturn {
   const canLab = can('lab.read', 'lab.write');
   const canInventory = can('inventory.read', 'inventory.write');
   const canPromotions = can('shop.manage', 'shop.write', 'shop.delete');
-  const canVisits = can('patient.read', 'patients.read');
+  const activeClinicalRole = String(effectiveRole || role || user?.role || '').toUpperCase();
+  // /api/medical/visits is a clinical-chart read. Directory read alone (or
+  // medical.read for an assistant role explicitly excluded by the chart policy)
+  // must not start this shared query from Patients/Schedule workspaces.
+  const canVisits = canReadClinicalPatientChart(permissions || [], activeClinicalRole, (permissions || []).length > 0);
   const canDocuments = can('patient.read', 'patients.read');
   const canBookings = can('appointment.read', 'appointments.read');
   const canWaitingList = can('appointment.read', 'appointments.read');
