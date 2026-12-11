@@ -613,8 +613,8 @@ export default function Patients() {
     if (!editPatient) return
     try {
       const result = await api.apiRequest(`/api/patients/${editPatient.id}/portal-invitation`, { method: 'POST' })
-      const token = result?.data?.token
-      const invitedClinicId = result?.data?.clinicId || clinicId
+      const token = result?.token
+      const invitedClinicId = result?.clinicId || clinicId
       if (!token) throw new Error('Сервер не вернул ссылку для привязки')
       const inviteUrl = new URL('/patient-portal', window.location.origin)
       inviteUrl.searchParams.set('portal', 'patient')
