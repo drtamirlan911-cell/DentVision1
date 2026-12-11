@@ -41,9 +41,8 @@ export default function PatientPortal() {
   const [searchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<PortalTab>('assistant');
 
-  // The clinic identifier is retained only to route the booking CTA. It is
-  // never used as proof of patient identity; account linking requires a
-  // single-use invitation issued from the clinic's patient card.
+  // A clinic identifier is used only to route the booking CTA. Patient identity
+  // is established exclusively by a single-use invitation issued from the clinic.
   const linkClinicId = searchParams.get('clinic');
   const bookingClinicId = user?.clinicId || linkClinicId || null;
   const hasPatientInvitation = searchParams.get('portal') === 'patient' || searchParams.has('invite');
