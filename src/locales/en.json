@@ -1575,7 +1575,8 @@
         "bloodType": "Blood type",
         "conditions": "Health conditions",
         "other": "Additional information"
-      }
+      },
+      "clinicNotes": "Clinical notes from your patient record"
     },
     "claim": {
       "title": "Link your patient record",
