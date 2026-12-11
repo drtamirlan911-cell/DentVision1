@@ -412,6 +412,10 @@ for (const viewport of VIEWPORTS) {
 
         await login(page, role);
         await activateScopedWorkspace(page, role);
+        // Capture the initial cabinet only after the route content and shell
+        // have settled; otherwise the entry frame may record a transient layout
+        // shift while the sidebar and workspace are still mounting.
+        await waitForRenderedPage(page, role.id + ': authenticated entry');
         await writeEvidence(page, role, viewport.id, '00_entry');
 
         for (const route of role.journeys) {
