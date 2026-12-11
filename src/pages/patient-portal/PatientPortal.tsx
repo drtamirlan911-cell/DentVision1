@@ -46,6 +46,7 @@ export default function PatientPortal() {
   // single-use invitation issued from the clinic's patient card.
   const linkClinicId = searchParams.get('clinic');
   const bookingClinicId = user?.clinicId || linkClinicId || null;
+  const patientPortalRequested = searchParams.get('portal') === 'patient' || searchParams.has('invite');
 
   const tabs = useMemo(() => [
     { id: 'assistant' as PortalTab, label: t('patientPortal.tabs.assistant'), icon: <Sparkles size={14} /> },
@@ -62,12 +63,13 @@ export default function PatientPortal() {
 
   const returnParams = new URLSearchParams();
   if (linkClinicId) returnParams.set('clinic', linkClinicId);
+  if (patientPortalRequested) returnParams.set('portal', 'patient');
   const inviteToken = searchParams.get('invite');
   if (inviteToken) returnParams.set('invite', inviteToken);
   const portalReturnUrl = `/patient-portal${returnParams.toString() ? `?${returnParams.toString()}` : ''}`;
 
   // Do not expose the patient-facing surface in clinic/partner/platform contexts.
-  if (isAuthenticated && user && !isPatientContext) {
+  if (isAuthenticated && user && !isPatientContext && !patientPortalRequested) {
     return <Navigate to="/ai" replace />;
   }
   if (!isAuthenticated || !user) {
