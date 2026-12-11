@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Navigate, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import {
@@ -14,7 +13,6 @@ import { Card } from '@/components/ui/ds/Card';
 import { Button } from '@/components/ui/ds/Button';
 import { PageHeader } from '@/components/ui/ds/StatCard';
 import { useAuth } from '@/store/auth.store';
-import * as api from '@/utils/api';
 import type { PortalTab } from './shared';
 import { AppointmentsTab } from './tabs/AppointmentsTab';
 import { TreatmentsTab } from './tabs/TreatmentsTab';
@@ -41,38 +39,13 @@ export default function PatientPortal() {
     || (!activeScopeType && activeRole === 'PATIENT');
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<PortalTab>('assistant');
 
-  // Arriving from a booking confirmation: the clinic and the phone used to book
-  // come along in the query. `/link` attaches this account to the card
-  // reception already holds — matching by phone as well as email — instead of
-  // leaving the patient staring at an empty portal.
-  //
-  // Nothing called this endpoint before. The clinic link and the phone are the
-  // difference between "your visits" and a second, blank card in the same
-  // clinic.
+  // The clinic identifier is retained only to route the booking CTA. It is
+  // never used as proof of patient identity; account linking requires a
+  // single-use invitation issued from the clinic's patient card.
   const linkClinicId = searchParams.get('clinic');
-  const linkPhone = searchParams.get('phone');
   const bookingClinicId = user?.clinicId || linkClinicId || null;
-  const [linkState, setLinkState] = useState<'idle' | 'linking' | 'done' | 'failed'>('idle');
-
-  useEffect(() => {
-    if (!isAuthenticated || !user || !isPatientContext || !linkClinicId || linkState !== 'idle') return;
-    setLinkState('linking');
-    api
-      .linkPatientToClinic({ clinicId: linkClinicId, phone: linkPhone || undefined })
-      .then(() => {
-        setLinkState('done');
-        // Every tab was fetched before the link existed and answered 403.
-        // The keys are flat strings rather than a shared prefix, so they are
-        // named here; a new tab has to be added to this list.
-        for (const key of ['pp-appointments', 'pp-treatments', 'pp-treatment-plans', 'pp-visits', 'pp-medical-history', 'pp-me', 'pp-invoices', 'pp-documents', 'pp-diagnostics']) {
-          queryClient.invalidateQueries({ queryKey: [key] });
-        }
-      })
-      .catch(() => setLinkState('failed'));
-  }, [isAuthenticated, user, isPatientContext, linkClinicId, linkPhone, linkState, queryClient]);
 
   const tabs = useMemo(() => [
     { id: 'assistant' as PortalTab, label: t('patientPortal.tabs.assistant'), icon: <Sparkles size={14} /> },
@@ -87,7 +60,11 @@ export default function PatientPortal() {
     { id: 'access' as PortalTab, label: t('patientPortal.tabs.access'), icon: <CheckCircle2 size={14} /> },
   ], [t]);
 
-  const portalReturnUrl = `/patient-portal${linkClinicId ? `?clinic=${encodeURIComponent(linkClinicId)}${linkPhone ? `&phone=${encodeURIComponent(linkPhone)}` : ''}` : ''}`;
+  const returnParams = new URLSearchParams();
+  if (linkClinicId) returnParams.set('clinic', linkClinicId);
+  const inviteToken = searchParams.get('invite');
+  if (inviteToken) returnParams.set('invite', inviteToken);
+  const portalReturnUrl = `/patient-portal${returnParams.toString() ? `?${returnParams.toString()}` : ''}`;
 
   // Do not expose the patient-facing surface in clinic/partner/platform contexts.
   if (isAuthenticated && user && !isPatientContext) {
