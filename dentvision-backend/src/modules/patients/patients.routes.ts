@@ -1,5 +1,5 @@
 import { Router, type NextFunction, type Response } from 'express';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import prisma from '../../lib/prisma.js';
 import { syncTeeth } from './teethStore.js';
 import { diffToothMaps, getToothMapForSync, hasOnlyValidFdiToothKeys, hasToothMapUpdate } from './toothAudit.js';
@@ -160,6 +160,56 @@ patientsRouter.get('/', requirePermission('patient.read'), async (req: AuthReque
     const [rows,total]=await Promise.all([prisma.patient.findMany({where,skip,take,orderBy:{createdAt:'desc'}}),prisma.patient.count({where})]);
     return res.json({ok:true,data:paginatedResponse(rows.map((patient) => serializePatientList(patient, canReadBilling)),total,page,limit)} satisfies ApiResponse);
   } catch(e){console.error('List patients request failed (' + safeErrorKind(e) + ')');return res.status(500).json({ok:false,error:'Ошибка при получении списка пациентов'} satisfies ApiResponse)}
+});
+
+// Issue a single-use patient-portal invitation; only the token digest is stored.
+patientsRouter.post('/:id/portal-invitation', requirePermission('patient.write'), requireClinicWritable, async (req: AuthRequest, res) => {
+  try {
+    const scope = await loadClinicPatient(req, res);
+    if (!scope) return;
+    const patient = await prisma.patient.findFirst({
+      where: { id: scope.patientId, clinicId: scope.clinicId, deletedAt: null },
+      select: { id: true, userId: true },
+    });
+    if (!patient) return res.status(404).json({ ok: false, error: 'Пациент не найден' } satisfies ApiResponse);
+    if (patient.userId) return res.status(409).json({ ok: false, error: 'Аккаунт пациента уже привязан' } satisfies ApiResponse);
+
+    const token = randomBytes(32).toString('base64url');
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+
+    await prisma.$transaction(async (tx) => {
+      await tx.patientPortalLinkToken.updateMany({
+        where: { patientId: patient.id, usedAt: null },
+        data: { usedAt: now },
+      });
+      await tx.patientPortalLinkToken.create({
+        data: {
+          id: uid(),
+          patientId: patient.id,
+          createdById: req.user!.id,
+          tokenHash,
+          expiresAt,
+        },
+      });
+    });
+
+    await auditFromReq(req, {
+      action: 'patient.portal_invitation.created',
+      entity: 'patient',
+      entityId: patient.id,
+      details: { branchId: scope.branchId, expiresAt: expiresAt.toISOString() },
+    });
+
+    return res.status(201).json({
+      ok: true,
+      data: { token, expiresAt, clinicId: scope.clinicId },
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('Patient portal invitation failed (' + safeErrorKind(error) + ')');
+    return res.status(500).json({ ok: false, error: 'Не удалось создать ссылку для пациента' } satisfies ApiResponse);
+  }
 });
 
 patientsRouter.post('/', requirePatientMutationPermission, guardPatientCreate, async (req: AuthRequest,res) => {
