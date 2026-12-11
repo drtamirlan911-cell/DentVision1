@@ -10,7 +10,7 @@ import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js';
 export class PortalActionError extends Error { constructor(message: string, readonly code: 'NOT_FOUND' | 'BAD_STATUS') { super(message); } }
 
 export async function getAppointments(patientId: string) {
-  const rows = await (prisma as any).appointment.findMany({ where: { patientId }, select: { id: true, date: true, time: true, status: true, type: true, notes: true, meta: true, doctor: { select: { firstName: true, lastName: true } }, clinic: { select: { id: true, name: true } } }, orderBy: { date: 'desc' }, take, skip });
+  const rows = await (prisma as any).appointment.findMany({ where: { patientId }, select: { id: true, date: true, time: true, status: true, type: true, notes: true, meta: true, doctor: { select: { firstName: true, lastName: true } }, clinic: { select: { id: true, name: true } } }, orderBy: { date: 'desc' }, take: 50 });
   return rows.map((a: any) => { const meta = parseMeta(a.meta); return { id: a.id, date: a.date, time: a.time, status: a.status, notes: a.notes, doctor: a.doctor, clinic: a.clinic, procedureType: meta.serviceName || a.type || '', toothNumber: meta.toothNumber ?? '', reason: meta.reason || meta.serviceName || a.type || '' }; });
 }
 
