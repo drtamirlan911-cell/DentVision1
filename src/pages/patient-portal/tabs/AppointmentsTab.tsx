@@ -31,7 +31,7 @@ export function AppointmentsTab() {
     onError: (error: any) => toast.error(error?.message || t('patientPortal.appointments.cancelError')),
   });
 
-  const items = data?.data || [];
+  const items = Array.isArray(data) ? data : [];
   if (isLoading) return <TabLoader />;
   if (isError) return <TabError onRetry={refetch} />;
 
