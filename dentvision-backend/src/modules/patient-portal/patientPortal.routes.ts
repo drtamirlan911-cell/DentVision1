@@ -129,11 +129,54 @@ patientPortalRouter.get('/medical-history', ensurePatient, async (req: AuthReque
     });
     if (!patient) return res.status(404).json({ ok: false, error: 'Карточка пациента не найдена' });
     const decoded = decryptPatientFields(patient);
+    const medicalHistory = decoded?.medicalHistory ?? null;
+    const historyRecord = medicalHistory && typeof medicalHistory === 'object' && !Array.isArray(medicalHistory)
+      ? medicalHistory as Record<string, unknown>
+      : null;
+    let teeth = historyRecord?.teeth && typeof historyRecord.teeth === 'object' && !Array.isArray(historyRecord.teeth)
+      ? historyRecord.teeth as Record<string, unknown>
+      : {};
+
+    // Older cards may have Tooth rows even when the JSON history envelope has
+    // no chart yet. Preserve the patient-visible chart from the canonical rows.
+    if (Object.keys(teeth).length === 0) {
+      const toothRows = await prisma.tooth.findMany({
+        where: { patientId },
+        select: { number: true, condition: true, diagnosis: true, notes: true },
+        orderBy: { number: 'asc' },
+      });
+      teeth = Object.fromEntries(toothRows.map((row) => {
+        let note = row.notes ?? null;
+        let surfaces: Record<string, unknown> = {};
+        if (typeof note === 'string') {
+          try {
+            const parsed = JSON.parse(note);
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+              const record = parsed as Record<string, unknown>;
+              if (record.surfaces && typeof record.surfaces === 'object' && !Array.isArray(record.surfaces)) {
+                surfaces = record.surfaces as Record<string, unknown>;
+              }
+              note = typeof record.note === 'string' ? record.note : null;
+            }
+          } catch {
+            // Legacy plain-text tooth notes remain readable as notes.
+          }
+        }
+        return [String(row.number), {
+          status: row.condition ?? undefined,
+          diagnosis: row.diagnosis ?? null,
+          notes: note,
+          surfaces,
+        }];
+      }));
+    }
+
     return res.json({
       ok: true,
       data: {
-        medicalHistory: decoded?.medicalHistory ?? null,
+        medicalHistory,
         clinicNotes: decoded?.notes ?? null,
+        teeth,
         updatedAt: patient.updatedAt,
       },
     });
