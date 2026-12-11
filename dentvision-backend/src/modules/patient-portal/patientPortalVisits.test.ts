@@ -17,7 +17,7 @@ vi.mock('../../lib/prisma.js', () => ({
   },
 }));
 
-import { getVisits } from './patientPortal.service.js';
+import { getInvoices, getVisits } from './patientPortal.service.js';
 
 describe('patient portal visit history', () => {
   beforeEach(() => {
