@@ -1,22 +1,29 @@
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Activity } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/ds/Card';
+import { Button } from '@/components/ui/ds/Button';
 import { EmptyState } from '@/components/ui/ds/EmptyState';
 import * as api from '@/utils/api';
 import { useFormatters, TabLoader, TabError } from '../shared';
 
+const PAGE_SIZE = 50;
+
 export function TreatmentsTab() {
   const { t } = useTranslation();
-  const { data, isLoading, isError, refetch } = useQuery({
+  const query = useInfiniteQuery({
     queryKey: ['pp-treatment-plans'],
-    queryFn: () => api.apiRequest('/api/patient-portal/treatment-plans'),
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => api.apiRequest(`/api/patient-portal/treatment-plans?limit=${PAGE_SIZE}&offset=${pageParam}`),
+    getNextPageParam: (lastPage: any, pages) => Array.isArray(lastPage) && lastPage.length === PAGE_SIZE
+      ? pages.length * PAGE_SIZE
+      : undefined,
   });
   const fmt = useFormatters();
-  const plans = Array.isArray(data) ? data : [];
+  const plans = query.data?.pages.flatMap((page: any) => Array.isArray(page) ? page : []) || [];
 
-  if (isLoading) return <TabLoader />;
-  if (isError) return <TabError onRetry={refetch} />;
+  if (query.isLoading) return <TabLoader />;
+  if (query.isError && !query.data) return <TabError onRetry={query.refetch} />;
   if (!plans.length) {
     return (
       <EmptyState
@@ -88,6 +95,14 @@ export function TreatmentsTab() {
           </CardContent>
         </Card>
       ))}
+      {query.hasNextPage && (
+        <div className="flex justify-center pt-1">
+          <Button type="button" variant="outline" className="min-h-11" loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
+            {t('patientPortal.treatments.loadMore')}
+          </Button>
+        </div>
+      )}
+      {query.isFetchNextPageError && <p role="alert" className="text-center text-xs text-error">{t('patientPortal.treatments.loadMoreError')}</p>}
     </div>
   );
 }
