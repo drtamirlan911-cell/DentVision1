@@ -46,7 +46,9 @@ export default function PatientPortal() {
   // single-use invitation issued from the clinic's patient card.
   const linkClinicId = searchParams.get('clinic');
   const bookingClinicId = user?.clinicId || linkClinicId || null;
-  const patientPortalRequested = searchParams.get('portal') === 'patient' || searchParams.has('invite');
+  const hasPatientInvitation = searchParams.get('portal') === 'patient' || searchParams.has('invite');
+  const isConsumerAccount = activeRole === 'STUDENT' || activeRole === 'PATIENT' || activePersonType === 'PATIENT';
+  const patientPortalRequested = hasPatientInvitation && isConsumerAccount && (!activeScopeType || activeScopeType === 'PATIENT' || activeScopeType === 'PERSON');
 
   const tabs = useMemo(() => [
     { id: 'assistant' as PortalTab, label: t('patientPortal.tabs.assistant'), icon: <Sparkles size={14} /> },
