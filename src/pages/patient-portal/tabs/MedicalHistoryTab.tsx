@@ -72,7 +72,7 @@ export function MedicalHistoryTab() {
   if (isLoading) return <TabLoader />;
   if (isError) return <TabError onRetry={refetch} />;
 
-  const history = data?.data?.medicalHistory as HistoryRecord | null | undefined;
+  const history = data?.medicalHistory as HistoryRecord | null | undefined;
   if (!history || typeof history !== 'object' || Array.isArray(history)) {
     return (
       <EmptyState
@@ -111,9 +111,9 @@ export function MedicalHistoryTab() {
       <Card padding="md">
         <CardHeader>
           <CardTitle>{t('patientPortal.medicalHistory.title')}</CardTitle>
-          {data?.data?.updatedAt && (
+          {data?.updatedAt && (
             <p className="text-xs text-txt-muted">
-              {t('patientPortal.medicalHistory.updated')}: {fmt.dateShort(data.data.updatedAt)}
+              {t('patientPortal.medicalHistory.updated')}: {fmt.dateShort(data.updatedAt)}
             </p>
           )}
         </CardHeader>
