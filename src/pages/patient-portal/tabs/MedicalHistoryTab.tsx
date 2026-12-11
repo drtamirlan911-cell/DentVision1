@@ -73,7 +73,9 @@ export function MedicalHistoryTab() {
   if (isError) return <TabError onRetry={refetch} />;
 
   const history = data?.medicalHistory as HistoryRecord | null | undefined;
-  if (!history || typeof history !== 'object' || Array.isArray(history)) {
+  const clinicNotes = typeof data?.clinicNotes === 'string' ? data.clinicNotes.trim() : '';
+  const hasHistory = Boolean(history && typeof history === 'object' && !Array.isArray(history));
+  if (!hasHistory && !clinicNotes) {
     return (
       <EmptyState
         icon={<HeartPulse size={28} className="text-dv-gold" />}
@@ -83,7 +85,7 @@ export function MedicalHistoryTab() {
     );
   }
 
-  const entries = Object.entries(history)
+  const entries = (hasHistory ? Object.entries(history as HistoryRecord) : [])
     .filter(([key]) => !HIDDEN_KEYS.has(key))
     .map(([key, value]) => {
       const text = displayValue(value);
@@ -95,16 +97,6 @@ export function MedicalHistoryTab() {
       return { key, label, text };
     })
     .filter((entry): entry is { key: string; label: string; text: string } => Boolean(entry));
-
-  if (!entries.length) {
-    return (
-      <EmptyState
-        icon={<HeartPulse size={28} className="text-dv-gold" />}
-        title={t('patientPortal.empty.medicalHistory')}
-        description={t('patientPortal.empty.medicalHistory_desc')}
-      />
-    );
-  }
 
   return (
     <div className="space-y-3">
@@ -118,6 +110,12 @@ export function MedicalHistoryTab() {
           )}
         </CardHeader>
         <CardContent className="space-y-4">
+          {clinicNotes && (
+            <section className="rounded-xl border border-dv-gold/20 bg-dv-gold/5 p-3">
+              <h3 className="text-sm font-semibold text-txt-primary">{t('patientPortal.medicalHistory.clinicNotes')}</h3>
+              <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-txt-secondary">{clinicNotes}</p>
+            </section>
+          )}
           {entries.map((entry) => (
             <section key={entry.key} className="border-b border-bdr-subtle pb-3 last:border-0 last:pb-0">
               <h3 className="text-sm font-semibold text-txt-primary">{entry.label}</h3>
