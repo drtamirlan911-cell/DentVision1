@@ -53,6 +53,7 @@ export default function PatientPortal() {
   // clinic.
   const linkClinicId = searchParams.get('clinic');
   const linkPhone = searchParams.get('phone');
+  const bookingClinicId = user?.clinicId || linkClinicId || null;
   const [linkState, setLinkState] = useState<'idle' | 'linking' | 'done' | 'failed'>('idle');
 
   useEffect(() => {
@@ -128,8 +129,8 @@ export default function PatientPortal() {
         subtitle={t('patientPortal.welcome', { name: user.name || user.login })}
         icon={<User size={22} />}
         actions={
-          <Button asChild variant="outline" size="sm" className="min-h-11" icon={<Calendar size={14} />} disabled={!user.clinicId}>
-            <Link to={user.clinicId ? `/book/${user.clinicId}` : '#'}>{t('patientPortal.book_online')}</Link>
+          <Button asChild variant="outline" size="sm" className="min-h-11" icon={<Calendar size={14} />} disabled={!bookingClinicId}>
+            <Link to={bookingClinicId ? `/book/${bookingClinicId}` : '#'}>{t('patientPortal.book_online')}</Link>
           </Button>
         }
       />
