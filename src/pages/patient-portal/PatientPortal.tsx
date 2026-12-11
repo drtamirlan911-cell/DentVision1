@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import { Navigate, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import {
   Calendar, FileText, Receipt, Activity, LogIn, UserPlus,
-  ClipboardList, FileImage, User, CheckCircle2, Sparkles, HeartPulse, ContactRound,
+  ClipboardList, FileImage, User, CheckCircle2, Sparkles, HeartPulse, UserRound,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Tabs } from '@/components/ui/ds/Misc';
@@ -76,7 +76,7 @@ export default function PatientPortal() {
 
   const tabs = useMemo(() => [
     { id: 'assistant' as PortalTab, label: t('patientPortal.tabs.assistant'), icon: <Sparkles size={14} /> },
-    { id: 'profile' as PortalTab, label: t('patientPortal.tabs.profile'), icon: <ContactRound size={14} /> },
+    { id: 'profile' as PortalTab, label: t('patientPortal.tabs.profile'), icon: <UserRound size={14} /> },
     { id: 'appointments' as PortalTab, label: t('patientPortal.tabs.appointments'), icon: <Calendar size={14} /> },
     { id: 'treatments' as PortalTab, label: t('patientPortal.tabs.treatments'), icon: <Activity size={14} /> },
     { id: 'visits' as PortalTab, label: t('patientPortal.tabs.visits'), icon: <ClipboardList size={14} /> },
