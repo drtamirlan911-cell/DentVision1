@@ -114,7 +114,7 @@ describe('useDataQuery mutation identity isolation', () => {
     vi.spyOn(api, 'getPatients').mockResolvedValue([updatedPatient] as any)
     const { result, unmount } = renderHook(() => useDataQuery(clinicId), { wrapper: createWrapper(queryClient) })
     let pendingMutation!: Promise<any>
-    act(() => { pendingMutation = result.current.upsertPatient({ id: originalPatient.id, teeth: updatedPatient.teeth }) })
+    act(() => { pendingMutation = result.current.upsertPatient({ id: originalPatient.id, teeth: updatedPatient.teeth as any }) })
     await waitFor(() => {
       expect(upsertPatient).toHaveBeenCalledTimes(1)
       expect(queryClient.getQueryData(patientQueryKey)).toEqual([updatedPatient])
