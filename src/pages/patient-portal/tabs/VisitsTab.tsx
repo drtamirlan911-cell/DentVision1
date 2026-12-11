@@ -35,12 +35,12 @@ export function VisitsTab() {
     initialPageParam: 0,
     queryFn: ({ pageParam }) => api.apiRequest(`/api/patient-portal/visits?limit=50&offset=${pageParam}`),
     getNextPageParam: (lastPage: any, pages) => {
-      const count = Array.isArray(lastPage?.data) ? lastPage.data.length : 0;
+      const count = Array.isArray(lastPage) ? lastPage.length : 0;
       return count === 50 ? pages.length * 50 : undefined;
     },
   });
   const fmt = useFormatters();
-  const items = query.data?.pages.flatMap((page: any) => page?.data || []) || [];
+  const items = query.data?.pages.flatMap((page: any) => Array.isArray(page) ? page : []) || [];
 
   if (query.isLoading) return <TabLoader />;
   if (query.isError && !query.data) return <TabError onRetry={query.refetch} />;
