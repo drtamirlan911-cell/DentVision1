@@ -1,3 +1,16 @@
+## Follow-up checkpoint — 2026-12-11 (supplier status visual correction)
+
+- **Evidence inspected:** the supplier-owner desktop and mobile PNGs in the Visual Agent artifact from run `48713289522` showed the Russian supplier cabinet displaying the raw lowercase status `pending`. The component indexed a case-sensitive `STATUS_LABEL[me.status]` map and also compared approval states case-sensitively; therefore lower-case backend values bypassed localization and could receive the wrong status styling.
+- **Correction on the existing PR branch:** `src/lib/supplierWorkspacePresentation.ts` centralizes normalization, Russian label resolution, and approval-state detection. `SupplierWorkspace.tsx` now uses the same normalized interpretation for badge text, color and icon.
+- **Regression coverage:** `src/lib/supplierWorkspacePresentation.test.ts` covers lower/upper/mixed-case values, approval states, unknown values and missing statuses.
+- **Visual verification boundary:** the screenshot finding is confirmed on the pre-fix artifact; a fresh screenshot for the new code is still required. Do not call this visual correction accepted until the current-head E2E Visual Agent artifact is inspected.
+- **Other visual follow-up:** the duplicate diagnostic-centre / medical-laboratory inner header has a code correction in `DiagnosticsLayout.tsx`; fresh desktop/mobile captures are still required to verify that the page now has one clear title.
+- **Current source checkpoint before this documentation update:** `b249fca415b249674ff5fdbb6a79169d2e0738f9` on `feature/medical-lab-role-queues-20261204`. This SHA includes the supplier helper, regression test and UI integration. Exact-head CI / visual evidence is not yet complete; the new CI run is pending and Quality Gate is in progress. Earlier E2E was cancelled when this newer commit superseded its SHA.
+- Branch remains PR #355 → `main`, unmerged. The branch is 440 commits ahead and 8 behind `main`; odontogram files in the 8 main-only commits still require an explicit three-way file review. No merge/rebase/main write was performed.
+- **Release classification: NOT READY.** RB-035, PHI lifecycle/restore, legal/EDS, payments, DICOM/PACS/LIS, Android hardware, complete partner lifecycles and clinical/mobile odontogram acceptance remain OPEN/PARTIAL.
+
+---
+
 ## Follow-up checkpoint — 2026-12-11 (visual evidence integrity)
 
 - The next exact-head verification must include the backend import correction and diagnostic center/laboratory header correction now present in the PR branch.
