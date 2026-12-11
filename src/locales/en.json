@@ -1572,14 +1572,15 @@
     },
     "claim": {
       "title": "Link your patient record",
-      "description": "Enter the national ID number recorded by your clinic. Your account will only be linked to an existing unclaimed patient record; no duplicate record will be created.",
-      "iin": "National ID",
-      "hint": "Enter 12 digits. If your clinic has not created a patient record yet, ask the receptionist to create one.",
-      "submit": "Find and link record",
-      "privacy": "The number is checked on the server using a protected index and is not shown to other patients.",
-      "invalidIin": "Enter 12 digits.",
+      "description": "Ask your clinic administrator for a single-use invitation link and paste it here. It links your account only to the patient record selected by the clinic.",
+      "inviteLink": "Single-use clinic invitation",
+      "placeholder": "Paste invitation link or token",
+      "hint": "The invitation expires after 48 hours and can be used once. Do not forward it to anyone else.",
+      "submit": "Link patient record",
+      "privacy": "The server stores only a protected invitation hash. The link becomes invalid after a successful claim.",
+      "invalidToken": "Paste a valid invitation issued by your clinic.",
       "success": "Your patient record is now linked.",
-      "error": "Could not link the record. Check the details or contact your clinic."
+      "error": "Could not link the record. Ask your clinic for a new invitation."
     },
     "profile": {
       "title": "My details",
