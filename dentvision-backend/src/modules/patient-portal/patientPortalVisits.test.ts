@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { patientFindUnique, visitFindMany, userFindMany } = vi.hoisted(() => ({
+const { patientFindUnique, visitFindMany, userFindMany, invoiceFindMany, invoiceAggregate } = vi.hoisted(() => ({
   patientFindUnique: vi.fn(),
   visitFindMany: vi.fn(),
   userFindMany: vi.fn(),
+  invoiceFindMany: vi.fn(),
+  invoiceAggregate: vi.fn(),
 }));
 
 vi.mock('../../lib/prisma.js', () => ({
@@ -11,6 +13,7 @@ vi.mock('../../lib/prisma.js', () => ({
     patient: { findUnique: patientFindUnique },
     visit: { findMany: visitFindMany },
     user: { findMany: userFindMany },
+    invoice: { findMany: invoiceFindMany, aggregate: invoiceAggregate },
   },
 }));
 
@@ -31,6 +34,8 @@ describe('patient portal visit history', () => {
       notes: 'INTERNAL_NOTE_DO_NOT_EXPOSE',
     }]);
     userFindMany.mockResolvedValue([{ id: 'doctor-1', firstName: 'Иван', lastName: 'Иванов' }]);
+    invoiceFindMany.mockResolvedValue([]);
+    invoiceAggregate.mockResolvedValue({ _sum: { amount: 0, paidAmount: 0 } });
   });
 
   it('returns the clinical visit fields used by the patient portal', async () => {
@@ -65,6 +70,27 @@ describe('patient portal visit history', () => {
       take: 25,
       skip: 50,
     });
+  });
+
+
+  it('calculates balances across all invoices, including partial payments, not just the latest 50', async () => {
+    invoiceFindMany.mockResolvedValueOnce([{ id: 'invoice-1', amount: 50000, status: 'partial' }]);
+    invoiceAggregate
+      .mockResolvedValueOnce({ _sum: { amount: 270000 } })
+      .mockResolvedValueOnce({ _sum: { amount: 100000 } })
+      .mockResolvedValueOnce({ _sum: { paidAmount: 20000 } });
+
+    const result = await getInvoices('patient-1');
+
+    expect(invoiceFindMany.mock.calls[0][0].take).toBe(50);
+    expect(result.summary).toEqual({ total: 270000, paid: 120000, unpaid: 150000 });
+    expect(invoiceAggregate).toHaveBeenCalledTimes(3);
+    expect(invoiceAggregate.mock.calls[0][0].where).toMatchObject({
+      patientId: 'patient-1',
+      status: { in: ['paid', 'unpaid', 'partial', 'pending', 'overdue'] },
+    });
+    expect(invoiceAggregate.mock.calls[1][0].where).toEqual({ patientId: 'patient-1', status: 'paid' });
+    expect(invoiceAggregate.mock.calls[2][0].where).toEqual({ patientId: 'patient-1', status: 'partial' });
   });
 
 });
