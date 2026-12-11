@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { UserRound } from 'lucide-react';
 
 import { Button } from '@/components/ui/ds/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/ds/Card';
