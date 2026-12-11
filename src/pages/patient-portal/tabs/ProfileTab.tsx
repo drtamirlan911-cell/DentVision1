@@ -32,7 +32,7 @@ export function ProfileTab() {
       email: patient.email || '',
       address: patient.address || '',
     });
-  }, [patient?.id, patient?.phone, patient?.email, patient?.address]);
+  }, [patient]);
 
   const save = useMutation({
     mutationFn: () => api.apiRequest('/api/patient-portal/me/profile', {
