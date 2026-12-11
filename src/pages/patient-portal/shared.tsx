@@ -66,7 +66,36 @@ export function downloadDocument(docId: string, title: string) {
   const token = getAccessToken();
   if (!token) return;
   fetch(`${API_URL}/api/patient-portal/documents/${docId}/content`, { headers: { Authorization: `Bearer ${token}` } })
-    .then((res) => { if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.blob(); })
-    .then((blob) => { const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `${title || 'document'}.txt`; document.body.appendChild(a); a.click(); URL.revokeObjectURL(url); a.remove(); })
+    .then(async (res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const mime = (res.headers.get('content-type') || '').split(';')[0].toLowerCase();
+      const blob = await res.blob();
+      const extensionByMime: Record<string, string> = {
+        'application/pdf': 'pdf',
+        'image/jpeg': 'jpg',
+        'image/png': 'png',
+        'image/webp': 'webp',
+        'image/tiff': 'tiff',
+        'text/plain': 'txt',
+        'application/msword': 'doc',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+      };
+      const safeTitle = (title || 'document').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'document';
+      const hasExtension = /\\.[a-z0-9]{2,8}$/i.test(safeTitle);
+      const extension = extensionByMime[mime] || (hasExtension ? '' : 'bin');
+      const filename = hasExtension || !extension ? safeTitle : `${safeTitle}.${extension}`;
+      return { blob, filename };
+    })
+    .then(({ blob, filename }) => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    })
     .catch((err) => console.error('Download failed:', err));
 }
