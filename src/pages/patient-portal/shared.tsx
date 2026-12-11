@@ -10,6 +10,7 @@ import { API_URL } from '@/utils/apiOrigin';
 
 export type PortalTab =
   | 'assistant'
+  | 'profile'
   | 'appointments'
   | 'treatments'
   | 'visits'
