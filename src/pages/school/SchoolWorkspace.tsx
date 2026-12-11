@@ -450,6 +450,7 @@ export default function SchoolWorkspace() {
       />
       {tab === 'courses' && (
         <WorkspaceRoleStart
+          compact
           roleLabel="Преподаватель"
           heading="Создавайте и развивайте свои образовательные продукты"
           description="В этом кабинете вы управляете курсами, вебинарами и учебниками. После публикации отслеживайте продажи, прогресс учащихся и доступный баланс."
