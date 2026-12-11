@@ -3,6 +3,7 @@ import { PartnerType } from '@prisma/client';
 import prisma from '../../lib/prisma.js';
 import { authenticate } from '../../middleware/auth.js';
 import { requirePermission } from '../../middleware/rbac.js';
+import { requirePlatformOps } from '../../middleware/platformOps.js';
 import { serializeBigInt, tengeToMinor } from '../../lib/money.js';
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
 
@@ -11,11 +12,18 @@ import type { AuthRequest, ApiResponse } from '../../types/index.js';
 // co-marketing. Tier commission overrides plug into Finance's CommissionRule.
 export const partnersRouter = Router();
 
-partnersRouter.use(authenticate);
+// This is the platform Partner Program console (the UI lives under /admin), not a
+// partner self-service API. Protect commercial lists and management endpoints from
+// ordinary authenticated clinic and partner accounts.
+partnersRouter.use(authenticate, requirePlatformOps);
 
 // Maps a partner to the Finance domain used for its commission override.
-function domainForRefType(refType: string): string {
-  return refType === 'academy' ? 'school' : 'shop';
+export function partnerFinanceDomainForRefType(refType: string): 'school' | 'shop' | null {
+  const normalized = String(refType || '').trim().toLowerCase();
+  if (normalized === 'academy') return 'school';
+  if (normalized === 'shop') return 'shop';
+  // Never silently route an unsupported partner vertical into Marketplace fees.
+  return null;
 }
 
 // ─── Tiers ───
@@ -99,10 +107,20 @@ partnersRouter.post('/:id/tier', requirePermission('partner.manage'), async (req
     if (!tier) {
       return res.status(404).json({ ok: false, error: 'Уровень не найден' } satisfies ApiResponse);
     }
+    // Resolve the finance domain before mutating the partner. Unsupported verticals
+    // must not silently inherit the Marketplace commission rule.
+    const domain = partnerFinanceDomainForRefType(partner.refType);
+    if (!domain) {
+      return res.status(409).json({
+        ok: false,
+        code: 'PARTNER_FINANCE_DOMAIN_UNSUPPORTED',
+        error: 'Для этого типа партнёра пока не настроено финансовое правило',
+      } satisfies ApiResponse);
+    }
     const updated = await prisma.partner.update({ where: { id: partner.id }, data: { tierId: tier.id } });
 
     // Wire the tier commission into Finance as an override for this partner's scope.
-    const domain = domainForRefType(partner.refType);
+
     await prisma.commissionRule.upsert({
       where: { domain_scopeId: { domain, scopeId: partner.refId } },
       create: { domain, scopeId: partner.refId, percentBps: tier.commissionBps },
