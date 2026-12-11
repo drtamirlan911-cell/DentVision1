@@ -1,3 +1,13 @@
+## Follow-up checkpoint — 2026-12-11 (dental-lab first-screen density)
+
+- **Visual evidence:** the pre-fix Visual Agent mobile capture `ceramist/mobile-390/01__diagnostics_lab_workspace_dental-lab_tab_priority.png` showed the role guide expanded to three full instruction rows above the production counters. It consumed a large portion of the first mobile viewport. The same partner UX already used the component's compact/collapsible mode in the medical-lab and shared diagnostic workspaces.
+- **Correction:** `DentalLabPlatform.tsx` now passes the existing `compact` option to `WorkspaceRoleStart`. All role instructions remain available; the explanatory step list is collapsed by default so the user's production queue and metrics gain screen space.
+- **Current code checkpoint before this documentation update:** `6c54b867248fe214da17cc1de17e73a9d2ff2264`. A fresh Visual Agent mobile/tablet/desktop capture and exact-head CI are required before treating this correction as accepted.
+- **No business-process or permission behavior changed.** This is a presentation-only density correction consistent with the existing role-start component and the cabinet UX contract.
+- **Release classification: NOT READY** pending exact-head verification and the remaining release blockers.
+
+---
+
 ## Follow-up checkpoint — 2026-12-11 (odontogram main-divergence review)
 
 - A file-level comparison of the 8 commits present on `main` but missing from PR #355 found 11 changed paths, all in the odontogram / patient-chart area. A blanket merge or rebase would overwrite meaningful work already present on the integration branch.
