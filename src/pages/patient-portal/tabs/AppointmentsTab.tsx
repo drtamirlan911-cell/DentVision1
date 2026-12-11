@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Calendar, User, Building2 } from 'lucide-react';
 import { Card } from '@/components/ui/ds/Card';
@@ -10,6 +10,8 @@ import { useToast } from '@/components/ui/ds/Toast';
 import * as api from '@/utils/api';
 import { useFormatters, StatusBadge, TabLoader, TabError } from '../shared';
 
+const PAGE_SIZE = 50;
+
 export function AppointmentsTab() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -17,9 +19,13 @@ export function AppointmentsTab() {
   const fmt = useFormatters();
   const [cancelTarget, setCancelTarget] = useState<any>(null);
 
-  const { data, isLoading, isError, refetch } = useQuery({
+  const query = useInfiniteQuery({
     queryKey: ['pp-appointments'],
-    queryFn: () => api.apiRequest('/api/patient-portal/appointments'),
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => api.apiRequest(`/api/patient-portal/appointments?limit=${PAGE_SIZE}&offset=${pageParam}`),
+    getNextPageParam: (lastPage: any, pages) => Array.isArray(lastPage) && lastPage.length === PAGE_SIZE
+      ? pages.length * PAGE_SIZE
+      : undefined,
   });
 
   const cancelAppointment = useMutation({
@@ -31,9 +37,9 @@ export function AppointmentsTab() {
     onError: (error: any) => toast.error(error?.message || t('patientPortal.appointments.cancelError')),
   });
 
-  const items = Array.isArray(data) ? data : [];
-  if (isLoading) return <TabLoader />;
-  if (isError) return <TabError onRetry={refetch} />;
+  const items = query.data?.pages.flatMap((page: any) => Array.isArray(page) ? page : []) || [];
+  if (query.isLoading) return <TabLoader />;
+  if (query.isError && !query.data) return <TabError onRetry={query.refetch} />;
 
   return (
     <>
@@ -79,6 +85,14 @@ export function AppointmentsTab() {
           })}
         </div>
       )}
+      {query.hasNextPage && (
+        <div className="flex justify-center pt-3">
+          <Button type="button" variant="outline" className="min-h-11" loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
+            {t('patientPortal.appointments.loadMore')}
+          </Button>
+        </div>
+      )}
+      {query.isFetchNextPageError && <p role="alert" className="text-center text-xs text-error">{t('patientPortal.appointments.loadMoreError')}</p>}
       <ConfirmModal
         open={Boolean(cancelTarget)}
         onClose={() => setCancelTarget(null)}
