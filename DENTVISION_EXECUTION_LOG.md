@@ -3308,3 +3308,15 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - Integrated the main-side mobile drawer E2E contract, the shared RequirePage route implementation, the updated Cabinet UX standard, and three medical-lab backend contract suites covering finance, materials and shipping.
 - Deliberately retained the PR-side RequirePage tests for published course preview instead of narrowing guests to the catalogue root: the course endpoint enforces publication/audience checks and withholds paid lesson content until an active entitlement is verified.
 - CI after the synchronization commit must validate the merged tree; no PR merge into main is implied by this commit.
+
+
+## 2026-12-11 — Workspace branch-list lifecycle / role-context E2E follow-up
+
+- Audited exact pre-change branch HEAD `c62fdba5da535654218d4d332a73ada835f3c85f`, PR #355, the role-context failure artifact, Playwright network trace and role visual evidence from run `48713289522`.
+- Confirmed `WorkspaceSwitcher` fetched `GET /api/branches` whenever the active workspace had a branch ID, including while the selector was closed. The branch inventory was being used to obtain the selected branch's display label on every authenticated route load.
+- Corrected the read model: `GET /api/iam/me/contexts` now attaches display-only selected/default branch name and code from active branch rows. It includes only the selected/default branch hints needed for the contexts the user already belongs to; it does not add memberships or permissions.
+- Corrected the selector: the top label uses the IAM branch hint; the complete branch list is requested only after the user opens the selector. Branch-scoped contexts reconcile the selected branch with the authenticated token rather than silently showing the first assigned branch.
+- Added TanStack Query cancellation propagation from `WorkspaceSwitcher` through `listBranches` into the authenticated fetch, plus regression tests for branch hint isolation and AbortSignal forwarding.
+- Server-side organization/branch membership checks, branch archive checks, clinic subscription read/write rules and switch-context authorization are unchanged.
+- **Verification remains pending on the new exact HEAD.** Do not close the assistant E2E blocker until CI, Quality Gate, RB-034, role/context, visual-agent and mobile artifacts have been read on the new SHA. The retry's auth 401 signals are not declared fixed by this UI/read-model correction alone.
+- Release remains **NOT READY**; RB-035 and the existing PHI/legal/provider/staging/mobile/domain-completion blockers remain open or partial.

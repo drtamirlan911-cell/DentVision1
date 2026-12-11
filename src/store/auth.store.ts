@@ -127,6 +127,8 @@ export interface WorkspaceContext {
   name: string; roleKey: string; roleLabel: string; personType?: string; permissions?: string[];
   logo?: string | null; joinedAt?: string; role?: string; level?: string;
   branchId?: string;
+  branchName?: string;
+  branchCode?: string | null;
   clinic?: unknown; supplier?: unknown; academy?: unknown;
 }
 

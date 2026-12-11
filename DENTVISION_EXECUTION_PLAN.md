@@ -1,3 +1,15 @@
+## Continuation checkpoint — 2026-12-11 (PR #355 branch-selector request lifecycle)
+
+- **Active line:** `drtamirlan911-cell/DentVision1`, branch `feature/medical-lab-role-queues-20261204`, PR #355 → `main`. The pre-change audited HEAD was `c62fdba5da535654218d4d332a73ada835f3c85f`. No branch creation, force-push, direct `main` write or merge.
+- **Confirmed E2E signal:** run `48713289522` passed Quality Gate, frontend/backend lint, browser UX, mobile design and Visual Agent; the role/context design gate had 174 passes and one failure for an unresolved `GET /api/branches` on the assistant CRM schedule.
+- **Root cause in the client read path:** `WorkspaceSwitcher` enabled the complete branch-list query whenever an active `branchId` existed, even while the selector was closed. On hard route loads this produced a non-essential branch inventory request solely to render the selected branch label. `GET /api/iam/me/contexts` already knew the selected branch ID but did not return its label.
+- **Implementation in this checkpoint:** the IAM context read model now returns only each workspace's active default/selected branch label and code; it does not grant branch membership or broaden authorization. The switcher renders that label without a list request, fetches the complete list only while the selector is open, forwards TanStack Query's `AbortSignal`, and uses the authenticated token's selected branch for branch-scoped users with multiple assignments.
+- **Regression coverage:** branch-label/default/assigned/active-branch isolation tests, a client test for forwarding cancellation, and the existing role/browser gates. Server membership checks and `/api/iam/switch-context` authorization are unchanged.
+- **Verification status:** exact-head CI, Quality Gate, RB-034 and visual/mobile artifacts must be inspected after this commit. Do not close the E2E blocker or certify a release on ancestor checks. The retry's `/api/auth/me` / `/api/auth/refresh` 401 remains a separate signal until the exact-head rerun proves it resolved or isolates it.
+- **Integration status:** PR #355 remains unmerged and the branch's divergence from the newer `main` must be reconciled only after exact-head checks and an explicit three-way review. Release remains **NOT READY**; RB-035, PHI lifecycle/restore, legal/EDS, provider, staging, DICOM/PACS/LIS, Android hardware, partner lifecycle and odontogram clinical acceptance remain OPEN/PARTIAL.
+
+---
+
 ## Continuation checkpoint — 2026-12-04 (single integration branch)
 
 - **Canonical repository:** `drtamirlan911-cell/DentVision1`. All active implementation, fixes, tests and documentation continue only on `feature/medical-lab-role-queues-20261204` through PR #355 → `main`. No new working branch, force-push, history rewrite or direct `main` write.

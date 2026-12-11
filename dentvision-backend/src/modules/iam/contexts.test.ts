@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildWorkspaceContexts, roleLabelFor, shouldAttachDefaultPartnerBranchHint, shouldAttachMemberPartnerBranchHint, userRoleForPartnerRole, type ContextSources } from './contexts.js';
+import { attachWorkspaceBranchHints, buildWorkspaceContexts, roleLabelFor, shouldAttachDefaultPartnerBranchHint, shouldAttachMemberPartnerBranchHint, userRoleForPartnerRole, type ContextSources } from './contexts.js';
 
 const empty: ContextSources = { memberships: [], supplierMemberships: [], lecturer: null, diagnosticCenterMemberships: [], laboratoryMemberships: [], persons: [] };
 
@@ -25,6 +25,83 @@ describe('partner branch hint policy', () => {
   it('keeps clinic and unregistered legacy roles on the existing default hint path', () => {
     expect(shouldAttachDefaultPartnerBranchHint('clinic.owner')).toBe(true);
     expect(shouldAttachMemberPartnerBranchHint('clinic.owner')).toBe(false);
+  });
+});
+
+describe('workspace branch display hints', () => {
+  const clinicOwner = {
+    id: 'CLINIC:clinic-1',
+    scopeType: 'CLINIC' as const,
+    scopeId: 'clinic-1',
+    organizationId: 'org-1',
+    name: 'Улыбка',
+    roleKey: 'clinic.owner',
+    roleLabel: 'Владелец',
+  };
+
+  it('keeps the active branch label without returning the full branch inventory', () => {
+    const contexts = attachWorkspaceBranchHints(
+      [clinicOwner],
+      [
+        { organizationId: 'org-1', branchId: 'branch-default', branchName: 'Центральный', branchCode: 'CTR', isDefault: true },
+        { organizationId: 'org-1', branchId: 'branch-east', branchName: 'Восточный', branchCode: 'EAST', isDefault: false },
+      ],
+      { organizationId: 'org-1', branchId: 'branch-east' },
+    );
+    expect(contexts[0]).toMatchObject({ branchId: 'branch-east', branchName: 'Восточный', branchCode: 'EAST' });
+  });
+
+  it('uses the default branch label for a non-active organization workspace', () => {
+    const contexts = attachWorkspaceBranchHints(
+      [clinicOwner],
+      [{ organizationId: 'org-1', branchId: 'branch-default', branchName: 'Центральный', branchCode: 'CTR', isDefault: true }],
+      { organizationId: 'org-2', branchId: 'branch-other' },
+    );
+    expect(contexts[0]).toMatchObject({ branchId: 'branch-default', branchName: 'Центральный', branchCode: 'CTR' });
+  });
+
+  it('keeps branch-scoped partner users on an actually assigned branch', () => {
+    const technician = {
+      id: 'LABORATORY:lab-1',
+      scopeType: 'LABORATORY' as const,
+      scopeId: 'lab-1',
+      organizationId: 'lab-org',
+      name: 'Lab',
+      roleKey: 'medical_lab_technician',
+      roleLabel: 'Лаборант',
+      branchId: 'lab-branch-1',
+    };
+    const contexts = attachWorkspaceBranchHints(
+      [technician],
+      [
+        { organizationId: 'lab-org', branchId: 'lab-default', branchName: 'Основной', isDefault: true },
+        { organizationId: 'lab-org', branchId: 'lab-branch-1', branchName: 'Лабораторный участок 1', branchCode: 'LAB-1', isDefault: false },
+        { organizationId: 'lab-org', branchId: 'lab-branch-2', branchName: 'Лабораторный участок 2', branchCode: 'LAB-2', isDefault: false },
+      ],
+      { organizationId: 'lab-org', branchId: 'lab-branch-2' },
+    );
+    expect(contexts[0]).toMatchObject({ branchId: 'lab-branch-2', branchName: 'Лабораторный участок 2', branchCode: 'LAB-2' });
+  });
+
+  it('does not attach a default branch to an OWN/ASSIGNED partner role', () => {
+    const validator = { ...clinicOwner, roleKey: 'medical_lab_validator', branchId: 'branch-default' };
+    const contexts = attachWorkspaceBranchHints(
+      [validator],
+      [{ organizationId: 'org-1', branchId: 'branch-default', branchName: 'Центральный', isDefault: true }],
+      { organizationId: 'org-1', branchId: 'branch-default' },
+    );
+    expect(contexts[0].branchId).toBeUndefined();
+    expect(contexts[0].branchName).toBeUndefined();
+    expect(contexts[0].branchCode).toBeUndefined();
+  });
+
+  it('never leaks a branch label across organizations', () => {
+    const contexts = attachWorkspaceBranchHints(
+      [{ ...clinicOwner, branchId: 'foreign-branch' }],
+      [{ organizationId: 'org-2', branchId: 'foreign-branch', branchName: 'Чужой филиал', branchCode: 'OTHER', isDefault: true }],
+    );
+    expect(contexts[0].branchName).toBeUndefined();
+    expect(contexts[0].branchCode).toBeUndefined();
   });
 });
 

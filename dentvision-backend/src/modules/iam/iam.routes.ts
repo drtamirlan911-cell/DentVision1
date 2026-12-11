@@ -7,7 +7,7 @@ import { resolveUserPermissions } from '../../lib/resolvePermissions.js';
 import { uid } from '../../lib/helpers.js';
 import { resolveClinicAccess } from '../../lib/orgContext.js';
 import { resolveClinicAccess as resolveClinicSubscriptionAccess } from '../billing/planEntitlements.js';
-import { buildWorkspaceContexts, roleLabelFor, shouldAttachDefaultPartnerBranchHint, shouldAttachMemberPartnerBranchHint, userRoleForPartnerRole } from './contexts.js';
+import { attachWorkspaceBranchHints, buildWorkspaceContexts, roleLabelFor, userRoleForPartnerRole } from './contexts.js';
 import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
 import { grantDiagnosticsAccess } from '../diagnostics/diagnostics.service.js';
 import type { ScopeType } from './contexts.js';
@@ -356,44 +356,35 @@ iamRouter.get('/me/contexts', async (req: AuthRequest, res) => {
       }
     }
 
-    // Branch is part of the canonical active context. The context endpoint exposes
-    // the current default branch as a read-model hint; /switch-context still
-    // validates the requested branch against the selected organization.
+    // Return only active default/selected branch display hints. The complete
+    // branch inventory is fetched by the UI only when the selector is opened.
     const organizationIds = Array.from(new Set(contexts.map((context) => context.organizationId).filter((id): id is string => Boolean(id))));
+    let branchRows: Array<{ organizationId: string; branchId: string; branchName: string; branchCode: string | null; isDefault: boolean }> = [];
     if (organizationIds.length) {
-      const branchRows = await prisma.$queryRaw<Array<{ organizationId: string; branchId: string }>>`
-        SELECT DISTINCT ON ("organization_id")
+      const branchHintIds = Array.from(new Set([
+        ...contexts.map((context) => context.branchId),
+        req.user?.branchId,
+      ].map((id) => String(id || '').trim()).filter(Boolean)));
+      branchRows = await prisma.$queryRaw<Array<{ organizationId: string; branchId: string; branchName: string; branchCode: string | null; isDefault: boolean }>>`
+        SELECT
           "organization_id" AS "organizationId",
-          "id" AS "branchId"
+          "id" AS "branchId",
+          "name" AS "branchName",
+          "code" AS "branchCode",
+          "isDefault" AS "isDefault"
         FROM "branches"
         WHERE "organization_id" IN (${Prisma.join(organizationIds)})
           AND "active" = true
+          AND ("isDefault" = true OR "id" = ANY(${branchHintIds}::text[]))
         ORDER BY "organization_id", "isDefault" DESC, "created_at" ASC
       `;
-      const defaultBranchByOrg = new Map(branchRows.map((row) => [row.organizationId, row.branchId]));
-      for (const context of contexts) {
-        if (shouldAttachMemberPartnerBranchHint(context.roleKey)) {
-          // Branch-scoped partner roles receive only a branch already assigned
-          // through BranchMember; never substitute the organization's default.
-          continue;
-        }
-        if (!shouldAttachDefaultPartnerBranchHint(context.roleKey)) {
-          // ASSIGNED/OWN roles work from explicit work-item assignments, not a branch.
-          delete context.branchId;
-          continue;
-        }
-        if (context.organizationId === req.user?.organizationId && req.user?.branchId) {
-          context.branchId = String(req.user.branchId);
-          continue;
-        }
-        if (!context.branchId && context.organizationId) {
-          const branchId = defaultBranchByOrg.get(context.organizationId);
-          if (branchId) context.branchId = branchId;
-        }
-      }
     }
+    const resolvedContexts = attachWorkspaceBranchHints(contexts, branchRows, {
+      organizationId: req.user?.organizationId,
+      branchId: req.user?.branchId,
+    });
 
-    return res.json({ ok: true, data: { contexts } } satisfies ApiResponse);
+    return res.json({ ok: true, data: { contexts: resolvedContexts } } satisfies ApiResponse);
   } catch (error) {
     console.error('IAM contexts error:', error);
     return res.status(500).json({ ok: false, error: 'Не удалось получить контексты' } satisfies ApiResponse);

@@ -59,6 +59,8 @@ export interface WorkspaceContext {
   scopeId: string;
   organizationId?: string;
   branchId?: string;
+  branchName?: string;
+  branchCode?: string;
   name: string;
   roleKey: string;
   roleLabel: string;
@@ -70,6 +72,67 @@ export interface WorkspaceContext {
   supplier?: unknown;
   academy?: unknown;
   level?: string;
+}
+
+export interface WorkspaceBranchHint {
+  organizationId: string;
+  branchId: string;
+  branchName: string;
+  branchCode?: string | null;
+  isDefault: boolean;
+}
+
+/**
+ * Attach display-only branch labels without widening the active data scope.
+ * The authenticated branch wins for the active organization; other
+ * organization-level workspaces receive only their active default.
+ * Branch-scoped partner roles never inherit an arbitrary default branch.
+ */
+export function attachWorkspaceBranchHints(
+  contexts: WorkspaceContext[],
+  branches: readonly WorkspaceBranchHint[],
+  activeContext: { organizationId?: string | null; branchId?: string | null } = {},
+): WorkspaceContext[] {
+  const branchById = new Map(branches.map((branch) => [branch.branchId, branch]));
+  const defaultByOrganization = new Map<string, WorkspaceBranchHint>();
+  for (const branch of branches) {
+    if (branch.isDefault && !defaultByOrganization.has(branch.organizationId)) {
+      defaultByOrganization.set(branch.organizationId, branch);
+    }
+  }
+
+  const activeOrganizationId = String(activeContext.organizationId || '').trim();
+  const activeBranchId = String(activeContext.branchId || '').trim();
+
+  return contexts.map((context) => {
+    const next = { ...context };
+    const isActiveOrganization = Boolean(
+      activeOrganizationId && activeBranchId && context.organizationId === activeOrganizationId,
+    );
+    const activeBranch = isActiveOrganization ? branchById.get(activeBranchId) : undefined;
+    const activeBranchMatchesOrganization = activeBranch?.organizationId === context.organizationId;
+
+    if (shouldAttachMemberPartnerBranchHint(context.roleKey)) {
+      if (activeBranchMatchesOrganization) next.branchId = activeBranchId;
+    } else if (!shouldAttachDefaultPartnerBranchHint(context.roleKey)) {
+      delete next.branchId;
+    } else if (isActiveOrganization) {
+      next.branchId = activeBranchId;
+    } else if (!next.branchId && context.organizationId) {
+      const defaultBranch = defaultByOrganization.get(context.organizationId);
+      if (defaultBranch) next.branchId = defaultBranch.branchId;
+    }
+
+    const selectedBranch = next.branchId ? branchById.get(next.branchId) : undefined;
+    if (selectedBranch && selectedBranch.organizationId === next.organizationId) {
+      next.branchName = selectedBranch.branchName;
+      next.branchCode = selectedBranch.branchCode ?? undefined;
+    } else {
+      delete next.branchName;
+      delete next.branchCode;
+    }
+    return next;
+  });
 }
 
 const ORG_TYPE_TO_SCOPE: Record<string, ScopeType> = {

@@ -130,11 +130,16 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
     // server-confirmed scope + organization identity. A stale workspace id
     // must never bypass a mismatched or ambiguous canonical identity.
     if (!activeWorkspace) return null
-    return resolveActiveWorkspaceContext(workspaces, {
+    const resolved = resolveActiveWorkspaceContext(workspaces, {
       id: activeWorkspace.id,
       scopeId: activeWorkspace.scopeId,
       organizationId: activeWorkspace.organizationId,
     })
+    // The authenticated workspace token is authoritative for the selected
+    // branch when a branch-scoped user has more than one assignment.
+    return resolved && activeWorkspace.branchId
+      ? { ...resolved, branchId: activeWorkspace.branchId }
+      : resolved
   }, [workspaces, activeWorkspace])
   const isGenericRoleLabel = (label?: string | null) =>
     !label?.trim() || /^(?:участник(?: экосистемы)?|member|participant|user|пользователь)$/i.test(label.trim())
@@ -174,21 +179,26 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
       branchId: current?.branchId,
       roleKey: current?.roleKey || current?.role,
     }),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       if (!current) return []
       const params = current.organizationId ? { organizationId: current.organizationId } : current.scopeType === 'CLINIC' ? { clinicId: current.scopeId } : {}
       if (!params.organizationId && !params.clinicId) return []
-      return (await api.listBranches(params)) as BranchOption[]
+      return (await api.listBranches(params, signal)) as BranchOption[]
     },
-    enabled: Boolean(current && isAuthenticated && (open || current.branchId)),
+    // The button label comes from /iam/me/contexts. Fetch the full inventory
+    // only after the user opens the branch selector, not on every route mount.
+    enabled: Boolean(current && isAuthenticated && open),
     staleTime: 30_000,
   })
 
 
 
   const activeBranch = useMemo(
-    () => branches.find((branch) => branch.id === current?.branchId) || null,
-    [branches, current?.branchId],
+    () => branches.find((branch) => branch.id === current?.branchId)
+      || (current?.branchId && current.branchName
+        ? { id: current.branchId, name: current.branchName, code: current.branchCode }
+        : null),
+    [branches, current?.branchId, current?.branchName, current?.branchCode],
   )
 
   const grouped = useMemo(() => {
@@ -266,7 +276,9 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
       queryClient.setQueryData<WorkspaceContext[]>(
         ['workspaces', user?.id],
         (items) => items?.map((item) =>
-          item.id === selected.id ? { ...item, branchId: branch.id } : item,
+          item.id === selected.id
+            ? { ...item, branchId: branch.id, branchName: branch.name, branchCode: branch.code ?? undefined }
+            : item,
         ),
       )
       toast.success(`Филиал: ${branch.name}`)

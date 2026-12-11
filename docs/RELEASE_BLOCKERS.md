@@ -1,3 +1,15 @@
+## Current continuation checkpoint — 2026-12-11 (PR #355)
+
+- Active integration remains `feature/medical-lab-role-queues-20261204` → PR #355 → `main`; no new branch, merge, main write or history rewrite.
+- Run `48713289522` is the visual/E2E evidence baseline on pre-change HEAD `c62fdba5da535654218d4d332a73ada835f3c85f`. Quality Gate and the sampled browser/mobile/visual gates passed. Role/context design still failed one assistant `/crm/schedule` scenario with an unresolved `GET /api/branches`.
+- A root-cause correction is now in the integration branch: the global workspace selector receives the active branch display label from `/api/iam/me/contexts` and no longer requests the complete branch inventory while closed. The full list is loaded only on explicit menu open; the query's cancellation signal reaches `fetch`.
+- **Do not mark the role/context E2E blocker closed yet.** Exact-head CI and visual runs must pass after this correction. The retry's `401 /api/auth/me` and `401 /api/auth/refresh` are tracked separately until a fresh run confirms whether they were secondary to the prior scenario or an independent session defect.
+- Remaining OPEN/PARTIAL release boundaries are unchanged: RB-035 route × role × tenant × organization × clinic × branch × session allow/deny and mutation coverage; RB-029 PHI lifecycle/restore; legal/EDS; official payment-provider acceptance; staging restore; browser/network and branch-protection evidence; DICOM/PACS/LIS; Android hardware; complete partner vertical lifecycles; and clinical/mobile acceptance of the odontogram.
+
+**Release classification: NOT READY.**
+
+---
+
 ## Continuation checkpoint — 2026-12-04 (single integration branch)
 
 - **Canonical repository:** `drtamirlan911-cell/DentVision1`. All active implementation, fixes, tests and documentation continue only on `feature/medical-lab-role-queues-20261204` through PR #355 → `main`. No new working branch, force-push, history rewrite or direct `main` write.

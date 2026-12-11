@@ -676,3 +676,13 @@ For future DentVision work:
 - Employer viewers no longer receive the general public Jobs market shortcut in their secondary menu; their primary surface remains hiring status. Recruiter/owner workflows keep the job-market route when their scoped menu grants it.
 - These corrections are on the same existing PR #355 integration branch. They do not grant production or clinical access to finance roles and do not alter backend resource/action authorization.
 - Exact-head Quality Gate/CI and visual E2E have not yet completed after the latest code commits. Ancestor checks and 2026-12-09 visual screenshots remain historical evidence, not current acceptance. RB-035 and release readiness remain OPEN / NOT READY.
+
+
+### 2026-12-11 — Branch selector: context label first, branch inventory on demand
+
+- The global workspace control shows one confirmed organization/type/role/selected-branch identity. Its selected branch name/code comes from the authenticated IAM context read model, not from downloading every branch on each route.
+- The full branch inventory is loaded only after the user opens the selector. Closing the menu or navigating between routes must not trigger an unnecessary branch-list request.
+- Branch labels are display-only metadata. A name/code never grants a branch, organization or clinic permission; the server still validates membership, active branch state, scope and role when switching context or reading/mutating branch data.
+- Branch-scoped users with several valid assignments must see the exact branch in the authenticated token, not the first membership returned by a read-model query.
+- Branch-list query cancellation is wired to the React Query signal. A cancelled/stale read must not remain as an orphan request after a workspace switch or query teardown.
+- Acceptance: desktop/tablet/mobile selector, current-branch label after reload, multiple assigned branches, menu-open list, switch/reload, unassigned branch denial, cross-organization denial, and the exact-head role/context request-drain gate.
