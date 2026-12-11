@@ -257,6 +257,30 @@ export function buildOdontogramPoints(upperTeeth: readonly number[], lowerTeeth:
   return points;
 }
 
+/**
+ * Return a tooth only when the pointer is close to the rendered dental arch.
+ * A nearest-point lookup without a radius makes empty canvas clicks select an
+ * unrelated tooth, including clicks in the space between the arches.
+ * The radius follows the generated tooth profile (root tip ≈ 1.04 units).
+ */
+export function findNearestToothWithinHitRadius(
+  points: readonly ToothPoint[],
+  x: number,
+  y: number,
+  maxDistance = 1.15,
+): number | null {
+  let nearest: { tooth: number; distance: number } | null = null;
+
+  for (const point of points) {
+    const distance = Math.hypot(point.x - x, point.y - y);
+    if (distance <= maxDistance && (!nearest || distance < nearest.distance)) {
+      nearest = { tooth: point.tooth, distance };
+    }
+  }
+
+  return nearest?.tooth ?? null;
+}
+
 export function OdontogramWebGL({
   upperTeeth,
   lowerTeeth,
@@ -381,11 +405,8 @@ export function OdontogramWebGL({
     if (!rect.width || !rect.height) return;
     const x = ((event.clientX - rect.left) / rect.width) * 16.9 - 8.45;
     const y = (0.5 - (event.clientY - rect.top) / rect.height) * 8.4;
-    const nearest = pointsRef.current.reduce<{ point: ToothPoint; distance: number } | null>((best, point) => {
-      const distance = Math.hypot(point.x - x, point.y - y);
-      return !best || distance < best.distance ? { point, distance } : best;
-    }, null);
-    if (nearest) onToothClick(nearest.point.tooth);
+    const toothNumber = findNearestToothWithinHitRadius(pointsRef.current, x, y);
+    if (toothNumber !== null) onToothClick(toothNumber);
   };
 
   return (
@@ -432,7 +453,7 @@ export function OdontogramWebGL({
             <button
               key={toothNumber}
               type="button"
-              aria-label={`Зуб ${toothNumber} · ${tooth.status || 'healthy'}`}
+              aria-label={`Зуб ${toothNumber} · ${tooth.status || 'Не обследован'}`}
               aria-pressed={selectedTooth === toothNumber}
               onClick={() => onToothClick(toothNumber)}
             >
