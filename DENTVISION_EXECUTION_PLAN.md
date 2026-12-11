@@ -1,3 +1,13 @@
+## Follow-up checkpoint — 2026-12-11 (role-start density across partner workspaces)
+
+- **Additional visual evidence:** the pre-fix mobile captures `lecturer/mobile-390/01__school_workspace_tab_courses.png` and `employer-recruiter/mobile-390/01__employer.png` also show expanded three-step role guides occupying much of the initial viewport and pushing verification/readiness information and operational content down.
+- **Consistency correction:** `SchoolWorkspace.tsx` and `JobsEmployerWorkspace.tsx` now opt into the existing compact `WorkspaceRoleStart` variant, consistent with academy owner, medical lab, diagnostic centre and the other partner cabinets already corrected in this checkpoint. Supplier and dental-lab workspaces were also updated. Role guidance and actions are retained; only the instruction list is collapsed by default.
+- **Affected views to verify after build:** supplier owner, dental-lab technician/ceramist, lecturer, employer recruiter. Inspect mobile 390px first, then tablet 820px and desktop 1440px; confirm the first viewport exposes the next task / KPI / verification state and that expanding the steps remains usable.
+- **Current code checkpoint before this documentation update:** `ec9c8023bce1fad87b86a029267fb0559d71bbb0`. The new exact-head CI and Visual Agent artifact must be inspected after this SHA; older screenshots are evidence for the defect, not acceptance for the correction.
+- **Release classification: NOT READY.** No production acceptance is inferred from the pre-fix screenshot matrix.
+
+---
+
 ## Follow-up checkpoint — 2026-12-11 (partner first-screen density consistency)
 
 - **Visual evidence reviewed:** supplier-owner mobile and ceramist desktop/mobile screenshots in `visual-evidence-agent-48713289522` show expanded multi-step role guides before the operational KPIs / production queue. The Academy and medical-laboratory workspaces already used the shared compact role-start presentation.
