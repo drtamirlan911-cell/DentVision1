@@ -291,17 +291,29 @@ export interface PresentationFunnelStage {
  * still needs a human at the clinic to confirm it becomes an appointment,
  * and nothing in the schema traces that conversion today.
  */
-export async function getPresentationFunnel(clinicId: string): Promise<PresentationFunnelStage[]> {
+export async function getPresentationFunnel(
+  clinicId: string,
+  branchIds: readonly string[] | null = null,
+): Promise<PresentationFunnelStage[]> {
+  const allowedBranchIds = branchIds === null
+    ? null
+    : branchIds.length ? [...branchIds] : ['__NO_BRANCH_ACCESS__'];
+  const patientBranchWhere = allowedBranchIds === null
+    ? {}
+    : { patient: { branchId: { in: allowedBranchIds } } };
+  const bookingReleaseBranchWhere = allowedBranchIds === null
+    ? {}
+    : { release: { patient: { branchId: { in: allowedBranchIds } } } };
   const [approved, published, viewed, finished, requested] = await Promise.all([
-    prisma.treatmentPlanRelease.count({ where: { clinicId, status: 'approved' } }),
-    prisma.treatmentPlanRelease.count({ where: { clinicId, status: 'approved', publishedAt: { not: null } } }),
+    prisma.treatmentPlanRelease.count({ where: { clinicId, status: 'approved', ...patientBranchWhere } }),
+    prisma.treatmentPlanRelease.count({ where: { clinicId, status: 'approved', publishedAt: { not: null }, ...patientBranchWhere } }),
     prisma.treatmentPlanRelease.count({
-      where: { clinicId, status: 'approved', publishedAt: { not: null }, firstViewedAt: { not: null } },
+      where: { clinicId, status: 'approved', publishedAt: { not: null }, firstViewedAt: { not: null }, ...patientBranchWhere },
     }),
     prisma.treatmentPlanRelease.count({
-      where: { clinicId, status: 'approved', publishedAt: { not: null }, finishedAt: { not: null } },
+      where: { clinicId, status: 'approved', publishedAt: { not: null }, finishedAt: { not: null }, ...patientBranchWhere },
     }),
-    prisma.booking.count({ where: { clinicId, releaseId: { not: null } } }),
+    prisma.booking.count({ where: { clinicId, releaseId: { not: null }, ...bookingReleaseBranchWhere } }),
   ]);
 
   return [

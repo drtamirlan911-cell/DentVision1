@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import prisma from '../../lib/prisma.js';
 import { authenticate } from '../../middleware/auth.js';
 import { requirePermission } from '../../middleware/rbac.js';
@@ -22,12 +22,53 @@ import * as presentation from '../patient-presentation/presentation.service.js';
 import { linkStageReferences } from './planStageLinks.js';
 import { assertTreatmentPlanDoctorInClinic, assertTreatmentPlanReferencesInClinic, TreatmentPlanReferenceError } from './treatmentPlanSecurity.js';
 import { auditFromReq } from '../compliance/audit.service.js';
+import {
+  resolveTreatmentPlanBranchScope,
+  treatmentPlanPatientBranchWhere,
+  patientIsInTreatmentPlanBranchScope,
+  type TreatmentPlanBranchScope,
+} from './treatmentPlanBranchScope.js';
 
 export const crmRouter = Router();
 
 crmRouter.use(authenticate);
 crmRouter.use(loadClinicAccess);
 crmRouter.use(blockClinicWrites);
+
+type TreatmentPlanPatientBranchRecord = { clinicId: string | null; branchId: string | null };
+
+async function assertTreatmentPlanPatientBranchAccess(
+  req: AuthRequest,
+  res: Response,
+  patient: TreatmentPlanPatientBranchRecord | null | undefined,
+): Promise<boolean> {
+  if (!patient) {
+    res.status(404).json({ ok: false, error: 'План не найден' } satisfies ApiResponse);
+    return false;
+  }
+  if (!assertSameClinic(req, res, patient.clinicId)) return false;
+  const scope = await resolveTreatmentPlanBranchScope({
+    userId: req.user?.id || '',
+    clinicId: patient.clinicId || '',
+    organizationId: req.user?.organizationId,
+    role: String(req.user?.role || ''),
+    requestedBranchId: req.user?.branchId || req.user?.assignedBranchId || null,
+  });
+  if (!scope || !patientIsInTreatmentPlanBranchScope(scope, patient.branchId)) {
+    res.status(404).json({ ok: false, error: 'План не найден' } satisfies ApiResponse);
+    return false;
+  }
+  return true;
+}
+
+function assertTreatmentPlanScopeResolved(
+  res: Response,
+  scope: TreatmentPlanBranchScope | null,
+): scope is TreatmentPlanBranchScope {
+  if (scope) return true;
+  res.status(403).json({ ok: false, error: 'Нет доступа к филиалу' } satisfies ApiResponse);
+  return false;
+}
 
 function serializePlan(plan: {
   id: string;
@@ -73,10 +114,17 @@ crmRouter.get('/:clinicId/treatment-plans', requireClinicalChartRead, async (req
     if (!clinicId) return;
 
     const { patientId, status } = req.query as { patientId?: string; status?: string };
-
+    const branchScope = await resolveTreatmentPlanBranchScope({
+      userId: req.user?.id || '',
+      clinicId,
+      organizationId: req.user?.organizationId,
+      role: String(req.user?.role || ''),
+      requestedBranchId: req.user?.branchId || req.user?.assignedBranchId || null,
+    });
+    if (!assertTreatmentPlanScopeResolved(res, branchScope)) return;
     const plans = await prisma.treatmentPlan.findMany({
       where: {
-        patient: { clinicId } as any,
+        patient: { clinicId, ...treatmentPlanPatientBranchWhere(branchScope) } as any,
         ...(patientId && { patientId }),
         ...(status && { status: status as any }),
       },
@@ -112,11 +160,11 @@ crmRouter.post('/treatment-plans', requirePermission('patient.write', 'medical.r
       return res.status(400).json({ ok: false, error: 'patientId обязателен' } satisfies ApiResponse);
     }
 
-    const patient = await prisma.patient.findUnique({ where: { id: patientId }, select: { clinicId: true } });
+    const patient = await prisma.patient.findUnique({ where: { id: patientId }, select: { clinicId: true, branchId: true } });
     if (!patient) {
       return res.status(404).json({ ok: false, error: 'Пациент не найден' } satisfies ApiResponse);
     }
-    if (!assertSameClinic(req, res, patient.clinicId)) return;
+    if (!(await assertTreatmentPlanPatientBranchAccess(req, res, patient))) return;
     await assertTreatmentPlanDoctorInClinic(doctorId, patient.clinicId);
 
     const normalizedStages = enrichStages(stages || []);
@@ -135,12 +183,15 @@ crmRouter.post('/treatment-plans', requirePermission('patient.write', 'medical.r
       // Verify the existing plan belongs to a patient in the caller's clinic.
       const existingPlan = await prisma.treatmentPlan.findUnique({
         where: { id },
-        include: { patient: { select: { clinicId: true } } },
+        include: { patient: { select: { clinicId: true, branchId: true } } },
       });
       if (!existingPlan) {
         return res.status(404).json({ ok: false, error: 'План лечения не найден' } satisfies ApiResponse);
       }
-      if (!assertSameClinic(req, res, existingPlan.patient?.clinicId ?? '')) return;
+      if (existingPlan.patientId !== patientId) {
+        return res.status(409).json({ ok: false, error: 'Существующий план нельзя привязать к другому пациенту' } satisfies ApiResponse);
+      }
+      if (!(await assertTreatmentPlanPatientBranchAccess(req, res, existingPlan.patient))) return;
     }
 
     const plan = id
@@ -195,12 +246,12 @@ crmRouter.delete('/treatment-plans/:id', requirePermission('patient.write', 'med
     const { id } = req.params as { id: string };
     const plan = await prisma.treatmentPlan.findUnique({
       where: { id },
-      include: { patient: { select: { clinicId: true } } },
+      include: { patient: { select: { clinicId: true, branchId: true } } },
     });
     if (!plan) {
       return res.status(404).json({ ok: false, error: 'План не найден' } satisfies ApiResponse);
     }
-    if (!assertSameClinic(req, res, plan.patient?.clinicId)) return;
+    if (!(await assertTreatmentPlanPatientBranchAccess(req, res, plan.patient))) return;
 
     await prisma.treatmentPlan.delete({ where: { id } });
     await auditFromReq(req, {
@@ -225,12 +276,12 @@ crmRouter.post('/treatment-plans/:id/approve', requirePermission('medical.manage
     const id = String(req.params.id);
     const plan = await prisma.treatmentPlan.findUnique({
       where: { id },
-      include: { patient: { select: { clinicId: true } } },
+      include: { patient: { select: { clinicId: true, branchId: true } } },
     });
     if (!plan) {
       return res.status(404).json({ ok: false, error: 'План не найден' } satisfies ApiResponse);
     }
-    if (!assertSameClinic(req, res, plan.patient?.clinicId)) return;
+    if (!(await assertTreatmentPlanPatientBranchAccess(req, res, plan.patient))) return;
 
     const { note, publish, validityDays } = req.body as {
       note?: string;
@@ -267,11 +318,15 @@ crmRouter.post('/treatment-plans/:id/approve', requirePermission('medical.manage
 crmRouter.post('/plan-releases/:releaseId/publish', requirePermission('medical.manage'), async (req: AuthRequest, res) => {
   try {
     const releaseId = String(req.params.releaseId);
-    const existing = await prisma.treatmentPlanRelease.findUnique({ where: { id: releaseId } });
+    const existing = await prisma.treatmentPlanRelease.findUnique({
+        where: { id: releaseId },
+        include: { patient: { select: { clinicId: true, branchId: true } } },
+      });
     if (!existing) {
       return res.status(404).json({ ok: false, error: 'Публикация не найдена' } satisfies ApiResponse);
     }
     if (!assertSameClinic(req, res, existing.clinicId)) return;
+      if (!(await assertTreatmentPlanPatientBranchAccess(req, res, existing.patient))) return;
 
     const release = await planRelease.publishRelease(releaseId);
     await auditFromReq(req, {
@@ -295,11 +350,15 @@ crmRouter.post('/plan-releases/:releaseId/publish', requirePermission('medical.m
 crmRouter.post('/plan-releases/:releaseId/withdraw', requirePermission('medical.manage'), async (req: AuthRequest, res) => {
   try {
     const releaseId = String(req.params.releaseId);
-    const existing = await prisma.treatmentPlanRelease.findUnique({ where: { id: releaseId } });
+    const existing = await prisma.treatmentPlanRelease.findUnique({
+        where: { id: releaseId },
+        include: { patient: { select: { clinicId: true, branchId: true } } },
+      });
     if (!existing) {
       return res.status(404).json({ ok: false, error: 'Публикация не найдена' } satisfies ApiResponse);
     }
     if (!assertSameClinic(req, res, existing.clinicId)) return;
+      if (!(await assertTreatmentPlanPatientBranchAccess(req, res, existing.patient))) return;
 
     const { reason } = req.body as { reason?: string };
     const release = await planRelease.withdrawRelease(releaseId, req.user!.id, reason ?? null);
@@ -331,11 +390,15 @@ crmRouter.post(
   async (req: AuthRequest, res) => {
     try {
       const releaseId = String(req.params.releaseId);
-      const existing = await prisma.treatmentPlanRelease.findUnique({ where: { id: releaseId } });
+      const existing = await prisma.treatmentPlanRelease.findUnique({
+        where: { id: releaseId },
+        include: { patient: { select: { clinicId: true, branchId: true } } },
+      });
       if (!existing) {
         return res.status(404).json({ ok: false, error: 'Публикация не найдена' } satisfies ApiResponse);
       }
       if (!assertSameClinic(req, res, existing.clinicId)) return;
+      if (!(await assertTreatmentPlanPatientBranchAccess(req, res, existing.patient))) return;
 
       const { locale } = req.body as { locale?: string };
       const row = await presentation.generatePresentation(
@@ -363,11 +426,15 @@ crmRouter.get(
   async (req: AuthRequest, res) => {
     try {
       const releaseId = String(req.params.releaseId);
-      const existing = await prisma.treatmentPlanRelease.findUnique({ where: { id: releaseId } });
+      const existing = await prisma.treatmentPlanRelease.findUnique({
+        where: { id: releaseId },
+        include: { patient: { select: { clinicId: true, branchId: true } } },
+      });
       if (!existing) {
         return res.status(404).json({ ok: false, error: 'Публикация не найдена' } satisfies ApiResponse);
       }
       if (!assertSameClinic(req, res, existing.clinicId)) return;
+      if (!(await assertTreatmentPlanPatientBranchAccess(req, res, existing.patient))) return;
 
       const locale = req.query.locale === 'kk' || req.query.locale === 'en' ? req.query.locale : 'ru';
       const row = await presentation.getPresentation(releaseId, locale);
@@ -390,11 +457,15 @@ crmRouter.patch(
     try {
       const id = String(req.params.id);
       const beatId = String(req.params.beatId);
-      const existing = await prisma.patientPresentation.findUnique({ where: { id } });
+      const existing = await prisma.patientPresentation.findUnique({
+          where: { id },
+          include: { release: { select: { patient: { select: { clinicId: true, branchId: true } } } } },
+        });
       if (!existing) {
         return res.status(404).json({ ok: false, error: 'Презентация не найдена' } satisfies ApiResponse);
       }
       if (!assertSameClinic(req, res, existing.clinicId)) return;
+      if (!(await assertTreatmentPlanPatientBranchAccess(req, res, existing.release.patient))) return;
 
       const { say, saySimple } = req.body as { say?: string; saySimple?: string | null };
       if (!say || !say.trim()) {
@@ -422,11 +493,15 @@ crmRouter.post(
   async (req: AuthRequest, res) => {
     try {
       const id = String(req.params.id);
-      const existing = await prisma.patientPresentation.findUnique({ where: { id } });
+      const existing = await prisma.patientPresentation.findUnique({
+          where: { id },
+          include: { release: { select: { patient: { select: { clinicId: true, branchId: true } } } } },
+        });
       if (!existing) {
         return res.status(404).json({ ok: false, error: 'Презентация не найдена' } satisfies ApiResponse);
       }
       if (!assertSameClinic(req, res, existing.clinicId)) return;
+      if (!(await assertTreatmentPlanPatientBranchAccess(req, res, existing.release.patient))) return;
 
       const row = await presentation.publishPresentation(id, req.user!.id);
       return res.json({ ok: true, data: row } satisfies ApiResponse);
@@ -449,11 +524,20 @@ crmRouter.post(
  */
 crmRouter.get('/presentation-funnel', requirePermission('analytics.read'), async (req: AuthRequest, res) => {
   try {
-    const clinicId = req.user?.clinicId;
-    if (!clinicId) {
-      return res.status(400).json({ ok: false, error: 'Клиника не указана' } satisfies ApiResponse);
-    }
-    const stages = await planRelease.getPresentationFunnel(clinicId);
+    const clinicId = requireClinicScope(req, res);
+    if (!clinicId) return;
+    const branchScope = await resolveTreatmentPlanBranchScope({
+      userId: req.user?.id || '',
+      clinicId,
+      organizationId: req.user?.organizationId,
+      role: String(req.user?.role || ''),
+      requestedBranchId: req.user?.branchId || req.user?.assignedBranchId || null,
+    });
+    if (!assertTreatmentPlanScopeResolved(res, branchScope)) return;
+    const stages = await planRelease.getPresentationFunnel(
+      clinicId,
+      branchScope.organizationWide ? null : branchScope.branchIds,
+    );
     return res.json({ ok: true, data: stages } satisfies ApiResponse);
   } catch (error) {
     console.error('[CRM] Presentation funnel error:', error);
@@ -467,12 +551,12 @@ crmRouter.get('/treatment-plans/:id/releases', requireClinicalChartRead, async (
     const id = String(req.params.id);
     const plan = await prisma.treatmentPlan.findUnique({
       where: { id },
-      include: { patient: { select: { clinicId: true } } },
+      include: { patient: { select: { clinicId: true, branchId: true } } },
     });
     if (!plan) {
       return res.status(404).json({ ok: false, error: 'План не найден' } satisfies ApiResponse);
     }
-    if (!assertSameClinic(req, res, plan.patient?.clinicId)) return;
+    if (!(await assertTreatmentPlanPatientBranchAccess(req, res, plan.patient))) return;
 
     const releases = await planRelease.listReleasesForPlan(id);
     return res.json({ ok: true, data: releases } satisfies ApiResponse);
@@ -497,12 +581,12 @@ crmRouter.patch('/treatment-plans/:id/stages/:stageId', requirePermission('patie
 
     const plan = await prisma.treatmentPlan.findUnique({
       where: { id },
-      include: { patient: { select: { clinicId: true, firstName: true, lastName: true } } },
+      include: { patient: { select: { clinicId: true, branchId: true, firstName: true, lastName: true } } },
     });
     if (!plan) {
       return res.status(404).json({ ok: false, error: 'План не найден' } satisfies ApiResponse);
     }
-    if (!assertSameClinic(req, res, plan.patient?.clinicId)) return;
+    if (!(await assertTreatmentPlanPatientBranchAccess(req, res, plan.patient))) return;
     await assertTreatmentPlanReferencesInClinic(plan.patient?.clinicId || '', { patientId: plan.patientId, appointmentId, invoiceId });
 
     const items = normalizePlanItems(plan.items);
