@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "checkpoint_date_utc": "2026-12-12",
+  "purpose": "Continuation ledger for open PRs at the preservation checkpoint.",
+  "main_sha": "8773371e9bdb450108ae9b630fbf6f9e994c0674",
+  "pull_requests": [
+    {
+      "number": 357,
+      "url": "https://github.com/drtamirlan911-cell/DentVision1/pull/357",
+      "title": "fix(partners): secure partner console and unify supplier economics",
+      "branch": "feat/partner-value-foundation-20261212",
+      "head_sha": "e3e363d9c558aa28ba7c51c71cca347d0c2190a5",
+      "base_branch": "main",
+      "base_sha": "8773371e9bdb450108ae9b630fbf6f9e994c0674",
+      "state": "open",
+      "draft": false,
+      "checks": {
+        "backend-lint": "success",
+        "frontend-lint": "success",
+        "lint-test": "success",
+        "quality": "success",
+        "e2e": "in_progress",
+        "Supabase Preview": "skipped"
+      },
+      "external_status": {
+        "Vercel": "failure",
+        "reason": "Deployment rate limited — retry in 24 hours.",
+        "note": "External preview limitation; not a failed code test."
+      },
+      "disposition": "Do not merge until E2E, required review and release evidence are complete."
+    },
+    {
+      "number": 355,
+      "url": "https://github.com/drtamirlan911-cell/DentVision1/pull/355",
+      "title": "feat(medical-lab): enforce role-scoped queues and assignments",
+      "branch": "feature/medical-lab-role-queues-20261204",
+      "head_sha": "d2a00476834f6e45bd1cdcd8a4f5b8ac8ef3297b",
+      "base_branch": "main",
+      "base_sha": "8773371e9bdb450108ae9b630fbf6f9e994c0674",
+      "state": "open",
+      "draft": false,
+      "checks": {
+        "frontend-lint": "success",
+        "backend-lint": "success",
+        "quality": "success",
+        "focused-context": "success",
+        "lint-test": "failure",
+        "e2e": "in_progress",
+        "Supabase Preview": "skipped"
+      },
+      "failure_locator": "CI run 48855901902, job 150233529167, step 'Run npm test'.",
+      "external_status": {
+        "Vercel": "failure",
+        "reason": "Deployment rate limited — retry in 24 hours."
+      },
+      "disposition": "Keep source branch intact; diagnose the failing npm test before merge."
+    },
+    {
+      "number": 351,
+      "url": "https://github.com/drtamirlan911-cell/DentVision1/pull/351",
+      "title": "feat(ai): teach user Jarvis the DentVision product",
+      "branch": "feat/user-jarvis-product-knowledge-20261120",
+      "head_sha": "a3b712846c68816ec004c7aa5f32e35fb5d8c9e1",
+      "base_branch": "main",
+      "base_sha": "28980be3ed4a0042c539aa25340443da08d4c8d8",
+      "state": "open",
+      "draft": true,
+      "checks": {
+        "Vercel Preview Comments": "success",
+        "quality": "success",
+        "Supabase Preview": "skipped"
+      },
+      "mergeable": false,
+      "mergeable_state": "dirty",
+      "disposition": "Preserve as draft; reconcile its base and conflicts separately, without discarding branch-only commits."
+    }
+  ],
+  "safety_rules": [
+    "Do not push to another author's branch to fix its checks without a separate reviewed work plan.",
+    "Do not rebase, reset, force-push or delete a branch as an automatic cleanup step.",
+    "Treat Vercel rate limiting separately from CI test failures.",
+    "Re-fetch exact head/base SHAs and check runs before any merge."
+  ]
+}
