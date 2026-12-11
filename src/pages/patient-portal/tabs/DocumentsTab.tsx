@@ -84,7 +84,7 @@ export function DocumentsTab() {
   });
   const fmt = useFormatters();
   const [signDoc, setSignDoc] = useState<any>(null);
-  const items = data?.data || [];
+  const items = Array.isArray(data) ? data : [];
   if (isLoading) return <TabLoader />;
   if (isError) return <TabError onRetry={refetch} />;
   if (!items.length) {
