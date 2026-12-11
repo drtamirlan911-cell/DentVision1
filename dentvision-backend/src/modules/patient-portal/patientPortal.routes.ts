@@ -125,7 +125,7 @@ patientPortalRouter.get('/medical-history', ensurePatient, async (req: AuthReque
     const patientId = resolvePatientId(req);
     const patient = await (prisma as any).patient.findUnique({
       where: { id: patientId },
-      select: { medicalHistory: true, updatedAt: true },
+      select: { medicalHistory: true, notes: true, updatedAt: true },
     });
     if (!patient) return res.status(404).json({ ok: false, error: 'Карточка пациента не найдена' });
     const decoded = decryptPatientFields(patient);
@@ -133,6 +133,7 @@ patientPortalRouter.get('/medical-history', ensurePatient, async (req: AuthReque
       ok: true,
       data: {
         medicalHistory: decoded?.medicalHistory ?? null,
+        clinicNotes: decoded?.notes ?? null,
         updatedAt: patient.updatedAt,
       },
     });
