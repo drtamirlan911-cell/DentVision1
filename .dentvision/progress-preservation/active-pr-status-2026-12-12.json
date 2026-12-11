@@ -34,7 +34,7 @@
       "url": "https://github.com/drtamirlan911-cell/DentVision1/pull/355",
       "title": "feat(medical-lab): enforce role-scoped queues and assignments",
       "branch": "feature/medical-lab-role-queues-20261204",
-      "head_sha": "1e2c5147cb2e2bbe131496174d126bc5fa291eff",
+      "head_sha": "cc9a0f5a7e2c616a70d39bbe03fbf2e3792c1ac0",
       "base_branch": "main",
       "base_sha": "8773371e9bdb450108ae9b630fbf6f9e994c0674",
       "state": "open",
@@ -56,30 +56,24 @@
       "disposition": "Keep source branch intact; diagnose the failing npm test before merge.",
       "preservation_branch": "backup/pr355-preserve-20261212",
       "failure_analysis": {
-        "status": "Test-only contract corrections committed in 1e2c5147; awaiting exact-head CI.",
-        "findings": [
-          "DentitionTab test mock now preserves react-i18next actual exports including initReactI18next.",
-          "Treatment-plan source contract now requires both patient.clinicId and treatmentPlanPatientBranchWhere(branchScope).",
-          "Patient portal contract accepts local medicalHistory variable and shorthand response while retaining PHI/consent/minimization checks."
-        ],
-        "ci_determinism": "Removed npm audit fix --package-lock-only and second npm ci steps; npm audit reports are captured from committed lockfiles without mutating the runner tree."
+        "status": "Three earlier test contract failures corrected on 1e2c5147; final stale odontogram label corrected on cc9a0f5. Exact-head verification for cc9a0f5 pending.",
+        "remaining_test_change": "Test-only; derive accessible label and visible status from STATUS_META.caries.label.",
+        "safety": "No clinical or medical-lab runtime code, PHI logic, permissions, migrations, package manifests or lockfiles were changed in these verification commits."
       },
       "preservation_head_sha": "d2a00476834f6e45bd1cdcd8a4f5b8ac8ef3297b",
       "latest_commit": {
-        "message": "test(ci): restore deterministic PR 355 verification",
-        "parent_sha": "d2a00476834f6e45bd1cdcd8a4f5b8ac8ef3297b",
+        "message": "test(patient-portal): align odontogram accessibility assertion",
+        "parent_sha": "1e2c5147cb2e2bbe131496174d126bc5fa291eff",
         "changed_files": [
           "src/pages/patient-portal/tabs/DentitionTab.test.tsx",
-          "dentvision-backend/src/planClinicLabDoctor.test.ts",
-          "dentvision-backend/src/modules/patient-portal/patientPortal.history.contract.test.ts",
-          ".github/workflows/ci.yml",
           "DENTVISION_CONTEXT.md",
           "DENTVISION_EXECUTION_LOG.md"
         ],
         "runtime_source_changed": false,
-        "package_manifests_or_lockfiles_changed": false
+        "package_manifests_or_lockfiles_changed": false,
+        "correction": "Use STATUS_META.caries.label for accessible-name and visible-status assertions; component correctly falls back to its canonical patient-facing label when the test translation function returns an untranslated key."
       },
-      "checkpoint_commit": "1e2c5147cb2e2bbe131496174d126bc5fa291eff",
+      "checkpoint_commit": "cc9a0f5a7e2c616a70d39bbe03fbf2e3792c1ac0",
       "checks_on_latest_head": {
         "ci_run_id": 48858527848,
         "quality_gate_run_id": 48858527853,
@@ -94,9 +88,21 @@
         "note": "Fresh exact-head verification; no results claimed yet."
       },
       "previous_run": {
-        "run_id": 48855901902,
-        "head_sha": "d2a00476834f6e45bd1cdcd8a4f5b8ac8ef3297b",
-        "disposition": "Superseded by one atomic, documented test/CI-only commit; its core E2E, Browser UX, and Mobile Design successes are partial historical evidence only; Role/Context was incomplete."
+        "run_id": 48858527848,
+        "head_sha": "1e2c5147cb2e2bbe131496174d126bc5fa291eff",
+        "unit_result": "413/414 test files passed; 4209/4210 tests passed; sole failure was stale expected accessible name in DentitionTab.test.tsx; corrected on cc9a0f5.",
+        "e2e_note": "The E2E job was last observed active at Playwright browser installation; do not count it as complete. Re-check old run terminal state; fresh exact-head E2E is required."
+      },
+      "latest_checks": {
+        "ci_run_id": 48860068994,
+        "quality_gate_run_id": 48860069095,
+        "rb034_run_id": 48860068975,
+        "status": "pending_or_in_progress",
+        "note": "Fresh exact-head runs triggered for cc9a0f5a7e2c616a70d39bbe03fbf2e3792c1ac0; no passing result yet.",
+        "external_status": {
+          "Vercel": "failure",
+          "reason": "Deployment rate limited — retry in 24 hours."
+        }
       }
     },
     {
