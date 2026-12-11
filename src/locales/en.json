@@ -483,7 +483,11 @@
     "action_note": "Note",
     "action_photo": "Photo",
     "action_clear": "Clear",
-    "tool_hint_active": "Tool: {{tool}} — click a tooth"
+    "tool_hint_active": "Tool: {{tool}} — click a tooth",
+    "filled": "Filling",
+    "extracted": "Extracted",
+    "fracture": "Fracture or chip",
+    "inflammation": "Inflammation"
   },
   "ai": {
     "thinking": "Thinking...",
@@ -1378,7 +1382,8 @@
       "diagnostics": "Diagnostics",
       "access": "Clinic access",
       "medicalHistory": "Medical history",
-      "profile": "Profile"
+      "profile": "Profile",
+      "dentition": "Dental chart"
     },
     "loading": "Loading...",
     "error": "Failed to load data",
@@ -1601,6 +1606,25 @@
       "save": "Save changes",
       "saved": "Contact details saved.",
       "saveError": "Could not save your contact details."
+    },
+    "dentition": {
+      "title": "Dental chart",
+      "description": "Findings from your medical record as of its latest update. Select a tooth to view its diagnosis and marked surfaces.",
+      "permanent": "Permanent",
+      "primary": "Primary",
+      "findings": "Teeth with recorded findings: {{count}}",
+      "legend": "Colored areas show tooth conditions and surfaces recorded by your clinician.",
+      "toothDetails": "Tooth details",
+      "selectTooth": "Select a tooth in the chart to see its recorded condition.",
+      "tooth": "Tooth",
+      "status": "Condition",
+      "diagnosis": "Diagnosis",
+      "surfaces": "Marked surfaces",
+      "note": "Clinician note",
+      "notAssessed": "No examination finding is recorded for this tooth.",
+      "emptyTitle": "Your dental chart is not available yet",
+      "emptyDescription": "The chart will appear here after your clinic records an examination.",
+      "readOnlyNotice": "This chart is view-only. Contact your dentist with questions about a diagnosis or treatment."
     }
   },
   "presentation": {
