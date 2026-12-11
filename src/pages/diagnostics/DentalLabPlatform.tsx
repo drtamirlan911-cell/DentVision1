@@ -525,7 +525,11 @@ export default function DentalLabPlatform() {
           <Button size="sm" variant={!filter ? 'secondary' : 'ghost'} onClick={() => setFilter(undefined)}>Все</Button>
           {STAGES.map((stage) => <Button key={stage.id} size="sm" variant={filter === stage.id ? 'secondary' : 'ghost'} onClick={() => setFilter(stage.id)}>{stage.label} {d.byStatus[stage.id] || 0}</Button>)}
         </div>
-        {visibleBoardStages.length === 0 ? (
+        {orders.isLoading ? (
+          <Card padding="lg"><p className="m-0 text-sm text-txt-muted">Загружаем производственную очередь…</p></Card>
+        ) : orders.isError ? (
+          <QueryError what="производственную очередь" onRetry={() => void orders.refetch()} />
+        ) : visibleBoardStages.length === 0 ? (
           <Card padding="lg">
             <div className="flex flex-col items-start gap-2">
               <p className="m-0 text-sm font-semibold text-txt-primary">Производственная очередь пока пуста</p>
