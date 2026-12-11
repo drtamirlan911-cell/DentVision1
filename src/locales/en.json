@@ -1407,7 +1407,13 @@
       "clinic": "Clinic",
       "date": "Date",
       "time": "Time",
-      "status": "Status"
+      "status": "Status",
+      "cancel": "Cancel appointment",
+      "cancelTitle": "Cancel appointment",
+      "cancelMessage": "Cancel the appointment on {{date}} at {{time}}?",
+      "confirmCancel": "Yes, cancel",
+      "cancelled": "Appointment cancelled",
+      "cancelError": "Could not cancel the appointment"
     },
     "treatments": {
       "procedure": "Procedure",
