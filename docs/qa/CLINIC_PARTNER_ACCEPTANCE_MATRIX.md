@@ -6,9 +6,9 @@
 
 **Latest evidence:**
 - Main QG passed; full CI `48949517420` failed Role & Context E2E on pending API/lazy modules and supplier-manager auth-me/refresh 401s.
-- #364 head `0f7a4306214ec4b9f8b4934f27434761a9920cf4`: CI `48977934604` remains pending with no jobs returned; RB-034 `48977934627` and QG `48977934621` completed successfully.
+- #364 latest head `d1473072ce656d802b5dd340ac1e55fb34fbaa63`: CI `48978985051`, RB-034 `48978985140` and QG `48978985111` running; previous-head TypeScript nullable tariff failures fixed in latest code and awaiting exact-head rerun.
 - #363 head `0ad5904a2e6646a3c99dadee66e06387b197925c`: QG passed; full CI `48977445025` still in progress at last read.
-- #357 and #361 exact-head full CI were red in their prior runs; their bases are stale. They require synchronization/review and new exact-head checks.
+- #357 is closed as superseded by current main (all ten paths verified present; branch preserved). #361 remains open on a stale base for final selective-diff review; its overlapping delivery logic is being validated in #364.
 
 **Supplier acceptance additions in #364:** order-line seller ownership, old/new snapshot compatibility, all-supplier shipment completion, historic seller-order visibility, route-scoped returns assertion and exact heading matching. These are unit/contract protections; they do not certify the full lifecycle or checkout pricing.
 
