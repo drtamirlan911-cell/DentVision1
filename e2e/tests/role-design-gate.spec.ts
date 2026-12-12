@@ -152,7 +152,7 @@ test.describe('Supplier delivery-zone management access', () => {
       await waitForRouteReady(page, role!, deliveryPath);
       await waitForRouteActivity(page, roleId, deliveryPath);
       await expect(
-        page.getByRole('heading', { name: 'Зоны доставки' }),
+        page.getByRole('heading', { name: 'Зоны доставки', exact: true }),
         roleId + ': authorized supplier role must render delivery settings',
       ).toBeVisible({ timeout: 10000 });
     }
@@ -170,7 +170,7 @@ test.describe('Supplier delivery-zone management access', () => {
       () => new URL(page.url()).searchParams.get('tab'),
       { timeout: 10000, message: 'supplier seller must not retain the forbidden delivery tab deep link' },
     ).not.toBe('delivery');
-    await expect(page.getByRole('heading', { name: 'Зоны доставки' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Зоны доставки', exact: true })).toHaveCount(0);
     const sidebar = page.getByTestId('ecosystem-sidebar');
     if (await sidebar.count()) {
       await expect(sidebar).not.toContainText('Зоны доставки');
