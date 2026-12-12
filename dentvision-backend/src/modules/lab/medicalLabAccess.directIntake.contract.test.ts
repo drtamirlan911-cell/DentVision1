@@ -5,8 +5,10 @@ import { resolve } from 'node:path';
 const ROUTES = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/lab/medicalLab.routes.ts'), 'utf8');
 const MIGRATION = readFileSync(resolve(process.cwd(), 'dentvision-backend/prisma/migrations/20261212210000_medical_lab_direct_intake/migration.sql'), 'utf8');
 const START = ROUTES.indexOf("medicalLabLifecycleRouter.get('/direct-intakes/catalog'");
-const END = ROUTES.indexOf("medicalLabLifecycleRouter.get('/team'", START);
-const INTAKE_ROUTES = ROUTES.slice(START, END);
+const CONVERSION_START = ROUTES.indexOf("medicalLabLifecycleRouter.post('/direct-intakes/:id/convert-to-order'", START);
+const CONVERSION_END = ROUTES.indexOf("medicalLabLifecycleRouter.post('/direct-intakes/:id/status'", CONVERSION_START);
+const INTAKE_ROUTES = ROUTES.slice(START, CONVERSION_START);
+const DIRECT_ORDER_ROUTE = ROUTES.slice(CONVERSION_START, CONVERSION_END);
 
 describe('medical laboratory direct-intake route contract', () => {
   it('requires the scoped intake capability and active laboratory organization', () => {
@@ -41,10 +43,16 @@ describe('medical laboratory direct-intake route contract', () => {
     expect(INTAKE_ROUTES).toContain('FOR UPDATE');
   });
 
-  it('does not promote an enquiry into a medical order or attach a fake clinic', () => {
+  it('keeps enquiry capture separate from a direct order and never creates a fake clinic or patient', () => {
     expect(INTAKE_ROUTES).not.toContain('INSERT INTO "medical_lab_orders"');
     expect(INTAKE_ROUTES).not.toContain('clinicId');
     expect(MIGRATION).not.toContain('"clinicId"');
     expect(MIGRATION).not.toContain('REFERENCES "clinics"');
+
+    expect(DIRECT_ORDER_ROUTE).toContain('INSERT INTO "medical_lab_orders"');
+    expect(DIRECT_ORDER_ROUTE).toContain('VALUES ($1,NULL,NULL,NULL,$2');
+    expect(DIRECT_ORDER_ROUTE).toContain('"sourceIntakeId"');
+    expect(DIRECT_ORDER_ROUTE).not.toContain('INSERT INTO "clinics"');
+    expect(DIRECT_ORDER_ROUTE).not.toContain('INSERT INTO "patients"');
   });
 });
