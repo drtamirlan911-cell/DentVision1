@@ -28,7 +28,10 @@ describe('supplier delivery zone input', () => {
       name: 'Самовывоз',
       cities: ['Алматы'],
       cost: 0,
-    })).toMatchObject({ ok: true, data: { cost: 0, freeFrom: undefined, estimatedDays: undefined } });
+    })).toEqual({
+      ok: true,
+      data: { name: 'Самовывоз', cities: ['Алматы'], cost: 0 },
+    });
   });
 
   it.each([
