@@ -32,12 +32,22 @@ describe('supplier shipment and proof-of-delivery contract', () => {
     expect(routes).toContain("eventType: 'DELIVERED'");
   });
 
-  it('only finalizes a global order for its explicitly assigned supplier', () => {
+  it('authorizes every seller against its own persisted order lines, not the legacy primary seller pointer', () => {
+    expect(routes).toContain('orderHasSupplierLine(locked[0].items, supplierId, ownedProductIds)');
+    expect(routes.match(/orderHasSupplierLine\(locked\[0\]\.items, supplierId, ownedProductIds\)/g)).toHaveLength(2);
+    expect(routes).not.toContain('if (locked[0].supplierId && locked[0].supplierId !== supplierId)');
+  });
+
+  it('finalizes a multi-seller order only after every represented supplier shipment is delivered', () => {
     const delivery = routes.slice(routes.indexOf("supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation'"));
-    expect(delivery).toContain('locked[0].supplierId === supplierId');
+    expect(delivery).toContain('areAllSupplierShipmentsDelivered(');
+    expect(delivery).toContain('locked[0].items');
+    expect(delivery).toContain('orderShipments');
+    expect(delivery).toContain("status: { in: ['packing', 'shipped'] }");
     expect(delivery).toContain("status: 'delivered', deliveredAt: new Date()");
     expect(delivery).toContain('if (result.orderCompleted)');
     expect(delivery).toContain('releaseOrderCashback(orderId)');
     expect(delivery).toContain('restockFromOrder(orderId)');
+    expect(delivery).not.toContain('if (locked[0].supplierId === supplierId)');
   });
 });
