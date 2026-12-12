@@ -54,6 +54,19 @@ describe('multi-supplier order completion', () => {
     expect(getOrderSupplierIds(orderItems, 'legacy-primary')).toEqual(['supplier-a', 'supplier-b']);
   });
 
+  it('includes the legacy primary seller when legacy and snapshotted lines are mixed', () => {
+    const mixedItems = [
+      { product_id: 'product-a', supplier_id: 'supplier-a' },
+      { product_id: 'legacy-product' },
+    ];
+    expect(getOrderSupplierIds(mixedItems, 'supplier-primary')).toEqual(['supplier-a', 'supplier-primary']);
+    expect(areAllSupplierShipmentsDelivered(mixedItems, [
+      { supplierId: 'supplier-a', status: 'delivered' },
+    ], 'supplier-primary')).toBe(false);
+  });
+
+
+
   it('does not complete an order while any seller shipment is missing or in transit', () => {
     expect(areAllSupplierShipmentsDelivered(orderItems, [
       { supplierId: 'supplier-a', status: 'delivered' },
