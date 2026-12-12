@@ -35,11 +35,11 @@ describe('supplier shipment and proof-of-delivery contract', () => {
 
   it('keeps historical order lines visible to their snapshotted seller after catalogue ownership changes', () => {
     expect(dashboard).toContain("const lineSupplierId = String(it.supplier_id ?? it.supplierId ?? '').trim()");
-    expect(dashboard).toContain('return lineSupplierId ? lineSupplierId === supplierId : productIds.has(pid)');
+    expect(dashboard).toContain('return lineSupplierId ? lineSupplierId === supplierId : (order.supplierId === supplierId || productIds.has(pid))');
   });
 
   it('authorizes every seller against its own persisted order lines, not the legacy primary seller pointer', () => {
-    expect(routes).toContain('orderHasSupplierLine(locked[0].items, supplierId, ownedProductIds)');
+    expect(routes).toContain('orderHasSupplierLine(locked[0].items, supplierId, ownedProductIds, locked[0].supplierId)');
     expect(routes.match(/orderHasSupplierLine\(locked\[0\]\.items, supplierId, ownedProductIds\)/g)).toHaveLength(2);
     expect(routes).not.toContain('if (locked[0].supplierId && locked[0].supplierId !== supplierId)');
   });
