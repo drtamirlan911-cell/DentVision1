@@ -11,6 +11,7 @@ import type { AuthRequest, ApiResponse } from '../../types/index.js';
 import { buildSupplierDashboard, buildSupplierInsights, getSupplierOrders, projectSupplierAnalyticsForRole, projectSupplierDashboardForRole } from './supplierDashboard.js';
 import { canTransitionOrder } from '../../lib/orderStatus.js';
 import { writeAuditLog } from '../compliance/audit.service.js';
+import { parseSupplierDeliveryZoneInput } from './supplierDeliveryZone.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Supplier Workspace (self-service cabinet). All routes operate strictly on the
@@ -838,68 +839,112 @@ supplierWorkspaceRouter.get('/delivery-zones', requireSupplierContext, async (re
   try {
     const zones = await prisma.deliveryZone.findMany({
       where: { supplierId: req.user!.supplierId },
-      orderBy: { name: 'asc' },
+      orderBy: [{ isActive: 'desc' }, { name: 'asc' }],
     });
     return res.json({ ok: true, data: zones } satisfies ApiResponse);
-  } catch (e) {
-    return res.status(500).json({ ok: false, error: 'Ошибка загрузки зон доставки' } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[supplier-workspace] delivery-zone list failed:', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить зоны доставки' } satisfies ApiResponse);
   }
 });
 
 supplierWorkspaceRouter.post('/delivery-zones', requireSupplierWrite, async (req: AuthRequest, res) => {
+  const parsed = parseSupplierDeliveryZoneInput(req.body);
+  if (parsed.ok === false) {
+    return res.status(400).json({ ok: false, error: parsed.error, code: 'SUPPLIER_DELIVERY_ZONE_INVALID' } satisfies ApiResponse);
+  }
+
   try {
-    const { name, cities, cost, freeFrom, estimatedDays } = req.body || {};
-    if (!name) return res.status(400).json({ ok: false, error: 'Название зоны обязательно' } satisfies ApiResponse);
-    const zone = await prisma.deliveryZone.create({
-      data: {
-        id: uid(),
-        supplierId: req.user!.supplierId!,
-        name,
-        cities: cities || [],
-        cost: cost ? parseInt(cost) : 0,
-        freeFrom: freeFrom ? parseInt(freeFrom) : null,
-        estimatedDays: estimatedDays ? parseInt(estimatedDays) : null,
-      },
+    const zone = await prisma.$transaction(async (tx) => {
+      const created = await tx.deliveryZone.create({
+        data: {
+          id: uid(),
+          supplierId: req.user!.supplierId!,
+          name: parsed.data.name!,
+          cities: parsed.data.cities!,
+          cost: parsed.data.cost!,
+          freeFrom: parsed.data.freeFrom ?? null,
+          estimatedDays: parsed.data.estimatedDays ?? null,
+          isActive: parsed.data.isActive ?? true,
+        },
+      });
+      await writeAuditLog({
+        userId: req.user!.id,
+        action: 'supplier.delivery_zone_created',
+        entity: 'delivery_zone',
+        entityId: created.id,
+        details: { supplierId: req.user!.supplierId, name: created.name, cities: created.cities, cost: created.cost },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+      return created;
     });
     return res.status(201).json({ ok: true, data: zone } satisfies ApiResponse);
-  } catch (e: any) {
-    return res.status(500).json({ ok: false, error: e.message || 'Ошибка создания зоны' } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[supplier-workspace] delivery-zone creation failed:', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось создать зону доставки' } satisfies ApiResponse);
   }
 });
 
 supplierWorkspaceRouter.put('/delivery-zones/:id', requireSupplierWrite, async (req: AuthRequest, res) => {
+  const parsed = parseSupplierDeliveryZoneInput(req.body, true);
+  if (parsed.ok === false) {
+    return res.status(400).json({ ok: false, error: parsed.error, code: 'SUPPLIER_DELIVERY_ZONE_INVALID' } satisfies ApiResponse);
+  }
+
   try {
-    const existing = await prisma.deliveryZone.findUnique({ where: { id: req.params.id as string } });
-    if (!existing || existing.supplierId !== req.user!.supplierId) {
-      return res.status(404).json({ ok: false, error: 'Зона не найдена' } satisfies ApiResponse);
-    }
-    const { name, cities, cost, freeFrom, estimatedDays } = req.body || {};
-    const zone = await prisma.deliveryZone.update({
-      where: { id: req.params.id as string },
-      data: {
-        ...(name && { name }),
-        ...(cities !== undefined && { cities }),
-        ...(cost !== undefined && { cost: parseInt(cost) }),
-        ...(freeFrom !== undefined && { freeFrom: freeFrom ? parseInt(freeFrom) : null }),
-        ...(estimatedDays !== undefined && { estimatedDays: estimatedDays ? parseInt(estimatedDays) : null }),
-      },
+    const zone = await prisma.$transaction(async (tx) => {
+      const existing = await tx.deliveryZone.findFirst({
+        where: { id: req.params.id as string, supplierId: req.user!.supplierId },
+      });
+      if (!existing) return null;
+      const updated = await tx.deliveryZone.update({
+        where: { id: existing.id },
+        data: parsed.data,
+      });
+      await writeAuditLog({
+        userId: req.user!.id,
+        action: 'supplier.delivery_zone_updated',
+        entity: 'delivery_zone',
+        entityId: updated.id,
+        details: { supplierId: req.user!.supplierId, changedFields: Object.keys(parsed.data) },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+      return updated;
     });
+    if (!zone) return res.status(404).json({ ok: false, error: 'Зона доставки не найдена' } satisfies ApiResponse);
     return res.json({ ok: true, data: zone } satisfies ApiResponse);
-  } catch (e: any) {
-    return res.status(500).json({ ok: false, error: e.message || 'Ошибка обновления зоны' } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[supplier-workspace] delivery-zone update failed:', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось обновить зону доставки' } satisfies ApiResponse);
   }
 });
 
 supplierWorkspaceRouter.delete('/delivery-zones/:id', requireSupplierWrite, async (req: AuthRequest, res) => {
   try {
-    const existing = await prisma.deliveryZone.findUnique({ where: { id: req.params.id as string } });
-    if (!existing || existing.supplierId !== req.user!.supplierId) {
-      return res.status(404).json({ ok: false, error: 'Зона не найдена' } satisfies ApiResponse);
-    }
-    await prisma.deliveryZone.delete({ where: { id: req.params.id as string } });
-    return res.json({ ok: true } satisfies ApiResponse);
-  } catch (e) {
-    return res.status(500).json({ ok: false, error: 'Ошибка удаления зоны' } satisfies ApiResponse);
+    const deactivated = await prisma.$transaction(async (tx) => {
+      const existing = await tx.deliveryZone.findFirst({
+        where: { id: req.params.id as string, supplierId: req.user!.supplierId },
+      });
+      if (!existing) return false;
+      await tx.deliveryZone.update({
+        where: { id: existing.id },
+        data: { isActive: false },
+      });
+      await writeAuditLog({
+        userId: req.user!.id,
+        action: 'supplier.delivery_zone_deactivated',
+        entity: 'delivery_zone',
+        entityId: existing.id,
+        details: { supplierId: req.user!.supplierId, name: existing.name },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+      return true;
+    });
+    if (!deactivated) return res.status(404).json({ ok: false, error: 'Зона доставки не найдена' } satisfies ApiResponse);
+    return res.json({ ok: true, data: { deactivated: true } } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[supplier-workspace] delivery-zone deactivation failed:', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось отключить зону доставки' } satisfies ApiResponse);
   }
 });
 
