@@ -645,7 +645,11 @@ export async function adminDeleteProduct(id: string): Promise<any> { return apiR
 export async function adminGetReviews(approved?: boolean): Promise<any> { const q = approved !== undefined ? `?approved=${approved}` : ''; return apiRequest(`/api/shop/admin/reviews${q}`); }
 export async function adminUpdateReview(id: string, isApproved: boolean): Promise<any> { return apiRequest(`/api/shop/admin/reviews/${id}`, { method: 'PATCH', body: JSON.stringify({ isApproved }) }); }
 export async function getShopAdminStats(): Promise<any> { return apiRequest('/api/shop/admin/stats'); }
-export async function getShopDeliveryPreview(productIds: string): Promise<any> { return apiRequest(`/api/shop/delivery-preview?ids=${productIds}`); }
+export async function getShopDeliveryPreview(productIds: string, city?: string): Promise<any> {
+  const params = new URLSearchParams({ ids: productIds });
+  if (city?.trim()) params.set('city', city.trim());
+  return apiRequest(`/api/shop/delivery-preview?${params.toString()}`);
+}
 export async function getSupplierDeliveryZones(): Promise<any> { return apiRequest('/api/supplier/delivery-zones'); }
 export async function createSupplierDeliveryZone(data: { name: string; cities?: string[]; cost?: number; freeFrom?: number; estimatedDays?: number }): Promise<any> { return apiRequest('/api/supplier/delivery-zones', { method: 'POST', body: JSON.stringify(data) }); }
 export async function updateSupplierDeliveryZone(id: string, data: any): Promise<any> { return apiRequest(`/api/supplier/delivery-zones/${id}`, { method: 'PUT', body: JSON.stringify(data) }); }
