@@ -56,6 +56,7 @@ shopRouter.get('/products', optionalAuth, async (req, res) => {
     const { skip, take } = paginate(page, limit);
 
     const where: Record<string, unknown> = {};
+    where.isActive = true;
 
     if (category && typeof category === 'string') {
       where.category = category;
@@ -225,7 +226,7 @@ shopRouter.get('/products/:id', optionalAuth, async (req, res) => {
       },
     });
 
-    if (!product || !canExposeCatalogItem('MARKETPLACE', resolveActiveContentContext(req), audiencesFromProductTags(product.tags))) {
+    if (!product || !product.isActive || !canExposeCatalogItem('MARKETPLACE', resolveActiveContentContext(req), audiencesFromProductTags(product.tags))) {
       res.status(404).json({ ok: false, error: 'Product not found' });
       return;
     }
@@ -977,7 +978,8 @@ shopRouter.get('/suppliers', async (req, res) => {
     const cityFilter = typeof req.query.city === 'string' ? req.query.city.trim() : '';
     const suppliers = await prisma.supplier.findMany({
       where: {
-        status: { in: ['verified', 'official_partner', 'pending'] },
+        isActive: true,
+        status: { in: ['verified', 'official_partner'] },
         ...(cityFilter && cityFilter !== 'all'
           ? {
               OR: [
