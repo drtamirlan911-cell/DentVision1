@@ -110,7 +110,7 @@ export default function DiagnosticSettlements() {
         subtitle="Комиссия по подтверждённым оплатам направлений. Здесь можно получить платёжную ссылку Kaspi QR; подписка за филиалы рассчитывается отдельно."
         icon={<Wallet size={22} />}
         actions={
-          <Button variant="secondary" size="sm" onClick={() => query.refetch()} loading={query.isFetching} icon={<RefreshCw size={15} />}>
+          <Button variant="secondary" size="md" onClick={() => query.refetch()} loading={query.isFetching} icon={<RefreshCw size={15} />}>
             Обновить
           </Button>
         }
