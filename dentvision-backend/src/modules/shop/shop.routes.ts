@@ -15,6 +15,7 @@ import { compensateDeterministicCheckoutFailure } from './checkout.compensation.
 import { cancelBuyerShopOrder } from './buyerOrderCancellation.js';
 import { canRequestMarketplaceReturn, normalizeMarketplaceReturnItems } from './marketplaceReturnRequest.js';
 import { assertCheckoutSupplierEligibility } from './supplierIntegrity.js';
+import { publicDeliveryFields, publicRatingFields } from './shopPublicFacts.js';
 import { auditFromReq } from '../compliance/audit.service.js';
 import { audiencesFromProductTags, canExposeCatalogItem, resolveActiveContentContext } from '../../iam/contentCatalogAccess.js';
 
@@ -55,6 +56,7 @@ shopRouter.get('/products', optionalAuth, async (req, res) => {
     const { skip, take } = paginate(page, limit);
 
     const where: Record<string, unknown> = {};
+    where.isActive = true;
 
     if (category && typeof category === 'string') {
       where.category = category;
@@ -180,7 +182,7 @@ shopRouter.get('/products', optionalAuth, async (req, res) => {
         category_name: p.category || 'Прочее',
         category_id: p.category || 'other',
         brand: p.brand || '',
-        rating: p.rating ?? 4.5,
+        ...publicRatingFields(p),
         supplier_count: 1, // will be enriched below
         min_stock: 5,
         old_price: null,
@@ -224,7 +226,7 @@ shopRouter.get('/products/:id', optionalAuth, async (req, res) => {
       },
     });
 
-    if (!product || !canExposeCatalogItem('MARKETPLACE', resolveActiveContentContext(req), audiencesFromProductTags(product.tags))) {
+    if (!product || !product.isActive || !canExposeCatalogItem('MARKETPLACE', resolveActiveContentContext(req), audiencesFromProductTags(product.tags))) {
       res.status(404).json({ ok: false, error: 'Product not found' });
       return;
     }
@@ -240,9 +242,7 @@ shopRouter.get('/products/:id', optionalAuth, async (req, res) => {
         own_brand: !!product.ownBrand,
         category_name: product.category || 'Прочее',
         brand: product.brand || '',
-        rating: product.rating ?? 4.5,
-        review_count: 0,
-        delivery_days: 3,
+        ...publicRatingFields(product),
         image_url: product.imageUrl || null,
         imageUrl: product.imageUrl || null,
       },
@@ -978,7 +978,8 @@ shopRouter.get('/suppliers', async (req, res) => {
     const cityFilter = typeof req.query.city === 'string' ? req.query.city.trim() : '';
     const suppliers = await prisma.supplier.findMany({
       where: {
-        status: { in: ['verified', 'official_partner', 'pending'] },
+        isActive: true,
+        status: { in: ['verified', 'official_partner'] },
         ...(cityFilter && cityFilter !== 'all'
           ? {
               OR: [
@@ -990,27 +991,19 @@ shopRouter.get('/suppliers', async (req, res) => {
       },
       include: {
         _count: { select: { products: true } },
-        products: { select: { rating: true }, take: 50 },
       },
       orderBy: { name: 'asc' },
       take: 100,
     });
-    const data = suppliers.map((s) => {
-      const ratings = s.products.map((p) => p.rating).filter((r): r is number => r != null);
-      const rating = ratings.length
-        ? Number((ratings.reduce((a, b) => a + b, 0) / ratings.length).toFixed(1))
-        : 4.8;
-      return {
-        id: s.id,
-        name: s.name,
-        status: s.status,
-        rating,
-        product_count: s._count.products,
-        city: resolveSupplierCity(s),
-        legalAddress: s.legalAddress,
-        delivery_days: 2,
-      };
-    });
+    const data = suppliers.map((s) => ({
+      id: s.id,
+      name: s.name,
+      status: s.status,
+      ...publicRatingFields(s),
+      product_count: s._count.products,
+      city: resolveSupplierCity(s),
+      legalAddress: s.legalAddress,
+    }));
     res.json({ ok: true, data });
   } catch (error) {
     res.status(500).json({ ok: false, error: 'Failed to fetch suppliers' });
@@ -1136,7 +1129,7 @@ shopRouter.get('/recommendations', async (req, res) => {
       price: Number(p.price),
       oldPrice: null,
       imageUrl: p.imageUrl,
-      rating: p.rating ?? 4.5,
+      ...publicRatingFields(p),
       supplierName: p.supplier?.name || null,
       category: p.category || 'Прочее',
     }));
@@ -1215,10 +1208,12 @@ shopRouter.get('/delivery-preview', async (req, res) => {
       select: { id: true, name: true, supplierId: true, weight: true },
     });
     const supplierIds = [...new Set(products.map(p => p.supplierId).filter(Boolean))];
-    const zones = await prisma.deliveryZone.findMany({
-      where: { supplierId: { in: supplierIds as string[] } },
-      orderBy: { cost: 'asc' },
-    });
+    const zones = supplierIds.length
+      ? await prisma.deliveryZone.findMany({
+          where: { supplierId: { in: supplierIds as string[] }, isActive: true },
+          orderBy: { cost: 'asc' },
+        })
+      : [];
     // Group by supplier: cheapest zone = default delivery
     const bySupplier: Record<string, { minCost: number; freeFrom: number | null; days: number | null; zoneName: string }> = {};
     for (const z of zones) {
@@ -1231,10 +1226,9 @@ shopRouter.get('/delivery-preview', async (req, res) => {
       return {
         productId: p.id,
         productName: p.name,
-        deliveryCost: d?.minCost ?? 0,
-        freeFrom: d?.freeFrom ?? null,
-        estimatedDays: d?.days ?? null,
-        zoneName: d?.zoneName ?? null,
+        ...publicDeliveryFields(d
+          ? { cost: d.minCost, freeFrom: d.freeFrom, estimatedDays: d.days, name: d.zoneName }
+          : null),
       };
     });
     res.json({ ok: true, data: preview });
