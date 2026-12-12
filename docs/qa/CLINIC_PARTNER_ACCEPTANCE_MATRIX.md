@@ -6,8 +6,8 @@
 
 **Latest evidence:**
 - Main QG passed; full CI `48949517420` failed Role & Context E2E on pending API/lazy modules and supplier-manager auth-me/refresh 401s.
-- #364 latest head `5cb6a132662f291e76100f8d2d157900165951a7`: CI `48979809660` running across four jobs; RB-034 `48979809611` succeeded; QG `48979809633` succeeded. Current code includes consistent legacy seller ownership, atomic cashback claiming and retry-safe post-delivery effects; exact-head full CI still required.
-- #363 head `0ad5904a2e6646a3c99dadee66e06387b197925c`: QG passed; full CI `48977445025` still in progress at last read.
+- #364 latest head `adae5c12a4f8a50e298286c43a871b52eca6ddc8`: CI `48980315259` queued; RB-034 `48980315209` and QG `48980315232` in progress. Legacy `Order.supplierId` now exclusively owns unsnapshotted legacy lines; exact-head CI required.
+- #363 head `0ad5904a2e6646a3c99dadee66e06387b197925c`: QG passed; full CI `48977445025` remains in the Role & Context release gate after lint, main E2E, browser UX and mobile design stages passed.
 - #357 is closed as superseded by current main (all ten paths verified present; branch preserved). #361 remains open on a stale base for final selective-diff review; its overlapping delivery logic is being validated in #364.
 
 **Supplier acceptance additions in #364:** order-line seller ownership, old/new snapshot compatibility, all-supplier shipment completion, historic seller-order visibility, route-scoped returns assertion and exact heading matching. These are unit/contract protections; they do not certify the full lifecycle or checkout pricing.
