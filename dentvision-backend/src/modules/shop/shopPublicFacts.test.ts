@@ -61,7 +61,7 @@ describe('Marketplace delivery preview city matching', () => {
     expect(previewRoute).toContain('supplierIds.length && city');
     expect(previewRoute).toContain("where: { supplierId: { in: supplierIds as string[] }, isActive: true }");
     expect(previewRoute).toContain('const normalizedCity = city.toLocaleLowerCase');
-    expect(previewRoute).toContain('zoneCity.trim().toLocaleLowerCase');
+    expect(previewRoute).toContain('String(zoneCity).trim().toLocaleLowerCase');
     expect(previewRoute).toContain('if (!coversSelectedCity) continue;');
   });
 
