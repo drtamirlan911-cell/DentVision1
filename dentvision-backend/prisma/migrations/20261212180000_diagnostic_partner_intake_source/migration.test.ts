@@ -13,8 +13,9 @@ describe('diagnostic partner direct-intake provenance migration', () => {
   it('adds source attribution without rewriting historic booking origins', () => {
     expect(source).toContain('ADD COLUMN IF NOT EXISTS "source" TEXT NOT NULL DEFAULT \'LEGACY\'');
     expect(source).not.toContain('UPDATE "diagnostic_bookings"');
-    expect(source).toContain('"PUBLIC_ONLINE"');
-    expect(source).toContain('"WALK_IN"');
+    expect(source).toContain('PUBLIC_ONLINE');
+    expect(source).toContain('WALK_IN');
+    expect(source).toContain('DIRECT_B2B');
   });
 
   it('records the staff actor without introducing a clinic foreign key', () => {

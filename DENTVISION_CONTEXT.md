@@ -26,6 +26,14 @@ DentVision partners must own their customer acquisition and operating channels. 
 - The center workspace has a direct walk-in form backed by the center's own active service catalogue. Its write requires the exact active diagnostic-center context and a diagnostic owner/admin/manager/operator/reception role with `diagnostics.write` (or a narrow legacy role during IAM migration).
 - This is an intake/booking milestone only. It does not yet create the center-owned clinical encounter/worklist, imaging acquisition, signed result, payment/receipt or complete patient history. Diagnostic center remains PARTIAL; medical-lab direct order and dental-lab external B2B intake remain OPEN.
 
+## Diagnostic center branch isolation — 2026-12-12
+
+- Direct and clinic-originated diagnostic bookings belong to the diagnostic center and may carry an optional canonical Organization Branch.
+- Organization owners/admins retain center-wide queue access. Managers/operators/reception require the authenticated active branch membership and are restricted to that branch for inbox, counts, status changes and referral linking.
+- The branch resolver validates exact active Organization scope and active Branch membership. A generic Person row or a stale membership is not authorization proof.
+- Public online booking uses the unique default or sole active branch. Multi-branch centers without an unambiguous default are rejected instead of silently assigning a patient to a random site.
+- Historical bookings are assigned to a branch only where the default/sole active branch is unambiguous. Full center-owned clinical encounter, study/report, payment/refund and history lifecycle remains open.
+
 ## Unified integration checkpoint — 2026-12-12 (single review PR)
 
 - **Single integration PR:** #364 → `main`, carried by `feat/supplier-delivery-zone-mainline-20261212`. The consolidated candidate contains the supplier delivery-zone and seller-safe multi-supplier fulfillment work, the authentication/context corrections from former PR #363, and the project-control documentation reconciliation from former PR #365.

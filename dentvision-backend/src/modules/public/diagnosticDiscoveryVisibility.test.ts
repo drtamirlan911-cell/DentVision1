@@ -3,6 +3,12 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { hasPublicDiagnosticStudies } from './diagnosticDiscoveryVisibility.js';
 
+const PUBLIC_ROUTES = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/public/public.routes.ts'), 'utf8');
+const BOOKING_ROUTES = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/public/publicDiagnosticsBooking.routes.ts'), 'utf8');
+const REFERRAL_ROUTES = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/public/diagnosticBookingReferral.routes.ts'), 'utf8');
+const APP_SOURCE = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/app.ts'), 'utf8');
+const ACCESS_SOURCE = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/public/diagnosticCenterBookingAccess.ts'), 'utf8');
+
 describe('public diagnostic discovery visibility', () => {
   it('hides centers without selectable active studies', () => {
     expect(hasPublicDiagnosticStudies({ studies: [] })).toBe(false);
@@ -15,67 +21,88 @@ describe('public diagnostic discovery visibility', () => {
   });
 });
 
-
 describe('public diagnostic acquisition route contracts', () => {
-  const publicRoutes = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/public/public.routes.ts'), 'utf8');
-  const bookingRoutes = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/public/publicDiagnosticsBooking.routes.ts'), 'utf8');
-  const appSource = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/app.ts'), 'utf8');
-
   it('limits discovery to centers returned by the canonical visible catalog', () => {
-    const start = publicRoutes.indexOf("publicRouter.get('/diagnostics/discover'");
-    const end = publicRoutes.indexOf("publicRouter.get('/clinic/:clinicId'", start);
-    const route = publicRoutes.slice(start, end);
+    const start = PUBLIC_ROUTES.indexOf("publicRouter.get('/diagnostics/discover'");
+    const end = PUBLIC_ROUTES.indexOf("publicRouter.get('/clinic/:clinicId'", start);
+    const route = PUBLIC_ROUTES.slice(start, end);
     expect(route).toContain('listCenters(undefined, city || undefined)');
     expect(route).toContain('const visibleCenterIds = listedCenters.map((center) => center.id)');
     expect(route).toContain('where: { id: { in: visibleCenterIds }, active: true }');
   });
 
-  it('applies the same public center and subscription gate before accepting direct booking', () => {
-    const start = bookingRoutes.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/order'");
-    const end = bookingRoutes.indexOf("publicDiagnosticsBookingRouter.get('/diagnostics/order/:id'", start);
-    const route = bookingRoutes.slice(start, end);
+  it('rechecks center publication and subscription before accepting a direct booking', () => {
+    const start = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/order'");
+    const end = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.get('/diagnostics/order/:id'", start);
+    const route = BOOKING_ROUTES.slice(start, end);
     expect(route).toContain('const center = await getCenter(centerId)');
     expect(route).toContain('center.studies.find((candidate) => candidate.id === studyId)');
     expect(route).not.toContain('prisma.diagnosticCenter.findFirst');
   });
+
+  it('mounts the public booking and center-side referral routers in the real app', () => {
+    expect(APP_SOURCE).toContain("app.use('/api/public', publicDiagnosticsBookingRouter)");
+    expect(APP_SOURCE).toContain("app.use('/api/public', diagnosticBookingReferralRouter)");
+  });
 });
 
-
 describe('center-owned direct and walk-in acquisition contracts', () => {
-  it('mounts the public booking and center-side inbox routers in the real app', () => {
-    expect(appSource).toContain("app.use('/api/public', publicDiagnosticsBookingRouter)");
-    expect(appSource).toContain("app.use('/api/public', diagnosticBookingReferralRouter)");
-  });
-
-  it('records public online bookings as an independent source channel', () => {
-    const start = bookingRoutes.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/order'");
-    const end = bookingRoutes.indexOf("publicDiagnosticsBookingRouter.get('/diagnostics/order/:id'", start);
-    const route = bookingRoutes.slice(start, end);
+  it('records direct public bookings with source and a resolved branch, without a clinic context', () => {
+    const start = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/order'");
+    const end = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.get('/diagnostics/order/:id'", start);
+    const route = BOOKING_ROUTES.slice(start, end);
     expect(route).toContain("source: 'PUBLIC_ONLINE'");
-    expect(route).toContain("source: 'PUBLIC_ONLINE',\n      userId: 'system'");
+    expect(route).toContain('resolvePublicCenterBookingBranch(centerId)');
+    expect(route).toContain('branchId: branchResolution.branchId');
     expect(route).not.toContain('clinicId');
   });
 
-  it('allows reception/operations roles to register a center-owned walk-in without a clinic or referral', () => {
-    const start = bookingRoutes.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/center/:centerId/bookings/walk-in'");
-    const end = bookingRoutes.indexOf("publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings'", start);
-    const route = bookingRoutes.slice(start, end);
-    expect(route).toContain('canCreateCenterWalkIn(req.user, centerId)');
+  it('registers reception walk-ins in the partner-owned queue and captures the staff actor and privacy acknowledgement', () => {
+    const start = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/center/:centerId/bookings/walk-in'");
+    const end = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings'", start);
+    const route = BOOKING_ROUTES.slice(start, end);
+    expect(route).toContain('resolveCenterBookingAccess(req.user, centerId)');
+    expect(route).toContain('resolveCenterBookingCreateBranch(access, req.user)');
     expect(route).toContain("source: 'WALK_IN'");
+    expect(route).toContain('branchId: branchResolution.branchId');
     expect(route).toContain('createdByUserId: req.user!.id');
     expect(route).toContain('privacyNoticeAcceptedAt: new Date()');
     expect(route).toContain('body.privacyNoticeAccepted === true');
+    expect(route).toContain('Нельзя зарегистрировать визит на прошедшую дату');
     expect(route).not.toContain('clinicId');
     expect(route).not.toContain('referralId');
   });
 
-  it('limits walk-in creation to the active center and explicit reception/operations role keys', () => {
-    const start = bookingRoutes.indexOf('async function canCreateCenterWalkIn');
-    const end = bookingRoutes.indexOf('async function notifyCenterStaff', start);
-    const guard = bookingRoutes.slice(start, end);
-    expect(guard).toContain("organizationType !== 'DIAGNOSTIC_CENTER'");
-    expect(guard).toContain("'DIAGNOSTIC_RECEPTION'");
-    expect(guard).toContain("permissions.includes('diagnostics.write')");
-    expect(guard).not.toContain('canAccessCenter(user, centerId)');
+  it('allows only scoped diagnostic booking roles and requires an active assigned branch for branch roles', () => {
+    expect(ACCESS_SOURCE).toContain("organizationType || '').toUpperCase()");
+    expect(ACCESS_SOURCE).toContain('user.branchIds');
+    expect(ACCESS_SOURCE).toContain('resolveActiveBranch(organization.id, selectedBranchId)');
+    expect(ACCESS_SOURCE).toContain("ORGANIZATION_BOOKING_ROLES = new Set(['DIAGNOSTIC_OWNER', 'DIAGNOSTIC_ADMIN'])");
+    expect(ACCESS_SOURCE).toContain("BRANCH_BOOKING_ROLES = new Set(['DIAGNOSTIC_MANAGER', 'DIAGNOSTIC_OPERATOR', 'DIAGNOSTIC_RECEPTION'])");
+    expect(BOOKING_ROUTES).not.toContain('canAccessCenter');
+    expect(BOOKING_ROUTES).not.toContain('canCreateCenterWalkIn');
+  });
+});
+
+describe('diagnostic booking branch isolation', () => {
+  it('filters queue lists, status counts and status compare-and-set to the resolved booking scope', () => {
+    expect(BOOKING_ROUTES).toContain('const bookingScope = centerBookingScopeWhere(centerId, access)');
+    expect(BOOKING_ROUTES).toContain('where: { ...bookingScope, ...(status ? { status } : {}) }');
+    expect(BOOKING_ROUTES).toContain('where: { ...bookingScope, status: value }');
+    expect(BOOKING_ROUTES).toContain('where: { id, ...bookingScope, status: current.status }');
+    expect(BOOKING_ROUTES).toContain("status: { in: ['pending', 'confirmed', 'in_progress'] }");
+  });
+
+  it('applies the identical branch filter to referral linking and referral-status lookup', () => {
+    expect(REFERRAL_ROUTES).toContain('resolveCenterBookingAccess(req.user, centerId)');
+    expect(REFERRAL_ROUTES).toContain('where: { id: bookingId, ...bookingScope }');
+    expect(REFERRAL_ROUTES).not.toContain('canAccessCenter');
+  });
+
+  it('routes public booking to the sole/default branch and refuses ambiguous multi-branch centers', () => {
+    expect(ACCESS_SOURCE).toContain('chooseDefaultActiveCenterBranch(branches)');
+    expect(ACCESS_SOURCE).toContain("reason: 'BRANCH_REQUIRED'");
+    expect(BOOKING_ROUTES).toContain('resolvePublicCenterBookingBranch(centerId)');
+    expect(BOOKING_ROUTES).toContain('Для центра с несколькими филиалами необходимо назначить основной филиал');
   });
 });

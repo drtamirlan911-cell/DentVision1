@@ -19,6 +19,10 @@ The requirement is explicit: no partner may depend exclusively on clinic-origina
 
 
 
+## Diagnostic booking branch boundary — 2026-12-12
+
+Diagnostic bookings now have an optional foreign key to the partner's canonical Organization Branch. One resolver protects the center inbox, per-status counts, compare-and-set status changes and booking/referral bridge. Organization owner/admin roles receive center-wide access; branch-scoped manager/operator/reception roles require an active exact branch membership. Public booking resolves a unique default/sole active branch and rejects ambiguous multi-branch setup. Existing bookings are backfilled only when the branch assignment is unambiguous; historic source is preserved. Direct intake still needs conversion to a complete center-owned clinical encounter/worklist, study acquisition, signed report, payment/refund and patient history.
+
 ## Financial settlement finding — 2026-12-12 (source audit)
 
 A source-level audit of `shop.routes.ts`, `payments.routes.ts`, `dentcash/spend.service.ts` and the supplier agreement identified a release-blocking accounting gap:

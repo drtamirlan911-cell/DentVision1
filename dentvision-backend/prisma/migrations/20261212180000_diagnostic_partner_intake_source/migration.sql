@@ -3,6 +3,8 @@
 ALTER TABLE "diagnostic_bookings"
   ADD COLUMN IF NOT EXISTS "source" TEXT NOT NULL DEFAULT 'LEGACY';
 
+COMMENT ON COLUMN "diagnostic_bookings"."source" IS 'LEGACY | CLINIC_REFERRAL | PUBLIC_ONLINE | WALK_IN | DIRECT_B2B';
+
 ALTER TABLE "diagnostic_bookings"
   ADD COLUMN IF NOT EXISTS "createdByUserId" TEXT;
 

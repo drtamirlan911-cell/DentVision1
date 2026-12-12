@@ -1,0 +1,141 @@
+import prisma from '../../lib/prisma.js';
+import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
+
+export type CenterBookingAccess =
+  | { scope: 'organization'; organizationId: string; roleKeys: string[]; superAdmin?: boolean }
+  | { scope: 'branch'; organizationId: string; branchId: string; roleKeys: string[]; superAdmin?: false }
+
+export type BranchResolution =
+  | { ok: true; branchId: string | null }
+  | { ok: false; reason: 'BRANCH_REQUIRED' | 'BRANCH_INVALID' };
+
+const ORGANIZATION_BOOKING_ROLES = new Set(['DIAGNOSTIC_OWNER', 'DIAGNOSTIC_ADMIN']);
+const BRANCH_BOOKING_ROLES = new Set(['DIAGNOSTIC_MANAGER', 'DIAGNOSTIC_OPERATOR', 'DIAGNOSTIC_RECEPTION']);
+
+export function resolveCenterBookingRoleScope(roleKeys: readonly string[]): 'organization' | 'branch' | null {
+  const normalized = roleKeys.map((key) => String(key || '').trim().toUpperCase());
+  if (normalized.some((key) => ORGANIZATION_BOOKING_ROLES.has(key) && Boolean(PARTNER_ROLE_BY_KEY[key]?.permissions.includes('diagnostics.write')))) return 'organization';
+  if (normalized.some((key) => BRANCH_BOOKING_ROLES.has(key) && Boolean(PARTNER_ROLE_BY_KEY[key]?.permissions.includes('diagnostics.write')))) return 'branch';
+  return null;
+}
+
+export function centerBookingScopeWhere(centerId: string, access: CenterBookingAccess): Record<string, unknown> {
+  return { centerId, ...(access.scope === 'branch' ? { branchId: access.branchId } : {}) };
+}
+
+export function chooseDefaultActiveCenterBranch(branches: readonly { id: string; isDefault: boolean }[]): BranchResolution {
+  if (branches.length === 0) return { ok: true, branchId: null };
+  const defaults = branches.filter((branch) => branch.isDefault);
+  if (defaults.length === 1) return { ok: true, branchId: defaults[0].id };
+  if (defaults.length > 1) return { ok: false, reason: 'BRANCH_REQUIRED' };
+  if (branches.length === 1) return { ok: true, branchId: branches[0].id };
+  return { ok: false, reason: 'BRANCH_REQUIRED' };
+}
+
+async function centerOrganization(centerId: string) {
+  return prisma.organization.findFirst({
+    where: { type: 'DIAGNOSTIC_CENTER', originalType: 'DiagnosticCenter', originalId: centerId, archivedAt: null },
+    select: { id: true },
+  });
+}
+
+async function resolveActiveBranch(organizationId: string, branchId: string | undefined): Promise<string | null> {
+  if (!branchId) return null;
+  const branch = await prisma.branch.findFirst({
+    where: { id: branchId, organizationId, active: true },
+    select: { id: true },
+  });
+  return branch?.id || null;
+}
+
+/**
+ * Booking/customer intake is a narrow operational permission:
+ * owners/admins manage the whole center; manager/operator/reception are
+ * restricted to a branch present in the authenticated active context.
+ * A person row or a stale legacy membership alone is never sufficient.
+ */
+export async function resolveCenterBookingAccess(user: any, centerId: string): Promise<CenterBookingAccess | null> {
+  if (!user || !centerId) return null;
+  const organization = await centerOrganization(centerId);
+  if (!organization) return null;
+  if (String(user.role || '').toUpperCase() === 'SUPERADMIN') {
+    return { scope: 'organization', organizationId: organization.id, roleKeys: ['SUPERADMIN'], superAdmin: true };
+  }
+
+  if (
+    String(user.organizationType || '').toUpperCase() !== 'DIAGNOSTIC_CENTER'
+    || (
+      String(user.organizationId || '') !== organization.id
+      && String(user.organizationId || '') !== centerId
+      && String(user.organizationOriginalId || '') !== centerId
+    )
+  ) return null;
+
+  const personRoles = await prisma.personRole.findMany({
+    where: {
+      scopeType: 'organization',
+      scopeId: organization.id,
+      person: { userId: user.id, organizationId: organization.id },
+    },
+    select: { role: { select: { key: true } } },
+  });
+  let roleKeys = personRoles.map((membership) => String(membership.role?.key || '').trim().toUpperCase()).filter(Boolean);
+  let scope = resolveCenterBookingRoleScope(roleKeys);
+
+  if (!scope) {
+    const legacyMember = await (prisma as any).diagnosticCenterMember.findFirst({
+      where: { centerId, userId: user.id },
+      select: { role: true },
+    });
+    const legacyRole = String(legacyMember?.role || '').trim().toLowerCase();
+    if (legacyRole === 'owner') {
+      roleKeys = ['DIAGNOSTIC_OWNER'];
+      scope = 'organization';
+    } else if (legacyRole === 'admin') {
+      roleKeys = ['DIAGNOSTIC_ADMIN'];
+      scope = 'organization';
+    } else if (['manager', 'operator', 'reception', 'registrar', 'diagnostic_reception'].includes(legacyRole)) {
+      roleKeys = ['LEGACY_' + legacyRole.toUpperCase()];
+      scope = 'branch';
+    }
+  }
+
+  if (!scope) return null;
+  if (scope === 'organization') return { scope, organizationId: organization.id, roleKeys };
+
+  const selectedBranchId = String(user.branchId || user.assignedBranchId || '').trim();
+  const assignedBranchIds = Array.isArray(user.branchIds) ? user.branchIds.filter(Boolean) : [];
+  if (!selectedBranchId || !assignedBranchIds.includes(selectedBranchId)) return null;
+  const branchId = await resolveActiveBranch(organization.id, selectedBranchId);
+  if (!branchId) return null;
+  return { scope: 'branch', organizationId: organization.id, branchId, roleKeys };
+}
+
+export async function resolveCenterBookingCreateBranch(access: CenterBookingAccess, user: any): Promise<BranchResolution> {
+  if (access.scope === 'branch') return { ok: true, branchId: access.branchId };
+  if (!access.organizationId) return { ok: true, branchId: null };
+
+  const selectedBranchId = String(user?.branchId || '').trim();
+  if (selectedBranchId) {
+    const branchId = await resolveActiveBranch(access.organizationId, selectedBranchId);
+    return branchId ? { ok: true, branchId } : { ok: false, reason: 'BRANCH_INVALID' };
+  }
+
+  const branches = await prisma.branch.findMany({
+    where: { organizationId: access.organizationId, active: true },
+    select: { id: true, isDefault: true },
+    orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+  });
+  return chooseDefaultActiveCenterBranch(branches);
+}
+
+export async function resolvePublicCenterBookingBranch(centerId: string): Promise<BranchResolution> {
+  const organization = await centerOrganization(centerId);
+  if (!organization) return { ok: false, reason: 'BRANCH_INVALID' };
+  const branches = await prisma.branch.findMany({
+    where: { organizationId: organization.id, active: true },
+    select: { id: true, isDefault: true },
+    orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+  });
+  return chooseDefaultActiveCenterBranch(branches);
+}

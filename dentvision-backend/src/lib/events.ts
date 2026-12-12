@@ -32,7 +32,7 @@ export interface DomainEventMap {
   'labOrder.shipment_created': { clinicId: string; labOrderId: string; laboratoryId: string; shipmentId: string; method: string; userId?: string };
   'labOrder.delivery_confirmed': { clinicId: string; labOrderId: string; laboratoryId: string; shipmentId: string; method: string; userId?: string };
   'diagnostics.booking.created': { centerId: string; bookingId: string; status: string; source?: 'PUBLIC_ONLINE' | 'WALK_IN' | 'CLINIC_REFERRAL' | 'LEGACY'; branchId?: string; userId?: string };
-  'diagnostics.booking.status_changed': { centerId: string; bookingId: string; status: string; previousStatus?: string; userId?: string };
+  'diagnostics.booking.status_changed': { centerId: string; bookingId: string; status: string; previousStatus?: string; source?: string; branchId?: string; userId?: string };
   'labOrder.created': { clinicId: string; labOrderId: string; patientId?: string; doctorId?: string; treatmentCaseId?: string; userId?: string };
   'labOrder.status_changed': { clinicId: string; labOrderId: string; patientId?: string; doctorId?: string; treatmentCaseId?: string; status: string; previousStatus?: string; userId?: string };
   'labOrder.assigned': { clinicId: string; labOrderId: string; laboratoryId: string; laboratoryName: string; patientId?: string; doctorId?: string; treatmentCaseId?: string; userId?: string };

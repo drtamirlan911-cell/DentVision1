@@ -2,6 +2,7 @@ import { Router } from 'express';
 import prisma from '../../lib/prisma.js';
 import { uid } from '../../lib/helpers.js';
 import { authenticate } from '../../middleware/auth.js';
+import { centerBookingScopeWhere, resolveCenterBookingAccess } from './diagnosticCenterBookingAccess.js';
 
 export const diagnosticBookingReferralRouter = Router();
 
@@ -9,29 +10,6 @@ type AuthRequest = any;
 
 function normalizePhone(value: unknown): string {
   return String(value || '').replace(/\D/g, '');
-}
-
-async function canAccessCenter(user: any, centerId: string): Promise<boolean> {
-  if (user?.role === 'SUPERADMIN') return true;
-  if (user?.organizationType === 'DIAGNOSTIC_CENTER' && user?.organizationId === centerId) return true;
-
-  const member = await (prisma as any).diagnosticCenterMember.findFirst({
-    where: { centerId, userId: user?.id },
-    select: { id: true },
-  });
-  if (member) return true;
-
-  const org = await prisma.organization.findFirst({
-    where: { originalType: 'DiagnosticCenter', originalId: centerId },
-    select: { id: true },
-  });
-  if (!org) return false;
-
-  const person = await prisma.person.findFirst({
-    where: { userId: user?.id, organizationId: org.id },
-    select: { id: true },
-  });
-  return !!person;
 }
 
 /**
@@ -47,12 +25,12 @@ diagnosticBookingReferralRouter.post('/diagnostics/center/:centerId/bookings/:bo
     if (!centerId || !bookingId || !referralId) {
       return res.status(400).json({ ok: false, error: 'centerId, bookingId и referralId обязательны' });
     }
-    if (!(await canAccessCenter(req.user, centerId))) {
-      return res.status(403).json({ ok: false, error: 'Нет доступа к диагностическому центру' });
-    }
+    const access = await resolveCenterBookingAccess(req.user, centerId);
+    if (!access) return res.status(403).json({ ok: false, error: 'Нет доступа к заявке этого диагностического центра' });
+    const bookingScope = centerBookingScopeWhere(centerId, access);
 
     const booking = await (prisma as any).diagnosticBooking.findFirst({
-      where: { id: bookingId, centerId },
+      where: { id: bookingId, ...bookingScope },
       include: { study: { select: { id: true, name: true } } },
     });
     if (!booking) return res.status(404).json({ ok: false, error: 'Заявка не найдена' });
@@ -114,7 +92,11 @@ diagnosticBookingReferralRouter.post('/diagnostics/center/:centerId/bookings/:bo
 
     // Keep the public booking state aligned with the existing referral lifecycle.
     if (String(booking.status) === 'pending' || String(booking.status) === 'confirmed') {
-      await (prisma as any).diagnosticBooking.update({ where: { id: bookingId }, data: { status: 'in_progress' } });
+      const claimed = await (prisma as any).diagnosticBooking.updateMany({
+        where: { id: bookingId, ...bookingScope, status: String(booking.status) },
+        data: { status: 'in_progress' },
+      });
+      if (claimed.count !== 1) return res.status(409).json({ ok: false, error: 'Заявка изменилась одновременно с привязкой направления' });
     }
 
     return res.status(201).json({
@@ -139,9 +121,14 @@ diagnosticBookingReferralRouter.get('/diagnostics/center/:centerId/bookings/:boo
   try {
     const centerId = String(req.params.centerId || '').trim();
     const bookingId = String(req.params.bookingId || '').trim();
-    if (!(await canAccessCenter(req.user, centerId))) {
-      return res.status(403).json({ ok: false, error: 'Нет доступа к диагностическому центру' });
-    }
+    const access = await resolveCenterBookingAccess(req.user, centerId);
+    if (!access) return res.status(403).json({ ok: false, error: 'Нет доступа к заявке этого диагностического центра' });
+    const bookingScope = centerBookingScopeWhere(centerId, access);
+    const booking = await (prisma as any).diagnosticBooking.findFirst({
+      where: { id: bookingId, ...bookingScope },
+      select: { id: true },
+    });
+    if (!booking) return res.status(404).json({ ok: false, error: 'Заявка не найдена' });
 
     const rows = await prisma.$queryRawUnsafe<any[]>(
       'SELECT booking_id, referral_id, clinic_id, doctor_id FROM "diagnostic_booking_referrals" WHERE booking_id = $1 AND center_id = $2 LIMIT 1',

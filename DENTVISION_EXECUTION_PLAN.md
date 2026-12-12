@@ -16,6 +16,16 @@ The clinic-referral channel must not be the sole acquisition source for any part
 
 
 
+## Branch-aware partner operations — 2026-12-12
+
+The diagnostic booking intake uses the existing Organization → Branch → PersonRole/BranchMember model; do not introduce a second IAM layer.
+
+1. Owners/admins operate at center-wide scope.
+2. Managers/operators/reception must have the exact active diagnostic-center context and an active assigned branch; inbox rows, status counts, mutations and referral linking are branch-filtered.
+3. Public online booking resolves the unique default or sole active branch. Ambiguous multi-branch setup fails closed until the partner selects/configures a public default.
+4. Historic booking branch assignment is conservative: one unique default/sole branch only; ambiguous rows retain their existing state.
+5. Continue from intake to center-owned clinical encounter/worklist, study acquisition, authorized report/signoff, patient payment/receipt/refund and customer history. Then implement direct medical-lab intake and external dental-lab B2B customer/case acquisition.
+
 ## Financial settlement finding — 2026-12-12 (source audit)
 
 A source-level audit of `shop.routes.ts`, `payments.routes.ts`, `dentcash/spend.service.ts` and the supplier agreement identified a release-blocking accounting gap:

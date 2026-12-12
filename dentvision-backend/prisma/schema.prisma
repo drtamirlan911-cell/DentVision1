@@ -330,6 +330,7 @@ model Branch {
   clinicMembers ClinicMember[] @relation("ClinicMemberBranch")
   members       BranchMember[] @relation("BranchMemberBranch")
   labOrders     LabOrder[]
+  diagnosticBookings DiagnosticBooking[]
 
   @@unique([organizationId, code])
   @@index([organizationId])
@@ -3900,6 +3901,7 @@ model DiagnosticBooking {
   id              String   @id @default(uuid())
   referralId      String?
   centerId        String?
+  branchId        String?  @map("branch_id")
   labId           String?
   studyId         String?
   patientName     String
@@ -3916,12 +3918,14 @@ model DiagnosticBooking {
   updatedAt       DateTime @updatedAt
 
   center    DiagnosticCenter? @relation(fields: [centerId], references: [id])
+  branch    Branch?            @relation(fields: [branchId], references: [id], onDelete: SetNull)
   lab       Laboratory?       @relation(fields: [labId], references: [id])
   study     DiagnosticStudy?  @relation(fields: [studyId], references: [id])
   createdBy User?              @relation("DiagnosticBookingCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
 
   @@index([centerId])
   @@index([centerId, source, date])
+  @@index([centerId, branchId, source, date], map: "diagnostic_bookings_centerId_branchId_source_date_idx")
   @@index([createdByUserId])
   @@index([date])
   @@map("diagnostic_bookings")

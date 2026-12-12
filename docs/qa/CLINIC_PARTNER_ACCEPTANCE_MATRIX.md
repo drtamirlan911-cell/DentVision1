@@ -201,3 +201,15 @@ The clinic-referral channel is optional for independently acquired customers; it
 6. Source attribution survives order conversion, payment, settlement, cancellation, refund and analytics. It is not an authorization grant or a parallel finance ledger.
 
 The public diagnostic discovery/booking visibility bypass is corrected in the current #364 candidate and covered by route-contract tests; those changes still need exact-head CI after this commit. Direct booking/walk-in-to-clinical-encounter conversion, diagnostic study/report/payment lifecycle, direct medical-lab order lifecycle and external dental-lab B2B onboarding remain OPEN.
+
+
+## Diagnostic center branch-isolation acceptance — 2026-12-12
+
+1. Owner/admin can see the organization-scoped booking queue; manager/operator/reception with active branch A membership can see and mutate branch A only.
+2. A known booking ID from branch B returns not found/denied from branch A, including status mutation and referral bridge; branch B must not leak through status counts.
+3. Revoked, inactive or foreign-organization BranchMember grants no queue, patient-contact or mutation access.
+4. Public online booking uses the only active branch or unique configured default; a multi-branch center without one produces a controlled configuration error rather than arbitrary routing.
+5. Historical branch backfill applies only to a unique default/sole active branch; ambiguous rows remain unassigned and source provenance is preserved.
+6. Slot conflicts are branch-local, include in-progress visits and reject past-dated walk-in intake.
+
+These assertions close only booking-intake branch isolation. Full center-owned clinical encounter, study/DICOM, signed result, patient payment/refund and history remain open.

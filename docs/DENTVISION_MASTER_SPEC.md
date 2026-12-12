@@ -1171,6 +1171,16 @@ A dental laboratory is primarily an independent B2B manufacturing business, not 
 - **Academy/lecturer:** public course discovery, direct learner signup/enrollment, payment, learning, assessment and payout without a referring clinic.
 - **Employer/recruiter:** public vacancy discovery, direct candidate applications, pipeline, interview and offer workflows without a clinic intermediary.
 
+### Branch autonomy and branch-scoped operations
+
+A partner organization owns its own branches, opening hours, staff assignments, service availability, intake, operational queues and branch economics. A branch is a first-class business operating scope, not an address-only attribute.
+
+- Owners and authorized administrators may access permitted organization-wide views and branch rollups.
+- Branch-scoped managers, operators and reception staff may read and mutate only records belonging to their authenticated active branch.
+- The server derives branch scope from the active Organization, scoped PersonRole and active BranchMember; a client-provided branch ID is never proof of membership.
+- Public booking must resolve to a published active branch. A multi-branch partner without an unambiguous default/selected public branch must not receive a guessed booking.
+- Branch deactivation or membership revocation must remove queue access to existing as well as new records. Historical records retain provenance and are never reassigned merely to fill a branch queue.
+
 ### Data and economics boundaries
 
 Direct customers belong to the partner's authorized tenant/customer scope. A clinic receives no automatic access to a partner's direct patient/customer records. Link or disclose information only through explicit authorization, consent and minimum-necessary policy. Direct partner orders must use partner-owned customer/encounter records or another canonical domain model; never create a fake clinic, doctor, referral or patient row merely to satisfy a legacy non-null foreign key.

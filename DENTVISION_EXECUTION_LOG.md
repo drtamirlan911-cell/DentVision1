@@ -12,6 +12,17 @@
 - **Still OPEN:** direct online and walk-in bookings remain intake records, not full clinical encounters. The center-owned worklist, study acquisition/DICOM linkage, signed result/report, direct payment/receipt, refunds and complete customer history must be implemented without a fabricated clinic or doctor. Medical-lab direct orders and dental-lab external B2B case intake remain OPEN.
 - No production data, patient clinical content, money movement or real payment was changed. All source changes are on the existing PR #364 branch; exact-head CI, Quality Gate, RB-034 and Preview evidence is required after commit.
 
+## Diagnostic booking branch isolation — 2026-12-12
+
+- Added optional `DiagnosticBooking.branchId` linked to the canonical Branch model, with an FK and composite queue index.
+- Historical records are backfilled only where a center has one active default branch or exactly one active branch. Ambiguous rows remain unassigned; source attribution is not rewritten.
+- Added one shared resolver using the active center Organization, exact scoped PersonRole and existing partner role registry. Branch roles must have the active branch in authenticated `branchIds` and the selected active `branchId`.
+- `DIAGNOSTIC_OWNER` / `DIAGNOSTIC_ADMIN` receive organization-wide booking scope. `DIAGNOSTIC_MANAGER`, `DIAGNOSTIC_OPERATOR`, `DIAGNOSTIC_RECEPTION` are restricted to their assigned branch.
+- The same branch filter now applies to queue listing, per-status counts, status compare-and-set and the explicit booking/referral bridge.
+- Public booking routes to the default/sole branch; ambiguous multi-branch setup returns a controlled conflict. Walk-in uses staff branch context/default and rejects past dates.
+- Slot-conflict checks are branch-specific and include in-progress visits. Tests cover role scope, branch selection, queue filtering and referral-bridge filtering.
+- This still represents partner-owned intake, not a completed clinical encounter/worklist and reporting/payment lifecycle.
+
 ## Financial settlement finding — 2026-12-12 (source audit)
 
 A source-level audit of `shop.routes.ts`, `payments.routes.ts`, `dentcash/spend.service.ts` and the supplier agreement identified a release-blocking accounting gap:

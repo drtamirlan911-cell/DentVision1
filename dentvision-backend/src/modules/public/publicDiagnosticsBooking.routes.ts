@@ -6,7 +6,12 @@ import { uid } from '../../lib/helpers.js';
 import { authenticate } from '../../middleware/auth.js';
 import { emit } from '../../lib/events.js';
 import { getCenter } from '../diagnostics/diagnostics.service.js';
-import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
+import {
+  centerBookingScopeWhere,
+  resolveCenterBookingAccess,
+  resolveCenterBookingCreateBranch,
+  resolvePublicCenterBookingBranch,
+} from './diagnosticCenterBookingAccess.js';
 
 type AuthRequest = any;
 
@@ -42,84 +47,6 @@ function normalizePhone(phone: unknown): string {
 
 function validDate(value: unknown): boolean {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
-}
-
-function hasCenterClaim(user: any, centerId: string): boolean {
-  return user?.role === 'SUPERADMIN' ||
-    (user?.organizationType === 'DIAGNOSTIC_CENTER' && user?.organizationId === centerId);
-}
-
-async function canAccessCenter(user: any, centerId: string): Promise<boolean> {
-  if (user?.role === 'SUPERADMIN') return true;
-  if (hasCenterClaim(user, centerId)) return true;
-
-  const member = await (prisma as any).diagnosticCenterMember.findFirst({
-    where: { centerId, userId: user?.id },
-    select: { id: true },
-  });
-  if (member) return true;
-
-  const org = await prisma.organization.findFirst({
-    where: { originalType: 'DiagnosticCenter', originalId: centerId },
-    select: { id: true },
-  });
-  if (!org) return false;
-  const person = await prisma.person.findFirst({
-    where: { userId: user?.id, organizationId: org.id },
-    select: { id: true },
-  });
-  return !!person;
-}
-
-async function canCreateCenterWalkIn(user: any, centerId: string): Promise<boolean> {
-  if (!user || !centerId) return false;
-  if (String(user.role || '').toUpperCase() === 'SUPERADMIN') return true;
-
-  const organization = await prisma.organization.findFirst({
-    where: { type: 'DIAGNOSTIC_CENTER', originalType: 'DiagnosticCenter', originalId: centerId },
-    select: { id: true },
-  });
-  if (!organization) return false;
-
-  // A membership in another center is not sufficient. The request must execute
-  // inside the active organization context for this exact center.
-  const organizationType = String(user.organizationType || '').toUpperCase();
-  const organizationId = String(user.organizationId || '');
-  const originalId = String(user.organizationOriginalId || '');
-  if (organizationType !== 'DIAGNOSTIC_CENTER'
-      || (organizationId !== organization.id && organizationId !== centerId && originalId !== centerId)) {
-    return false;
-  }
-
-  const personRoles = await prisma.personRole.findMany({
-    where: {
-      scopeType: 'organization',
-      scopeId: organization.id,
-      person: { userId: user.id, organizationId: organization.id },
-    },
-    select: { role: { select: { key: true } } },
-  });
-  const allowedKeys = new Set([
-    'DIAGNOSTIC_OWNER',
-    'DIAGNOSTIC_ADMIN',
-    'DIAGNOSTIC_MANAGER',
-    'DIAGNOSTIC_OPERATOR',
-    'DIAGNOSTIC_RECEPTION',
-  ]);
-  const hasCanonicalWriteRole = personRoles.some((membership) => {
-    const key = String(membership.role?.key || '').trim().toUpperCase();
-    return allowedKeys.has(key)
-      && Boolean(PARTNER_ROLE_BY_KEY[key]?.permissions.includes('diagnostics.write'));
-  });
-  if (hasCanonicalWriteRole) return true;
-
-  // Narrow compatibility for pre-IAM center memberships during migration.
-  const legacyMember = await (prisma as any).diagnosticCenterMember.findFirst({
-    where: { centerId, userId: user.id },
-    select: { role: true },
-  });
-  const legacyRole = String(legacyMember?.role || '').trim().toLowerCase();
-  return ['owner', 'admin', 'manager', 'operator', 'reception', 'registrar', 'diagnostic_reception'].includes(legacyRole);
 }
 
 async function notifyCenterStaff(centerId: string, title: string, message: string) {
@@ -182,6 +109,10 @@ publicDiagnosticsBookingRouter.post('/diagnostics/order', limiter, async (req, r
     if (!center) return res.status(404).json({ ok: false, error: 'Диагностический центр не найден или не принимает публичные заявки' });
     const study = center.studies.find((candidate) => candidate.id === studyId);
     if (!study) return res.status(404).json({ ok: false, error: 'Исследование недоступно в выбранном центре' });
+    const branchResolution = await resolvePublicCenterBookingBranch(centerId);
+    if (!branchResolution.ok) {
+      return res.status(409).json({ ok: false, error: 'Для центра с несколькими филиалами необходимо назначить основной филиал для публичной записи', code: branchResolution.reason });
+    }
 
     const dayStart = new Date(`${date}T00:00:00.000Z`);
     const dayEnd = new Date(`${date}T23:59:59.999Z`);
@@ -193,9 +124,10 @@ publicDiagnosticsBookingRouter.post('/diagnostics/order', limiter, async (req, r
     const conflict = await prisma.diagnosticBooking.findFirst({
       where: {
         centerId,
+        branchId: branchResolution.branchId,
         date: { gte: dayStart, lte: dayEnd },
         time,
-        status: { in: ['pending', 'confirmed'] },
+        status: { in: ['pending', 'confirmed', 'in_progress'] },
       },
       select: { id: true },
     });
@@ -214,6 +146,7 @@ publicDiagnosticsBookingRouter.post('/diagnostics/order', limiter, async (req, r
         notes,
         status: 'pending',
         source: 'PUBLIC_ONLINE',
+        branchId: branchResolution.branchId,
       },
     });
 
@@ -222,6 +155,7 @@ publicDiagnosticsBookingRouter.post('/diagnostics/order', limiter, async (req, r
       bookingId: row.id,
       status: row.status,
       source: 'PUBLIC_ONLINE',
+      branchId: branchResolution.branchId || undefined,
       userId: 'system',
     });
 
@@ -298,8 +232,9 @@ publicDiagnosticsBookingRouter.get('/diagnostics/order/:id', trackingLimiter, as
 publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings/catalog', authenticate, async (req: AuthRequest, res: any) => {
   try {
     const centerId = String(req.params.centerId || '').trim();
-    if (!centerId || !(await canAccessCenter(req.user, centerId))) {
-      return res.status(403).json({ ok: false, error: 'Нет доступа к диагностическому центру' });
+    const access = await resolveCenterBookingAccess(req.user, centerId);
+    if (!centerId || !access) {
+      return res.status(403).json({ ok: false, error: 'Нет доступа к рабочей очереди этого диагностического центра' });
     }
     const studies = await prisma.diagnosticStudy.findMany({
       where: { centerId, active: true },
@@ -318,8 +253,13 @@ publicDiagnosticsBookingRouter.post('/diagnostics/center/:centerId/bookings/walk
   try {
     const centerId = String(req.params.centerId || '').trim();
     if (!centerId) return res.status(400).json({ ok: false, error: 'centerId обязателен' });
-    if (!(await canCreateCenterWalkIn(req.user, centerId))) {
-      return res.status(403).json({ ok: false, error: 'Нужна активная роль регистратуры или управления этого центра' });
+    const access = await resolveCenterBookingAccess(req.user, centerId);
+    if (!access) {
+      return res.status(403).json({ ok: false, error: 'Нужна активная роль владельца, администратора, управляющего, оператора или регистратуры этого центра' });
+    }
+    const branchResolution = await resolveCenterBookingCreateBranch(access, req.user);
+    if (!branchResolution.ok) {
+      return res.status(409).json({ ok: false, error: 'Выберите активный филиал для регистрации визита', code: branchResolution.reason });
     }
 
     const body = req.body || {};
@@ -354,6 +294,21 @@ publicDiagnosticsBookingRouter.post('/diagnostics/center/:centerId/bookings/walk
 
     const visitDate = new Date(`${date}T00:00:00.000Z`);
     if (Number.isNaN(visitDate.getTime())) return res.status(400).json({ ok: false, error: 'Некорректная дата' });
+    if (visitDate < new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z')) {
+      return res.status(400).json({ ok: false, error: 'Нельзя зарегистрировать визит на прошедшую дату' });
+    }
+    const visitEnd = new Date(visitDate.getTime() + 24 * 60 * 60 * 1000 - 1);
+    const conflict = await prisma.diagnosticBooking.findFirst({
+      where: {
+        centerId,
+        branchId: branchResolution.branchId,
+        date: { gte: visitDate, lte: visitEnd },
+        time,
+        status: { in: ['pending', 'confirmed', 'in_progress'] },
+      },
+      select: { id: true },
+    });
+    if (conflict) return res.status(409).json({ ok: false, error: 'Это время уже занято в выбранном филиале' });
 
     const row = await prisma.diagnosticBooking.create({
       data: {
@@ -368,6 +323,7 @@ publicDiagnosticsBookingRouter.post('/diagnostics/center/:centerId/bookings/walk
         notes,
         status: 'confirmed',
         source: 'WALK_IN',
+        branchId: branchResolution.branchId,
         createdByUserId: req.user!.id,
         privacyNoticeAcceptedAt: new Date(),
       },
@@ -378,6 +334,7 @@ publicDiagnosticsBookingRouter.post('/diagnostics/center/:centerId/bookings/walk
       bookingId: row.id,
       status: row.status,
       source: 'WALK_IN',
+      branchId: branchResolution.branchId || undefined,
       userId: req.user!.id,
     });
     await notifyCenterStaff(
@@ -401,6 +358,7 @@ publicDiagnosticsBookingRouter.post('/diagnostics/center/:centerId/bookings/walk
         time,
         status: row.status,
         source: row.source,
+        branchId: row.branchId,
       },
     });
   } catch (error) {
@@ -413,9 +371,11 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
   try {
     const centerId = String(req.params.centerId || '').trim();
     if (!centerId) return res.status(400).json({ ok: false, error: 'centerId required' });
-    if (!(await canAccessCenter(req.user, centerId))) {
-      return res.status(403).json({ ok: false, error: 'Нет доступа к диагностическому центру' });
+    const access = await resolveCenterBookingAccess(req.user, centerId);
+    if (!access) {
+      return res.status(403).json({ ok: false, error: 'Нет доступа к рабочей очереди этого диагностического центра' });
     }
+    const bookingScope = centerBookingScopeWhere(centerId, access);
 
     const status = String(req.query.status || '').trim();
     const allowedStatuses = new Set(['pending', 'confirmed', 'in_progress', 'completed', 'cancelled', 'declined']);
@@ -425,7 +385,7 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
     const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
 
     const bookings = await (prisma as any).diagnosticBooking.findMany({
-      where: { centerId, ...(status ? { status } : {}) },
+      where: { ...bookingScope, ...(status ? { status } : {}) },
       select: {
         id: true,
         studyId: true,
@@ -437,6 +397,7 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
         notes: true,
         status: true,
         source: true,
+        branchId: true,
         createdAt: true,
         updatedAt: true,
         study: { select: { id: true, name: true, category: true, price: true, durationMin: true } },
@@ -446,10 +407,10 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
     });
 
     const counts = await Promise.all(
-      [...allowedStatuses].map(async (value) => [value, await (prisma as any).diagnosticBooking.count({ where: { centerId, status: value } })] as const),
+      [...allowedStatuses].map(async (value) => [value, await (prisma as any).diagnosticBooking.count({ where: { ...bookingScope, status: value } })] as const),
     );
 
-    return res.json({ ok: true, data: { bookings, counts: Object.fromEntries(counts) } });
+    return res.json({ ok: true, data: { bookings, counts: Object.fromEntries(counts), branchScope: access.scope === 'branch' ? access.branchId : null } });
   } catch (error) {
     console.error('[Diagnostics] center booking inbox', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось загрузить заявки' });
@@ -461,9 +422,11 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/bookings/:id
     const centerId = String(req.params.centerId || '').trim();
     const id = String(req.params.id || '').trim();
     if (!centerId || !id) return res.status(400).json({ ok: false, error: 'centerId и booking id обязательны' });
-    if (!(await canAccessCenter(req.user, centerId))) {
-      return res.status(403).json({ ok: false, error: 'Нет доступа к диагностическому центру' });
+    const access = await resolveCenterBookingAccess(req.user, centerId);
+    if (!access) {
+      return res.status(403).json({ ok: false, error: 'Нет доступа к рабочей очереди этого диагностического центра' });
     }
+    const bookingScope = centerBookingScopeWhere(centerId, access);
 
     const requestedStatus = String(req.body?.status || '').trim();
     const allowedTransitions: Record<string, string[]> = {
@@ -476,18 +439,24 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/bookings/:id
     };
 
     const current = await (prisma as any).diagnosticBooking.findFirst({
-      where: { id, centerId },
-      select: { id: true, centerId: true, status: true, patientName: true, studyId: true, date: true, time: true },
+      where: { id, ...bookingScope },
+      select: { id: true, centerId: true, branchId: true, source: true, status: true, patientName: true, studyId: true, date: true, time: true },
     });
     if (!current) return res.status(404).json({ ok: false, error: 'Заявка не найдена' });
     if (!requestedStatus || !Object.prototype.hasOwnProperty.call(allowedTransitions, current.status) || !allowedTransitions[current.status].includes(requestedStatus)) {
       return res.status(409).json({ ok: false, error: `Переход ${current.status} → ${requestedStatus} недоступен` });
     }
 
-    const updated = await (prisma as any).diagnosticBooking.update({
-      where: { id },
+    const claimed = await (prisma as any).diagnosticBooking.updateMany({
+      where: { id, ...bookingScope, status: current.status },
       data: { status: requestedStatus },
-      select: { id: true, centerId: true, studyId: true, patientName: true, patientPhone: true, date: true, time: true, durationMin: true, notes: true, status: true, createdAt: true, updatedAt: true },
+    });
+    if (claimed.count !== 1) {
+      return res.status(409).json({ ok: false, error: 'Заявка уже была изменена другим сотрудником. Обновите очередь.' });
+    }
+    const updated = await (prisma as any).diagnosticBooking.findFirst({
+      where: { id, ...bookingScope },
+      select: { id: true, centerId: true, branchId: true, studyId: true, patientName: true, patientPhone: true, date: true, time: true, durationMin: true, notes: true, status: true, source: true, createdAt: true, updatedAt: true },
     });
 
     await emit('diagnostics.booking.status_changed', {
@@ -495,6 +464,8 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/bookings/:id
       bookingId: updated.id,
       status: updated.status,
       previousStatus: current.status,
+      source: updated.source,
+      branchId: updated.branchId || undefined,
       userId: req.user?.id || 'system',
     });
 
