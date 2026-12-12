@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
 const routes = read('dentvision-backend/src/modules/supplier-workspace/workspace.routes.ts');
+const dashboard = read('dentvision-backend/src/modules/supplier-workspace/supplierDashboard.ts');
 const schema = read('dentvision-backend/prisma/schema.prisma');
 const migration = read('dentvision-backend/prisma/migrations/20261121200000_supplier_shipment_delivery_evidence/migration.sql');
 
@@ -30,6 +31,11 @@ describe('supplier shipment and proof-of-delivery contract', () => {
     expect(routes).toContain('recipientName.length < 2');
     expect(routes).toContain('proofOfDeliveryUrl: proofUrl');
     expect(routes).toContain("eventType: 'DELIVERED'");
+  });
+
+  it('keeps historical order lines visible to their snapshotted seller after catalogue ownership changes', () => {
+    expect(dashboard).toContain("const lineSupplierId = String(it.supplier_id ?? it.supplierId ?? '').trim()");
+    expect(dashboard).toContain('return lineSupplierId ? lineSupplierId === supplierId : productIds.has(pid)');
   });
 
   it('authorizes every seller against its own persisted order lines, not the legacy primary seller pointer', () => {
