@@ -18,7 +18,15 @@ Functional changes are committed on the existing PR #364 branch `feat/supplier-d
 - `e28032b77a45074a1a4a6d98fa1902214fdaeb5c` — atomically claims pending cashback ledger rows before balanced transfer.
 - `15c7a029a5b3b0a6139c2c3d1e4e43bd819642fb` — tests cashback release concurrency and transfer ordering.
 - `46521ed52e4dfd85ea2ebcdd2004cf2c373e2b5e` — writes shipment/delivery audit in the transaction and retries post-delivery effects on identical proof.
-- `729baf601e32440cc7308d18ec86947e45e130a0` — shipment contract tests for transactional audit and repeat-proof recovery; latest audited PR #364 head.
+- `729baf601e32440cc7308d18ec86947e45e130a0` — shipment contract tests for transactional audit and repeat-proof recovery.
+- `e28032b77a45074a1a4a6d98fa1902214fdaeb5c` — pending cashback claim before transfer.
+- `15c7a029a5b3b0a6139c2c3d1e4e43bd819642fb` — concurrency tests for cashback release.
+- `46521ed52e4dfd85ea2ebcdd2004cf2c373e2b5e` — transactional audit and retry-safe post-delivery workflow.
+- `b0347a1764918778fbdbb3d739a7e5595d36801b` — historical seller fallback in the ownership helper.
+- `1855a73f98c74c134efe947a0d6d220e48a46c58` — historical legacy seller fallback unit test.
+- `dbc09f29b3315d4db4133eee014e22ab6e01f98b` — apply the stored order seller to shipment authorization.
+- `a177d48186d1287675ed29a0cca8492d57e0ea7d` — retain legacy order lines in the supplier dashboard after catalog changes.
+- `5cb6a132662f291e76100f8d2d157900165951a7` — align supplier shipment contract assertions; latest audited PR #364 head.
 
 The candidate currently has successful Quality Gate and RB-034 checks; full CI is pending without a returned job list. Do not infer a pass until the CI workflow actually completes.
 
