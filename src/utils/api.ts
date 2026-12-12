@@ -421,7 +421,37 @@ export async function getTreatments(clinicId: string): Promise<any[]> { return P
 export async function getWaitingList(clinicId: string): Promise<WaitingListItem[]> { return collection<WaitingListItem>(await apiRequest('/api/crm/waiting-list')); }
 export async function upsertWaitingListItem(data: Partial<WaitingListItem>): Promise<any> { return apiRequest('/api/crm/waiting-list', { method: 'POST', body: JSON.stringify(data) }); }
 export async function deleteWaitingListItem(id: string): Promise<any> { return apiRequest(`/api/crm/waiting-list/${id}`, { method: 'DELETE' }); }
-function mapShopProduct(p: any) { const category = p.category || p.category_name || p.shopCategory?.name || 'Прочее'; return { ...p, category, category_id: p.categoryId || p.category || 'other', category_slug: p.category_slug || null, brand: p.brand || p.manufacturer || '', rating: Number(p.rating) || null, stock: Number(p.stock) || 0, min_stock: Number(p.min_stock ?? p.minStock ?? 5), old_price: p.oldPrice || p.old_price || null, created_at: p.created_at || p.createdAt, image_url: p.image_url || p.imageUrl, images: Array.isArray(p.images) ? p.images : (p.imageUrl ? [p.imageUrl] : []), description: p.description || '', city: p.city || p.supplier_city || null, supplier_city: p.supplier_city || p.city || null, specs: p.specs || {}, tags: Array.isArray(p.tags) ? p.tags : [], review_count: p.reviewCount || p.review_count || 0, unit: p.unit || 'шт', weight: p.weight || null, sku: p.sku || null, expiryDate: p.expiryDate || null, manufacturer: p.manufacturer || null, country: p.country || null }; }
+function mapShopProduct(p: any) {
+  const category = p.category || p.category_name || p.shopCategory?.name || 'Прочее';
+  const rawRating = p.rating == null || p.rating === '' ? null : Number(p.rating);
+  const rawReviewCount = Number(p.reviewCount ?? p.review_count ?? 0);
+  return {
+    ...p,
+    category,
+    category_id: p.categoryId || p.category || 'other',
+    category_slug: p.category_slug || null,
+    brand: p.brand || p.manufacturer || '',
+    rating: rawRating !== null && Number.isFinite(rawRating) ? rawRating : null,
+    stock: Number(p.stock) || 0,
+    min_stock: Number(p.min_stock ?? p.minStock ?? 5),
+    old_price: p.oldPrice || p.old_price || null,
+    created_at: p.created_at || p.createdAt,
+    image_url: p.image_url || p.imageUrl,
+    images: Array.isArray(p.images) ? p.images : (p.imageUrl ? [p.imageUrl] : []),
+    description: p.description || '',
+    city: p.city || p.supplier_city || null,
+    supplier_city: p.supplier_city || p.city || null,
+    specs: p.specs || {},
+    tags: Array.isArray(p.tags) ? p.tags : [],
+    review_count: Number.isSafeInteger(rawReviewCount) && rawReviewCount >= 0 ? rawReviewCount : 0,
+    unit: p.unit || 'шт',
+    weight: p.weight || null,
+    sku: p.sku || null,
+    expiryDate: p.expiryDate || null,
+    manufacturer: p.manufacturer || null,
+    country: p.country || null,
+  };
+}
 export async function getShopCategories(): Promise<any> { try { const raw = await apiRequest('/api/shop/categories'); return Array.isArray(raw) ? raw : (raw?.data ?? []); } catch { return []; } }
 export async function getShopCategoryBySlug(slug: string): Promise<any> { try { return await apiRequest(`/api/shop/categories/${slug}`); } catch { return null; } }
 export async function getShopBanners(): Promise<any> { try { const raw = await apiRequest('/api/shop/banners'); return Array.isArray(raw) ? raw : (raw?.data ?? []); } catch { return []; } }
@@ -429,7 +459,48 @@ export async function getShopPromotions(): Promise<any> { try { const raw = awai
 export async function getShopSpecTemplates(categoryId: string): Promise<any> { try { const raw = await apiRequest(`/api/shop/spec-templates?categoryId=${categoryId}`); return Array.isArray(raw) ? raw : (raw?.data ?? []); } catch { return []; } }
 export async function getShopProducts(params: Record<string, string> = {}): Promise<any> { const q = new URLSearchParams(); if (!params.limit) q.set('limit', '200'); Object.entries(params).forEach(([k, v]) => { if (v) q.set(k, v); }); const raw = await apiRequest(`/api/shop/products?${q}`); const rows = Array.isArray(raw) ? raw : (raw?.data ?? []); return (Array.isArray(rows) ? rows : []).map(mapShopProduct); }
 export async function getShopProduct(id: string): Promise<any> { try { const raw = await apiRequest(`/api/shop/products/${id}`); return raw?.data || raw; } catch { return null; } }
-export async function getShopSuppliers(params: Record<string, string> = {}): Promise<any> { try { const q = new URLSearchParams(); Object.entries(params).forEach(([k, v]) => { if (v) q.set(k, v); }); let raw: any; try { raw = await apiRequest(`/api/shop/suppliers?${q}`); } catch { raw = await apiRequest(`/api/suppliers?limit=50&${q}`); } const rows = Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : Array.isArray(raw?.items) ? raw.items : []; return rows.map((s: any) => ({ id: s.id, name: s.name, country: 'Казахстан', city: s.city || String(s.legalAddress || '').split(',')[0].trim() || '', phone: s.phone, email: s.email, website: s.email ? `https://${String(s.email).split('@')[1] || 'dentvision.kz'}` : undefined, rating: s.rating ?? (s.status === 'OFFICIAL_PARTNER' ? 4.9 : s.status === 'VERIFIED' ? 4.6 : 4.2), deliveryDays: s.delivery_days ?? s.deliveryDays ?? (s.status === 'OFFICIAL_PARTNER' ? 1 : 2), deliveryCost: s.status === 'OFFICIAL_PARTNER' ? 0 : 2500, status: s.status, productCount: s.product_count ?? s._count?.products ?? 0 })); } catch { return []; } }
+export async function getShopSuppliers(params: Record<string, string> = {}): Promise<any> {
+  const q = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => { if (value) q.set(key, value); });
+
+  let raw: any;
+  try {
+    raw = await apiRequest(`/api/shop/suppliers?${q.toString()}`);
+  } catch {
+    // Keep the legacy endpoint as a compatibility fallback, but never invent facts
+    // when either endpoint omits country, rating, website or delivery terms.
+    raw = await apiRequest(`/api/suppliers?limit=50&${q.toString()}`);
+  }
+
+  const rows = Array.isArray(raw)
+    ? raw
+    : Array.isArray(raw?.data)
+      ? raw.data
+      : Array.isArray(raw?.items)
+        ? raw.items
+        : [];
+  const optionalNumber = (value: unknown): number | null => {
+    if (value === null || value === undefined || value === '') return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+
+  return rows.map((supplier: any) => ({
+    id: supplier.id,
+    name: supplier.name,
+    country: typeof supplier.country === 'string' && supplier.country.trim() ? supplier.country.trim() : undefined,
+    city: supplier.city || String(supplier.legalAddress || '').split(',')[0].trim() || '',
+    phone: supplier.phone,
+    email: supplier.email,
+    website: typeof supplier.website === 'string' && supplier.website.trim() ? supplier.website.trim() : undefined,
+    rating: optionalNumber(supplier.rating),
+    reviewCount: optionalNumber(supplier.review_count ?? supplier.reviewCount),
+    deliveryDays: optionalNumber(supplier.delivery_days ?? supplier.deliveryDays),
+    deliveryCost: optionalNumber(supplier.delivery_cost ?? supplier.deliveryCost),
+    status: supplier.status,
+    productCount: supplier.product_count ?? supplier._count?.products ?? 0,
+  }));
+}
 export async function createShopOrder(data: any): Promise<any> { return apiRequest('/api/shop/orders', { method: 'POST', body: JSON.stringify(data) }); }
 export async function createPayment(payload: { amount?: number; amountMinor?: string; invoiceId?: string; domain?: string; refType?: string; refId?: string | null; meta?: Record<string, unknown>; provider?: string }): Promise<any> { return apiRequest('/api/payments', { method: 'POST', body: JSON.stringify(payload) }); }
 export interface PartnerBranchSubscriptionInvoice {
