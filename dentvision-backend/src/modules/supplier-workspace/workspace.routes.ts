@@ -276,7 +276,7 @@ supplierWorkspaceRouter.post('/orders/:id/shipments', requireSupplierWrite, asyn
       if (!locked[0]) return { kind: 'not_found' as const };
       const ownedProducts = await tx.product.findMany({ where: { supplierId }, select: { id: true } });
       const ownedProductIds = new Set(ownedProducts.map((product) => product.id));
-      if (!orderHasSupplierLine(locked[0].items, supplierId, ownedProductIds)) return { kind: 'foreign_supplier' as const };
+      if (!orderHasSupplierLine(locked[0].items, supplierId, ownedProductIds, locked[0].supplierId)) return { kind: 'foreign_supplier' as const };
       const existing = await tx.supplierShipment.findFirst({ where: { orderId, supplierId } });
       if (existing) {
         const same = existing.carrier === carrier && existing.trackingNumber === trackingNumber && existing.trackingUrl === trackingUrl;
@@ -340,7 +340,7 @@ supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation', requireSupplie
       if (!locked[0]) return { kind: 'not_found' as const };
       const ownedProducts = await tx.product.findMany({ where: { supplierId }, select: { id: true } });
       const ownedProductIds = new Set(ownedProducts.map((product) => product.id));
-      if (!orderHasSupplierLine(locked[0].items, supplierId, ownedProductIds)) return { kind: 'foreign_supplier' as const };
+      if (!orderHasSupplierLine(locked[0].items, supplierId, ownedProductIds, locked[0].supplierId)) return { kind: 'foreign_supplier' as const };
       const shipment = await tx.supplierShipment.findFirst({ where: { orderId, supplierId } });
       if (!shipment) return { kind: 'shipment_required' as const };
       if (shipment.status === 'delivered') {
