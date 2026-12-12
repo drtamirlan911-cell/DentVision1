@@ -531,6 +531,7 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
         item('stock', 'Остатки на складах', '/supplier?tab=stock', 'supplier'),
         item('catalog', 'Каталог товаров', '/supplier?tab=catalog', 'supplier'),
         item('returns', 'Возвраты и претензии', '/supplier?tab=returns', 'supplier'),
+        ...(supplierFinance ? [item('delivery', 'Зоны доставки', '/supplier?tab=delivery', 'supplier')] : []),
       ]),
       group('supplier-growth', 'Развитие компании', [
         item('ads', 'Продвижение', '/supplier?tab=ads', 'supplier'),
