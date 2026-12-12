@@ -300,15 +300,19 @@ supplierWorkspaceRouter.post('/orders/:id/shipments', requireSupplierWrite, asyn
         if (update.count !== 1) throw new Error('Статус заказа изменился. Обновите страницу.');
         orderStatus = 'shipped';
       }
+      await writeAuditLog({
+        action: 'SUPPLIER_SHIPMENT_CREATED',
+        entity: 'supplier_shipment',
+        entityId: shipment.id,
+        details: { orderId, supplierId, carrier, trackingNumber },
+        userId: req.user!.id,
+      }, tx);
       return { kind: 'created' as const, shipment, orderStatus };
     });
     if (result.kind === 'not_found') return res.status(404).json({ ok: false, error: 'Заказ не найден' } satisfies ApiResponse);
     if (result.kind === 'foreign_supplier') return res.status(403).json({ ok: false, error: 'Заказ закреплён за другим поставщиком' } satisfies ApiResponse);
     if (result.kind === 'already_exists') return res.status(409).json({ ok: false, error: 'Для этого заказа уже зарегистрирована отгрузка', code: 'SUPPLIER_SHIPMENT_ALREADY_EXISTS' } satisfies ApiResponse);
     if (result.kind === 'invalid_status') return res.status(409).json({ ok: false, error: 'Сначала переведите заказ в сборку', code: 'SUPPLIER_ORDER_NOT_PACKED' } satisfies ApiResponse);
-    if (result.kind === 'created') {
-      await writeAuditLog({ action: 'SUPPLIER_SHIPMENT_CREATED', entity: 'supplier_shipment', entityId: result.shipment.id, details: { orderId, supplierId, carrier, trackingNumber }, userId: req.user!.id });
-    }
     return res.status(result.kind === 'created' ? 201 : 200).json({ ok: true, data: { shipment: result.shipment, orderStatus: result.orderStatus, idempotent: result.kind === 'idempotent' } } satisfies ApiResponse);
   } catch (error: any) {
     if (String(error?.code || '') === 'P2002') return res.status(409).json({ ok: false, error: 'Этот трек-номер уже используется поставщиком', code: 'SUPPLIER_TRACKING_DUPLICATE' } satisfies ApiResponse);
@@ -341,7 +345,27 @@ supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation', requireSupplie
       if (!shipment) return { kind: 'shipment_required' as const };
       if (shipment.status === 'delivered') {
         const same = shipment.proofOfDeliveryUrl === proofUrl && shipment.recipientName === recipientName;
-        return same ? { kind: 'idempotent' as const, shipment } : { kind: 'already_delivered' as const };
+        if (!same) return { kind: 'already_delivered' as const };
+        const orderShipments = await tx.supplierShipment.findMany({
+          where: { orderId },
+          select: { supplierId: true, status: true },
+        });
+        const allSuppliersDelivered = areAllSupplierShipmentsDelivered(
+          locked[0].items,
+          orderShipments,
+          locked[0].supplierId,
+        );
+        let orderCompleted = false;
+        if (allSuppliersDelivered) {
+          const orderUpdate = await tx.order.updateMany({
+            where: { id: orderId, status: { in: ['packing', 'shipped'] } },
+            data: { status: 'delivered', deliveredAt: new Date() },
+          });
+          // A previously completed order is also eligible for safe retry of
+          // idempotent cashback release and inventory restock.
+          orderCompleted = orderUpdate.count === 1 || locked[0].status === 'delivered';
+        }
+        return { kind: 'idempotent' as const, shipment, orderCompleted };
       }
       if (shipment.status !== 'shipped') return { kind: 'invalid_shipment_status' as const };
       const updated = await tx.supplierShipment.updateMany({
@@ -377,6 +401,13 @@ supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation', requireSupplie
         });
         orderCompleted = orderUpdate.count === 1;
       }
+      await writeAuditLog({
+        action: 'SUPPLIER_DELIVERY_CONFIRMED',
+        entity: 'supplier_shipment',
+        entityId: shipment.id,
+        details: { orderId, supplierId, orderCompleted, recipientName },
+        userId: req.user!.id,
+      }, tx);
       return { kind: 'delivered' as const, shipment: await tx.supplierShipment.findUnique({ where: { id: shipment.id } }), orderCompleted };
     });
     if (result.kind === 'not_found') return res.status(404).json({ ok: false, error: 'Заказ не найден' } satisfies ApiResponse);
@@ -384,16 +415,23 @@ supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation', requireSupplie
     if (result.kind === 'shipment_required') return res.status(409).json({ ok: false, error: 'Сначала зарегистрируйте отгрузку и трек-номер', code: 'SUPPLIER_SHIPMENT_REQUIRED' } satisfies ApiResponse);
     if (result.kind === 'invalid_shipment_status') return res.status(409).json({ ok: false, error: 'Отгрузка не находится в пути', code: 'SUPPLIER_SHIPMENT_NOT_IN_TRANSIT' } satisfies ApiResponse);
     if (result.kind === 'already_delivered') return res.status(409).json({ ok: false, error: 'Доставка уже подтверждена другим доказательством', code: 'SUPPLIER_DELIVERY_ALREADY_CONFIRMED' } satisfies ApiResponse);
-    if (result.kind === 'delivered') {
-      await writeAuditLog({ action: 'SUPPLIER_DELIVERY_CONFIRMED', entity: 'supplier_shipment', entityId: result.shipment?.id || orderId, details: { orderId, supplierId, orderCompleted: result.orderCompleted, recipientName }, userId: req.user!.id });
-      if (result.orderCompleted) {
-        const { releaseOrderCashback } = await import('../dentcash/cashback.engine.js');
-        await releaseOrderCashback(orderId).catch((error) => console.error('[dentcash release]', safeErrorKind(error)));
-        const { restockFromOrder } = await import('../inventory/orderRestock.js');
-        await restockFromOrder(orderId).catch((error) => console.error('[inventory restock]', safeErrorKind(error)));
-      }
+    if ((result.kind === 'delivered' || result.kind === 'idempotent') && result.orderCompleted) {
+      // These operations are idempotent. Repeating the same delivery proof
+      // retries any post-delivery work that previously failed without creating
+      // another shipment, ledger transfer or inventory movement.
+      const { releaseOrderCashback } = await import('../dentcash/cashback.engine.js');
+      await releaseOrderCashback(orderId).catch((error) => console.error('[dentcash release]', safeErrorKind(error)));
+      const { restockFromOrder } = await import('../inventory/orderRestock.js');
+      await restockFromOrder(orderId).catch((error) => console.error('[inventory restock]', safeErrorKind(error)));
     }
-    return res.status(200).json({ ok: true, data: { shipment: result.shipment, orderCompleted: result.kind === 'delivered' ? result.orderCompleted : false, idempotent: result.kind === 'idempotent' } } satisfies ApiResponse);
+    return res.status(200).json({
+      ok: true,
+      data: {
+        shipment: result.shipment,
+        orderCompleted: result.kind === 'delivered' || result.kind === 'idempotent' ? result.orderCompleted : false,
+        idempotent: result.kind === 'idempotent',
+      },
+    } satisfies ApiResponse);
   } catch (error) {
     console.error('Supplier delivery confirmation error:', safeErrorKind(error));
     return res.status(400).json({ ok: false, error: 'Не удалось подтвердить доставку' } satisfies ApiResponse);
