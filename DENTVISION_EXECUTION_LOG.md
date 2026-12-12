@@ -1,5 +1,15 @@
 # Latest implementation and verification log — 2026-12-12
 
+## Medical laboratory independent reception intake — 2026-12-12
+
+- Added dedicated `medical_lab_direct_intakes` and status-event tables. They are linked to the laboratory, active branch, selected laboratory test and authenticated staff actor; they contain no clinic, patient, doctor or referral relation.
+- Added catalog, queue, staff walk-in registration and status endpoints under the existing authenticated medical-lab API. The server checks active organization, canonical IAM capability, active branch, active test ownership, normalized phone and privacy-notice acknowledgement. Owner/admin scope is organization-wide; manager/reception are restricted to the active branch.
+- Added immutable test-name/price snapshots; status changes use row locking and compare-and-set, and write transactional audit/history events. PII is excluded from domain-event and audit detail payloads.
+- Added role-scope, migration and route-contract tests, wired the migration into the CI E2E database bootstrap, and added the reception panel to the existing Medical Lab workspace.
+- **Still OPEN:** public lab/test discovery and online booking, clinical eligibility/order conversion (including prescription/preparation gates), specimen accession/chain-of-custody for direct customers, analysis/QC, independent validation, interpretation/release, payment/refund/receipt and customer history. This milestone is intake only; release remains NOT READY.
+- All changes remain on the existing PR #364 branch. Exact-head CI/QG/RB-034 and preview must be rerun after this commit.
+
+
 ## Partner-owned acquisition and direct diagnostic intake — 2026-12-12
 
 - Added the partner-independence invariant to Master Spec §23.1 and the partner acceptance matrix: diagnostic centers and eligible medical-lab services need direct patient/walk-in channels; dental labs need independent external B2B practices; suppliers, academies and employers need their own buyer, learner and candidate funnels.

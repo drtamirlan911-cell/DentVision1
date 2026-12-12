@@ -1,5 +1,13 @@
 # Current operating state — 2026-12-12
 
+## Medical laboratory independent reception intake — 2026-12-12
+
+- Added a partner-owned `WALK_IN` enquiry flow to the existing medical-lab workspace. It is scoped to the active laboratory organization and branch; owners/admins see the organization, managers/reception see their active branch.
+- Intake uses the active `LaboratoryTest` catalogue and stores a test-name and price snapshot, customer contact, source, privacy-notice timestamp and staff actor. Status changes are serialized and audited; event/audit payloads omit customer contact fields.
+- The enquiry is deliberately separate from `medical_lab_orders` and never creates a fake clinic, clinic patient, doctor or referral. It is not permission to perform an analysis. Clinical order conversion, eligibility/prescription rules, specimens, QC, independent validation, result release, payment and direct customer history remain OPEN.
+- Migration is additive and included in the E2E database setup. No production/staging database, PHI, payment, or deployment settings were modified.
+
+
 
 
 ## Exact-head verification checkpoint — 2026-12-12 (single integration line)

@@ -5,7 +5,7 @@
 **Status: OPEN / PARTIAL.** Clinic referrals must be one acquisition source, not the exclusive path to partner revenue.
 
 - Diagnostic centers now have mounted public discovery/booking and a working partner inbox. PR #364 adds `PUBLIC_ONLINE` source tracking plus a role-gated reception walk-in intake (`WALK_IN`) with staff actor and privacy-notice timestamp; discovery and anonymous booking both use the canonical visibility/subscription gate. **Still open:** both origins are intake records only and are not yet converted into a full center-owned clinical encounter/worklist with study acquisition, signed result, patient payment/receipt, refunds and customer history.
-- Medical-lab order creation is clinic-context-only, the lifecycle schema requires a clinic ID, and public medical-lab discovery/booking is absent.
+- Medical labs now have a separate branch-scoped reception walk-in enquiry queue (`WALK_IN`) based on the lab's active test catalogue, with immutable test/price snapshot, staff actor, privacy acknowledgement and status audit. This is not a medical order and creates no clinic, clinic-patient or referral record. Public discovery/online acquisition, safe clinicless order conversion, prescription/preparation eligibility, specimen accession, QC, independent validation, interpretation/release, payment/receipt/refund and customer history remain OPEN.
 - Dental-lab case creation is clinic-owned. Independent onboarding and direct B2B case intake for practices outside the DentVision clinic tenant are not yet evidenced.
 - Supplier Marketplace, Academy learner signup and Employer candidate funnels provide partial direct channels; prove the complete conversion-to-settlement/entitlement lifecycle and source analytics.
 

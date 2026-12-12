@@ -129,3 +129,56 @@ export const scanMedicalLabSpecimen = (id: string, body: { barcode: string; acti
   request<{ specimen: MedicalLabSpecimen; order: MedicalLabOrder; orderAdvanced: boolean }>('/orders/' + id + '/specimens/scan', { method: 'POST', body: JSON.stringify(body) });
 export const createMedicalLabAliquot = (id: string, specimenId: string, body: { specimenType?: string; containerType?: string; volume?: number; volumeUnit?: string; location?: string; barcode?: string }) =>
   request<MedicalLabSpecimen>('/orders/' + id + '/specimens/' + specimenId + '/aliquots', { method: 'POST', body: JSON.stringify(body) });
+
+
+export type MedicalLabDirectIntakeStatus = 'pending' | 'contacted' | 'rejected' | 'cancelled';
+
+export interface MedicalLabDirectIntake {
+  id: string;
+  labId: string;
+  branchId: string;
+  branchName?: string | null;
+  testId: string;
+  testNameSnapshot: string;
+  priceMinorSnapshot: string | null;
+  customerName: string;
+  customerPhone: string;
+  source: 'WALK_IN' | 'PUBLIC_ONLINE';
+  status: MedicalLabDirectIntakeStatus;
+  privacyNoticeAcceptedAt: string;
+  createdByUserId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MedicalLabDirectIntakeCatalog {
+  tests: Array<{ id: string; name: string; category: string; priceMinor: string; turnaroundHr: number | null }>;
+  branches: Array<{ id: string; name: string; isDefault: boolean }>;
+  defaultBranchId: string | null;
+  requiresBranchSelection: boolean;
+}
+
+export const getMedicalLabDirectIntakeCatalog = () =>
+  request<MedicalLabDirectIntakeCatalog>('/direct-intakes/catalog');
+
+export const listMedicalLabDirectIntakes = () =>
+  request<MedicalLabDirectIntake[]>('/direct-intakes');
+
+export const createMedicalLabWalkInIntake = (body: {
+  customerName: string;
+  customerPhone: string;
+  testId: string;
+  branchId?: string;
+  privacyNoticeAccepted: true;
+}) => request<MedicalLabDirectIntake>('/direct-intakes/walk-in', {
+  method: 'POST',
+  body: JSON.stringify(body),
+});
+
+export const updateMedicalLabDirectIntakeStatus = (
+  id: string,
+  status: Exclude<MedicalLabDirectIntakeStatus, 'pending'>,
+) => request<{ id: string; status: MedicalLabDirectIntakeStatus }>(
+  '/direct-intakes/' + encodeURIComponent(id) + '/status',
+  { method: 'POST', body: JSON.stringify({ status }) },
+);

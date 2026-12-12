@@ -19,6 +19,7 @@ import {
   medicalLabCapabilitiesForRoles,
   medicalLabRoleAllows,
   medicalLabRolesForWorkspace,
+  resolveMedicalLabDirectIntakeScope,
   resolveMedicalLabOrderAccessScope,
   selectUniqueMedicalLabMembershipId,
   type MedicalLabAssignmentRole,
@@ -242,6 +243,285 @@ medicalLabLifecycleRouter.get('/capabilities', async (req: AuthRequest, res) => 
   } catch (error) {
     console.error('[medical-lab] capabilities read failed', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось загрузить права медицинской лаборатории' } satisfies ApiResponse);
+  }
+});
+
+
+async function resolveActiveMedicalLabOrganizationId(user: AuthRequest['user'], labId: string): Promise<string | null> {
+  const organizationId = String(user?.organizationId || '').trim();
+  if (!organizationId) return null;
+  const [laboratory, organization] = await Promise.all([
+    prisma.laboratory.findFirst({ where: { id: labId, active: true }, select: { id: true } }),
+    prisma.organization.findFirst({
+      where: { id: organizationId, type: 'LABORATORY', originalId: labId, archivedAt: null },
+      select: { id: true },
+    }),
+  ]);
+  return laboratory && organization ? organization.id : null;
+}
+
+type MedicalLabDirectIntakeBranch = { id: string; name: string; isDefault: boolean };
+
+async function listMedicalLabDirectIntakeBranches(organizationId: string): Promise<MedicalLabDirectIntakeBranch[]> {
+  return prisma.$queryRawUnsafe<MedicalLabDirectIntakeBranch[]>(
+    \`SELECT "id", "name", "isDefault"
+       FROM "branches"
+      WHERE "organization_id" = $1
+        AND "active" = true
+      ORDER BY "isDefault" DESC, "name" ASC, "id" ASC\`,
+    organizationId,
+  );
+}
+
+function defaultMedicalLabDirectIntakeBranchId(branches: readonly MedicalLabDirectIntakeBranch[]): string | null {
+  const defaults = branches.filter((branch) => branch.isDefault);
+  if (defaults.length === 1) return defaults[0].id;
+  if (defaults.length === 0 && branches.length === 1) return branches[0].id;
+  return null;
+}
+
+function normalizeMedicalLabContactPhone(value: unknown): string {
+  return String(value || '').replace(/\D/g, '');
+}
+
+medicalLabLifecycleRouter.get('/direct-intakes/catalog', async (req: AuthRequest, res) => {
+  try {
+    const labId = await resolveLaboratoryScopeId(req.user);
+    if (!labId || !(await requireMedicalLabCapability(req.user, 'intake.read'))) {
+      return res.status(403).json({ ok: false, error: 'Нет доступа к прямым обращениям лаборатории' } satisfies ApiResponse);
+    }
+    const organizationId = await resolveActiveMedicalLabOrganizationId(req.user, labId);
+    if (!organizationId) return res.status(403).json({ ok: false, error: 'Активная организация лаборатории не подтверждена' } satisfies ApiResponse);
+    const roles = await resolveMedicalLabRoleKeys(req.user);
+    const activeBranchId = await resolveActiveMedicalLabBranchId(req.user, labId);
+    const scope = resolveMedicalLabDirectIntakeScope(roles, activeBranchId);
+    if (scope.kind === 'denied') return res.status(403).json({ ok: false, error: 'Для этой роли недоступен приём клиентов' } satisfies ApiResponse);
+
+    const [tests, allBranches] = await Promise.all([
+      prisma.laboratoryTest.findMany({
+        where: { labId, active: true },
+        select: { id: true, name: true, category: true, price: true, turnaroundHr: true },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      }),
+      listMedicalLabDirectIntakeBranches(organizationId),
+    ]);
+    const branches = scope.kind === 'branch' ? allBranches.filter((branch) => branch.id === scope.branchId) : allBranches;
+    const defaultBranchId = scope.kind === 'branch' ? scope.branchId : defaultMedicalLabDirectIntakeBranchId(branches);
+    return res.json({
+      ok: true,
+      data: {
+        tests: tests.map((test) => ({
+          id: test.id,
+          name: test.name,
+          category: test.category,
+          priceMinor: tengeToMinor(Number(test.price ?? 0)).toString(),
+          turnaroundHr: test.turnaroundHr,
+        })),
+        branches,
+        defaultBranchId,
+        requiresBranchSelection: branches.length > 1 && !defaultBranchId,
+      },
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[medical-lab] direct intake catalog failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить каталог прямого приёма' } satisfies ApiResponse);
+  }
+});
+
+medicalLabLifecycleRouter.get('/direct-intakes', async (req: AuthRequest, res) => {
+  try {
+    const labId = await resolveLaboratoryScopeId(req.user);
+    if (!labId || !(await requireMedicalLabCapability(req.user, 'intake.read'))) {
+      return res.status(403).json({ ok: false, error: 'Нет доступа к прямым обращениям лаборатории' } satisfies ApiResponse);
+    }
+    const organizationId = await resolveActiveMedicalLabOrganizationId(req.user, labId);
+    if (!organizationId) return res.status(403).json({ ok: false, error: 'Активная организация лаборатории не подтверждена' } satisfies ApiResponse);
+    const roles = await resolveMedicalLabRoleKeys(req.user);
+    const activeBranchId = await resolveActiveMedicalLabBranchId(req.user, labId);
+    const scope = resolveMedicalLabDirectIntakeScope(roles, activeBranchId);
+    if (scope.kind === 'denied') return res.status(403).json({ ok: false, error: 'Для этой роли недоступна очередь обращений' } satisfies ApiResponse);
+
+    const branchFilter = scope.kind === 'branch' ? 'AND intake."branchId" = $2' : '';
+    const rows = await prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(
+      \`SELECT intake."id", intake."labId", intake."branchId", branch."name" AS "branchName",
+              intake."testId", intake."testNameSnapshot", intake."priceMinorSnapshot",
+              intake."customerName", intake."customerPhone", intake."source", intake."status",
+              intake."privacyNoticeAcceptedAt", intake."createdByUserId", intake."createdAt", intake."updatedAt"
+         FROM "medical_lab_direct_intakes" AS intake
+         JOIN "branches" AS branch ON branch."id" = intake."branchId"
+        WHERE intake."labId" = $1 ${branchFilter}
+        ORDER BY intake."createdAt" DESC, intake."id" DESC
+        LIMIT 200\`,
+      ...(scope.kind === 'branch' ? [labId, scope.branchId] : [labId]),
+    );
+    return res.json({ ok: true, data: serializeBigInt(rows) } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[medical-lab] direct intake queue failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить очередь прямых обращений' } satisfies ApiResponse);
+  }
+});
+
+medicalLabLifecycleRouter.post('/direct-intakes/walk-in', async (req: AuthRequest, res) => {
+  try {
+    const labId = await resolveLaboratoryScopeId(req.user);
+    if (!labId || !(await requireMedicalLabCapability(req.user, 'intake.manage'))) {
+      return res.status(403).json({ ok: false, error: 'Нет права регистрировать прямые обращения клиентов' } satisfies ApiResponse);
+    }
+    const organizationId = await resolveActiveMedicalLabOrganizationId(req.user, labId);
+    if (!organizationId) return res.status(403).json({ ok: false, error: 'Активная организация лаборатории не подтверждена' } satisfies ApiResponse);
+    const roles = await resolveMedicalLabRoleKeys(req.user);
+    const activeBranchId = await resolveActiveMedicalLabBranchId(req.user, labId);
+    const scope = resolveMedicalLabDirectIntakeScope(roles, activeBranchId);
+    if (scope.kind === 'denied') return res.status(403).json({ ok: false, error: 'Для этой роли недоступен приём клиентов' } satisfies ApiResponse);
+
+    const customerName = String(req.body?.customerName || '').trim();
+    const customerPhone = normalizeMedicalLabContactPhone(req.body?.customerPhone || req.body?.phone);
+    const testId = String(req.body?.testId || '').trim();
+    if (req.body?.privacyNoticeAccepted !== true) {
+      return res.status(400).json({ ok: false, error: 'Подтвердите, что клиент уведомлён об обработке контактных данных' } satisfies ApiResponse);
+    }
+    if (customerName.length < 2 || customerName.length > 120 || customerPhone.length < 10 || customerPhone.length > 15 || !testId) {
+      return res.status(400).json({ ok: false, error: 'Проверьте ФИО, телефон и выбранный анализ' } satisfies ApiResponse);
+    }
+
+    const branchRows = await listMedicalLabDirectIntakeBranches(organizationId);
+    let branchId: string | null = null;
+    if (scope.kind === 'branch') {
+      branchId = scope.branchId;
+    } else {
+      const requestedBranchId = String(req.body?.branchId || '').trim();
+      if (requestedBranchId) {
+        branchId = branchRows.find((branch) => branch.id === requestedBranchId)?.id ?? null;
+        if (!branchId) return res.status(403).json({ ok: false, error: 'Выбранный филиал недоступен в этой лаборатории' } satisfies ApiResponse);
+      } else {
+        branchId = defaultMedicalLabDirectIntakeBranchId(branchRows);
+      }
+      if (!branchId) {
+        return res.status(409).json({
+          ok: false,
+          error: branchRows.length ? 'Выберите филиал для регистрации обращения' : 'Сначала создайте активный филиал лаборатории',
+          code: 'BRANCH_REQUIRED',
+        } satisfies ApiResponse);
+      }
+    }
+
+    const test = await prisma.laboratoryTest.findFirst({
+      where: { id: testId, labId, active: true },
+      select: { id: true, name: true, price: true },
+    });
+    if (!test) return res.status(404).json({ ok: false, error: 'Анализ не найден в активном каталоге этой лаборатории' } satisfies ApiResponse);
+
+    const intakeId = uid();
+    const priceMinorSnapshot = tengeToMinor(Number(test.price ?? 0));
+    const privacyNoticeAcceptedAt = new Date();
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(
+        \`INSERT INTO "medical_lab_direct_intakes"
+          ("id","labId","branchId","testId","testNameSnapshot","priceMinorSnapshot",
+           "customerName","customerPhone","source","status","privacyNoticeAcceptedAt",
+           "createdByUserId","createdAt","updatedAt")
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'WALK_IN','pending',$9,$10,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)\`,
+        intakeId, labId, branchId, test.id, test.name, priceMinorSnapshot, customerName, customerPhone,
+        privacyNoticeAcceptedAt, req.user!.id,
+      );
+      await tx.$executeRawUnsafe(
+        \`INSERT INTO "medical_lab_direct_intake_events"
+          ("id","intakeId","labId","branchId","fromStatus","toStatus","actorUserId","createdAt")
+         VALUES ($1,$2,$3,$4,NULL,'pending',$5,CURRENT_TIMESTAMP)\`,
+        uid(), intakeId, labId, branchId, req.user!.id,
+      );
+      await writeAuditLog({
+        action: 'MEDICAL_LAB_DIRECT_INTAKE_CREATED',
+        entity: 'medical_lab_direct_intake',
+        entityId: intakeId,
+        details: { laboratoryId: labId, branchId, testId: test.id, source: 'WALK_IN' },
+        userId: req.user!.id,
+      }, tx);
+    });
+
+    publish('medicalLabDirectIntake.created', {
+      intakeId, labId, branchId, testId: test.id, source: 'WALK_IN', userId: req.user!.id,
+    });
+    return res.status(201).json({
+      ok: true,
+      data: {
+        id: intakeId, labId, branchId, testId: test.id, testNameSnapshot: test.name,
+        priceMinorSnapshot: priceMinorSnapshot.toString(), customerName, customerPhone,
+        source: 'WALK_IN', status: 'pending', privacyNoticeAcceptedAt,
+      },
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[medical-lab] direct walk-in intake failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось зарегистрировать прямое обращение' } satisfies ApiResponse);
+  }
+});
+
+medicalLabLifecycleRouter.post('/direct-intakes/:id/status', async (req: AuthRequest, res) => {
+  try {
+    const labId = await resolveLaboratoryScopeId(req.user);
+    if (!labId || !(await requireMedicalLabCapability(req.user, 'intake.manage'))) {
+      return res.status(403).json({ ok: false, error: 'Нет права изменять статус прямого обращения' } satisfies ApiResponse);
+    }
+    const organizationId = await resolveActiveMedicalLabOrganizationId(req.user, labId);
+    if (!organizationId) return res.status(403).json({ ok: false, error: 'Активная организация лаборатории не подтверждена' } satisfies ApiResponse);
+    const roles = await resolveMedicalLabRoleKeys(req.user);
+    const activeBranchId = await resolveActiveMedicalLabBranchId(req.user, labId);
+    const scope = resolveMedicalLabDirectIntakeScope(roles, activeBranchId);
+    if (scope.kind === 'denied') return res.status(403).json({ ok: false, error: 'Для этой роли недоступна очередь обращений' } satisfies ApiResponse);
+
+    const intakeId = String(req.params.id || '').trim();
+    const nextStatus = String(req.body?.status || '').trim();
+    if (!intakeId || !['contacted', 'rejected', 'cancelled'].includes(nextStatus)) {
+      return res.status(400).json({ ok: false, error: 'Недопустимый статус обращения' } satisfies ApiResponse);
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRawUnsafe<Array<{ branchId: string; status: string }>>(
+        \`SELECT "branchId", "status"
+           FROM "medical_lab_direct_intakes"
+          WHERE "id" = $1 AND "labId" = $2
+          FOR UPDATE\`,
+        intakeId, labId,
+      );
+      const current = rows[0];
+      if (!current || (scope.kind === 'branch' && current.branchId !== scope.branchId)) return { kind: 'not_found' as const };
+      const allowed: Record<string, readonly string[]> = {
+        pending: ['contacted', 'rejected', 'cancelled'],
+        contacted: ['rejected', 'cancelled'],
+      };
+      if (!(allowed[current.status] || []).includes(nextStatus)) return { kind: 'conflict' as const, currentStatus: current.status };
+
+      const changed = await tx.$executeRawUnsafe(
+        \`UPDATE "medical_lab_direct_intakes"
+            SET "status" = $4, "updatedByUserId" = $5, "updatedAt" = CURRENT_TIMESTAMP
+          WHERE "id" = $1 AND "labId" = $2 AND "branchId" = $3 AND "status" = $6\`,
+        intakeId, labId, current.branchId, nextStatus, req.user!.id, current.status,
+      );
+      if (changed !== 1) return { kind: 'conflict' as const, currentStatus: current.status };
+
+      await tx.$executeRawUnsafe(
+        \`INSERT INTO "medical_lab_direct_intake_events"
+          ("id","intakeId","labId","branchId","fromStatus","toStatus","actorUserId","createdAt")
+         VALUES ($1,$2,$3,$4,$5,$6,$7,CURRENT_TIMESTAMP)\`,
+        uid(), intakeId, labId, current.branchId, current.status, nextStatus, req.user!.id,
+      );
+      await writeAuditLog({
+        action: 'MEDICAL_LAB_DIRECT_INTAKE_STATUS_CHANGED',
+        entity: 'medical_lab_direct_intake',
+        entityId: intakeId,
+        details: { laboratoryId: labId, branchId: current.branchId, fromStatus: current.status, toStatus: nextStatus },
+        userId: req.user!.id,
+      }, tx);
+      return { kind: 'updated' as const, status: nextStatus };
+    });
+
+    if (result.kind === 'not_found') return res.status(404).json({ ok: false, error: 'Обращение не найдено' } satisfies ApiResponse);
+    if (result.kind === 'conflict') return res.status(409).json({ ok: false, error: 'Статус обращения уже изменился или переход недоступен', data: { status: result.currentStatus } } satisfies ApiResponse);
+    publish('medicalLabDirectIntake.statusChanged', { intakeId, labId, status: result.status, userId: req.user!.id });
+    return res.json({ ok: true, data: { id: intakeId, status: result.status } } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[medical-lab] direct intake status update failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось изменить статус обращения' } satisfies ApiResponse);
   }
 });
 

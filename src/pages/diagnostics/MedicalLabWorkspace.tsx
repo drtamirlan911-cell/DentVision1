@@ -15,7 +15,7 @@ import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBr
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
 import { buildMedicalLabWorkspaceCacheScope, filterMedicalLabOrdersByQueue, isMedicalLabWorkspaceScope, resolveMedicalLabDefaultQueue, resolveMedicalLabQueueSelection, resolveMedicalLabQueueViews, resolveMedicalLabRoleGuide } from '@/lib/medicalLabWorkspaceRole';
-import { assignMedicalLabOrder, createMedicalLabAliquot, createMedicalLabOrder, createMedicalLabSpecimen, getMedicalLabCapabilities, getMedicalLabFinance, getMedicalLabOrder, listMedicalLabAssignmentCandidates, listMedicalLabOrders, performMedicalLabQualityControl, requestMedicalLabPayout, revokeMedicalLabOrderAssignment, saveMedicalLabInterpretation, saveMedicalLabResults, scanMedicalLabSpecimen, updateMedicalLabStatus, verifyMedicalLabOrder, type MedicalLabAssignmentRole, type MedicalLabOrder, type MedicalLabStatus } from '@/utils/medicalLabApi';
+import { assignMedicalLabOrder, createMedicalLabAliquot, createMedicalLabOrder, createMedicalLabSpecimen, createMedicalLabWalkInIntake, getMedicalLabCapabilities, getMedicalLabDirectIntakeCatalog, getMedicalLabFinance, getMedicalLabOrder, listMedicalLabAssignmentCandidates, listMedicalLabDirectIntakes, listMedicalLabOrders, performMedicalLabQualityControl, requestMedicalLabPayout, revokeMedicalLabOrderAssignment, saveMedicalLabInterpretation, saveMedicalLabResults, scanMedicalLabSpecimen, updateMedicalLabDirectIntakeStatus, updateMedicalLabStatus, verifyMedicalLabOrder, type MedicalLabAssignmentRole, type MedicalLabDirectIntakeStatus, type MedicalLabOrder, type MedicalLabStatus } from '@/utils/medicalLabApi';
 
 const STAGES: Array<{ id: MedicalLabStatus; label: string }> = [
   { id: 'ordered', label: 'Направлено' }, { id: 'sample_collected', label: 'Материал взят' }, { id: 'received', label: 'Принято' }, { id: 'processing', label: 'Исследование' }, { id: 'result_ready', label: 'Результат' }, { id: 'verified', label: 'Проверено' },
@@ -62,6 +62,8 @@ export default function MedicalLabWorkspace() {
   });
   const medicalLabCapabilities = capabilitiesQuery.data?.capabilities ?? [];
   const canReadFinance = medicalLabCapabilities.includes('finance.read');
+  const canReadDirectIntakes = medicalLabCapabilities.includes('intake.read');
+  const canManageDirectIntakes = medicalLabCapabilities.includes('intake.manage');
   const canManageFinance = medicalLabCapabilities.includes('finance.manage');
   const canReadOperations = medicalLabCapabilities.some((capability) =>
     ['specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'result.write', 'result.verify', 'result.interpret', 'quality.perform'].includes(capability),
@@ -121,6 +123,11 @@ export default function MedicalLabWorkspace() {
   const [barcodeScan, setBarcodeScan] = useState('');
   const [scanNote, setScanNote] = useState('');
   const [resultDrafts, setResultDrafts] = useState<Record<string, string>>({});
+  const [intakeCustomerName, setIntakeCustomerName] = useState('');
+  const [intakeCustomerPhone, setIntakeCustomerPhone] = useState('');
+  const [intakeTestId, setIntakeTestId] = useState('');
+  const [intakeBranchId, setIntakeBranchId] = useState('');
+  const [intakePrivacyAccepted, setIntakePrivacyAccepted] = useState(false);
   useEffect(() => {
     setSelectedId(null);
     setValidatorCandidateId('');
@@ -131,10 +138,17 @@ export default function MedicalLabWorkspace() {
     setBarcodeScan('');
     setScanNote('');
     setPayoutAmount('');
+    setIntakeCustomerName('');
+    setIntakeCustomerPhone('');
+    setIntakeTestId('');
+    setIntakeBranchId('');
+    setIntakePrivacyAccepted(false);
   }, [workspaceCacheScope]);
   const [creating, setCreating] = useState(false);
   const listQuery = useQuery({ queryKey: ['medical-lab-orders', workspaceCacheScope, context.patientId, context.caseId], queryFn: () => listMedicalLabOrders({ patientId: context.patientId || undefined, caseId: context.caseId || undefined }), enabled: isLaboratoryWorkspace && canReadOperations });
   const detailQuery = useQuery({ queryKey: ['medical-lab-order', workspaceCacheScope, selectedId], queryFn: () => getMedicalLabOrder(selectedId!), enabled: isLaboratoryWorkspace && canReadOperations && !!selectedId });
+  const directIntakeCatalogQuery = useQuery({ queryKey: ['medical-lab-direct-intake-catalog', workspaceCacheScope], queryFn: getMedicalLabDirectIntakeCatalog, enabled: isLaboratoryWorkspace && canReadDirectIntakes });
+  const directIntakesQuery = useQuery({ queryKey: ['medical-lab-direct-intakes', workspaceCacheScope], queryFn: listMedicalLabDirectIntakes, enabled: isLaboratoryWorkspace && canReadDirectIntakes });
   const canAssignOrders = medicalLabCapabilities.includes('order.assign');
   const validatorCandidatesQuery = useQuery({
     queryKey: ['medical-lab-assignment-candidates', workspaceCacheScope, 'validator'],
@@ -186,6 +200,28 @@ export default function MedicalLabWorkspace() {
     mutationFn: ({ id, specimenId }: { id: string; specimenId: string }) =>
       createMedicalLabAliquot(id, specimenId, { containerType: 'Пробирка аликвоты', location: specimenLocation }),
     onSuccess: refresh,
+  });
+  const refreshDirectIntakes = () => queryClient.invalidateQueries({ queryKey: ['medical-lab-direct-intakes', workspaceCacheScope] });
+  const walkInIntakeMutation = useMutation({
+    mutationFn: () => createMedicalLabWalkInIntake({
+      customerName: intakeCustomerName.trim(),
+      customerPhone: intakeCustomerPhone.trim(),
+      testId: intakeTestId,
+      branchId: intakeBranchId || directIntakeCatalogQuery.data?.defaultBranchId || undefined,
+      privacyNoticeAccepted: true,
+    }),
+    onSuccess: () => {
+      setIntakeCustomerName('');
+      setIntakeCustomerPhone('');
+      setIntakeTestId('');
+      setIntakePrivacyAccepted(false);
+      refreshDirectIntakes();
+    },
+  });
+  const directIntakeStatusMutation = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: Exclude<MedicalLabDirectIntakeStatus, 'pending'> }) =>
+      updateMedicalLabDirectIntakeStatus(id, status),
+    onSuccess: refreshDirectIntakes,
   });
   const createMutation = useMutation({ mutationFn: () => createMedicalLabOrder({ patientId: context.patientId || undefined, treatmentCaseId: context.caseId || undefined, specimenType: specimenType || undefined, tests: [{ name: testName.trim() }] }), onSuccess: (order) => { setSelectedId(order.id); setTestName(''); setSpecimenType(''); setCreating(false); refresh(); } });
   const orders = listQuery.data ?? EMPTY_ORDERS;
@@ -267,6 +303,107 @@ export default function MedicalLabWorkspace() {
           description={roleGuide.description}
           steps={roleGuide.steps}
         />
+      )}
+      {isLaboratoryWorkspace && activeSection === 'operations' && canReadDirectIntakes && (
+        <section id="medical-lab-direct-intake" aria-label="Прямой приём лаборатории" className="space-y-3">
+          <Card className="border-bdr-subtle bg-surface-1 p-5 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div className="text-sm font-semibold text-txt-primary">Прямые обращения клиентов</div>
+                <p className="mt-1 text-xs text-txt-muted">Отдельная очередь лаборатории для клиентов без направления из клиники. Канал: приём на стойке (WALK_IN).</p>
+              </div>
+              <Badge>{(directIntakesQuery.data || []).length} обращений</Badge>
+            </div>
+            <div className="rounded-lg border border-bdr-subtle bg-surface-2 p-3 text-xs text-txt-secondary">
+              Регистрация обращения не создаёт медицинское направление и не разрешает проведение анализа. Перед оформлением заказа сотрудник обязан проверить требования к назначению врача, подготовке и клинической допустимости выбранного теста.
+            </div>
+            {canManageDirectIntakes && (
+              <div className="grid gap-3 md:grid-cols-2">
+                <label className="space-y-1 text-xs text-txt-secondary">
+                  <span>ФИО клиента</span>
+                  <input value={intakeCustomerName} onChange={(event) => setIntakeCustomerName(event.target.value)} maxLength={120} autoComplete="name" className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" placeholder="Имя и фамилия" />
+                </label>
+                <label className="space-y-1 text-xs text-txt-secondary">
+                  <span>Телефон для связи</span>
+                  <input value={intakeCustomerPhone} onChange={(event) => setIntakeCustomerPhone(event.target.value)} maxLength={24} type="tel" autoComplete="tel" className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" placeholder="+7 7xx xxx xx xx" />
+                </label>
+                <label className="space-y-1 text-xs text-txt-secondary">
+                  <span>Тест из активного каталога</span>
+                  <select value={intakeTestId} onChange={(event) => setIntakeTestId(event.target.value)} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary">
+                    <option value="">Выберите анализ</option>
+                    {(directIntakeCatalogQuery.data?.tests || []).map((test) => (
+                      <option key={test.id} value={test.id}>{test.name} · {formatMinor(test.priceMinor)}</option>
+                    ))}
+                  </select>
+                </label>
+                {(directIntakeCatalogQuery.data?.branches || []).length > 1 && (
+                  <label className="space-y-1 text-xs text-txt-secondary">
+                    <span>Филиал</span>
+                    <select value={intakeBranchId || directIntakeCatalogQuery.data?.defaultBranchId || ''} onChange={(event) => setIntakeBranchId(event.target.value)} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary">
+                      <option value="">Выберите филиал</option>
+                      {(directIntakeCatalogQuery.data?.branches || []).map((branch) => (
+                        <option key={branch.id} value={branch.id}>{branch.name}{branch.isDefault ? ' · основной' : ''}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {(directIntakeCatalogQuery.data?.branches || []).length === 0 && !directIntakeCatalogQuery.isPending && (
+                  <p className="text-xs text-error">Нет активного филиала. Создайте филиал в настройках организации перед регистрацией обращений.</p>
+                )}
+                <label className="flex items-start gap-2 text-xs text-txt-secondary md:col-span-2">
+                  <input type="checkbox" checked={intakePrivacyAccepted} onChange={(event) => setIntakePrivacyAccepted(event.target.checked)} className="mt-0.5 h-4 w-4" />
+                  <span>Клиент уведомлён об обработке контактных данных. <a href="/privacy" className="underline">Политика конфиденциальности</a>.</span>
+                </label>
+                <div className="md:col-span-2">
+                  <Button
+                    disabled={!intakeCustomerName.trim() || !intakeCustomerPhone.trim() || !intakeTestId || !intakePrivacyAccepted
+                      || walkInIntakeMutation.isPending
+                      || !(intakeBranchId || directIntakeCatalogQuery.data?.defaultBranchId)}
+                    onClick={() => walkInIntakeMutation.mutate()}
+                  >
+                    {walkInIntakeMutation.isPending ? 'Регистрируем…' : 'Зарегистрировать прямое обращение'}
+                  </Button>
+                  {walkInIntakeMutation.isError && <p role="alert" className="mt-2 text-xs text-error">{walkInIntakeMutation.error instanceof Error ? walkInIntakeMutation.error.message : 'Не удалось зарегистрировать обращение.'}</p>}
+                  {directIntakeCatalogQuery.isError && <p role="alert" className="mt-2 text-xs text-error">Не удалось загрузить каталог услуг и филиалы лаборатории.</p>}
+                </div>
+              </div>
+            )}
+            <div className="border-t border-bdr-subtle pt-3">
+              <div className="mb-2 text-xs font-semibold text-txt-secondary">Очередь обращений</div>
+              {directIntakesQuery.isPending ? (
+                <p className="text-xs text-txt-muted">Загружаем обращения…</p>
+              ) : directIntakesQuery.isError ? (
+                <p role="alert" className="text-xs text-error">Не удалось загрузить очередь прямых обращений.</p>
+              ) : (directIntakesQuery.data || []).length === 0 ? (
+                <p className="text-xs text-txt-muted">Пока нет обращений, зарегистрированных напрямую в лаборатории.</p>
+              ) : (
+                <div className="space-y-2">
+                  {(directIntakesQuery.data || []).map((intake) => (
+                    <div key={intake.id} className="flex flex-col gap-3 rounded-xl border border-bdr-subtle p-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-medium text-txt-primary">{intake.customerName}</span>
+                          <Badge variant={intake.status === 'contacted' ? 'success' : intake.status === 'pending' ? 'warning' : 'error'}>
+                            {intake.status === 'pending' ? 'Новое' : intake.status === 'contacted' ? 'Связались' : intake.status === 'rejected' ? 'Отклонено' : 'Отменено'}
+                          </Badge>
+                        </div>
+                        <div className="mt-1 text-xs text-txt-muted">{intake.customerPhone} · {intake.testNameSnapshot}</div>
+                        <div className="mt-1 text-xs text-txt-muted">{intake.branchName || 'Филиал'} · {formatMinor(intake.priceMinorSnapshot || '0')} · {new Date(intake.createdAt).toLocaleString('ru-RU')}</div>
+                      </div>
+                      {canManageDirectIntakes && intake.status === 'pending' && (
+                        <div className="flex shrink-0 flex-wrap gap-2">
+                          <Button size="sm" disabled={directIntakeStatusMutation.isPending} onClick={() => directIntakeStatusMutation.mutate({ id: intake.id, status: 'contacted' })}>Связались</Button>
+                          <Button size="sm" variant="outline" disabled={directIntakeStatusMutation.isPending} onClick={() => directIntakeStatusMutation.mutate({ id: intake.id, status: 'rejected' })}>Отклонить</Button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {directIntakeStatusMutation.isError && <p role="alert" className="mt-2 text-xs text-error">{directIntakeStatusMutation.error instanceof Error ? directIntakeStatusMutation.error.message : 'Не удалось изменить статус обращения.'}</p>}
+            </div>
+          </Card>
+        </section>
       )}
       {isLaboratoryWorkspace && canReadOperations && activeSection === 'operations' && queueViews.length > 0 && (
         <div role="group" aria-label="Рабочие очереди медицинской лаборатории" className="flex flex-wrap gap-2">
