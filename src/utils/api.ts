@@ -500,6 +500,19 @@ export async function getShopSuppliers(params: Record<string, string> = {}): Pro
     reviewCount: optionalNumber(supplier.review_count ?? supplier.reviewCount),
     deliveryDays: optionalNumber(supplier.delivery_days ?? supplier.deliveryDays),
     deliveryCost: optionalNumber(supplier.delivery_cost ?? supplier.deliveryCost),
+    deliveryZones: (Array.isArray(supplier.delivery_zones)
+      ? supplier.delivery_zones
+      : Array.isArray(supplier.deliveryZones)
+        ? supplier.deliveryZones
+        : []).map((zone: any) => ({
+          name: typeof zone?.name === 'string' ? zone.name : '',
+          cities: Array.isArray(zone?.cities)
+            ? zone.cities.filter((city: unknown): city is string => typeof city === 'string' && city.trim().length > 0)
+            : [],
+          cost: optionalNumber(zone?.cost),
+          freeFrom: optionalNumber(zone?.free_from ?? zone?.freeFrom),
+          estimatedDays: optionalNumber(zone?.estimated_days ?? zone?.estimatedDays),
+        })).filter((zone: any) => zone.name.length > 0),
     status: supplier.status,
     productCount: supplier.product_count ?? supplier._count?.products ?? 0,
   }));
