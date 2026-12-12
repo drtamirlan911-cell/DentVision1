@@ -101,4 +101,11 @@ describe('supplier delivery-zone route contract', () => {
     expect(selector).toContain('isActive: true');
     expect(calculator).toContain('isActive: true');
   });
+
+  it('does not advertise a supplier zone unless it covers the buyer selected city', () => {
+    const preview = shopRoutes.slice(shopRoutes.indexOf("shopRouter.get('/delivery-preview'"), shopRoutes.indexOf("shopRouter.get('/products/:id/offers'"));
+    expect(preview).toContain("const city = String(req.query.city || '').trim()");
+    expect(preview).toContain('supplierIds.length && city');
+    expect(preview).toContain('if (!coversSelectedCity) continue');
+  });
 });
