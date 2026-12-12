@@ -36,6 +36,14 @@ describe('supplier order-line ownership', () => {
     expect(orderHasSupplierLine([{ product_id: 'legacy-product' }], 'supplier-b', new Set())).toBe(false);
   });
 
+  it('keeps the historical order supplier as owner of legacy lines after catalogue ownership changes', () => {
+    const legacyItems = [{ product_id: 'archived-product' }];
+    expect(orderHasSupplierLine(legacyItems, 'supplier-a', new Set(), 'supplier-a')).toBe(true);
+    expect(orderHasSupplierLine(legacyItems, 'supplier-b', new Set(['archived-product']), 'supplier-a')).toBe(false);
+  });
+
+
+
   it('fails closed for malformed items and missing supplier context', () => {
     expect(orderHasSupplierLine(null, 'supplier-a', new Set(['product-a']))).toBe(false);
     expect(orderHasSupplierLine(['not-an-object', null], 'supplier-a', new Set(['product-a']))).toBe(false);
