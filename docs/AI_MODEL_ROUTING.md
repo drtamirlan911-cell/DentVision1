@@ -1,6 +1,7 @@
 # DentVision AI Model Routing and Capability Contract
 
-**Status:** candidate implementation in PR #351; exact-head verification required  
+**Status:** model-catalog, routing and local product-knowledge implementation paths are present on `main` as of 2026-12-12; this does not guarantee that every candidate model ID is entitled or callable by the deployed API account. Runtime discovery through `GET /v1/models` remains authoritative.  
+**Historical provenance:** selected product-knowledge and AI workspace changes were tracked in PR #351, which is now closed unmerged; do not merge its stale branch wholesale.  
 **Normative architecture:** Master Spec v5.0 §15  
 **Implementation:** `dentvision-backend/src/modules/ai/lib/modelCatalog.ts`, `modelRouter.ts`, `llm/client.ts`
 

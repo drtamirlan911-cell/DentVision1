@@ -1,3 +1,29 @@
+# Latest implementation and verification log — 2026-12-12
+
+
+
+## Exact-head verification checkpoint — 2026-12-12 (single integration line)
+
+- **Canonical target:** `drtamirlan911-cell/DentVision1`, target branch `main`. Continue only on PR **#364**, branch `feat/supplier-delivery-zone-mainline-20261212`. Verified source head before this documentation-only reconciliation: `6525141edd1f3cc07ac6aeca732074ec983edad5`; PR has 66 commits and 31 changed files (+1,487 / -132). No new feature or documentation branch is to be created.
+- **Consolidation state:** #355 is merged into main; its recovery ref `backup/pr355-preserve-20261212` remains at `d2a00476834f6e45bd1cdcd8a4f5b8ac8ef3297b`. #363 and #365 are closed unmerged, with their auth/context and project-control content represented in #364. #361 is closed unmerged; its 15 changed paths were compared with #364 and its supplier-zone, seller-ownership, delivery-preview, UI and navigation changes are represented in the single candidate. #357 is closed unmerged; its reviewed economics/security changes are present on main. #351 is closed unmerged; selected Jarvis/product-knowledge and partner-workspace source files are present on main (including productKnowledge, partnerWorkspaceTools, educationWorkspaceTools and employerWorkspaceTools). Do not merge any historical branch wholesale.
+- **Exact-head CI evidence on `6525141edd1f3cc07ac6aeca732074ec983edad5`:** CI run `48982816030` succeeded across E2E, backend lint, frontend lint and lint-test. E2E steps succeeded for the core suite, browser UX, mobile design, Role & Context design, Visual Agent, business-owner journeys, organization-owner lifecycle, Playwright CLI browser smoke and visual-evidence validation. Quality Gate run `48982816087` succeeded. RB-034 Context Diagnostic run `48982816034` succeeded. These results certify this source head only; any later commit requires fresh exact-head checks.
+- **Preview / governance:** the GitHub combined status contains a Vercel failure whose target identifies a build-rate-limit/plan limit. This is not a passing Preview: deployment preview evidence remains unavailable. The current main branch metadata reports branch protection disabled (`protected=false`, required checks enforcement off); RB-033 remains open and must be addressed in repository settings.
+- **Release decision: NOT READY.** Green CI/QG/RB-034 on this PR do not equal release certification. RB-029 PHI lifecycle/key rollout/retention/restore, RB-031 WebKit/CORS/WebSocket, RB-033 branch protection, RB-035 complete route × role × tenant × organization × clinic × branch × session × mutation evidence, supplier multi-seller checkout price snapshots/refunds/settlement, legal/EDS, provider acceptance, DICOM/PACS/LIS, Android, staging/restore and full clinic/partner vertical acceptance remain open or partial.
+- **Supplier checkout safety:** delivery zones remain a buyer preview only. Do not add their amounts to checkout until delivery is allocated per supplier, recomputed server-side, stored as immutable order-price snapshots, and covered by refund and settlement reconciliation.
+- **Safety boundary:** main and the #355 recovery ref are untouched by this checkpoint. No production/staging data, PHI, credentials, payment provider, legal signatures or deployment settings were changed.
+
+
+## Evidence detail
+
+- CI E2E job `150659466131`: all listed steps completed successfully, including `Run E2E suite`, `Run browser UX coverage`, `Run mobile design release gate`, `Run role and context design release gate`, `Run Visual Agent eyes/hands across all ecosystem roles`, `Run business owner journeys`, `Run organization owner lifecycle release gate`, `Run Playwright CLI browser smoke` and `Validate visual release evidence`.
+- CI lint jobs `150659466400` and `150659466475`, and lint-test job `150659466547`, completed successfully.
+- Quality job `150659418476` succeeded; focused context job `150659418141` succeeded.
+- CI artifacts include `visual-evidence-agent-48982816030`, `visual-evidence-roles-48982816030`, `visual-evidence-mobile-48982816030`, `e2e-run-diagnostics-48982816030` and `npm-audit-reports-48982816030`. Artifact upload/validation succeeded; this log does not claim a manual review of every screenshot.
+- The Vercel status failed due the reported build-rate-limit restriction. No Preview was established. Main branch protection is disabled and must be configured separately.
+- This documentation-only reconciliation creates a new source SHA. All exact-head CI, QG, RB-034 and Preview evidence must be refreshed for that SHA.
+
+---
+
 ## Unified integration log — 2026-12-12 (one PR)
 
 The active integration candidate is PR #364 only. The content of former PR #363 (authentication and context corrections) and former PR #365 (project-control documentation) is being consolidated into the existing #364 branch `feat/supplier-delivery-zone-mainline-20261212`; their source branches and historical PRs are preserved for auditability and are not separate merge targets.

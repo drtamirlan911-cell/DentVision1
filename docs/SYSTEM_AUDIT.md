@@ -1,3 +1,32 @@
+# Latest source and control audit — 2026-12-12
+
+
+
+## Exact-head verification checkpoint — 2026-12-12 (single integration line)
+
+- **Canonical target:** `drtamirlan911-cell/DentVision1`, target branch `main`. Continue only on PR **#364**, branch `feat/supplier-delivery-zone-mainline-20261212`. Verified source head before this documentation-only reconciliation: `6525141edd1f3cc07ac6aeca732074ec983edad5`; PR has 66 commits and 31 changed files (+1,487 / -132). No new feature or documentation branch is to be created.
+- **Consolidation state:** #355 is merged into main; its recovery ref `backup/pr355-preserve-20261212` remains at `d2a00476834f6e45bd1cdcd8a4f5b8ac8ef3297b`. #363 and #365 are closed unmerged, with their auth/context and project-control content represented in #364. #361 is closed unmerged; its 15 changed paths were compared with #364 and its supplier-zone, seller-ownership, delivery-preview, UI and navigation changes are represented in the single candidate. #357 is closed unmerged; its reviewed economics/security changes are present on main. #351 is closed unmerged; selected Jarvis/product-knowledge and partner-workspace source files are present on main (including productKnowledge, partnerWorkspaceTools, educationWorkspaceTools and employerWorkspaceTools). Do not merge any historical branch wholesale.
+- **Exact-head CI evidence on `6525141edd1f3cc07ac6aeca732074ec983edad5`:** CI run `48982816030` succeeded across E2E, backend lint, frontend lint and lint-test. E2E steps succeeded for the core suite, browser UX, mobile design, Role & Context design, Visual Agent, business-owner journeys, organization-owner lifecycle, Playwright CLI browser smoke and visual-evidence validation. Quality Gate run `48982816087` succeeded. RB-034 Context Diagnostic run `48982816034` succeeded. These results certify this source head only; any later commit requires fresh exact-head checks.
+- **Preview / governance:** the GitHub combined status contains a Vercel failure whose target identifies a build-rate-limit/plan limit. This is not a passing Preview: deployment preview evidence remains unavailable. The current main branch metadata reports branch protection disabled (`protected=false`, required checks enforcement off); RB-033 remains open and must be addressed in repository settings.
+- **Release decision: NOT READY.** Green CI/QG/RB-034 on this PR do not equal release certification. RB-029 PHI lifecycle/key rollout/retention/restore, RB-031 WebKit/CORS/WebSocket, RB-033 branch protection, RB-035 complete route × role × tenant × organization × clinic × branch × session × mutation evidence, supplier multi-seller checkout price snapshots/refunds/settlement, legal/EDS, provider acceptance, DICOM/PACS/LIS, Android, staging/restore and full clinic/partner vertical acceptance remain open or partial.
+- **Supplier checkout safety:** delivery zones remain a buyer preview only. Do not add their amounts to checkout until delivery is allocated per supplier, recomputed server-side, stored as immutable order-price snapshots, and covered by refund and settlement reconciliation.
+- **Safety boundary:** main and the #355 recovery ref are untouched by this checkpoint. No production/staging data, PHI, credentials, payment provider, legal signatures or deployment settings were changed.
+
+
+## Verified implementation state
+
+- **Authentication/context:** #364 includes the former #363 case-normalized email login, login throttling normalization, Super Admin no-clinic context clearing and transactional current-session rotation. The candidate's exact-head CI and focused context diagnostic passed.
+- **Supplier management:** #364 contains owner/manager delivery-zone management, validated input, audit logging, soft deactivation, active-zone filtering and selected-city matching. All 15 paths changed by former #361 are represented in #364; the candidate includes later seller-line authorization and regression refinements.
+- **Marketplace fulfillment:** persisted seller snapshots govern order-line ownership; legacy lines retain the defined order-level fallback; mixed old/new lines are handled; seller shipment permissions fail closed; order completion waits for every represented supplier. Retry-safe shipment proof, transactional audit and idempotent cashback/restock remain covered by source contracts.
+- **AI/partner workspaces:** selected Jarvis/product knowledge and partner workspace source paths from the historical #351 work are present in main. The historical #351 branch is closed unmerged and must not be merged wholesale; mainline source and current IAM remain authoritative.
+- **Medical laboratory:** PR #355 is merged and preserved; its recovery ref is verified and remains at the recorded SHA.
+- **Verification:** the exact #364 head completed CI, Quality Gate and RB-034 successfully. CI passed role/context, mobile design, browser UX, Visual Agent and owner-lifecycle journeys. The Vercel Preview did not build because of the reported rate limit; main branch protection remains disabled.
+- **Financial boundary:** delivery-zone values remain preview-only. The client must never determine a payable amount; server-side per-supplier immutable snapshots and settlement/refund logic are still required.
+
+This remains a source/test audit, not a clinical, legal, financial, privacy or production certification.
+
+---
+
 ## Unified audit checkpoint — 2026-12-12 (single consolidated candidate)
 
 The sole active integration candidate is PR #364 → `main`. It carries (1) supplier delivery-zone and seller-safe multi-supplier fulfillment work, (2) the authentication/context corrections formerly tracked in #363, and (3) project-control documentation formerly tracked in #365. The original #363/#365 branches are preserved as source history and are not separate merge targets.

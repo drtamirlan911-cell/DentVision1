@@ -1,3 +1,28 @@
+# Latest acceptance checkpoint — 2026-12-12
+
+
+
+## Exact-head verification checkpoint — 2026-12-12 (single integration line)
+
+- **Canonical target:** `drtamirlan911-cell/DentVision1`, target branch `main`. Continue only on PR **#364**, branch `feat/supplier-delivery-zone-mainline-20261212`. Verified source head before this documentation-only reconciliation: `6525141edd1f3cc07ac6aeca732074ec983edad5`; PR has 66 commits and 31 changed files (+1,487 / -132). No new feature or documentation branch is to be created.
+- **Consolidation state:** #355 is merged into main; its recovery ref `backup/pr355-preserve-20261212` remains at `d2a00476834f6e45bd1cdcd8a4f5b8ac8ef3297b`. #363 and #365 are closed unmerged, with their auth/context and project-control content represented in #364. #361 is closed unmerged; its 15 changed paths were compared with #364 and its supplier-zone, seller-ownership, delivery-preview, UI and navigation changes are represented in the single candidate. #357 is closed unmerged; its reviewed economics/security changes are present on main. #351 is closed unmerged; selected Jarvis/product-knowledge and partner-workspace source files are present on main (including productKnowledge, partnerWorkspaceTools, educationWorkspaceTools and employerWorkspaceTools). Do not merge any historical branch wholesale.
+- **Exact-head CI evidence on `6525141edd1f3cc07ac6aeca732074ec983edad5`:** CI run `48982816030` succeeded across E2E, backend lint, frontend lint and lint-test. E2E steps succeeded for the core suite, browser UX, mobile design, Role & Context design, Visual Agent, business-owner journeys, organization-owner lifecycle, Playwright CLI browser smoke and visual-evidence validation. Quality Gate run `48982816087` succeeded. RB-034 Context Diagnostic run `48982816034` succeeded. These results certify this source head only; any later commit requires fresh exact-head checks.
+- **Preview / governance:** the GitHub combined status contains a Vercel failure whose target identifies a build-rate-limit/plan limit. This is not a passing Preview: deployment preview evidence remains unavailable. The current main branch metadata reports branch protection disabled (`protected=false`, required checks enforcement off); RB-033 remains open and must be addressed in repository settings.
+- **Release decision: NOT READY.** Green CI/QG/RB-034 on this PR do not equal release certification. RB-029 PHI lifecycle/key rollout/retention/restore, RB-031 WebKit/CORS/WebSocket, RB-033 branch protection, RB-035 complete route × role × tenant × organization × clinic × branch × session × mutation evidence, supplier multi-seller checkout price snapshots/refunds/settlement, legal/EDS, provider acceptance, DICOM/PACS/LIS, Android, staging/restore and full clinic/partner vertical acceptance remain open or partial.
+- **Supplier checkout safety:** delivery zones remain a buyer preview only. Do not add their amounts to checkout until delivery is allocated per supplier, recomputed server-side, stored as immutable order-price snapshots, and covered by refund and settlement reconciliation.
+- **Safety boundary:** main and the #355 recovery ref are untouched by this checkpoint. No production/staging data, PHI, credentials, payment provider, legal signatures or deployment settings were changed.
+
+
+## Exact candidate test coverage
+
+The current #364 exact-head CI passed the core E2E suite, browser UX, mobile design, Role & Context design release gate, Visual Agent role runs, business-owner journeys and organization-owner lifecycle. Quality Gate and RB-034 also passed. Visual artifacts were uploaded and the workflow's evidence-validation step passed. These results establish automated candidate coverage only; they do not close the full route/role/tenant/branch mutation matrix, external dependencies or partner financial lifecycle.
+
+The old main Role & Context E2E failure is historical and applies to the still-unmerged main baseline. The current #364 candidate's corresponding role/context gate passed. Preview remains unverified because of the Vercel build-rate-limit status. Main branch protection remains disabled (RB-033 OPEN).
+
+**Acceptance rule remains unchanged:** no workflow is accepted solely because a tab, endpoint, screenshot or test exists. Each clinic/partner workflow still needs positive and negative authorization, complete business lifecycle, persistence/audit, data minimization, UX recovery, responsive/browser evidence and external dependency proof.
+
+---
+
 ## Unified QA checkpoint — 2026-12-12 (one integration PR)
 
 **Single candidate:** PR #364 → `main`. It includes the supplier delivery-zone/fulfillment work, authentication/context corrections formerly in #363, and documentation/acceptance-matrix reconciliation formerly in #365. The original #363 and #365 branches are preserved but are not separate merge targets.
