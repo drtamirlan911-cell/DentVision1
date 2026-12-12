@@ -112,7 +112,7 @@ export async function getSupplierOrders(supplierId: string) {
           const lineSupplierId = String(it.supplier_id ?? it.supplierId ?? '').trim();
           // Persisted seller identity remains authoritative after catalogue ownership changes.
           // Older order snapshots without it use the live product owner as a legacy fallback.
-          return lineSupplierId ? lineSupplierId === supplierId : (order.supplierId === supplierId || productIds.has(pid));
+          return lineSupplierId ? lineSupplierId === supplierId : (order.supplierId ? order.supplierId === supplierId : productIds.has(pid));
         })
         .map((it) => {
           const pid = itemProductId(it)!;
