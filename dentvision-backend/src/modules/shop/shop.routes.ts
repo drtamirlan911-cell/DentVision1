@@ -1177,13 +1177,16 @@ shopRouter.get('/spec-templates', async (_req, res) => {
 shopRouter.get('/delivery-zones', async (req, res) => {
   try {
     const supplierId = req.query.supplierId as string;
-    const city = req.query.city as string;
+    const city = typeof req.query.city === 'string' ? req.query.city.trim() : '';
     const where: any = { isActive: true };
     if (supplierId) where.supplierId = supplierId;
     const zones = await prisma.deliveryZone.findMany({ where, orderBy: { cost: 'asc' } });
-    // Filter by city if specified (cities is JSON array)
+    // An absent city returns active zone configuration; a supplied city is matched exactly after normalization.
+    const normalizedCity = city.toLocaleLowerCase('ru-RU');
     const filtered = city
-      ? zones.filter(z => Array.isArray(z.cities) && (z.cities as string[]).some(c => c.toLowerCase() === city.toLowerCase()))
+      ? zones.filter((zone) => Array.isArray(zone.cities) && (zone.cities as string[]).some((coveredCity) => (
+          coveredCity.trim().toLocaleLowerCase('ru-RU') === normalizedCity
+        )))
       : zones;
     res.json({ ok: true, data: filtered });
   } catch (e) { res.status(500).json({ ok: false, error: 'Failed to load delivery zones' }); }
@@ -1198,7 +1201,10 @@ shopRouter.get('/delivery-calc', async (req, res) => {
     if (supplierId) where.supplierId = String(supplierId);
     const zones = await prisma.deliveryZone.findMany({ where, orderBy: { cost: 'asc' } });
     // Filter zones that cover this city
-    const matching = zones.filter(z => Array.isArray(z.cities) && (z.cities as string[]).some(c => c.toLowerCase() === String(city).toLowerCase()));
+    const normalizedCity = String(city).trim().toLocaleLowerCase('ru-RU');
+    const matching = zones.filter((zone) => Array.isArray(zone.cities) && (zone.cities as string[]).some((coveredCity) => (
+      coveredCity.trim().toLocaleLowerCase('ru-RU') === normalizedCity
+    )));
     const total = parseInt(String(cartTotal || '0'));
     const options = matching.map(z => ({
       zoneId: z.id, name: z.name, cost: z.cost,
@@ -1212,7 +1218,7 @@ shopRouter.get('/delivery-calc', async (req, res) => {
   } catch (e) { res.status(500).json({ ok: false, error: 'Failed to calculate delivery' }); }
 });
 
-// Product-level delivery preview: shows delivery for each product in cart without asking city
+// Product-level delivery preview: requires a selected city; unknown tariffs remain unknown.
 shopRouter.get('/delivery-preview', async (req, res) => {
   try {
     const productIds = (req.query.ids as string || '').split(',').filter(Boolean);
