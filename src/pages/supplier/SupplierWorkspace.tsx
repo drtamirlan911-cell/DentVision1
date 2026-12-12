@@ -397,7 +397,7 @@ export default function SupplierWorkspace() {
     const supplierToken = token
     if (!supplierToken || !canManageDelivery) return
     const name = deliveryZoneForm.name.trim()
-    const cities = [...new Set(deliveryZoneForm.cities.split(/[;,\\n]/).map((city) => city.trim()).filter(Boolean))]
+    const cities = [...new Set(deliveryZoneForm.cities.split(/[;,\n]/).map((city) => city.trim()).filter(Boolean))]
     const cost = Number(deliveryZoneForm.cost)
     const freeFrom = deliveryZoneForm.freeFrom.trim() ? Number(deliveryZoneForm.freeFrom) : null
     const estimatedDays = deliveryZoneForm.estimatedDays.trim() ? Number(deliveryZoneForm.estimatedDays) : null
