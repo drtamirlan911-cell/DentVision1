@@ -20,7 +20,7 @@
 
 **Status:** ACTIVE QA WORKING DOCUMENT — NOT release certification  
 **Canonical repository:** `drtamirlan911-cell/DentVision1`  
-**Working line:** `main` (PR #355 merged 2026-12-12); active changes remain on review branches #357, #361, #363 and #364  
+**Working line:** `main` (PR #355 merged 2026-12-12); active changes remain on review branches #361, #363 and #364. PR #357 is closed as superseded (branch preserved).
 **Prepared against source HEAD:** `9a60b707f431a69fb8964f8b419cf49c4e80a903`  
 **Normative sources:** `docs/DENTVISION_MASTER_SPEC.md` v5.0, `docs/00_CONSTITUTION/02_PRODUCT_DNA.md`, `docs/PRODUCT/CABINET_UX_AND_WORKFLOW_STANDARD.md`, `docs/DENTVISION_IAM_ROLE_MATRIX.md`, `docs/RELEASE_ROLE_BOUNDARY_MATRIX.md`, `docs/business/DENTVISION_PARTNER_ECONOMICS.md` v1.3.
 
