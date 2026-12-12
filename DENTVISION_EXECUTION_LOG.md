@@ -1,3 +1,66 @@
+## Unified integration log — 2026-12-12 (one PR)
+
+The active integration candidate is PR #364 only. The content of former PR #363 (authentication and context corrections) and former PR #365 (project-control documentation) is being consolidated into the existing #364 branch `feat/supplier-delivery-zone-mainline-20261212`; their source branches and historical PRs are preserved for auditability and are not separate merge targets.
+
+- Imported from #363: normalized login email before throttling and lookup; Super Admin global-context behavior when no clinic is explicitly selected; transactional rotation of only the current session during clinic switching; corresponding source-contract assertions.
+- Retained from #364: supplier delivery-zone management and buyer preview; seller-scoped order/shipment authorization; all-seller delivery completion; legacy order ownership fallback; historical supplier visibility; transactional shipment audit; idempotent delivery-proof recovery and cashback ledger claim.
+- Reconciled from #365: DENTVISION_CONTEXT, DENTVISION_EXECUTION_LOG, DENTVISION_EXECUTION_PLAN, RELEASE_BLOCKERS, SYSTEM_AUDIT and CLINIC_PARTNER_ACCEPTANCE_MATRIX now describe one active review candidate and retain the release decision NOT READY.
+- Pre-consolidation #364 head: `352a15be3a3560823622e2c227fef4743c6650ba`. At that exact SHA, CI `48981810261` was in progress and Quality Gate `48981810264` plus RB-034 `48981810241` succeeded. These are historical parent-SHA results only. Fresh exact-head CI, Quality Gate and RB-034 are required after consolidation.
+- The supplier-zone preview is not an authoritative checkout amount. Do not enable checkout charging until per-supplier delivery allocation, immutable server-side price snapshots, refunds and settlement reconciliation are implemented and tested.
+
+---
+
+## Implementation log — 2026-12-12 (supplier model reconciliation)
+
+Functional changes are committed on the existing PR #364 branch `feat/supplier-delivery-zone-mainline-20261212`; they are not in `main` yet.
+
+- `d69b2a17ff0bcf836dc8de29c25f5a0fd77f8e5c` — exact-match supplier delivery-zone heading selectors in role-design E2E.
+- `b507643935dbca580fb8feca195191a1e7e47b1d` — seller-snapshot-aware ownership and order-supplier aggregation helper.
+- `2d4b3a89fdb01bce327c0a7f1cf95fa5a8d11663` — unit tests for seller ownership, legacy fallback and multi-supplier completion.
+- `27a0d007d9ad90113ab75b59e0f73e74f89ce3c9` — shipment/fulfilment contract coverage.
+- `962d9654a314c9dfd62fba82eaa45a8365cfca31` — scope the return-response source assertion to the return route only.
+- `c196e32633afb597cbf633c5748f6c40e26ba285` — truthful Marketplace rating/delivery facts and selected-city preview contracts.
+- `73ea5b2189e0207152f91358ec814b45b3acc1bb` — transaction-locked seller-line ownership and all-seller delivery finalization.
+- `047d73c60b73cdb145975d81512eec9395c18894` — historical supplier order rows resolved by persisted seller snapshot.
+- `d1989969ec93ef29d02ebee7efd6f12c63658f8f` + `f35f902ac65f22052c4ff8883a0eb4a94fce9cdb` — mixed legacy/new line handling and regression.
+- `6522d46fcf028afa9e10c42cc246c68a51e467e6` — normalized city comparison in delivery zones and calculator.
+- `2fc5dd246dcd9e7a168821545abb1abc727ee070` — route-semantic tests for selected-city filtering before cheapest-zone selection.
+- `3b5561e21ce54984b40cf99f3e3d7b25b8e0f2b4` — explicit `number | null` delivery cost in Marketplace UI.
+- `d1473072ce656d802b5dd340ac1e55fb34fbaa63` — local `deliveryInfo` narrowing for safe rendering.
+- `e28032b77a45074a1a4a6d98fa1902214fdaeb5c` — atomically claims pending cashback ledger rows before balanced transfer.
+- `15c7a029a5b3b0a6139c2c3d1e4e43bd819642fb` — tests cashback release concurrency and transfer ordering.
+- `46521ed52e4dfd85ea2ebcdd2004cf2c373e2b5e` — writes shipment/delivery audit in the transaction and retries post-delivery effects on identical proof.
+- `729baf601e32440cc7308d18ec86947e45e130a0` — shipment contract tests for transactional audit and repeat-proof recovery.
+- `e28032b77a45074a1a4a6d98fa1902214fdaeb5c` — pending cashback claim before transfer.
+- `15c7a029a5b3b0a6139c2c3d1e4e43bd819642fb` — concurrency tests for cashback release.
+- `46521ed52e4dfd85ea2ebcdd2004cf2c373e2b5e` — transactional audit and retry-safe post-delivery workflow.
+- `b0347a1764918778fbdbb3d739a7e5595d36801b` — historical seller fallback in the ownership helper.
+- `1855a73f98c74c134efe947a0d6d220e48a46c58` — historical legacy seller fallback unit test.
+- `dbc09f29b3315d4db4133eee014e22ab6e01f98b` — apply the stored order seller to shipment authorization.
+- `a177d48186d1287675ed29a0cca8492d57e0ea7d` — retain legacy order lines in the supplier dashboard after catalog changes.
+- `5cb6a132662f291e76100f8d2d157900165951a7` — align supplier shipment contract assertions; latest audited PR #364 head.
+
+The candidate currently has successful Quality Gate and RB-034 checks; full CI is pending without a returned job list. Do not infer a pass until the CI workflow actually completes.
+
+---
+
+## Canonical continuation checkpoint — 2026-12-12 (post-#355 integration reconciliation)
+
+- **Canonical repository / branch:** `drtamirlan911-cell/DentVision1` / `main`. Main source checkpoint at audit start: `9a60b707f431a69fb8964f8b419cf49c4e80a903` (includes PR #355 and subsequent PR #362). Documentation reconciliation is being prepared on `chore/reconcile-project-state-20261212`; functional work remains on its own reviewed PR branches. No direct main write, force-push or history rewrite.
+- **PR #355 is MERGED, not open.** Its exact head `82db6a9cd3852cd253b1386b88d8828778a8e4ed` was merged to main as `f8820e5802d31c67df52327965a853a1cf96d087` on 2026-12-12. It contributed 193 changed files and +11,495 lines. PR #356's compatible navigation/IAM changes were included in that integration. The preserved recovery ref `backup/pr355-preserve-20261212` remains at `d2a00476834f6e45bd1cdcd8a4f5b8ac8ef3297b`; do not delete or rewrite it. Historical statements below describing #355 as unmerged refer to their original checkpoint date and are superseded by this section.
+- **Open functional PRs:** #364 supplier delivery-zone management (candidate branch `feat/supplier-delivery-zone-mainline-20261212`; latest functional edits are being rechecked on a new exact head); #363 email case-normalization/auth context fix (head `0ad5904a2e6646a3c99dadee66e06387b197925c`); #361 supplier delivery-zone implementation (head `dc2bdf45c28cef7c436d297d031ce9e10f474d57`, based on stale main `dfb7b683...`). PR #357 has been CLOSED as superseded by current main after all ten changed paths were compared; its branch/commits were preserved, not deleted. PR #351 remains OPEN/DRAFT and preserved; do not merge its stale branch wholesale.
+- **Supplier consolidation:** #364 is the current delivery-zone UI/catalog integration line. Confirmed compatible security/lifecycle changes from #361 have been selectively carried into #364: persisted order-line seller ownership, fail-closed shipment authorization, multi-supplier delivery completion, mixed legacy/new order-line fallback, historical seller-scoped order history, and route-scoped return contracts. The old #361 branch remains preserved pending a full unique-diff review; do not claim every #361 change was merged or close it yet.
+- **Latest #364 implementation changes:** exact-heading selector correction; transaction-locked seller-line shipment authorization; all-seller completion; mixed legacy/snapshot fallback; historic seller order visibility; route-scoped returns contracts; normalized city matching across delivery endpoints; null tariff typed and safely narrowed in UI. Latest head `5cb6a132662f291e76100f8d2d157900165951a7`; CI `48979809660` is running across four jobs, RB-034 `48979809611` succeeded, and QG `48979809633` succeeded. Full CI must complete on this head; older runs do not certify the historical seller fallback changes.
+- **#363 verification:** QG runs `48977445084` and `48977441613` succeeded on head `0ad5904...`; CI `48977445025` remains in the Role & Context release gate since 13:02:45Z, with all lint, main E2E, browser UX and mobile design stages already passed. Continue diagnosing the active gate without weakening assertions.
+- **Known red baseline:** main exact-head CI run `48949517420` failed the Role & Context E2E gate although main Quality Gates passed. Diagnostics include unsettled live API/lazy-chunk requests on cashier, clinic schedule/lab, supplier and employer journeys, plus supplier-manager `/api/auth/me` and `/api/auth/refresh` 401s. Do not increase request-drain timeout, suppress those requests, weaken role/deny assertions or mark E2E ready without root-cause evidence. This remains release-blocking.
+- **#357 / #361 status:** #357 was closed as superseded after all ten changed paths were reviewed against current main: shared partner economics/800 bps, legal onboarding/backfill, partner API access boundary, explicit finance-domain allow-list, regression tests, navigation-cancellation helper and finance UI are already present in main; main E2E files contain newer versions while retaining the helper behavior. The PR branch remains preserved. #361 remains open for traceability while its unique supplier UI/API differences are reviewed against #364; do not merge both overlapping supplier implementations.
+- **Economic source of truth:** `docs/business/DENTVISION_PARTNER_ECONOMICS.md` v1.3 defines Marketplace supplier standard take-rate 8%, high-volume 6%, strategic 4–5%. PR #357 implements the standard 800 bps value through a shared policy constant and non-destructive backfill; keep it consistent with this policy and preserve historic settlements.
+- **Release state: NOT READY.** RB-029 PHI lifecycle/key rollout/retention/restore, RB-031 WebKit/CORS/WebSocket, RB-033 branch-protection proof, RB-035 complete route × role × tenant × organization × clinic × branch × session × mutation evidence, staging restore, legal/EDS, payment-provider acceptance, DICOM/PACS/LIS, Android device acceptance, supplier/Marketplace multi-supplier checkout pricing/settlement and full vertical lifecycle/operator acceptance remain open or partial.
+- **Safety boundary:** no production/staging database, PHI, live payment, provider secret/key, legal signature or deployment was accessed or changed in this reconciliation. Changes described here are repository code/tests/docs on review branches only.
+- **Execution rule:** inspect → implement → test → verify exact SHA → reconcile docs → merge only after required checks/review. Preserve branches and historical evidence; never treat QG/RB-034 or ancestor-SHA success as full release certification.
+
+---
+
 ## Continuation checkpoint — 2026-12-04 (single integration branch)
 
 - **Canonical repository:** `drtamirlan911-cell/DentVision1`. All active implementation, fixes, tests and documentation continue only on `feature/medical-lab-role-queues-20261204` through PR #355 → `main`. No new working branch, force-push, history rewrite or direct `main` write.
@@ -3360,16 +3423,3 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - At the documentation checkpoint, the CI/Quality Gate statuses from the parent SHA were still pending/in progress. Exact-head test/lint/typecheck/E2E and new Visual Agent evidence must be read on the new final SHA; no pass is inferred from the ancestor.
 - Seven PR #355 inline review threads are resolved. PR #355 remains unmerged, and the recovery branch at d2a00476834f6e45bd1cdcd8a4f5b8ac8ef3297b remains preserved.
 - Release remains NOT READY. No production/staging DB, PHI, provider/payment, legal signature, secret/key or deployment was accessed/changed; main was not modified.
-
-## 2026-12-12 — Mainline merges, Marketplace trust and supplier delivery management
-
-- PR #355 clinic/medical lab merged into main with squash commit f8820e5802d31c67df52327965a853a1cf96d087; exact post-merge CI completed all 73 E2E steps successfully.
-- PR #359 partner economics/platform partner access merged with squash commit b4f95caeacd08e557c2e2aaabe8c9934d6ec2285. Marketplace supplier take rate is 800 bps / 8%; high-volume and strategic tiers follow explicit policy; diagnostic, medical-lab and dental-lab formulas remain separate. Platform Partner Program console is restricted to platform operations. Exact-head CI and all 73 E2E steps passed.
-- PR #360 Marketplace public-fact integrity merged with squash commit dfb7b68313011ce20708a75236711646ea07e829. Product/supplier ratings are only shown when persisted; country/site are not guessed; delivery terms are not invented; unconfigured/inactive zones do not become free shipping; unsupported product guarantees were removed. Exact-head CI and all 73 E2E steps passed.
-- PR #362 login 401 preservation merged at 9a60b707f431a69fb8964f8b419cf49c4e80a903. Build/TypeScript/unit/frontend lint/backend lint passed; role/context gate did not. Evidence: run 48949517420, job 150553134072. It records two failures and six flaky cases (167 passed): slow/unsettled API/lazy-module requests in cashier and clinic-lab-tech; supplier-manager console 401 from GET /api/auth/me and POST /api/auth/refresh. Do not widen quiet-period semantics or ignore 401 to obtain green.
-- Open PR #364 adds seller delivery-zone management. Supplier owners/managers can create/edit/activate/deactivate zones; backend re-reads active supplier membership, requires owner/manager writes, validates name/cities/integer cost/free-from/estimate, and writes audit records inside the same transaction. Delete is soft deactivation.
-- Buyer delivery-zone selector and calculator now filter inactive zones. Product preview receives the selected city and only returns an active zone explicitly covering that city. With no city or no matching zone, tariff stays unknown; the old preview is cleared while a new city is loading.
-- PR #364 deliberately does not change checkout totals. Known checkout bug remains: selected delivery_method_id is not consumed by backend order creation; persisted order/payment total uses a flat 2,500 ₸ / threshold rule. Multi-vendor baskets need per-supplier shipping lines and immutable price snapshots before payment changes.
-- Code head before this documentation append was f36b3ec91efa3254385af80640c0c607c73ed831. New exact-head Quality Gate, CI, RB-034, full E2E role/context, Visual Agent and visual release evidence must complete on the documentation commit; earlier SHA results do not certify it.
-- Main remains 9a60b707f431a69fb8964f8b419cf49c4e80a903; PR #364 is open and not merged. Exploratory branch feat/supplier-delivery-zone-management-20261212 and recovery branch backup/pr355-preserve-20261212 are retained.
-- No production/staging data, PHI, live payment, legal signature, secrets, keys or deployments were changed.
