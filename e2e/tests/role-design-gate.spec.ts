@@ -136,6 +136,48 @@ const SPECIALIST_PARTNER_ROLES: readonly (Role & {
 
 
 
+test.describe('Supplier delivery-zone management access', () => {
+  test('owner and manager can open delivery settings; seller is redirected from a forbidden deep link', async ({ page }, info) => {
+    test.skip(info.project.name !== 'role-1280', 'Supplier delivery authorization is verified once per CI run.');
+
+    const privilegedIds = ['supplier-owner', 'supplier-manager'];
+    for (const roleId of privilegedIds) {
+      const role = ROLES.find((candidate) => candidate.id === roleId);
+      expect(role, 'missing supplier role profile: ' + roleId).toBeDefined();
+      await login(page, role!.email);
+      await activatePartnerWorkspace(page, role!);
+
+      const deliveryPath = '/supplier?tab=delivery';
+      await page.goto(BASE_URL + deliveryPath, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await waitForRouteReady(page, role!, deliveryPath);
+      await waitForRouteActivity(page, roleId, deliveryPath);
+      await expect(
+        page.getByRole('heading', { name: 'Зоны доставки' }),
+        roleId + ': authorized supplier role must render delivery settings',
+      ).toBeVisible({ timeout: 10000 });
+    }
+
+    const seller = ROLES.find((candidate) => candidate.id === 'supplier-seller');
+    expect(seller, 'missing supplier seller role profile').toBeDefined();
+    await login(page, seller!.email);
+    await activatePartnerWorkspace(page, seller!);
+    const deniedPath = '/supplier?tab=delivery';
+    await page.goto(BASE_URL + deniedPath, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await waitForRouteReady(page, seller!, deniedPath);
+    await waitForRouteActivity(page, 'supplier-seller', deniedPath);
+
+    await expect.poll(
+      () => new URL(page.url()).searchParams.get('tab'),
+      { timeout: 10000, message: 'supplier seller must not retain the forbidden delivery tab deep link' },
+    ).not.toBe('delivery');
+    await expect(page.getByRole('heading', { name: 'Зоны доставки' })).toHaveCount(0);
+    const sidebar = page.getByTestId('ecosystem-sidebar');
+    if (await sidebar.count()) {
+      await expect(sidebar).not.toContainText('Зоны доставки');
+    }
+  });
+});
+
 test('browser and visual role matrices cover every canonical clinic and partner IAM role', async () => {
   const [clinicRegistry, partnerRegistry, roleDesignSource, visualAgentSource] = await Promise.all([
     fs.readFile(new URL('../../dentvision-backend/src/lib/clinicRoleAccessRegistry.ts', import.meta.url), 'utf8'),
@@ -188,9 +230,9 @@ const RESPONSIVE_ROUTES_BY_ROLE: Record<string, string[]> = {
   regular: ['/school','/profile','/career','/career/applications','/career/invitations','/career/interviews','/career/offers','/career/resumes'],
   lecturer: ['/school/workspace','/school/workspace?tab=courses','/school/workspace?tab=profile'],
   'academy-owner': ['/academy/workspace','/academy/workspace?tab=courses','/academy/workspace?tab=students','/academy/workspace?section=content','/academy/workspace?section=team'],
-  'supplier-owner': ['/supplier','/supplier?tab=team','/supplier?tab=finance'],
-  'supplier-manager': ['/supplier','/supplier?tab=sales','/supplier?tab=finance'],
-  'supplier-seller': ['/supplier','/supplier?tab=sales','/supplier?tab=stock','/supplier?tab=returns'],
+  'supplier-owner': ['/supplier','/supplier?tab=delivery','/supplier?tab=team','/supplier?tab=finance'],
+  'supplier-manager': ['/supplier','/supplier?tab=delivery','/supplier?tab=sales','/supplier?tab=finance'],
+  'supplier-seller': ['/supplier','/supplier?tab=delivery','/supplier?tab=sales','/supplier?tab=stock','/supplier?tab=returns'],
   'employer-owner': ['/employer','/employer?section=candidates','/jobs','/profile'],
   'employer-recruiter': ['/employer','/employer?section=candidates','/jobs','/profile'],
   'employer-viewer': ['/employer','/jobs','/profile'],
