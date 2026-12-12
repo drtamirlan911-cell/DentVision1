@@ -427,7 +427,9 @@ authRouter.post('/register', async (req, res) => {
 
 authRouter.post('/login', async (req, res) => {
   try {
-    const { email, password } = req.body as { email: string; password: string };
+    const rawEmail = req.body?.email;
+    const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
+    const password = req.body?.password;
     if (!email || !password) return res.status(400).json({ ok: false, error: 'Email и пароль обязательны' });
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
     const { allowed, remainingAttempts, lockoutMinutes } = await checkLoginAttempts(email, ip);
