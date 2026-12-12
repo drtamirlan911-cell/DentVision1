@@ -9,6 +9,13 @@ describe('supplier workspace URL tabs', () => {
     }
   });
 
+  it('allows delivery-zone management only for supplier owners and managers', () => {
+    expect(resolveSupplierWorkspaceTab('delivery', 'owner')).toBe('delivery');
+    expect(resolveSupplierWorkspaceTab('delivery', 'manager')).toBe('delivery');
+    expect(resolveSupplierWorkspaceTab('delivery', 'seller')).toBe('overview');
+    expect(canAccessSupplierWorkspaceTab('delivery', 'qc_specialist')).toBe(false);
+  });
+
   it('allows team only for the supplier owner', () => {
     expect(resolveSupplierWorkspaceTab('team', 'owner')).toBe('team');
     expect(resolveSupplierWorkspaceTab('team', 'manager')).toBe('overview');
