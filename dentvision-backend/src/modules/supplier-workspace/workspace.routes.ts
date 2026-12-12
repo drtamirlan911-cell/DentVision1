@@ -850,7 +850,7 @@ supplierWorkspaceRouter.get('/delivery-zones', async (req: AuthRequest, res) => 
 
 supplierWorkspaceRouter.post('/delivery-zones', requireSupplierWrite, async (req: AuthRequest, res) => {
   const parsed = parseSupplierDeliveryZoneInput(req.body);
-  if (!parsed.ok) {
+  if (parsed.ok === false) {
     return res.status(400).json({ ok: false, error: parsed.error, code: 'SUPPLIER_DELIVERY_ZONE_INVALID' } satisfies ApiResponse);
   }
 
@@ -859,9 +859,13 @@ supplierWorkspaceRouter.post('/delivery-zones', requireSupplierWrite, async (req
       const created = await tx.deliveryZone.create({
         data: {
           id: uid(),
-          supplierId: req.user!.supplierId!,
-          ...parsed.data,
+          name: parsed.data.name!,
+          cities: parsed.data.cities!,
+          cost: parsed.data.cost!,
+          freeFrom: parsed.data.freeFrom ?? null,
+          estimatedDays: parsed.data.estimatedDays ?? null,
           isActive: parsed.data.isActive ?? true,
+          supplier: { connect: { id: req.user!.supplierId! } },
         },
       });
       await writeAuditLog({
@@ -883,7 +887,7 @@ supplierWorkspaceRouter.post('/delivery-zones', requireSupplierWrite, async (req
 
 supplierWorkspaceRouter.put('/delivery-zones/:id', requireSupplierWrite, async (req: AuthRequest, res) => {
   const parsed = parseSupplierDeliveryZoneInput(req.body, true);
-  if (!parsed.ok) {
+  if (parsed.ok === false) {
     return res.status(400).json({ ok: false, error: parsed.error, code: 'SUPPLIER_DELIVERY_ZONE_INVALID' } satisfies ApiResponse);
   }
 
