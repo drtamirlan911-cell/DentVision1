@@ -91,6 +91,10 @@ publicDiagnosticsBookingRouter.post('/diagnostics/order', limiter, async (req, r
     const date = String(body.date || '').trim();
     const time = String(body.time || '').trim();
     const notes = body.notes ? String(body.notes).trim().slice(0, 500) : null;
+    const privacyNoticeAccepted = body.privacyNoticeAccepted === true;
+    if (!privacyNoticeAccepted) {
+      return res.status(400).json({ ok: false, error: 'Подтвердите согласие на обработку контактных данных для записи' });
+    }
 
     if (!centerId || !studyId || !patientName || !patientPhone || !validDate(date) || !time) {
       return res.status(400).json({ ok: false, error: 'Заполните исследование, ФИО, телефон, дату и время' });
@@ -110,7 +114,7 @@ publicDiagnosticsBookingRouter.post('/diagnostics/order', limiter, async (req, r
     const study = center.studies.find((candidate) => candidate.id === studyId);
     if (!study) return res.status(404).json({ ok: false, error: 'Исследование недоступно в выбранном центре' });
     const branchResolution = await resolvePublicCenterBookingBranch(centerId);
-    if (!branchResolution.ok) {
+    if (branchResolution.ok === false) {
       return res.status(409).json({ ok: false, error: 'Для центра с несколькими филиалами необходимо назначить основной филиал для публичной записи', code: branchResolution.reason });
     }
 
@@ -147,6 +151,7 @@ publicDiagnosticsBookingRouter.post('/diagnostics/order', limiter, async (req, r
         status: 'pending',
         source: 'PUBLIC_ONLINE',
         branchId: branchResolution.branchId,
+        privacyNoticeAcceptedAt: new Date(),
       },
     });
 
@@ -258,7 +263,7 @@ publicDiagnosticsBookingRouter.post('/diagnostics/center/:centerId/bookings/walk
       return res.status(403).json({ ok: false, error: 'Нужна активная роль владельца, администратора, управляющего, оператора или регистратуры этого центра' });
     }
     const branchResolution = await resolveCenterBookingCreateBranch(access, req.user);
-    if (!branchResolution.ok) {
+    if (branchResolution.ok === false) {
       return res.status(409).json({ ok: false, error: 'Выберите активный филиал для регистрации визита', code: branchResolution.reason });
     }
 

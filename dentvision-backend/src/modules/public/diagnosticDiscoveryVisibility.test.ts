@@ -8,6 +8,7 @@ const BOOKING_ROUTES = readFileSync(resolve(process.cwd(), 'dentvision-backend/s
 const REFERRAL_ROUTES = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/public/diagnosticBookingReferral.routes.ts'), 'utf8');
 const APP_SOURCE = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/app.ts'), 'utf8');
 const ACCESS_SOURCE = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/public/diagnosticCenterBookingAccess.ts'), 'utf8');
+const PUBLIC_UI_SOURCE = readFileSync(resolve(process.cwd(), 'src/pages/auth/PublicDiagnosticsDiscovery.tsx'), 'utf8');
 
 describe('public diagnostic discovery visibility', () => {
   it('hides centers without selectable active studies', () => {
@@ -52,6 +53,10 @@ describe('center-owned direct and walk-in acquisition contracts', () => {
     const end = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.get('/diagnostics/order/:id'", start);
     const route = BOOKING_ROUTES.slice(start, end);
     expect(route).toContain("source: 'PUBLIC_ONLINE'");
+    expect(route).toContain('body.privacyNoticeAccepted === true');
+    expect(route).toContain('privacyNoticeAcceptedAt: new Date()');
+    expect(PUBLIC_UI_SOURCE).toContain('checked={privacyNoticeAccepted}');
+    expect(PUBLIC_UI_SOURCE).toContain('href="/privacy"');
     expect(route).toContain('resolvePublicCenterBookingBranch(centerId)');
     expect(route).toContain('branchId: branchResolution.branchId');
     expect(route).not.toContain('clinicId');

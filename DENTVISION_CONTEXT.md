@@ -32,7 +32,7 @@ DentVision partners must own their customer acquisition and operating channels. 
 - Organization owners/admins retain center-wide queue access. Managers/operators/reception require the authenticated active branch membership and are restricted to that branch for inbox, counts, status changes and referral linking.
 - The branch resolver validates exact active Organization scope and active Branch membership. A generic Person row or a stale membership is not authorization proof.
 - Public online booking uses the unique default or sole active branch. Multi-branch centers without an unambiguous default are rejected instead of silently assigning a patient to a random site.
-- Historical bookings are assigned to a branch only where the default/sole active branch is unambiguous. Full center-owned clinical encounter, study/report, payment/refund and history lifecycle remains open.
+- Historical bookings are assigned to a branch only where the default/sole active branch is unambiguous. Both `PUBLIC_ONLINE` and `WALK_IN` now require a visible privacy acknowledgement and persist its timestamp. Full center-owned clinical encounter, study/report, payment/refund and history lifecycle remains open.
 
 ## Unified integration checkpoint — 2026-12-12 (single review PR)
 

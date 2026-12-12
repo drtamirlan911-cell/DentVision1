@@ -213,3 +213,10 @@ The public diagnostic discovery/booking visibility bypass is corrected in the cu
 6. Slot conflicts are branch-local, include in-progress visits and reject past-dated walk-in intake.
 
 These assertions close only booking-intake branch isolation. Full center-owned clinical encounter, study/DICOM, signed result, patient payment/refund and history remain open.
+
+
+### Direct-patient privacy acceptance
+
+- Anonymous public diagnostic booking and partner reception walk-in both require an explicit acknowledgement linked to the published privacy policy before creating a booking.
+- The API rejects a missing/false acknowledgement and persists `privacyNoticeAcceptedAt` on the accepted booking.
+- Generic lifecycle events and staff notifications contain opaque booking identifiers and status/source only; they do not include patient name, phone, study or free-text notes.

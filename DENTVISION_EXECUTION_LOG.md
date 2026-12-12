@@ -22,6 +22,7 @@
 - Public booking routes to the default/sole branch; ambiguous multi-branch setup returns a controlled conflict. Walk-in uses staff branch context/default and rejects past dates.
 - Slot-conflict checks are branch-specific and include in-progress visits. Tests cover role scope, branch selection, queue filtering and referral-bridge filtering.
 - This still represents partner-owned intake, not a completed clinical encounter/worklist and reporting/payment lifecycle.
+- Public anonymous booking now requires an explicit acknowledgement linked to `/privacy`; the API rejects a missing acknowledgement and persists `privacyNoticeAcceptedAt` for `PUBLIC_ONLINE` as well as `WALK_IN`.
 
 ## Financial settlement finding — 2026-12-12 (source audit)
 
