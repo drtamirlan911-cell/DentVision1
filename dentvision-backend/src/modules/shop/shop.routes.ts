@@ -1202,23 +1202,33 @@ shopRouter.get('/delivery-calc', async (req, res) => {
 shopRouter.get('/delivery-preview', async (req, res) => {
   try {
     const productIds = (req.query.ids as string || '').split(',').filter(Boolean);
+    const city = typeof req.query.city === 'string' ? req.query.city.trim() : '';
     if (!productIds.length) return res.json({ ok: true, data: [] });
     const products = await prisma.product.findMany({
       where: { id: { in: productIds } },
       select: { id: true, name: true, supplierId: true, weight: true },
     });
     const supplierIds = [...new Set(products.map(p => p.supplierId).filter(Boolean))];
-    const zones = supplierIds.length
+    const zones = supplierIds.length && city
       ? await prisma.deliveryZone.findMany({
           where: { supplierId: { in: supplierIds as string[] }, isActive: true },
           orderBy: { cost: 'asc' },
         })
       : [];
-    // Group by supplier: cheapest zone = default delivery
+    // Only quote zones that explicitly cover the selected city. Without a city,
+    // delivery remains unknown rather than borrowing a cheaper unrelated region.
+    const matchingZones = zones.filter((zone) => Array.isArray(zone.cities)
+      && (zone.cities as string[]).some((coveredCity) =>
+        coveredCity.trim().toLocaleLowerCase('ru-RU') === city.toLocaleLowerCase('ru-RU')));
     const bySupplier: Record<string, { minCost: number; freeFrom: number | null; days: number | null; zoneName: string }> = {};
-    for (const z of zones) {
-      if (!bySupplier[z.supplierId] || z.cost < bySupplier[z.supplierId].minCost) {
-        bySupplier[z.supplierId] = { minCost: z.cost, freeFrom: z.freeFrom, days: z.estimatedDays, zoneName: z.name };
+    for (const zone of matchingZones) {
+      if (!bySupplier[zone.supplierId] || zone.cost < bySupplier[zone.supplierId].minCost) {
+        bySupplier[zone.supplierId] = {
+          minCost: zone.cost,
+          freeFrom: zone.freeFrom,
+          days: zone.estimatedDays,
+          zoneName: zone.name,
+        };
       }
     }
     const preview = products.map(p => {
