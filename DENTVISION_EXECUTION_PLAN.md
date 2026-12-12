@@ -1570,3 +1570,16 @@ Recognition is an outcome of independently verifiable product quality and adopti
 - Implement Issue #358's First Value and Partner Value Dashboard only by reusing current domain events, canonical queue/settlement/ledger records and permission-scoped projections. Every KPI needs source, formula, scope, freshness and empty/error states.
 - Keep PR #357 separate until its own exact-head CI, role-context, visual and review evidence passes. Do not merge #355 or #357 merely because Quality Gate or a subset of E2E passes.
 - Continue to hold release as NOT READY until RB-029, RB-031, RB-033, RB-035, staging/restore, legal/EDS, payment provider, DICOM/PACS/LIS, Android device and operator acceptance are separately evidenced.
+
+## 2026-12-12 — Current mainline execution checkpoint
+
+1. Clinic + medical lab: PR #355 merged at f8820e5802d31c67df52327965a853a1cf96d087; exact post-merge E2E 73/73 passed.
+2. Partner economics + platform partner access: PR #359 merged at b4f95caeacd08e557c2e2aaabe8c9934d6ec2285; exact-head CI/E2E 73/73 passed.
+3. Marketplace public-fact trust: PR #360 merged at dfb7b68313011ce20708a75236711646ea07e829; exact-head CI/E2E 73/73 passed.
+4. Auth: PR #362 merged at 9a60b707f431a69fb8964f8b419cf49c4e80a903; build/unit/lint passed but role/context gate failed. Investigate supplier-manager 401 at /api/auth/me and /api/auth/refresh and pending API/lazy-module requests in cashier and clinic-lab-tech. Do not relax assertions, widen quiet-period semantics or blanket-ignore 401.
+5. Current PR #364: owner/manager delivery-zone CRUD, transactional audit log, strict validation, buyer filtering for inactive zones, city-specific preview. Exact-head Quality Gate/E2E/visual evidence required before merge; the documentation commit supersedes prior code-head checks.
+6. Checkout integration — BLOCKED: define immutable per-supplier delivery line with zone, city, tariff/free-from, estimate and calculation timestamp; calculate on server; persist each supplier shipping amount; do not trust client totals; cover single- and multi-supplier carts and provider payment totals. Until then, do not apply delivery-zone selection to order payment.
+7. COD and fulfilment — BLOCKED pending acceptance: define cash receipt evidence/audit/ledger and verify multi-supplier completion only after all expected supplier shipments reach delivered before cashback/restock release.
+8. Release gates remain: RB-029 PHI retention/key/restore; RB-031 WebKit/CORS/WebSocket; RB-033 branch protection; RB-035 exhaustive route × role × tenant × organization × clinic × branch × session × mutation acceptance; staging/restore rehearsal; legal/EDS; payment provider; DICOM/PACS/LIS; physical Android and operator sign-off.
+
+Status: main contains merged PRs #355/#359/#360/#362. PR #364 is open and not merged. Overall release remains NOT READY. No production data or deployments were changed.
