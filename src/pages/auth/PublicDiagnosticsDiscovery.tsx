@@ -116,7 +116,10 @@ export default function PublicDiagnosticsDiscovery() {
             <span className="block text-[20px] leading-6 tracking-[-0.02em]">DentVision</span>
             <span className="block text-[10px] leading-3 text-dv-gold">Diagnostics · by Dr.Tamirlan</span>
           </button>
-          <Button variant="ghost" onClick={() => navigate('/login')} className="min-h-11">Войти</Button>
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" onClick={() => navigate('/medical-labs/discover')} className="min-h-11">Медицинские лаборатории</Button>
+            <Button variant="ghost" onClick={() => navigate('/login')} className="min-h-11">Войти</Button>
+          </div>
         </header>
 
         <section className="mt-12 max-w-3xl">
