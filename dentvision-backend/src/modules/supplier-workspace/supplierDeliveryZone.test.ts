@@ -108,4 +108,15 @@ describe('supplier delivery-zone route contract', () => {
     expect(preview).toContain('supplierIds.length && city');
     expect(preview).toContain('if (!coversSelectedCity) continue');
   });
+
+  it('publishes each active supplier delivery zone with its exact configured facts', () => {
+    const suppliers = shopRoutes.slice(shopRoutes.indexOf("shopRouter.get('/suppliers'"), shopRoutes.indexOf('// ─── PRODUCT PRESETS'));
+    expect(suppliers).toContain('deliveryZones: {');
+    expect(suppliers).toContain('where: { isActive: true }');
+    expect(suppliers).toContain('delivery_zones: s.deliveryZones.map');
+    expect(suppliers).toContain('cities: Array.isArray(zone.cities)');
+    expect(suppliers).toContain('cost: zone.cost');
+    expect(suppliers).toContain('free_from: zone.freeFrom');
+    expect(suppliers).toContain('estimated_days: zone.estimatedDays');
+  });
 });
