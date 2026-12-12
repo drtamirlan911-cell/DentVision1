@@ -1,0 +1,101 @@
+# DentVision — Clinic & Partner Acceptance Matrix
+
+**Status:** ACTIVE QA WORKING DOCUMENT — NOT release certification  
+**Canonical repository:** `drtamirlan911-cell/DentVision1`  
+**Working line:** `feature/medical-lab-role-queues-20261204` → PR #355 → `main`  
+**Prepared against source HEAD:** `25df53cbafcc52d2735bdd9a3719240b90ca87c6`  
+**Normative sources:** `docs/DENTVISION_MASTER_SPEC.md` v5.0, `docs/00_CONSTITUTION/02_PRODUCT_DNA.md`, `docs/PRODUCT/CABINET_UX_AND_WORKFLOW_STANDARD.md`, `docs/DENTVISION_IAM_ROLE_MATRIX.md`, `docs/RELEASE_ROLE_BOUNDARY_MATRIX.md`, `docs/business/DENTVISION_PARTNER_ECONOMICS.md` v1.3.
+
+> This matrix separates implemented code, existing test coverage and release acceptance. A route or screen being present is not proof that its workflow is complete. No test result from an earlier SHA certifies a later SHA.
+
+## 1. Acceptance rule
+
+A workflow is accepted only when all applicable layers are evidenced on the exact candidate SHA:
+
+1. **Entry and context:** correct identity, organization type, branch, workspace and role; the intended role reaches the correct first action.
+2. **Authorization:** positive permission test and nearest negative boundary; cross-organization, cross-branch and unassigned-resource access fail closed.
+3. **Business lifecycle:** create/accept → work → review/sign-off → complete/deliver → payment/settlement/refund/remake where relevant.
+4. **Persistence and audit:** state survives reload; sensitive mutations have durable audit/event evidence; retries are idempotent.
+5. **Data protection:** projections expose only the data necessary for the active task; patient and financial details do not leak to an unrelated role.
+6. **UX and recovery:** loading, empty, error, retry, disabled, conflict and success states are usable; no dead ends, inert controls, clipped content or sub-36px critical targets.
+7. **Responsive acceptance:** desktop, tablet and mobile/WebKit journeys are run on the exact SHA. A screenshot is not evidence for a skipped test.
+8. **Operational dependency:** payment, legal, signing, DICOM/LIS, Android or other external dependencies are separately labelled as integrated, simulated, unavailable or not yet certified.
+
+## 2. Canonical role inventory
+
+### Clinic — 8 canonical roles
+
+| Role | Expected responsibility | Critical deny boundary |
+|---|---|---|
+| OWNER | Organization governance, finance, staff, branches, clinical oversight only with a separate doctor capability | Owner alone is not a clinical author/signatory |
+| ADMIN | Organization administration, operations, billing and staff within granted permissions | No platform governance or clinical sign-off |
+| MANAGER | Assigned-branch operations, people coordination, stock and analytics | No unrestricted organization-wide or clinical authority |
+| DOCTOR | Assigned patient care, diagnosis, chart, treatment plan and clinical workflow | No staff or finance administration |
+| ASSISTANT | Assigned operational and chairside support, documents, lab coordination | No clinical sign-off, billing management or staff management |
+| RECEPTIONIST | Patient registration, schedule, communication and allowed intake tasks | No medical write/sign-off or finance management |
+| CASHIER | Invoice, payment and cashier operations | No clinical mutation or staff administration |
+| ACCOUNTANT | Finance, reconciliation and authorized reporting | No medical/clinical record access by default |
+
+### Partners — 28 canonical roles
+
+| Vertical | Roles | Primary lifecycle |
+|---|---|---|
+| Diagnostic center — 9 | DIAGNOSTIC_OWNER, DIAGNOSTIC_ADMIN, DIAGNOSTIC_MANAGER, DIAGNOSTIC_OPERATOR, RADIOLOGIST, RADIOLOGY_TECHNICIAN, DIAGNOSTIC_RECEPTION, DIAGNOSTIC_FINANCE, DIAGNOSTIC_QUALITY | Referral → accept → perform study → interpret/sign → return result → settle |
+| Medical laboratory — 9 | MEDICAL_LAB_OWNER, MEDICAL_LAB_ADMIN, MEDICAL_LAB_MANAGER, MEDICAL_LAB_RECEPTION, MEDICAL_LAB_TECHNICIAN, MEDICAL_LAB_VALIDATOR, MEDICAL_LAB_DOCTOR, MEDICAL_LAB_FINANCE, MEDICAL_LAB_QUALITY | Order → specimen accession/chain of custody → analysis → QC/rework → independent validation → doctor interpretation → release → settle |
+| Dental laboratory — 10 | DENTAL_LAB_OWNER, DENTAL_LAB_ADMIN, DENTAL_LAB_MANAGER, LAB_COORDINATOR, DENTAL_TECHNICIAN, CAD_DESIGNER, CERAMIST, ORTHODONTIC_TECHNICIAN, QC_SPECIALIST, LAB_FINANCE | Clinic order → accept/assign → design/production → QC/remake → delivery/acceptance → settle |
+
+Supplier, academy/lecturer, employer/recruiter, patient, student, buyer and platform-support identities also have dedicated role profiles and workflows. They are not added to the 28 specialized diagnostic/laboratory role registry above. The current browser/visual source matrices contain 49 role profiles; the release role registry is the authorization source, not the screenshot count.
+
+## 3. Function and evidence map
+
+| Surface | Existing source/test evidence | What exact-head acceptance must prove |
+|---|---|---|
+| Clinic identity, onboarding, workspace and branches | `business-owner-journeys.spec.ts`, `organization-owner-lifecycle.spec.ts`, `clinic-invitations.spec.ts`, `branch-management.spec.ts` | Create/join/invite, activate context, create/edit/archive branch, switch branch, reload, revoke membership and prove old access fails |
+| Patients and clinical records | `patient-workflow.spec.ts`, `clinical-core.spec.ts`, `clinical-tenant-idor.spec.ts`, `tenant-isolation.spec.ts` | Patient CRUD/search/pagination; patient ↔ case ↔ visit; correct medical projection; branch/tenant isolation; audit |
+| Appointments and waiting list | `appointment.spec.ts`, `patient-workflow.spec.ts`, `branch-management.spec.ts` | Create/reschedule/cancel/confirm, staff/doctor assignment, no double booking, reminders, branch scope, persisted wait-list lifecycle |
+| Diagnosis, odontogram and treatment | `diagnosis.spec.ts`, `treatment-plan.spec.ts`, `ClinicalOdontogram.test.tsx`, `DentalChart.test.tsx` | Correct FDI tooth/surface/status, missing-data ≠ healthy, plan stages/prices, doctor authorization, signed/approved plan safety, keyboard/mobile/WebGL fallback |
+| Clinic invoices, cashier and subscriptions | `finance-billing.spec.ts`, `payment.spec.ts`, `finance-partner-economics.spec.ts` | Partial/full payment, prepayment consume/refund, ledger reversals, duplicate webhook idempotency, role separation, invoice persistence and subscription entitlement behavior |
+| Clinic inventory, stock and lab orders | `lab-order.spec.ts`, `tenant-isolation.spec.ts`, backend inventory/lab contract tests | Stock changes only once, own-clinic/branch ownership, order lifecycle/remake, materials, negative access and reconciliation |
+| Documents, communication, reminders and patient inbox | `patient-workflow.spec.ts`, `notifications.spec.ts`, request-failure contracts | Consent-aware document access, send/retry/failure, read/unread and notification navigation, scoped delivery and audit |
+| Diagnostic center | `partner-lifecycle.spec.ts` PARTNER-001, `diagnosis.spec.ts`, diagnostics settlement/payment contract tests | Referral acceptance, study, signed result visible to originating clinic only, role-specific queue, TAT, commission only after settlement, refund/reconciliation |
+| Medical laboratory | `partner-lifecycle.spec.ts` PARTNER-002, `medicalLab.routes.assignments.test.ts`, `medicalLabAccess.test.ts`, specimen/QC/result/migration tests; PR #355 | Specimen barcode and custody, role/branch/assignment queue, self-QC rejection, rework, independent validator, doctor interpretation, irreversible release guard, finance and payout |
+| Dental laboratory | `partner-lifecycle.spec.ts` PARTNER-003, dental-lab acceptance/materials/services/shipment/QC/finance contract tests | Clinic assignment, case acceptance, technician ownership, design/production steps, QC, remake, delivery, clinic acceptance, tenant isolation and settlement |
+| Supplier / Marketplace | `marketplace.spec.ts`, `supplier-team-lifecycle.spec.ts`, supplier order/return/shipment/payout/finance contract tests | Supplier catalog/stock, buyer price validation, order accept/fulfil, shipment proof, returns/refunds, supplier payout, team role changes, owner isolation and money reconciliation |
+| Academy / lecturer / learner | `academy.spec.ts`, `student-learning.spec.ts`, `payout.spec.ts` | Course/lesson authoring, audience and paid-content gates, enrolment, server-authoritative progress/exam/certificate, learner history preservation, lecturer earnings/payout |
+| Employer / career | `jobs-employer.spec.ts`, `career-lifecycle.spec.ts` | Employer-scoped vacancy, candidate pipeline, invitation/application/interview/offer, contract-required boundary, tenant isolation and measurable hiring outcomes |
+| Patient / buyer / student consumer contexts | `patient-workflow.spec.ts`, `student-learning.spec.ts`, content-access and audience policy tests | Consent, own record only, no professional-content leakage when switching contexts, buyer order/favourite/checkout and learner entitlements |
+| AI / Jarvis / AI Employee | `ai.spec.ts`, `cross-module.spec.ts`, AI thread, tool authorization, idempotency and audit tests | Context isolation, authorization before tool use, preview/confirmation for sensitive mutations, no cross-workspace transcript/session bleed, bounded retries and auditable execution |
+| Platform / support / compliance | `rbac.spec.ts`, `session-security.spec.ts`, `rb034-iam-contexts.spec.ts`, security/backup/audit tests | Platform-only API boundary, active session/revocation, least privilege, immutable audit, encrypted export and separately rehearsed restore |
+| Common quality | `role-design-gate.spec.ts`, `visual-agent.spec.ts`, `mobile-design-gate.spec.ts`, `request-failure-contract.spec.ts`, `error-injection.spec.ts` | All expected roles, no unexpected API/JS failures, every critical control usable, responsive layouts, retry and recoverability |
+
+## 4. Known acceptance gaps — do not silently mark complete
+
+These are separate from the existence of UI, unit tests or contract tests:
+
+1. **All clinic roles:** the route/role matrix must be supplemented by role-by-role live mutations and denial checks for each sensitive surface. A route being visible is not evidence that its API and resource-state rules are correct.
+2. **Diagnostic center:** exact-head role/browser and visual runs must pass; external DICOM/PACS modality and device interoperability, signed report workflow, real provider acceptance and settlement reconciliation require their own evidence.
+3. **Medical laboratory:** PR #355 must pass all current-head E2E/role-context gates; DICOM/LIS/analyzer and real lab operations are outside the code-only queue implementation.
+4. **Dental laboratory:** contract tests exist for materials, services, QC, shipment, invoices and finance, but full production/CAD-CAM integration, remake-to-settlement and real operator/device acceptance still require end-to-end proof.
+5. **Suppliers:** existing tests cover marketplace order rules and several supplier contracts; one continuous supplier journey must prove accepted order → fulfilment → shipment → delivery → return/refund/dispute → final payout and finance reconciliation.
+6. **Academy:** course/lesson and learner progress/certificate protection are covered. Full owner/lecturer lifecycle across schedules, audience, assessments, enrolments, revenue share, refunds and payouts needs explicit end-to-end acceptance.
+7. **Employers:** vacancy-to-application/interview/offer flows are present in E2E; recurring value, time-to-hire measures, retention and all recruiter/viewer deny boundaries need exact-head evidence.
+8. **Partner value / Issue #358:** each vertical needs one first-value flow under ten minutes where prerequisites exist; an actionable daily queue; KPI source, scope, calculation and freshness; and verified money sourced from canonical settlement/ledger. Do not create a parallel financial ledger or infer value from mocked data.
+9. **Platform release gates:** RB-029 (PHI lifecycle, key rollout, retention, encrypted backup/restore rehearsal), RB-031 (WebKit/CORS/WebSocket), RB-033 (branch-protection evidence), RB-035 (complete route × role × tenant × organization × clinic × branch × session × mutation matrix), legal/EDS, payment provider, staging/restore, Android device acceptance and operational sign-off remain separate gates.
+
+## 5. Required execution order
+
+1. Fix the current exact-head PR #355 failures without weakening request-drain, authorization or negative assertions.
+2. Run the full CI, Quality Gate and RB-034 on the resulting exact SHA. Inspect role diagnostics, Playwright traces, screenshots and skipped-test counts; do not reuse ancestor-SHA statuses.
+3. Run the clinic core workflow matrix and each partner lifecycle end to end with synthetic data; record pass/fail/blocked and the exact evidence artifact per scenario.
+4. Close or explicitly disposition every review thread and every release blocker with owner, evidence and exact SHA.
+5. Review PR #357 independently against the canonical partner economics and partner API boundaries; keep it separate until its own exact-head E2E and review pass.
+6. Only after all acceptance and release gates pass may an authorized reviewer approve integration. Do not merge by default.
+
+## 6. Current verification snapshot
+
+- Working branch at document creation: `feature/medical-lab-role-queues-20261204`, PR #355, source head `25df53cbafcc52d2735bdd9a3719240b90ca87c6`.
+- PR #355 remains open and unmerged. Its preservation ref `backup/pr355-preserve-20261212` must remain until the large change is fully reviewed, integrated or explicitly dispositioned.
+- Existing E2E suites and backend contract/unit tests are evidence of intended coverage, not proof that every function has passed on this source head.
+- The previous CI run `48860068994` on ancestor SHA `cc9a0f5a7e2c616a70d39bbe03fbf2e3792c1ac0` reported core E2E 265 passed / 5 skipped, Browser UX 4 passed, Mobile Design 19 passed / 5 skipped, Role & Context 173 passed / 1 failed / 273 skipped, Visual Agent 146 passed, Business Owner 11 passed, Organization Owner 8 passed. Quality Gate and RB-034 passed on that ancestor; CI did not. These are historical diagnostics only.
+- New commits in this continuation add: (a) a larger touch target for Diagnostic Settlements refresh; (b) in-flight deduplication of workspace AI thread creation under React StrictMode; (c) an AI StrictMode regression test. Fresh exact-head workflow results are required.
+- **Overall release: NOT READY.** No production/staging data, PHI, real payment, legal signature or production deployment has been changed as part of this acceptance pass.
