@@ -53,6 +53,8 @@ export interface DomainEventMap {
   'medicalLabSpecimen.accessioned': { orderId: string; specimenId: string; labId: string; accessionNumber: string; userId: string };
   'medicalLabSpecimen.scanned': { orderId: string; specimenId: string; labId: string; action: 'received' | 'rejected'; orderAdvanced: boolean; userId: string };
   'medicalLabSpecimen.aliquot_created': { orderId: string; specimenId: string; parentSpecimenId: string; labId: string; userId: string };
+  'medicalLabDirectIntake.created': { intakeId: string; labId: string; branchId: string; testId: string; source: 'WALK_IN' | 'PUBLIC_ONLINE'; userId?: string };
+  'medicalLabDirectIntake.statusChanged': { intakeId: string; labId: string; status: string; userId?: string };
   'growth.event': GrowthEventPayload;
 }
 
