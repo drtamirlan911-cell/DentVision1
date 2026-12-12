@@ -1,3 +1,46 @@
+## Unified candidate checkpoint — 2026-12-12 (single PR #364)
+
+**Integration structure:** the former #363 authentication/context change and former #365 documentation reconciliation are consolidated into PR #364, the sole candidate targeting `main`. The source branches remain preserved. Do not merge or close the remaining candidate content separately from #364.
+
+**Exact-head gate rule:** pre-consolidation #364 head `352a15be3a3560823622e2c227fef4743c6650ba` had CI `48981810261` in progress, Quality Gate `48981810264` successful and RB-034 `48981810241` successful. These results are not valid evidence for the consolidated head. Rerun every required gate on the exact resulting SHA.
+
+**Release decision: NOT READY.** The known Role & Context E2E failure on main remains unresolved. RB-029 PHI lifecycle/key management/retention/restore, RB-031 WebKit/CORS/WebSocket, RB-033 branch-protection proof, RB-035 full authorization matrix, payment-provider and settlement acceptance, legal/EDS, DICOM/PACS/LIS, Android device acceptance, staging/DR and full clinic/partner vertical lifecycle/operator acceptance remain open or partial.
+
+**Supplier checkout safety:** delivery-zone selection is a preview only. Checkout must not charge a zone tariff until per-supplier delivery allocation, server-side recomputation, immutable price snapshots, refunds and ledger/settlement reconciliation are implemented and accepted.
+
+**Authentication acceptance:** verify normalized email is used consistently for throttling and lookup; verify Super Admin global context and regular-user clinic context; verify current-session-only transactional rotation and negative authorization boundaries. Do not weaken role/context assertions to obtain a green gate.
+
+---
+
+## Release checkpoint — 2026-12-12 (post-#355 mainline reconciliation)
+
+**Overall release decision: NOT READY.** This is a current-state reconciliation, not a release approval.
+
+- **Main baseline:** `9a60b707f431a69fb8964f8b419cf49c4e80a903`; includes PR #355 (merge commit `f8820e5802d31c67df52327965a853a1cf96d087`) and #362. PR #355's 193-file integration is retained in main and its preservation ref remains `backup/pr355-preserve-20261212` → `d2a00476834f6e45bd1cdcd8a4f5b8ac8ef3297b`.
+- **Main verification:** Quality Gate runs on main passed; full CI `48949517420` failed the Role & Context E2E gate. Exact diagnostics include live API/lazy-chunk requests not settling within the request-drain contract and supplier-manager `/api/auth/me` / `/api/auth/refresh` 401 responses. Do not call the role gate passed or weaken the pending-request / authorization assertions.
+- **Supplier zone candidate:** PR #364 latest code head `adae5c12a4f8a50e298286c43a871b52eca6ddc8`. CI `48980315259` is queued, RB-034 `48980315209` and Quality Gate `48980315232` are in progress. Legacy `Order.supplierId` is now the exclusive fallback owner for unsnapshotted lines. Full exact-head CI remains required; no full-CI pass is claimed.
+- **Authentication candidate:** PR #363 head `0ad5904a2e6646a3c99dadee66e06387b197925c`; Quality Gate passed, but full CI `48977445025` remains in the Role & Context release gate since 13:02:45Z. Lint, main E2E, browser UX and mobile design stages succeeded; diagnose the outstanding gate before acceptance.
+- **Partner economics/security:** PR #357 is closed as superseded after all ten changed paths were verified present in current main (including the 8% canonical rate and Super Admin Partner Program boundary); its stale branch is preserved. The older PR's failed CI is not a separate current main failure. Retain the canonical rates in `docs/business/DENTVISION_PARTNER_ECONOMICS.md` v1.3.
+- **Unmerged overlapping supplier work:** PR #361 is not to be merged wholesale alongside #364. Selective changes are in #364; remaining unique diff review is pending. PR #351 remains preserved as Draft.
+
+### Release gates still OPEN / PARTIAL
+
+- **RB-029 P0 — PHI lifecycle and key management:** approved data inventory and PHI consumer sweep, historical ciphertext counts, key ID/version/retention/old-key operational evidence, worker drain, staging migration/backfill/rollback, audit/exception ledger, backup/restore rehearsal and operator sign-off. Code support is not rollout evidence.
+- **RB-031 — browser/network:** WebKit, CORS, WebSocket and cross-browser behavior require exact environment proof.
+- **RB-033 — source governance:** branch protection and required status/review rules require settings evidence; do not infer them from a green PR.
+- **RB-035 P0 — authorization and lifecycle:** complete route × role × tenant × organization × clinic × branch × active/revoked/expired-session × mutation allow/deny matrix, including partner role boundaries, branch transitions and resource ownership.
+- **Payments / settlement:** official provider acceptance (including Kaspi where applicable), webhook/idempotency/refund and ledger reconciliation; supplier payouts and split-supplier orders need persisted per-supplier delivery-price snapshots before checkout can charge delivery. The current selected-zone preview is not the authoritative checkout total.
+- **Legal / EDS:** legal acceptance, terms/versioning, signatures and operational evidence.
+- **DICOM / PACS / LIS:** real modality/analyzer integration, interoperability, signing/release and operational tests.
+- **Android / physical devices:** real hardware acceptance for scanner, camera, notifications, connectivity and offline recovery.
+- **Partner lifecycle:** one end-to-end accepted journey per vertical (diagnostics, medical labs, dental labs, suppliers, Academy/lecturer and employers), including returns/remake/refund/payout where relevant; synthetic fixtures alone do not constitute production operator acceptance.
+- **Clinical/mobile and odontogram:** clinically reviewed correct 32-tooth FDI representation, surfaces/statuses, accessible editing, small-screen behavior and WebGL/2D fallback.
+- **Staging / DR / operator sign-off:** isolated staging rehearsal, backup restoration, rollback and release-owner sign-off.
+
+No production/staging data, PHI, live payment, secret/key, legal signature or deployment was accessed or changed during this repository reconciliation.
+
+---
+
 ## Follow-up checkpoint — 2026-12-11 (visual evidence animation stability)
 
 - **Artifact issue identified:** several pre-fix diagnostic-center screenshots (including `diagnostic-admin/mobile-390/01__diagnostics_center_tab_worklist.png`) were substantially dimmer than their own `00_entry` captures. The DOM evidence showed a populated page and no horizontal overflow; the shared diagnostic route uses a Framer Motion entrance wrapper starting at opacity 0. The Visual Agent waited for non-empty text / skeleton removal but captured immediately afterward, so it could record an in-progress page fade as a persistent dim overlay.
