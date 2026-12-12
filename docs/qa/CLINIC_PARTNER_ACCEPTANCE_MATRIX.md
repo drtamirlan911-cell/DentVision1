@@ -2,7 +2,7 @@
 
 **Current source baseline:** `main` at `9a60b707f431a69fb8964f8b419cf49c4e80a903`. PR #355 is merged; do not continue to list it as an open integration candidate. The 2026-12-04 branch name below is historical only.
 
-**Open candidate branches:** #364 supplier delivery zones and seller-scoped fulfillment, #363 case-insensitive email/auth context, #357 partner API/economics hardening, #361 remaining supplier-specific unique diff. PR #351 is still a preserved Draft and is not a wholesale merge target.
+**Open candidate branches:** #364 supplier delivery zones and seller-scoped fulfillment, #363 case-insensitive email/auth context and #361 remaining supplier-specific unique diff. PR #357 is closed as superseded by current main (branch preserved); PR #351 is still a preserved Draft and is not a wholesale merge target.
 
 **Latest evidence:**
 - Main QG passed; full CI `48949517420` failed Role & Context E2E on pending API/lazy modules and supplier-manager auth-me/refresh 401s.
