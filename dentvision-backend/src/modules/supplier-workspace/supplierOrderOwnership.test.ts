@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { orderHasSupplierLine } from './supplierOrderOwnership.js';
+import {
+  areAllSupplierShipmentsDelivered,
+  getOrderSupplierIds,
+  orderHasSupplierLine,
+} from './supplierOrderOwnership.js';
 
 describe('supplier order-line ownership', () => {
   it('allows each seller to act only on its own line in a multi-supplier order', () => {
@@ -36,5 +40,48 @@ describe('supplier order-line ownership', () => {
     expect(orderHasSupplierLine(null, 'supplier-a', new Set(['product-a']))).toBe(false);
     expect(orderHasSupplierLine(['not-an-object', null], 'supplier-a', new Set(['product-a']))).toBe(false);
     expect(orderHasSupplierLine([{ supplier_id: 'supplier-a' }], '', new Set())).toBe(false);
+  });
+});
+
+describe('multi-supplier order completion', () => {
+  const orderItems = [
+    { product_id: 'product-a', supplier_id: 'supplier-a' },
+    { product_id: 'product-b', supplier_id: 'supplier-b' },
+    { product_id: 'product-c', supplier_id: 'supplier-a' },
+  ];
+
+  it('deduplicates suppliers from the persisted order-line snapshots', () => {
+    expect(getOrderSupplierIds(orderItems, 'legacy-primary')).toEqual(['supplier-a', 'supplier-b']);
+  });
+
+  it('does not complete an order while any seller shipment is missing or in transit', () => {
+    expect(areAllSupplierShipmentsDelivered(orderItems, [
+      { supplierId: 'supplier-a', status: 'delivered' },
+    ])).toBe(false);
+    expect(areAllSupplierShipmentsDelivered(orderItems, [
+      { supplierId: 'supplier-a', status: 'delivered' },
+      { supplierId: 'supplier-b', status: 'shipped' },
+    ])).toBe(false);
+  });
+
+  it('completes only when every represented supplier has delivered', () => {
+    expect(areAllSupplierShipmentsDelivered(orderItems, [
+      { supplierId: 'supplier-a', status: 'delivered' },
+      { supplierId: 'supplier-b', status: 'DELIVERED' },
+    ])).toBe(true);
+  });
+
+  it('retains single-supplier behavior for legacy order snapshots', () => {
+    expect(getOrderSupplierIds([{ product_id: 'legacy-product' }], 'supplier-a')).toEqual(['supplier-a']);
+    expect(areAllSupplierShipmentsDelivered(
+      [{ product_id: 'legacy-product' }],
+      [{ supplierId: 'supplier-a', status: 'delivered' }],
+      'supplier-a',
+    )).toBe(true);
+  });
+
+  it('fails closed when no seller or shipment evidence exists', () => {
+    expect(getOrderSupplierIds([{ product_id: 'platform-item', supplier_id: null }])).toEqual([]);
+    expect(areAllSupplierShipmentsDelivered(orderItems, null)).toBe(false);
   });
 });
