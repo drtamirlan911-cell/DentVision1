@@ -11,6 +11,9 @@ const api = read('src/utils/api.ts');
 const returnRouteStart = routes.indexOf("supplierWorkspaceRouter.post('/returns/:id/respond'");
 const returnRouteEnd = routes.indexOf("supplierWorkspaceRouter.patch('/orders/:id/status'", returnRouteStart);
 const returnRoute = routes.slice(returnRouteStart, returnRouteEnd === -1 ? undefined : returnRouteEnd);
+const ownershipHelperStart = routes.indexOf('async function supplierOwnsOrderLine(');
+const ownershipHelperEnd = routes.indexOf('// Supplier answers are evidence', ownershipHelperStart);
+const ownershipHelper = routes.slice(ownershipHelperStart, ownershipHelperEnd);
 describe('supplier return response boundary', () => {
   it('stores one supplier-scoped response linked to dispute and order', () => {
     expect(schema).toContain('model SupplierDisputeResponse');
@@ -21,10 +24,10 @@ describe('supplier return response boundary', () => {
   it('requires the active supplier write role and verifies ownership of an order line', () => {
     expect(returnRouteStart).toBeGreaterThanOrEqual(0);
     expect(returnRoute).toContain("supplierWorkspaceRouter.post('/returns/:id/respond', requireSupplierWrite");
-    expect(returnRoute).toContain('async function supplierOwnsOrderLine(supplierId: string, disputeId: string, orderId: string, client: any = prisma)');
+    expect(ownershipHelper).toContain('async function supplierOwnsOrderLine(supplierId: string, disputeId: string, orderId: string, client: any = prisma)');
+    expect(ownershipHelper).toContain('where: { disputeId, orderId, supplierId }');
+    expect(ownershipHelper).toContain('lineSupplierId === supplierId');
     expect(returnRoute).toContain('supplierOwnsOrderLine(supplierId, disputeId, dispute.refId, tx)');
-    expect(returnRoute).toContain('where: { disputeId, orderId, supplierId }');
-    expect(returnRoute).toContain('lineSupplierId === supplierId');
     expect(returnRoute).not.toContain('orderHasSupplierLine(');
     expect(returnRoute).toContain("!['order', 'shop_order'].includes(dispute.refType.trim().toLowerCase())");
     expect(returnRoute).toContain('ACKNOWLEDGE_RETURN_REQUEST');
