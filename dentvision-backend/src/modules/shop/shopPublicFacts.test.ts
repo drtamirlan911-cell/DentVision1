@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { publicDeliveryFields, publicRatingFields } from './shopPublicFacts.js';
 
 describe('truthful Marketplace public facts', () => {
@@ -41,5 +43,25 @@ describe('truthful Marketplace public facts', () => {
       estimatedDays: 2,
       zoneName: 'Алматы',
     });
+  });
+});
+
+describe('Marketplace delivery preview city matching', () => {
+  const shopRoutes = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/shop/shop.routes.ts'), 'utf8');
+  const previewRoute = shopRoutes.slice(
+    shopRoutes.indexOf("shopRouter.get('/delivery-preview'"),
+    shopRoutes.indexOf("shopRouter.get('/products/:id/offers'"),
+  );
+
+  it('requires an explicitly selected city and active supplier zones', () => {
+    expect(previewRoute).toContain('supplierIds.length && city');
+    expect(previewRoute).toContain("isActive: true");
+    expect(previewRoute).toContain("coveredCity.trim().toLocaleLowerCase('ru-RU') === city.toLocaleLowerCase('ru-RU')");
+  });
+
+  it('does not select the cheapest zone across unrelated cities', () => {
+    expect(previewRoute).toContain('const matchingZones = zones.filter');
+    expect(previewRoute).toContain('for (const zone of matchingZones)');
+    expect(previewRoute).not.toContain('for (const z of zones)');
   });
 });
