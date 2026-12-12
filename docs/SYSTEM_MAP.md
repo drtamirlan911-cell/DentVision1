@@ -4,10 +4,10 @@
 
 ## Summary
 
-- Mounted routers: **69**
-- Unique route handlers: **776**
-- Registered HTTP routes after mount: **711**
-- Routes without detected web/mobile consumer: **104**
+- Mounted routers: **71**
+- Unique route handlers: **778**
+- Registered HTTP routes after mount: **719**
+- Routes without detected web/mobile consumer: **108**
 - Prisma models: **175**
 - Background jobs: **13**
 - Permission roles: **11**
@@ -62,6 +62,8 @@ Identity -> Active Workspace -> Organization -> Branch -> Role -> Permission -> 
 | /api/lab-orders | labRouter | 6 | 0 |
 | /api/community | communityRouter | 12 | 0 |
 | /api/public | publicRouter | 11 | 6 |
+| /api/public | publicDiagnosticsBookingRouter | 6 | 2 |
+| /api/public | diagnosticBookingReferralRouter | 2 | 2 |
 | /api/profile | profileRouter | 13 | 1 |
 | /api/jobs | jobsRouter | 23 | 1 |
 | /api/ops/suppliers | opsSuppliersRouter | 4 | 0 |

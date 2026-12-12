@@ -221,6 +221,7 @@ publicDiagnosticsBookingRouter.post('/diagnostics/order', limiter, async (req, r
       centerId,
       bookingId: row.id,
       status: row.status,
+      source: 'PUBLIC_ONLINE',
       userId: 'system',
     });
 

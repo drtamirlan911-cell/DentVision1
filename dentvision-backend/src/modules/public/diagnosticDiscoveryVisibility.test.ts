@@ -52,6 +52,7 @@ describe('center-owned direct and walk-in acquisition contracts', () => {
     const end = bookingRoutes.indexOf("publicDiagnosticsBookingRouter.get('/diagnostics/order/:id'", start);
     const route = bookingRoutes.slice(start, end);
     expect(route).toContain("source: 'PUBLIC_ONLINE'");
+    expect(route).toContain("source: 'PUBLIC_ONLINE',\n      userId: 'system'");
     expect(route).not.toContain('clinicId');
   });
 
