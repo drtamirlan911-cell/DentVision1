@@ -7,6 +7,10 @@
 export const PARTNER_ECONOMICS_POLICY_VERSION = '1.3';
 export const PARTNER_ECONOMICS_POLICY_EFFECTIVE_DATE = '2026-11-27';
 
+// Canonical Marketplace supplier take-rates from partner economics policy v1.3.
+export const STANDARD_SUPPLIER_TAKE_RATE_BPS = 800;
+export const STANDARD_SUPPLIER_TAKE_RATE_PERCENT = STANDARD_SUPPLIER_TAKE_RATE_BPS / 100;
+
 export type PartnerBranchSubscriptionVertical = 'DIAGNOSTIC_3D' | 'MEDICAL_ANALYSIS' | 'DENTAL_LAB';
 
 export interface PartnerBranchSubscriptionQuote {
@@ -151,7 +155,7 @@ export function calculatePartnerTransactionFee(input: {
     }
     case 'MARKETPLACE_SALE': {
       const tier = input.supplierTier ?? 'STANDARD';
-      const rateBps = tier === 'STANDARD' ? 800
+      const rateBps = tier === 'STANDARD' ? STANDARD_SUPPLIER_TAKE_RATE_BPS
         : tier === 'HIGH_VOLUME' ? 600
         : input.strategicSupplierRateBps;
       if (tier === 'STRATEGIC' && (!Number.isInteger(rateBps) || (rateBps as number) < 400 || (rateBps as number) > 500)) {
