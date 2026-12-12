@@ -3592,8 +3592,11 @@ model LaboratoryTest {
   description  String?
   price        Decimal?           @default(0)
   turnaroundHr Int?
-  active       Boolean            @default(true)
-  createdAt    DateTime           @default(now())
+  active                  Boolean            @default(true)
+  directOrderingEnabled   Boolean            @default(false)
+  prescriptionRequired   Boolean            @default(true)
+  preparationInstructions String?
+  createdAt               DateTime           @default(now())
 
   lab Laboratory @relation(fields: [labId], references: [id], onDelete: Cascade)
 

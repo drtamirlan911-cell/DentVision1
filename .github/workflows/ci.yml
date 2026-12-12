@@ -203,6 +203,9 @@ jobs:
       - name: Apply independent medical laboratory walk-in intake
         run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261212210000_medical_lab_direct_intake/migration.sql
         working-directory: dentvision-backend
+      - name: Apply medical laboratory direct-order conversion
+        run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261212220000_medical_lab_direct_order_conversion/migration.sql
+        working-directory: dentvision-backend
       - name: Apply durable AI admin queue table required by backend worker
         run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20260929130000_ai_admin_postgres_queue/migration.sql
         working-directory: dentvision-backend

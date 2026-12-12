@@ -173,3 +173,15 @@ describe('medical laboratory direct customer intake access', () => {
       .toEqual({ kind: 'organization' });
   });
 });
+
+
+describe('medical laboratory direct-order governance', () => {
+  it('allows only owner and admin to configure clinical direct-order eligibility', () => {
+    expect(medicalLabRoleAllows(['medical_lab_owner'], 'intake.configure')).toBe(true);
+    expect(medicalLabRoleAllows(['medical_lab_admin'], 'intake.configure')).toBe(true);
+    for (const role of ['medical_lab_manager', 'medical_lab_reception', 'medical_lab_technician', 'medical_lab_validator', 'medical_lab_doctor', 'medical_lab_finance']) {
+      expect(medicalLabRoleAllows([role], 'intake.configure')).toBe(false);
+    }
+  });
+});
+

@@ -220,3 +220,12 @@ These assertions close only booking-intake branch isolation. Full center-owned c
 - Anonymous public diagnostic booking and partner reception walk-in both require an explicit acknowledgement linked to the published privacy policy before creating a booking.
 - The API rejects a missing/false acknowledgement and persists `privacyNoticeAcceptedAt` on the accepted booking.
 - Generic lifecycle events and staff notifications contain opaque booking identifiers and status/source only; they do not include patient name, phone, study or free-text notes.
+
+
+### Medical laboratory direct-origin order acceptance — 2026-12-12
+
+- Every test is blocked from direct ordering by default; owner/admin must explicitly opt in and cannot enable it while a prescription is required.
+- Reception cannot alter clinical eligibility; it can only convert a contacted walk-in enquiry after privacy acknowledgement, staff-confirmed identity check, specimen selection, and preparation acknowledgement where instructions exist.
+- Conversion is unique per intake and creates no clinic, patient, doctor, or referral row. The source intake, lab, and branch remain traceable.
+- Direct-origin orders are visible only to authorized users in the exact owning laboratory/branch context; clinic users cannot access them through legacy clinic membership.
+- Specimen accession, results, QC, independent verification and interpretation continue through the existing lifecycle. Customer-facing result delivery and direct payment/refund/settlement remain open; this does not certify the workflow for production.

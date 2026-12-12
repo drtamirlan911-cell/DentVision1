@@ -14,11 +14,12 @@ export type MedicalLabCapability =
   | 'staff.write'
   | 'staff.manage'
   | 'intake.read'
-  | 'intake.manage';
+  | 'intake.manage'
+  | 'intake.configure';
 
 const ROLE_CAPABILITIES: Record<string, readonly MedicalLabCapability[]> = {
-  medical_lab_owner: ['specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'order.assign', 'quality.perform', 'finance.read', 'finance.manage', 'staff.read', 'staff.write', 'staff.manage', 'intake.read', 'intake.manage'],
-  medical_lab_admin: ['specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'order.assign', 'quality.perform', 'finance.read', 'staff.read', 'staff.write', 'intake.read', 'intake.manage'],
+  medical_lab_owner: ['specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'order.assign', 'quality.perform', 'finance.read', 'finance.manage', 'staff.read', 'staff.write', 'staff.manage', 'intake.read', 'intake.manage', 'intake.configure'],
+  medical_lab_admin: ['specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'order.assign', 'quality.perform', 'finance.read', 'staff.read', 'staff.write', 'intake.read', 'intake.manage', 'intake.configure'],
   medical_lab_manager: ['specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'order.assign', 'quality.perform', 'finance.read', 'staff.read', 'intake.read', 'intake.manage'],
   medical_lab_reception: ['specimen.collect', 'specimen.receive', 'order.cancel', 'finance.read', 'intake.read', 'intake.manage'],
   medical_lab_technician: ['specimen.collect', 'specimen.receive', 'order.process', 'result.write'],
@@ -62,6 +63,7 @@ export const MEDICAL_LAB_CAPABILITIES: readonly MedicalLabCapability[] = [
   'staff.manage',
   'intake.read',
   'intake.manage',
+  'intake.configure',
 ];
 
 export function medicalLabCapabilitiesForRoles(roleKeys: readonly string[]): MedicalLabCapability[] {
