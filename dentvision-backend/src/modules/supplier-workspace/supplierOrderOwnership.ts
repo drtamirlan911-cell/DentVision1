@@ -20,6 +20,7 @@ export function orderHasSupplierLine(
   rawItems: unknown,
   supplierId: string,
   supplierProductIds: ReadonlySet<string>,
+  legacySupplierId?: string | null,
 ): boolean {
   if (!supplierId || !Array.isArray(rawItems)) return false;
 
@@ -30,7 +31,13 @@ export function orderHasSupplierLine(
     if (lineSupplierId) return lineSupplierId === supplierId;
 
     const productId = String(item.product_id ?? item.productId ?? '').trim();
-    return productId.length > 0 && supplierProductIds.has(productId);
+    if (!productId) return false;
+    // Historical single-seller orders did not snapshot the seller on each
+    // line. Their order-level supplier remains authoritative after catalog
+    // ownership changes; use live product ownership only when no legacy owner
+    // was recorded on the order.
+    if (legacySupplierId && supplierId === legacySupplierId) return true;
+    return supplierProductIds.has(productId);
   });
 }
 
