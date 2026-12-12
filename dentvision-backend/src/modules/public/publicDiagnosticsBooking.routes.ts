@@ -5,7 +5,12 @@ import prisma from '../../lib/prisma.js';
 import { uid } from '../../lib/helpers.js';
 import { authenticate } from '../../middleware/auth.js';
 import { emit } from '../../lib/events.js';
-import { getCenter } from '../diagnostics/diagnostics.service.js';
+import { getCenter, listLaboratories } from '../diagnostics/diagnostics.service.js';
+import {
+  isPublicMedicalLabOrderableTest,
+  normalizeMedicalLabPublicPhone,
+  resolvePublicMedicalLabBranch,
+} from '../lab/medicalLabPublicIntake.js';
 import {
   centerBookingScopeWhere,
   resolveCenterBookingAccess,
@@ -486,5 +491,238 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/bookings/:id
   } catch (error) {
     console.error('[Diagnostics] center booking update', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось изменить заявку' });
+  }
+});
+
+
+/**
+ * Public medical-laboratory catalogue.
+ * Only ecosystem-visible labs, active branches, and explicitly approved self-order tests are shown.
+ */
+publicDiagnosticsBookingRouter.get('/medical-labs/discover', trackingLimiter, async (req: AuthRequest, res: any) => {
+  try {
+    const query = String(req.query?.q || '').trim().slice(0, 120).toLocaleLowerCase('ru-RU');
+    const city = String(req.query?.city || '').trim().slice(0, 80).toLocaleLowerCase('ru-RU');
+    const candidates = await listLaboratories();
+    const labIds = candidates.map((lab: any) => String(lab.id));
+    if (!labIds.length) return res.json({ ok: true, data: { labs: [] } });
+
+    const [organizations, tests] = await Promise.all([
+      prisma.organization.findMany({
+        where: {
+          type: 'LABORATORY',
+          originalType: 'Laboratory',
+          originalId: { in: labIds },
+          archivedAt: null,
+        },
+        select: {
+          id: true,
+          originalId: true,
+          settings: true,
+          branches: {
+            where: { active: true },
+            select: { id: true, name: true, city: true, address: true, phone: true, isDefault: true, active: true },
+            orderBy: [{ isDefault: 'desc' }, { name: 'asc' }],
+          },
+        },
+      }),
+      prisma.laboratoryTest.findMany({
+        where: {
+          labId: { in: labIds },
+          active: true,
+          directOrderingEnabled: true,
+          prescriptionRequired: false,
+        },
+        select: {
+          id: true, labId: true, name: true, category: true, description: true,
+          price: true, turnaroundHr: true, preparationInstructions: true,
+        },
+        orderBy: [{ category: 'asc' }, { name: 'asc' }],
+      }),
+    ]);
+
+    const labsById = new Map(candidates.map((lab: any) => [String(lab.id), lab]));
+    const testsByLab = new Map<string, typeof tests>();
+    for (const test of tests) {
+      const id = String(test.labId);
+      const grouped = testsByLab.get(id) || [];
+      grouped.push(test);
+      testsByLab.set(id, grouped);
+    }
+
+    const visibleLabs = organizations.flatMap((organization: any) => {
+      const labId = String(organization.originalId || '');
+      const lab: any = labsById.get(labId);
+      const settings = organization.settings && typeof organization.settings === 'object'
+        ? organization.settings as Record<string, unknown>
+        : {};
+      const branches = organization.branches || [];
+      const availableTests = (testsByLab.get(labId) || []).filter(isPublicMedicalLabOrderableTest);
+      if (!lab || !lab.active || settings.ecosystemVisible !== true || !branches.length || !availableTests.length) return [];
+
+      const defaults = branches.filter((branch: any) => branch.isDefault === true);
+      const defaultBranchId = defaults.length === 1
+        ? defaults[0].id
+        : branches.length === 1 ? branches[0].id : null;
+      const result = {
+        id: labId,
+        name: lab.name,
+        city: lab.city || null,
+        address: lab.address || null,
+        phone: lab.phone || null,
+        rating: lab.rating ?? null,
+        branches: branches.map((branch: any) => ({
+          id: branch.id, name: branch.name, city: branch.city || null,
+          address: branch.address || null, phone: branch.phone || null, isDefault: branch.isDefault,
+        })),
+        defaultBranchId,
+        tests: availableTests.map((test: any) => ({
+          id: test.id,
+          name: test.name,
+          category: test.category,
+          description: test.description,
+          price: test.price == null ? null : Number(test.price),
+          turnaroundHr: test.turnaroundHr,
+          preparationInstructions: test.preparationInstructions || null,
+        })),
+      };
+      if (city && !String(result.city || '').toLocaleLowerCase('ru-RU').includes(city)
+        && !result.branches.some((branch: any) => String(branch.city || '').toLocaleLowerCase('ru-RU').includes(city))) return [];
+      if (query) {
+        const haystack = [result.name, result.city || '', ...result.tests.map((test: any) => `${test.name} ${test.category || ''}`)]
+          .join(' ').toLocaleLowerCase('ru-RU');
+        if (!haystack.includes(query)) return [];
+      }
+      return [result];
+    });
+    return res.json({ ok: true, data: { labs: visibleLabs.slice(0, 100) } });
+  } catch (error) {
+    console.error('[public-medical-lab] discovery failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Каталог медицинских лабораторий временно недоступен' });
+  }
+});
+
+/**
+ * Public form stores a lead, not a clinical order. The laboratory verifies
+ * identity, clinical eligibility, specimen and preparation before conversion.
+ */
+publicDiagnosticsBookingRouter.post('/medical-labs/direct-intakes', limiter, async (req: AuthRequest, res: any) => {
+  try {
+    const labId = String(req.body?.labId || '').trim();
+    const testId = String(req.body?.testId || '').trim();
+    const requestedBranchId = String(req.body?.branchId || '').trim() || null;
+    const customerName = String(req.body?.customerName || '').trim().replace(/\\s+/g, ' ').slice(0, 160);
+    const customerPhone = normalizeMedicalLabPublicPhone(req.body?.customerPhone);
+    if (!labId || !testId || customerName.length < 2 || !customerPhone || req.body?.privacyNoticeAccepted !== true) {
+      return res.status(400).json({ ok: false, error: 'Укажите лабораторию, анализ, ФИО, корректный телефон и подтвердите уведомление об обработке данных' });
+    }
+
+    const candidates = await listLaboratories();
+    const lab = candidates.find((item: any) => String(item.id) === labId && item.active);
+    if (!lab) return res.status(404).json({ ok: false, error: 'Лаборатория не найдена или не опубликована' });
+
+    const organization = await prisma.organization.findFirst({
+      where: { type: 'LABORATORY', originalType: 'Laboratory', originalId: labId, archivedAt: null },
+      select: {
+        id: true,
+        settings: true,
+        branches: {
+          where: { active: true },
+          select: { id: true, isDefault: true, active: true },
+        },
+      },
+    });
+    const settings = organization?.settings && typeof organization.settings === 'object'
+      ? organization.settings as Record<string, unknown>
+      : {};
+    if (!organization || settings.ecosystemVisible !== true) {
+      return res.status(404).json({ ok: false, error: 'Лаборатория не найдена или не опубликована' });
+    }
+
+    const test = await prisma.laboratoryTest.findFirst({
+      where: { id: testId, labId, active: true, directOrderingEnabled: true, prescriptionRequired: false },
+      select: { id: true, name: true, price: true },
+    });
+    if (!test) {
+      return res.status(409).json({ ok: false, code: 'DIRECT_ORDER_NOT_AVAILABLE', error: 'Этот анализ недоступен для самостоятельного обращения' });
+    }
+
+    const branch = resolvePublicMedicalLabBranch(organization.branches, requestedBranchId);
+    if (!branch.ok) {
+      return res.status(409).json({
+        ok: false,
+        code: branch.reason === 'branch_required' ? 'LAB_BRANCH_REQUIRED' : 'LAB_BRANCH_UNAVAILABLE',
+        error: branch.reason === 'branch_required' ? 'Выберите филиал лаборатории.' : 'Выбранный филиал недоступен.',
+      });
+    }
+
+    const quotedPrice = test.price == null ? 0 : Number(test.price);
+    if (!Number.isFinite(quotedPrice) || quotedPrice < 0) {
+      return res.status(409).json({ ok: false, error: 'Лаборатория не настроила корректную стоимость анализа' });
+    }
+    const priceMinorSnapshot = BigInt(Math.round(quotedPrice * 100));
+    const intakeId = uid();
+    const acceptedAt = new Date();
+
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(
+        `INSERT INTO "medical_lab_direct_intakes"
+          ("id","labId","branchId","testId","testNameSnapshot","priceMinorSnapshot",
+           "customerName","customerPhone","source","status","privacyNoticeAcceptedAt",
+           "createdByUserId","createdAt","updatedAt")
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'PUBLIC_ONLINE','pending',$9,NULL,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
+        intakeId, labId, branch.branchId, test.id, test.name, priceMinorSnapshot,
+        customerName, customerPhone, acceptedAt,
+      );
+      await tx.$executeRawUnsafe(
+        `INSERT INTO "medical_lab_direct_intake_events"
+          ("id","intakeId","labId","branchId","fromStatus","toStatus","actorUserId","createdAt")
+         VALUES ($1,$2,$3,$4,NULL,'pending',NULL,CURRENT_TIMESTAMP)`,
+        uid(), intakeId, labId, branch.branchId,
+      );
+    });
+
+    await emit('medicalLabDirectIntake.created', {
+      intakeId, labId, branchId: branch.branchId, testId: test.id, source: 'PUBLIC_ONLINE',
+    });
+    return res.status(201).json({
+      ok: true,
+      data: {
+        id: intakeId,
+        status: 'pending',
+        labName: lab.name,
+        testName: test.name,
+        price: quotedPrice,
+      },
+    });
+  } catch (error) {
+    console.error('[public-medical-lab] intake creation failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось отправить заявку в лабораторию' });
+  }
+});
+
+/** Public status lookup requires the request id and the same normalized phone. */
+publicDiagnosticsBookingRouter.get('/medical-labs/direct-intakes/:id/status', trackingLimiter, async (req: AuthRequest, res: any) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    const phone = normalizeMedicalLabPublicPhone(req.query?.phone);
+    if (!id || !phone) return res.status(404).json({ ok: false, error: 'Заявка не найдена' });
+    const rows = await prisma.$queryRawUnsafe<Array<{
+      id: string; status: string; createdAt: Date; testName: string; labName: string;
+    }>>(
+      `SELECT intake."id", intake."status", intake."createdAt",
+              intake."testNameSnapshot" AS "testName", lab."name" AS "labName"
+         FROM "medical_lab_direct_intakes" AS intake
+         JOIN "laboratories" AS lab ON lab."id" = intake."labId"
+        WHERE intake."id"=$1 AND intake."customerPhone"=$2 AND intake."source"='PUBLIC_ONLINE'
+        LIMIT 1`,
+      id, phone,
+    );
+    const intake = rows[0];
+    if (!intake) return res.status(404).json({ ok: false, error: 'Заявка не найдена' });
+    return res.json({ ok: true, data: intake });
+  } catch (error) {
+    console.error('[public-medical-lab] status lookup failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось получить статус заявки' });
   }
 });
