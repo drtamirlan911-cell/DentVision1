@@ -3348,3 +3348,15 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - This commit intentionally supersedes the in-progress E2E run `48858527848` because the exact-head unit suite was red. The last observed E2E step was Playwright browser installation; no whole-run E2E pass is claimed. Earlier completed browser/core/mobile stages remain partial evidence for their prior SHA only.
 - Quality Gate `48858527853` and RB-034 `48858527843` passed on the parent SHA; all checks must be read again on this commit's exact head. Release remains **NOT READY** until full exact-head CI/E2E and every release blocker have evidence.
 - The PR #355 preservation ref `backup/pr355-preserve-20261212` remains at `d2a00476834f6e45bd1cdcd8a4f5b8ac8ef3297b`; no source runtime code, package manifest, lockfile, `main`, production/staging data or deployment was changed by this test correction.
+
+
+## 2026-12-12 — Clinic/partner acceptance matrix and AI StrictMode correction
+
+- Continued only on the existing PR #355 branch. Visual evidence from prior exact E2E identified the Diagnostic Settlements refresh target below the 36px interaction threshold; changed its component size from sm to md without changing behavior.
+- Reviewed the medical-lab request path and the global Jarvis bridge. Confirmed the backend POST /api/ai/threads/new unconditionally persists an AISession, while AIConversationSync creates a thread from an effect. StrictMode effect replay could issue overlapping POSTs because cleanup stopped local state application but did not cancel the server write.
+- Fixed thread creation by de-duplicating the in-flight Promise by the authenticated workspace session storage key and persisting the result before effect-local cancellation is considered. Added a StrictMode regression test proving one thread-creation request for a workspace.
+- Added docs/qa/CLINIC_PARTNER_ACCEPTANCE_MATRIX.md to map clinic/partner role responsibilities, existing E2E suites, missing lifecycle evidence and the release gate sequence. Issue #358 first-value/KPI expectations are included; no parallel ledger or identity model is proposed.
+- Commits: 991ed8608ebcfee4adc206b882d5df8a18646b5f (settlements touch target), 44f1f2e62f05d77af4cd71befc65463632cebfc4 (AI workspace thread deduplication), 25df53cbafcc52d2735bdd9a3719240b90ca87c6 (StrictMode regression), 28c951312298311f28b273d4eef979e64b746d64 (acceptance matrix).
+- At the documentation checkpoint, the CI/Quality Gate statuses from the parent SHA were still pending/in progress. Exact-head test/lint/typecheck/E2E and new Visual Agent evidence must be read on the new final SHA; no pass is inferred from the ancestor.
+- Seven PR #355 inline review threads are resolved. PR #355 remains unmerged, and the recovery branch at d2a00476834f6e45bd1cdcd8a4f5b8ac8ef3297b remains preserved.
+- Release remains NOT READY. No production/staging DB, PHI, provider/payment, legal signature, secret/key or deployment was accessed/changed; main was not modified.

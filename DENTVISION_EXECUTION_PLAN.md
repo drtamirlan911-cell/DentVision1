@@ -1559,3 +1559,14 @@ Recognition is an outcome of independently verifiable product quality and adopti
 - Employer viewers no longer receive the general public Jobs market shortcut in their secondary menu; their primary surface remains hiring status. Recruiter/owner workflows keep the job-market route when their scoped menu grants it.
 - These corrections are on the same existing PR #355 integration branch. They do not grant production or clinical access to finance roles and do not alter backend resource/action authorization.
 - Exact-head Quality Gate/CI and visual E2E have not yet completed after the latest code commits. Ancestor checks and 2026-12-09 visual screenshots remain historical evidence, not current acceptance. RB-035 and release readiness remain OPEN / NOT READY.
+
+
+## 2026-12-12 — Clinic + partner acceptance execution order
+
+- Use docs/qa/CLINIC_PARTNER_ACCEPTANCE_MATRIX.md as the single consolidated QA map. Continue to derive access from canonical IAM, scope and resource state; do not introduce parallel role or financial truth.
+- First certify the exact current PR #355 HEAD after the settlements touch-target fix, AI StrictMode workspace-thread deduplication, the StrictMode regression and the acceptance-matrix documentation: CI (including full unit/E2E role-context gates), Quality Gate, RB-034, visual artifacts and a READY Preview must belong to that exact SHA.
+- If CI identifies a live medical-lab capability request that remains pending, trace its originating document/request lifecycle and AbortSignal behavior. Do not increase the drain timeout, classify a live request as navigation cancellation or relax security assertions to obtain a green run.
+- After #355 exact-head verification, complete the clinic workflow suite and the diagnostic-center, medical-lab and dental-lab operational lifecycles with synthetic fixtures. Separately finish supplier return/refund/shipment/payout, Academy lecturer/learner lifecycle, employer hiring lifecycle and each vertical's settlement reconciliation.
+- Implement Issue #358's First Value and Partner Value Dashboard only by reusing current domain events, canonical queue/settlement/ledger records and permission-scoped projections. Every KPI needs source, formula, scope, freshness and empty/error states.
+- Keep PR #357 separate until its own exact-head CI, role-context, visual and review evidence passes. Do not merge #355 or #357 merely because Quality Gate or a subset of E2E passes.
+- Continue to hold release as NOT READY until RB-029, RB-031, RB-033, RB-035, staging/restore, legal/EDS, payment provider, DICOM/PACS/LIS, Android device and operator acceptance are separately evidenced.
