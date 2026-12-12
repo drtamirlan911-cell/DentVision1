@@ -6,7 +6,7 @@
 
 **Latest evidence:**
 - Main QG passed; full CI `48949517420` failed Role & Context E2E on pending API/lazy modules and supplier-manager auth-me/refresh 401s.
-- #364 latest head `d1473072ce656d802b5dd340ac1e55fb34fbaa63`: CI `48978985051`, RB-034 `48978985140` and QG `48978985111` running; previous-head TypeScript nullable tariff failures fixed in latest code and awaiting exact-head rerun.
+- #364 latest head `729baf601e32440cc7308d18ec86947e45e130a0`: CI `48979615020` pending, RB-034 `48979614965` and QG `48979615014` in progress. Current code includes atomic cashback claiming and retry-safe post-delivery effects; exact-head full CI still required.
 - #363 head `0ad5904a2e6646a3c99dadee66e06387b197925c`: QG passed; full CI `48977445025` still in progress at last read.
 - #357 is closed as superseded by current main (all ten paths verified present; branch preserved). #361 remains open on a stale base for final selective-diff review; its overlapping delivery logic is being validated in #364.
 
