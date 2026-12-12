@@ -14,6 +14,46 @@ type StoredMessage = {
 const WORKSPACE_SESSION_PREFIX = 'dv_ai_workspace_session_v1'
 const CLINIC_SESSION_PREFIX = 'dv_ai_session'
 
+// React StrictMode intentionally replays effect setup/cleanup in development.
+// Keep one in-flight server thread creation per authenticated workspace so a
+// replay or rapid remount cannot create orphaned durable AISession rows.
+const workspaceThreadCreations = new Map<string, Promise<string | null>>()
+
+function getOrCreateWorkspaceThread(
+  storageKey: string,
+  payload: { workspaceId: string; workspaceType?: string; workspaceName?: string; workspaceRole?: string },
+): Promise<string | null> {
+  try {
+    const existing = localStorage.getItem(storageKey)
+    if (existing) return Promise.resolve(existing)
+  } catch { /* storage may be unavailable */ }
+
+  const inFlight = workspaceThreadCreations.get(storageKey)
+  if (inFlight) return inFlight
+
+  const creation = apiRequest('/api/ai/threads/new', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  }).then((created) => {
+    const sessionId = String(
+      created?.sessionId || created?.data?.sessionId || created?.threadId || created?.data?.threadId || '',
+    ) || null
+    // Persist the workspace-bound result even if the effect instance that
+    // initiated the request was cleaned up during StrictMode replay.
+    if (sessionId) {
+      try { localStorage.setItem(storageKey, sessionId) } catch { /* ignore */ }
+    }
+    return sessionId
+  })
+
+  workspaceThreadCreations.set(storageKey, creation)
+  void creation.then(
+    () => { if (workspaceThreadCreations.get(storageKey) === creation) workspaceThreadCreations.delete(storageKey) },
+    () => { if (workspaceThreadCreations.get(storageKey) === creation) workspaceThreadCreations.delete(storageKey) },
+  )
+  return creation
+}
+
 function workspaceSessionKey(userId: string, workspaceId: string): string {
   return `${WORKSPACE_SESSION_PREFIX}_${userId}_${workspaceId}`
 }
@@ -81,20 +121,13 @@ export function AIConversationSync() {
 
       if (!sessionId) {
         try {
-          const created = await apiRequest('/api/ai/threads/new', {
-            method: 'POST',
-            body: JSON.stringify({
-              workspaceId,
-              workspaceType: activeWorkspace.scopeType,
-              workspaceName: activeWorkspace.name,
-              workspaceRole: activeWorkspace.roleLabel,
-            }),
+          sessionId = await getOrCreateWorkspaceThread(storageKey, {
+            workspaceId,
+            workspaceType: activeWorkspace.scopeType,
+            workspaceName: activeWorkspace.name,
+            workspaceRole: activeWorkspace.roleLabel,
           })
           if (!isCurrent()) return
-          sessionId = String(
-            created?.sessionId || created?.data?.sessionId || created?.threadId || created?.data?.threadId || '',
-          ) || null
-          if (sessionId) localStorage.setItem(storageKey, sessionId)
         } catch {
           if (!isCurrent()) return
           sessionId = null
