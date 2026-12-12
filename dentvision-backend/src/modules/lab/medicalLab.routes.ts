@@ -549,7 +549,7 @@ medicalLabLifecycleRouter.post('/direct-intakes/:id/convert-to-order', async (re
       );
       const intake = rows[0];
       if (!intake || (scope.kind === 'branch' && intake.branchId !== scope.branchId)) return { kind: 'not_found' as const };
-      if (intake.source !== 'WALK_IN') return { kind: 'unsupported_source' as const };
+      if (intake.source !== 'WALK_IN' && intake.source !== 'PUBLIC_ONLINE') return { kind: 'unsupported_source' as const };
       if (intake.status !== 'contacted') return { kind: 'not_contacted' as const };
       if (!intake.privacyNoticeAcceptedAt) return { kind: 'privacy_missing' as const };
       if (intake.priceMinorSnapshot === null) return { kind: 'price_missing' as const };
@@ -577,7 +577,7 @@ medicalLabLifecycleRouter.post('/direct-intakes/:id/convert-to-order', async (re
       const identityVerifiedAt = new Date();
       const preparationAcknowledgedAt = requiresMedicalLabPreparationConfirmation(test) ? identityVerifiedAt.toISOString() : null;
       const metadata = {
-        source: 'WALK_IN',
+        source: intake.source,
         sourceIntakeId: intake.id,
         identityVerificationMethod: 'STAFF_CHECKED_DOCUMENT',
         identityVerifiedAt: identityVerifiedAt.toISOString(),
@@ -593,10 +593,10 @@ medicalLabLifecycleRouter.post('/direct-intakes/:id/convert-to-order', async (re
            "status","priority","notes","specimenType","metadata","accessionRequired","source",
            "directCustomerName","directCustomerPhone","privacyNoticeAcceptedAt","identityVerifiedAt",
            "identityVerifiedByUserId","sourceIntakeId","createdAt","updatedAt")
-         VALUES ($1,NULL,NULL,NULL,$2,$3,$4,'ordered','routine',NULL,$5,$6::jsonb,TRUE,'WALK_IN',
+         VALUES ($1,NULL,NULL,NULL,$2,$3,$4,'ordered','routine',NULL,$5,$6::jsonb,TRUE,$12,
                  $7,$8,$9,$10,$4,$11,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
         orderId, labId, intake.branchId, req.user!.id, specimenType, JSON.stringify(metadata),
-        intake.customerName, intake.customerPhone, intake.privacyNoticeAcceptedAt, identityVerifiedAt, intake.id,
+        intake.customerName, intake.customerPhone, intake.privacyNoticeAcceptedAt, identityVerifiedAt, intake.id, intake.source,
       );
       await tx.$executeRawUnsafe(
         `INSERT INTO "medical_lab_order_tests"

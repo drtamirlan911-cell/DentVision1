@@ -22,7 +22,7 @@ export function canConvertMedicalLabDirectIntake(input: {
   specimenType: string;
   test: MedicalLabDirectOrderingPolicy;
 }): { ok: true } | { ok: false; reason: 'wrong_status' | 'wrong_source' | 'privacy_missing' | 'identity_unverified' | 'test_ineligible' | 'preparation_unconfirmed' | 'specimen_missing' } {
-  if (input.source !== 'WALK_IN') return { ok: false, reason: 'wrong_source' };
+  if (input.source !== 'WALK_IN' && input.source !== 'PUBLIC_ONLINE') return { ok: false, reason: 'wrong_source' };
   if (input.status !== 'contacted') return { ok: false, reason: 'wrong_status' };
   if (!input.privacyNoticeAcceptedAt) return { ok: false, reason: 'privacy_missing' };
   if (!input.identityVerified) return { ok: false, reason: 'identity_unverified' };
