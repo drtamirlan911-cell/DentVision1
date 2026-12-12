@@ -75,7 +75,7 @@ export default function Shop() {
       setLoadError(!c.ok || !p.ok);
       const ids = p.value.slice(0, 30).map((product) => product.id).join(',');
       if (ids) {
-        void api.getShopDeliveryPreview(ids).then((preview: any) => {
+        void api.getShopDeliveryPreview(ids, city).then((preview: any) => {
           if (cancelled) return;
           const map: Record<string, any> = {};
           (Array.isArray(preview) ? preview : preview?.data || []).forEach((delivery: any) => {
