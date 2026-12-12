@@ -40,7 +40,10 @@ export function WorkspaceRoleStart({
       <div className={compact ? 'grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(220px,0.55fr)] md:items-center' : 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(260px,0.72fr)] lg:items-center'}>
         <div className="min-w-0">
           <div className="mb-2 flex flex-wrap items-center gap-2">
-            <Badge variant="outline"><UserRound size={12} className="mr-1 inline" />Ваша роль: {roleLabel}</Badge>
+            <Badge variant="outline" className="max-w-full whitespace-normal leading-4">
+              <UserRound size={12} className="mr-1 inline shrink-0" />
+              <span className="min-w-0 whitespace-normal break-words">Ваша роль: {roleLabel}</span>
+            </Badge>
             <span className="text-[11px] font-medium uppercase tracking-wide text-txt-muted">Рабочий маршрут</span>
           </div>
           <h2 className="text-base font-semibold text-txt-primary">{heading}</h2>

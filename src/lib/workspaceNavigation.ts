@@ -52,6 +52,52 @@ export function isCandidatePersonalRole(roleKey: string | null | undefined): boo
   )
 }
 
+/** The Academy owner workspace is backed by ownerId checks on every managed route. */
+export function isAcademyOwnerRole(roleKey?: string | null): boolean {
+  return roleTokens(String(roleKey || '')).some((token) =>
+    token === 'owner'
+    || token === 'org_owner'
+    || token === 'academy_owner'
+    || token.endsWith('.owner'),
+  )
+}
+
+/** Human-readable organization type for the selected workspace, including the two laboratory verticals. */
+export function getWorkspaceTypeLabel(scopeType?: string | null, roleKey?: string | null): string {
+  const scope = String(scopeType || '').trim().toUpperCase();
+  switch (scope) {
+    case 'CLINIC': return 'Стоматологическая клиника';
+    case 'DIAGNOSTIC_CENTER': return 'Диагностический центр';
+    case 'LABORATORY': {
+      const roles = roleTokens(String(roleKey || ''));
+      const medical = roles.some((token) => token.startsWith('medical_lab_'));
+      const dental = roles.some((token) =>
+        token.startsWith('dental_lab_')
+        || [
+          'dental_technician', 'cad_designer', 'ceramist',
+          'orthodontic_technician', 'qc_specialist', 'lab_coordinator', 'lab_finance',
+        ].includes(token),
+      );
+      // A generic owner/manager membership does not identify which laboratory
+      // vertical is active. Never guess a dental lab from the legacy LAB scope.
+      if (medical && !dental) return 'Медицинская лаборатория';
+      if (dental && !medical) return 'Зуботехническая лаборатория';
+      return 'Лаборатория';
+    }
+    case 'MEDICAL_LAB':
+    case 'MEDICAL_LABORATORY': return 'Медицинская лаборатория';
+    case 'DENTAL_LAB':
+    case 'DENTAL_LABORATORY': return 'Зуботехническая лаборатория';
+    case 'SUPPLIER':
+    case 'SUPPLIER_COMPANY': return 'Поставщик';
+    case 'LECTURER': return 'Преподаватель';
+    case 'ACADEMY': return 'Академия';
+    case 'EMPLOYER': return 'Работодатель';
+    case 'PARTNER': return 'Партнёрская организация';
+    default: return 'Рабочее пространство';
+  }
+}
+
 /**
  * Stable return route for the currently authenticated workspace.
  * The source is the selected IAM context; this helper never selects a
@@ -125,14 +171,20 @@ export function getWorkspaceHomeTarget(source: WorkspaceHomeSource): WorkspaceHo
       return { scopeType, path: homePath, label: 'Рабочее место клиники' }
     }
     case 'DIAGNOSTIC_CENTER': {
-      const financeOnlyRole = tokens.some((token) => token.includes('finance') || token === 'accountant')
+      const cashierRole = tokens.some((token) =>
+        token === 'cashier' || token.endsWith('_cashier'),
+      )
+      const financeOnlyRole = !cashierRole
+        && tokens.some((token) => token.includes('finance') || token === 'accountant')
         && !tokens.some((token) => /(?:^|_)(owner|admin|manager|director|reception|operator|radiologist|technician|quality)$/.test(token))
       const qualityRole = tokens.some((token) => token.includes('quality'))
       const radiologyRole = tokens.some((token) => token.includes('radiologist') || token.includes('radiology_technician'))
       return {
         scopeType,
-        path: financeOnlyRole
-          ? '/diagnostics/center?tab=finance'
+        path: cashierRole
+          ? '/diagnostics/center?tab=cashier'
+          : financeOnlyRole
+            ? '/diagnostics/center?tab=finance'
           : qualityRole
             ? '/diagnostics/results'
             : radiologyRole
@@ -143,9 +195,15 @@ export function getWorkspaceHomeTarget(source: WorkspaceHomeSource): WorkspaceHo
     }
     case 'LABORATORY': {
       const kind = resolveLaboratoryWorkspaceKind({ roleKey, organizationType: 'LABORATORY' })
-      return kind === 'medical'
-        ? { scopeType, path: '/diagnostics/lab?workspace=medical-lab', label: 'Кабинет медицинской лаборатории' }
-        : { scopeType, path: '/diagnostics/lab?workspace=dental-lab', label: 'Кабинет зуботехнической лаборатории' }
+      if (kind === 'medical') {
+        return { scopeType, path: '/diagnostics/lab?workspace=medical-lab', label: 'Кабинет медицинской лаборатории' }
+      }
+      if (kind === 'dental') {
+        return { scopeType, path: '/diagnostics/lab?workspace=dental-lab', label: 'Кабинет зуботехнической лаборатории' }
+      }
+      // Keep ambiguous legacy memberships reachable, but route them only to
+      // the explicit profile-resolution screen. Never choose medical or dental.
+      return { scopeType, path: '/diagnostics/lab', label: 'Уточнить профиль лаборатории' }
     }
     case 'SUPPLIER':
     case 'SUPPLIER_COMPANY':
@@ -153,7 +211,9 @@ export function getWorkspaceHomeTarget(source: WorkspaceHomeSource): WorkspaceHo
     case 'LECTURER':
       return { scopeType, path: '/school/workspace', label: 'Кабинет преподавателя' }
     case 'ACADEMY':
-      return { scopeType, path: '/academy/workspace', label: 'Кабинет академии' }
+      return isAcademyOwnerRole(roleKey)
+        ? { scopeType, path: '/academy/workspace', label: 'Кабинет академии' }
+        : null
     case 'EMPLOYER':
       return { scopeType, path: '/employer', label: 'Кабинет работодателя' }
     case 'PARTNER':
@@ -180,19 +240,26 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
     const roles = new Set(tokens.map((token) => token.split('.').pop() || token))
     const has = (...keys: string[]) => keys.some((key) => roles.has(key))
     const management = has('owner', 'org_owner', 'director', 'admin', 'org_admin', 'manager')
+    const clinicAdministrators = has('owner', 'org_owner', 'director', 'admin', 'org_admin')
     const doctor = has('doctor')
-    const assistant = has('assistant', 'nurse', 'reception', 'receptionist')
+    const assistant = has('assistant', 'nurse')
+    const frontDesk = has('reception', 'receptionist')
     const laboratory = has('lab')
     const finance = has('cashier', 'accountant', 'finance')
-    const financeOnly = finance && !management && !doctor && !assistant && !laboratory
+    const financeOnly = finance && !management && !doctor && !assistant && !frontDesk && !laboratory
     const groups: WorkspaceNavigationGroup[] = []
 
     if (!financeOnly) {
       groups.push(group('clinic-day', 'Рабочий день', [
         item('schedule', 'Расписание приёма', '/crm/schedule', 'schedule'),
         item('patients', 'Пациенты', '/crm/patients', 'patients'),
-        item('visits', 'Приёмы и посещения', '/crm/visits', 'visits'),
-        ...(!management && !has('accountant') && has('receptionist', 'reception')
+        ...(has('owner', 'org_owner', 'director', 'admin', 'org_admin', 'doctor', 'assistant', 'nurse')
+          ? [item('visits', 'Приёмы и посещения', '/crm/visits', 'visits')]
+          : []),
+        ...(has('owner', 'org_owner', 'director', 'admin', 'org_admin', 'doctor', 'assistant', 'nurse', 'reception', 'receptionist')
+          ? [item('reminders', 'Напоминания пациентам', '/crm/reminders', 'reminders')]
+          : []),
+        ...(frontDesk && !management && !has('accountant')
           ? [item('pricelist', 'Прайс и услуги', '/crm/pricelist', 'pricelist')]
           : []),
       ]))
@@ -208,21 +275,56 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
       ]))
     }
 
-    if (laboratory || management) {
+    // Doctors, assistants and clinic administrators can create or follow
+    // laboratory orders in the clinic workflow; the page guard still filters
+    // roles that do not hold the lab page permission.
+    if (laboratory || doctor || assistant || clinicAdministrators) {
       groups.push(group('clinic-lab', 'Лабораторная работа', [
         item('lab', 'Заказы лаборатории', '/crm/lab', 'lab'),
       ]))
     }
 
-    if (management) {
+    if (assistant || frontDesk) {
+      const supportItems = [
+        ...(assistant ? [item('documents', 'Документы пациента', '/crm/documents', 'documents')] : []),
+        ...(assistant ? [
+          item('diagnostics-results', 'Результаты диагностики', '/diagnostics/results', 'diagnostics-results'),
+        ] : []),
+        ...(has('receptionist') || assistant ? [
+          item('diagnostics-referrals', 'Направления на диагностику', '/diagnostics/referrals', 'diagnostics-referrals'),
+        ] : []),
+      ]
+      groups.push(group('clinic-support', 'Подготовка и сопровождение', supportItems))
+    }
+
+    const canReferDiagnostics = has(
+      'owner', 'org_owner', 'director', 'admin', 'org_admin',
+      'doctor', 'assistant', 'nurse', 'receptionist',
+    )
+    if (canReferDiagnostics && !assistant && !frontDesk) {
+      groups.push(group('clinic-diagnostics', 'Диагностика', [
+        item('diagnostics-referrals', 'Направления на диагностику', '/diagnostics/referrals', 'diagnostics-referrals'),
+        item('diagnostics-results', 'Результаты диагностики', '/diagnostics/results', 'diagnostics-results'),
+      ]))
+    }
+
+    if (clinicAdministrators) {
       groups.push(group('clinic-management', 'Управление клиникой', [
         item('staff', 'Сотрудники', '/crm/staff', 'staff'),
         item('inventory', 'Склад и материалы', '/crm/inventory', 'inventory'),
-        ...(!has('accountant') ? [
-          item('pricelist', 'Прайс и услуги', '/crm/pricelist', 'pricelist'),
-          item('analytics', 'Аналитика клиники', '/analytics', 'analytics'),
-        ] : []),
+        ...(!has('accountant') ? [item('pricelist', 'Прайс и услуги', '/crm/pricelist', 'pricelist')] : []),
         item('clinic-settings', 'Настройки клиники', '/crm/clinic-settings', 'clinic-settings'),
+        ...(!has('accountant') ? [item('analytics', 'Аналитика клиники', '/analytics', 'analytics')] : []),
+        item('patient-inbox', 'Диалоги с пациентами', '/crm/patient-inbox', 'patient-inbox'),
+        item('marketing', 'Акции и маркетинг', '/crm/marketing', 'promotions'),
+        item('workflow', 'Рабочие процессы', '/crm/workflow', 'workflow'),
+      ]))
+    } else if (management) {
+      groups.push(group('clinic-management', 'Управление клиникой', [
+        item('staff', 'Сотрудники', '/crm/staff', 'staff'),
+        item('inventory', 'Склад и материалы', '/crm/inventory', 'inventory'),
+        ...(!has('accountant') ? [item('pricelist', 'Прайс и услуги', '/crm/pricelist', 'pricelist')] : []),
+        ...(!has('accountant') ? [item('analytics', 'Аналитика клиники', '/analytics', 'analytics')] : []),
       ]))
     }
 
@@ -233,6 +335,16 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
         item('bi', 'BI-показатели', '/bi', 'bi'),
         item('audit', 'Журнал действий', '/audit', 'audit'),
         item('pricelist', 'Прайс и услуги', '/crm/pricelist', 'pricelist'),
+      ]))
+    }
+
+    if (has('owner', 'org_owner', 'director')) {
+      groups.push(group('clinic-governance', 'Контроль и безопасность', [
+        item('audit', 'Журнал действий', '/audit', 'audit'),
+        item('bi', 'BI-показатели', '/bi', 'bi'),
+        item('backup', 'Резервные копии', '/backup', 'backup'),
+        item('agent-activity', 'Активность AI', '/agent-activity', 'agent-activity'),
+        item('ai-approvals', 'Подтверждения AI', '/ai-approvals', 'ai-approvals'),
       ]))
     }
 
@@ -254,9 +366,12 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
     )
     const ownerRoles = tokens.some((token) => ['owner', 'org_owner', 'diagnostic_owner'].includes(token))
     const ownerOrAdmin = ownerRoles || tokens.some((token) => ['admin', 'org_admin', 'diagnostic_admin'].includes(token))
-    const financeRoles = tokens.some((token) =>
-      token.includes('finance') || token === 'cashier' || token === 'accountant' || token.endsWith('_reception') || token === 'reception',
+    const cashierRoles = tokens.some((token) =>
+      token === 'cashier' || token.endsWith('_cashier'),
     )
+    const financeRoles = tokens.some((token) =>
+      token.includes('finance') || token === 'accountant' || token.endsWith('_reception') || token === 'reception',
+    ) || cashierRoles
     const financeOnly = financeRoles && !managementRoles && !tokens.some((token) =>
       token.includes('radiologist') || token.includes('radiology_technician')
         || token.includes('operator') || token.includes('reception') || token.includes('quality'),
@@ -273,6 +388,9 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
 
     if (financeOnly) {
       groups.push(group('diagnostic-finance', 'Финансовая работа', [
+        ...(cashierRoles
+          ? [item('cashier', 'Касса и оплаты', '/diagnostics/center?tab=cashier', 'diagnostics')]
+          : []),
         item('finance', 'Расчёты и выплаты', '/diagnostics/center?tab=finance', 'diagnostics'),
         item('analytics', 'Финансовая аналитика', '/diagnostics/statistics', 'diagnostics-statistics'),
       ]))
@@ -394,14 +512,9 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
       return groups
     }
 
-    return [
-      group('laboratory-work', 'Работа лаборатории', [
-        item('today', 'Сегодня', '/diagnostics/lab', 'diagnostics'),
-        item('queue', 'Рабочая очередь', '/diagnostics/workspace', 'diagnostics'),
-        item('referrals', 'Заказы и направления', '/diagnostics/referrals', 'diagnostics-referrals'),
-        item('results', 'Результаты', '/diagnostics/results', 'diagnostics-results'),
-      ]),
-    ]
+    // A generic role in the shared LABORATORY scope cannot identify a safe
+    // medical-vs-dental workflow. Keep navigation empty rather than guessing.
+    return []
   }
 
   if (scope === 'SUPPLIER' || scope === 'SUPPLIER_COMPANY') {
@@ -449,13 +562,14 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
   }
 
   if (scope === 'ACADEMY') {
+    if (!isAcademyOwnerRole(role)) return []
     return [
       group('academy-learning', 'Обучение', [
         item('courses', 'Курсы', '/academy/workspace?tab=courses', 'school'),
         item('students', 'Учащиеся', '/academy/workspace?tab=students', 'school'),
       ]),
       group('academy-management', 'Команда', [
-        item('team', 'Сотрудники академии', '/academy/workspace?section=team', 'school'),
+        item('team', 'Сотрудники академии', '/academy/workspace?tab=team', 'school'),
       ]),
     ]
   }
@@ -628,6 +742,10 @@ export function getPersonalWorkspaceHomeTarget(source: PersonalWorkspaceRoleSour
   }
   if (/job_seeker|job-seeker|соискател/.test(globalRole)) {
     return { title: 'Карьерный кабинет', subtitle: 'Резюме, отклики и вакансии', path: '/career' }
+  }
+  const personalRoles = globalRole.split(/[,\s]+/).filter(Boolean);
+  if (personalRoles.some((role) => ['user', 'verified', 'buyer', 'customer'].includes(role))) {
+    return { title: 'Кабинет покупателя', subtitle: 'Каталог стоматологических товаров, покупки и заказы', path: '/shop' }
   }
   return null
 }

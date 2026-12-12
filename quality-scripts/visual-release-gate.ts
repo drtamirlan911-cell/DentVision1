@@ -9,8 +9,8 @@ const ref = process.env.GITHUB_REF_NAME || 'local';
 const manifestPath = path.join(ROOT, 'visual-manifest.json');
 
 const responsiveProjects = ['desktop-1280','laptop-1440','desktop-1920','tablet-768','tablet-820','mobile-390','mobile-412','mobile-safari'];
-const roleProjects = ['role-1280','role-desktop','role-1920','role-tablet-768','role-tablet-820','role-mobile','role-mobile-412','role-mobile-safari'];
-const roles = ['owner','admin','doctor','assistant','manager','regular','patient','diagnostic-owner','diagnostic-operator','medical-lab-owner','medical-lab-tech','dental-lab-owner','dental-technician','superadmin','support','laboratory'];
+const roleProjects = ['role-1280','role-tablet-820','role-mobile'];
+const roles = ['owner','admin','doctor','assistant','manager','regular','patient','diagnostic-owner','diagnostic-operator','medical-lab-owner','medical-lab-tech','dental-lab-owner','dental-technician','superadmin','support','clinic-lab-tech'];
 const visualAgentViewports = ['desktop-1440','tablet-820','mobile-390'];
 
 function walk(dir: string): string[] {

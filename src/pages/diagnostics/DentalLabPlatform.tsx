@@ -15,21 +15,11 @@ import { useAuth } from '@/store/auth.store';
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling';
 import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
-import { hasDentalLabRole, resolveDentalLabRoleCapabilities } from '@/lib/dentalLabWorkspaceRole';
+import { hasDentalLabRole, resolveDentalLabRoleCapabilities, resolveDentalLabRoleLabel, shouldLoadDentalLabProductionDashboard } from '@/lib/dentalLabWorkspaceRole';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
+import { DENTAL_LAB_BOARD_STAGES, getVisibleDentalLabBoardStages } from '@/lib/dentalLabBoard';
 
-const STAGES = [
-  { id: 'pending', label: 'Новые' },
-  { id: 'sent', label: 'Приняты' },
-  { id: 'in_progress', label: 'В работе' },
-  { id: 'try_in', label: 'Примерка' },
-  { id: 'adjustment', label: 'Коррекция' },
-  { id: 'qc', label: 'Контроль качества' },
-  { id: 'ready', label: 'Готово' },
-  { id: 'delivered', label: 'Выдано' },
-  { id: 'remake', label: 'Переделка' },
-  { id: 'delayed', label: 'Задержано' },
-] as const;
+const STAGES = DENTAL_LAB_BOARD_STAGES;
 
 const NEXT: Record<string, string[]> = {
   pending: ['sent'], sent: ['in_progress'], in_progress: ['try_in', 'adjustment', 'qc', 'remake', 'delayed'],
@@ -89,7 +79,7 @@ function QualityControlForm({ busy, onSubmit }: { busy: boolean; onSubmit: (chec
         ))}
       </div>
       <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} maxLength={2000} placeholder="Замечание обязательно при несоответствии" className="w-full rounded-lg border border-bdr-subtle bg-surface-1 p-2 text-xs text-txt-primary" />
-      <Button size="sm" variant="primary" className="w-full" disabled={!complete || busy || (!passed && !note.trim())} onClick={() => onSubmit(checks, note)}>{passed ? 'Подтвердить QC' : 'Зафиксировать брак и отправить на переделку'}</Button>
+      <Button size="sm" variant="primary" className="w-full" disabled={!complete || busy || (!passed && !note.trim())} onClick={() => onSubmit(checks, note)}>{passed ? 'Подтвердить контроль качества' : 'Зафиксировать брак и отправить на переделку'}</Button>
     </div>
   );
 }
@@ -179,7 +169,7 @@ function OrderCard({
       )}
       {order.remakeRequest?.status === 'requested' && <div className="space-y-2 rounded-lg border border-warning/30 bg-warning/5 p-3"><p className="text-xs font-semibold text-txt-primary">Клиника запросила переделку</p><p className="text-xs text-txt-secondary">{order.remakeRequest.reason}</p>{canManageQc ? <><textarea className="min-h-20 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 py-2 text-xs text-txt-primary" value={responseNote} onChange={event => setResponseNote(event.target.value)} maxLength={2000} placeholder="Комментарий лаборатории; при отклонении обязателен" /><div className="flex flex-wrap gap-2"><Button size="sm" disabled={remakeBusy} onClick={() => onRemakeDecision(order.id, 'accept', responseNote)}>Принять переделку</Button><Button size="sm" variant="outline" disabled={remakeBusy || responseNote.trim().length < 5} onClick={() => onRemakeDecision(order.id, 'reject', responseNote)}>Отклонить запрос</Button></div></> : <p className="text-xs text-txt-muted">Ожидает решения владельца или менеджера лаборатории.</p>}</div>}
       {order.remakeRequest?.status === 'rejected' && <p className="rounded-lg bg-surface-2 p-2 text-xs text-txt-muted">Запрос переделки отклонён: {order.remakeRequest.responseNote || 'без комментария'}</p>}
-      {order.status === 'qc' && (canPerformQc ? <QualityControlForm busy={qcBusy} onSubmit={(checks, note) => onQc(order.id, checks, note)} /> : <p className="rounded-lg bg-surface-2 p-3 text-xs text-txt-muted">Ожидает подтверждения QC владельцем или менеджером лаборатории.</p>)}
+      {order.status === 'qc' && (canPerformQc ? <QualityControlForm busy={qcBusy} onSubmit={(checks, note) => onQc(order.id, checks, note)} /> : <p className="rounded-lg bg-surface-2 p-3 text-xs text-txt-muted">Ожидает проверки владельцем или управляющим лаборатории.</p>)}
 
       {order.status === 'ready' && !shipment && canManageShipping && (
         <div className="space-y-3 rounded-xl border border-bdr-subtle bg-surface-2 p-3">
@@ -319,15 +309,20 @@ export default function DentalLabPlatform() {
   const billingOrganizationId = String(activeWorkspace?.organizationId || '');
   const workspaceRoleScope = String(activeWorkspace?.roleKey || activeWorkspace?.role || '');
   const workspaceCacheScope = JSON.stringify([billingOrganizationId, String(activeWorkspace?.scopeId || ''), String(context.branchId || ''), workspaceRoleScope]);
-  const dashboard = useQuery({ queryKey: ['lab-platform', workspaceCacheScope, 'dashboard'], queryFn: getLabPlatformDashboard, refetchInterval: 30_000 });
-  // Membership roles arrive in a legacy vocabulary in some accounts, while
-  // IAM contexts use canonical dental_lab_* keys. Resolve both through one
-  // shared capability contract so sidebar links and in-page tabs never drift.
-  const memberRole = [
-    dashboard.data?.membershipRole,
-    activeWorkspace?.roleKey,
-    activeWorkspace?.role,
-  ].filter(Boolean).join(',').toLowerCase();
+  // The active organization-scoped membership is authoritative. Finance-only
+  // roles do not have lab.read and must not request the production dashboard.
+  const scopedAccess = resolveDentalLabRoleCapabilities(workspaceRoleScope);
+  const dashboardEnabled = shouldLoadDentalLabProductionDashboard(workspaceRoleScope);
+  const financeOnly = scopedAccess.canManageFinance && !dashboardEnabled;
+  const dashboard = useQuery({
+    queryKey: ['lab-platform', workspaceCacheScope, 'dashboard'],
+    queryFn: getLabPlatformDashboard,
+    enabled: dashboardEnabled,
+    refetchInterval: dashboardEnabled ? 30_000 : false,
+  });
+  // Backend membershipRole is a compatibility fallback, never an upgrade over
+  // the active scoped role selected by IAM.
+  const memberRole = [workspaceRoleScope, dashboard.data?.membershipRole].filter(Boolean).join(',').toLowerCase();
   const {
     canManageQc,
     canPerformQc,
@@ -352,7 +347,7 @@ export default function DentalLabPlatform() {
   const availableTabSignature = availableTabIds.join('|')
 
   useEffect(() => {
-    if (dashboard.isLoading || dashboard.isError || !dashboard.data) return
+    if (dashboardEnabled && (dashboard.isLoading || dashboard.isError || !dashboard.data)) return
     const allowedTabs = availableTabSignature ? availableTabSignature.split('|') : []
     const nextTab = resolveWorkspaceTab(requestedTab, allowedTabs, fallbackTab)
     setTab(nextTab)
@@ -362,7 +357,7 @@ export default function DentalLabPlatform() {
       else nextParams.set('tab', nextTab)
       setSearchParams(nextParams, { replace: true })
     }
-  }, [requestedTab, availableTabSignature, fallbackTab, dashboard.isLoading, dashboard.isError, dashboard.data, searchParams, setSearchParams])
+  }, [requestedTab, availableTabSignature, fallbackTab, dashboardEnabled, dashboard.isLoading, dashboard.isError, dashboard.data, searchParams, setSearchParams])
 
   const effectiveTab = !canReadProduction && tab === 'board' && canManageFinance ? 'finance'
     : !canReadProduction && tab === 'board' && canManageShipping ? 'shipping'
@@ -420,42 +415,68 @@ export default function DentalLabPlatform() {
     for (const order of orders.data || []) (map[order.status] ||= []).push(order);
     return map;
   }, [orders.data]);
+  // Keep the complete stage filter available, but do not fill the default board
+  // with empty columns. Selecting a stage still reveals its explicit empty state.
+  const visibleBoardStages = useMemo(
+    () => getVisibleDentalLabBoardStages(STAGES, grouped, filter),
+    [grouped, filter],
+  );
 
-  if (dashboard.isLoading) return <div className="p-6"><Card padding="lg"><div className="h-32 animate-pulse rounded-xl bg-surface-2" /></Card></div>;
-  if (dashboard.isError) return <div className="p-6"><QueryError what="кабинет лаборатории" onRetry={() => dashboard.refetch()} /></div>;
-  const d = dashboard.data;
+  if (dashboardEnabled && dashboard.isLoading) return <div className="p-6"><Card padding="lg"><div className="h-32 animate-pulse rounded-xl bg-surface-2" /></Card></div>;
+  if (dashboardEnabled && dashboard.isError) return <div className="p-6"><QueryError what="кабинет лаборатории" onRetry={() => dashboard.refetch()} /></div>;
+  const d = dashboard.data || (financeOnly ? {
+    lab: { id: activeWorkspace?.scopeId || '', name: activeWorkspace?.name || 'Зуботехническая лаборатория' },
+    membershipRole: workspaceRoleScope,
+    totals: { all: 0, active: 0, dueSoon: 0, overdue: 0 },
+    byStatus: {},
+    priority: [],
+  } : undefined);
   if (!d) return <div className="p-6"><QueryError what="данные кабинета лаборатории" onRetry={() => dashboard.refetch()} /></div>;
 
+  const tabs = [
+    ...(canPerformQc ? [{ id: 'quality', label: 'Контроль качества', icon: <CheckCircle2 size={14} /> }] : []),
+    ...(canReadProduction ? [
+      { id: 'board', label: 'Производство', icon: <Wrench size={14} /> },
+      { id: 'priority', label: 'Приоритет', icon: <AlertTriangle size={14} /> },
+      { id: 'materials', label: 'Материалы', icon: <PackageCheck size={14} /> },
+    ] : []),
+    ...(canManageQc ? [
+      { id: 'team', label: 'Команда', icon: <Users size={14} /> },
+      { id: 'services', label: 'Услуги и цены', icon: <PackageCheck size={14} /> },
+    ] : []),
+    ...(canManageShipping ? [{ id: 'shipping', label: 'Выдача и доставка', icon: <Truck size={14} /> }] : []),
+    ...(canManageFinance ? [{ id: 'finance', label: 'Финансы', icon: <Wallet size={14} /> }] : []),
+  ];
   const roleGuide = !canReadProduction && canManageFinance
     ? {
-        role: 'Финансовый специалист',
+        role: resolveDentalLabRoleLabel(memberRole),
         heading: 'Работайте со счетами и выплатами лаборатории',
         description: 'Ваш основной раздел — финансы. Проверяйте выставленные счета, состояние расчётов и выплаты. Производственные действия остаются у назначенных сотрудников.',
         steps: ['Откройте финансовый раздел', 'Проверьте счета и доступный баланс', 'Подайте заявку на выплату и отслеживайте её статус'],
       }
     : !canReadProduction && canManageShipping
       ? {
-          role: 'Сотрудник доставки',
+          role: resolveDentalLabRoleLabel(memberRole),
           heading: 'Передавайте готовые работы клиникам',
           description: 'Здесь собраны заказы, которые ожидают отправки или выдачи. Фиксируйте перевозчика, отслеживание и подтверждение вручения.',
           steps: ['Откройте выдачу и доставку', 'Зарегистрируйте отправку или самовывоз', 'Подтвердите вручение с доказательством доставки'],
         }
       : canManageQc
         ? {
-            role: 'Руководитель лаборатории',
+            role: resolveDentalLabRoleLabel(memberRole),
             heading: 'Управляйте производством и сроками заказов',
             description: 'Начните с производственной доски. Назначайте ответственных, контролируйте контроль качества, переделки и отгрузки.',
-            steps: ['Проверьте новые и просроченные заказы', 'Назначьте техника и проконтролируйте QC', 'Завершите выдачу и проверьте финансовое закрытие'],
+            steps: ['Проверьте новые и просроченные заказы', 'Назначьте техника и проконтролируйте качество изготовления', 'Завершите выдачу и проверьте финансовое закрытие'],
           }
         : memberRole.includes('qc')
           ? {
-              role: 'Специалист контроля качества',
+              role: resolveDentalLabRoleLabel(memberRole),
               heading: 'Проверяйте работы, ожидающие контроля качества',
               description: 'Ваш список содержит именно те заказы, которые ожидают контроля качества. Проверьте каждый обязательный пункт, зафиксируйте результат и при несоответствии укажите причину для переделки.',
-              steps: ['Откройте очередь контроля качества', 'Проверьте посадку, края, оттенок, окклюзию и комплектность', 'Подтвердите прохождение QC или оформите переделку с замечанием'],
+              steps: ['Откройте очередь контроля качества', 'Проверьте посадку, края, оттенок, окклюзию и комплектность', 'Подтвердите качество работы или оформите переделку с замечанием'],
             }
           : {
-              role: 'Сотрудник производства',
+              role: resolveDentalLabRoleLabel(memberRole),
               heading: 'Выполняйте назначенные лабораторные работы',
               description: 'Ваш основной рабочий маршрут — приоритетные заказы и материалы. Открывайте карточку работы, проверяйте срок и отмечайте следующий выполненный этап.',
               steps: ['Откройте приоритетные задачи', 'Проверьте срок и требования к работе', 'Обновите статус своего этапа'],
@@ -464,13 +485,15 @@ export default function DentalLabPlatform() {
   return (
     <div className="max-w-full space-y-6 overflow-x-hidden p-4 sm:p-6">
       {context.patientId || context.caseId ? <EcosystemRelationRail node="lab-order" title="Клинический контекст заказа" patientId={context.patientId} caseId={context.caseId} branchId={context.branchId} organizationId={context.organizationId} /> : null}
-      <PageHeader title={d.lab.name} subtitle="Dental Lab · производство, контроль качества и выдача" icon={<FlaskConical size={22} />} actions={<Button size="sm" variant="ghost" onClick={() => { dashboard.refetch(); if (canReadOrders) orders.refetch(); if (effectiveTab === 'finance' && canManageFinance) finance.refetch(); }}><RefreshCw size={15} /> Обновить</Button>} />
+      <PageHeader title={d.lab.name} subtitle="Зуботехническая лаборатория · заказы, производство, контроль качества и выдача" icon={<FlaskConical size={22} />} actions={<Button size="sm" variant="ghost" onClick={() => { if (dashboardEnabled) dashboard.refetch(); if (canReadOrders) orders.refetch(); if (effectiveTab === 'finance' && canManageFinance) finance.refetch(); }}><RefreshCw size={15} /> Обновить</Button>} />
       <WorkspaceRoleStart
+        compact
         roleLabel={roleGuide.role}
         heading={roleGuide.heading}
         description={roleGuide.description}
         steps={roleGuide.steps}
       />
+      {dashboardEnabled && <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
           ['В работе', d.totals.active, <Wrench size={18} />],
@@ -485,25 +508,42 @@ export default function DentalLabPlatform() {
           <div className="flex items-center gap-2 text-xs text-txt-muted"><CheckCircle2 size={15} /> {d.totals.all} заказов</div>
         </div>
       </Card>
+      </>}
       {effectiveTab === 'board' && <>
-        <div className="flex gap-2 overflow-x-auto pb-1">
+        <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Фильтр по этапам производства">
           <Button size="sm" variant={!filter ? 'secondary' : 'ghost'} onClick={() => setFilter(undefined)}>Все</Button>
           {STAGES.map((stage) => <Button key={stage.id} size="sm" variant={filter === stage.id ? 'secondary' : 'ghost'} onClick={() => setFilter(stage.id)}>{stage.label} {d.byStatus[stage.id] || 0}</Button>)}
         </div>
-        <div className="grid gap-4 xl:grid-cols-4 2xl:grid-cols-6">
-          {(filter ? [{ id: filter, label: STAGES.find((s) => s.id === filter)?.label || filter }] : STAGES).map((stage) => (
-            <section key={stage.id} className="min-w-0 space-y-3 rounded-2xl bg-surface-0/60 p-2">
-              <div className="flex items-center justify-between px-1"><h3 className="text-xs font-semibold text-txt-secondary">{stage.label}</h3><Badge variant="outline">{grouped[stage.id]?.length || 0}</Badge></div>
-              {(grouped[stage.id] || []).slice(0, expandedStages[stage.id] ? undefined : 20).map((order) => <OrderCard key={order.id} order={order} workspaceCacheScope={workspaceCacheScope} canManageQc={canManageQc} canPerformQc={canPerformQc} canManageShipping={canManageShipping} canManageFinance={canManageFinance} invoiceBusy={invoiceMutation.isPending} onIssueInvoice={(id) => invoiceMutation.mutate(id)} canAssignTechnician={canManageQc} canViewDetails={canManageQc || canReadProduction} technicians={technicians} assignmentBusy={technicianMutation.isPending} onAssignTechnician={(id, technicianId) => technicianMutation.mutate({ id, technicianId })} qcBusy={qcMutation.isPending} remakeBusy={remakeMutation.isPending} shipmentBusy={shipmentMutation.isPending} deliveryBusy={deliveryMutation.isPending} onQc={(id, checks, note) => qcMutation.mutate({ id, checks, note })} onRemakeDecision={(id, decision, note) => remakeMutation.mutate({ id, decision, note })} onStatus={(id, status) => statusMutation.mutate({ id, status })} onDispatch={(id, body) => shipmentMutation.mutate({ id, body })} onConfirmDelivery={(id, body) => deliveryMutation.mutate({ id, body })} />)}
-               {(grouped[stage.id]?.length || 0) > 20 && (
-                 <Button size="sm" variant="ghost" className="min-h-10 w-full" onClick={() => setExpandedStages((current) => ({ ...current, [stage.id]: !current[stage.id] }))}>
-                   {expandedStages[stage.id] ? 'Свернуть' : 'Показать ещё ' + ((grouped[stage.id]?.length || 0) - 20)}
-                 </Button>
-               )}
-              {!grouped[stage.id]?.length && <div className="rounded-xl border border-dashed border-bdr-subtle p-5 text-center text-xs text-txt-muted">Нет работ</div>}
-            </section>
-          ))}
-        </div>
+        {orders.isLoading ? (
+          <Card padding="lg"><p className="m-0 text-sm text-txt-muted">Загружаем производственную очередь…</p></Card>
+        ) : orders.isError ? (
+          <QueryError what="производственную очередь" onRetry={() => void orders.refetch()} />
+        ) : visibleBoardStages.length === 0 ? (
+          <Card padding="lg">
+            <div className="flex flex-col items-start gap-2">
+              <p className="m-0 text-sm font-semibold text-txt-primary">Производственная очередь пока пуста</p>
+              <p className="m-0 max-w-2xl text-xs leading-5 text-txt-muted">
+                Новые заказы появятся здесь после того, как клиника отправит заявку и лаборатория примет её в работу.
+                Этапы производства остаются доступны в фильтре выше.
+              </p>
+            </div>
+          </Card>
+        ) : (
+          <div className="grid gap-4 xl:grid-cols-4 2xl:grid-cols-6">
+            {visibleBoardStages.map((stage) => (
+              <section key={stage.id} className="min-w-0 space-y-3 rounded-2xl bg-surface-0/60 p-2">
+                <div className="flex items-center justify-between px-1"><h3 className="text-xs font-semibold text-txt-secondary">{stage.label}</h3><Badge variant="outline">{grouped[stage.id]?.length || 0}</Badge></div>
+                {(grouped[stage.id] || []).slice(0, expandedStages[stage.id] ? undefined : 20).map((order) => <OrderCard key={order.id} order={order} workspaceCacheScope={workspaceCacheScope} canManageQc={canManageQc} canPerformQc={canPerformQc} canManageShipping={canManageShipping} canManageFinance={canManageFinance} invoiceBusy={invoiceMutation.isPending} onIssueInvoice={(id) => invoiceMutation.mutate(id)} canAssignTechnician={canManageQc} canViewDetails={canManageQc || canReadProduction} technicians={technicians} assignmentBusy={technicianMutation.isPending} onAssignTechnician={(id, technicianId) => technicianMutation.mutate({ id, technicianId })} qcBusy={qcMutation.isPending} remakeBusy={remakeMutation.isPending} shipmentBusy={shipmentMutation.isPending} deliveryBusy={deliveryMutation.isPending} onQc={(id, checks, note) => qcMutation.mutate({ id, checks, note })} onRemakeDecision={(id, decision, note) => remakeMutation.mutate({ id, decision, note })} onStatus={(id, status) => statusMutation.mutate({ id, status })} onDispatch={(id, body) => shipmentMutation.mutate({ id, body })} onConfirmDelivery={(id, body) => deliveryMutation.mutate({ id, body })} />)}
+                {(grouped[stage.id]?.length || 0) > 20 && (
+                  <Button size="sm" variant="ghost" className="min-h-10 w-full" onClick={() => setExpandedStages((current) => ({ ...current, [stage.id]: !current[stage.id] }))}>
+                    {expandedStages[stage.id] ? 'Свернуть' : 'Показать ещё ' + ((grouped[stage.id]?.length || 0) - 20)}
+                  </Button>
+                )}
+                {!grouped[stage.id]?.length && <div className="rounded-xl border border-dashed border-bdr-subtle p-5 text-center text-xs text-txt-muted">На этом этапе пока нет заказов</div>}
+              </section>
+            ))}
+          </div>
+        )}
       </>}
       {effectiveTab === 'priority' && <div className="grid gap-3 lg:grid-cols-2">{d.priority.map((order) => <OrderCard key={order.id} order={order} workspaceCacheScope={workspaceCacheScope} canManageQc={canManageQc} canPerformQc={canPerformQc} canManageShipping={canManageShipping} canManageFinance={canManageFinance} invoiceBusy={invoiceMutation.isPending} onIssueInvoice={(id) => invoiceMutation.mutate(id)} canAssignTechnician={canManageQc} canViewDetails={canManageQc || canReadProduction} technicians={technicians} assignmentBusy={technicianMutation.isPending} onAssignTechnician={(id, technicianId) => technicianMutation.mutate({ id, technicianId })} qcBusy={qcMutation.isPending} remakeBusy={remakeMutation.isPending} shipmentBusy={shipmentMutation.isPending} deliveryBusy={deliveryMutation.isPending} onQc={(id, checks, note) => qcMutation.mutate({ id, checks, note })} onRemakeDecision={(id, decision, note) => remakeMutation.mutate({ id, decision, note })} onStatus={(id, status) => statusMutation.mutate({ id, status })} onDispatch={(id, body) => shipmentMutation.mutate({ id, body })} onConfirmDelivery={(id, body) => deliveryMutation.mutate({ id, body })} />)}{!d.priority.length && <Card padding="lg"><p className="text-sm text-txt-muted">Критических работ сейчас нет.</p></Card>}</div>}
       {effectiveTab === 'quality' && <div className="space-y-3">

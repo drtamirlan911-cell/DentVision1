@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { useAuth } from '@/store/auth.store';
 import {
   Archive,
   ArchiveRestore,
@@ -14,6 +13,8 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
+
+import { useAuth } from '@/store/auth.store';
 import { RequireWorkspaceScope } from '@/components/auth/RequireWorkspaceScope';
 import { Badge } from '@/components/ui/ds/Badge';
 import { Button } from '@/components/ui/ds/Button';
@@ -23,6 +24,7 @@ import { Input, Textarea } from '@/components/ui/ds/Input';
 import { ListSkeleton } from '@/components/ui/ds/Skeleton';
 import { Modal } from '@/components/ui/ds/Modal';
 import { PageHeader, StatCard } from '@/components/ui/ds/StatCard';
+import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import * as api from '@/utils/api';
 import AcademyTeamTab from './AcademyTeamTab';
 
@@ -167,7 +169,7 @@ function AcademyContextPrompt() {
           </div>
           <p className="text-sm leading-6 text-txt-secondary">
             Данные курсов и учащихся открываются только в контексте принадлежащей вам академии.
-            Выберите академию через единый переключатель организации и филиала в верхней панели DentVision.
+            Нажмите на название организации в верхней панели DentVision, выберите академию и вернитесь сюда.
           </p>
         </CardContent>
       </Card>
@@ -532,6 +534,20 @@ function AcademyManagement() {
         )}
       />
 
+      {tab === 'courses' && !requestedSection && (
+        <WorkspaceRoleStart
+          roleLabel={activeWorkspace?.roleLabel || 'Руководитель академии'}
+          heading="Управляйте курсами и набором учащихся"
+          description="Сначала создайте курс с описанием и первым уроком. Проверьте учебные материалы, затем опубликуйте курс в каталоге. После старта обучения отслеживайте зачисления и прогресс учащихся."
+          steps={[
+            'Создайте курс, заполните описание и добавьте первый урок',
+            'Проверьте материалы и опубликуйте курс для новых учащихся',
+            'Следите за зачислениями, доступом и прогрессом обучения',
+          ]}
+          compact
+        />
+      )}
+
       {notice && (
         <div
           role="status"
@@ -565,6 +581,7 @@ function AcademyManagement() {
 
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+
           {tab !== 'team' && (
             <div className="w-full sm:max-w-xs">
               <Input

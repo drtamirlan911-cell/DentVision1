@@ -408,7 +408,8 @@
     "click_status": "Click → status",
     "status_surface": "Status → surface coloring",
     "tooth_status": "Tooth Status",
-    "surfaces_hint": "Surfaces — color, then M / O / D / B / L",
+    "surfaces_hint": "Codes depend on tooth type: anterior I/V, posterior O/B; M/D are contact sides, L is lingual/palatal.",
+    "surface_legend": "M mesial · D distal · I incisal edge · O occlusal · V labial/vestibular · B buccal · L lingual/palatal",
     "surface_m": "M",
     "surface_o": "O",
     "surface_d": "D",
@@ -419,6 +420,8 @@
     "surface_dist": "dist.",
     "surface_bucc": "bucc.",
     "surface_ling": "ling.",
+    "surface_inc": "inc.",
+    "surface_vest": "vest.",
     "single_root": "single-root",
     "double_root": "double-root",
     "triple_root": "triple-root",
@@ -480,7 +483,11 @@
     "action_note": "Note",
     "action_photo": "Photo",
     "action_clear": "Clear",
-    "tool_hint_active": "Tool: {{tool}} — click a tooth"
+    "tool_hint_active": "Tool: {{tool}} — click a tooth",
+    "filled": "Filling",
+    "extracted": "Extracted",
+    "fracture": "Fracture or chip",
+    "inflammation": "Inflammation"
   },
   "ai": {
     "thinking": "Thinking...",
@@ -1364,16 +1371,19 @@
     "welcome": "Welcome, {{name}}",
     "login": "Sign in as patient",
     "register": "Register",
-    "link_hint": "After registration, ask your clinic to link your account to your patient card",
+    "link_hint": "After registering, ask your clinic to send you a one-time link to connect your patient record.",
     "tabs": {
       "assistant": "Assistant",
       "appointments": "Appointments",
-      "treatments": "Treatment",
+      "treatments": "Treatment plans",
       "visits": "Visits",
       "payments": "Payments",
       "documents": "Documents",
       "diagnostics": "Diagnostics",
-      "access": "Clinic access"
+      "access": "Clinic access",
+      "medicalHistory": "Medical history",
+      "profile": "Profile",
+      "dentition": "Dental chart"
     },
     "loading": "Loading...",
     "error": "Failed to load data",
@@ -1390,7 +1400,11 @@
       "documents": "No documents",
       "documents_desc": "Clinic documents will be available here",
       "diagnostics": "No referrals",
-      "diagnostics_desc": "Diagnostic referrals will appear here"
+      "diagnostics_desc": "Diagnostic referrals will appear here",
+      "treatmentPlans": "No published treatment plans",
+      "treatmentPlans_desc": "A plan will appear here after your doctor approves and publishes it.",
+      "medicalHistory": "Medical history has not been filled in yet",
+      "medicalHistory_desc": "Health information, allergies and medications will appear here after your clinic adds them."
     },
     "book_online": "Book online",
     "appointments": {
@@ -1399,13 +1413,32 @@
       "clinic": "Clinic",
       "date": "Date",
       "time": "Time",
-      "status": "Status"
+      "status": "Status",
+      "cancel": "Cancel appointment",
+      "cancelTitle": "Cancel appointment",
+      "cancelMessage": "Cancel the appointment on {{date}} at {{time}}?",
+      "confirmCancel": "Yes, cancel",
+      "cancelled": "Appointment cancelled",
+      "cancelError": "Could not cancel the appointment",
+      "loadMore": "Load more appointments",
+      "loadMoreError": "Could not load more appointments. Please try again."
     },
     "treatments": {
       "procedure": "Procedure",
       "tooth": "Tooth",
       "cost": "Cost",
-      "date": "Date"
+      "date": "Date",
+      "planVersion": "Treatment plan #{{version}}",
+      "published": "Published by your doctor",
+      "stage": "Stage {{number}}",
+      "quantity": "Quantity",
+      "unitPrice": "Unit price",
+      "expiry": "Valid until",
+      "noExpiry": "No expiry date",
+      "total": "Plan total",
+      "planNotice": "This is an approved treatment plan. It does not mean that the listed procedures have already been completed.",
+      "loadMore": "Load more plans",
+      "loadMoreError": "Could not load more treatment plans. Please try again."
     },
     "visits": {
       "diagnosis": "Diagnosis",
@@ -1414,7 +1447,17 @@
       "prescription": "Prescription",
       "doctor": "Doctor",
       "clinic": "Clinic",
-      "date": "Date"
+      "date": "Date",
+      "complaints": "Complaints",
+      "anamnesis": "Medical background",
+      "treatment": "Treatment performed",
+      "loadMore": "Load earlier visits",
+      "loadMoreError": "Could not load the next records. Please try again.",
+      "icd10": "ICD-10 code",
+      "treatmentPlan": "Treatment plan",
+      "proceduresDone": "Procedures performed",
+      "prescriptions": "Prescriptions and recommendations",
+      "nextVisitDate": "Next visit"
     },
     "payments": {
       "summary": {
@@ -1426,7 +1469,9 @@
       "date": "Date",
       "amount": "Amount",
       "status": "Status",
-      "pay": "Pay"
+      "pay": "Pay",
+      "loadMore": "Load more invoices",
+      "loadMoreError": "Could not load more invoices. Please try again."
     },
     "documents": {
       "title": "Document",
@@ -1451,7 +1496,9 @@
       "apply_signature": "Apply Signature",
       "document_content_missing": "Document content is missing",
       "signed_page_title": "Document signed",
-      "signed_by": "Signed by: {{name}}"
+      "signed_by": "Signed by: {{name}}",
+      "loadMore": "Load more documents",
+      "loadMoreError": "Could not load more documents. Please try again."
     },
     "diagnostics": {
       "study": "Study",
@@ -1461,7 +1508,9 @@
       "lab": "Laboratory",
       "report": "Report",
       "cost": "Cost",
-      "no_report": "No report available"
+      "no_report": "No report available",
+      "loadMore": "Load more studies",
+      "loadMoreError": "Could not load more diagnostic results. Please try again."
     },
     "publicBooking": {
       "title": "Online booking",
@@ -1526,6 +1575,66 @@
       "submit": "Book appointment",
       "next": "Next",
       "back": "Back"
+    },
+    "medicalHistory": {
+      "title": "Medical history",
+      "updated": "Last updated",
+      "note": "This information was provided by your clinic. Ask your doctor to update your record if anything is incorrect or your health changes.",
+      "fields": {
+        "allergies": "Allergies",
+        "chronicDiseases": "Chronic conditions",
+        "medications": "Current medications",
+        "surgeries": "Surgeries and procedures",
+        "complaints": "Complaints",
+        "anamnesis": "Medical background",
+        "bloodType": "Blood type",
+        "conditions": "Health conditions",
+        "other": "Additional information"
+      },
+      "clinicNotes": "Clinical notes from your patient record"
+    },
+    "claim": {
+      "title": "Link your patient record",
+      "description": "Ask your clinic administrator for a single-use invitation link and paste it here. It links your account only to the patient record selected by the clinic.",
+      "inviteLink": "Single-use clinic invitation",
+      "placeholder": "Paste invitation link or token",
+      "hint": "The invitation expires after 48 hours and can be used once. Do not forward it to anyone else.",
+      "submit": "Link patient record",
+      "privacy": "The server stores only a protected invitation hash. The link becomes invalid after a successful claim.",
+      "invalidToken": "Paste a valid invitation issued by your clinic.",
+      "success": "Your patient record is now linked.",
+      "error": "Could not link the record. Ask your clinic for a new invitation."
+    },
+    "profile": {
+      "title": "My details",
+      "fullName": "Full name",
+      "birthDate": "Date of birth",
+      "phone": "Phone",
+      "email": "Email",
+      "address": "Address",
+      "clinicManaged": "Your clinic manages your name and date of birth. Keep your contact details up to date so the clinic can reach you.",
+      "save": "Save changes",
+      "saved": "Contact details saved.",
+      "saveError": "Could not save your contact details."
+    },
+    "dentition": {
+      "title": "Dental chart",
+      "description": "Findings from your medical record as of its latest update. Select a tooth to view its diagnosis and marked surfaces.",
+      "permanent": "Permanent",
+      "primary": "Primary",
+      "findings": "Teeth with recorded findings: {{count}}",
+      "legend": "Colored areas show tooth conditions and surfaces recorded by your clinician.",
+      "toothDetails": "Tooth details",
+      "selectTooth": "Select a tooth in the chart to see its recorded condition.",
+      "tooth": "Tooth",
+      "status": "Condition",
+      "diagnosis": "Diagnosis",
+      "surfaces": "Marked surfaces",
+      "note": "Clinician note",
+      "notAssessed": "No examination finding is recorded for this tooth.",
+      "emptyTitle": "Your dental chart is not available yet",
+      "emptyDescription": "The chart will appear here after your clinic records an examination.",
+      "readOnlyNotice": "This chart is view-only. Contact your dentist with questions about a diagnosis or treatment."
     }
   },
   "presentation": {

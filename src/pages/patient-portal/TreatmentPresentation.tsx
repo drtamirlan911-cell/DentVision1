@@ -128,8 +128,8 @@ export default function TreatmentPresentation() {
 
   const openPatientRegistration = () => {
     if (!releaseId) return
-    const returnTo = `/plan/${encodeURIComponent(releaseId)}`
-    window.location.assign(`/register?role=patient&returnTo=${encodeURIComponent(returnTo)}`)
+    const returnUrl = '/patient-portal?portal=patient'
+    window.location.assign(`/login?portal=patient&register=1&returnUrl=${encodeURIComponent(returnUrl)}`)
   }
 
   if (isLoading) {

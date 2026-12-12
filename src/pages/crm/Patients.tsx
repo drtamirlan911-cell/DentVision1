@@ -1,10 +1,10 @@
-﻿import React, { useState, useCallback, useEffect, useMemo } from 'react'
+﻿import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useOutletContext, useSearchParams, useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   UserPlus, Search, ArrowLeft, Phone, Mail, MapPin, Calendar, FileText, Camera,
   AlertTriangle, CreditCard, History, Smile, Star, User, Send, Trash2, Receipt, RefreshCw,
-  Microscope,
+  Microscope, Link2,
 } from 'lucide-react'
 import { useToast } from '@/components/ui/ds/Toast'
 import { useAuth } from '@/store/auth.store'
@@ -24,6 +24,9 @@ import { Avatar } from '../../components/ui/ds/Avatar'
 import { PaymentQrPanel } from '@/components/payments/PaymentQrPanel'
 import { Odontogram3D, SurfaceEditor, AutoTreatmentPlan, ToothLegend } from '../../components/Odontogram3D'
 import { syncOdontogramToTreatmentPlan } from '@/lib/odontogram-plan-sync'
+import { canManagePatientPhotos, getPatientPhotoToothNumber, parsePatientPhotoToothNumber } from '@/lib/patient-photo'
+import { canReadClinicalPatientChart, canReadPatientBilling } from '@/lib/patient-access'
+import { getSurfaceDisplayKey, statusLabel, type SurfaceKey } from '@/lib/odontogram'
 import { T, PATIENT_CATEGORY, calculateAge, formatPhone, fd, tg, gid, today } from '../../utils/constants'
 import { cn, formatMoney } from '../../lib/utils'
 import { isOnlineQrMethod } from '@/utils/payMethod'
@@ -100,22 +103,22 @@ export default function Patients() {
   const outlet = useOutletContext<OutletContext>() || ({} as OutletContext)
   const { user, clinic: authClinic, roleInfo, role, effectiveRole, permissions, pages } = useAuth()
   const activeRole = String(effectiveRole || role || user?.role || '').toUpperCase()
-  const chartRole = ['OWNER', 'DIRECTOR', 'ADMIN', 'DOCTOR', 'SUPERADMIN', 'CASHIER'].includes(activeRole)
-  const canReadClinicalChart = chartRole
   const permissionList = Array.isArray(permissions) ? permissions : []
   const permissionsNotLoaded = permissionList.length === 0
-  const canReadBilling = permissionList.includes('*') || permissionList.some(key => ['billing.read', 'billing.write', 'billing.manage', 'billing.delete'].includes(key)) || (permissionsNotLoaded && chartRole)
+  const readOnly = !!roleInfo?.readOnly
+  const canReadClinicalChart = canReadClinicalPatientChart(permissionList, activeRole, !permissionsNotLoaded)
+  const canManagePhotos = canManagePatientPhotos(permissionList, activeRole, !permissionsNotLoaded, readOnly)
+  const canReadBilling = canReadPatientBilling(permissionList, activeRole, !permissionsNotLoaded)
   const canWriteBilling = permissionList.includes('*') || permissionList.some(key => ['billing.write', 'billing.manage'].includes(key)) || (permissionsNotLoaded && ['OWNER', 'DIRECTOR', 'ADMIN', 'SUPERADMIN', 'CASHIER'].includes(activeRole))
   const canReadPatientSummary = canReadClinicalChart && canReadBilling
-  const canEditPatient = permissionList.includes('*') || permissionList.some(key => ['patients.write', 'patient.write'].includes(key)) || (permissionsNotLoaded && ['OWNER', 'DIRECTOR', 'ADMIN', 'DOCTOR', 'SUPERADMIN', 'CASHIER'].includes(activeRole))
+  const canEditPatient = permissionList.includes('*') || (permissionList.some(key => ['patients.write', 'patient.write'].includes(key)) && permissionList.includes('medical.read')) || (permissionsNotLoaded && ['OWNER', 'DIRECTOR', 'ADMIN', 'DOCTOR', 'SUPERADMIN'].includes(activeRole))
   const canAccessDiagnostics = (Array.isArray(pages) && pages.some(page => ['diagnostics-referrals', 'diagnostics-results', 'diagnostics-referral-create'].includes(page))) || ((!Array.isArray(pages) || pages.length === 0) && ['OWNER', 'DIRECTOR', 'ADMIN', 'DOCTOR', 'ASSISTANT', 'LAB'].includes(activeRole))
-  const readOnly = !!roleInfo?.readOnly
   const clinicId = outlet.clinic?.id || authClinic?.id || user?.clinicId || ''
   const clinic = (outlet.clinic?.id ? outlet.clinic : authClinic) || ({ id: clinicId } as Clinic)
   const navigate = useNavigate()
   const { patients, appointments, receipts, upsertPatient, deletePatient, upsertReceipt, isLoading: crmLoading, isError: crmError, refetchCore } = useDataQuery(clinicId || undefined)
   const { toast, showToast, clearToast } = useToast()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
 
   const [selected, setSelected] = useState<Patient | null>(null)
   /** Диалог пополнения баланса: открыт и введённая сумма. */
@@ -143,11 +146,22 @@ export default function Patients() {
   const [iinChecking, setIinChecking] = useState(false)
   const noIin = Boolean(form.noIinReason)
   const [editPatient, setEditPatient] = useState<Patient | null>(null)
+  const [portalInviteUrl, setPortalInviteUrl] = useState('')
   const [teethState, setTeethState] = useState<Record<number, any>>({})
   const [selectedTooth, setSelectedTooth] = useState<number | null>(null)
   const [filterCat, setFilterCat] = useState('all')
-  const [photos, setPhotos] = useState<Array<{ id: string; url: string; category: string; date: string; name: string }>>([])
+  const [photos, setPhotos] = useState<Array<{ id: string; url: string; category: string; date: string; name: string; toothNumber: number | null }>>([])
+  const [photosPatientId, setPhotosPatientId] = useState<string | null>(null)
+  const photoLoadRequest = useRef(0)
+  const activePhotosPatientId = useRef<string | null>(selected?.id || null)
+  const [photoToothNumber, setPhotoToothNumber] = useState<number | null>(() => parsePatientPhotoToothNumber(params.get('tooth')))
   const [photoCategory, setPhotoCategory] = useState('smile')
+  const photosForCategory = canReadClinicalChart && photosPatientId === selected?.id
+    ? photos.filter((photo) => photo.category === photoCategory)
+    : []
+  const visiblePhotos = photoToothNumber === null
+    ? photosForCategory
+    : photosForCategory.filter((photo) => photo.toothNumber === photoToothNumber)
   const [photosLoading, setPhotosLoading] = useState(false)
   const [payment, setPayment] = useState(EMPTY_PAYMENT)
   const [pendingPay, setPendingPay] = useState<any>(null)
@@ -161,6 +175,10 @@ export default function Patients() {
   } | null>(null)
   const [openPlanIds, setOpenPlanIds] = useState<Set<string>>(new Set())
   const [patientReferrals, setPatientReferrals] = useState<any[]>([])
+  const [patientAudit, setPatientAudit] = useState<any[]>([])
+  const [patientAuditPatientId, setPatientAuditPatientId] = useState<string | null>(null)
+  const visiblePatientAudit = canReadClinicalChart && activeTab === 'history' && patientAuditPatientId === selected?.id ? patientAudit : []
+  const [patientAuditLoading, setPatientAuditLoading] = useState(false)
   const [ccStatus, setCcStatus] = useState<'none' | 'pending' | 'approved' | 'declined' | null>(null)
   const [ccRequesting, setCcRequesting] = useState(false)
 
@@ -188,6 +206,34 @@ export default function Patients() {
       setCcRequesting(false)
     }
   }, [selected?.id, ccRequesting, showToast])
+
+  useEffect(() => {
+    if (!selected?.id || activeTab !== 'history' || !canReadClinicalChart) {
+      setPatientAudit([])
+      setPatientAuditPatientId(null)
+      setPatientAuditLoading(false)
+      return
+    }
+    let cancelled = false
+    setPatientAudit([])
+    setPatientAuditPatientId(null)
+    setPatientAuditLoading(true)
+    api.getPatientOdontogramHistory(selected.id)
+      .then((rows) => {
+        if (!cancelled) {
+          setPatientAudit(rows || [])
+          setPatientAuditPatientId(selected.id)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPatientAudit([])
+          setPatientAuditPatientId(selected.id)
+        }
+      })
+      .finally(() => { if (!cancelled) setPatientAuditLoading(false) })
+    return () => { cancelled = true }
+  }, [selected?.id, activeTab, canReadClinicalChart])
 
   useEffect(() => {
     if (selected?.id && activeTab === 'diagnostics' && canAccessDiagnostics) {
@@ -222,6 +268,10 @@ export default function Patients() {
   const duplicates = useMemo(() => findDuplicatePatients(patients), [patients])
 
   useEffect(() => {
+    setPhotoToothNumber(parsePatientPhotoToothNumber(params.get('tooth')))
+  }, [params])
+
+  useEffect(() => {
     const pid = params.get('patient')
     const tab = params.get('tab')
     if (pid && patients.length) {
@@ -241,11 +291,11 @@ export default function Patients() {
     if (tab) {
       const allowed = tab === 'info'
         || (canReadClinicalChart && ['odontogram', 'photos', 'history'].includes(tab))
-        || (canReadPatientSummary && tab === 'payment')
+        || (canReadBilling && tab === 'payment')
         || (canAccessDiagnostics && tab === 'diagnostics')
       setActiveTab(allowed ? tab : 'info')
     }
-  }, [params, patients, canReadClinicalChart, canReadPatientSummary, canAccessDiagnostics])
+  }, [params, patients, canReadClinicalChart, canReadPatientSummary, canReadBilling, canAccessDiagnostics])
 
   useEffect(() => {
     if (!selected?.id || !canReadPatientSummary) { setPatientSummary(null); return }
@@ -289,32 +339,48 @@ export default function Patients() {
       url: String(img.url || ''),
       category: derivedCategory,
       date,
-      name: String(img.name || ''),
+      name: String(img.name || meta?.originalName || ''),
+      toothNumber: getPatientPhotoToothNumber(meta),
     }
   }
 
-  const loadPhotos = async (patientId: string) => {
+  const loadPhotos = useCallback(async (patientId: string) => {
+    // An upload may finish after the user has switched patients. Never let an
+    // older closure initiate a request for a patient that is no longer active.
+    if (activePhotosPatientId.current !== patientId) return
+    const requestId = ++photoLoadRequest.current
+    setPhotos([])
+    setPhotosPatientId(null)
     setPhotosLoading(true)
     try {
       const list = await api.getPatientImages(patientId)
+      if (photoLoadRequest.current !== requestId || activePhotosPatientId.current !== patientId) return
       setPhotos((list || []).map(mapPatientImageToUi))
+      setPhotosPatientId(patientId)
     } catch {
-      setPhotos([])
+      if (photoLoadRequest.current === requestId && activePhotosPatientId.current === patientId) {
+        setPhotos([])
+        setPhotosPatientId(patientId)
+      }
     } finally {
-      setPhotosLoading(false)
+      if (photoLoadRequest.current === requestId) setPhotosLoading(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
+    activePhotosPatientId.current = selected?.id || null
     if (!selected?.id || !canReadClinicalChart) {
+      photoLoadRequest.current += 1
       setPhotos([])
+      setPhotosPatientId(null)
       setPhotosLoading(false)
       return
     }
-    loadPhotos(selected.id)
-    // loadPhotos defined inline, varies per render
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected?.id, canReadClinicalChart])
+    void loadPhotos(selected.id)
+    return () => {
+      photoLoadRequest.current += 1
+    }
+  }, [selected?.id, canReadClinicalChart, loadPhotos])
 
   useEffect(() => {
     const iin = normalizeIin(search)
@@ -339,6 +405,7 @@ export default function Patients() {
   })
 
   const openNew = () => {
+    setPortalInviteUrl('')
     setEditPatient(null)
     setForm(EMPTY_FORM)
     setIinLookup(null)
@@ -346,6 +413,7 @@ export default function Patients() {
   }
 
   const openEdit = (p: Patient) => {
+    setPortalInviteUrl('')
     setEditPatient(p)
     setForm({
       name: p.name || '', phone: p.phone || '', email: p.email || '',
@@ -438,11 +506,11 @@ export default function Patients() {
       [toothNum]: {
         ...base,
         ...(nextStatus ? { status: nextStatus } : {}),
-        surfaces: data?.surfaces ?? {},
+        surfaces: data?.surfaces ?? base.surfaces ?? {},
+        diagnosis: data?.diagnosis !== undefined ? data.diagnosis : base.diagnosis ?? null,
+        notes: data?.notes !== undefined ? data.notes : base.notes ?? null,
       },
     }
-    setTeethState(updated)
-    setSelectedTooth(null)
     if (selected) {
       try {
         await upsertPatient({
@@ -452,6 +520,8 @@ export default function Patients() {
           phone: selected.phone,
           teeth: updated,
         } as any)
+        setTeethState(updated)
+        setSelectedTooth(null)
         const clinicId = clinic?.id || selected.clinicId
         if (clinicId) {
           try {
@@ -473,8 +543,11 @@ export default function Patients() {
           showToast('Зубная карта обновлена', 'success')
         }
       } catch {
-        showToast('Не удалось сохранить зубную карту', 'error')
+        showToast('Не удалось сохранить зубную карту. Изменения оставлены в редакторе.', 'error')
       }
+    } else {
+      setTeethState(updated)
+      setSelectedTooth(null)
     }
   }
 
@@ -492,6 +565,10 @@ export default function Patients() {
   }
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!canManagePhotos) {
+      showToast('Недостаточно прав для загрузки снимков пациента', 'warning')
+      return
+    }
     const files = Array.from(e.target.files || [])
     if (!files.length) return
     if (!selected?.id) {
@@ -513,6 +590,7 @@ export default function Patients() {
             originalName: file.name,
             mimeType: file.type,
             size: file.size,
+            toothNumber: photoToothNumber,
           },
         } as any)
       }
@@ -530,6 +608,24 @@ export default function Patients() {
   const patientAppts = selected
     ? appointments.filter(a => a.patientId === selected.id).sort((a, b) => b.date.localeCompare(a.date))
     : []
+
+  const createPatientPortalInvite = async () => {
+    if (!editPatient) return
+    try {
+      const result = await api.apiRequest(`/api/patients/${editPatient.id}/portal-invitation`, { method: 'POST' })
+      const token = result?.token
+      const invitedClinicId = result?.clinicId || clinicId
+      if (!token) throw new Error('Сервер не вернул ссылку для привязки')
+      const inviteUrl = new URL('/patient-portal', window.location.origin)
+      inviteUrl.searchParams.set('portal', 'patient')
+      inviteUrl.searchParams.set('invite', String(token))
+      if (invitedClinicId) inviteUrl.searchParams.set('clinic', String(invitedClinicId))
+      setPortalInviteUrl(inviteUrl.toString())
+      showToast('Одноразовая ссылка создана. Передайте её пациенту.', 'success')
+    } catch (error: any) {
+      showToast(error?.message || 'Не удалось создать ссылку для кабинета пациента', 'error')
+    }
+  }
 
   const formModal = (
     <Modal
@@ -689,6 +785,41 @@ export default function Patients() {
           rows={3}
           placeholder="Аллергия на лидокаин, гипертония..."
         />
+        {editPatient && (
+          <section className="space-y-3 rounded-xl border border-bdr-subtle bg-surface-1 p-3">
+            <div>
+              <p className="text-sm font-semibold text-txt-primary">Кабинет пациента</p>
+              <p className="mt-1 text-xs leading-relaxed text-txt-muted">Создайте одноразовую ссылку для безопасной привязки аккаунта. Ссылка действует 48 часов и может быть использована один раз.</p>
+            </div>
+            <Button type="button" variant="outline" className="min-h-11 w-full" icon={<Link2 size={16} />} onClick={() => void createPatientPortalInvite()}>
+              Создать ссылку для пациента
+            </Button>
+            {portalInviteUrl && (
+              <div className="space-y-2">
+                <input
+                  aria-label="Одноразовая ссылка для пациента"
+                  readOnly
+                  value={portalInviteUrl}
+                  onFocus={(event) => event.currentTarget.select()}
+                  className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-0 px-3 text-xs text-txt-secondary"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  className="w-full"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(portalInviteUrl)
+                      .then(() => showToast('Ссылка скопирована', 'success'))
+                      .catch(() => showToast('Выделите ссылку и скопируйте её вручную', 'info'))
+                  }}
+                >
+                  Скопировать ссылку
+                </Button>
+              </div>
+            )}
+          </section>
+        )}
         <div className="flex gap-2 pt-2">
           <Button type="submit" className="flex-1" disabled={submitting}>
             {submitting ? 'Сохранение…' : (editPatient ? 'Сохранить' : 'Добавить')}
@@ -987,7 +1118,7 @@ export default function Patients() {
       { id: 'photos', label: 'Фотопротокол', icon: <Camera size={14} /> },
       { id: 'history', label: 'История', icon: <History size={14} /> },
     ] : []),
-    ...(canReadPatientSummary ? [
+    ...(canReadBilling ? [
       { id: 'payment', label: 'Оплата', icon: <CreditCard size={14} /> },
     ] : []),
     ...(canAccessDiagnostics ? [
@@ -1439,6 +1570,23 @@ export default function Patients() {
 
               {activeTab === 'photos' && (
                 <motion.div key="photos" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.15 }}>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-bdr-subtle bg-surface-1/60 px-3 py-2">
+                    <p className="m-0 text-xs text-txt-secondary">
+                      {photoToothNumber !== null
+                        ? `Новые снимки будут привязаны к зубу ${photoToothNumber} (FDI).`
+                        : 'Общие снимки пациента без привязки к отдельному зубу.'}
+                    </p>
+                    {photoToothNumber !== null && (
+                      <Button size="sm" variant="ghost" onClick={() => {
+                        setPhotoToothNumber(null)
+                        setParams((current) => {
+                          const next = new URLSearchParams(current)
+                          next.delete('tooth')
+                          return next
+                        }, { replace: true })
+                      }}>Все фото пациента</Button>
+                    )}
+                  </div>
                   <div className="flex gap-2 mb-4 flex-wrap">
                     {Object.entries(PHOTO_LABELS).map(([key, label]) => (
                       <Button
@@ -1454,32 +1602,45 @@ export default function Patients() {
                     ))}
                   </div>
 
-                  <label className="flex flex-col items-center justify-center p-6 sm:p-8 border-2 border-dashed border-bdr rounded-xl cursor-pointer text-txt-secondary text-sm hover:border-dv-gold/40 hover:text-dv-gold transition-all mb-4">
-                    <input type="file" accept="image/*" multiple onChange={handlePhotoUpload} className="hidden" />
-                    <Camera size={32} className="mb-2 text-txt-muted" />
-                    Нажмите для загрузки фото
-                  </label>
+                  {canManagePhotos ? (
+                    <label className="flex flex-col items-center justify-center p-6 sm:p-8 border-2 border-dashed border-bdr rounded-xl cursor-pointer text-txt-secondary text-sm hover:border-dv-gold/40 hover:text-dv-gold transition-all mb-4">
+                      <input type="file" accept="image/*" multiple onChange={handlePhotoUpload} className="hidden" />
+                      <Camera size={32} className="mb-2 text-txt-muted" />
+                      Нажмите для загрузки фото
+                    </label>
+                  ) : (
+                    <p className="mb-4 rounded-lg border border-bdr-subtle bg-surface-1/40 px-3 py-2 text-xs text-txt-muted">
+                      Просмотр снимков доступен. Для загрузки и удаления требуется право записи в карту пациента.
+                    </p>
+                  )}
 
-                  {photos.filter(p => p.category === photoCategory).length > 0 ? (
+                  {photosLoading ? (
+                    <p className="py-6 text-center text-sm text-txt-muted">Загружаем снимки…</p>
+                  ) : visiblePhotos.length > 0 ? (
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                      {photos.filter(p => p.category === photoCategory).map(photo => (
+                      {visiblePhotos.map(photo => (
                         <div key={photo.id} className="rounded-xl overflow-hidden border border-bdr-subtle group">
-                          <img src={photo.url} alt="Patient" className="w-full h-32 object-cover" />
-                          <div className="flex items-center justify-between p-2 text-xs text-txt-muted">
+                          <img src={photo.url} alt={photo.name || (photo.toothNumber !== null ? `Фото зуба ${photo.toothNumber}` : 'Фото пациента')} className="w-full h-32 object-cover" />
+                          <div className="flex items-center justify-between gap-2 p-2 text-xs text-txt-muted">
                             <span>{fd(photo.date)}</span>
-                            <button
-                              onClick={async () => {
-                                try {
-                                  await api.deletePhoto(photo.id)
-                                  setPhotos(prev => prev.filter(p => p.id !== photo.id))
-                                } catch {
-                                  showToast('Не удалось удалить фото', 'error')
-                                }
-                              }}
-                              className="text-error/60 hover:text-error transition-colors"
-                            >
-                              <Trash2 size={14} />
-                            </button>
+                            <span>{photo.toothNumber !== null ? `Зуб ${photo.toothNumber}` : 'Общий снимок'}</span>
+                            {canManagePhotos && (
+                              <button
+                                type="button"
+                                aria-label={`Удалить снимок ${photo.name || photo.id}`}
+                                onClick={async () => {
+                                  try {
+                                    await api.deletePhoto(photo.id)
+                                    setPhotos(prev => prev.filter(p => p.id !== photo.id))
+                                  } catch {
+                                    showToast('Не удалось удалить фото', 'error')
+                                  }
+                                }}
+                                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-md text-error/60 transition-colors hover:text-error focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-error"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            )}
                           </div>
                         </div>
                       ))}
@@ -1487,7 +1648,7 @@ export default function Patients() {
                   ) : (
                     <EmptyState
                       icon={<Camera size={32} />}
-                      title="Нет фото в этой категории"
+                      title={photoToothNumber !== null ? `Нет фото зуба ${photoToothNumber} в этой категории` : 'Нет фото в этой категории'}
                     />
                   )}
                 </motion.div>
@@ -1525,6 +1686,42 @@ export default function Patients() {
                         </div>
                       ))}
                     </div>
+                  )}
+
+                  {canReadClinicalChart && (
+                    <section className="mt-5 border-t border-bdr-subtle pt-4">
+                      <p className="text-sm font-bold text-txt-primary mb-3">История изменений зубной карты</p>
+                      {patientAuditLoading ? (
+                        <p className="text-xs text-txt-muted">Загружаем журнал изменений…</p>
+                      ) : visiblePatientAudit.filter((entry: any) => Array.isArray(entry.details?.toothChanges) && entry.details.toothChanges.length > 0).length === 0 ? (
+                        <p className="text-xs text-txt-muted">Изменения зубов пока не зарегистрированы.</p>
+                      ) : (
+                        <div className="space-y-2">
+                          {visiblePatientAudit.filter((entry: any) => Array.isArray(entry.details?.toothChanges) && entry.details.toothChanges.length > 0).map((entry: any) => (
+                            <article key={entry.id} className="rounded-xl border border-bdr-subtle bg-white/[0.02] p-3">
+                              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-xs font-semibold text-txt-primary">{entry.userName || entry.userId || 'Система'}</span>
+                                <time className="text-[11px] text-txt-muted" dateTime={entry.createdAt}>{new Date(entry.createdAt).toLocaleString()}</time>
+                              </div>
+                              <div className="space-y-2">
+                                {entry.details.toothChanges.map((change: any) => (
+                                  <div key={change.tooth} className="text-xs text-txt-secondary">
+                                    <span className="font-semibold text-txt-primary">Зуб {change.tooth}</span>
+                                    <span> · {change.changedFields.map((field: string) => ({ status: 'статус', surfaces: 'поверхности', diagnosis: 'диагноз', note: 'заметка' }[field] || field)).join(', ')}</span>
+                                    {change.changedFields.includes('status') && (
+                                      <p className="mt-0.5 mb-0">Статус: {change.before?.status ? statusLabel(change.before.status) : '—'} → {change.after?.status ? statusLabel(change.after.status) : '—'}</p>
+                                    )}
+                                    {change.changedFields.includes('surfaces') && (
+                                      <p className="mt-0.5 mb-0">Поверхности: {Object.entries(change.before?.surfaces || {}).map(([surface, value]) => `${getSurfaceDisplayKey(change.tooth, surface as SurfaceKey)}: ${statusLabel(String(value))}`).join(', ') || '—'} → {Object.entries(change.after?.surfaces || {}).map(([surface, value]) => `${getSurfaceDisplayKey(change.tooth, surface as SurfaceKey)}: ${statusLabel(String(value))}`).join(', ') || '—'}</p>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            </article>
+                          ))}
+                        </div>
+                      )}
+                    </section>
                   )}
                 </motion.div>
               )}

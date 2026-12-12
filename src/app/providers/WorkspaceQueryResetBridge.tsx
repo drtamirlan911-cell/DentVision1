@@ -1,5 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { useAuthStore } from '@/store/auth.store'
 
 /**
  * Workspace-scoped API responses must never survive a tenant/branch switch.
@@ -8,6 +9,18 @@ import { useQueryClient } from '@tanstack/react-query'
  */
 export function WorkspaceQueryResetBridge() {
   const queryClient = useQueryClient()
+  const authenticatedUserId = useAuthStore((state) => state.user?.id ?? null)
+  const previousUserId = useRef(authenticatedUserId)
+
+  // The QueryClient outlives auth sessions. Clear every account-scoped result
+  // when identity changes so legacy keys cannot expose a previous user's data.
+  useEffect(() => {
+    if (previousUserId.current === authenticatedUserId) return
+    previousUserId.current = authenticatedUserId
+    void queryClient.cancelQueries()
+      .catch(() => undefined)
+      .then(() => queryClient.clear())
+  }, [authenticatedUserId, queryClient])
 
   useEffect(() => {
     const resetWorkspaceQueries = () => {

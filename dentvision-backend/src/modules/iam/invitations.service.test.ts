@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
-  centerFindFirst, labFindFirst, supplierMemberFindFirst, supplierMemberCreate,
+  centerFindFirst, labFindFirst, personRoleFindMany, supplierMemberFindFirst, supplierMemberCreate,
   invitationFindUnique, invitationUpdateMany, organizationFindUnique, invitationCreate,
   grantDiagnosticsAccess, syncPersonFromSupplierMember, transaction,
 } = vi.hoisted(() => ({
   centerFindFirst: vi.fn(),
   labFindFirst: vi.fn(),
+  personRoleFindMany: vi.fn(),
   supplierMemberFindFirst: vi.fn(),
   supplierMemberCreate: vi.fn(),
   invitationFindUnique: vi.fn(),
@@ -22,6 +23,7 @@ vi.mock('../../lib/prisma.js', () => ({
   default: {
     diagnosticCenterMember: { findFirst: centerFindFirst },
     laboratoryMember: { findFirst: labFindFirst },
+    personRole: { findMany: personRoleFindMany },
     supplierMember: { findFirst: supplierMemberFindFirst },
     organization: { findUnique: organizationFindUnique },
     organizationInvitation: { findUnique: invitationFindUnique, updateMany: invitationUpdateMany, create: invitationCreate },
@@ -34,6 +36,7 @@ vi.mock('../../lib/syncMembership.js', () => ({ syncPersonFromSupplierMember }))
 import {
   acceptInvitation,
   canManageMembers,
+  canManageInvitations,
   generateInviteCode,
   normalizeDiagnosticInviteRole,
   normalizeEmployerInviteRole,
@@ -51,6 +54,8 @@ const CENTER_ORG = { id: 'org-1', type: 'DIAGNOSTIC_CENTER', originalId: 'center
 beforeEach(() => {
   centerFindFirst.mockReset();
   labFindFirst.mockReset();
+  personRoleFindMany.mockReset();
+  personRoleFindMany.mockResolvedValue([]);
   supplierMemberFindFirst.mockReset();
   supplierMemberCreate.mockReset();
   invitationFindUnique.mockReset();
@@ -316,6 +321,48 @@ describe('canManageMembers', () => {
     const lab = { id: 'org-2', type: 'LABORATORY', originalId: 'lab-1' };
     expect(await canManageMembers('u1', lab)).toBe(true);
     expect(labFindFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { labId: 'lab-1', userId: 'u1' } }));
+  });
+
+
+
+  it('allows an organization-scoped medical-lab admin to manage invitations through staff.write', async () => {
+    labFindFirst.mockResolvedValue(null);
+    personRoleFindMany.mockResolvedValue([{ role: { key: 'MEDICAL_LAB_ADMIN' } }]);
+    const lab = {
+      id: 'org-medical',
+      type: 'LABORATORY',
+      originalId: 'lab-1',
+      settings: { laboratoryType: 'MEDICAL_LAB' },
+    };
+
+    expect(await canManageInvitations('u1', lab)).toBe(true);
+    expect(personRoleFindMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        scopeType: 'organization',
+        scopeId: 'org-medical',
+        person: { userId: 'u1', organizationId: 'org-medical' },
+      },
+    }));
+  });
+
+  it('does not let branch-scoped managers or finance-only roles manage organization invitations', async () => {
+    labFindFirst.mockResolvedValue(null);
+    personRoleFindMany.mockResolvedValue([{ role: { key: 'MEDICAL_LAB_MANAGER' } }]);
+    const lab = { id: 'org-medical', type: 'LABORATORY', originalId: 'lab-1', settings: { laboratoryType: 'MEDICAL_LAB' } };
+    expect(await canManageInvitations('u1', lab)).toBe(false);
+
+    personRoleFindMany.mockResolvedValue([{ role: { key: 'MEDICAL_LAB_FINANCE' } }]);
+    expect(await canManageInvitations('u1', lab)).toBe(false);
+  });
+
+  it('requires canonical role family to match the organization vertical', async () => {
+    labFindFirst.mockResolvedValue(null);
+    personRoleFindMany.mockResolvedValue([{ role: { key: 'MEDICAL_LAB_ADMIN' } }]);
+    const dentalLab = { id: 'org-dental', type: 'LABORATORY', originalId: 'lab-dental', settings: { laboratoryType: 'DENTAL_LAB' } };
+    expect(await canManageInvitations('u1', dentalLab)).toBe(false);
+
+    personRoleFindMany.mockResolvedValue([{ role: { key: 'DENTAL_LAB_ADMIN' } }]);
+    expect(await canManageInvitations('u1', dentalLab)).toBe(true);
   });
 
   it('refuses an organization type with no membership table', async () => {

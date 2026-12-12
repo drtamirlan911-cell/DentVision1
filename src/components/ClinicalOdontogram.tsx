@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Activity, ChevronDown, FileText, Image as ImageIcon, RotateCcw, Stethoscope } from 'lucide-react'
 import { Card } from './ui/ds/Card'
 import { Button } from './ui/ds/Button'
 import { Badge } from './ui/ds/Badge'
 import { AnatomicalToothSvg } from './odontogram/AnatomicalToothSvg'
 import { SurfaceEditor } from './Odontogram3D'
-import { archTeeth, normalizeTooth, STATUS_META, statusLabel, type Dentition, type PatientTeeth, type ToothData, type ToothStatusKey } from '@/lib/odontogram'
+import { archTeeth, getSurfaceDisplayKey, getSurfaceTranslationKey, normalizeTooth, STATUS_META, statusLabel, type Dentition, type PatientTeeth, type SurfaceKey, type ToothData, type ToothStatusKey } from '@/lib/odontogram'
 import { cn } from '@/lib/utils'
 
 interface Props {
@@ -17,6 +18,8 @@ interface Props {
   onAction?: (a: 'note' | 'photo' | 'clear', n?: number) => void
   dentition?: Dentition
   onDentitionChange?: (d: Dentition) => void
+  onDraftChange?: (dirty: boolean) => void
+  focusNoteRequest?: number
 }
 
 const STATUS_TOOLS: ToothStatusKey[] = ['caries', 'filled', 'crown', 'implant', 'fracture', 'inflammation', 'missing', 'root', 'veneer', 'endo_ok', 'endo_fail']
@@ -82,7 +85,7 @@ function ArchTooth({
         <span className={cn(
           'pointer-events-none absolute whitespace-nowrap text-[7px] text-txt-muted/80',
           upper ? '-bottom-8' : '-top-8',
-        )}>{Object.keys(t.surfaces || {}).join(' · ')}</span>
+        )}>{Object.keys(t.surfaces || {}).map((surface) => getSurfaceDisplayKey(n, surface as SurfaceKey)).join(' · ')}</span>
       )}
     </div>
   )
@@ -95,9 +98,12 @@ export function ClinicalOdontogram({
   onApplyStatus,
   onToothDataChange,
   onAction,
+  onDraftChange,
+  focusNoteRequest = 0,
   dentition = 'permanent',
   onDentitionChange,
 }: Props) {
+  const { t } = useTranslation()
   const [tool, setTool] = useState<ToothStatusKey | null>(null)
   const [open, setOpen] = useState(true)
   const [pendingStatus, setPendingStatus] = useState<{ tooth: number; status: ToothStatusKey } | null>(null)
@@ -110,7 +116,7 @@ export function ClinicalOdontogram({
   useEffect(() => {
     const measure = () => {
       const w = window.innerWidth
-      setToothSize(w < 390 ? 28 : w < 640 ? 34 : w < 1024 ? 42 : 50)
+      setToothSize(w < 390 ? 26 : w < 640 ? 32 : w < 1200 ? 42 : 50)
     }
     measure()
     window.addEventListener('resize', measure)
@@ -124,12 +130,25 @@ export function ClinicalOdontogram({
   const diagnosis = selected?.diagnosis?.trim() || ''
   const surfaces = Object.entries(selected?.surfaces || {}).filter(([, v]) => v)
   const hasSurfaceFindings = surfaces.length > 0
-  const statusDescription = status === 'healthy'
-    ? 'Без отмеченных состояний'
-    : status
-      ? STATUS_META[status]?.label || statusLabel(status)
-      : hasSurfaceFindings
-        ? 'Есть отметки на поверхностях'
+  const hasWholeToothFinding = Boolean(status && status !== 'healthy')
+  const hasClinicalMarks = hasWholeToothFinding || hasSurfaceFindings
+  const statusDescription = hasSurfaceFindings
+    ? status === 'healthy'
+      ? 'Осмотрен · есть отметки на поверхностях'
+      : status
+        ? `${STATUS_META[status]?.label || statusLabel(status)} · есть отметки на поверхностях`
+        : 'Есть отметки на поверхностях'
+    : status === 'healthy'
+      ? 'Без отмеченных состояний'
+      : status
+        ? STATUS_META[status]?.label || statusLabel(status)
+        : 'Не обследован'
+  const selectedBadge = hasSurfaceFindings
+    ? 'Есть отметки'
+    : status === 'healthy'
+      ? 'Норма'
+      : hasWholeToothFinding
+        ? 'Находка'
         : 'Не обследован'
   const findings = useMemo(
     () => Object.entries(patientTeeth).filter(([, raw]) => {
@@ -162,7 +181,7 @@ export function ClinicalOdontogram({
             <h3 className="m-0 text-sm font-semibold text-txt-primary">Одонтограмма</h3>
             {findings > 0 && <Badge variant="warning" size="sm">{findings}</Badge>}
           </div>
-          <p className="m-0 mt-0.5 text-[11px] text-txt-muted">Анатомический вид · FDI · M/O/D/B/L · выбор зуба → клинический контекст</p>
+          <p className="m-0 mt-0.5 text-[11px] text-txt-muted">Анатомический вид · FDI · поверхности по типу зуба · выбор зуба → клинический контекст</p>
         </div>
         <div className="flex gap-1 rounded-lg border border-bdr-subtle p-0.5">
           {(['permanent', 'primary'] as const).map((mode) => (
@@ -189,7 +208,13 @@ export function ClinicalOdontogram({
               </div>
             </div>
           )}
-          <div className="relative mx-auto w-full max-w-[1180px] rounded-2xl border border-bdr-subtle bg-surface-1/50 px-1 py-5 sm:px-3 sm:py-7">
+          <div
+            role="region"
+            aria-label="Одонтограмма — прокрутка по горизонтали"
+            tabIndex={0}
+            className="overflow-x-auto overscroll-x-contain rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-dv-gold"
+          >
+            <div data-testid="odontogram-canvas" className="relative mx-auto w-full min-w-[720px] max-w-[1180px] rounded-2xl border border-bdr-subtle bg-surface-1/50 px-1 py-5 sm:px-3 sm:py-7">
             <div className="mb-1 flex items-center justify-center text-[9px] uppercase tracking-[.18em] text-txt-muted">
               <span className="text-dv-gold/75">FDI · пациентский вид · {dentition === 'permanent' ? 32 : 20} зубов</span>
             </div>
@@ -204,7 +229,8 @@ export function ClinicalOdontogram({
               {lower.map((n, index) => <ArchTooth key={n} n={n} index={index} count={lower.length} upper={false} patientTeeth={patientTeeth} selectedTooth={selectedTooth} tool={tool} onApplyStatus={handleApplyStatus} onToothClick={onToothClick} toothSize={toothSize} />)}
             </div>
             <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[9px] text-txt-muted">
-              <span>M — мезиальная</span><span>O — окклюзионная</span><span>D — дистальная</span><span>B — щёчная</span><span>L — язычная</span>
+              <span>{t('diagnostics.surface_legend')}</span>
+            </div>
             </div>
           </div>
 
@@ -241,8 +267,8 @@ export function ClinicalOdontogram({
                   <div className="text-lg font-bold text-dv-gold">Зуб {selectedTooth}</div>
                   <div className="text-[10px] text-txt-muted">{statusDescription}</div>
                 </div>
-                <Badge variant={status === 'healthy' || (!status && !hasSurfaceFindings) ? 'default' : 'warning'} size="sm">
-                  {status === 'healthy' ? 'Норма' : status || hasSurfaceFindings ? 'Находка' : 'Не обследован'}
+                <Badge variant={hasClinicalMarks ? 'warning' : 'default'} size="sm">
+                  {selectedBadge}
                 </Badge>
               </div>
 
@@ -255,7 +281,7 @@ export function ClinicalOdontogram({
                 <div className="mb-2 mt-3 text-[9px] font-semibold uppercase tracking-wide text-txt-muted">Поверхности</div>
                 {surfaces.length ? (
                   <div className="grid grid-cols-5 gap-1">
-                    {surfaces.map(([s, v]) => <div key={s} className="rounded-lg border border-bdr-subtle p-2 text-center"><b className="text-xs">{s}</b><div className="text-[8px] text-txt-muted">{statusLabel(String(v))}</div></div>)}
+                    {surfaces.map(([s, v]) => <div key={s} className="rounded-lg border border-bdr-subtle p-2 text-center"><b className="text-xs">{getSurfaceDisplayKey(selectedTooth, s as SurfaceKey)}</b><div className="text-[8px] text-txt-muted">{t(`diagnostics.${getSurfaceTranslationKey(selectedTooth, s as SurfaceKey)}`)} · {statusLabel(String(v))}</div></div>)}
                   </div>
                 ) : <div className="text-[10px] text-txt-muted">Нет отметок</div>}
               </div>
@@ -277,7 +303,7 @@ export function ClinicalOdontogram({
               )}
 
               {onToothDataChange && (
-                <SurfaceEditor toothNumber={selectedTooth} tooth={patientTeeth[selectedTooth] ?? patientTeeth[String(selectedTooth)]} onSave={onToothDataChange} onCancel={() => onToothClick(selectedTooth)} />
+                <SurfaceEditor key={selectedTooth} toothNumber={selectedTooth} tooth={patientTeeth[selectedTooth] ?? patientTeeth[String(selectedTooth)]} focusNoteRequest={focusNoteRequest} onDraftChange={onDraftChange} onSave={onToothDataChange} onCancel={() => onToothClick(selectedTooth)} />
               )}
             </div>
           )}

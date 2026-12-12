@@ -30,7 +30,7 @@ describe('partner workspace route authorization', () => {
     expect(isScopedWorkspaceRouteAllowed('school', 'CLINIC')).toBe(false)
   })
 
-  it('allows diagnostic finance only at the route granted to the active role', () => {
+  it('allows diagnostic finance only at settlements and analytics, not clinical cashier routes', () => {
     expect(isScopedWorkspaceRouteAllowed(
       'diagnostics', 'DIAGNOSTIC_CENTER', 'diagnostic_finance',
       '/diagnostics/center', '?tab=finance',
@@ -39,6 +39,10 @@ describe('partner workspace route authorization', () => {
       'diagnostics', 'DIAGNOSTIC_CENTER', 'diagnostic_finance',
       '/diagnostics/center', '?tab=cashier',
     )).toBe(false)
+    expect(isScopedWorkspaceRouteAllowed(
+      'diagnostics-statistics', 'DIAGNOSTIC_CENTER', 'diagnostic_finance',
+      '/diagnostics/statistics', '',
+    )).toBe(true)
     expect(isScopedWorkspaceRouteAllowed(
       'diagnostics', 'DIAGNOSTIC_CENTER', 'diagnostic_reception',
       '/diagnostics/results', '',
@@ -134,11 +138,14 @@ describe('partner workspace shared-page authorization', () => {
 
 
 describe('public Academy catalogue route', () => {
-  it('allows only the exact catalogue root for guests', () => {
+  it('allows the catalogue and published course preview while keeping personal routes private', () => {
     expect(isPublicGuestCatalogueRoute('school', '/school')).toBe(true)
     expect(isPublicGuestCatalogueRoute('school', '/school/')).toBe(true)
+    expect(isPublicGuestCatalogueRoute('school', '/school/course/course-123')).toBe(true)
+    expect(isPublicGuestCatalogueRoute('school', '/school/course/course-123/')).toBe(true)
     expect(isPublicGuestCatalogueRoute('school', '/school/my-learning')).toBe(false)
     expect(isPublicGuestCatalogueRoute('school', '/school/workspace')).toBe(false)
+    expect(isPublicGuestCatalogueRoute('school', '/school/course')).toBe(false)
     expect(isPublicGuestCatalogueRoute('crm/patients', '/crm/patients')).toBe(false)
   })
 })

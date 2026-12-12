@@ -46,6 +46,9 @@ export const IAM_PERMISSIONS = {
   STAFF_READ: 'staff.read',
   STAFF_WRITE: 'staff.write',
   STAFF_MANAGE: 'staff.manage',
+  JOBS_READ: 'jobs.read',
+  JOBS_WRITE: 'jobs.write',
+  JOBS_MANAGE: 'jobs.manage',
 } as const
 
 export type IamPermission = (typeof IAM_PERMISSIONS)[keyof typeof IAM_PERMISSIONS]

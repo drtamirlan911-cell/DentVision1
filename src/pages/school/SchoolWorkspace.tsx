@@ -2,8 +2,8 @@ import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { ListSkeleton } from '@/components/ui/ds';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { GraduationCap, BookOpen, Wallet, BarChart3, Plus, Trash2, Users, Award, Building2, Camera, ImageIcon, Radio, BookMarked } from 'lucide-react';
 import * as api from '@/utils/api';
-import { GraduationCap, BookOpen, Wallet, BarChart3, Plus, Trash2, Users, Award, Camera, ImageIcon, Radio, BookMarked } from 'lucide-react';
 import { useAuth, useAuthStore } from '@/store/auth.store';
 import { beginWorkspaceRequest, isWorkspaceRequestCurrent, selectWorkspaceContext } from '@/lib/workspaceContext';
 import { useToast } from '@/components/ui/ds/Toast';
@@ -55,7 +55,7 @@ const EMPTY_FORM = {
 // backend actually serializes them — this used to be uppercase and never
 // matched, silently falling back to the raw enum string everywhere below.
 const LEVEL_LABEL: Record<string, string> = {
-  new: 'Новый лектор', verified: 'Проверенный', expert: 'Эксперт', international_speaker: 'Международный спикер',
+  new: 'Новый преподаватель', verified: 'Проверенный', expert: 'Эксперт', international_speaker: 'Международный спикер',
 };
 
 function fmtMoney(minor: string | number | undefined): string {
@@ -151,21 +151,21 @@ export default function SchoolWorkspace() {
         : null;
 
       if (!accessToken) {
-        if (!selectedContext) throw new Error('Рабочее пространство лектора не найдено. Обновите список доступных кабинетов.');
+        if (!selectedContext) throw new Error('Рабочее пространство преподавателя не найдено. Обновите список доступных кабинетов.');
         const switched = await auth.switchWorkspace(selectedContext as any);
         if (!switched) return;
         if (!isWorkspaceRequestCurrent(requestGenerationRef, generation)) return;
         auth = useAuthStore.getState();
         accessToken = auth.token;
       }
-      if (!accessToken) throw new Error('Не удалось определить активную сессию лектора');
+      if (!accessToken) throw new Error('Не удалось определить активную сессию преподавателя');
       if (!isWorkspaceRequestCurrent(requestGenerationRef, generation)) return;
       setToken(accessToken);
       await loadAll(accessToken, generation);
     } catch (error) {
       if (isWorkspaceRequestCurrent(requestGenerationRef, generation)) {
         setToken(null);
-        toast.error(error instanceof Error ? error.message : 'Не удалось войти в выбранную организацию лектора');
+        toast.error(error instanceof Error ? error.message : 'Не удалось войти в выбранную организацию преподавателя');
       }
     } finally {
       if (isWorkspaceRequestCurrent(requestGenerationRef, generation)) {
@@ -227,9 +227,9 @@ export default function SchoolWorkspace() {
       if (!scopeId) throw new Error('Профиль создан, но id не получен');
       setContexts([{ scopeId, level: created.level || 'new', academy: created.academy || null }]);
       await enter(scopeId);
-      toast.success('Профиль лектора создан');
+      toast.success('Профиль преподавателя создан');
     } catch (e: any) {
-      toast.error(e?.message || 'Не удалось создать профиль лектора');
+      toast.error(e?.message || 'Не удалось создать профиль преподавателя');
     } finally {
       setRegistering(false);
     }
@@ -303,7 +303,7 @@ export default function SchoolWorkspace() {
     try {
       await api.lecturerWs.deleteCourse(actionToken, deleteTarget.id);
       if (!isWorkspaceRequestCurrent(requestGenerationRef, generation)) return;
-      toast.success('Продукт Academy OS удалён');
+      toast.success('Продукт DentVision Academy удалён');
       setDeleteTarget(null);
       await loadAll(actionToken, generation);
     } catch (e: any) {
@@ -378,16 +378,16 @@ export default function SchoolWorkspace() {
     return (
       <div className="mx-auto max-w-[900px] space-y-4 overflow-x-hidden p-4 sm:p-6">
         <PageHeader
-          title={selectedLecturer ? 'Не удалось открыть кабинет лектора' : 'Выберите рабочее пространство'}
+          title={selectedLecturer ? 'Не удалось открыть кабинет преподавателя' : 'Выберите рабочее пространство'}
           subtitle={selectedLecturer
-            ? 'Рабочий контекст выбран, но данные Academy OS не загрузились. Повторите загрузку или проверьте доступ.'
-            : 'Выбирайте академию или профиль лектора в общей панели рабочих пространств DentVision.'}
+            ? 'Рабочий контекст выбран, но данные DentVision Academy не загрузились. Повторите загрузку или проверьте доступ.'
+            : 'Выбирайте академию или профиль преподавателя в общей панели рабочих пространств DentVision.'}
           icon={<GraduationCap size={22} />}
         />
         <Card>
           <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
             <p className="text-sm text-txt-muted">
-              {selectedLecturer ? activeWorkspace?.name || 'Активный профиль лектора' : 'Список доступных академий и профилей лектора находится в общих рабочих пространствах.'}
+              {selectedLecturer ? activeWorkspace?.name || 'Активный профиль преподавателя' : 'Список доступных академий и профилей лектора находится в общих рабочих пространствах.'}
             </p>
             <Button className="min-h-11" disabled={contextSwitching} onClick={() => {
               if (selectedLecturer && activeWorkspace?.scopeId) void enter(activeWorkspace.scopeId);
@@ -404,10 +404,10 @@ export default function SchoolWorkspace() {
   if (contexts.length === 0) {
     return (
       <div className="p-4 sm:p-6 max-w-full overflow-x-hidden sm:max-w-[900px] mx-auto">
-        <PageHeader title="Кабинет лектора · Academy OS" subtitle="Продажа курсов, вебинаров и учебников · аналитика" icon={<GraduationCap size={22} />} />
+        <PageHeader title="Кабинет преподавателя · DentVision Academy" subtitle="Продажа курсов, вебинаров и учебных материалов · аналитика" icon={<GraduationCap size={22} />} />
         <EmptyState
           icon={<GraduationCap size={36} />}
-          title="Станьте лектором Academy OS"
+          title="Станьте преподавателем DentVision Academy"
           description="Создайте профиль преподавателя, чтобы публиковать курсы, вебинары и учебники, смотреть аналитику и запрашивать выплаты."
           action={
               <div className="flex flex-wrap gap-2 justify-center">
@@ -415,14 +415,14 @@ export default function SchoolWorkspace() {
                 size="sm"
                 className="min-h-11"
                 icon={<GraduationCap size={14} />}
-                aria-label="Стать лектором"
+                aria-label="Стать преподавателем"
                 disabled={registering}
                 onClick={() => void becomeLecturer()}
               >
-                {registering ? 'Создание…' : 'Стать лектором'}
+                {registering ? 'Создание…' : 'Стать преподавателем'}
               </Button>
               <Button size="sm" className="min-h-11" variant="secondary" onClick={() => navigate('/school')}>
-                Перейти в Academy OS
+                Перейти в DentVision Academy
               </Button>
             </div>
           }
@@ -439,8 +439,8 @@ export default function SchoolWorkspace() {
   return (
     <div className="p-4 sm:p-6 max-w-full overflow-x-hidden xl:max-w-[1000px] mx-auto">
       <PageHeader
-        title="Кабинет лектора · Academy OS"
-        subtitle={me?.academy?.name ? `Академия: ${me.academy.name} · курсы · вебинары · учебники` : 'Курсы · вебинары · учебники · независимый преподаватель'}
+        title="Кабинет преподавателя · DentVision Academy"
+        subtitle={me?.academy?.name ? `Академия: ${me.academy.name} · курсы · вебинары · учебные материалы` : 'Курсы, вебинары и учебные материалы · кабинет независимого преподавателя'}
         icon={<GraduationCap size={22} />}
         actions={me && (
           <Badge variant={me.level === 'expert' || me.level === 'international_speaker' ? 'success' : 'gold'}>
@@ -450,6 +450,7 @@ export default function SchoolWorkspace() {
       />
       {tab === 'courses' && (
         <WorkspaceRoleStart
+          compact
           roleLabel="Преподаватель"
           heading="Создавайте и развивайте свои образовательные продукты"
           description="В этом кабинете вы управляете курсами, вебинарами и учебниками. После публикации отслеживайте продажи, прогресс учащихся и доступный баланс."
@@ -459,11 +460,13 @@ export default function SchoolWorkspace() {
         />
       )}
 
+
+
       {tab === 'courses' && (
         <div>
           {me?.level === 'new' && (
             <div className="mb-4 rounded-lg border border-dv-gold/30 bg-dv-gold/10 px-3 py-2.5 text-sm text-txt-secondary">
-              Профиль лектора ожидает подтверждения администрацией — платные продукты и выплаты станут доступны после проверки.
+              Профиль преподавателя ожидает подтверждения администрацией — платные продукты и выплаты станут доступны после проверки.
             </div>
           )}
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -492,7 +495,7 @@ export default function SchoolWorkspace() {
             <EmptyState
               icon={<BookOpen size={32} />}
               title="Нет продуктов"
-              description="Создайте курс, вебинар или учебник для продажи в Academy OS."
+              description="Создайте курс, вебинар или учебник для продажи в DentVision Academy."
               action={<Button size="sm" className="min-h-11" icon={<Plus size={14} />} onClick={() => setAddOpen(true)}>Создать</Button>}
             />
           ) : (
@@ -609,7 +612,7 @@ export default function SchoolWorkspace() {
         </div>
       )}
 
-      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Новый продукт Academy OS" className="w-full max-w-full sm:max-w-md md:max-w-lg xl:max-w-2xl">
+      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Новый продукт DentVision Academy" className="w-full max-w-full sm:max-w-md md:max-w-lg xl:max-w-2xl">
         <div className="space-y-3">
           <Select
             label="Тип продукта *"

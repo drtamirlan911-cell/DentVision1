@@ -1,7 +1,40 @@
 /** Shared odontogram model: statuses, surfaces, AI/plan helpers. */
 
+/**
+ * Stable persisted slots. O/B are retained in storage for backwards compatibility;
+ * on anterior teeth their clinical display names are I (incisal) and V (vestibular).
+ */
 export const SURFACE_KEYS = ['M', 'O', 'D', 'B', 'L'] as const
 export type SurfaceKey = (typeof SURFACE_KEYS)[number]
+export type SurfaceDisplayKey = SurfaceKey | 'I' | 'V'
+
+export function isAnteriorTooth(fdi: number): boolean {
+  const quadrant = Math.floor(fdi / 10)
+  const position = fdi % 10
+  return quadrant >= 1 && quadrant <= 8 && position >= 1 && position <= 3
+}
+
+/** Show incisal/labial terminology for incisors and canines without migrating stored O/B keys. */
+export function getSurfaceDisplayKey(toothNumber: number, surface: SurfaceKey): SurfaceDisplayKey {
+  if (!isAnteriorTooth(toothNumber)) return surface
+  if (surface === 'O') return 'I'
+  if (surface === 'B') return 'V'
+  return surface
+}
+
+/** Translation suffix for the clinical surface name shown to the clinician. */
+export function getSurfaceTranslationKey(toothNumber: number, surface: SurfaceKey): string {
+  switch (getSurfaceDisplayKey(toothNumber, surface)) {
+    case 'M': return 'surface_med'
+    case 'I': return 'surface_inc'
+    case 'O': return 'surface_occl'
+    case 'D': return 'surface_dist'
+    case 'V': return 'surface_vest'
+    case 'B': return 'surface_bucc'
+    case 'L': return 'surface_ling'
+  }
+  return 'surface_ling'
+}
 
 /** Whole-tooth statuses (apply to the tooth as a unit). */
 export const WHOLE_TOOTH_STATUSES = [
@@ -18,7 +51,7 @@ export const WHOLE_TOOTH_STATUSES = [
   'endo_fail',
 ] as const
 
-/** Surface-level statuses (paint on MODBL). */
+/** Surface-level statuses (paint on the five persisted surface slots). */
 export const SURFACE_STATUSES = ['caries', 'filled', 'healthy'] as const
 
 /**
@@ -149,8 +182,10 @@ export function normalizeTooth(raw: string | ToothData | null | undefined): Toot
   // means the tooth was assessed and no pathology was recorded.
   if (!raw) return { surfaces: {} }
   if (typeof raw === 'string') return { status: raw || undefined, surfaces: {} }
+  const status = raw.status || undefined
   const surfaces: ToothSurfaces = {}
-  if (raw.surfaces && typeof raw.surfaces === 'object') {
+  const toothHasCrownSurfaces = status !== 'missing' && status !== 'extracted' && status !== 'implant'
+  if (toothHasCrownSurfaces && raw.surfaces && typeof raw.surfaces === 'object') {
     for (const [k, v] of Object.entries(raw.surfaces)) {
       const key = k as SurfaceKey
       if (!SURFACE_KEYS.includes(key)) continue
@@ -159,7 +194,7 @@ export function normalizeTooth(raw: string | ToothData | null | undefined): Toot
     }
   }
   return {
-    status: raw.status || undefined,
+    status,
     surfaces,
     diagnosis: raw.diagnosis ?? null,
     notes: raw.notes ?? null,
@@ -184,11 +219,13 @@ export interface PlanRecommendation {
   status: string
 }
 
-const SURFACE_RU: Record<SurfaceKey, string> = {
+const SURFACE_RU: Record<SurfaceDisplayKey, string> = {
   M: 'М',
+  I: 'И',
   O: 'О',
   D: 'Д',
-  B: 'В',
+  V: 'В',
+  B: 'Щ',
   L: 'Я',
 }
 
@@ -233,6 +270,7 @@ export function buildPlanFromOdontogram(teeth: PatientTeeth): PlanRecommendation
       })
     }
     const cariesSurfaces = SURFACE_KEYS.filter((s) => normalizeSurfaceStatus(surfaces[s]) === 'caries')
+    const displayedCariesSurfaces = cariesSurfaces.map((surface) => getSurfaceDisplayKey(Number(num), surface))
 
     // If the chart already contains surface-level caries, the surface plan is
     // the precise recommendation. Do not also add the generic whole-tooth
@@ -281,10 +319,10 @@ export function buildPlanFromOdontogram(teeth: PatientTeeth): PlanRecommendation
     if (cariesSurfaces.length) {
       out.push({
         tooth: num,
-        procedure: `Лечение кариеса (${cariesSurfaces.map((s) => SURFACE_RU[s]).join('/')})`,
-        urgency: cariesSurfaces.includes('O') && cariesSurfaces.length >= 2 ? 'high' : 'medium',
+        procedure: `Лечение кариеса (${displayedCariesSurfaces.map((surface) => SURFACE_RU[surface]).join('/')})`,
+        urgency: displayedCariesSurfaces.includes('O') && displayedCariesSurfaces.length >= 2 ? 'high' : 'medium',
         estimatedPrice: 12000 + cariesSurfaces.length * 4000,
-        reason: `Кариес поверхностей: ${cariesSurfaces.join(', ')}`,
+        reason: `Кариес поверхностей: ${displayedCariesSurfaces.join(', ')}`,
         status: 'caries',
       })
     }
@@ -334,7 +372,7 @@ export function summarizeOdontogram(teeth: PatientTeeth, patientName?: string): 
   for (const [num, t] of entries) {
     const parts: string[] = [t.status ? `${num}: ${statusLabel(t.status)}` : `${num}: клинические отметки`]
     const surf = Object.entries(t.surfaces || {})
-      .map(([s, v]) => `${s}=${statusLabel(v)}`)
+      .map(([s, v]) => `${getSurfaceDisplayKey(Number(num), s as SurfaceKey)}=${statusLabel(v)}`)
       .join(', ')
     if (surf) parts.push(`поверхности [${surf}]`)
     lines.push(parts.join(' · '))

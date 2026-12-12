@@ -10,9 +10,13 @@ import {
 } from '@/lib/odontogram'
 import type { TreatmentPlanStage } from '@/lib/treatment-plan'
 
+export const ODONTOGRAM_AUTO_PLAN_NOTE = 'auto:odontogram' as const;
+
 type TreatmentPlanCandidate = {
+  id?: unknown;
   title?: unknown;
   status?: unknown;
+  notes?: unknown;
 };
 
 /**
@@ -21,10 +25,12 @@ type TreatmentPlanCandidate = {
  * manually authored treatment plan.
  */
 export function findOpenOdontogramPlan<T extends TreatmentPlanCandidate>(plans: readonly T[]): T | undefined {
-  return plans.find((plan) =>
-    /одонтограмм/i.test(String(plan.title || '')) &&
-    !['completed', 'cancelled', 'COMPLETED', 'CANCELLED'].includes(String(plan.status || '')),
-  );
+  return plans.find((plan) => {
+    const status = String(plan.status || '').toLowerCase();
+    return /одонтограмм/i.test(String(plan.title || '')) &&
+      plan.notes === ODONTOGRAM_AUTO_PLAN_NOTE &&
+      (status === 'draft' || status === 'proposed');
+  });
 }
 
 export function recommendationsToStages(recs: PlanRecommendation[]): TreatmentPlanStage[] {
@@ -70,12 +76,19 @@ export async function syncOdontogramToTreatmentPlan(opts: {
   const { clinicId, patientId, patientName, teeth } = opts
   if (!clinicId || !patientId) return null
 
-  const recs = buildPlanFromOdontogram(teeth)
-  if (!recs.length) return null
-
   const existing = await api.getTreatmentPlans(clinicId, { patientId })
   const list = Array.isArray(existing) ? existing : []
   const open = findOpenOdontogramPlan(list)
+  const recs = buildPlanFromOdontogram(teeth)
+
+  // Remove only the unapproved draft created by this sync when all findings
+  // have been cleared. Approved or clinician-authored plans are never touched.
+  if (!recs.length) {
+    if (open?.id && typeof open.id === 'string') {
+      await api.deleteTreatmentPlan(open.id)
+    }
+    return null
+  }
 
   const stages = recommendationsToStages(recs)
   const totalBudget = recs.reduce((s, r) => s + r.estimatedPrice, 0)
@@ -92,7 +105,7 @@ export async function syncOdontogramToTreatmentPlan(opts: {
     totalBudget,
     teeth: teethNums,
     stages,
-    notes: 'auto:odontogram',
+    notes: ODONTOGRAM_AUTO_PLAN_NOTE,
   })
 
   const planId = saved?.id || saved?.data?.id || open?.id

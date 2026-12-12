@@ -14,8 +14,8 @@ import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail'
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
-import { isMedicalLabWorkspaceScope, resolveMedicalLabRoleGuide } from '@/lib/medicalLabWorkspaceRole';
-import { createMedicalLabAliquot, createMedicalLabOrder, createMedicalLabSpecimen, getMedicalLabCapabilities, getMedicalLabFinance, getMedicalLabOrder, listMedicalLabOrders, performMedicalLabQualityControl, requestMedicalLabPayout, saveMedicalLabInterpretation, saveMedicalLabResults, scanMedicalLabSpecimen, updateMedicalLabStatus, verifyMedicalLabOrder, type MedicalLabOrder, type MedicalLabStatus } from '@/utils/medicalLabApi';
+import { buildMedicalLabWorkspaceCacheScope, filterMedicalLabOrdersByQueue, isMedicalLabWorkspaceScope, resolveMedicalLabDefaultQueue, resolveMedicalLabQueueSelection, resolveMedicalLabQueueViews, resolveMedicalLabRoleGuide } from '@/lib/medicalLabWorkspaceRole';
+import { assignMedicalLabOrder, createMedicalLabAliquot, createMedicalLabOrder, createMedicalLabSpecimen, getMedicalLabCapabilities, getMedicalLabFinance, getMedicalLabOrder, listMedicalLabAssignmentCandidates, listMedicalLabOrders, performMedicalLabQualityControl, requestMedicalLabPayout, revokeMedicalLabOrderAssignment, saveMedicalLabInterpretation, saveMedicalLabResults, scanMedicalLabSpecimen, updateMedicalLabStatus, verifyMedicalLabOrder, type MedicalLabAssignmentRole, type MedicalLabOrder, type MedicalLabStatus } from '@/utils/medicalLabApi';
 
 const STAGES: Array<{ id: MedicalLabStatus; label: string }> = [
   { id: 'ordered', label: 'Направлено' }, { id: 'sample_collected', label: 'Материал взят' }, { id: 'received', label: 'Принято' }, { id: 'processing', label: 'Исследование' }, { id: 'result_ready', label: 'Результат' }, { id: 'verified', label: 'Проверено' },
@@ -40,7 +40,7 @@ const statusLabel: Record<string, string> = { ordered: 'Направлено', s
 
 export default function MedicalLabWorkspace() {
   const context = useEcosystemUrlContext();
-  const { activeWorkspace } = useAuth();
+  const { activeWorkspace, user } = useAuth();
   const activeScopeType = String(activeWorkspace?.scopeType || '').toUpperCase();
   const isLaboratoryWorkspace = isMedicalLabWorkspaceScope(activeScopeType);
   const medicalLabRoleTokens = String(activeWorkspace?.roleKey || activeWorkspace?.role || '')
@@ -48,7 +48,13 @@ export default function MedicalLabWorkspace() {
   const queryClient = useQueryClient();
   const billingOrganizationId = String(activeWorkspace?.organizationId || '');
   const workspaceRoleScope = String(activeWorkspace?.roleKey || activeWorkspace?.role || '');
-  const workspaceCacheScope = JSON.stringify([billingOrganizationId, String(activeWorkspace?.scopeId || ''), String(context.branchId || ''), workspaceRoleScope]);
+  const workspaceCacheScope = buildMedicalLabWorkspaceCacheScope(
+    user?.id,
+    billingOrganizationId,
+    String(activeWorkspace?.scopeId || ''),
+    String(context.branchId || ''),
+    workspaceRoleScope,
+  );
   const capabilitiesQuery = useQuery({
     queryKey: ['medical-lab-capabilities', workspaceCacheScope],
     queryFn: getMedicalLabCapabilities,
@@ -66,10 +72,19 @@ export default function MedicalLabWorkspace() {
     enabled: isLaboratoryWorkspace && canReadFinance,
   });
   const [payoutAmount, setPayoutAmount] = useState('');
+  const [validatorCandidateId, setValidatorCandidateId] = useState('');
+  const [doctorCandidateId, setDoctorCandidateId] = useState('');
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeSection, setActiveSection] = useState<'operations' | 'finance'>(() =>
     searchParams.get('tab') === 'finance' || (!canReadOperations && canReadFinance) ? 'finance' : 'operations',
   );
+  const selectSection = (section: 'operations' | 'finance') => {
+    setActiveSection(section);
+    const next = new URLSearchParams(searchParams);
+    if (section === 'finance') next.set('tab', 'finance');
+    else next.delete('tab');
+    setSearchParams(next, { replace: true });
+  };
   useEffect(() => {
     const availableSections = [
       ...(canReadOperations ? ['operations'] : []),
@@ -108,6 +123,8 @@ export default function MedicalLabWorkspace() {
   const [resultDrafts, setResultDrafts] = useState<Record<string, string>>({});
   useEffect(() => {
     setSelectedId(null);
+    setValidatorCandidateId('');
+    setDoctorCandidateId('');
     setResultDrafts({});
     setInterpretation('');
     setQualityNote('');
@@ -118,7 +135,28 @@ export default function MedicalLabWorkspace() {
   const [creating, setCreating] = useState(false);
   const listQuery = useQuery({ queryKey: ['medical-lab-orders', workspaceCacheScope, context.patientId, context.caseId], queryFn: () => listMedicalLabOrders({ patientId: context.patientId || undefined, caseId: context.caseId || undefined }), enabled: isLaboratoryWorkspace && canReadOperations });
   const detailQuery = useQuery({ queryKey: ['medical-lab-order', workspaceCacheScope, selectedId], queryFn: () => getMedicalLabOrder(selectedId!), enabled: isLaboratoryWorkspace && canReadOperations && !!selectedId });
+  const canAssignOrders = medicalLabCapabilities.includes('order.assign');
+  const validatorCandidatesQuery = useQuery({
+    queryKey: ['medical-lab-assignment-candidates', workspaceCacheScope, 'validator'],
+    queryFn: () => listMedicalLabAssignmentCandidates('validator'),
+    enabled: isLaboratoryWorkspace && canAssignOrders && !!selectedId && detailQuery.data?.order.status === 'result_ready',
+  });
+  const doctorCandidatesQuery = useQuery({
+    queryKey: ['medical-lab-assignment-candidates', workspaceCacheScope, 'doctor'],
+    queryFn: () => listMedicalLabAssignmentCandidates('doctor'),
+    enabled: isLaboratoryWorkspace && canAssignOrders && !!selectedId && detailQuery.data?.order.status === 'verified' && !detailQuery.data?.order.interpretation?.trim(),
+  });
   const refresh = () => { queryClient.invalidateQueries({ queryKey: ['medical-lab-orders', workspaceCacheScope] }); if (selectedId) queryClient.invalidateQueries({ queryKey: ['medical-lab-order', workspaceCacheScope, selectedId] }); };
+  const assignmentMutation = useMutation({
+    mutationFn: ({ id, role, assigneeUserId }: { id: string; role: MedicalLabAssignmentRole; assigneeUserId: string }) =>
+      assignMedicalLabOrder(id, role, assigneeUserId),
+    onSuccess: () => { setValidatorCandidateId(''); setDoctorCandidateId(''); refresh(); },
+  });
+  const revokeAssignmentMutation = useMutation({
+    mutationFn: ({ id, assignmentId }: { id: string; assignmentId: string }) =>
+      revokeMedicalLabOrderAssignment(id, assignmentId),
+    onSuccess: refresh,
+  });
   const statusMutation = useMutation({ mutationFn: ({ id, status }: { id: string; status: MedicalLabStatus }) => updateMedicalLabStatus(id, status), onSuccess: refresh });
   const verifyMutation = useMutation({ mutationFn: (id: string) => verifyMedicalLabOrder(id), onSuccess: refresh });
   const interpretationMutation = useMutation({ mutationFn: ({ id, text }: { id: string; text: string }) => saveMedicalLabInterpretation(id, text, 'human'), onSuccess: () => { setInterpretation(''); refresh(); } });
@@ -154,6 +192,10 @@ export default function MedicalLabWorkspace() {
   const selected = detailQuery.data;
   const capabilities = selected?.capabilities || [];
   const hasCapability = (capability: string) => capabilities.includes(capability);
+  const hasActiveAssignment = (role: MedicalLabAssignmentRole) =>
+    (selected?.assignments || []).some((assignment) =>
+      assignment.assignmentRole === role && assignment.assigneeUserId === user?.id,
+    );
   const activeLabScope = selected?.isLaboratoryWorkspace ?? isLaboratoryWorkspace;
   const qualityControl = selected?.order?.metadata && typeof selected.order.metadata === 'object'
     ? (selected.order.metadata as Record<string, any>).qualityControl
@@ -180,6 +222,39 @@ export default function MedicalLabWorkspace() {
     canReadFinance,
   );
   const isFinanceRole = roleGuide.kind === 'finance';
+  const queueViews = isLaboratoryWorkspace
+    ? resolveMedicalLabQueueViews(activeWorkspace?.roleKey || activeWorkspace?.role, medicalLabCapabilities)
+    : [];
+  const defaultQueue = resolveMedicalLabDefaultQueue(activeWorkspace?.roleKey || activeWorkspace?.role, queueViews);
+  const requestedQueueId = searchParams.get('queue');
+  const activeQueue = resolveMedicalLabQueueSelection(requestedQueueId, queueViews, defaultQueue?.id);
+  const visibleOrders = filterMedicalLabOrdersByQueue(orders, activeQueue, user?.id);
+  const selectQueue = (queueId: string) => {
+    if (!queueViews.some((view) => view.id === queueId)) return;
+    setSelectedId(null);
+    const next = new URLSearchParams(searchParams);
+    next.delete('tab');
+    next.set('queue', queueId);
+    setSearchParams(next);
+  };
+
+  // Queue deep links are presentation-only. A stale or unauthorized value is
+  // replaced with the active membership's safe default; API capabilities still
+  // authorize every order read and mutation independently.
+  useEffect(() => {
+    if (!isLaboratoryWorkspace || capabilitiesQuery.isPending || !requestedQueueId) return;
+    const safeQueueId = activeQueue?.id || null;
+    if (requestedQueueId === safeQueueId) return;
+    const next = new URLSearchParams(searchParams);
+    if (safeQueueId) next.set('queue', safeQueueId);
+    else next.delete('queue');
+    setSearchParams(next, { replace: true });
+  }, [isLaboratoryWorkspace, capabilitiesQuery.isPending, requestedQueueId, activeQueue?.id, searchParams, setSearchParams]);
+
+  useEffect(() => {
+    setSelectedId(null);
+  }, [activeQueue?.id, workspaceCacheScope]);
+
   if (listQuery.isError) return <QueryError error={listQuery.error as Error} onRetry={() => listQuery.refetch()} />;
   return (
     <div className="space-y-6">
@@ -193,6 +268,26 @@ export default function MedicalLabWorkspace() {
           steps={roleGuide.steps}
         />
       )}
+      {isLaboratoryWorkspace && canReadOperations && activeSection === 'operations' && queueViews.length > 0 && (
+        <div role="group" aria-label="Рабочие очереди медицинской лаборатории" className="flex flex-wrap gap-2">
+          {queueViews.map((view) => {
+            const count = filterMedicalLabOrdersByQueue(orders, view, user?.id).length;
+            return (
+              <Button
+                key={view.id}
+                id={`medical-lab-queue-${view.id}`}
+                aria-pressed={activeQueue?.id === view.id}
+                variant={activeQueue?.id === view.id ? 'primary' : 'secondary'}
+                size="sm"
+                onClick={() => selectQueue(view.id)}
+              >
+                {view.label}
+                <span className="ml-2 rounded-full bg-surface-3 px-1.5 py-0.5 text-[10px] tabular-nums">{count}</span>
+              </Button>
+            );
+          })}
+        </div>
+      )}
       {(!isLaboratoryWorkspace || (canReadOperations && activeSection === 'operations')) && (
         <section id="medical-lab-operations-panel" aria-label="Операции и образцы" tabIndex={0} className="space-y-6">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
@@ -202,34 +297,126 @@ export default function MedicalLabWorkspace() {
       </div>
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
         <Card className="overflow-hidden border-bdr-subtle bg-surface-1">
-          <div className="flex items-center justify-between border-b border-bdr-subtle px-5 py-4"><div><div className="text-sm font-semibold text-txt-primary">Поток исследований</div><div className="text-xs text-txt-muted">{orders.length} направлений в текущем контексте</div></div>{!isLaboratoryWorkspace && <Button onClick={() => setCreating((v) => !v)}><Plus className="mr-2 h-4 w-4" />Новое направление</Button>}</div>
+          <div className="flex items-center justify-between border-b border-bdr-subtle px-5 py-4"><div><div className="text-sm font-semibold text-txt-primary">{activeQueue && activeQueue.id !== 'all' ? activeQueue.label : 'Поток исследований'}</div><div className="text-xs text-txt-muted">{visibleOrders.length === orders.length ? orders.length : `${visibleOrders.length} из ${orders.length}`} направлений в текущем контексте</div></div>{!isLaboratoryWorkspace && <Button onClick={() => setCreating((v) => !v)}><Plus className="mr-2 h-4 w-4" />Новое направление</Button>}</div>
           {creating && <div className="border-b border-bdr-subtle bg-surface-2 p-5"><div className="grid gap-3 md:grid-cols-2"><input value={testName} onChange={(e) => setTestName(e.target.value)} placeholder="Название анализа" className="rounded-xl border border-bdr-subtle bg-surface-1 px-3 py-2 text-sm text-txt-primary" /><input value={specimenType} onChange={(e) => setSpecimenType(e.target.value)} placeholder="Тип биоматериала" className="rounded-xl border border-bdr-subtle bg-surface-1 px-3 py-2 text-sm text-txt-primary" /></div><div className="mt-3 flex justify-end"><Button disabled={!testName.trim() || createMutation.isPending} onClick={() => createMutation.mutate()}>Создать направление</Button></div></div>}
           <div className="divide-y divide-bdr-subtle">
-            {orders.length === 0 && (
+            {visibleOrders.length === 0 && (
               <EmptyState
                 icon={<TestTube2 size={22} />}
-                title="Нет направлений"
-                description="Создайте направление из текущего пациента или клинического кейса."
-                action={!isLaboratoryWorkspace ? <Button size="sm" onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" />Создать направление</Button> : undefined}
+                title={orders.length === 0 ? 'Нет направлений' : 'В этой очереди пока нет задач'}
+                description={orders.length === 0
+                  ? 'Создайте направление из текущего пациента или клинического кейса.'
+                  : 'На этом этапе сейчас нет направлений. Выберите другую разрешённую очередь или вернитесь позже.'}
+                action={!isLaboratoryWorkspace && orders.length === 0 ? <Button size="sm" onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" />Создать направление</Button> : undefined}
                 className="py-10"
               />
             )}
-            {orders.map((order) => <button key={order.id} type="button" onClick={() => setSelectedId(order.id)} className={`w-full px-5 py-4 text-left transition hover:bg-surface-2 ${selectedId === order.id ? 'bg-surface-2' : ''}`}><div className="flex items-start justify-between gap-4"><div className="min-w-0"><div className="truncate text-sm font-medium text-txt-primary">{order.specimenType || 'Биоматериал не указан'}</div><div className="mt-1 text-xs text-txt-muted">{order.patientId ? `Пациент ${order.patientId.slice(0, 8)}` : 'Без пациента'}{order.treatmentCaseId ? ` · Case ${order.treatmentCaseId.slice(0, 8)}` : ''}</div></div><Badge>{statusLabel[order.status] || order.status}</Badge></div><div className="mt-3 flex gap-1">{STAGES.map((stage) => <span key={stage.id} className={`h-1.5 flex-1 rounded-full ${STAGES.findIndex((s) => s.id === order.status) >= STAGES.findIndex((s) => s.id === stage.id) ? 'bg-dv-gold' : 'bg-surface-3'}`} />)}</div></button>)}
+            {visibleOrders.map((order) => <button key={order.id} type="button" onClick={() => { setSelectedId(order.id); setValidatorCandidateId(''); setDoctorCandidateId(''); }} className={`w-full px-5 py-4 text-left transition hover:bg-surface-2 ${selectedId === order.id ? 'bg-surface-2' : ''}`}><div className="flex items-start justify-between gap-4"><div className="min-w-0"><div className="truncate text-sm font-medium text-txt-primary">{order.specimenType || 'Биоматериал не указан'}</div><div className="mt-1 text-xs text-txt-muted">{order.patientId ? `Пациент ${order.patientId.slice(0, 8)}` : 'Без пациента'}{order.treatmentCaseId ? ` · Кейс ${order.treatmentCaseId.slice(0, 8)}` : ''}</div></div><Badge>{statusLabel[order.status] || order.status}</Badge></div><div className="mt-3 flex gap-1">{STAGES.map((stage) => <span key={stage.id} className={`h-1.5 flex-1 rounded-full ${STAGES.findIndex((s) => s.id === order.status) >= STAGES.findIndex((s) => s.id === stage.id) ? 'bg-dv-gold' : 'bg-surface-3'}`} />)}</div></button>)}
           </div>
         </Card>
         <div className="space-y-4">
           {selected ? <>
-            <Card className="border-bdr-subtle bg-surface-1 p-5"><div className="flex items-start justify-between gap-3"><div><div className="text-xs text-txt-muted">Направление</div><div className="mt-1 font-semibold text-txt-primary">{selected.order.id}</div></div><Badge>{statusLabel[selected.order.status]}</Badge></div><div className="mt-5 grid grid-cols-2 gap-3 text-xs"><div><div className="text-txt-muted">Пациент</div><div className="mt-1 text-txt-primary">{selected.order.patientId || '—'}</div></div><div><div className="text-txt-muted">Case</div><div className="mt-1 text-txt-primary">{selected.order.treatmentCaseId || '—'}</div></div></div>{canAdvanceCurrentStage && currentNext && <Button className="mt-5 w-full" disabled={statusMutation.isPending} onClick={() => statusMutation.mutate({ id: selected.order.id, status: currentNext })}>{statusLabel[currentNext]} <span className="ml-auto">→</span></Button>}{selected.order.status === 'result_ready' && qualityControl?.decision && <div className="mt-3 rounded-lg border border-bdr-subtle bg-surface-2 p-3 text-xs text-txt-secondary">QC: <strong>{qualityControl.decision === 'passed' ? 'Пройден' : 'Отклонён'}</strong>{qualityControl.note ? ` · ${qualityControl.note}` : ''}</div>}
-              {selected.order.status === 'result_ready' && hasCapability('quality.perform') && !qualityControl?.performedAt && <div className="mt-3 space-y-2"><textarea value={qualityNote} onChange={(e) => setQualityNote(e.target.value)} placeholder="Комментарий QC (обязателен при отклонении)" className="min-h-16 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 py-2 text-sm text-txt-primary" /><div className="grid grid-cols-2 gap-2"><Button className="w-full" disabled={qualityMutation.isPending} onClick={() => qualityMutation.mutate({ id: selected.order.id, decision: 'passed', note: qualityNote.trim() || undefined })}><ShieldCheck className="mr-2 h-4 w-4" />QC пройден</Button><Button className="w-full" variant="outline" disabled={qualityMutation.isPending || !qualityNote.trim()} onClick={() => qualityMutation.mutate({ id: selected.order.id, decision: 'failed', note: qualityNote.trim() })}><XCircle className="mr-2 h-4 w-4" />Отклонить QC</Button></div></div>}
+            <Card className="border-bdr-subtle bg-surface-1 p-5"><div className="flex items-start justify-between gap-3"><div><div className="text-xs text-txt-muted">Направление</div><div className="mt-1 font-semibold text-txt-primary">{selected.order.id}</div></div><Badge>{statusLabel[selected.order.status]}</Badge></div><div className="mt-5 grid grid-cols-2 gap-3 text-xs"><div><div className="text-txt-muted">Пациент</div><div className="mt-1 text-txt-primary">{selected.order.patientId || '—'}</div></div><div><div className="text-txt-muted">Case</div><div className="mt-1 text-txt-primary">{selected.order.treatmentCaseId || '—'}</div></div></div>{canAdvanceCurrentStage && currentNext && <Button className="mt-5 w-full" disabled={statusMutation.isPending} onClick={() => statusMutation.mutate({ id: selected.order.id, status: currentNext })}>{statusLabel[currentNext]} <span className="ml-auto">→</span></Button>}{selected.order.status === 'result_ready' && qualityControl?.decision && <div className="mt-3 rounded-lg border border-bdr-subtle bg-surface-2 p-3 text-xs text-txt-secondary">Контроль качества: <strong>{qualityControl.decision === 'passed' ? 'Пройден' : 'Отклонён'}</strong>{qualityControl.note ? ` · ${qualityControl.note}` : ''}</div>}
+              {selected.order.status === 'result_ready' && hasCapability('quality.perform') && !qualityControl?.performedAt && <div className="mt-3 space-y-2"><textarea value={qualityNote} onChange={(e) => setQualityNote(e.target.value)} placeholder="Комментарий по контролю качества (обязателен при отклонении)" className="min-h-16 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 py-2 text-sm text-txt-primary" /><div className="grid grid-cols-2 gap-2"><Button className="w-full" disabled={qualityMutation.isPending} onClick={() => qualityMutation.mutate({ id: selected.order.id, decision: 'passed', note: qualityNote.trim() || undefined })}><ShieldCheck className="mr-2 h-4 w-4" />Проверка качества пройдена</Button><Button className="w-full" variant="outline" disabled={qualityMutation.isPending || !qualityNote.trim()} onClick={() => qualityMutation.mutate({ id: selected.order.id, decision: 'failed', note: qualityNote.trim() })}><XCircle className="mr-2 h-4 w-4" />Отклонить проверку качества</Button></div></div>}
               {selected.order.status === 'result_ready' && qualityControl?.decision === 'failed' && hasCapability('order.process') && <Button className="mt-2 w-full" variant="outline" disabled={statusMutation.isPending} onClick={() => statusMutation.mutate({ id: selected.order.id, status: 'processing' })}>Вернуть на повторное исследование</Button>}
-              {selected.order.status === 'result_ready' && qualityControl?.decision === 'passed' && hasCapability('result.verify') && <Button className="mt-2 w-full" variant="outline" disabled={verifyMutation.isPending} onClick={() => verifyMutation.mutate(selected.order.id)}><CheckCircle2 className="mr-2 h-4 w-4" />Независимо выпустить результат</Button>}
+              {selected.order.status === 'result_ready' && qualityControl?.decision === 'passed' && hasCapability('result.verify') && hasActiveAssignment('validator') && <Button className="mt-2 w-full" variant="outline" disabled={verifyMutation.isPending} onClick={() => verifyMutation.mutate(selected.order.id)}><CheckCircle2 className="mr-2 h-4 w-4" />Независимо выпустить результат</Button>}
               </Card>
+
+            {activeLabScope && hasCapability('order.assign') && (
+              <Card className="border-bdr-subtle bg-surface-1 p-5 space-y-4">
+                <div>
+                  <div className="text-sm font-semibold text-txt-primary">Ответственные специалисты</div>
+                  <p className="mt-1 text-xs text-txt-muted">Назначения привязаны к этой лаборатории и проверяются сервером при каждом чтении и действии.</p>
+                </div>
+                {(['validator', 'doctor'] as const).map((role) => {
+                  const currentAssignment = (selected.assignments || []).find((assignment) => assignment.assignmentRole === role);
+                  const eligible = role === 'validator'
+                    ? selected.order.status === 'result_ready' && qualityControl?.decision === 'passed'
+                    : selected.order.status === 'verified' && !selected.order.interpretation?.trim();
+                  const candidates = role === 'validator' ? validatorCandidatesQuery.data || [] : doctorCandidatesQuery.data || [];
+                  const candidateId = role === 'validator' ? validatorCandidateId : doctorCandidateId;
+                  const setCandidateId = role === 'validator' ? setValidatorCandidateId : setDoctorCandidateId;
+                  const candidatesLoading = role === 'validator' ? validatorCandidatesQuery.isPending : doctorCandidatesQuery.isPending;
+                  const candidatesError = role === 'validator' ? validatorCandidatesQuery.isError : doctorCandidatesQuery.isError;
+                  return (
+                    <div key={role} className="rounded-xl border border-bdr-subtle p-3 space-y-2">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <div className="text-xs font-semibold text-txt-primary">{role === 'validator' ? 'Валидатор результата' : 'Врач для интерпретации'}</div>
+                          <div className="mt-1 text-xs text-txt-muted">
+                            {currentAssignment
+                              ? `${currentAssignment.assigneeFirstName || ''} ${currentAssignment.assigneeLastName || ''}`.trim() || currentAssignment.assigneeUserId
+                              : 'Пока не назначен'}
+                          </div>
+                        </div>
+                        {currentAssignment && <Badge variant="success">Назначен</Badge>}
+                      </div>
+                      {eligible ? (
+                        <>
+                          <select
+                            aria-label={role === 'validator' ? 'Выбрать валидатора' : 'Выбрать врача'}
+                            value={candidateId}
+                            onChange={(event) => setCandidateId(event.target.value)}
+                            className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary"
+                          >
+                            <option value="">{candidatesLoading ? 'Загружаем список…' : 'Выберите сотрудника'}</option>
+                            {candidates.map((candidate) => (
+                              <option key={candidate.userId} value={candidate.userId}>
+                                {`${candidate.firstName || ''} ${candidate.lastName || ''}`.trim() || candidate.userId}
+                              </option>
+                            ))}
+                          </select>
+                          {candidatesError && <p role="alert" className="text-xs text-error">Не удалось загрузить сотрудников с нужной ролью.</p>}
+                          {candidates.length === 0 && !candidatesLoading && !candidatesError && (
+                            <p className="text-xs text-txt-muted">В этой организации пока нет сотрудника с соответствующей ролью.</p>
+                          )}
+                          <Button
+                            className="w-full"
+                            disabled={!candidateId || assignmentMutation.isPending}
+                            onClick={() => assignmentMutation.mutate({ id: selected.order.id, role, assigneeUserId: candidateId })}
+                          >
+                            {assignmentMutation.isPending ? 'Сохраняем назначение…' : currentAssignment ? 'Изменить назначение' : 'Назначить специалиста'}
+                          </Button>
+                        </>
+                      ) : (
+                        <p className="text-xs text-txt-muted">
+                          {role === 'validator'
+                            ? 'Назначение валидатора станет доступно после успешной независимой проверки качества.'
+                            : 'Назначение врача станет доступно после верификации результата.'}
+                        </p>
+                      )}
+                      {currentAssignment && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="w-full"
+                          disabled={revokeAssignmentMutation.isPending}
+                          onClick={() => revokeAssignmentMutation.mutate({ id: selected.order.id, assignmentId: currentAssignment.id })}
+                        >
+                          Снять назначение
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })}
+                {assignmentMutation.isError && (
+                  <p role="alert" className="text-xs text-error">
+                    {assignmentMutation.error instanceof Error ? assignmentMutation.error.message : 'Не удалось назначить специалиста.'}
+                  </p>
+                )}
+                {revokeAssignmentMutation.isError && (
+                  <p role="alert" className="text-xs text-error">
+                    {revokeAssignmentMutation.error instanceof Error ? revokeAssignmentMutation.error.message : 'Не удалось снять назначение.'}
+                  </p>
+                )}
+              </Card>
+            )}
 
             {selected.order.accessionRequired && activeLabScope && (
               <Card className="border-bdr-subtle bg-surface-1 p-5 space-y-4">
                 <div>
                   <div className="text-sm font-semibold text-txt-primary">Accession и прослеживаемость образцов</div>
-                  <p className="mt-1 text-xs text-txt-muted">Каждая физическая пробирка получает собственный barcode. Приёмка фиксирует сотрудника, время и место.</p>
+                  <p className="mt-1 text-xs text-txt-muted">Каждая физическая пробирка получает собственный штрихкод. Приёмка фиксирует сотрудника, время и место.</p>
                 </div>
                 {hasCapability('specimen.collect') && (selected.order.status === 'ordered' || selected.order.status === 'sample_collected') && (
                   <div className="rounded-xl border border-bdr-subtle bg-surface-2 p-3 space-y-2">
@@ -239,17 +426,17 @@ export default function MedicalLabWorkspace() {
                       <input aria-label="Место регистрации образца" value={specimenLocation} onChange={(event) => setSpecimenLocation(event.target.value)} className="min-h-11 rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" placeholder="Место / стойка" />
                     </div>
                     <Button className="w-full" disabled={specimenMutation.isPending} onClick={() => specimenMutation.mutate({ id: selected.order.id, specimenType: selected.order.specimenType || undefined, containerType, location: specimenLocation })}>
-                      {specimenMutation.isPending ? 'Регистрируем…' : 'Создать barcode пробирки'}
+                      {specimenMutation.isPending ? 'Регистрируем…' : 'Создать штрихкод пробирки'}
                     </Button>
                   </div>
                 )}
                 {hasCapability('specimen.receive') && selected.order.status === 'sample_collected' && (
                   <div className="rounded-xl border border-bdr-subtle p-3 space-y-2">
                     <div className="text-xs font-medium text-txt-secondary">Сканирование при приёмке</div>
-                    <input aria-label="Barcode образца" value={barcodeScan} onChange={(event) => setBarcodeScan(event.target.value)} className="min-h-12 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm font-mono text-txt-primary" placeholder="Сканируйте или введите DVL-…" />
+                    <input aria-label="Штрихкод образца" value={barcodeScan} onChange={(event) => setBarcodeScan(event.target.value)} className="min-h-12 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm font-mono text-txt-primary" placeholder="Сканируйте или введите DVL-…" />
                     <input aria-label="Комментарий при приёмке" value={scanNote} onChange={(event) => setScanNote(event.target.value)} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" placeholder="Комментарий (необязательно)" />
                     <Button className="w-full" disabled={!barcodeScan.trim() || scanMutation.isPending} onClick={() => scanMutation.mutate({ id: selected.order.id, barcode: barcodeScan, note: scanNote || undefined })}>
-                      {scanMutation.isPending ? 'Проверяем barcode…' : 'Подтвердить приёмку сканированием'}
+                      {scanMutation.isPending ? 'Проверяем штрихкод…' : 'Подтвердить приёмку сканированием'}
                     </Button>
                   </div>
                 )}
@@ -300,7 +487,7 @@ export default function MedicalLabWorkspace() {
                 referenceRange: test.referenceRange || undefined,
                 flag: test.flag || undefined,
               })) })}>{resultMutation.isPending ? 'Сохраняем результаты…' : 'Сохранить полный набор результатов'}</Button>}</Card>
-            {selected.order.status === 'verified' && hasCapability('result.interpret') && <Card className="border-bdr-subtle bg-surface-1 p-5"><div className="flex items-center gap-2 text-sm font-semibold text-txt-primary"><Sparkles className="h-4 w-4 text-dv-gold" />Клиническая интерпретация</div><textarea value={interpretation} onChange={(e) => setInterpretation(e.target.value)} placeholder="Клиническая интерпретация для врача..." className="mt-3 min-h-28 w-full resize-y rounded-xl border border-bdr-subtle bg-surface-1 px-3 py-2 text-sm text-txt-primary" /><Button className="mt-3 w-full" disabled={!interpretation.trim() || interpretationMutation.isPending} onClick={() => interpretationMutation.mutate({ id: selected.order.id, text: interpretation.trim() })}>Подписать интерпретацию</Button></Card>}
+            {selected.order.status === 'verified' && hasCapability('result.interpret') && hasActiveAssignment('doctor') && <Card className="border-bdr-subtle bg-surface-1 p-5"><div className="flex items-center gap-2 text-sm font-semibold text-txt-primary"><Sparkles className="h-4 w-4 text-dv-gold" />Клиническая интерпретация</div><textarea value={interpretation} onChange={(e) => setInterpretation(e.target.value)} placeholder="Клиническая интерпретация для врача..." className="mt-3 min-h-28 w-full resize-y rounded-xl border border-bdr-subtle bg-surface-1 px-3 py-2 text-sm text-txt-primary" /><Button className="mt-3 w-full" disabled={!interpretation.trim() || interpretationMutation.isPending} onClick={() => interpretationMutation.mutate({ id: selected.order.id, text: interpretation.trim() })}>Подписать интерпретацию</Button></Card>}
             {selected.events.length > 0 && <Card className="border-bdr-subtle bg-surface-1 p-5"><div className="mb-3 text-sm font-semibold text-txt-primary">История движения образца и решений</div><ol className="space-y-3">{selected.events.map((event) => <li key={event.id} className="flex gap-2 text-xs"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-dv-gold" /><div className="min-w-0"><p className="text-txt-primary">{event.note || statusLabel[event.toStatus] || event.toStatus}</p><p className="mt-0.5 text-txt-muted">{new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Almaty' }).format(new Date(event.createdAt))}</p></div></li>)}</ol></Card>}
 
             <EcosystemRelationRail node={{ type: 'medical-analysis', id: selected.order.id, label: 'Медицинский анализ' }} patientId={selected.order.patientId || undefined} caseId={selected.order.treatmentCaseId || undefined} />

@@ -5,6 +5,39 @@ import { resolve } from 'node:path';
 describe('appointment branch isolation contract', () => {
   const source = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/appointments/appointments.routes.ts'), 'utf8');
 
+  it('requires appointment.read and applies a role-scoped serializer to schedule reads', () => {
+    expect(source).toContain("appointmentsRouter.get('/', requirePermission('appointment.read')");
+    expect(source).toContain("appointmentsRouter.get('/conflicts', requirePermission('appointment.read')");
+    expect(source).toContain('appointments.map((appointment) => serializeAppointmentForRole(appointment, req.user?.role))');
+    expect(source).toContain('conflicts.map((appointment) => serializeAppointmentForRole(appointment, req.user?.role))');
+    expect(source).not.toContain('appointments.map(serializeAppointment)');
+    expect(source).not.toContain('conflicts.map(serializeAppointment)');
+  });
+
+  it('role-scopes all appointment mutation and conflict responses', () => {
+    expect(source).toContain('conflicts.map((appointment) => serializeAppointmentForRole(appointment, req.user?.role))');
+    expect(source).toContain('scheduleWarnings = conflicts.map((appointment) => serializeAppointmentForRole(appointment, req.user?.role))');
+    expect(source).toContain('data: serializeAppointmentForRole(appointment, req.user?.role)');
+    expect(source).toContain('appointment: serializeAppointmentForRole(appointment, req.user?.role)');
+    expect(source).not.toContain('serializeAppointment(appointment)');
+    expect(source).not.toContain('conflicts.map(serializeAppointment)');
+  });
+
+  it('requires medical.write before appointment payloads persist diagnosis or tooth identifiers', () => {
+    const upsertStart = source.indexOf("appointmentsRouter.post('/',");
+    const upsertEnd = source.indexOf("appointmentsRouter.patch('/:id/status'", upsertStart);
+    const upsertRoute = source.slice(upsertStart, upsertEnd);
+    expect(upsertRoute).toContain('requireClinicalAppointmentWrite(req, res, body)');
+    expect(upsertRoute.indexOf('requireClinicalAppointmentWrite(req, res, body)')).toBeLessThan(upsertRoute.indexOf('buildMeta(body'));
+
+    const closeStart = source.indexOf("appointmentsRouter.post('/:id/close'");
+    const closeEnd = source.indexOf("appointmentsRouter.delete('/:id'", closeStart);
+    const closeRoute = source.slice(closeStart, closeEnd);
+    expect(closeRoute).toContain('requireClinicalAppointmentWrite(req, res, body)');
+    expect(closeRoute.indexOf('requireClinicalAppointmentWrite(req, res, body)')).toBeLessThan(closeRoute.indexOf('metaFromClosedVisit'));
+    expect(source).toContain("permissionsSatisfy(new Set(permissions), 'medical.write')");
+  });
+
   it('resolves branch access from the canonical clinic IAM helper', () => {
     expect(source).toContain("from '../../lib/clinicBranchAccess.js'");
     expect(source).toContain('resolveClinicBranchAccess({');

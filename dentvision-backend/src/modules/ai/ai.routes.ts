@@ -20,6 +20,7 @@ import { logAIInteraction } from './lib/auditLogger.js';
 import { guardAiAccess } from '../../middleware/planGate.js';
 import { consumeGuestAi, guestAiRemaining } from '../../lib/guestAiQuota.js';
 import { activeAiClinicId, buildAiContext } from './os/context.js';
+import { canUseLegacyAiFallback } from './legacyAiFallbackPolicy.js';
 import multer from 'multer';
 import { transcribeAudio, isTranscriptionFailed, MAX_AUDIO_BYTES } from './lib/transcription.js';
 
@@ -350,9 +351,9 @@ function responseActions(response: ProcessedResponse): Array<Record<string, unkn
 
 /**
  * Single entry point for both /query and /query/stream.
- * Authenticated users with a working OPENAI_API_KEY get the full AI OS
- * orchestrator (tool calling over live clinic data). Guests and
- * LLM-unavailable situations fall back to the deterministic intent router.
+ * Authenticated users with a working OPENAI_API_KEY get the branch-aware AI OS
+ * tool kernel. Guests retain the product-concierge fallback; the legacy
+ * deterministic clinic router is restricted to verified clinic-wide owners/admins.
  */
 async function processQuery(
   req: AuthRequest,
@@ -495,6 +496,26 @@ async function processQuery(
       }
       console.error('[AI OS] orchestrator failed, falling back to intent router:', safeErrorKind(error));
     }
+  }
+
+  // The deterministic legacy DoctorAgent only knows clinicId; it does not
+  // enforce the active branch. Never fall back to it for a clinic/partner
+  // identity unless DB-resolved IAM proves this caller is an OWNER/ADMIN with
+  // no selected branch. Guests retain their separate concierge fallback.
+  const legacyFallbackAllowed = canUseLegacyAiFallback({
+    isGuest,
+    verifiedClinicWideAccess: !isGuest && await canUseClinicWideAiData(req),
+  });
+  if (!legacyFallbackAllowed) {
+    return {
+      message: 'Безопасный режим: старый AI-маршрут без проверки активного филиала отключён. Используйте инструменты текущего рабочего пространства или повторите запрос после восстановления AI OS.',
+      intent: 'AI_SCOPED_FALLBACK_BLOCKED',
+      suggestions: ['Открыть расписание', 'Открыть пациентов'],
+      toolsUsed: [],
+      learnedHint,
+      learnedLabels,
+      activeWorkspace,
+    };
   }
 
   const context = {

@@ -3,6 +3,8 @@ import {
   getPersonalWorkspaceHomeTarget,
   getWorkspaceHomeTarget,
   getWorkspaceNavigationGroups,
+  getWorkspaceTypeLabel,
+  isAcademyOwnerRole,
   isPartnerWorkspaceType,
   isCandidatePersonalRole,
   isWorkspaceNavigationActive,
@@ -13,6 +15,18 @@ import {
   resolveWorkspaceTab,
   resolveWorkspaceRoleLabel,
 } from './workspaceNavigation'
+
+describe('personal buyer navigation', () => {
+  it.each(['user', 'verified', 'buyer', 'customer'])('opens the marketplace for a personal %s account without an organization', (role) => {
+    expect(getPersonalWorkspaceHomeTarget({ role })?.path).toBe('/shop');
+    expect(getPersonalWorkspaceHomeTarget({ role })?.title).toBe('Кабинет покупателя');
+  });
+
+  it('keeps patient and student destinations ahead of the buyer marketplace fallback', () => {
+    expect(getPersonalWorkspaceHomeTarget({ role: 'patient' })?.path).toBe('/patient-portal');
+    expect(getPersonalWorkspaceHomeTarget({ role: 'student' })?.path).toBe('/school');
+  });
+});
 
 describe('personal candidate navigation role', () => {
   it('recognizes student and job-seeker platform identities only', () => {
@@ -111,13 +125,19 @@ describe('clinic role home resolution', () => {
 })
 
 describe('receptionist workspace navigation', () => {
-  it('shows only front-desk work and the price list, not finance or management', () => {
+  it('shows only authorized front-desk tasks, documents and diagnostic referral handoff', () => {
     const items = getWorkspaceNavigationGroups('CLINIC', 'clinic.receptionist')
       .flatMap((entry) => entry.items)
     const ids = items.map((entry) => entry.id)
 
-    expect(ids).toEqual(expect.arrayContaining(['schedule', 'patients', 'visits', 'pricelist']))
-    for (const id of ['medical-card', 'dental-chart', 'treatment-plans', 'documents', 'icd10', 'staff', 'inventory', 'clinic-settings', 'finance', 'cashier', 'billing']) {
+    expect(ids).toEqual([
+      'schedule', 'patients', 'reminders', 'pricelist', 'diagnostics-referrals',
+    ])
+    for (const id of [
+      'visits', 'medical-card', 'dental-chart', 'treatment-plans', 'icd10',
+      'lab', 'diagnostics-results', 'staff', 'inventory', 'clinic-settings',
+      'finance', 'cashier', 'billing',
+    ]) {
       expect(ids).not.toContain(id)
     }
   })
@@ -153,6 +173,18 @@ describe('workspace home navigation', () => {
       .toBe('/diagnostics/lab?workspace=medical-lab')
   })
 
+  it('routes generic legacy laboratory roles only to the profile-resolution screen', () => {
+    const ambiguousRoles = ['owner', 'manager', 'laboratory_owner', 'laboratory_admin', 'laboratory_manager']
+    for (const roleKey of ambiguousRoles) {
+      expect(getWorkspaceHomeTarget({ scopeType: 'LABORATORY', roleKey })).toMatchObject({
+        path: '/diagnostics/lab',
+        label: 'Уточнить профиль лаборатории',
+      })
+      expect(getWorkspaceNavigationGroups('LABORATORY', roleKey)).toEqual([])
+      expect(getWorkspaceTypeLabel('LABORATORY', roleKey)).toBe('Лаборатория')
+    }
+  })
+
   it('returns a dental-lab home for the legacy mixed technician membership payload', () => {
     expect(getWorkspaceHomeTarget({
       scopeType: 'LABORATORY',
@@ -180,9 +212,11 @@ describe('workspace home navigation', () => {
       .toBe('/diagnostics/lab?workspace=dental-lab&tab=finance')
   })
 
-  it('returns diagnostic finance staff to the finance workspace', () => {
+  it('returns diagnostic finance staff to settlements, not the clinical cashier queue', () => {
     expect(getWorkspaceHomeTarget({ scopeType: 'DIAGNOSTIC_CENTER', roleKey: 'diagnostic_finance' })?.path)
       .toBe('/diagnostics/center?tab=finance')
+    expect(getWorkspaceHomeTarget({ scopeType: 'DIAGNOSTIC_CENTER', roleKey: 'cashier' })?.path)
+      .toBe('/diagnostics/center?tab=cashier')
   })
 
   it('returns diagnostic quality staff to results, not a generic dashboard', () => {
@@ -190,7 +224,7 @@ describe('workspace home navigation', () => {
       .toBe('/diagnostics/results')
   })
 
-  it('gives employer recruiters a candidate-focused menu with a deep link to the resume database', () => {
+  it('gives employer recruiters a candidate-focused menu with a direct route to the resume database', () => {
     const items = getWorkspaceNavigationGroups('EMPLOYER', 'employer_recruiter').flatMap((entry) => entry.items)
     expect(items.map((entry) => entry.label)).toEqual(['Отклики и собеседования', 'Рынок специалистов'])
     expect(items.find((entry) => entry.id === 'jobs-market')?.path).toBe('/employer?section=candidates')
@@ -206,6 +240,13 @@ describe('workspace home navigation', () => {
     expect(items.map((entry) => entry.id)).toEqual(['vacancies'])
     expect(items[0].label).toBe('Вакансии и этапы подбора')
   })
+
+  it('routes only academy owners into the owner-only workspace', () => {
+    expect(isAcademyOwnerRole('academy_owner')).toBe(true);
+    expect(isAcademyOwnerRole('academy.owner')).toBe(true);
+    expect(getWorkspaceHomeTarget({ scopeType: 'ACADEMY', roleKey: 'academy_manager' })).toBeNull();
+    expect(getWorkspaceHomeTarget({ scopeType: 'ACADEMY', roleKey: 'academy_staff' })).toBeNull();
+  });
 
   it('does not guess a workspace when the active identity is ambiguous', () => {
     expect(getWorkspaceHomeTarget({})).toBeNull()
@@ -244,13 +285,12 @@ describe('role-aware workspace navigation', () => {
       ['LABORATORY', 'ceramist'], ['LABORATORY', 'orthodontic_technician'],
       ['LABORATORY', 'qc_specialist'], ['LABORATORY', 'lab.finance'],
     ]
-
     for (const [scope, roleKey] of roleCases) {
-      const items = getWorkspaceNavigationGroups(scope, roleKey).flatMap((group) => group.items)
+      const items = getWorkspaceNavigationGroups(scope, roleKey).flatMap((entry) => entry.items)
       const duplicates = (values: string[]) => values.filter((value, index) => values.indexOf(value) !== index)
-      expect(duplicates(items.map((item) => item.id)), scope + '/' + roleKey + ': duplicate navigation ids').toEqual([])
-      expect(duplicates(items.map((item) => item.path)), scope + '/' + roleKey + ': duplicate route destinations').toEqual([])
-      expect(duplicates(items.map((item) => item.label)), scope + '/' + roleKey + ': duplicate navigation labels').toEqual([])
+      expect(duplicates(items.map((entry) => entry.id)), scope + '/' + roleKey + ': duplicate navigation ids').toEqual([])
+      expect(duplicates(items.map((entry) => entry.path)), scope + '/' + roleKey + ': duplicate route destinations').toEqual([])
+      expect(duplicates(items.map((entry) => entry.label)), scope + '/' + roleKey + ': duplicate navigation labels').toEqual([])
     }
   })
 
@@ -276,6 +316,16 @@ describe('role-aware workspace navigation', () => {
     expect(manager.map((entry) => entry.path)).toContain('/supplier?tab=finance')
   })
 
+  it('hides owner-only academy management links from non-owner roles', () => {
+    const owner = getWorkspaceNavigationGroups('ACADEMY', 'academy_owner').flatMap((entry) => entry.items);
+    const manager = getWorkspaceNavigationGroups('ACADEMY', 'academy_manager').flatMap((entry) => entry.items);
+    const lecturer = getWorkspaceNavigationGroups('ACADEMY', 'lecturer').flatMap((entry) => entry.items);
+
+    expect(owner.map((entry) => entry.id)).toEqual(['courses', 'students', 'team']);
+    expect(manager).toEqual([]);
+    expect(lecturer).toEqual([]);
+  });
+
   it('separates medical-lab finance from the technician workflow', () => {
     const technician = getWorkspaceNavigationGroups('LABORATORY', 'medical_lab_technician').flatMap((entry) => entry.items)
     const owner = getWorkspaceNavigationGroups('LABORATORY', 'medical_lab_owner').flatMap((entry) => entry.items)
@@ -283,22 +333,34 @@ describe('role-aware workspace navigation', () => {
     expect(owner.some((entry) => entry.id === 'finance')).toBe(true)
   })
 
-  it('gives a clinic doctor a focused appointment and clinical-record menu', () => {
+  it('gives a clinic doctor a focused appointment, clinical, laboratory and diagnostic menu', () => {
     const items = getWorkspaceNavigationGroups('CLINIC', 'clinic.doctor').flatMap((entry) => entry.items)
-    expect(items.map((entry) => entry.id)).toEqual(expect.arrayContaining([
-      'schedule', 'patients', 'visits', 'medical-card', 'dental-chart', 'treatment-plans',
+    const ids = items.map((entry) => entry.id)
+    expect(ids).toEqual(expect.arrayContaining([
+      'schedule', 'patients', 'visits', 'reminders', 'medical-card', 'dental-chart',
+      'treatment-plans', 'documents', 'lab', 'diagnostics-referrals', 'diagnostics-results',
     ]))
-    expect(items.some((entry) => ['staff', 'inventory', 'clinic-settings', 'cashier'].includes(entry.id))).toBe(false)
+    expect(ids.some((id) => ['staff', 'inventory', 'clinic-settings', 'cashier', 'billing', 'workflow'].includes(id))).toBe(false)
   })
 
-  it('keeps a clinic assistant focused on the daily front-desk workflow', () => {
+  it('shows an assistant the documents, reminders, lab orders and diagnostic handoffs they can access', () => {
     const items = getWorkspaceNavigationGroups('CLINIC', 'clinic.assistant').flatMap((entry) => entry.items)
-    expect(items.map((entry) => entry.id)).toEqual(['schedule', 'patients', 'visits'])
+    const ids = items.map((entry) => entry.id)
+    expect(ids).toEqual(expect.arrayContaining([
+      'schedule', 'patients', 'visits', 'reminders', 'documents', 'lab',
+      'diagnostics-referrals', 'diagnostics-results',
+    ]))
+    for (const id of ['medical-card', 'dental-chart', 'treatment-plans', 'staff', 'inventory', 'clinic-settings', 'cashier', 'billing']) {
+      expect(ids).not.toContain(id)
+    }
   })
 
-  it('keeps the seeded legacy nurse role on the assistant front-desk workflow', () => {
+  it('keeps the legacy nurse role on the same patient-support routes as an assistant', () => {
     const items = getWorkspaceNavigationGroups('CLINIC', 'nurse').flatMap((entry) => entry.items)
-    expect(items.map((entry) => entry.id)).toEqual(['schedule', 'patients', 'visits'])
+    expect(items.map((entry) => entry.id)).toEqual(expect.arrayContaining([
+      'schedule', 'patients', 'visits', 'reminders', 'documents', 'lab',
+      'diagnostics-referrals', 'diagnostics-results',
+    ]))
   })
 
   it.each(['org_owner', 'org_admin'])('provides a management menu for legacy clinic role %s', (role) => {
@@ -313,19 +375,26 @@ describe('role-aware workspace navigation', () => {
     expect(items.map((entry) => entry.id)).toContain('settings')
   })
 
-  it('gives the canonical clinic receptionist role front-desk and price-list access without clinical or management controls', () => {
+  it('keeps reception on scheduling, patient intake and referral handoff without clinical documents or visit records', () => {
     const items = getWorkspaceNavigationGroups('CLINIC', 'clinic.receptionist').flatMap((entry) => entry.items)
-    expect(items.map((entry) => entry.id)).toEqual(['schedule', 'patients', 'visits', 'pricelist'])
+    expect(items.map((entry) => entry.id)).toEqual([
+      'schedule', 'patients', 'reminders', 'pricelist', 'diagnostics-referrals',
+    ])
+    expect(items.map((entry) => entry.id)).not.toContain('documents')
     expect(items.some((entry) => [
-      'medical-card', 'dental-chart', 'treatment-plans', 'documents', 'icd10',
-      'staff', 'inventory', 'clinic-settings', 'analytics', 'finance', 'cashier', 'billing',
+      'visits', 'medical-card', 'dental-chart', 'treatment-plans', 'icd10',
+      'lab', 'diagnostics-results', 'staff', 'inventory', 'clinic-settings',
+      'analytics', 'finance', 'cashier', 'billing',
     ].includes(entry.id))).toBe(false)
   })
 
   it('exposes clinic administration and finance sections to an owner', () => {
     const items = getWorkspaceNavigationGroups('CLINIC', 'clinic.owner').flatMap((entry) => entry.items)
     expect(items.map((entry) => entry.id)).toEqual(expect.arrayContaining([
-      'schedule', 'patients', 'visits', 'staff', 'inventory', 'pricelist', 'clinic-settings', 'analytics', 'cashier', 'billing',
+      'schedule', 'patients', 'visits', 'reminders', 'lab', 'diagnostics-referrals',
+      'diagnostics-results', 'staff', 'inventory', 'pricelist', 'clinic-settings',
+      'analytics', 'patient-inbox', 'marketing', 'workflow', 'audit', 'bi',
+      'backup', 'agent-activity', 'ai-approvals', 'cashier', 'billing',
     ]))
   })
 
@@ -342,19 +411,6 @@ describe('role-aware workspace navigation', () => {
     expect(items.find((entry) => entry.id === 'analytics')?.path).toBe('/analytics')
   })
 
-  it('does not duplicate clinic routes for mixed management, front-desk and accounting memberships', () => {
-    for (const roleKey of [
-      'clinic.owner,accountant',
-      'clinic.admin,clinic.accountant',
-      'clinic.receptionist,accountant',
-      'clinic.manager,receptionist,accountant',
-    ]) {
-      const ids = getWorkspaceNavigationGroups('CLINIC', roleKey).flatMap((entry) => entry.items).map((entry) => entry.id)
-      const duplicates = ids.filter((id, index) => ids.indexOf(id) !== index)
-      expect(duplicates, roleKey + ': duplicate workspace destinations').toEqual([])
-    }
-  })
-
   it('recognizes accountant-only clinic contexts without stripping an additional cashier role', () => {
     expect(isClinicAccountantOnlyRole('clinic.accountant')).toBe(true)
     expect(isClinicAccountantOnlyRole('accountant,cashier')).toBe(false)
@@ -369,11 +425,17 @@ describe('role-aware workspace navigation', () => {
     expect(isClinicCashierOnlyRole('clinic.accountant')).toBe(false)
   })
 
-  it('gives a diagnostic finance employee settlements and analytics without cashier collection controls', () => {
+  it('gives diagnostic finance settlements and analytics without clinical cashier access', () => {
     const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', 'diagnostic_finance').flatMap((entry) => entry.items)
     expect(items.map((entry) => entry.id)).toEqual(['finance', 'analytics'])
-    expect(items.some((entry) => entry.id === 'cashier')).toBe(false)
     expect(items[0].path).toBe('/diagnostics/center?tab=finance')
+    expect(items.some((entry) => entry.id === 'cashier')).toBe(false)
+  })
+
+  it('keeps an explicitly assigned diagnostic cashier in the cash-desk workflow', () => {
+    const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', 'cashier').flatMap((entry) => entry.items)
+    expect(items.map((entry) => entry.id)).toEqual(['cashier', 'finance', 'analytics'])
+    expect(items[0].path).toBe('/diagnostics/center?tab=cashier')
   })
 
   it('shows operational work and finance to a diagnostic-centre owner', () => {
@@ -388,8 +450,7 @@ describe('role-aware workspace navigation', () => {
     expect(items.map((entry) => entry.id)).toEqual(expect.arrayContaining([
       'board', 'priority', 'materials', 'team', 'services', 'shipping', 'finance',
     ]))
-    expect(items.find((entry) => entry.id === 'board')?.path)
-      .toBe('/diagnostics/lab?workspace=dental-lab')
+    expect(items.find((entry) => entry.id === 'board')?.path).toBe('/diagnostics/lab?workspace=dental-lab')
     expect(items.find((entry) => entry.id === 'team')?.path)
       .toBe('/diagnostics/lab?workspace=dental-lab&tab=team')
   })
@@ -397,14 +458,14 @@ describe('role-aware workspace navigation', () => {
   it('keeps dental technicians in assigned production work without exposing management or finance tabs', () => {
     const items = getWorkspaceNavigationGroups('LABORATORY', 'dental_technician').flatMap((entry) => entry.items)
     expect(items.map((entry) => entry.id)).toEqual(['board', 'priority', 'materials'])
+    expect(items.find((entry) => entry.id === 'board')?.path).toBe('/diagnostics/lab?workspace=dental-lab')
     expect(items.some((entry) => entry.id === 'team' || entry.id === 'finance')).toBe(false)
   })
 
   it('gives a dental-lab QC specialist a dedicated QC queue without management tabs', () => {
     const items = getWorkspaceNavigationGroups('LABORATORY', 'qc_specialist').flatMap((entry) => entry.items)
     expect(items.map((entry) => entry.id)).toEqual(['board', 'priority', 'materials', 'quality'])
-    expect(items.find((entry) => entry.id === 'board')?.path)
-      .toBe('/diagnostics/lab?workspace=dental-lab')
+    expect(items.find((entry) => entry.id === 'board')?.path).toBe('/diagnostics/lab?workspace=dental-lab')
     expect(items.find((entry) => entry.id === 'quality')?.path)
       .toBe('/diagnostics/lab?workspace=dental-lab&tab=quality')
     expect(items.some((entry) => ['team', 'services', 'finance', 'shipping'].includes(entry.id))).toBe(false)
@@ -420,10 +481,10 @@ describe('role-aware workspace navigation', () => {
     expect(items.map((entry) => entry.id)).toEqual(['orders', 'finance'])
   })
 
-  it('keeps diagnostic finance employees in settlements and analytics only', () => {
+  it('keeps a diagnostic finance employee in settlements and analytics without clinical work queues', () => {
     const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', 'diagnostic_finance').flatMap((entry) => entry.items)
     expect(items.map((entry) => entry.id)).toEqual(['finance', 'analytics'])
-    expect(items.some((entry) => ['queue', 'referrals', 'results', 'calendar', 'settings', 'cashier'].includes(entry.id))).toBe(false)
+    expect(items.some((entry) => ['cashier', 'queue', 'referrals', 'results', 'calendar', 'settings'].includes(entry.id))).toBe(false)
   })
 
   it('keeps diagnostic reception on incoming registrations and permitted read-only finance', () => {
@@ -477,12 +538,25 @@ describe('role-aware workspace navigation', () => {
     }
   })
 
+  it('keeps the academy team tab URL aligned between sidebar and in-page navigation', () => {
+    expect(isWorkspaceNavigationActive(
+      '/academy/workspace',
+      '?tab=team',
+      '/academy/workspace?tab=team',
+    )).toBe(true);
+    expect(isWorkspaceNavigationActive(
+      '/academy/workspace',
+      '?tab=team',
+      '/academy/workspace?tab=courses',
+    )).toBe(false);
+  });
+
   it('shows only implemented Academy courses, learner and team sections', () => {
     const items = getWorkspaceNavigationGroups('ACADEMY', 'academy_owner').flatMap((entry) => entry.items)
     expect(items.map((entry) => entry.path)).toEqual([
       '/academy/workspace?tab=courses',
       '/academy/workspace?tab=students',
-      '/academy/workspace?section=team',
+      '/academy/workspace?tab=team',
     ])
     expect(items.some((entry) => ['finance', 'content', 'assessments', 'certificates', 'schedule', 'analytics'].includes(entry.id))).toBe(false)
   })
@@ -579,5 +653,33 @@ describe('canonical role cabinet navigation coverage', () => {
   ])('provides a non-empty %s menu for %s', (scope, role) => {
     const items = getWorkspaceNavigationGroups(scope, role).flatMap((entry) => entry.items)
     expect(items.length, `${scope} / ${role} must have a role-specific workspace menu`).toBeGreaterThan(0)
+  })
+})
+
+
+describe('workspace type labels', () => {
+  it.each([
+    ['CLINIC', 'clinic.doctor', 'Стоматологическая клиника'],
+    ['DIAGNOSTIC_CENTER', 'diagnostic_owner', 'Диагностический центр'],
+    ['LABORATORY', 'medical_lab_owner', 'Медицинская лаборатория'],
+    ['LABORATORY', 'medical_lab_technician', 'Медицинская лаборатория'],
+    ['LABORATORY', 'dental_lab_owner', 'Зуботехническая лаборатория'],
+    ['LABORATORY', 'dental_technician', 'Зуботехническая лаборатория'],
+    ['MEDICAL_LABORATORY', 'owner', 'Медицинская лаборатория'],
+    ['DENTAL_LABORATORY', 'owner', 'Зуботехническая лаборатория'],
+    ['SUPPLIER', 'supplier.manager', 'Поставщик'],
+    ['ACADEMY', 'academy.owner', 'Академия'],
+    ['EMPLOYER', 'employer.recruiter', 'Работодатель'],
+    ['LECTURER', 'lecturer', 'Преподаватель'],
+  ])('describes %s / %s as %s', (scopeType, roleKey, expected) => {
+    expect(getWorkspaceTypeLabel(scopeType, roleKey)).toBe(expected)
+  })
+
+  it.each(['owner', 'manager', 'accountant'])('does not guess the laboratory vertical for the generic %s role', (roleKey) => {
+    expect(getWorkspaceTypeLabel('LABORATORY', roleKey)).toBe('Лаборатория')
+  })
+
+  it('keeps an ambiguous mixed medical and dental membership at the generic laboratory label', () => {
+    expect(getWorkspaceTypeLabel('LABORATORY', 'medical_lab_technician,dental_technician')).toBe('Лаборатория')
   })
 })

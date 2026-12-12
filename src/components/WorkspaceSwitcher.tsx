@@ -9,8 +9,8 @@ import { cn } from '@/lib/utils'
 import { getRoleDisplayLabel, useAuth, type WorkspaceContext as AuthWorkspaceContext } from '@/store/auth.store'
 import { useToast } from '@/components/ui/ds/Toast'
 import { queryKeys } from '@/queries/keys'
-import { resolveActiveWorkspaceContext, resolveGlobalRoleLabel } from '@/lib/workspaceContext'
-import { getWorkspaceHomeTarget, matchesWorkspaceSearch, resolveWorkspaceRoleLabel } from '@/lib/workspaceNavigation'
+import { buildWorkspaceBranchesQueryKey, resolveActiveWorkspaceContext, resolveGlobalRoleLabel } from '@/lib/workspaceContext'
+import { getWorkspaceHomeTarget, getWorkspaceTypeLabel, matchesWorkspaceSearch, resolveWorkspaceRoleLabel } from '@/lib/workspaceNavigation'
 import * as api from '@/utils/api'
 
 type ScopeType = 'CLINIC' | 'DIAGNOSTIC_CENTER' | 'LABORATORY' | 'MEDICAL_LAB' | 'MEDICAL_LABORATORY' | 'DENTAL_LAB' | 'DENTAL_LABORATORY' | 'SUPPLIER' | 'SUPPLIER_COMPANY' | 'LECTURER' | 'ACADEMY' | 'PARTNER' | 'EMPLOYER'
@@ -43,22 +43,7 @@ function workspaceRoleLabel(workspace: WorkspaceContext): string {
 }
 
 function workspaceTypeLabel(workspace: WorkspaceContext): string {
-  const label = getWorkspaceHomeTarget({
-    scopeType: workspace.scopeType,
-    roleKey: workspace.roleKey || workspace.role,
-  })?.label
-  if (label) return label
-  const fallback: Record<string, string> = {
-    CLINIC: 'Стоматологическая клиника',
-    DIAGNOSTIC_CENTER: 'Диагностический центр',
-    LABORATORY: 'Лаборатория',
-    SUPPLIER: 'Поставщик',
-    LECTURER: 'Преподаватель',
-    ACADEMY: 'Академия',
-    PARTNER: 'Партнёр',
-    EMPLOYER: 'Работодатель',
-  }
-  return fallback[workspace.scopeType] || 'Рабочая организация'
+  return getWorkspaceTypeLabel(workspace.scopeType, workspace.roleKey || workspace.role)
 }
 
 const GROUPS: Array<{ label: string; types: ScopeType[] }> = [
@@ -79,6 +64,7 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
   const queryClient = useQueryClient()
   const { user, isAuthenticated, activeWorkspace, switchWorkspace } = useAuth()
   const [open, setOpen] = useState(false)
+  const [branchListOpen, setBranchListOpen] = useState(false)
   const [workspaceSearch, setWorkspaceSearch] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0, width: 304 })
@@ -113,6 +99,7 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
   useEffect(() => {
     const openFromSidebar = () => {
       setWorkspaceSearch('')
+      setBranchListOpen(false)
       updateMenuPosition()
       setOpen(true)
     }
@@ -127,6 +114,7 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
       const target = e.target as Node
       if (rootRef.current?.contains(target) || menuRef.current?.contains(target)) return
       setOpen(false)
+      setBranchListOpen(false)
       setWorkspaceSearch('')
     }
     const onViewport = () => updateMenuPosition()
@@ -145,11 +133,16 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
     // server-confirmed scope + organization identity. A stale workspace id
     // must never bypass a mismatched or ambiguous canonical identity.
     if (!activeWorkspace) return null
-    return resolveActiveWorkspaceContext(workspaces, {
+    const resolved = resolveActiveWorkspaceContext(workspaces, {
       id: activeWorkspace.id,
       scopeId: activeWorkspace.scopeId,
       organizationId: activeWorkspace.organizationId,
     })
+    // The authenticated workspace token is authoritative for the selected
+    // branch when a branch-scoped user has more than one assignment.
+    return resolved && activeWorkspace.branchId
+      ? { ...resolved, branchId: activeWorkspace.branchId }
+      : resolved
   }, [workspaces, activeWorkspace])
   const isGenericRoleLabel = (label?: string | null) =>
     !label?.trim() || /^(?:участник(?: экосистемы)?|member|participant|user|пользователь)$/i.test(label.trim())
@@ -180,18 +173,37 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
 
   interface BranchOption { id: string; name: string; code?: string | null; active?: boolean }
   const { data: branches = [], isFetching: branchesLoading } = useQuery<BranchOption[]>({
-    queryKey: ['workspace-branches', current?.organizationId || current?.scopeId],
-    queryFn: async () => {
+    queryKey: buildWorkspaceBranchesQueryKey({
+      userId: user?.id,
+      workspaceId: current?.id,
+      scopeType: current?.scopeType,
+      scopeId: current?.scopeId,
+      organizationId: current?.organizationId,
+      branchId: current?.branchId,
+      roleKey: current?.roleKey || current?.role,
+    }),
+    queryFn: async ({ signal }) => {
       if (!current) return []
       const params = current.organizationId ? { organizationId: current.organizationId } : current.scopeType === 'CLINIC' ? { clinicId: current.scopeId } : {}
       if (!params.organizationId && !params.clinicId) return []
-      return (await api.listBranches(params)) as BranchOption[]
+      return (await api.listBranches(params, signal)) as BranchOption[]
     },
-    enabled: open && !!current && isAuthenticated,
+    // The active branch label comes from /iam/me/contexts. Fetch the full
+    // inventory only after the user explicitly expands the branch selector;
+    // opening the workspace menu to switch organizations must stay network-idle.
+    enabled: Boolean(current && isAuthenticated && open && branchListOpen),
     staleTime: 30_000,
   })
 
 
+
+  const activeBranch = useMemo(
+    () => branches.find((branch) => branch.id === current?.branchId)
+      || (current?.branchId && current.branchName
+        ? { id: current.branchId, name: current.branchName, code: current.branchCode }
+        : null),
+    [branches, current?.branchId, current?.branchName, current?.branchCode],
+  )
 
   const grouped = useMemo(() => {
     const query = workspaceSearch.trim().toLocaleLowerCase()
@@ -235,6 +247,7 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
     const home = getWorkspaceHomeTarget({ scopeType: ws.scopeType, roleKey: ws.roleKey || ws.role })
     if (current?.id === ws.id) {
       setOpen(false)
+      setBranchListOpen(false)
       if (home) navigate(home.path)
       else if (ws.scopeType === 'CLINIC' && !location.pathname.startsWith('/crm')) navigate('/crm/schedule')
       return
@@ -246,6 +259,7 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
       if (!switched) return
       toast.success(`Активно рабочее пространство: ${ws.name}`)
       setOpen(false)
+      setBranchListOpen(false)
 
 
       if (home) navigate(home.path)
@@ -259,7 +273,7 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
 
   const pickBranch = async (branch: BranchOption) => {
     if (!current || busyId) return
-    if (current.branchId === branch.id) { setOpen(false); return }
+    if (current.branchId === branch.id) { setOpen(false); setBranchListOpen(false); return }
     setBusyId(`branch:${branch.id}`)
     try {
       const selected = { ...current, branchId: branch.id }
@@ -268,11 +282,14 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
       queryClient.setQueryData<WorkspaceContext[]>(
         ['workspaces', user?.id],
         (items) => items?.map((item) =>
-          item.id === selected.id ? { ...item, branchId: branch.id } : item,
+          item.id === selected.id
+            ? { ...item, branchId: branch.id, branchName: branch.name, branchCode: branch.code ?? undefined }
+            : item,
         ),
       )
       toast.success(`Филиал: ${branch.name}`)
       setOpen(false)
+      setBranchListOpen(false)
       setWorkspaceSearch('')
     } catch (e) {
       toast.error((e as Error)?.message || 'Не удалось переключить филиал')
@@ -345,14 +362,42 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
         ))}
       </div>
 
-      {current && (branchesLoading || branches.length > 0) && (
+      {current && (current.organizationId || current.scopeType === 'CLINIC') && (
         <div className="mt-1 border-t border-bdr-subtle pt-1.5">
-          <div className="flex items-center justify-between px-2 py-1.5">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-txt-muted">Филиалы</p>
-            {branchesLoading && <Loader2 size={12} className="animate-spin text-txt-muted" />}
-          </div>
-          <div className="space-y-0.5">
-            {branches.map((branch) => {
+          <button
+            type="button"
+            disabled={!!busyId}
+            aria-expanded={branchListOpen}
+            aria-controls="workspace-switcher-branches"
+            onClick={() => setBranchListOpen((value) => !value)}
+            className="w-full flex items-center gap-2.5 px-2.5 py-2 min-h-11 rounded-xl text-left text-txt-primary hover:bg-surface-2 transition-colors disabled:opacity-60"
+          >
+            <span className="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 border bg-surface-2 border-bdr-subtle text-txt-secondary">
+              <GitBranch size={14} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs font-semibold">Филиалы</span>
+              <span className="block text-[10px] text-txt-muted truncate">
+                {activeBranch?.name || current.branchName || (current.branchId ? 'Филиал выбран' : 'Филиал не выбран')}
+              </span>
+            </span>
+            {branchListOpen && branchesLoading && <Loader2 size={13} className="animate-spin shrink-0 text-txt-muted" />}
+            <ChevronDown size={14} className={cn('shrink-0 text-txt-muted transition-transform', branchListOpen && 'rotate-180')} />
+          </button>
+          <div
+            id="workspace-switcher-branches"
+            role="group"
+            aria-label="Филиалы организации"
+            hidden={!branchListOpen}
+            className="mt-1 space-y-0.5"
+          >
+            {branchListOpen && branchesLoading && branches.length === 0 && (
+              <p role="status" className="px-3 py-2 text-xs text-txt-muted">Загрузка филиалов…</p>
+            )}
+            {branchListOpen && !branchesLoading && branches.length === 0 && (
+              <p className="px-3 py-2 text-xs text-txt-muted">Нет доступных филиалов</p>
+            )}
+            {branchListOpen && branches.map((branch) => {
               const active = current.branchId === branch.id
               const loading = busyId === `branch:${branch.id}`
               return (
@@ -367,7 +412,7 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
           </div>
         </div>
       )}
-      <button type="button" onClick={() => { setOpen(false); navigate('/workspaces') }} className="mt-1 w-full flex items-center gap-2 px-2.5 py-2 min-h-11 rounded-xl border border-transparent text-xs font-medium text-txt-secondary hover:text-txt-primary hover:bg-surface-2 hover:border-bdr-subtle transition-colors"><Building2 size={14} />Все рабочие пространства</button>
+      <button type="button" onClick={() => { setOpen(false); setBranchListOpen(false); navigate('/workspaces') }} className="mt-1 w-full flex items-center gap-2 px-2.5 py-2 min-h-11 rounded-xl border border-transparent text-xs font-medium text-txt-secondary hover:text-txt-primary hover:bg-surface-2 hover:border-bdr-subtle transition-colors"><Building2 size={14} />Все рабочие пространства</button>
     </div>,
     document.body,
   ) : null
@@ -383,17 +428,25 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
         onClick={() => {
         if (!open) {
           setWorkspaceSearch('')
+          setBranchListOpen(false)
           updateMenuPosition()
+        } else {
+          setBranchListOpen(false)
         }
         setOpen((v) => !v)
       }}
-        className={cn('group flex items-center gap-2 max-w-[8.5rem] xs:max-w-[10rem] sm:max-w-[18rem] lg:max-w-[20rem] min-h-11 px-2.5 py-1.5 rounded-xl', 'bg-surface-raised border border-bdr-strong text-txt-primary shadow-elev-1 hover:bg-surface-raised-hover hover:border-dv-gold/60 hover:shadow-elev-2 transition-[background-color,border-color,box-shadow] duration-150', open && 'border-dv-gold/70 shadow-elev-2')}
-        aria-label={activeRoleLabel ? `Переключить рабочее пространство: ${current?.name || t('platform.workspace_choose', { defaultValue: 'Выберите рабочее пространство' })} — ${activeRoleLabel}` : 'Переключить рабочее пространство'}
+        className={cn('group flex items-center gap-2 max-w-[9.5rem] xs:max-w-[11rem] sm:max-w-[18rem] lg:max-w-[20rem] min-h-12 px-2.5 py-1.5 rounded-xl', 'bg-surface-raised border border-bdr-strong text-txt-primary shadow-elev-1 hover:bg-surface-raised-hover hover:border-dv-gold/60 hover:shadow-elev-2 transition-[background-color,border-color,box-shadow] duration-150', open && 'border-dv-gold/70 shadow-elev-2')}
+        aria-label={activeRoleLabel ? `Переключить рабочее пространство: ${current?.name || t('platform.workspace_choose', { defaultValue: 'Выберите рабочее пространство' })} — ${current ? workspaceTypeLabel(current) + ' — ' : ''}${activeRoleLabel}${current?.branchId ? ' — филиал выбран' : ''}` : 'Переключить рабочее пространство'}
+        aria-describedby={current?.branchId && activeBranch ? 'workspace-switcher-branch-description' : undefined}
         aria-expanded={open}
         aria-haspopup="menu"
       >
         <span className="h-6 w-6 rounded-lg bg-dv-gold/12 border border-dv-gold/25 flex items-center justify-center shrink-0"><Icon size={13} className="text-dv-gold" /></span>
-        <span className="min-w-0 text-left leading-tight"><span className="block text-xs font-semibold truncate">{current?.name || t('platform.workspace_choose', { defaultValue: 'Выберите рабочее пространство' })}</span><span className="block text-[9px] font-medium text-txt-muted truncate">{current ? `${workspaceTypeLabel(current)} · ${activeRoleLabel}` : activeRoleLabel}</span></span>
+        <span className="min-w-0 text-left leading-tight">
+          <span className="block text-xs font-semibold truncate">{current?.name || t('platform.workspace_choose', { defaultValue: 'Выберите рабочее пространство' })}</span>
+          <span className="block text-[9px] font-medium text-txt-muted truncate">{current ? `${workspaceTypeLabel(current)} · ${activeRoleLabel}` : activeRoleLabel}</span>
+          {current?.branchId && <span id="workspace-switcher-branch-description" className="block text-[9px] font-medium text-dv-gold truncate">{activeBranch ? `Филиал: ${activeBranch.name}` : 'Филиал выбран'}</span>}
+        </span>
         <ChevronDown size={13} className={cn('shrink-0 text-txt-muted transition-transform', open && 'rotate-180')} />
       </button>
       {menu}

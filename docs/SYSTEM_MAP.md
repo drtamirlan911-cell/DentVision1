@@ -5,10 +5,10 @@
 ## Summary
 
 - Mounted routers: **69**
-- Unique route handlers: **769**
-- Registered HTTP routes after mount: **707**
-- Routes without detected web/mobile consumer: **107**
-- Prisma models: **174**
+- Unique route handlers: **776**
+- Registered HTTP routes after mount: **711**
+- Routes without detected web/mobile consumer: **104**
+- Prisma models: **175**
 - Background jobs: **13**
 - Permission roles: **11**
 
@@ -26,7 +26,7 @@ Identity -> Active Workspace -> Organization -> Branch -> Role -> Permission -> 
 | /api/auth | authRouter | 12 | 1 |
 | /api/iam | iamRouter | 14 | 1 |
 | /api/clinics | clinicsRouter | 10 | 0 |
-| /api/patients | patientsRouter | 15 | 4 |
+| /api/patients | patientsRouter | 17 | 3 |
 | /api/appointments | appointmentsRouter | 6 | 1 |
 | /api/medical | medicalRouter | 15 | 4 |
 | /api/billing | billingRouter | 12 | 4 |
@@ -83,7 +83,7 @@ Identity -> Active Workspace -> Organization -> Branch -> Role -> Permission -> 
 | /api/patient-portal/ai | aiPatientRouter | 4 | 0 |
 | /api/patient-portal/presentation | patientPresentationRouter | 4 | 0 |
 | /api/patient-portal/conversation | patientConversationRouter | 4 | 1 |
-| /api/patient-portal | patientPortalRouter | 22 | 6 |
+| /api/patient-portal | patientPortalRouter | 24 | 4 |
 | /api/cross-clinic | crossClinicRouter | 3 | 0 |
 | /api/patient-inbox | patientInboxRouter | 9 | 3 |
 | /api/developer | developerRouter | 6 | 0 |

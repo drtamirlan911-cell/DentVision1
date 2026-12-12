@@ -307,4 +307,36 @@ describe('getPresentationFunnel', () => {
     }
     expect(bookingCount).toHaveBeenCalledWith({ where: { clinicId: 'clinic-1', releaseId: { not: null } } });
   });
+
+  it('filters every funnel stage and release-backed booking to the selected branch', async () => {
+    releaseCount.mockResolvedValue(1);
+    bookingCount.mockResolvedValue(1);
+
+    await getPresentationFunnel('clinic-1', ['branch-a']);
+
+    for (const [args] of releaseCount.mock.calls) {
+      expect(args.where).toMatchObject({
+        clinicId: 'clinic-1',
+        patient: { branchId: { in: ['branch-a'] } },
+      });
+    }
+    expect(bookingCount).toHaveBeenCalledWith({
+      where: {
+        clinicId: 'clinic-1',
+        releaseId: { not: null },
+        release: { patient: { branchId: { in: ['branch-a'] } } },
+      },
+    });
+  });
+
+  it('fails closed for a branch-scoped empty allow-list', async () => {
+    releaseCount.mockResolvedValue(0);
+    bookingCount.mockResolvedValue(0);
+    await getPresentationFunnel('clinic-1', []);
+
+    for (const [args] of releaseCount.mock.calls) {
+      expect(args.where.patient.branchId.in).toEqual(['__NO_BRANCH_ACCESS__']);
+    }
+    expect(bookingCount.mock.calls[0][0].where.release.patient.branchId.in).toEqual(['__NO_BRANCH_ACCESS__']);
+  });
 });

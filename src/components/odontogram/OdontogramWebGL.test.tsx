@@ -51,7 +51,7 @@ describe('FDI arch mapping', () => {
 });
 
 describe('WebGL odontogram hit testing', () => {
-  it('selects a tooth when the pointer is within the dental arch hit radius', () => {
+  it('selects a tooth only when the pointer is within the dental arch hit radius', () => {
     const points = buildOdontogramPoints(
       [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28],
       [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38],
@@ -61,7 +61,7 @@ describe('WebGL odontogram hit testing', () => {
     expect(findNearestToothWithinHitRadius(points, tooth.x, tooth.y)).toBe(16);
   });
 
-  it('does not select a tooth when the pointer is in empty canvas between arches or outside the model', () => {
+  it('does not select a tooth from empty canvas between arches or outside the model', () => {
     const points = buildOdontogramPoints(
       [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28],
       [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38],
@@ -73,7 +73,7 @@ describe('WebGL odontogram hit testing', () => {
 });
 
 describe('WebGL odontogram interaction and fallback', () => {
-  it('keeps all permanent FDI teeth keyboard-selectable when WebGL is unavailable', async () => {
+  it('keeps all permanent FDI teeth accessible and selectable when WebGL is unavailable', async () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     const onToothClick = vi.fn();
     const upper = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28];
@@ -83,15 +83,18 @@ describe('WebGL odontogram interaction and fallback', () => {
       <OdontogramWebGL
         upperTeeth={upper}
         lowerTeeth={lower}
-        patientTeeth={{}}
+        patientTeeth={{ 16: { status: 'healthy' } }}
         onToothClick={onToothClick}
       />,
     );
 
     expect(await screen.findByText('WebGL недоступен в этом браузере')).toBeTruthy();
-    const toothButtons = screen.getAllByRole('button', { name: /^Зуб \d+ · Не обследован$/ });
+    const toothButtons = screen.getAllByRole('button', { name: /^Зуб \d+ · (?:Здоров|Не обследован)$/ });
     expect(toothButtons).toHaveLength(32);
-    fireEvent.click(screen.getByRole('button', { name: 'Зуб 16 · Не обследован' }));
+    expect(new Set(toothButtons.map((button) => button.getAttribute('aria-label'))).size).toBe(32);
+    expect(screen.getByRole('button', { name: 'Зуб 16 · Здоров' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Зуб 18 · Не обследован' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Зуб 16 · Здоров' }));
     expect(onToothClick).toHaveBeenCalledWith(16);
   });
 });

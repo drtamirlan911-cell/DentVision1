@@ -1,11 +1,24 @@
 # DentVision — Continuation State
 
-> **Historical continuation snapshot — 2026-09-14.** Branch `feat/iam-role-matrix-v2` / PR #275 and the listed next steps describe a historical repository state. This is not the active branch/release checkpoint and must not be used to resume work or infer current blockers. Use `DENTVISION_CONTEXT.md`, `DENTVISION_EXECUTION_PLAN.md`, `DENTVISION_EXECUTION_LOG.md`, `docs/RELEASE_BLOCKERS.md` and the current `docs/SYSTEM_AUDIT.md` source reconciliation instead.
+> **Active continuation — 2026-12-11.** Continue implementation only in `drtamirlan911-cell/DentVision1`, branch `feature/medical-lab-role-queues-20261204`, PR #355 → `main`. The 2026-09-14 PR #275 material below is archival history, not current branch or release state. Current implementation, verification and blockers are recorded in the checkpoint below and in `DENTVISION_EXECUTION_PLAN.md`, `DENTVISION_EXECUTION_LOG.md` and `docs/RELEASE_BLOCKERS.md`.
 
 
-Updated: 2026-09-14
-Branch: `feat/iam-role-matrix-v2`
-PR: #275
+Updated: 2026-12-11
+Branch: `feature/medical-lab-role-queues-20261204`
+PR: #355
+
+## Active continuation checkpoint — 2026-12-11
+
+- The current audited pre-change code head was `c62fdba5da535654218d4d332a73ada835f3c85f`. Continue on the same branch only; no new work branch, force-push, direct `main` write or merge.
+- PR #355's assistant role/context E2E failure was traced to the closed workspace switcher loading a full branch inventory just to render an active branch label. The IAM contexts read model now supplies the active/default branch name/code, and the full branch list is deferred until the user opens the selector.
+- Branch display hints are not authorization. Branch membership and switching remain server-validated; branch-scoped roles use the authenticated selected branch rather than an arbitrary first assignment.
+- Added regression coverage for default/selected/assigned branch labels and AbortSignal forwarding. Exact-head CI, full role matrix, visual/browser/mobile gates and RB-034 must pass before closing this blocker.
+- The retry's `/api/auth/me` and `/api/auth/refresh` 401s remain a separate verification signal. Release remains NOT READY; RB-035 and the PHI, legal, provider, staging, mobile and partner-lifecycle gates remain OPEN/PARTIAL.
+
+## Archival note
+
+The detailed sections below preserve the 2026-09-14 IAM/branch foundation checkpoint for historical context; their original PR #275 branch references and step statuses are not current.
+
 
 ## Current objective
 Complete IAM, branch isolation and release-gate work without weakening tests or faking product functionality.
@@ -132,3 +145,10 @@ PR #275 remains blocked from merge until:
 
 ## Working principle
 Use the repository as the source of truth. Never claim a feature is implemented merely because a test was changed. Product behavior, authorization, data model, UI and E2E must agree.
+
+
+## 2026-12-11 visual artifact correction
+
+- Separate Visual Agent evidence was reviewed for 49 roles on desktop 1440, tablet 820 and mobile 390; 147 runtime summaries showed no runtime errors.
+- Additional role-design Playwright projects were intentionally skipped, but the artifact hook had incorrectly saved their blank `about:blank` page as white screenshots. The hook now deletes skipped PNGs and records `screenshotCaptured: false`. Those sizes are covered by the dedicated Visual Agent/Mobile Design evidence, not by the skipped role screenshots.
+- The latest PR commits also restore the IAM branch-scope helper import and remove the redundant DiagnosticsLayout header for diagnostic-center/laboratory contexts. Verify all on the new exact HEAD.

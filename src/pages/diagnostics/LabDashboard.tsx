@@ -4,6 +4,7 @@ import { resolveLaboratoryWorkspaceKind } from '@/lib/laboratoryWorkspace';
 import DentalLabPlatform from './DentalLabPlatform';
 import MedicalLabWorkspace from './MedicalLabWorkspace';
 import { DiagnosticWorkspace } from './workspace/DiagnosticWorkspace';
+import LaboratoryProfileRequired from './LaboratoryProfileRequired';
 
 /**
  * The stable `/diagnostics/lab` entry serves two distinct first-class workflows:
@@ -21,5 +22,5 @@ export default function LabDashboard() {
 
   if (workspaceKind === 'medical') return <MedicalLabWorkspace />;
   if (workspaceKind === 'dental') return <DentalLabPlatform />;
-  return <DiagnosticWorkspace kind="LAB" />;
+  return <LaboratoryProfileRequired />;
 }

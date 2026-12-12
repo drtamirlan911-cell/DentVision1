@@ -18,6 +18,13 @@
 
 import { uid } from './helpers.js';
 
+export const AUTO_ODONTOGRAM_PLAN_NOTE = 'auto:odontogram' as const;
+
+/** Internal auto-sync metadata must never be exposed as clinical prose. */
+export function publicTreatmentPlanNotes(notes: string | null | undefined): string | null {
+  return notes === AUTO_ODONTOGRAM_PLAN_NOTE ? null : notes ?? null;
+}
+
 /**
  * How soon the clinician placed the work behind a line item.
  *

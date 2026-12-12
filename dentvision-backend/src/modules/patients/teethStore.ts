@@ -19,9 +19,21 @@ export type ToothMap = Record<string, unknown>;
 type ToothWriteClient = Pick<Prisma.TransactionClient, 'tooth'>;
 
 async function syncTeethWith(client: ToothWriteClient, patientId: string, teeth: ToothMap): Promise<void> {
-  for (const [num, val] of Object.entries(teeth)) {
-    const number = parseInt(num, 10);
-    if (!Number.isFinite(number)) continue;
+  const entries = Object.entries(teeth).filter(([num]) => num.length === 2 && String(Number(num)) === num && isValidFdi(Number(num)));
+  // An explicitly empty map means "clear the odontogram". A non-empty map
+  // containing only malformed keys is rejected rather than interpreted as a wipe.
+  if (Object.keys(teeth).length > 0 && entries.length === 0) return;
+
+  const validNumbers = entries.map(([num]) => Number(num));
+  await client.tooth.deleteMany({
+    where: {
+      patientId,
+      ...(validNumbers.length > 0 ? { number: { notIn: validNumbers } } : {}),
+    },
+  });
+
+  for (const [num, val] of entries) {
+    const number = Number(num);
     const entry = val as Record<string, any> | string | null;
     const condition = typeof entry === 'string' ? entry : entry?.status || entry?.condition || 'healthy';
     const diagnosis = typeof entry === 'object' && entry ? entry.diagnosis || null : null;

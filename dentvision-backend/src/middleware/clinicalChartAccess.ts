@@ -4,7 +4,7 @@ import { requirePermission } from './rbac.js';
 
 /** Full clinical chart access is narrower than reading a patient directory. */
 const rolesWithoutClinicalChart = new Set([
-  'ASSISTANT', 'MANAGER', 'LAB', 'SUPPORT', 'STUDENT', 'PATIENT', 'RECEPTION', 'RECEPTIONIST',
+  'ASSISTANT', 'MANAGER', 'LAB', 'CASHIER', 'SUPPORT', 'STUDENT', 'PATIENT', 'RECEPTION', 'RECEPTIONIST',
 ]);
 
 export function requireClinicalChartRead(req: AuthRequest, res: Response, next: NextFunction) {

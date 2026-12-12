@@ -4,24 +4,23 @@ import { getPersonalWorkspaceHomeTarget } from '@/lib/workspaceNavigation';
 
 describe('resolveBottomNavWorkspaceLabel', () => {
   it.each([
-    ['CLINIC', 'clinic.doctor', 'Стоматология'],
-    ['DIAGNOSTIC_CENTER', 'diagnostic_owner', 'Диагностика'],
-    ['LABORATORY', 'medical_lab_technician', 'Мед. лаб.'],
-    ['LABORATORY', 'dental_technician', 'Зуб. лаб.'],
-    ['SUPPLIER', 'supplier.manager', 'Поставщик'],
-    ['LECTURER', 'lecturer.owner', 'Препод.'],
-    ['ACADEMY', 'academy.owner', 'Академия'],
-    ['EMPLOYER', 'employer.recruiter', 'Найм'],
-    ['PARTNER', 'partner.manager', 'Партнёр'],
-  ])('labels %s / %s as %s', (scope, role, expected) => {
-    expect(resolveBottomNavWorkspaceLabel(scope, role, 'Стоматология')).toBe(expected);
+    ['CLINIC', 'clinic.doctor'],
+    ['DIAGNOSTIC_CENTER', 'diagnostic_owner'],
+    ['LABORATORY', 'medical_lab_technician'],
+    ['LABORATORY', 'dental_technician'],
+    ['SUPPLIER', 'supplier.manager'],
+    ['LECTURER', 'lecturer.owner'],
+    ['ACADEMY', 'academy.owner'],
+    ['EMPLOYER', 'employer.recruiter'],
+    ['PARTNER', 'partner.manager'],
+  ])('uses the same clear mobile destination for %s / %s', (scope, role) => {
+    expect(resolveBottomNavWorkspaceLabel(scope, role)).toBe('Кабинет');
   });
 
-  it('uses a neutral fallback only for unknown contexts', () => {
+  it('keeps the mobile destination understandable for an unknown context', () => {
     expect(resolveBottomNavWorkspaceLabel('UNKNOWN')).toBe('Кабинет');
   });
 });
-
 describe('resolveBottomNavWorkspaceHomePath', () => {
   it('returns the active supplier cabinet instead of the clinic workspace', () => {
     expect(resolveBottomNavWorkspaceHomePath({
@@ -35,7 +34,7 @@ describe('resolveBottomNavWorkspaceHomePath', () => {
     })).toBe('/diagnostics/lab?workspace=dental-lab&tab=quality');
   });
 
-  it('returns diagnostic finance staff to settlements, not the cashier collection queue', () => {
+  it('returns diagnostic finance staff to settlements, not the clinical cashier queue', () => {
     expect(resolveBottomNavWorkspaceHomePath({
       scopeType: 'DIAGNOSTIC_CENTER', roleKey: 'diagnostic_finance',
     })).toBe('/diagnostics/center?tab=finance');
@@ -86,17 +85,6 @@ describe('shouldShowDiagnosticWorkspaceTab', () => {
   });
 });
 
-describe('shouldShowBottomNavMarketTab', () => {
-  it('keeps direct marketplace access available to guests and unauthenticated visitors', () => {
-    expect(shouldShowBottomNavMarketTab(false, false)).toBe(true);
-    expect(shouldShowBottomNavMarketTab(true, true)).toBe(true);
-  });
-
-  it('moves marketplace out of primary mobile navigation after sign-in', () => {
-    expect(shouldShowBottomNavMarketTab(true, false)).toBe(false);
-  });
-});
-
 describe('shouldShowClinicWorkspaceTab', () => {
   it('keeps the clinic demo entry available to unauthenticated visitors', () => {
     expect(shouldShowClinicWorkspaceTab(false, false, false)).toBe(true);
@@ -136,7 +124,21 @@ describe('personal mobile cabinet destinations', () => {
     ['support', '/help?view=queue'],
     ['superadmin', '/admin'],
     ['job_seeker', '/career'],
+    ['user', '/shop'],
+    ['verified', '/shop'],
+    ['buyer', '/shop'],
   ])('returns %s users to their personal workspace', (role, path) => {
     expect(getPersonalWorkspaceHomeTarget({ role })?.path).toBe(path)
   })
 })
+
+
+describe('shouldShowBottomNavMarketTab', () => {
+  it('keeps direct marketplace access for visitors and guest sessions', () => {
+    expect(shouldShowBottomNavMarketTab(false, false)).toBe(true);
+    expect(shouldShowBottomNavMarketTab(true, true)).toBe(true);
+  });
+  it('moves marketplace into secondary navigation after sign-in', () => {
+    expect(shouldShowBottomNavMarketTab(true, false)).toBe(false);
+  });
+});

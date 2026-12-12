@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hasDentalLabRole, resolveDentalLabRoleCapabilities } from './dentalLabWorkspaceRole'
+import { hasDentalLabRole, resolveDentalLabRoleCapabilities, resolveDentalLabRoleLabel, shouldLoadDentalLabProductionDashboard } from './dentalLabWorkspaceRole'
 
 describe('dental-lab role capabilities', () => {
   it('maps canonical owner and manager roles to the full management workspace', () => {
@@ -37,7 +37,7 @@ describe('dental-lab role capabilities', () => {
     })
   })
 
-  it('isolates a finance-only employee from production and shipping', () => {
+  it('isolates a finance-only employee from production and shipping without requiring the production dashboard', () => {
     expect(resolveDentalLabRoleCapabilities('lab_finance')).toEqual({
       canManageQc: false,
       canPerformQc: false,
@@ -47,6 +47,9 @@ describe('dental-lab role capabilities', () => {
       canConsumeMaterials: false,
       canReadOrders: false,
     })
+    expect(shouldLoadDentalLabProductionDashboard('lab_finance')).toBe(false)
+    expect(shouldLoadDentalLabProductionDashboard('dental_lab_owner')).toBe(true)
+    expect(shouldLoadDentalLabProductionDashboard('courier')).toBe(true)
   })
 
   it('keeps delivery staff limited to ready and delivered order work', () => {
@@ -68,3 +71,27 @@ describe('dental-lab role capabilities', () => {
     expect(access.canManageFinance).toBe(true)
   })
 })
+
+
+describe('dental laboratory role labels', () => {
+  it.each([
+    ['dental_lab_owner', 'Владелец зуботехнической лаборатории'],
+    ['dental_lab_admin', 'Администратор зуботехнической лаборатории'],
+    ['dental_lab_manager', 'Управляющий зуботехнической лабораторией'],
+    ['lab_manager', 'Управляющий зуботехнической лабораторией'],
+    ['qc_specialist', 'Специалист контроля качества'],
+    ['lab_finance', 'Финансовый специалист лаборатории'],
+    ['dental_technician', 'Зубной техник'],
+    ['cad_designer', 'CAD-дизайнер'],
+    ['ceramist', 'Керамист'],
+    ['orthodontic_technician', 'Ортодонтический техник'],
+    ['courier', 'Сотрудник доставки'],
+    ['lab_coordinator', 'Координатор зуботехнической лаборатории'],
+  ])('labels %s as %s', (role, expected) => {
+    expect(resolveDentalLabRoleLabel(role)).toBe(expected);
+  });
+
+  it('does not infer owner status for a generic production member', () => {
+    expect(resolveDentalLabRoleLabel('production_staff')).toBe('Сотрудник зуботехнической лаборатории');
+  });
+});

@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Navigate, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import {
   Calendar, FileText, Receipt, Activity, LogIn, UserPlus,
-  ClipboardList, FileImage, User, CheckCircle2, Sparkles,
+  ClipboardList, FileImage, User, CheckCircle2, Sparkles, HeartPulse, UserRound, Smile,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Tabs } from '@/components/ui/ds/Misc';
@@ -14,11 +13,14 @@ import { Card } from '@/components/ui/ds/Card';
 import { Button } from '@/components/ui/ds/Button';
 import { PageHeader } from '@/components/ui/ds/StatCard';
 import { useAuth } from '@/store/auth.store';
-import * as api from '@/utils/api';
 import type { PortalTab } from './shared';
 import { AppointmentsTab } from './tabs/AppointmentsTab';
 import { TreatmentsTab } from './tabs/TreatmentsTab';
 import { VisitsTab } from './tabs/VisitsTab';
+import { MedicalHistoryTab } from './tabs/MedicalHistoryTab';
+import { DentitionTab } from './tabs/DentitionTab';
+import { ProfileTab } from './tabs/ProfileTab';
+import { PatientRecordGate } from './PatientRecordGate';
 import { PaymentsTab } from './tabs/PaymentsTab';
 import { DocumentsTab } from './tabs/DocumentsTab';
 import { DiagnosticsTab } from './tabs/DiagnosticsTab';
@@ -38,53 +40,39 @@ export default function PatientPortal() {
     || (!activeScopeType && activeRole === 'PATIENT');
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<PortalTab>('assistant');
 
-  // Arriving from a booking confirmation: the clinic and the phone used to book
-  // come along in the query. `/link` attaches this account to the card
-  // reception already holds — matching by phone as well as email — instead of
-  // leaving the patient staring at an empty portal.
-  //
-  // Nothing called this endpoint before. The clinic link and the phone are the
-  // difference between "your visits" and a second, blank card in the same
-  // clinic.
+  // A clinic identifier is used only to route the booking CTA. Patient identity
+  // is established exclusively by a single-use invitation issued from the clinic.
   const linkClinicId = searchParams.get('clinic');
-  const linkPhone = searchParams.get('phone');
-  const [linkState, setLinkState] = useState<'idle' | 'linking' | 'done' | 'failed'>('idle');
-
-  useEffect(() => {
-    if (!isAuthenticated || !user || !isPatientContext || !linkClinicId || linkState !== 'idle') return;
-    setLinkState('linking');
-    api
-      .linkPatientToClinic({ clinicId: linkClinicId, phone: linkPhone || undefined })
-      .then(() => {
-        setLinkState('done');
-        // Every tab was fetched before the link existed and answered 403.
-        // The keys are flat strings rather than a shared prefix, so they are
-        // named here; a new tab has to be added to this list.
-        for (const key of ['pp-appointments', 'pp-treatments', 'pp-visits', 'pp-invoices', 'pp-documents', 'pp-diagnostics']) {
-          queryClient.invalidateQueries({ queryKey: [key] });
-        }
-      })
-      .catch(() => setLinkState('failed'));
-  }, [isAuthenticated, user, isPatientContext, linkClinicId, linkPhone, linkState, queryClient]);
+  const bookingClinicId = user?.clinicId || linkClinicId || null;
+  const hasPatientInvitation = searchParams.get('portal') === 'patient' || searchParams.has('invite');
+  const isConsumerAccount = ['USER', 'STUDENT', 'PATIENT'].includes(activeRole) || activePersonType === 'PATIENT';
+  const patientPortalRequested = hasPatientInvitation && isConsumerAccount && (!activeScopeType || activeScopeType === 'PATIENT' || activeScopeType === 'PERSON');
 
   const tabs = useMemo(() => [
     { id: 'assistant' as PortalTab, label: t('patientPortal.tabs.assistant'), icon: <Sparkles size={14} /> },
+    { id: 'profile' as PortalTab, label: t('patientPortal.tabs.profile'), icon: <UserRound size={14} /> },
     { id: 'appointments' as PortalTab, label: t('patientPortal.tabs.appointments'), icon: <Calendar size={14} /> },
     { id: 'treatments' as PortalTab, label: t('patientPortal.tabs.treatments'), icon: <Activity size={14} /> },
     { id: 'visits' as PortalTab, label: t('patientPortal.tabs.visits'), icon: <ClipboardList size={14} /> },
+    { id: 'medicalHistory' as PortalTab, label: t('patientPortal.tabs.medicalHistory'), icon: <HeartPulse size={14} /> },
+    { id: 'dentition' as PortalTab, label: t('patientPortal.tabs.dentition'), icon: <Smile size={14} /> },
     { id: 'payments' as PortalTab, label: t('patientPortal.tabs.payments'), icon: <Receipt size={14} /> },
     { id: 'documents' as PortalTab, label: t('patientPortal.tabs.documents'), icon: <FileImage size={14} /> },
     { id: 'diagnostics' as PortalTab, label: t('patientPortal.tabs.diagnostics'), icon: <FileText size={14} /> },
     { id: 'access' as PortalTab, label: t('patientPortal.tabs.access'), icon: <CheckCircle2 size={14} /> },
   ], [t]);
 
-  const portalReturnUrl = `/patient-portal${linkClinicId ? `?clinic=${encodeURIComponent(linkClinicId)}${linkPhone ? `&phone=${encodeURIComponent(linkPhone)}` : ''}` : ''}`;
+  const returnParams = new URLSearchParams();
+  if (linkClinicId) returnParams.set('clinic', linkClinicId);
+  if (patientPortalRequested) returnParams.set('portal', 'patient');
+  const inviteToken = searchParams.get('invite');
+  if (inviteToken) returnParams.set('invite', inviteToken);
+  const portalReturnUrl = `/patient-portal${returnParams.toString() ? `?${returnParams.toString()}` : ''}`;
 
   // Do not expose the patient-facing surface in clinic/partner/platform contexts.
-  if (isAuthenticated && user && !isPatientContext) {
+  if (isAuthenticated && user && !isPatientContext && !patientPortalRequested) {
     return <Navigate to="/ai" replace />;
   }
   if (!isAuthenticated || !user) {
@@ -116,6 +104,8 @@ export default function PatientPortal() {
     // Every portal route is behind `requireConsent()`, so the agreements come
     // first or nothing below can load at all.
     <ConsentGate>
+    <PatientRecordGate>
+    <main className="min-h-screen bg-surface-0">
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="p-4 sm:p-6 max-w-5xl mx-auto space-y-6">
       <div className="flex"><span title="Пациент" aria-label="Текущая роль: Пациент" className="inline-flex items-center rounded-full border border-bdr-subtle bg-surface-1 px-3 py-1 text-xs font-medium text-txt-muted">Пациент</span></div>
       <PageHeader
@@ -123,8 +113,8 @@ export default function PatientPortal() {
         subtitle={t('patientPortal.welcome', { name: user.name || user.login })}
         icon={<User size={22} />}
         actions={
-          <Button asChild variant="outline" size="sm" className="min-h-11" icon={<Calendar size={14} />} disabled={!user.clinicId}>
-            <Link to={user.clinicId ? `/book/${user.clinicId}` : '#'}>{t('patientPortal.book_online')}</Link>
+          <Button asChild variant="outline" size="sm" className="min-h-11" icon={<Calendar size={14} />} disabled={!bookingClinicId}>
+            <Link to={bookingClinicId ? `/book/${bookingClinicId}` : '#'}>{t('patientPortal.book_online')}</Link>
           </Button>
         }
       />
@@ -133,15 +123,20 @@ export default function PatientPortal() {
 
       <div className="min-h-[200px]">
         {activeTab === 'assistant' && <Assistant />}
+        {activeTab === 'profile' && <ProfileTab />}
         {activeTab === 'appointments' && <AppointmentsTab />}
         {activeTab === 'treatments' && <TreatmentsTab />}
         {activeTab === 'visits' && <VisitsTab />}
+        {activeTab === 'medicalHistory' && <MedicalHistoryTab />}
+        {activeTab === 'dentition' && <DentitionTab />}
         {activeTab === 'payments' && <PaymentsTab />}
         {activeTab === 'documents' && <DocumentsTab />}
         {activeTab === 'diagnostics' && <DiagnosticsTab />}
         {activeTab === 'access' && <AccessTab />}
       </div>
     </motion.div>
+    </main>
+    </PatientRecordGate>
     </ConsentGate>
   );
 }

@@ -44,6 +44,8 @@ export interface DomainEventMap {
   'labOrder.invoice_issued': { clinicId: string; labOrderId: string; laboratoryId: string; invoiceId: string; userId?: string };
   'medicalLabOrder.created': { orderId: string; clinicId: string; patientId?: string | null; treatmentCaseId?: string | null; labId?: string | null; userId?: string };
   'medicalLabOrder.status_changed': { orderId: string; clinicId: string; fromStatus: string; toStatus: string; userId?: string };
+  'medicalLabOrder.assigned': { orderId: string; labId: string; assignmentRole: 'validator' | 'doctor'; assigneeUserId: string; assignedByUserId: string };
+  'medicalLabOrder.assignment_revoked': { orderId: string; labId: string; assignmentId: string; userId: string };
   'medicalLabResult.ready': { orderId: string; clinicId: string; patientId?: string | null; treatmentCaseId?: string | null; userId?: string };
   'medicalLabResult.verified': { orderId: string; clinicId: string; patientId?: string | null; treatmentCaseId?: string | null; userId?: string };
   'medicalLabResult.interpreted': { orderId: string; clinicId: string; patientId?: string | null; treatmentCaseId?: string | null; userId?: string; source?: string };

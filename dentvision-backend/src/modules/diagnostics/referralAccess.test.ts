@@ -1,24 +1,31 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { referralFindUnique, assertOrgAccess, assertClinicOrgAccess, queryRaw, resolveClinicBranchAccess } = vi.hoisted(() => ({
+const { referralFindUnique, assertOrgAccess, assertClinicOrgAccess, queryRaw, resolveClinicBranchAccess, resolveClinicAccess, resolveOrganizationIdForClinic, resolveUserPermissions } = vi.hoisted(() => ({
   referralFindUnique: vi.fn(),
   assertOrgAccess: vi.fn(),
   assertClinicOrgAccess: vi.fn(),
   queryRaw: vi.fn(),
   resolveClinicBranchAccess: vi.fn(),
+  resolveClinicAccess: vi.fn(),
+  resolveOrganizationIdForClinic: vi.fn(),
+  resolveUserPermissions: vi.fn(),
 }));
 
 vi.mock('../../lib/prisma.js', () => ({
   default: { referral: { findUnique: referralFindUnique }, $queryRaw: queryRaw },
 }));
-vi.mock('../../lib/orgContext.js', () => ({ assertOrgAccess, assertClinicOrgAccess }));
+vi.mock('../../lib/orgContext.js', () => ({ assertOrgAccess, assertClinicOrgAccess, resolveClinicAccess, resolveOrganizationIdForClinic }));
 vi.mock('../../lib/clinicBranchAccess.js', () => ({ resolveClinicBranchAccess }));
+vi.mock('../../lib/resolvePermissions.js', () => ({ resolveUserPermissions }));
 
-import { authorizeReferralListScope, requireReferralAccess } from './diagnostics.routes.js';
+import { authorizeReferralListScope, redactPartnerDashboardStats, redactPartnerReferralForList, requireReferralAccess } from './diagnostics.routes.js';
 
 beforeEach(() => {
   vi.clearAllMocks();
-  queryRaw.mockResolvedValue([{ branch_id: 'branch-1' }]);
+  queryRaw.mockResolvedValue([{ branch_id: 'branch-1', id: 'branch-1' }]);
+  resolveClinicAccess.mockResolvedValue({ role: 'DOCTOR' });
+  resolveOrganizationIdForClinic.mockResolvedValue('org-1');
+  resolveUserPermissions.mockResolvedValue(['diagnostics.read']);
   resolveClinicBranchAccess.mockResolvedValue({
     roleScope: 'ASSIGNED',
     branchId: 'branch-1',
@@ -107,4 +114,102 @@ describe('authorizeReferralListScope', () => {
   it('allows a centerId matching the caller\'s organization context', async () => { const user = { id: 'u1', role: 'DOCTOR', organizationType: 'DIAGNOSTIC_CENTER', organizationId: 'center-1' } as any; expect(await authorizeReferralListScope(user, { centerId: 'center-1' })).toEqual({ ok: true }); });
   it('rejects a centerId that does not match the caller\'s organization', async () => { const result = await authorizeReferralListScope({ id: 'u1', role: 'DOCTOR', organizationType: 'DIAGNOSTIC_CENTER', organizationId: 'center-1' } as any, { centerId: 'center-99' }); expect(result.ok).toBe(false); if (!result.ok) expect(result.status).toBe(403); });
   it('rejects a labId that does not match the caller\'s organization', async () => { const result = await authorizeReferralListScope({ id: 'u1', role: 'LAB', organizationType: 'LABORATORY', organizationId: 'lab-1' } as any, { labId: 'lab-99' }); expect(result.ok).toBe(false); if (!result.ok) expect(result.status).toBe(403); });
+});
+
+describe('clinic diagnostics projections', () => {
+  const referral = {
+    id: 'referral-1',
+    status: 'SENT',
+    patientId: 'patient-1',
+    patientName: 'Patient One',
+    patient: { id: 'patient-1', firstName: 'Patient', lastName: 'One' },
+    patientIin: '990101123456',
+    patientBirth: '1999-01-01',
+    patientPhone: '+77010000000',
+    allergies: 'penicillin',
+    specialNotes: 'clinical note',
+    result: 'clinical result',
+    files: [{ id: 'file-1' }],
+    cost: 25000,
+    platformFee: 2500,
+    paid: true,
+    commissionMinor: '250000',
+  };
+
+  it('removes clinical, financial and file data when the active clinic role lacks those permissions', () => {
+    const visible = redactPartnerReferralForList(referral, {
+      canReadClinical: false,
+      canReadFinance: false,
+      canReadFiles: false,
+      canReadPatient: false,
+    });
+
+    expect(visible).toMatchObject({ id: 'referral-1', status: 'SENT' });
+    expect(visible.paid).toBe(true);
+    for (const key of ['patientId', 'patientName', 'patient', 'patientIin', 'patientBirth', 'patientPhone', 'allergies', 'specialNotes', 'result', 'files', 'cost', 'platformFee', 'commissionMinor']) {
+      expect(visible).not.toHaveProperty(key);
+    }
+  });
+
+  it('preserves authorized clinical, financial and file fields', () => {
+    const visible = redactPartnerReferralForList(referral, {
+      canReadClinical: true,
+      canReadFinance: true,
+      canReadFiles: true,
+      canReadPatient: true,
+    });
+    expect(visible).toMatchObject({
+      patientId: 'patient-1',
+      patientName: 'Patient One',
+      patient: { id: 'patient-1', firstName: 'Patient', lastName: 'One' },
+      patientIin: '990101123456',
+      allergies: 'penicillin',
+      result: 'clinical result',
+      cost: 25000,
+      paid: true,
+      files: [{ id: 'file-1' }],
+    });
+  });
+
+
+  it('does not expose the linked clinic patient record in a partner operational queue', () => {
+    const visible = redactPartnerReferralForList(referral, {
+      canReadClinical: false,
+      canReadFinance: false,
+      canReadFiles: false,
+    });
+
+    expect(visible.patientName).toBe('Patient One');
+    expect(visible).not.toHaveProperty('patientId');
+    expect(visible).not.toHaveProperty('patient');
+  });
+
+  it('allows receptionist identity and operational payment state without clinical or monetary details', () => {
+    const visible = redactPartnerReferralForList(referral, {
+      canReadClinical: false,
+      canReadFinance: false,
+      canReadFiles: false,
+      canReadPatient: true,
+    });
+
+    expect(visible).toMatchObject({
+      patientId: 'patient-1',
+      patientName: 'Patient One',
+      patient: { firstName: 'Patient', lastName: 'One' },
+      status: 'SENT',
+      paid: true,
+    });
+    for (const key of ['patientIin', 'patientBirth', 'patientPhone', 'allergies', 'specialNotes', 'result', 'files', 'cost', 'platformFee']) {
+      expect(visible).not.toHaveProperty(key);
+    }
+  });
+
+  it('does not return recent referral records in a dashboard without medical.read', () => {
+    const visible = redactPartnerDashboardStats(
+      { total: 1, recent: [referral] },
+      { canReadClinical: false, canReadFinance: false, canReadFiles: false },
+    );
+    expect(visible.total).toBe(1);
+    expect(visible.recent).toEqual([]);
+  });
 });

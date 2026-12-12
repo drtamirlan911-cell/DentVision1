@@ -2,6 +2,8 @@
 // SHARED TYPE DEFINITIONS — DentVision SuperApp
 // ═══════════════════════════════════════════════════════════════════
 
+import type { PatientTeeth } from './lib/odontogram'
+
 // ─── Auth & Users ───────────────────────────────────────────────
 
 export type UserRole = 'superadmin' | 'director' | 'admin' | 'doctor' | 'assistant' | 'patient' | 'diagnostic_owner' | 'diagnostic_admin' | 'diagnostic_manager' | 'diagnostic_operator' | 'radiologist' | 'radiology_technician' | 'diagnostic_reception' | 'diagnostic_finance' | 'diagnostic_quality' | 'medical_lab_owner' | 'medical_lab_admin' | 'medical_lab_manager' | 'medical_lab_reception' | 'medical_lab_technician' | 'medical_lab_validator' | 'medical_lab_doctor' | 'medical_lab_finance' | 'medical_lab_quality' | 'dental_lab_owner' | 'dental_lab_admin' | 'dental_lab_manager' | 'lab_coordinator' | 'dental_technician' | 'cad_designer' | 'ceramist' | 'orthodontic_technician' | 'qc_specialist' | 'lab_finance'
@@ -153,7 +155,8 @@ export interface Patient {
   iin?: string
   prepaidBalance?: number
   category?: 'new' | 'regular' | 'vip' | 'debt'
-  teeth?: Record<number, string>
+  /** Structured FDI odontogram entries, including legacy scalar statuses. */
+  teeth?: PatientTeeth
   createdAt?: string
 }
 

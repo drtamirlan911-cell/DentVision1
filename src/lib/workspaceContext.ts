@@ -76,6 +76,35 @@ const normalize = (value?: string | null) => {
   return v || null
 }
 
+
+export interface WorkspaceBranchesQueryIdentity {
+  userId?: string | null
+  workspaceId?: string | null
+  scopeType?: string | null
+  scopeId?: string | null
+  organizationId?: string | null
+  branchId?: string | null
+  roleKey?: string | null
+}
+
+/**
+ * Branch visibility is scoped to the authenticated user and active membership.
+ * The QueryClient survives logout, so an organization-only key can reuse a
+ * previous member's branch list after another user signs in to the same org.
+ */
+export function buildWorkspaceBranchesQueryKey(identity: WorkspaceBranchesQueryIdentity) {
+  return [
+    'workspace-branches',
+    normalize(identity.userId),
+    normalize(identity.workspaceId),
+    normalize(identity.scopeType)?.toUpperCase() || null,
+    normalize(identity.organizationId),
+    normalize(identity.scopeId),
+    normalize(identity.branchId),
+    normalize(identity.roleKey),
+  ] as const
+}
+
 /**
  * Resolve a global participant role when the authenticated user has no
  * organization workspace. This is a presentation-only label; IAM remains

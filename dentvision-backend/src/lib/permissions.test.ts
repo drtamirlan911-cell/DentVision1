@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { permissionsForRole, roleHasPermission } from '../lib/permissions.js';
+import { pagesForCaller, permissionsForRole, roleHasPermission } from '../lib/permissions.js';
 
 describe('permissionsForRole', () => {
   it('SUPERADMIN gets wildcard', () => {
@@ -112,6 +112,27 @@ describe('permissionsForRole', () => {
   it('unknown/empty role yields no permissions', () => {
     expect(permissionsForRole(null)).toEqual([]);
     expect(permissionsForRole('NOPE')).toEqual([]);
+  });
+});
+
+describe('clinic receptionist page boundary', () => {
+  it.each(['RECEPTION', 'RECEPTIONIST'])('%s gets intake pages without clinical visit or chart workspaces', (role) => {
+    const pages = pagesForCaller(
+      ['patients.read', 'appointments.read', 'billing.read', 'diagnostics.read'],
+      role,
+    );
+
+    expect(pages).toEqual(expect.arrayContaining([
+      'schedule',
+      'reminders',
+      'patients',
+      'pricelist',
+      'diagnostics-referrals',
+      'profile',
+    ]));
+    for (const forbidden of ['visits', 'medical-card', 'dental-chart', 'treatment-plans', 'icd10', 'documents', 'cashier', 'finance']) {
+      expect(pages, role + ' must not expose ' + forbidden).not.toContain(forbidden);
+    }
   });
 });
 

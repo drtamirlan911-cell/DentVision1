@@ -9,9 +9,47 @@ import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js';
 
 export class PortalActionError extends Error { constructor(message: string, readonly code: 'NOT_FOUND' | 'BAD_STATUS') { super(message); } }
 
-export async function getAppointments(patientId: string) {
-  const rows = await (prisma as any).appointment.findMany({ where: { patientId }, select: { id: true, date: true, time: true, status: true, type: true, notes: true, meta: true, doctor: { select: { firstName: true, lastName: true } }, clinic: { select: { id: true, name: true } } }, orderBy: { date: 'desc' }, take: 50 });
-  return rows.map((a: any) => { const meta = parseMeta(a.meta); return { id: a.id, date: a.date, time: a.time, status: a.status, notes: a.notes, doctor: a.doctor, clinic: a.clinic, procedureType: meta.serviceName || a.type || '', toothNumber: meta.toothNumber ?? '', reason: meta.reason || meta.serviceName || a.type || '' }; });
+export interface PortalPageOptions {
+  limit?: number;
+  offset?: number;
+}
+
+function portalPageArgs(options: PortalPageOptions = {}) {
+  const requestedLimit = Number(options.limit ?? 50);
+  const requestedOffset = Number(options.offset ?? 0);
+  return {
+    take: Number.isFinite(requestedLimit) ? Math.min(100, Math.max(1, Math.trunc(requestedLimit))) : 50,
+    skip: Number.isFinite(requestedOffset) ? Math.min(100000, Math.max(0, Math.trunc(requestedOffset))) : 0,
+  };
+}
+
+export async function getAppointments(patientId: string, options: PortalPageOptions = {}) {
+  const { take, skip } = portalPageArgs(options);
+  const rows = await (prisma as any).appointment.findMany({
+    where: { patientId },
+    select: {
+      id: true, date: true, time: true, status: true, type: true, meta: true,
+      doctor: { select: { firstName: true, lastName: true } },
+      clinic: { select: { id: true, name: true } },
+    },
+    orderBy: { date: 'desc' },
+    take,
+    skip,
+  });
+  return rows.map((a: any) => {
+    const meta = parseMeta(a.meta);
+    return {
+      id: a.id,
+      date: a.date,
+      time: a.time,
+      status: a.status,
+      doctor: a.doctor,
+      clinic: a.clinic,
+      procedureType: meta.serviceName || a.type || '',
+      toothNumber: meta.toothNumber ?? '',
+      reason: meta.reason || meta.serviceName || a.type || '',
+    };
+  });
 }
 
 export async function getTreatments(patientId: string) {
@@ -20,30 +58,139 @@ export async function getTreatments(patientId: string) {
   treatments.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()); return treatments.slice(0, 100);
 }
 
-export async function getTreatmentPlans(patientId: string) {
-  const releases = await listPublishedReleases(patientId); return releases.map((r: any) => { const items = normalizePlanItems(r.snapshot); const stages = enrichStages(items.stages); const teeth = collectPlanTeeth(stages); return { id: r.id, planId: r.planId, version: r.version, title: (items as any).title ?? null, diagnosis: items.diagnosis ?? null, teeth: teeth.length ? teeth : (items.teeth || []), stages, totalBudget: r.totalAmount, approvedAt: r.approvedAt, publishedAt: r.publishedAt, expiresAt: r.expiresAt, createdAt: r.approvedAt, clinic: r.clinic ?? null }; });
+export async function getTreatmentPlans(patientId: string, options: PortalPageOptions = {}) {
+  const now = new Date();
+  const { take, skip } = portalPageArgs(options);
+  const releases = await (prisma as any).treatmentPlanRelease.findMany({
+    where: {
+      patientId,
+      status: 'approved',
+      publishedAt: { not: null },
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+    },
+    include: { clinic: { select: { id: true, name: true } } },
+    orderBy: { approvedAt: 'desc' },
+    take,
+    skip,
+  });
+  return releases.map((r: any) => {
+    const items = normalizePlanItems(r.snapshot);
+    const stages = enrichStages(items.stages);
+    const teeth = collectPlanTeeth(stages);
+    return {
+      id: r.id,
+      planId: r.planId,
+      version: r.version,
+      title: (items as any).title ?? null,
+      diagnosis: items.diagnosis ?? null,
+      teeth: teeth.length ? teeth : (items.teeth || []),
+      stages,
+      totalBudget: r.totalAmount,
+      approvedAt: r.approvedAt,
+      publishedAt: r.publishedAt,
+      expiresAt: r.expiresAt,
+      createdAt: r.approvedAt,
+      clinic: r.clinic ?? null,
+    };
+  });
 }
 
-export async function getVisits(patientId: string) {
+export async function getVisits(patientId: string, options: { limit?: number; offset?: number } = {}) {
+  const requestedLimit = Number(options.limit ?? 50);
+  const requestedOffset = Number(options.offset ?? 0);
+  const take = Number.isFinite(requestedLimit) ? Math.min(100, Math.max(1, Math.trunc(requestedLimit))) : 50;
+  const skip = Number.isFinite(requestedOffset) ? Math.min(100000, Math.max(0, Math.trunc(requestedOffset))) : 0;
   const patient = await (prisma as any).patient.findUnique({ where: { id: patientId }, select: { clinic: { select: { id: true, name: true } } } });
-  const visits = await (prisma as any).visit.findMany({ where: { patientId }, select: { id: true, date: true, diagnosis: true, complaints: true, anamnesis: true, treatment: true, notes: true, doctorId: true }, orderBy: { date: 'desc' }, take: 50 });
+  const visits = await (prisma as any).visit.findMany({ where: { patientId, deletedAt: null }, select: { id: true, date: true, diagnosis: true, complaints: true, anamnesis: true, treatment: true, doctorId: true }, orderBy: { date: 'desc' }, take, skip });
   const ids = [...new Set(visits.map((v: any) => v.doctorId).filter(Boolean))]; const doctors = ids.length ? await (prisma as any).user.findMany({ where: { id: { in: ids } }, select: { id: true, firstName: true, lastName: true } }) : []; const map = new Map(doctors.map((d: any) => [d.id, d]));
-  return visits.map((v: any) => ({ id: v.id, date: v.date, diagnosis: v.diagnosis, complaints: v.complaints, anamnesis: v.anamnesis, treatment: v.treatment, notes: v.notes, doctor: map.get(v.doctorId) || null, clinic: patient?.clinic || null }));
+  return visits.map((v: any) => ({ id: v.id, date: v.date, diagnosis: v.diagnosis, complaints: v.complaints, anamnesis: v.anamnesis, treatment: v.treatment, doctor: map.get(v.doctorId) || null, clinic: patient?.clinic || null }));
 }
 
-export async function getInvoices(patientId: string) {
-  const invoices = await (prisma as any).invoice.findMany({ where: { patientId }, select: { id: true, amount: true, status: true, items: true, createdAt: true, clinic: { select: { id: true, name: true } } }, orderBy: { createdAt: 'desc' }, take: 50 });
-  return { invoices, summary: { total: invoices.reduce((s: number, i: any) => s + Number(i.amount || 0), 0), unpaid: invoices.filter((i: any) => ['pending', 'unpaid'].includes(i.status)).reduce((s: number, i: any) => s + Number(i.amount || 0), 0), paid: invoices.filter((i: any) => i.status === 'paid').reduce((s: number, i: any) => s + Number(i.amount || 0), 0) } };
+export async function getInvoices(patientId: string, options: PortalPageOptions = {}) {
+  const billableStatuses = ['paid', 'unpaid', 'partial', 'pending', 'overdue'];
+  const { take, skip } = portalPageArgs(options);
+  const [invoices, totals, fullyPaid, partialPaid] = await Promise.all([
+    (prisma as any).invoice.findMany({
+      where: { patientId },
+      select: { id: true, amount: true, status: true, items: true, createdAt: true, clinic: { select: { id: true, name: true } } },
+      orderBy: { createdAt: 'desc' },
+      take,
+      skip,
+    }),
+    (prisma as any).invoice.aggregate({
+      where: { patientId, status: { in: billableStatuses } },
+      _sum: { amount: true },
+    }),
+    (prisma as any).invoice.aggregate({
+      where: { patientId, status: 'paid' },
+      _sum: { amount: true },
+    }),
+    (prisma as any).invoice.aggregate({
+      where: { patientId, status: 'partial' },
+      _sum: { paidAmount: true },
+    }),
+  ]);
+
+  const total = Number(totals?._sum?.amount || 0);
+  const paid = Number(fullyPaid?._sum?.amount || 0) + Number(partialPaid?._sum?.paidAmount || 0);
+  return {
+    invoices,
+    summary: {
+      total,
+      paid,
+      unpaid: Math.max(0, total - paid),
+    },
+  };
 }
 
-export async function getDocuments(patientId: string) {
-  const docs = await (prisma as any).document.findMany({ where: { patientId }, select: { id: true, type: true, name: true, url: true, signed: true, signedAt: true, signatureData: true, signedByName: true, createdAt: true, clinic: { select: { id: true, name: true } } }, orderBy: { createdAt: 'desc' }, take: 30 });
-  return docs.map((d: any) => ({ id: d.id, docType: d.type, title: d.name || d.type, url: d.url, signed: d.signed, signedAt: d.signedAt, signatureData: d.signatureData, signedByName: d.signedByName, createdAt: d.createdAt, clinic: d.clinic }));
+export async function getDocuments(patientId: string, options: PortalPageOptions = {}) {
+  const { take, skip } = portalPageArgs(options);
+  const docs = await (prisma as any).document.findMany({
+    where: { patientId },
+    select: {
+      id: true, type: true, name: true, url: true, signed: true, signedAt: true,
+      signatureData: true, signedByName: true, createdAt: true,
+      clinic: { select: { id: true, name: true } },
+    },
+    orderBy: { createdAt: 'desc' },
+    take,
+    skip,
+  });
+  return docs.map((d: any) => ({
+    id: d.id,
+    docType: d.type,
+    title: d.name || d.type,
+    url: d.url,
+    signed: d.signed,
+    signedAt: d.signedAt,
+    signatureData: d.signatureData,
+    signedByName: d.signedByName,
+    createdAt: d.createdAt,
+    clinic: d.clinic,
+  }));
 }
 
-export async function getDiagnostics(patientId: string) {
-  const referrals = await (prisma as any).referral.findMany({ where: { patientId }, select: { id: true, studyType: true, category: true, status: true, cost: true, paid: true, createdAt: true, center: { select: { id: true, name: true } }, lab: { select: { id: true, name: true } }, result: { select: { doctorConfirmed: true, reportText: true, conclusion: true, createdAt: true } } }, orderBy: { createdAt: 'desc' }, take: 30 });
-  return referrals.map((r: any) => ({ ...r, result: r.result?.doctorConfirmed ? { reportText: r.result.reportText, conclusion: r.result.conclusion, createdAt: r.result.createdAt } : null, resultPendingConfirmation: Boolean(r.result && !r.result.doctorConfirmed) }));
+export async function getDiagnostics(patientId: string, options: PortalPageOptions = {}) {
+  const { take, skip } = portalPageArgs(options);
+  const referrals = await (prisma as any).referral.findMany({
+    where: { patientId },
+    select: {
+      id: true, studyType: true, category: true, status: true, cost: true, paid: true, createdAt: true,
+      center: { select: { id: true, name: true } },
+      lab: { select: { id: true, name: true } },
+      result: { select: { doctorConfirmed: true, reportText: true, conclusion: true, createdAt: true } },
+    },
+    orderBy: { createdAt: 'desc' },
+    take,
+    skip,
+  });
+  return referrals.map((r: any) => ({
+    ...r,
+    result: r.result?.doctorConfirmed
+      ? { reportText: r.result.reportText, conclusion: r.result.conclusion, createdAt: r.result.createdAt }
+      : null,
+    resultPendingConfirmation: Boolean(r.result && !r.result.doctorConfirmed),
+  }));
 }
 
 export async function cancelAppointment(patientId: string, appointmentId: string) {

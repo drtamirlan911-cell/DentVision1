@@ -48,6 +48,36 @@ describe('patients route branch scope contract', () => {
     expect(source).toContain("patientsRouter.get('/:id',requireClinicalChartRead");
   });
 
+  it('exposes odontogram history through clinical-chart access, separate from broad audit.read', () => {
+    const start = source.indexOf("patientsRouter.get('/:id/odontogram-history',requireClinicalChartRead");
+    const end = source.indexOf("patientsRouter.get('/:id/audit'", start);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(start);
+    const route = source.slice(start, end);
+    expect(route).toContain('loadClinicPatient(req,res)');
+    expect(route).toContain('details.toothChanges');
+    expect(route).toContain('userName');
+    expect(route).not.toContain("requirePermission('audit.read')");
+  });
+
+  it('rejects invalid FDI map keys before persistence in both collection upsert and PATCH', () => {
+    const post = source.indexOf("patientsRouter.post('/',");
+    const patch = source.indexOf("patientsRouter.patch('/:id'");
+    const postRoute = source.slice(post, source.indexOf("patientsRouter.get('/lookup'", post));
+    const patchRoute = source.slice(patch);
+    for (const route of [postRoute, patchRoute]) {
+      expect(route).toContain('hasOnlyValidFdiToothKeys(toothMapToSync)');
+      expect(route).toContain('Карта содержит недопустимый номер зуба FDI');
+      expect(route.indexOf('hasOnlyValidFdiToothKeys')).toBeLessThan(route.indexOf('prisma.$transaction'));
+    }
+  });
+
+  it('synchronizes both canonical and nested odontogram payloads through the merged history map', () => {
+    expect(source).toContain('getToothMapForSync(body, history)');
+    expect(source).toContain('syncTeeth(existing.id, toothMapToSync, tx)');
+    expect(source).not.toContain('syncTeeth(existing.id, body.teeth, tx)');
+  });
+
   it('guards clinical record, audit and balance operations by their own permission', () => {
     expect(source).toContain("patientsRouter.get('/:id/history',requireClinicalChartRead");
     expect(source).toContain("patientsRouter.get('/:id/images',requireClinicalChartRead");
@@ -118,7 +148,7 @@ describe('patients route branch scope contract', () => {
     expect(patchRoute).toContain('tx.patient.updateMany');
     expect(patchRoute).toContain('updatedAt: existing.updatedAt');
     expect(patchRoute).toContain("throw new Error('PATIENT_HISTORY_CONFLICT')");
-    expect(patchRoute).toContain('syncTeeth(existing.id, body.teeth, tx)');
+    expect(patchRoute).toContain('syncTeeth(existing.id, toothMapToSync, tx)');
     expect(patchRoute).toContain('setPatientBranch(existing.id, clinicId, targetBranchId, tx)');
     expect(patchRoute).toContain('res.status(409)');
     expect(patchRoute).not.toContain('prisma.patient.update(');

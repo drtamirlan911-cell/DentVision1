@@ -3,12 +3,12 @@ import { ListSkeleton } from '@/components/ui/ds';
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Store, Package, Wallet, BarChart3, Plus, Trash2, CheckCircle2, Clock,
-  ShieldCheck, Sparkles, TrendingUp, AlertTriangle, RotateCcw,
-  Megaphone, Tag, Star, Truck, ArrowRight, Box, Percent, Camera, ImageIcon,
+  ShieldCheck, Building2, Sparkles, TrendingUp, AlertTriangle, RotateCcw,
+  Megaphone, Tag, Star, Truck, ArrowRight, Box, Percent, Camera, ImageIcon, Users,
 } from 'lucide-react'
 import * as api from '@/utils/api'
 import { useAuth, useAuthStore } from '@/store/auth.store'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { beginWorkspaceRequest, isWorkspaceRequestCurrent, selectWorkspaceContext } from '@/lib/workspaceContext'
 import { useToast } from '@/components/ui/ds/Toast'
 import { Button } from '@/components/ui/ds/Button'
@@ -22,8 +22,11 @@ import { PROFILE_PHOTO_ACCEPT, readImageAsDataUrl } from '@/lib/image-upload'
 import { SUPPLIER_BENEFITS, PartnerBenefits } from '@/components/PartnerBenefits';
 import SupplierTeamTab from './SupplierTeamTab';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
+import { resolveSupplierWorkspaceRoleGuide } from '@/lib/supplierWorkspaceRoleGuide';
+import { getSupplierVerificationStatusLabel, isSupplierVerificationApproved } from '@/lib/supplierWorkspacePresentation';
+import { canAccessSupplierWorkspaceTab, resolveSupplierWorkspaceTab, type SupplierWorkspaceTab } from '@/lib/supplierWorkspaceNavigation';
 
-type TabId = 'overview' | 'sales' | 'stock' | 'returns' | 'ads' | 'analytics' | 'finance' | 'catalog' | 'team' | 'profile'
+type TabId = SupplierWorkspaceTab
 type SupplierDisputeResponseType = 'ACKNOWLEDGE_RETURN_REQUEST' | 'CONTEST_RETURN_REQUEST'
 
 interface SupplierCtx {
@@ -33,14 +36,6 @@ interface SupplierCtx {
   roleLabel?: string
   role: string
   supplier?: { id: string; name: string; status: string }
-}
-
-const STATUS_LABEL: Record<string, string> = {
-  PENDING: 'На проверке',
-  DOCUMENTS_REVIEW: 'Проверка документов',
-  VERIFIED: 'Проверен',
-  OFFICIAL_PARTNER: 'Официальный партнёр',
-  SUSPENDED: 'Приостановлен',
 }
 
 const ORDER_STATUS: Record<string, string> = {
@@ -88,7 +83,6 @@ const severityClass: Record<string, string> = {
 
 export default function SupplierWorkspace() {
   const toast = useToast()
-  const navigate = useNavigate()
   const { activeWorkspace } = useAuth()
   const [loading, setLoading] = useState(true)
   const [contexts, setContexts] = useState<SupplierCtx[]>([])
@@ -98,33 +92,21 @@ export default function SupplierWorkspace() {
   const [dash, setDash] = useState<any>(null)
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedTab = searchParams.get('tab')
-  const isSupplierTab = useCallback((value: string | null): value is TabId => {
-    const isBaseTab = value === 'overview' || value === 'sales' || value === 'stock' || value === 'returns'
-      || value === 'ads' || value === 'analytics' || value === 'catalog' || value === 'profile'
-    const canAccessFinance = me?.myRole === 'owner' || me?.myRole === 'manager'
-    return isBaseTab
-      || (value === 'finance' && canAccessFinance)
-      || (value === 'team' && me?.myRole === 'owner')
-  }, [me?.myRole])
-  const [tab, setTab] = useState<TabId>(() => isSupplierTab(requestedTab) ? requestedTab : 'overview')
+  const tab = resolveSupplierWorkspaceTab(requestedTab, me?.myRole)
   useEffect(() => {
     if (loading) return
-    const allowedTab = isSupplierTab(requestedTab) ? requestedTab : 'overview'
-    setTab(allowedTab)
+    const allowedTab = resolveSupplierWorkspaceTab(requestedTab, me?.myRole)
     if (requestedTab && requestedTab !== allowedTab) {
       const next = new URLSearchParams(searchParams)
       next.delete('tab')
       setSearchParams(next, { replace: true })
     }
-  }, [requestedTab, loading, isSupplierTab, searchParams, setSearchParams])
-  const selectTab = useCallback((nextTab: TabId) => {
-    if (nextTab === 'team' && me?.myRole !== 'owner') return
-    if (nextTab === 'finance' && me?.myRole !== 'owner' && me?.myRole !== 'manager') return
-    setTab(nextTab)
+  }, [requestedTab, loading, me?.myRole, searchParams, setSearchParams])
+  const openRecommendationStock = useCallback(() => {
+    if (!canAccessSupplierWorkspaceTab('stock', me?.myRole)) return
     const next = new URLSearchParams(searchParams)
-    if (nextTab === 'overview') next.delete('tab')
-    else next.set('tab', nextTab)
-    setSearchParams(next)
+    next.set('tab', 'stock')
+    setSearchParams(next, { replace: true })
   }, [me?.myRole, searchParams, setSearchParams])
   const [addOpen, setAddOpen] = useState(false)
   const [promoOpen, setPromoOpen] = useState(false)
@@ -166,7 +148,6 @@ export default function SupplierWorkspace() {
     setToken(null)
     setMe(null)
     setDash(null)
-    setTab('overview')
     setCashbackRules([])
     setDefaultCb('1')
     setAddOpen(false)
@@ -349,6 +330,7 @@ export default function SupplierWorkspace() {
   }
 
   const canWrite = me?.myRole === 'owner' || me?.myRole === 'manager'
+  const canViewFinance = canAccessSupplierWorkspaceTab('finance', me?.myRole)
   const activeSupplierContext = contexts.find((context) => context.scopeId === String(me?.id || ''))
   const supplierOrganizationId = activeSupplierContext?.organizationId
     || (activeWorkspace?.scopeType === 'SUPPLIER' ? activeWorkspace.organizationId : '')
@@ -467,6 +449,7 @@ export default function SupplierWorkspace() {
       toast.error(e?.message || 'Не удалось обновить заказ')
     }
   }
+
 
   const handleCreateShipment = async () => {
     if (!token || !shipmentOrder) return
@@ -642,7 +625,6 @@ export default function SupplierWorkspace() {
                 {contextSwitching ? 'Открываем…' : 'Повторить загрузку'}
               </Button>
             )}
-
           </CardContent>
         </Card>
       </div>
@@ -653,8 +635,8 @@ export default function SupplierWorkspace() {
     return (
       <div className="p-6 max-w-full md:max-w-[900px] overflow-x-hidden mx-auto space-y-4">
         <PageHeader
-          title="Кабинет продавца"
-          subtitle="Продажи, остатки, AI и реклама в маркетплейсе DentVision"
+          title="Кабинет поставщика"
+          subtitle="Заказы клиник, каталог товаров, остатки, возвраты и отгрузки"
           icon={<Store size={22} />}
         />
         <EmptyState
@@ -683,47 +665,46 @@ export default function SupplierWorkspace() {
     )
   }
 
+  const isSupplierOwner = me?.myRole === 'owner';
+  const supplierRoleGuide = resolveSupplierWorkspaceRoleGuide(me?.myRole);
+
   return (
     <div className="p-4 md:p-6 max-w-full xl:max-w-[1280px] overflow-x-hidden mx-auto space-y-5">
       <PageHeader
-        title="Кабинет продавца"
-        subtitle={`${me?.name || 'Поставщик'} · кабинет продавца DentVision`}
+        title="Кабинет поставщика"
+        subtitle={`${me?.name || 'Поставщик'} · заказы клиник, каталог, остатки и отгрузки`}
         icon={<Store size={22} />}
         actions={me && (
-          <Badge variant={me.status === 'VERIFIED' || me.status === 'OFFICIAL_PARTNER' ? 'success' : 'gold'}>
-            {me.status === 'VERIFIED' || me.status === 'OFFICIAL_PARTNER'
+          <Badge variant={isSupplierVerificationApproved(me.status) ? 'success' : 'gold'}>
+            {isSupplierVerificationApproved(me.status)
               ? <ShieldCheck size={12} className="inline mr-1" />
               : <Clock size={12} className="inline mr-1" />}
-            {STATUS_LABEL[me.status] || me.status}
+            {getSupplierVerificationStatusLabel(me.status)}
           </Badge>
         )}
       />
 
+
+
+      {tab === 'overview' && (
+        <WorkspaceRoleStart
+          compact
+          roleLabel={supplierRoleGuide.roleLabel}
+          heading={supplierRoleGuide.heading}
+          description={supplierRoleGuide.description}
+          steps={supplierRoleGuide.steps}
+        />
+      )}
+
       {/* KPI strip */}
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
-        <StatCell icon={<Wallet size={16} />} label="К выплате" value={fmtMoney(kpis.balanceMinor)} />
-        <StatCell icon={<TrendingUp size={16} />} label="Выручка 30 дн" value={fmtTenge(kpis.revenue30 || 0)} />
+        {canViewFinance && <StatCell icon={<Wallet size={16} />} label="К выплате" value={fmtMoney(kpis.balanceMinor)} />}
+        {canViewFinance && <StatCell icon={<TrendingUp size={16} />} label="Выручка 30 дн" value={fmtTenge(kpis.revenue30 || 0)} />}
         <StatCell icon={<CheckCircle2 size={16} />} label="Заказов" value={String(kpis.orders30 || 0)} />
         <StatCell icon={<Star size={16} />} label="Рейтинг" value={kpis.avgRating != null ? String(kpis.avgRating) : '—'} />
         <StatCell icon={<AlertTriangle size={16} />} label="Низкий остаток" value={String(kpis.lowStockCount || 0)} />
         <StatCell icon={<RotateCcw size={16} />} label="Возвраты" value={String(kpis.openReturns || 0)} />
       </div>
-
-      {tab === 'overview' && (
-        <WorkspaceRoleStart
-          roleLabel={me?.myRole === 'owner' ? 'Владелец поставщика' : 'Менеджер поставщика'}
-          heading={me?.myRole === 'owner'
-            ? 'Контролируйте заказы, ассортимент и работу компании'
-            : 'Обрабатывайте заказы клиник и контролируйте отгрузки'}
-          description={me?.myRole === 'owner'
-            ? 'Начинайте с заказов, следите за остатками и возвратами, проверяйте выплаты. Управление сотрудниками находится в разделе «Команда».'
-            : 'Ваш основной рабочий маршрут: открыть заказ клиники, перевести его в сборку, оформить отгрузку и подтвердить вручение. Низкие остатки и претензии проверяйте в отдельных разделах.'}
-          steps={me?.myRole === 'owner'
-            ? ['Проверьте новые заказы и сроки отгрузки', 'Контролируйте остатки, возвраты и выплаты', 'Проверьте команду и актуальность профиля компании']
-            : ['Откройте «Продажи» и проверьте новые заказы клиник', 'Подготовьте заказ и зарегистрируйте отправку', 'Подтвердите вручение и сообщите о проблемах с остатками']}
-        />
-      )}
-
       <AnimatePresence mode="wait">
         <motion.div
           key={tab}
@@ -764,7 +745,7 @@ export default function SupplierWorkspace() {
                           {ins.productName && (
                             <button
                               className="text-xs mt-2 underline underline-offset-2 opacity-80 hover:opacity-100"
-                              onClick={() => selectTab('stock')}
+                              onClick={openRecommendationStock}
                             >
                               Открыть «{ins.productName}» <ArrowRight size={10} className="inline" />
                             </button>
@@ -1062,7 +1043,7 @@ export default function SupplierWorkspace() {
               <p className="text-sm text-txt-muted">Аналитика спроса по вашему ассортименту</p>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <StatCell icon={<BarChart3 size={16} />} label="Продаж всего" value={String(kpis.salesCount || 0)} />
-                <StatCell icon={<Wallet size={16} />} label="Заработано" value={fmtMoney(kpis.earnedMinor)} />
+                {canViewFinance && <StatCell icon={<Wallet size={16} />} label="Заработано" value={fmtMoney(kpis.earnedMinor)} />}
                 <StatCell icon={<Package size={16} />} label="SKU" value={String(kpis.productCount || 0)} />
                 <StatCell icon={<Star size={16} />} label="Рейтинг" value={kpis.avgRating != null ? String(kpis.avgRating) : '—'} />
               </div>

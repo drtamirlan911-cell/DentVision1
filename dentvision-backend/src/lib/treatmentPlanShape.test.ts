@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  AUTO_ODONTOGRAM_PLAN_NOTE,
   PATIENT_VISIBLE_PLAN_STATUSES,
+  publicTreatmentPlanNotes,
   collectPlanTeeth,
   enrichStages,
   isPatientVisiblePlanStatus,
@@ -21,6 +23,21 @@ import {
   stageTotal as feStageTotal,
   type TreatmentPlanStage as FeStage,
 } from '../../../src/lib/treatment-plan';
+
+describe('publicTreatmentPlanNotes', () => {
+  it('hides the internal odontogram auto-sync marker', () => {
+    expect(publicTreatmentPlanNotes(AUTO_ODONTOGRAM_PLAN_NOTE)).toBeNull();
+  });
+
+  it('preserves genuine clinician-authored notes', () => {
+    expect(publicTreatmentPlanNotes('Контроль через две недели')).toBe('Контроль через две недели');
+  });
+
+  it('normalizes an absent note to null', () => {
+    expect(publicTreatmentPlanNotes(undefined)).toBeNull();
+    expect(publicTreatmentPlanNotes(null)).toBeNull();
+  });
+});
 
 describe('lineItemTotal', () => {
   it('charges per tooth when teeth are listed', () => {

@@ -3,17 +3,18 @@ import { decryptMedicalHistory } from '../../lib/phi.js';
 
 const TEST_UPDATED_AT = new Date('2026-10-26T12:00:00.000Z');
 
-const { patientFindFirst, patientUpdateMany, toothUpsert, transaction } = vi.hoisted(() => ({
+const { patientFindFirst, patientUpdateMany, toothUpsert, toothDeleteMany, transaction } = vi.hoisted(() => ({
   patientFindFirst: vi.fn(),
   patientUpdateMany: vi.fn(),
   toothUpsert: vi.fn(),
+  toothDeleteMany: vi.fn(),
   transaction: vi.fn(),
 }));
 
 vi.mock('../../lib/prisma.js', () => ({
   default: {
     patient: { findFirst: patientFindFirst, updateMany: patientUpdateMany },
-    tooth: { upsert: toothUpsert },
+    tooth: { upsert: toothUpsert, deleteMany: toothDeleteMany },
     $transaction: transaction,
   },
 }));
@@ -31,9 +32,10 @@ beforeEach(() => {
   patientFindFirst.mockReset().mockResolvedValue({ id: 'p1', medicalHistory: {}, updatedAt: TEST_UPDATED_AT });
   patientUpdateMany.mockReset().mockResolvedValue({ count: 1 });
   toothUpsert.mockReset().mockResolvedValue({});
+  toothDeleteMany.mockReset().mockResolvedValue({ count: 0 });
   transaction.mockReset().mockImplementation(async (work: any) => work({
     patient: { updateMany: patientUpdateMany },
-    tooth: { upsert: toothUpsert },
+    tooth: { upsert: toothUpsert, deleteMany: toothDeleteMany },
   }));
 });
 
@@ -226,9 +228,25 @@ describe('syncTeeth', () => {
     expect(toothUpsert.mock.calls[0][0].create.condition).toBe('crown');
   });
 
-  it('skips a key that is not a tooth number', async () => {
+  it('skips a key that is not a tooth number without wiping existing rows', async () => {
     await syncTeeth('p1', { notATooth: { status: 'caries' } });
 
+    expect(toothUpsert).not.toHaveBeenCalled();
+    expect(toothDeleteMany).not.toHaveBeenCalled();
+  });
+
+  it('removes relational rows for teeth cleared from the canonical map', async () => {
+    await syncTeeth('p1', { 16: { status: 'caries' }, 26: { status: 'crown' } });
+
+    expect(toothDeleteMany).toHaveBeenCalledWith({
+      where: { patientId: 'p1', number: { notIn: [16, 26] } },
+    });
+  });
+
+  it('removes every relational tooth row when the canonical chart is explicitly empty', async () => {
+    await syncTeeth('p1', {});
+
+    expect(toothDeleteMany).toHaveBeenCalledWith({ where: { patientId: 'p1' } });
     expect(toothUpsert).not.toHaveBeenCalled();
   });
 });

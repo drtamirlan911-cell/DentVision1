@@ -473,7 +473,9 @@ test.describe('Canonical organization branch management', () => {
     const workspaceMenu = page.getByTestId('workspace-switcher-menu');
     await expect(workspaceMenu).toBeVisible();
 
-    const branchOption = () => page.getByRole('button', { name: new RegExp(branchName) });
+    const branchList = () => workspaceMenu.getByRole('group', { name: 'Филиалы организации' });
+    const branchOption = () => branchList().getByRole('button', { name: new RegExp(branchName) });
+    await workspaceMenu.getByRole('button', { name: /^Филиалы/ }).click();
     // Workspace contexts are listed before branches. Scroll the actual menu
     // container to the branch section instead of asking Playwright to scroll an
     // off-screen descendant through the document viewport.
@@ -488,6 +490,7 @@ test.describe('Canonical organization branch management', () => {
     // state rather than asserting unrelated trigger text.
     await trigger.click();
     await expect(page.getByTestId('workspace-switcher-menu')).toBeVisible();
+    await workspaceMenu.getByRole('button', { name: /^Филиалы/ }).click();
     await expect(branchOption()).toHaveAttribute('aria-current', 'true');
     await trigger.click();
 
@@ -506,12 +509,14 @@ test.describe('Canonical organization branch management', () => {
     // navigation. Reopen it and verify the selected branch remains active.
     await trigger.click();
     await expect(page.getByTestId('workspace-switcher-menu')).toBeVisible();
+    await workspaceMenu.getByRole('button', { name: /^Филиалы/ }).click();
     await expect(branchOption()).toHaveAttribute('aria-current', 'true');
     await trigger.click();
 
     await page.reload();
     await trigger.click();
     await expect(page.getByTestId('workspace-switcher-menu')).toBeVisible();
+    await workspaceMenu.getByRole('button', { name: /^Филиалы/ }).click();
     await expect(branchOption()).toHaveAttribute('aria-current', 'true');
   });
 

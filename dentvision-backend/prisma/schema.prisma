@@ -206,6 +206,7 @@ model User {
   downloadedMedicalFiles        MedicalFileAccess[]          @relation("DownloadedFiles")
   passwordResets                PasswordReset[]
   patients                      Patient[]
+  patientPortalLinkTokensCreated PatientPortalLinkToken[] @relation("PatientPortalLinkTokenCreator")
   aiActionLogs                  AIActionLog[]                @relation("UserActions")
   confirmedAiActions            AIActionLog[]                @relation("ConfirmedActions")
   jobVacancies                  JobVacancy[]
@@ -459,6 +460,7 @@ model Patient {
   crossClinicGrantsAsReceiving CrossClinicAccessGrant[] @relation("CrossClinicGrantReceivingPatient")
   treatmentCases               TreatmentCase[]
   treatmentPlanReleases        TreatmentPlanRelease[]
+  portalLinkTokens             PatientPortalLinkToken[]
 
   createdAt DateTime  @default(now())
   updatedAt DateTime? @updatedAt
@@ -469,6 +471,26 @@ model Patient {
 }
 
 // --- APPOINTMENTS ---
+
+
+/// Short-lived, single-use capability issued by clinic staff to link a patient account.
+/// Only the SHA-256 hash is stored; the raw token is returned once to the issuer.
+model PatientPortalLinkToken {
+  id          String    @id @default(uuid())
+  patientId   String
+  createdById String?
+  tokenHash   String    @unique @db.VarChar(64)
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  patient   Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  createdBy User?   @relation("PatientPortalLinkTokenCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([patientId, usedAt])
+  @@index([expiresAt])
+  @@map("patient_portal_link_tokens")
+}
 
 model Appointment {
   id              String            @id @default(uuid())

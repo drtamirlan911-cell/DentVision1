@@ -72,6 +72,30 @@ describe('auth store - active workspace role resolution', () => {
     expect(resolveRoleInfoForAuthContext(null, student, workspace).label).toBe(label);
   });
 
+  it('keeps receptionist access limited to intake, reminders, price list and referrals', () => {
+    const expectedPages = ['schedule', 'patients', 'reminders', 'pricelist', 'diagnostics-referrals', 'profile'];
+    const workspace = {
+      id: 'clinic-workspace',
+      scopeType: 'CLINIC',
+      scopeId: 'clinic-1',
+      organizationId: 'clinic-org',
+      roleKey: 'clinic.receptionist',
+      roleLabel: 'Регистратор',
+      name: 'Clinic One',
+    } as any;
+
+    const resolved = resolveRoleInfoForAuthContext(null, student, workspace);
+    expect(resolved.pages).toEqual(expectedPages);
+
+    for (const role of ['reception', 'receptionist']) {
+      expect(ORG_ROLES[role].pages).toEqual(expectedPages);
+      expect(ORG_ROLES[role].pages).not.toContain('cashier');
+      expect(ORG_ROLES[role].pages).not.toContain('visits');
+      expect(ORG_ROLES[role].pages).not.toContain('medical-card');
+      expect(ORG_ROLES[role].readOnly).toBe(true);
+    }
+  });
+
   it('keeps the accountant fallback scoped to financial pages and out of salary/admin surfaces', () => {
     const workspace = {
       id: 'clinic-workspace',

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import type { Response as ExpressResponse } from 'express';
 import prisma from '../../lib/prisma.js';
 import { authenticate } from '../../middleware/auth.js';
 import { requirePermission } from '../../middleware/rbac.js';
@@ -10,10 +11,13 @@ import type { AuthRequest, ApiResponse } from '../../types/index.js';
 import {
   buildMeta,
   findScheduleConflicts,
+  hasClinicalAppointmentFields,
   parseMeta,
-  serializeAppointment,
+  serializeAppointmentForRole,
   toDbStatus,
 } from '../crm/appointmentMeta.js';
+import { permissionsSatisfy } from '../../lib/permissions.js';
+import { resolveUserPermissions } from '../../lib/resolvePermissions.js';
 import { metaFromClosedVisit } from '../crm/payroll.js';
 import { resolveDeductionPlan, applyDeductionPlan } from '../inventory/deductionRules.js';
 import { loadClinicAccess, blockClinicWrites, requireClinicWritable } from '../../middleware/planGate.js';
@@ -27,6 +31,33 @@ appointmentsRouter.use(loadClinicAccess);
 appointmentsRouter.use(blockClinicWrites);
 
 const patientSelect = { id: true, firstName: true, lastName: true, phone: true } as const;
+
+async function requireClinicalAppointmentWrite(
+  req: AuthRequest,
+  res: ExpressResponse,
+  body: Record<string, unknown>,
+): Promise<boolean> {
+  if (!hasClinicalAppointmentFields(body)) return true;
+
+  const user = req.user;
+  if (!user?.id) {
+    res.status(401).json({ ok: false, error: 'Требуется авторизация' } satisfies ApiResponse);
+    return false;
+  }
+
+  const permissions = await resolveUserPermissions(
+    user.id,
+    user.organizationId || user.clinicId,
+    String(user.role || ''),
+  );
+  if (permissionsSatisfy(new Set(permissions), 'medical.write')) return true;
+
+  res.status(403).json({
+    ok: false,
+    error: 'Запись диагноза и номера зуба доступна только клиническим ролям',
+  } satisfies ApiResponse);
+  return false;
+}
 
 async function branchScope(req: AuthRequest, clinicId: string): Promise<Record<string, unknown>> {
   const role = String(req.user?.role || '').toUpperCase();
@@ -49,7 +80,7 @@ async function branchScope(req: AuthRequest, clinicId: string): Promise<Record<s
 }
 
 
-appointmentsRouter.get('/', async (req: AuthRequest, res) => {
+appointmentsRouter.get('/', requirePermission('appointment.read'), async (req: AuthRequest, res) => {
   try {
     const clinicId = req.user?.clinicId;
     if (!clinicId) return res.status(400).json({ ok: false, error: 'Клиника не указана' } satisfies ApiResponse);
@@ -65,14 +96,14 @@ appointmentsRouter.get('/', async (req: AuthRequest, res) => {
       prisma.appointment.findMany({ where, skip, take, include: { patient: { select: patientSelect } }, orderBy: [{ date: 'asc' }, { time: 'asc' }] }),
       prisma.appointment.count({ where }),
     ]);
-    return res.json({ ok: true, data: paginatedResponse(appointments.map(serializeAppointment), total, page, limit) } satisfies ApiResponse);
+    return res.json({ ok: true, data: paginatedResponse(appointments.map((appointment) => serializeAppointmentForRole(appointment, req.user?.role)), total, page, limit) } satisfies ApiResponse);
   } catch (error) {
     console.error('List appointments error:', error);
     return res.status(500).json({ ok: false, error: 'Ошибка при получении списка записей' } satisfies ApiResponse);
   }
 });
 
-appointmentsRouter.get('/conflicts', async (req: AuthRequest, res) => {
+appointmentsRouter.get('/conflicts', requirePermission('appointment.read'), async (req: AuthRequest, res) => {
   try {
     const clinicId = req.user?.clinicId;
     if (!clinicId) return res.status(400).json({ ok: false, error: 'Клиника не указана' } satisfies ApiResponse);
@@ -84,7 +115,7 @@ appointmentsRouter.get('/conflicts', async (req: AuthRequest, res) => {
       candidates: await prisma.appointment.findMany({ where: { clinicId, ...(await branchScope(req, clinicId)), date: { gte: dayStart, lte: dayEnd }, status: { notIn: ['cancelled', 'no_show'] }, ...(excludeId ? { id: { not: excludeId } } : {}) }, include: { patient: { select: patientSelect } } }),
       doctorId, patientId, chairId, time, duration: parseInt(duration || '30', 10) || 30, excludeId,
     });
-    return res.json({ ok: true, data: { hasConflict: conflicts.length > 0, conflicts: conflicts.map(serializeAppointment) } } satisfies ApiResponse);
+    return res.json({ ok: true, data: { hasConflict: conflicts.length > 0, conflicts: conflicts.map((appointment) => serializeAppointmentForRole(appointment, req.user?.role)) } } satisfies ApiResponse);
   } catch (error) {
     console.error('Appointment conflicts error:', error);
     return res.status(500).json({ ok: false, error: 'Не удалось проверить конфликты' } satisfies ApiResponse);
@@ -96,6 +127,7 @@ appointmentsRouter.post('/', requirePermission('appointment.write'), requireClin
     const clinicId = req.user?.clinicId;
     if (!clinicId) return res.status(400).json({ ok: false, error: 'Клиника не указана' } satisfies ApiResponse);
     const body = req.body || {};
+    if (!(await requireClinicalAppointmentWrite(req, res, body))) return;
     const { id, patientId: bodyPatientId, doctorId: bodyDoctorId, date: bodyDate, time, duration, type, notes, status, force, chairId } = body;
     const existing = id ? await prisma.appointment.findFirst({ where: { id, clinicId, ...(await branchScope(req, clinicId)) } }) : null;
     const patientId = bodyPatientId || existing?.patientId;
@@ -124,15 +156,15 @@ appointmentsRouter.post('/', requirePermission('appointment.write'), requireClin
     const dayStart = new Date(date), dayEnd = new Date(date);
     dayEnd.setHours(23, 59, 59, 999);
     const slotChanged = Boolean(bodyPatientId || bodyDoctorId || bodyDate || time !== undefined || duration !== undefined || chairId !== undefined);
-    let scheduleWarnings: ReturnType<typeof serializeAppointment>[] = [];
+    let scheduleWarnings: ReturnType<typeof serializeAppointmentForRole>[] = [];
     if (!force && slotChanged) {
       const candidates = await prisma.appointment.findMany({ where: { clinicId, ...(await branchScope(req, clinicId)), date: { gte: dayStart, lte: dayEnd }, status: { notIn: ['cancelled', 'no_show'] }, ...(id ? { id: { not: id } } : {}) } });
       const conflicts = findScheduleConflicts({ candidates, doctorId, patientId, chairId: chairId || body.chairId, time: apptTime, duration: apptDuration, excludeId: id });
       if (conflicts.length > 0) {
         const clinicSettings = await prisma.clinic.findUnique({ where: { id: clinicId }, select: { settings: true } });
         const mode = String(((clinicSettings?.settings && typeof clinicSettings.settings === 'object' ? (clinicSettings.settings as Record<string, unknown>).scheduleConflictMode : '') || 'warn'));
-        if (mode === 'block') return res.status(409).json({ ok: false, error: 'Конфликт записи: врач, пациент или кресло уже заняты в это время', data: { conflicts: conflicts.map(serializeAppointment) } });
-        scheduleWarnings = conflicts.map(serializeAppointment);
+        if (mode === 'block') return res.status(409).json({ ok: false, error: 'Конфликт записи: врач, пациент или кресло уже заняты в это время', data: { conflicts: conflicts.map((appointment) => serializeAppointmentForRole(appointment, req.user?.role)) } });
+        scheduleWarnings = conflicts.map((appointment) => serializeAppointmentForRole(appointment, req.user?.role));
       }
     }
     const meta = buildMeta(body, parseMeta(existing?.meta));
@@ -149,7 +181,7 @@ appointmentsRouter.post('/', requirePermission('appointment.write'), requireClin
       await ensurePatientAssignment({ clinicId, patientId: appointment.patientId, userId: appointment.doctorId });
       await auditFromReq(req, { action: 'appointment.updated', entity: 'appointment', entityId: appointment.id });
     }
-    return res.status(existing ? 200 : 201).json({ ok: true, data: serializeAppointment(appointment), ...(scheduleWarnings.length > 0 ? { warnings: { conflicts: scheduleWarnings } } : {}) } satisfies ApiResponse);
+    return res.status(existing ? 200 : 201).json({ ok: true, data: serializeAppointmentForRole(appointment, req.user?.role), ...(scheduleWarnings.length > 0 ? { warnings: { conflicts: scheduleWarnings } } : {}) } satisfies ApiResponse);
   } catch (error) {
     console.error('Upsert appointment error:', error);
     const prismaError = error as { code?: string; meta?: { target?: unknown } };
@@ -170,7 +202,7 @@ appointmentsRouter.patch('/:id/status', requirePermission('appointment.write'), 
     const status = req.body?.status;
     const appointment = await prisma.appointment.update({ where: { id: existing.id }, data: { status: toDbStatus(status), meta: buildMeta({ status }, parseMeta(existing.meta)) as any }, include: { patient: { select: patientSelect } } });
     await auditFromReq(req, { action: 'appointment.status_changed', entity: 'appointment', entityId: appointment.id, details: { from: existing.status, to: appointment.status } });
-    return res.json({ ok: true, data: serializeAppointment(appointment) } satisfies ApiResponse);
+    return res.json({ ok: true, data: serializeAppointmentForRole(appointment, req.user?.role) } satisfies ApiResponse);
   } catch (error) {
     console.error('Update appointment status error:', error);
     return res.status(500).json({ ok: false, error: 'Ошибка при обновлении статуса записи' } satisfies ApiResponse);
@@ -186,6 +218,7 @@ appointmentsRouter.post('/:id/close', requireClinicWritable, async (req: AuthReq
     const role = String(req.user?.role || '').toUpperCase();
     if (!['OWNER', 'ADMIN', 'MANAGER', 'SUPERADMIN'].includes(role) && existing.doctorId !== userId) return res.status(403).json({ ok: false, error: 'Можно закрыть только свои приёмы' } satisfies ApiResponse);
     const body = (req.body || {}) as Record<string, unknown>;
+    if (!(await requireClinicalAppointmentWrite(req, res, body))) return;
     const prevMeta = parseMeta(existing.meta), meta = metaFromClosedVisit(prevMeta, body);
     const deducted: string[] = [], shortages: Array<{ itemId: string; name: string; requested: number; taken: number }> = [];
     const firstClose = await prisma.appointment.updateMany({ where: { id: existing.id, clinicId, ...(await branchScope(req, clinicId)), status: { not: 'completed' } }, data: { status: 'completed' } });
@@ -200,7 +233,7 @@ appointmentsRouter.post('/:id/close', requireClinicWritable, async (req: AuthReq
     }
     const appointment = await prisma.appointment.update({ where: { id: existing.id }, data: { status: 'completed', notes: body.notes !== undefined ? String(body.notes) : existing.notes, type: meta.serviceName || existing.type, meta: meta as any }, include: { patient: { select: patientSelect } } });
     await auditFromReq(req, { action: 'appointment.closed', entity: 'appointment', entityId: appointment.id, details: { deducted, shortages } });
-    return res.json({ ok: true, data: { appointment: serializeAppointment(appointment), deducted, shortages } } satisfies ApiResponse);
+    return res.json({ ok: true, data: { appointment: serializeAppointmentForRole(appointment, req.user?.role), deducted, shortages } } satisfies ApiResponse);
   } catch (error) {
     console.error('Close appointment error:', error);
     return res.status(500).json({ ok: false, error: 'Не удалось закрыть приём' } satisfies ApiResponse);
@@ -215,7 +248,7 @@ appointmentsRouter.delete('/:id', requirePermission('appointment.write'), requir
     if (!existing) return res.status(404).json({ ok: false, error: 'Запись не найдена' } satisfies ApiResponse);
     const appointment = await prisma.appointment.update({ where: { id: existing.id }, data: { status: 'cancelled' }, include: { patient: { select: patientSelect } } });
     await auditFromReq(req, { action: 'appointment.cancelled', entity: 'appointment', entityId: appointment.id });
-    return res.json({ ok: true, data: serializeAppointment(appointment) } satisfies ApiResponse);
+    return res.json({ ok: true, data: serializeAppointmentForRole(appointment, req.user?.role) } satisfies ApiResponse);
   } catch (error) {
     console.error('Cancel appointment error:', error);
     return res.status(500).json({ ok: false, error: 'Ошибка при отмене записи' } satisfies ApiResponse);

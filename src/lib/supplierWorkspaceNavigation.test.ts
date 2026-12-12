@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest';
+import { canAccessSupplierWorkspaceTab, resolveSupplierWorkspaceTab } from './supplierWorkspaceNavigation';
+
+describe('supplier workspace URL tabs', () => {
+  it('keeps ordinary operational tabs available to supplier roles', () => {
+    for (const tab of ['overview', 'sales', 'stock', 'returns', 'ads', 'analytics', 'catalog', 'profile']) {
+      expect(canAccessSupplierWorkspaceTab(tab, 'seller')).toBe(true);
+      expect(resolveSupplierWorkspaceTab(tab, 'seller')).toBe(tab);
+    }
+  });
+
+  it('allows team only for the supplier owner', () => {
+    expect(resolveSupplierWorkspaceTab('team', 'owner')).toBe('team');
+    expect(resolveSupplierWorkspaceTab('team', 'manager')).toBe('overview');
+    expect(resolveSupplierWorkspaceTab('team', 'seller')).toBe('overview');
+  });
+
+  it('allows finance for owner and manager, but not seller', () => {
+    expect(resolveSupplierWorkspaceTab('finance', 'owner')).toBe('finance');
+    expect(resolveSupplierWorkspaceTab('finance', 'manager')).toBe('finance');
+    expect(resolveSupplierWorkspaceTab('finance', 'seller')).toBe('overview');
+  });
+
+  it('normalizes role casing and rejects unknown tabs', () => {
+    expect(resolveSupplierWorkspaceTab('team', ' OWNER ')).toBe('team');
+    expect(resolveSupplierWorkspaceTab('unknown', 'owner')).toBe('overview');
+    expect(resolveSupplierWorkspaceTab(null, 'owner')).toBe('overview');
+  });
+});

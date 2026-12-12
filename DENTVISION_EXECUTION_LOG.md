@@ -1,3 +1,15 @@
+## Continuation checkpoint — 2026-12-04 (single integration branch)
+
+- **Canonical repository:** `drtamirlan911-cell/DentVision1`. All active implementation, fixes, tests and documentation continue only on `feature/medical-lab-role-queues-20261204` through PR #355 → `main`. No new working branch, force-push, history rewrite or direct `main` write.
+- PR #356 was reviewed and merged **into this feature branch only** at `db5fe0b9e316e2bfcfe22503e52a73e42b53612f`; it is not a second active development line. Its navigation/IAM/E2E changes are included in #355.
+- PR #355 exact head at this checkpoint: `62f18db77aeb638bd3af8e4d52ae7ecc5f1864a5`; base `main`. Latest exact-head workflow runs: CI `47378382321`, Quality Gate `47378381973`, RB-034 `47378381923`; all were still in progress at the last status read. A fresh run is required after documentation-only follow-up commits. Do not treat ancestor-SHA checks as certification.
+- Medical-lab fixes on this line: explicit receiving-lab branch, organization/branch/assigned access scopes, auditable validator/doctor assignments, result release lifecycle protection, self-QC validator rejection both before and under row lock, and identity-aware queue count/list parity.
+- Navigation/IAM fixes integrated from #356: diagnostic-finance is sent to settlements rather than the clinical cashier queue; clinic price-list query is permission-gated; expense delete action target meets 36px minimum; Clinic A is explicit in cross-tenant E2E; optional AI-history navigation cancellations are classified narrowly.
+- Diagnostics analytics/privacy fixes: center/lab operational statistics require diagnostics.read/manage or lab.read/manage; partner finance statistics require both billing.read and analytics.read and use active-scope settlement aggregates only; clinic statistics require diagnostics.read/manage. The clinic referral list, dashboard, and direct referral detail now enforce the active clinic diagnostics permission server-side. A clinic finance role without it receives no patient/referral data and no referral query is sent from the statistics page.
+- PR #351 remains a preserved Draft, not merged or deleted. Git-tree comparison of its 115 changed paths against the current integration tree found 82 byte-identical files, 33 updated versions, and no paths missing from the current tree. Critical branch-scope, auth/session, diagnostics, inventory, lab and patient-portal files were reviewed; current versions contain stronger scope/branch checks. Do not merge its stale branch wholesale; selectively review any future unique contribution on this same integration branch.
+- Release remains **NOT READY**. RB-035 full route × role × tenant × organization × clinic × branch × session allow/deny and mutation coverage, PHI lifecycle/restore, browser/network, branch protection, legal/EDS, staging restore, payments, DICOM/PACS/LIS, Android hardware and full partner lifecycle evidence remain OPEN/PARTIAL. Issue #311 remains the cross-scope integration ledger.
+
+---
 ## 2026-12-02 — Stabilize CRM E2E branch and workspace evidence (PR #353)
 
 - Mobile-design screenshots previously showed a different clinic membership for `owner-a@test.com` than the static test-data clinic; the responsive gate did not explicitly choose the seeded tenant. It now switches to and asserts `E2E Clinic A` through the real WorkspaceSwitcher.
@@ -3178,3 +3190,173 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - Follow-up: the GitHub REST ref update started Quality Gate on `push`, but the full CI workflow did not start because its push filter covered only `main`. Added `integrate/**` to the CI push trigger and unified push/PR concurrency by source branch, so connector-updated integration branches receive the full release matrix without retaining duplicate runs.
 - Verification so far: Prettier check and `git diff --check` pass. A new exact-head workflow run is required before claiming full CI success or changing release status.
 - No production/staging database, PHI, secrets, provider payment, legal signature or deployment was touched.
+
+## 2026-12-06 — PR #355 Medical Lab, IAM and release-evidence corrections
+
+- All active work remains on branch feature/medical-lab-role-queues-20261204 through PR #355 → main; no new branch was created and main was not written directly.
+- Code checkpoint before this documentation entry: 9bd4cfd4faf9d9cb1c0f18408beae070f466e2c7. PR #355 is open and mergeable; do not treat mergeability as approval.
+- Corrected diagnostics finance redaction so the operational paid state remains visible while financial details stay gated by billing.read. Tightened the dashboard contract test to distinguish the operational permission gate from finance-field redaction.
+- Added canonical organization-scoped invitation authorization using PARTNER_ROLE_BY_KEY, organization vertical and explicit ORGANIZATION scope plus staff.write / staff.manage. The legacy manager check remains supported. Branch managers and finance-only roles do not gain invitation administration. GET/create/revoke invitation routes use this gate; staff-role mutation authorization remains on the stricter existing manager check.
+- Added unit coverage for Medical Lab admin access, branch-manager/finance denial, and medical-vs-dental vertical separation.
+- Fixed Visual Agent evidence collection for read-only partner roles: both the initial read-only screen and a scrolled checkpoint produce PNGs. The release gate minimum was not lowered; this addresses a false evidence shortfall for a one-route specialist role.
+- Exact code-head workflow runs at checkpoint: CI 47672459789, Quality Gate 47672459791, RB-034 47672460437. All were in progress when inspected; CI jobs backend-lint, frontend-lint, lint-test and E2E were in progress. No passing claim is made.
+- The documentation commits that follow this checkpoint change the branch head; all release gates must run again on the final documentation head. No merge, production deploy, staging operation, live payment, PHI/database operation or migration was performed. Release remains NOT READY until exact-head CI, Quality Gate, RB-034, all visual/mobile/role/tenant gates and remaining release blockers are closed.
+
+## 2026-12-06 — PR #355 lifecycle rework correction
+
+- Code checkpoint: e93b994a73211b4b0b2bf22601dacfbb884a4997; integration remains on the existing branch feature/medical-lab-role-queues-20261204 and PR #355 → main. No additional branch or direct main write.
+- A first implementation commit (7879b568c3c006c9fd122391d7a64c631336945b) failed backend TypeScript compilation because a duplicate, incomplete generic type opener was introduced in the rework branch. This was identified from CI job 146157528989 and corrected in e93b994a73211b4b0b2bf22601dacfbb884a4997. Do not treat 7879b56 as a passing checkpoint.
+- Added rework lifecycle consistency: when a result_ready order is returned to processing, active validator assignment rows are locked after the order row, marked revoked (not deleted), annotated with the rework reason, audited as MEDICAL_LAB_ORDER_ASSIGNMENT_REVOKED, and published as assignment_revoked. Assignment history is retained; a new QC cycle requires a new validator assignment.
+- Added regression contract coverage for stale validator assignment revocation. Existing protections for self-QC and self-authored results remain checked both before assignment and under the order lock.
+- Five previously open inline review threads were verified against current source and resolved: self-QC queue filter, self-QC assignee rejection, queue badge user identity, clinic medical.read PHI projections, and self-authored validator rejection.
+- Vercel preview for e93b994 is building; previous preview for 7879b56 was READY but is not a replacement for current-head verification. No production deployment was performed.
+- The e93b994 CI/Quality/RB-034 checks were still running at checkpoint time (CI 47673668144, Quality Gate 47673668082, RB-034 47673668133). This documentation commit changes the SHA, so all required gates must be re-run on the new exact head.
+- The Vercel install log showed 28 root-package audit findings (13 moderate, 15 high) and 8 backend-package findings (2 moderate, 6 high); PR #355 does not alter package manifests or lockfiles. Track as inherited dependency-security debt; no unsafe force-upgrade was applied.
+- Release remains NOT READY. No blocker is closed by these changes; staging/restore, legal/EDS, live Kaspi, broad RB-035 route×role×tenant coverage, remaining vertical workflows and production acceptance remain open or unverified.
+
+
+
+## 2026-12-07 — PR #355 role-first interface clarity remediation
+
+- Continued only on `feature/medical-lab-role-queues-20261204` through PR #355; no new development branch and no direct write to `main`.
+- Code checkpoint before this documentation update: `77c6d06126f57b74c2be4f7105747a132d8ad4e7`.
+- Corrected the duplicate Academy workspace selector; the global shell header is now the single context selector. The visible selector identifies organization, workspace type, scoped role and active branch.
+- Standardized the mobile cabinet return label, corrected scoped role/type display in the ecosystem context bridge, removed the misleading generic AI fallback for missing patient/case context, and normalized supplier, lecturer and laboratory wording.
+- Reconciled Academy navigation with the backend's owner-only managed routes. Non-owner Academy roles no longer receive an Academy owner home or team-management sidebar entry. Active sidebar scope remains tied to the actual selected organization even if the scoped role has no permitted home route.
+- Added/updated regression coverage in `roleCabinetClarity.test.ts`, `workspaceNavigation.test.ts`, `BottomNav.policy.test.ts` and `EcosystemContextCard.test.tsx`. The role-design and Visual Agent matrices still declare 49 canonical role profiles, but that static inventory is not runtime acceptance.
+- Five previously raised medical-laboratory Codex review threads are resolved with source and regression responses recorded on this PR. No unresolved inline thread was present when last checked.
+- Exact-head CI, Quality Gate and RB-034 were running on the latest code SHA when this log entry was prepared; final documentation commits require exact-head checks again. The Vercel Preview for the current head was queued/building; a READY ancestor Preview is not evidence for this SHA.
+- No production/staging writes, PHI operations, secret changes, live payments, main merge or production deployment occurred. Release remains **NOT READY** until all required exact-head and remaining release gates pass.
+
+
+## 2026-12-09 — Workspace branch-cache isolation (PR #355)
+
+- Source audit found that the branch-list query in `WorkspaceSwitcher` was keyed only by organization/scope, while the shared React Query client survives logout. The workspace reset bridge only reacts to `dentvision:workspace-switched`; logout does not emit that event or clear the client. A second account entering the same organization within the cache lifetime could reuse the first account's branch options.
+- Added `buildWorkspaceBranchesQueryKey` with authenticated user ID, active membership ID, scope type, scope ID, organization ID, branch ID and scoped role. Updated `WorkspaceSwitcher` to use the key and added unit regression assertions for cross-user, cross-membership and cross-role isolation.
+- Code correction commit: `fc8491b5335b9f8714209882516f86fca14d0f44`. At documentation time the integration branch was at `a4f140e472031a7eebf8801dcbadce85d975f0c5`; it remains the sole branch for PR #355. This documentation update creates another HEAD, so every required check must be evaluated again on the resulting exact SHA.
+- Current observed Quality Gate state on the pre-documentation HEAD: in_progress. Preview and RB-034/CI results are not to be inferred from ancestor commits.
+- This is client cache partitioning, not a replacement for server-side authorization and not a closure of RB-035. No release blocker is closed; release remains **NOT READY**.
+- No staging/production data, PHI, secrets, provider operation, migration or deployment was accessed or changed.
+
+
+### 2026-12-09 follow-up — authenticated identity cache boundary
+
+- Expanded the cache correction beyond the branch selector. `WorkspaceQueryResetBridge` now observes the authenticated user ID; whenever it changes (sign-out, sign-in or account replacement), the bridge cancels active queries and clears the shared QueryClient so legacy query keys cannot retain the previous account's data.
+- Added a component regression test that seeds workspace/clinic query data under user A, switches the auth store to user B and asserts the complete query cache is empty.
+- Kept the identity-scoped branch query key as defense in depth. Workspace/branch switching still uses the existing context-switch reset flow.
+- Code checkpoint: `c6193b4f044deadc9b59eff25e4caa62f2b0ad15`; branch at pre-documentation verification: `c6193b4f044deadc9b59eff25e4caa62f2b0ad15`. Exact-head checks observed before this documentation update: RB-034 Context Diagnostic: in_progress; CI: in_progress; Quality Gate: in_progress. This documentation update changes the HEAD, so the required suite must be checked again on the resulting SHA.
+- This is a frontend cache-isolation safeguard, not a replacement for API-side IAM. RB-035 and all outstanding release blockers remain OPEN/PARTIAL; release remains **NOT READY**. No production/staging data, PHI, secrets or provider operations were accessed or changed.
+
+
+### 2026-12-09 follow-up — mutation callback isolation and dental-lab finance role
+
+- Codex acknowledged the remediation request but then reported that its usage limit had been reached. Its reported SHA `377cf30d50c8488abcf6d3b2c773e4c7daa80af2` is not fetchable from this repository; the summary was not treated as an integrated code change.
+- Implemented directly on the existing `feature/medical-lab-role-queues-20261204` / PR #355 branch. `useDataQuery` now captures the authenticated user, active membership, active workspace/scope, branch and clinic identity when a mutation starts. It checks that identity after asynchronous query cancellation and before optimistic writes, rollback, mutation invalidation/refetch and waiting-list promise invalidation.
+- Added `src/queries/useDataQuery.test.tsx` regression coverage for a pending patient mutation failing after user A → user B, and for the expected rollback when the same user/workspace is still active.
+- Added the canonical scoped `lab_finance` role to the dental-laboratory workspace resolver, with tests proving active scoped-role precedence over stale global roles and URL hints.
+- Code commits on this existing branch: `67176efe70f518d031a3bfb18a4a4307721e9428` (scoped lab_finance resolver), `859a8e40ace9ff334e56cc38b0b66cea87d669c3` (resolver tests), `eda67312a38cc34f9dcbe51e35fd120651cdac73` (mutation identity guards), and `ffd6aaccecaee4b5ab99345bf711e118f4a7c33e` (pending-mutation regression tests). The feature branch was verified identical to the latter SHA immediately after the test commit.
+- GitHub Quality Gate run `48367610784` was still in progress on `ffd6aac` when this checkpoint was prepared. No local test runner was available through this GitHub-only execution path; test/lint/typecheck success is not claimed until GitHub checks report it. These documentation commits change the HEAD, so exact-head checks must be read again after the final documentation update.
+- This client-side identity guard supplements, and does not replace, server-side IAM. RB-035, full route × role × tenant × organization × clinic × branch × session acceptance and overall release readiness remain OPEN / NOT READY. No main merge, new branch, production/staging access, PHI, secrets, migration, payment-provider action or production deployment occurred.
+
+
+### 2026-12-09 — partner navigation convergence (PR #355)
+
+**Product decision / target interaction model**
+- A confirmed active organization is identified once in the global header selector: organization name/type, scoped role and selected branch. The same partner identity card must not be repeated in the sidebar.
+- The partner sidebar owns desktop section navigation. Its pinned **«Мой раздел»** item returns to the active role's canonical home/queue and preserves the mobile/E2E return affordance **«Открыть рабочий кабинет»**. Cross-ecosystem items remain under **«Ещё в DentVision»**, but exact paths already present in the active role menu are deduplicated.
+- In the compact shell, the current workspace keeps compact local section controls because the drawer closes after navigation. Visibility is driven by the same `useCompactShell()` breakpoint as the shell (phone width OR short landscape height), not a separate CSS-only width breakpoint. Tablet/wide layouts use one sidebar menu.
+- Diagnostic-centre and laboratory partner workspaces no longer render a second DiagnosticsLayout top navigation or a generic organization/context action bridge when no patient/case context exists. Clinical patient/case context remains visible when it is actually supplied.
+- A shared diagnostics shell may open from a server-confirmed active `DIAGNOSTIC_CENTER` membership with `diagnostics.read/manage`, or a confirmed medical/dental laboratory membership with `lab.read/manage`, even if the legacy global page list omitted the generic `diagnostics` page. This fallback is scope-bound; stale/global permissions do not grant another organization's shell. The backend remains authoritative for records and operations.
+
+**Implementation checkpoint on the single existing branch**
+- Changes remain on `feature/medical-lab-role-queues-20261204` → PR #355 → `main`; no new branch, merge, direct main write or force-push.
+- Sidebar: suppress duplicate partner context card, pin role home, deduplicate shared ecosystem destinations, keep the accessible active-cabinet return test id/label.
+- Partner pages: supplier, lecturer, academy owner, diagnostic centre, dental lab and medical lab local navigation is shown only for compact shell. It is not a second desktop menu.
+- Diagnostics layout: hide its second top menu for a selected diagnostic-centre/laboratory organization, and show the generic context bridge only when a patient/case context exists.
+- Scoped route shell guard: added explicit tests for diagnostic-centre and all medical/dental laboratory scope aliases; billing-only roles without lab/diagnostics read permission and unselected/clinic contexts remain denied.
+- Front-desk page contract: corrected the unit test to reflect the actual backend `RECEPTIONIST` page allowlist. The menu intentionally does not expose the general Documents page; no permission was added to make the test green.
+- Regression coverage: partner navigation hierarchy, responsive compact-shell switching, one global workspace switcher, active cabinet return affordance, duplicate path suppression and scope-bound DiagnosticsLayout access.
+
+**Visual/E2E evidence and limitation**
+- Screenshots inspected from the 2026-12-09 role visual artifacts on ancestor SHA `0881792142210fd3159839f596b0447f151afe02` show the concrete duplication: supplier and academy have the same sections in sidebar and page tabs; diagnostic centre has sidebar + DiagnosticsLayout top nav + in-page tabs + repeated context/actions. The same visual pack contains a dental-lab owner capture with a rendered sidebar/header but an empty main content area (zero headings/controls in the main pane). This is recorded as a defect signal, not proof that the latest code still fails.
+- E2E run `48373129667` on ancestor SHA `19d9d15422f8882996b48aa36c3f70f30f5fb1b2` was cancelled when newer commits were pushed; it produced no current role/mobile visual evidence. Its frontend lint, backend lint and typecheck/build steps had succeeded, but `npm test` failed before the follow-up test corrections. No exact-head visual acceptance is claimed for the current branch checkpoint.
+- Re-run browser UX, mobile design, role/context design, visual-agent screenshots and full unit test suite on the resulting branch HEAD. Compare desktop 1440, tablet 820, phone 390 and short landscape; explicitly verify supplier, academy owner, lecturer, employer owner/recruiter/viewer, diagnostic owner/finance, medical-lab roles, dental-lab owner/QC/technician/finance, branch switching, profile → cabinet return and denied-tab fallback.
+
+**Status:** navigation consolidation is implemented in code but awaits exact-HEAD CI and visual acceptance. RB-035 and overall release readiness remain OPEN / NOT READY. No production/staging data, PHI, secrets, payment provider, migration or production deployment was accessed or changed.
+
+
+### 2026-12-09 addendum — finance-only partner workspace navigation
+
+- Route access is aligned with the active partner role's domain: diagnostic-centre finance may enter the scoped shell with `billing.read/manage`; medical/dental laboratory finance may enter with `billing.read/manage`. The exception is permitted only for an active, server-confirmed partner scope of the corresponding type. A clinic or unselected/global context cannot inherit this exception.
+- The dental-lab `lab_finance` role has no production `lab.read`. Its cabinet no longer requests the production dashboard as a prerequisite for finance. The dashboard query is enabled only for production/QC/shipping capabilities; a finance-only workspace uses the active organization's name and its scoped finance API, and does not render production KPIs or production-queue content.
+- Added regression coverage for finance-only shell admission and denial in non-partner contexts, plus the rule that `lab_finance` must not load the production dashboard while owners/couriers with operational duties may.
+- Employer viewers no longer receive the general public Jobs market shortcut in their secondary menu; their primary surface remains hiring status. Recruiter/owner workflows keep the job-market route when their scoped menu grants it.
+- These corrections are on the same existing PR #355 integration branch. They do not grant production or clinical access to finance roles and do not alter backend resource/action authorization.
+- Exact-head Quality Gate/CI and visual E2E have not yet completed after the latest code commits. Ancestor checks and 2026-12-09 visual screenshots remain historical evidence, not current acceptance. RB-035 and release readiness remain OPEN / NOT READY.
+
+## 2026-12-10 — Role-first navigation and partner touch-target follow-up (PR #355)
+
+- Corrected the diagnostic-center cashier home destination: the cashier role now opens the URL-backed cash-desk tab (/diagnostics/center?tab=cashier), while diagnostic_finance continues to open Finance. The cashier item is present in the cashier's role-aware navigation group; existing tests already assert both destinations and menu shape.
+- Enlarged the medical-lab/diagnostic team branch-access removal control to a 44 × 44 px touch target with a visible keyboard-focus ring. The action remains explicitly labelled and retains the existing mutation, authorization and pending-state behavior.
+- Reconciled six brittle UX source-contract assertions with the actual implementation: the dental-lab guide's Russian wording, employer candidate-search permission guard, diagnostics workspace-owned navigation and secondary-route de-duplication. The assertions still verify the implemented access/navigation constraints; they no longer require obsolete source fragments.
+- Changes are committed directly to the existing PR #355 branch; no new branch was created and no PR was merged. Exact-head CI is required after this checkpoint. The follow-up does not certify all partner cabinets or close RB-035, PHI, staging, provider, Android or production release requirements.
+
+## 2026-12-10 — Synchronize PR #355 with main without dropping role-scoped work
+
+- Merged the current main commit into the existing feature branch using a two-parent merge commit; no new branch was created and the existing feature branch remains the PR head.
+- Preserved PR-side scoped IAM and role-first workspace behaviour where it is more complete than main: partner home pinning, duplicate-route filtering, role-aware supplier/employer actions, dedicated medical-lab queues, and published-course guest preview. The backend course route checks publication/audience and returns a safe preview for paid courses without active entitlements; learner history and paid lesson content remain protected.
+- Integrated the main-side mobile drawer E2E contract, the shared RequirePage route implementation, the updated Cabinet UX standard, and three medical-lab backend contract suites covering finance, materials and shipping.
+- Deliberately retained the PR-side RequirePage tests for published course preview instead of narrowing guests to the catalogue root: the course endpoint enforces publication/audience checks and withholds paid lesson content until an active entitlement is verified.
+- CI after the synchronization commit must validate the merged tree; no PR merge into main is implied by this commit.
+
+
+## 2026-12-11 — Workspace branch-list lifecycle / role-context E2E follow-up
+
+- Audited exact pre-change branch HEAD `c62fdba5da535654218d4d332a73ada835f3c85f`, PR #355, the role-context failure artifact, Playwright network trace and role visual evidence from run `48713289522`.
+- Confirmed `WorkspaceSwitcher` fetched `GET /api/branches` whenever the active workspace had a branch ID, including while the selector was closed. The branch inventory was being used to obtain the selected branch's display label on every authenticated route load.
+- Corrected the read model: `GET /api/iam/me/contexts` now attaches display-only selected/default branch name and code from active branch rows. It includes only the selected/default branch hints needed for the contexts the user already belongs to; it does not add memberships or permissions.
+- Corrected the selector: the top label uses the IAM branch hint; the complete branch list is requested only after the user opens the selector. Branch-scoped contexts reconcile the selected branch with the authenticated token rather than silently showing the first assigned branch.
+- Added TanStack Query cancellation propagation from `WorkspaceSwitcher` through `listBranches` into the authenticated fetch, plus regression tests for branch hint isolation and AbortSignal forwarding.
+- Server-side organization/branch membership checks, branch archive checks, clinic subscription read/write rules and switch-context authorization are unchanged.
+- **Verification remains pending on the new exact HEAD.** Do not close the assistant E2E blocker until CI, Quality Gate, RB-034, role/context, visual-agent and mobile artifacts have been read on the new SHA. The retry's auth 401 signals are not declared fixed by this UI/read-model correction alone.
+- Release remains **NOT READY**; RB-035 and the existing PHI/legal/provider/staging/mobile/domain-completion blockers remain open or partial.
+
+
+## 2026-12-11 — Skipped viewport screenshot integrity
+
+- The separate Visual Agent artifact `visual-evidence-agent-48713289522` was inspected across 49 roles and desktop 1440 / tablet 820 / mobile 390. All 147 runtime summaries had no console, page, failed-request, HTTP or server errors.
+- The role-design artifact ZIP also contained blank white PNGs for additional Playwright projects. Their paired runtime JSON said `testStatus: skipped`; the test's `afterEach` handler had saved the blank page because it treated every non-passed state as a failure.
+- Updated the role-design evidence hook: skipped projects remove any stale PNG and write explicit `screenshotCaptured: false` metadata; actual failed attempts still preserve diagnostic screenshots; passed attempts retain screenshots.
+- Also reviewed the diagnostic-center and medical/dental-lab visual sub-header. The 2026-12-11 correction suppresses the redundant DiagnosticsLayout header only for those partner workspaces; the page heading and global active workspace selector remain. Generic clinic diagnostics keeps its compact navigation header.
+- Exact-head CI and new artifacts must verify these changes. Do not count skipped role projects as visual evidence.
+
+
+## 2026-12-12 — PR #355 preservation and deterministic verification follow-up
+
+- PR #355 remains the canonical integration line: `feature/medical-lab-role-queues-20261204` → PR #355 → `main`. Its pre-fix reviewed HEAD was `d2a00476834f6e45bd1cdcd8a4f5b8ac8ef3297b`; a separate verified recovery ref `backup/pr355-preserve-20261212` points to that exact SHA. The source branch has not been rebased, reset, force-pushed or deleted.
+- The follow-up is deliberately test/CI-only: (1) make the patient dental-chart test's react-i18next mock preserve the real `initReactI18next` export; (2) update the treatment-plan contract test to assert both the authoritative patient clinic predicate and the added branch-scope predicate; (3) update the patient portal contract test to accept the existing local-variable response projection while retaining consent, authentication, minimized-field and legacy-tooth assertions.
+- CI dependency audit is read-only against committed root/backend lockfiles. The previous workflow ran `npm audit fix --package-lock-only` and reinstalled from the runner's modified, uncommitted lockfiles before tests; this could make the tested dependency graph differ from the commit. The updated workflow retains audit JSON artifacts but does not mutate lockfiles in CI. No package manifest or package-lock was changed.
+- On the pre-fix HEAD, backend lint, frontend lint, TypeScript/build and Quality Gate succeeded; `npm test` failed on the three test contracts above (2 assertion failures plus one mock-import suite failure). Core E2E, Browser UX and Mobile Design gates completed successfully; Role & Context was still in progress at the last read. Those partial successes do not certify the entire E2E workflow or the new HEAD.
+- The previous CI run `48855901902` is recorded as incomplete for E2E and failed for unit tests; its completed artifacts remain historical evidence for its exact SHA only. Fresh exact-HEAD CI, Quality Gate, RB-034, role/context, visual, owner-journey and Preview evidence are required. Release remains **NOT READY**.
+- No production/staging database, PHI, live payment/provider, legal signature, secret/key or production deployment was accessed or changed. No change to `main` was made.
+
+
+## 2026-12-12 — PR #355 final patient odontogram unit-test correction
+
+- On exact HEAD `1e2c5147cb2e2bbe131496174d126bc5fa291eff`, the full unit run reported 413/414 test files passed and 4,209/4,210 tests passed. The only remaining failure was an accessibility-name expectation in `src/pages/patient-portal/tabs/DentitionTab.test.tsx`: the test expected the untranslated key `diagnostics.caries`, while the component intentionally falls back to the canonical `STATUS_META.caries.label` (Russian patient-facing label) when the test i18n mock returns the key unchanged.
+- The correction is test-only: import `STATUS_META` and derive both the tooth button's accessible-name assertion and visible status assertion from `STATUS_META.caries.label`. The patient-facing component, stored clinical status, diagnosis, surfaces, and read-only behavior are unchanged.
+- This commit intentionally supersedes the in-progress E2E run `48858527848` because the exact-head unit suite was red. The last observed E2E step was Playwright browser installation; no whole-run E2E pass is claimed. Earlier completed browser/core/mobile stages remain partial evidence for their prior SHA only.
+- Quality Gate `48858527853` and RB-034 `48858527843` passed on the parent SHA; all checks must be read again on this commit's exact head. Release remains **NOT READY** until full exact-head CI/E2E and every release blocker have evidence.
+- The PR #355 preservation ref `backup/pr355-preserve-20261212` remains at `d2a00476834f6e45bd1cdcd8a4f5b8ac8ef3297b`; no source runtime code, package manifest, lockfile, `main`, production/staging data or deployment was changed by this test correction.
+
+
+## 2026-12-12 — Clinic/partner acceptance matrix and AI StrictMode correction
+
+- Continued only on the existing PR #355 branch. Visual evidence from prior exact E2E identified the Diagnostic Settlements refresh target below the 36px interaction threshold; changed its component size from sm to md without changing behavior.
+- Reviewed the medical-lab request path and the global Jarvis bridge. Confirmed the backend POST /api/ai/threads/new unconditionally persists an AISession, while AIConversationSync creates a thread from an effect. StrictMode effect replay could issue overlapping POSTs because cleanup stopped local state application but did not cancel the server write.
+- Fixed thread creation by de-duplicating the in-flight Promise by the authenticated workspace session storage key and persisting the result before effect-local cancellation is considered. Added a StrictMode regression test proving one thread-creation request for a workspace.
+- Added docs/qa/CLINIC_PARTNER_ACCEPTANCE_MATRIX.md to map clinic/partner role responsibilities, existing E2E suites, missing lifecycle evidence and the release gate sequence. Issue #358 first-value/KPI expectations are included; no parallel ledger or identity model is proposed.
+- Commits: 991ed8608ebcfee4adc206b882d5df8a18646b5f (settlements touch target), 44f1f2e62f05d77af4cd71befc65463632cebfc4 (AI workspace thread deduplication), 25df53cbafcc52d2735bdd9a3719240b90ca87c6 (StrictMode regression), 28c951312298311f28b273d4eef979e64b746d64 (acceptance matrix).
+- At the documentation checkpoint, the CI/Quality Gate statuses from the parent SHA were still pending/in progress. Exact-head test/lint/typecheck/E2E and new Visual Agent evidence must be read on the new final SHA; no pass is inferred from the ancestor.
+- Seven PR #355 inline review threads are resolved. PR #355 remains unmerged, and the recovery branch at d2a00476834f6e45bd1cdcd8a4f5b8ac8ef3297b remains preserved.
+- Release remains NOT READY. No production/staging DB, PHI, provider/payment, legal signature, secret/key or deployment was accessed/changed; main was not modified.

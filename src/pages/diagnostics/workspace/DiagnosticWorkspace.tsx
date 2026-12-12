@@ -19,7 +19,7 @@ import * as api from '@/utils/api'
 import { useEcosystemUrlContext } from '@/hooks/useEcosystemUrlContext'
 import EcosystemCaseFlow from '@/components/ecosystem/EcosystemCaseFlow'
 
-import { WORKSPACES, type OrgKind } from './config'
+import { diagnosticWorkspaceRoleLabel, WORKSPACES, type OrgKind } from './config'
 import { Pipeline } from './Pipeline'
 import { ReferralsTab } from './ReferralsTab'
 import { OnlineBookingsTab } from './OnlineBookingsTab'
@@ -177,7 +177,16 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
         ? { role: roleKey.includes('reception') ? 'Регистратор' : 'Оператор', heading: 'Принимайте новые направления и организуйте запись', description: 'Сначала обработайте новые входящие направления. Проверяйте, кто направил пациента, какие данные уже заполнены и какой следующий шаг требуется.', steps: ['Откройте входящие направления', 'Проверьте данные и назначьте следующий шаг', 'Передайте направление ответственному специалисту'] }
         : roleKey.includes('quality')
           ? { role: 'Специалист контроля качества', heading: 'Проверяйте полноту и корректность результата', description: 'Работайте с результатами, ожидающими проверки. Не изменяйте исходные данные без зафиксированной причины.', steps: ['Откройте очередь результатов', 'Проверьте обязательные данные и вложения', 'Зафиксируйте проверку или замечание'] }
-          : { role: roleKey.includes('owner') ? 'Владелец центра' : roleKey.includes('admin') || roleKey.includes('manager') ? 'Руководитель' : 'Сотрудник диагностики', heading: 'Сначала обработайте задачи, ожидающие действия', description: 'Рабочая очередь показывает незавершённые направления. Команда, оборудование, услуги и финансы находятся в отдельных разделах и открываются только при наличии соответствующих прав.', steps: ['Проверьте количество задач в очереди', 'Откройте направление и выполните доступное действие', 'Передайте работу следующему ответственному'] }
+          : {
+            role: diagnosticWorkspaceRoleLabel(kind, roleKey),
+            heading: kind === 'LAB' ? 'Управляйте работой медицинской лаборатории' : 'Управляйте операционной работой диагностического центра',
+            description: kind === 'LAB'
+              ? 'Контролируйте входящие заказы, приёмку биоматериала, ход исследований, контроль качества и выпуск результатов. Финансовые действия доступны в пределах выданных прав.'
+              : 'Контролируйте входящие направления, запись, рабочие очереди и загрузку диагностического центра. Финансовые действия доступны в пределах выданных прав.',
+            steps: kind === 'LAB'
+              ? ['Проверьте входящие заказы и сроки', 'Отследите приёмку образцов и ход исследований', 'Проверьте передачу результатов на контроль и выпуск']
+              : ['Проверьте входящие направления и сроки', 'Откройте рабочую очередь и загрузку центра', 'Передайте исследование следующему ответственному'],
+          }
   const roleStartTab = isFinanceRole
     ? (canReadOperations && canManageBilling ? 'cashier' : canReadPartnerBilling ? 'finance' : kind === 'CENTER' ? 'worklist' : 'referrals')
     : kind === 'CENTER' && canReadOperations ? 'worklist'
@@ -213,7 +222,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
     ] : []),
   ]
 
-  // The role-aware sidebar owns cross-section navigation. Keep only the
+  // The role-aware drawer owns cross-section navigation. Keep only the
   // workspace-local tabs that are not already present there.
   const sidebarScope = activeWorkspace?.scopeType || (kind === 'CENTER' ? 'DIAGNOSTIC_CENTER' : 'LABORATORY')
   const sidebarRole = activeWorkspace?.roleKey || activeWorkspace?.role || roleKey
@@ -276,8 +285,6 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
           heading={roleGuide.heading}
           description={roleGuide.description}
           steps={roleGuide.steps}
-          actionLabel="Открыть мой рабочий раздел"
-          onAction={() => setActiveTab(roleStartTab)}
         />
       )}
 
@@ -355,31 +362,33 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
             </Card>
           )}
 
+
+
           {(primaryTabs.length > 0 || secondaryTabs.length > 0) && (
             <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               {primaryTabs.length > 0 && (
-              <div className="-mx-4 min-w-0 px-4 sm:mx-0 sm:px-0">
-                <Tabs
-                  tabs={primaryTabs}
-                  active={primaryTabs.some((tab) => tab.id === activeTab) ? activeTab : ''}
-                  onChange={setActiveTab}
-                  wrap
-                />
-              </div>
-            )}
-            {secondaryTabs.length > 0 && (
-              <label className="flex min-w-0 items-center gap-2 sm:max-w-xs sm:shrink-0">
-                <span className="shrink-0 text-xs text-txt-muted">Дополнительно</span>
-                <select
-                  aria-label="Дополнительные разделы"
-                  value={activeSecondaryTab?.id || ''}
-                  onChange={(event) => setActiveTab(event.target.value)}
-                  className="min-h-11 min-w-0 flex-1 rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary focus:outline-none focus:ring-1 focus:ring-dv-gold"
-                >
-                  <option value="" disabled>Другие разделы</option>
-                  {secondaryTabs.map((tab) => <option key={tab.id} value={tab.id}>{tab.label}</option>)}
-                </select>
-              </label>
+                <div className="-mx-4 min-w-0 px-4 sm:mx-0 sm:px-0">
+                  <Tabs
+                    tabs={primaryTabs}
+                    active={primaryTabs.some((tab) => tab.id === activeTab) ? activeTab : ''}
+                    onChange={setActiveTab}
+                    wrap
+                  />
+                </div>
+              )}
+              {secondaryTabs.length > 0 && (
+                <label className="flex min-w-0 items-center gap-2 sm:max-w-xs sm:shrink-0">
+                  <span className="shrink-0 text-xs text-txt-muted">Дополнительно</span>
+                  <select
+                    aria-label="Дополнительные разделы"
+                    value={activeSecondaryTab?.id || ''}
+                    onChange={(event) => setActiveTab(event.target.value)}
+                    className="min-h-11 min-w-0 flex-1 rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary focus:outline-none focus:ring-1 focus:ring-dv-gold"
+                  >
+                    <option value="" disabled>Другие разделы</option>
+                    {secondaryTabs.map((tab) => <option key={tab.id} value={tab.id}>{tab.label}</option>)}
+                  </select>
+                </label>
               )}
             </div>
           )}

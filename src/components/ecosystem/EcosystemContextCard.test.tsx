@@ -132,9 +132,9 @@ describe('EcosystemContextCard active workspace shortcut', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText('Кабинет диагностического центра')).toBeInTheDocument();
+    expect(screen.getByText('Diagnostic Center')).toBeInTheDocument();
     expect(screen.queryByText('Кабинет студента')).not.toBeInTheDocument();
-    expect(screen.getByText('Diagnostic Center · Владелец диагностического центра')).toBeInTheDocument();
+    expect(screen.getByText('Диагностический центр · Владелец диагностического центра')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Открыть рабочий кабинет' }));
     expect(screen.getByTestId('location')).toHaveTextContent('/diagnostics/center?tab=worklist');
   })
@@ -168,9 +168,9 @@ describe('EcosystemContextCard active workspace shortcut', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText('Кабинет медицинской лаборатории')).toBeInTheDocument();
+    expect(screen.getByText('Medical Laboratory')).toBeInTheDocument();
     expect(screen.queryByText('Панель администратора')).not.toBeInTheDocument();
-    expect(screen.getByText('Medical Laboratory · Владелец медицинской лаборатории')).toBeInTheDocument();
+    expect(screen.getByText('Медицинская лаборатория · Владелец медицинской лаборатории')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Открыть рабочий кабинет' }));
     expect(screen.getByTestId('location')).toHaveTextContent('/diagnostics/lab?workspace=medical-lab');
   })
@@ -324,6 +324,21 @@ describe('EcosystemContextCard active workspace shortcut', () => {
     );
     expect(screen.queryByRole('button', { name: 'Сменить организацию или филиал' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Открыть рабочий кабинет' })).toBeInTheDocument();
+  })
+
+  it('opens the buyer marketplace instead of asking a personal user to create an organization', () => {
+    useAuthStore.setState({ activeWorkspace: null, workspaceContexts: [] });
+    render(
+      <MemoryRouter initialEntries={['/profile']}>
+        <EcosystemContextCard user={{ role: 'user' } as any} />
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Кабинет покупателя')).toBeInTheDocument();
+    expect(screen.queryByText('Подключить рабочее пространство')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть рабочий кабинет' }));
+    expect(screen.getByTestId('location')).toHaveTextContent('/shop');
   })
 
   it('keeps the cabinet shortcut available when the sidebar is collapsed', () => {

@@ -65,3 +65,28 @@ export function resolveDentalLabRoleCapabilities(role: unknown): DentalLabRoleCa
     canReadOrders: canReadProduction || canManageShipping,
   }
 }
+
+
+/** Use the active dental-lab membership to name the person behind the current workflow. */
+export function resolveDentalLabRoleLabel(role: unknown): string {
+  if (hasDentalLabRole(role, 'owner')) return 'Владелец зуботехнической лаборатории';
+  if (hasDentalLabRole(role, 'director')) return 'Директор зуботехнической лаборатории';
+  if (hasDentalLabRole(role, 'admin')) return 'Администратор зуботехнической лаборатории';
+  if (hasDentalLabRole(role, 'manager', 'lab_manager')) return 'Управляющий зуботехнической лабораторией';
+  if (hasDentalLabRole(role, 'qc_specialist')) return 'Специалист контроля качества';
+  if (hasDentalLabRole(role, 'lab_finance', 'finance', 'accountant')) return 'Финансовый специалист лаборатории';
+  if (hasDentalLabRole(role, 'courier', 'logistics', 'delivery_operator', 'dispatcher')) return 'Сотрудник доставки';
+  if (hasDentalLabRole(role, 'cad_designer')) return 'CAD-дизайнер';
+  if (hasDentalLabRole(role, 'ceramist')) return 'Керамист';
+  if (hasDentalLabRole(role, 'orthodontic_technician')) return 'Ортодонтический техник';
+  if (hasDentalLabRole(role, 'dental_technician', 'technician', 'lab_technician')) return 'Зубной техник';
+  if (hasDentalLabRole(role, 'lab_coordinator', 'coordinator')) return 'Координатор зуботехнической лаборатории';
+  return 'Сотрудник зуботехнической лаборатории';
+}
+
+
+/** Production dashboard data is not a prerequisite for a billing-only workspace. */
+export function shouldLoadDentalLabProductionDashboard(role: unknown): boolean {
+  const access = resolveDentalLabRoleCapabilities(role);
+  return access.canReadProduction || access.canPerformQc || access.canManageShipping;
+}

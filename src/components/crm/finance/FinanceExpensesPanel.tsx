@@ -113,8 +113,9 @@ export function FinanceExpensesPanel({
                 <span className="text-base font-bold text-error">−{money(Number(exp.amount) || 0)}</span>
                 <button
                   type="button"
-                  className="p-1.5 rounded-lg text-txt-muted hover:text-error hover:bg-error/10 transition-colors"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg p-0 text-txt-muted hover:text-error hover:bg-error/10 transition-colors"
                   title={t('finance.expenses_delete')}
+                  aria-label={t('finance.expenses_delete')}
                   onClick={() => setToDelete(exp)}
                 >
                   <Trash2 size={14} />

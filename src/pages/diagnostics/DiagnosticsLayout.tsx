@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { Outlet, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { MoreHorizontal, LayoutDashboard, FileText, ClipboardList, Calendar, Building2, FlaskConical, Users, BarChart3, Settings, PenLine, Shield, Wallet } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -8,13 +8,13 @@ import EcosystemContextBridge from '@/components/ecosystem/EcosystemContextBridg
 import EcosystemCaseFlow from '@/components/ecosystem/EcosystemCaseFlow';
 import { useEcosystemUrlContext } from '@/hooks/useEcosystemUrlContext';
 import { resolveDiagnosticsWorkspacePresentation, isDiagnosticsLaboratoryScope } from '@/lib/diagnosticsWorkspacePresentation';
-import { canShowDiagnosticsNavigationItem } from '@/lib/diagnosticsNavigation';
+import { canAccessDiagnosticsWorkspaceShell, canShowDiagnosticsNavigationItem, isDiagnosticsNavigationActive, resolveDiagnosticsWorkspaceNavigationLabel } from '@/lib/diagnosticsNavigation';
 
 const DIAG_SUBNAV = [
   { id: 'dashboard', label: 'Обзор', path: '/diagnostics', icon: LayoutDashboard },
   { id: 'referrals', label: 'Направления', path: '/diagnostics/referrals', icon: FileText },
-  { id: 'center-dashboard', label: 'Центр', path: '/diagnostics/center-dashboard', icon: Building2, orgType: 'DIAGNOSTIC_CENTER' },
-  { id: 'lab-dashboard', label: 'Лаборатория', path: '/diagnostics/lab-dashboard', icon: FlaskConical, orgType: 'LABORATORY' },
+  { id: 'center-dashboard', label: 'Центр', path: '/diagnostics/center', icon: Building2, orgType: 'DIAGNOSTIC_CENTER' },
+  { id: 'lab-dashboard', label: 'Лаборатория', path: '/diagnostics/lab', icon: FlaskConical, orgType: 'LABORATORY' },
   { id: 'settlements', label: 'Расчёты', path: '/diagnostics/settlements', icon: Wallet, orgType: 'PARTNER_FINANCE' },
   { id: 'centers', label: 'Центры', path: '/diagnostics/centers', icon: Building2 },
   { id: 'laboratories', label: 'Лаборатории', path: '/diagnostics/labs', icon: FlaskConical },
@@ -37,6 +37,10 @@ export default function DiagnosticsLayout() {
   const orgType = activeWorkspace?.scopeType || '';
   const [moreOpen, setMoreOpen] = useState(false);
 
+  useEffect(() => {
+    setMoreOpen(false);
+  }, [location.pathname, location.search]);
+
   const isLaboratoryOrg = isDiagnosticsLaboratoryScope(orgType);
   const presentation = resolveDiagnosticsWorkspacePresentation({
     scopeType: orgType,
@@ -57,57 +61,73 @@ export default function DiagnosticsLayout() {
     return <Navigate to="/login" replace />;
   }
 
-  if (!iam.canAccessPage('diagnostics')) {
+  if (!canAccessDiagnosticsWorkspaceShell({ scopeType: orgType, hasPageAccess: iam.canAccessPage('diagnostics'), permissions: iam.permissions })) {
     return <Navigate to={iam.pages.length > 0 ? '/' : '/login'} replace />;
   }
 
   const inCenter = orgType === 'DIAGNOSTIC_CENTER';
   const inLab = isLaboratoryOrg;
-  const isActive = (path: string) => path === '/diagnostics' ? location.pathname === '/diagnostics' : location.pathname.startsWith(path);
+  const isActive = (path: string) => isDiagnosticsNavigationActive(location.pathname, path);
 
   const primaryIds = inCenter ? ['center-dashboard', 'results', 'calendar'] : inLab ? ['lab-dashboard', 'results', 'calendar'] : ['dashboard', 'referrals', 'results'];
   const primaryItems = primaryIds
     .map(id => visibleItems.find(item => item.id === id))
     .filter(Boolean)
-    .map(item => item?.id === 'lab-dashboard' ? { ...item, label: presentation.primaryWorkspaceLabel } : item) as typeof visibleItems;
+    .map(item => ({
+      ...item!,
+      label: resolveDiagnosticsWorkspaceNavigationLabel(item!.id, presentation.primaryWorkspaceLabel, item!.label),
+    })) as typeof visibleItems;
   const secondaryItems = visibleItems.filter(item => !primaryIds.includes(item.id));
 
   const hasClinicalContext = Boolean(patientId || caseId);
 
   return (
     <div className="flex h-full min-w-0 flex-col overflow-hidden">
+      {!inCenter && !inLab && (
       <header className="shrink-0 border-b border-bdr-subtle bg-surface-1/95 backdrop-blur-xl">
-        <div className="flex min-h-14 items-center gap-2 px-3 sm:px-5">
-          <div className="mr-1 shrink-0">
+        <div className="flex flex-col gap-2 px-3 py-2 sm:min-h-14 sm:flex-row sm:items-center sm:gap-2 sm:px-5 sm:py-0">
+          <div className="mr-1 min-w-0 shrink-0">
             <div className="text-sm font-semibold text-txt-primary">{presentation.title}</div>
             <div className="hidden text-[11px] text-txt-muted sm:block">{presentation.subtitle}</div>
           </div>
 
           {!inCenter && !inLab && (
-            <nav className="ml-auto flex min-w-0 items-center gap-1 overflow-x-auto">
-              {primaryItems.map(item => {
+            <nav aria-label={`Разделы: ${presentation.title}`} className="flex w-full min-w-0 items-center gap-1 overflow-x-auto sm:ml-auto sm:w-auto">
+            {primaryItems.map(item => {
               const Icon = item.icon;
+              const active = isActive(item.path);
               return (
-                <button key={item.id} aria-label={item.label} title={item.label} onClick={() => navigate(item.path)}
-                  className={cn('inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-sm transition-colors', isActive(item.path) ? 'bg-dv-gold/10 text-dv-gold font-medium' : 'text-txt-muted hover:bg-surface-2 hover:text-txt-primary')}>
+                <button key={item.id} type="button" aria-label={item.label} title={item.label}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => navigate(item.path)}
+                  className={cn('inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg px-2 py-2 text-xs transition-colors sm:px-3 sm:text-sm', active ? 'bg-dv-gold/10 text-dv-gold font-medium' : 'text-txt-muted hover:bg-surface-2 hover:text-txt-primary')}>
                   <Icon size={15} />
-                  <span className="hidden sm:inline">{item.label}</span>
+                  <span className="whitespace-nowrap">{item.label}</span>
                 </button>
               );
             })}
             {secondaryItems.length > 0 && (
               <div className="relative shrink-0">
-                <button aria-label="Ещё" title="Ещё" onClick={() => setMoreOpen(v => !v)} className={cn('inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-txt-muted hover:bg-surface-2 hover:text-txt-primary', moreOpen && 'bg-surface-2 text-txt-primary')}>
+                <button type="button" aria-label="Ещё" title="Ещё" aria-expanded={moreOpen}
+                  onClick={() => setMoreOpen(v => !v)}
+                  className={cn('inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 py-2 text-xs text-txt-muted hover:bg-surface-2 hover:text-txt-primary sm:px-3 sm:text-sm', moreOpen && 'bg-surface-2 text-txt-primary')}>
                   <MoreHorizontal size={16} />
-                  <span className="hidden sm:inline">Ещё</span>
+                  <span>Ещё</span>
                 </button>
                 {moreOpen && (
                   <>
-                    <button aria-label="Закрыть меню" className="fixed inset-0 z-30 cursor-default" onClick={() => setMoreOpen(false)} />
+                    <button type="button" aria-label="Закрыть меню" className="fixed inset-0 z-30 cursor-default" onClick={() => setMoreOpen(false)} />
                     <div className="absolute right-0 top-full z-40 mt-2 w-60 rounded-xl border border-bdr-subtle bg-surface-1 p-2 shadow-2xl">
                       {secondaryItems.map(item => {
                         const Icon = item.icon;
-                        return <button key={item.id} onClick={() => { setMoreOpen(false); navigate(item.path); }} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-txt-muted hover:bg-surface-2 hover:text-txt-primary"><Icon size={16} />{item.label}</button>;
+                        const active = isActive(item.path);
+                        return (
+                          <button key={item.id} type="button" aria-current={active ? 'page' : undefined}
+                            onClick={() => { setMoreOpen(false); navigate(item.path); }}
+                            className={cn('flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors', active ? 'bg-dv-gold/10 text-dv-gold font-medium' : 'text-txt-muted hover:bg-surface-2 hover:text-txt-primary')}>
+                            <Icon size={16} />{item.label}
+                          </button>
+                        );
                       })}
                     </div>
                   </>
@@ -118,10 +138,11 @@ export default function DiagnosticsLayout() {
           )}
         </div>
       </header>
+      )}
 
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-[1600px] px-3 pb-3 pt-3 sm:px-5 sm:pt-4">
-          <EcosystemContextBridge className="mb-4" />
+          {hasClinicalContext && <EcosystemContextBridge className="mb-4" />}
           {hasClinicalContext && (
             <EcosystemCaseFlow
               className="mb-4"

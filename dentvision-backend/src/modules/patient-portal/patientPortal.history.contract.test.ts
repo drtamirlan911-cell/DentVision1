@@ -25,7 +25,6 @@ describe('patient portal structured medical-history persistence contract', () =>
       expect.arrayContaining([
         'decryptPatientFields',
         'encryptMedicalHistory',
-        'hmacIin',
         'isClientSuppliedEncryptedMedicalHistory',
       ]),
     );
@@ -55,4 +54,32 @@ describe('patient portal structured medical-history persistence contract', () =>
     expect(phi).toContain('export function decryptMedicalHistory(value: unknown): unknown');
     expect(phi).toContain("return JSON.parse(decrypted as string) as unknown;");
   });
+
+  it('exposes only the authenticated patient medical-history fields through a consent-gated route', () => {
+    const routeStart = patientPortalRoute.indexOf("patientPortalRouter.get('/medical-history', ensurePatient");
+    expect(routeStart).toBeGreaterThanOrEqual(0);
+    const routeEnd = patientPortalRoute.indexOf("patientPortalRouter.get('/appointments'", routeStart);
+    const route = patientPortalRoute.slice(routeStart, routeEnd);
+    expect(route).toContain('select: { medicalHistory: true, notes: true, updatedAt: true }');
+    expect(route).toContain('const decoded = decryptPatientFields(patient)');
+    expect(route).toContain('const medicalHistory = decoded?.medicalHistory ?? null;');
+    expect(route).toContain('medicalHistory,');
+    expect(route).toContain('clinicNotes: decoded?.notes ?? null');
+    expect(route).not.toContain('iin: true');
+    expect(route).not.toContain('phone: true');
+    expect(route).not.toContain('email: true');
+  });
+
+
+  it('falls back to the patient-scoped Tooth rows for legacy charts', () => {
+    const routeStart = patientPortalRoute.indexOf("patientPortalRouter.get('/medical-history', ensurePatient");
+    const routeEnd = patientPortalRoute.indexOf("patientPortalRouter.get('/appointments'", routeStart);
+    const route = patientPortalRoute.slice(routeStart, routeEnd);
+    expect(route).toContain('prisma.tooth.findMany');
+    expect(route).toContain('where: { patientId }');
+    expect(route).toContain('select: { number: true, condition: true, diagnosis: true, notes: true }');
+    expect(route).toContain('teeth,');
+    expect(route).toContain('surfaces,');
+  });
+
 });

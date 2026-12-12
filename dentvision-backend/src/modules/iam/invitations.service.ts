@@ -16,6 +16,7 @@
 import crypto from 'crypto';
 
 import prisma from '../../lib/prisma.js';
+import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
 import { uid } from '../../lib/helpers.js';
 import { grantDiagnosticsAccess } from '../diagnostics/diagnostics.service.js';
 import { syncPersonFromSupplierMember, syncPersonFromLecturer } from '../../lib/syncMembership.js';
@@ -213,6 +214,42 @@ export async function canManageMembers(
   }
 
   return false;
+}
+
+
+/** Canonical organization roles may create/revoke staff invitations when their registry grants staff.write. */
+export async function canManageInvitations(
+  userId: string,
+  org: { id: string; type: string; originalId: string | null; settings?: unknown; archivedAt?: Date | null },
+  isSuperadmin = false,
+): Promise<boolean> {
+  if (isSuperadmin) return true;
+  if (org.archivedAt) return false;
+  if (await canManageMembers(userId, org)) return true;
+
+  const organizationType = String(org.type || '').toUpperCase();
+  const family = organizationType === 'DIAGNOSTIC_CENTER'
+    ? 'DIAGNOSTIC_CENTER'
+    : organizationType === 'LABORATORY'
+      ? (laboratoryTypeFromSettings(org.settings) === 'DENTAL_LAB' ? 'DENTAL_LAB' : 'MEDICAL_LAB')
+      : null;
+  if (!family) return false;
+
+  const assignments = await prisma.personRole.findMany({
+    where: {
+      scopeType: 'organization',
+      scopeId: org.id,
+      person: { userId, organizationId: org.id },
+    },
+    select: { role: { select: { key: true } } },
+  });
+
+  return assignments.some((assignment) => {
+    const definition = PARTNER_ROLE_BY_KEY[String(assignment.role?.key || '').toUpperCase()];
+    return definition?.family === family
+      && definition.defaultScope === 'ORGANIZATION'
+      && (definition.permissions.includes('staff.write') || definition.permissions.includes('staff.manage'));
+  });
 }
 
 /** Is this user already a member of the organization behind the invite? */

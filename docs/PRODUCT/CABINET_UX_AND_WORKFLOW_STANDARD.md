@@ -171,7 +171,7 @@ All cabinets use the shared platform capabilities instead of re-implementing the
 - The organization / branch selector remains accessible even when the account has only one organization: that organization may still contain multiple branches. When a context has not yet been selected, the primary cabinet action opens the selector; do not show a duplicate “connect context” action.
 - Keep the sidebar visually focused: open the active contextual group; when a workspace is at its root without a matching tab item, open only its first operational group. Other groups remain collapsible, including on mobile. Do not expand every partner section simultaneously.
 - Return destinations are employee-task-aware: clinic cashier → cashier, clinic accountant → finance ledger, medical-lab finance → finance, dental-lab QC → quality queue, dental-lab technician → assigned priority tasks, dental-lab logistics → shipping, diagnostic finance → settlements/finance (not the cashier collection queue), diagnostic quality → results, radiology → assigned worklist.
-- Diagnostic-centre menus distinguish owner/admin/manager, reception/operator, radiologist/technician, quality and finance. A cashier action is shown only when the role has billing-management access; read-only billing must not expose collection controls.
+- Diagnostic-centre menus distinguish owner/admin/manager, reception/operator, radiologist/technician, quality and finance. The clinical cashier queue is shown only when the role has both billing-management and diagnostics-read access, because it contains referral/patient context. Finance-only staff without diagnostics-read land in settlements and must not receive a clinical cashier deep link.
 - Employer menus distinguish recruiter and viewer: recruiters see candidate/interview work; viewers see hiring status without an unnecessary public market shortcut.
 - Supplier owners receive a direct `Команда сотрудников` destination; supplier managers receive sales, inventory, catalog, returns and partner-growth workflows without an owner-only team link. The supplier workspace must reject a direct `?tab=team` request for non-owners and return them to the overview.
 - The mobile bottom navigation must expose a **Кабинет** destination for the selected organization, using the same role-specific home route as the desktop context card. Do not show a CRM shortcut for a selected non-clinic partner context.
@@ -181,6 +181,11 @@ All cabinets use the shared platform capabilities instead of re-implementing the
 - The selected workspace role shown in the context card and organization selector must come from that membership's `roleKey` / `role`, not from the user's global account role. Prefer a mapped scoped role label, then the saved membership label; use the global role only when no organization is active.
 - During IAM hydration, a clinic cabinet return must not resolve to `/` just because the page list has not loaded yet. Preserve the role-derived clinic home until a non-empty allowed-page list is available.
 - Automated coverage must include: return to the same cabinet from another module; switch A → B → A; same-named organizations of different types; branch selection; role-specific menu visibility; query-backed tab activation; unauthorized-tab fallback; and browser history restoration.
+
+### 2.10 Role-start guidance and first-screen density
+
+- Role-start guidance must identify the employee's responsibility and the next useful action without displacing the operational queue. On mobile, use the compact presentation: keep the role/heading/short description visible and collapse explanatory steps by default; retain all steps for users who choose to expand them.
+- Do not render an expanded multi-step introduction above the work queue when a compact role-start variant already exists for that cabinet. Keep the first screen focused on live workload, exceptions and the next action.
 
 ## 3. Domain-specific operating contracts
 
@@ -631,3 +636,58 @@ For future DentVision work:
 10. Keep incomplete cabinets marked PARTIAL until their exact-head release and external readiness gates pass.
 
 **Persistent product priority:** every cabinet that exists in DentVision must be intuitive for its intended role, operationally complete for its domain, safe across organization boundaries and genuinely usable on mobile. This requirement remains active across future sessions and must be re-read before new cabinet work.
+
+### Diagnostic partner analytics and financial-only access (2026-12-04)
+
+- The `/diagnostics/statistics` destination is role-aware. Center operators with `diagnostics.read` and laboratory operators with `lab.read` may use scoped operational referral statistics.
+- A partner finance role with `billing.read` and `analytics.read`, but without the corresponding clinical read permission, must not call the referral-list endpoint to calculate analytics. It receives settlement aggregates from the active organization scope instead: accrued commission, paid commission, outstanding commission and referral counts by settlement period.
+- The finance-only view must not expose patient identifiers, referral details or clinical results. Backend `GET /diagnostics/settlements` is the authorization boundary and derives owner scope from the active workspace; client-supplied owner IDs must not widen access.
+- Query keys include active organization, branch and role context so cached data from a previous context cannot be reused after workspace switching.
+- For the clinic workspace, `analytics.read` alone must not expose diagnostic statistics derived from the referral list. Clinic diagnostics statistics and the referral-list/detail/dashboard APIs require `diagnostics.read` in the active clinic role. A clinic finance role without that capability is directed to its Finance/BI workspace and never triggers a patient/referral query from the diagnostics statistics page.
+
+
+
+### 2026-12-09 — partner navigation convergence (PR #355)
+
+**Product decision / target interaction model**
+- A confirmed active organization is identified once in the global header selector: organization name/type, scoped role and selected branch. The same partner identity card must not be repeated in the sidebar.
+- The partner sidebar owns desktop section navigation. Its pinned **«Мой раздел»** item returns to the active role's canonical home/queue and preserves the mobile/E2E return affordance **«Открыть рабочий кабинет»**. Cross-ecosystem items remain under **«Ещё в DentVision»**, but exact paths already present in the active role menu are deduplicated.
+- The mobile navigation drawer uses the same role-first route list as the desktop sidebar. Do not repeat those same workspace routes in page-local horizontal tab bars; retain only local filters and controls. The fixed bottom bar is reserved for high-level destinations such as AI, Cabinet, More and a distinct permissioned diagnostics entry; the same AI destination must not also appear in the mobile drawer. Marketplace, learning, jobs and community remain secondary after sign-in.
+- Diagnostic-centre and laboratory partner workspaces no longer render a second DiagnosticsLayout top navigation or a generic organization/context action bridge when no patient/case context exists. Clinical patient/case context remains visible when it is actually supplied.
+- A shared diagnostics shell may open from a server-confirmed active `DIAGNOSTIC_CENTER` membership with `diagnostics.read/manage`, or a confirmed medical/dental laboratory membership with `lab.read/manage`, even if the legacy global page list omitted the generic `diagnostics` page. This fallback is scope-bound; stale/global permissions do not grant another organization's shell. The backend remains authoritative for records and operations.
+
+**Implementation checkpoint on the single existing branch**
+- Changes remain on `feature/medical-lab-role-queues-20261204` → PR #355 → `main`; no new branch, merge, direct main write or force-push.
+- Sidebar: suppress duplicate partner context card, pin role home, deduplicate shared ecosystem destinations, keep the accessible active-cabinet return test id/label.
+- Partner pages: supplier, lecturer, academy owner, diagnostic centre, dental lab and medical lab local navigation is shown only for compact shell. It is not a second desktop menu.
+- Diagnostics layout: hide its second top menu for a selected diagnostic-centre/laboratory organization, and show the generic context bridge only when a patient/case context exists.
+- Scoped route shell guard: added explicit tests for diagnostic-centre and all medical/dental laboratory scope aliases; billing-only roles without lab/diagnostics read permission and unselected/clinic contexts remain denied.
+- Front-desk page contract: corrected the unit test to reflect the actual backend `RECEPTIONIST` page allowlist. The menu intentionally does not expose the general Documents page; no permission was added to make the test green.
+- Regression coverage: partner navigation hierarchy, responsive compact-shell switching, one global workspace switcher, active cabinet return affordance, duplicate path suppression and scope-bound DiagnosticsLayout access.
+
+**Visual/E2E evidence and limitation**
+- Screenshots inspected from the 2026-12-09 role visual artifacts on ancestor SHA `0881792142210fd3159839f596b0447f151afe02` show the concrete duplication: supplier and academy have the same sections in sidebar and page tabs; diagnostic centre has sidebar + DiagnosticsLayout top nav + in-page tabs + repeated context/actions. The same visual pack contains a dental-lab owner capture with a rendered sidebar/header but an empty main content area (zero headings/controls in the main pane). This is recorded as a defect signal, not proof that the latest code still fails.
+- E2E run `48373129667` on ancestor SHA `19d9d15422f8882996b48aa36c3f70f30f5fb1b2` was cancelled when newer commits were pushed; it produced no current role/mobile visual evidence. Its frontend lint, backend lint and typecheck/build steps had succeeded, but `npm test` failed before the follow-up test corrections. No exact-head visual acceptance is claimed for the current branch checkpoint.
+- Re-run browser UX, mobile design, role/context design, visual-agent screenshots and full unit test suite on the resulting branch HEAD. Compare desktop 1440, tablet 820, phone 390 and short landscape; explicitly verify supplier, academy owner, lecturer, employer owner/recruiter/viewer, diagnostic owner/finance, medical-lab roles, dental-lab owner/QC/technician/finance, branch switching, profile → cabinet return and denied-tab fallback.
+
+**Status:** navigation consolidation is implemented in code but awaits exact-HEAD CI and visual acceptance. RB-035 and overall release readiness remain OPEN / NOT READY. No production/staging data, PHI, secrets, payment provider, migration or production deployment was accessed or changed.
+
+
+### 2026-12-09 addendum — finance-only partner workspace navigation
+
+- Route access is aligned with the active partner role's domain: diagnostic-centre finance may enter the scoped shell with `billing.read/manage`; medical/dental laboratory finance may enter with `billing.read/manage`. The exception is permitted only for an active, server-confirmed partner scope of the corresponding type. A clinic or unselected/global context cannot inherit this exception.
+- The dental-lab `lab_finance` role has no production `lab.read`. Its cabinet no longer requests the production dashboard as a prerequisite for finance. The dashboard query is enabled only for production/QC/shipping capabilities; a finance-only workspace uses the active organization's name and its scoped finance API, and does not render production KPIs or production-queue content.
+- Added regression coverage for finance-only shell admission and denial in non-partner contexts, plus the rule that `lab_finance` must not load the production dashboard while owners/couriers with operational duties may.
+- Employer viewers no longer receive the general public Jobs market shortcut in their secondary menu; their primary surface remains hiring status. Recruiter/owner workflows keep the job-market route when their scoped menu grants it.
+- These corrections are on the same existing PR #355 integration branch. They do not grant production or clinical access to finance roles and do not alter backend resource/action authorization.
+- Exact-head Quality Gate/CI and visual E2E have not yet completed after the latest code commits. Ancestor checks and 2026-12-09 visual screenshots remain historical evidence, not current acceptance. RB-035 and release readiness remain OPEN / NOT READY.
+
+
+### 2026-12-11 — Branch selector: context label first, branch inventory on demand
+
+- The global workspace control shows one confirmed organization/type/role/selected-branch identity. Its selected branch name/code comes from the authenticated IAM context read model, not from downloading every branch on each route.
+- The full branch inventory is loaded only after the user opens the selector. Closing the menu or navigating between routes must not trigger an unnecessary branch-list request.
+- Branch labels are display-only metadata. A name/code never grants a branch, organization or clinic permission; the server still validates membership, active branch state, scope and role when switching context or reading/mutating branch data.
+- Branch-scoped users with several valid assignments must see the exact branch in the authenticated token, not the first membership returned by a read-model query.
+- Branch-list query cancellation is wired to the React Query signal. A cancelled/stale read must not remain as an orphan request after a workspace switch or query teardown.
+- Acceptance: desktop/tablet/mobile selector, current-branch label after reload, multiple assigned branches, menu-open list, switch/reload, unassigned branch denial, cross-organization denial, and the exact-head role/context request-drain gate.

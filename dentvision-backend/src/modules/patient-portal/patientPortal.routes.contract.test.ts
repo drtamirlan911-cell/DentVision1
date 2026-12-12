@@ -51,4 +51,26 @@ describe('patient portal canonical branch ownership', () => {
   it('does not allow slot discovery to bypass the linked patient branch', () => {
     expect(source).toContain('portalSvc.getAvailableSlots(clinicId, date, doctorId, branchId, patientId)');
   });
+
+  it('keeps record linking available before medical-data consent and does not return internal patient IDs', () => {
+    const linkStart = source.indexOf("patientPortalRouter.post('/link'");
+    const consentGate = source.indexOf('patientPortalRouter.use(requireConsent())');
+    expect(linkStart).toBeGreaterThanOrEqual(0);
+    expect(linkStart).toBeLessThan(consentGate);
+    const linkRoute = source.slice(linkStart, consentGate);
+    expect(linkRoute).toContain('resolvePatientForUser');
+    expect(linkRoute).not.toContain('patientId: match.id');
+    expect(linkRoute).toContain('matchedBy: match.via');
+  });
+
+  it('preserves the existing patient self-profile payload and includes editable profile details', () => {
+    const start = source.indexOf('async function getPatientRecord');
+    const end = source.indexOf("patientPortalRouter.get('/me'", start);
+    const profileLookup = source.slice(start, end);
+    expect(profileLookup).toContain('birthDate: true');
+    expect(profileLookup).toContain('address: true');
+    expect(profileLookup).toContain('iin: true');
+    expect(profileLookup).toContain('medicalHistory: true');
+  });
+
 });

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, Navigate, useSearchParams } from 'react-router-dom';
-import { BriefcaseBusiness, Users, Plus, RefreshCw, CalendarClock, Pencil, PauseCircle, PlayCircle } from 'lucide-react';
+import { BriefcaseBusiness, Users, Plus, ArrowLeft, RefreshCw, CalendarClock, Pencil, PauseCircle, PlayCircle } from 'lucide-react';
 import { Card } from '@/components/ui/ds/Card';
 import { Badge } from '@/components/ui/ds/Badge';
 import { Button } from '@/components/ui/ds/Button';
@@ -8,6 +8,8 @@ import { Input, Textarea } from '@/components/ui/ds/Input';
 import { EmptyState } from '@/components/ui/ds/EmptyState';
 import { PageHeader } from '@/components/ui/ds/StatCard';
 import { useAuth } from '@/store/auth.store';
+import { useIam } from '@/iam/useIam';
+import { resolveEmployerWorkspaceAccess } from '@/lib/employerWorkspaceAccess';
 import { useToast } from '@/components/ui/ds/Toast';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { getWorkspaceHomeTarget } from '@/lib/workspaceNavigation';
@@ -91,11 +93,13 @@ export default function JobsEmployerWorkspace() {
   const candidateMarketRef = useRef<HTMLDivElement>(null);
   const toast = useToast();
   const { isAuthenticated, loading: authLoading, activeWorkspace } = useAuth();
+  const iam = useIam();
   const workspaceContextKey = JSON.stringify([
     String(activeWorkspace?.scopeType || ''),
     String(activeWorkspace?.scopeId || ''),
     String(activeWorkspace?.organizationId || ''),
     String(activeWorkspace?.branchId || ''),
+    String(activeWorkspace?.roleKey || activeWorkspace?.role || ''),
   ]);
   const requestGenerationRef = useRef(0);
   const [vacancies, setVacancies] = useState<EmployerVacancy[]>([]);
@@ -128,6 +132,18 @@ export default function JobsEmployerWorkspace() {
     [vacancies, selectedVacancyId],
   );
 
+  // A verified organization does not make every member a hiring manager.
+  // The UI follows the same jobs.write capability required by employer APIs.
+  const employerAccess = resolveEmployerWorkspaceAccess(
+    iam.hasPermission('jobs.read'),
+    iam.hasPermission('jobs.write'),
+    workspaceStatus?.canPublish === true,
+  );
+  const canManageHiring = employerAccess.canManageHiring;
+  const canPublishVacancies = employerAccess.canPublishVacancies;
+  const canSearchCandidates = employerAccess.canSearchCandidates;
+  const canInviteCandidates = employerAccess.canInviteCandidates;
+
   const employerRoleKey = String(activeWorkspace?.roleKey || activeWorkspace?.role || '').toLowerCase();
   const isRecruiterRole = employerRoleKey.includes('recruiter');
   const isViewerRole = employerRoleKey.includes('viewer');
@@ -142,8 +158,8 @@ export default function JobsEmployerWorkspace() {
       ? {
           role: 'Наблюдатель работодателя',
           heading: 'Следите за состоянием подбора специалистов',
-          description: 'Просматривайте вакансии и ход рассмотрения откликов. Изменение статусов, приглашения и публикация доступны только сотрудникам с соответствующими правами.',
-          steps: ['Выберите нужную вакансию', 'Проверьте текущие этапы откликов', 'Передайте ответственному сотруднику вакансии, требующие внимания'],
+          description: 'Просматривайте вакансии и этапы откликов. Открытые резюме доступны после юридической проверки организации. Изменение статусов, приглашения и публикация доступны только сотрудникам с правом управления наймом.',
+          steps: ['Выберите нужную вакансию и проверьте этапы откликов', 'После проверки организации просмотрите открытые резюме подходящих специалистов', 'Передайте ответственному сотруднику кандидатов и вакансии, требующие внимания'],
         }
       : {
           role: 'Владелец / руководитель работодателя',
@@ -208,7 +224,7 @@ export default function JobsEmployerWorkspace() {
 
   const loadResumes = useCallback(async () => {
     const generation = requestGenerationRef.current;
-    if (workspaceStatus?.canPublish !== true) {
+    if (!canSearchCandidates) {
       setResumes([]);
       return;
     }
@@ -224,7 +240,7 @@ export default function JobsEmployerWorkspace() {
     } finally {
       if (generation === requestGenerationRef.current) setResumesLoading(false);
     }
-  }, [toast, workspaceStatus?.canPublish]);
+  }, [toast, canSearchCandidates]);
 
   useEffect(() => {
     requestGenerationRef.current += 1;
@@ -264,9 +280,9 @@ export default function JobsEmployerWorkspace() {
   }, [selectedVacancyId, loadApplications]);
 
   useEffect(() => {
-    if (workspaceStatus?.canPublish === true) void loadResumes();
+    if (canSearchCandidates) void loadResumes();
     else setResumes([]);
-  }, [workspaceStatus?.canPublish, loadResumes]);
+  }, [canSearchCandidates, loadResumes]);
 
   useEffect(() => {
     if (requestedSection !== 'candidates' || loading) return;
@@ -298,6 +314,10 @@ export default function JobsEmployerWorkspace() {
   };
 
   const submitVacancy = async () => {
+    if (!canPublishVacancies) {
+      toast.error('Создание и изменение вакансий доступны сотрудникам с правом управления наймом после проверки организации.');
+      return;
+    }
     if (!form.title.trim() || !form.city.trim()) {
       toast.error('Укажите должность и город');
       return;
@@ -338,8 +358,12 @@ export default function JobsEmployerWorkspace() {
   };
 
   const toggleVacancyStatus = async (vacancy: EmployerVacancy) => {
+    if (!canManageHiring) {
+      toast.error('Изменять статус вакансии может только сотрудник с правом управления наймом.');
+      return;
+    }
     const nextStatus = vacancy.status === 'open' ? 'closed' : 'open';
-    if (nextStatus === 'open' && workspaceStatus?.canPublish !== true) {
+    if (nextStatus === 'open' && !canPublishVacancies) {
       toast.error('Повторная публикация доступна после юридической проверки работодателя');
       return;
     }
@@ -357,6 +381,10 @@ export default function JobsEmployerWorkspace() {
   };
 
   const changeApplicationStatus = async (application: EmployerApplication, status: string) => {
+    if (!canManageHiring) {
+      toast.error('Изменять этапы откликов может только сотрудник с правом управления наймом.');
+      return;
+    }
     setStatusBusyId(application.id);
     try {
       await updateEmployerApplicationStatus(application.id, status);
@@ -370,6 +398,10 @@ export default function JobsEmployerWorkspace() {
   };
 
   const inviteCandidate = async (resume: EmployerResume) => {
+    if (!canInviteCandidates) {
+      toast.error('Приглашать кандидатов могут только сотрудники с правом управления наймом после проверки организации.');
+      return;
+    }
     if (!selectedVacancyId) {
       toast.error('Сначала выберите вакансию, к которой относится приглашение');
       return;
@@ -390,6 +422,10 @@ export default function JobsEmployerWorkspace() {
   };
 
   const scheduleInterview = async (application: EmployerApplication) => {
+    if (!canManageHiring) {
+      toast.error('Назначать собеседования может только сотрудник с правом управления наймом.');
+      return;
+    }
     if (!interviewDateTime || !interviewMeetingUrl.trim()) {
       toast.error('Укажите дату и ссылку на онлайн-собеседование');
       return;
@@ -418,6 +454,10 @@ export default function JobsEmployerWorkspace() {
   };
 
   const sendJobOffer = async (application: EmployerApplication) => {
+    if (!canManageHiring) {
+      toast.error('Отправлять предложения может только сотрудник с правом управления наймом.');
+      return;
+    }
     if (!offerExpiresAt) {
       toast.error('Укажите срок действия предложения');
       return;
@@ -450,32 +490,49 @@ export default function JobsEmployerWorkspace() {
         subtitle={activeWorkspace?.name || 'Вакансии и подбор специалистов'}
         icon={<BriefcaseBusiness size={20} />}
         actions={
-          <Button className="min-h-11" disabled={workspaceStatus?.canPublish !== true} onClick={() => { setEditingVacancyId(null); setForm(EMPTY_FORM); setShowForm(true); }}>
-            <Plus size={15} /> Новая вакансия
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" className="min-h-11" onClick={() => navigate('/jobs')}>
+              <ArrowLeft size={15} /> Рынок вакансий
+            </Button>
+            {canManageHiring && (
+              <Button className="min-h-11" disabled={!canPublishVacancies} onClick={() => { setEditingVacancyId(null); setForm(EMPTY_FORM); setShowForm(true); }}>
+                <Plus size={15} /> Новая вакансия
+              </Button>
+            )}
+          </div>
         }
       />
 
       <WorkspaceRoleStart
+        compact
         roleLabel={employerRoleGuide.role}
         heading={employerRoleGuide.heading}
         description={employerRoleGuide.description}
         steps={employerRoleGuide.steps}
       />
 
-      {!workspaceStatus?.canPublish && (
+      {!canManageHiring && (
+        <Card padding="md" className="border border-bdr-subtle bg-surface-1">
+          <p className="font-medium text-txt-primary">Режим просмотра</p>
+          <p className="mt-1 text-sm text-txt-secondary">
+            Вы можете просматривать вакансии, этапы подбора, историю собеседований и ответы кандидатов.
+            Создание и изменение данных доступны сотрудникам, которым владелец выдал право управления наймом.
+          </p>
+        </Card>
+      )}
+      {canManageHiring && !canPublishVacancies && (
         <Card padding="md" className="border border-amber-500/30 bg-amber-500/[0.04]">
-          <p className="font-medium text-txt-primary">Публикация пока недоступна</p>
+          <p className="font-medium text-txt-primary">Публикация и поиск кандидатов пока недоступны</p>
           <p className="mt-1 text-sm text-txt-secondary">
             Статус проверки организации: {workspaceStatus?.verificationStatus || 'не подтверждён'}.
-            Вакансии и поиск кандидатов откроются после юридической проверки, подписи владельца и активации DentVision.
+            После юридической проверки и активации DentVision откроются создание вакансий, повторная публикация и поиск резюме.
           </p>
           <Button size="sm" variant="secondary" className="mt-3" onClick={() => navigate('/settings')}>
             Открыть документы организации
           </Button>
         </Card>
       )}
-      {showForm && (
+      {showForm && canPublishVacancies && (
         <Card padding="lg" className="space-y-3">
           <h2 className="font-semibold text-txt-primary">{editingVacancyId ? 'Редактировать вакансию' : 'Новая вакансия'}</h2>
           {editingVacancyId && <p className="text-sm text-txt-secondary">Изменения сразу появятся в каталоге после сохранения.</p>}
@@ -508,7 +565,16 @@ export default function JobsEmployerWorkspace() {
           {loading ? (
             <div className="py-8 text-center text-sm text-txt-muted">Загружаем вакансии…</div>
           ) : vacancies.length === 0 ? (
-            <EmptyState icon={<BriefcaseBusiness size={26} />} title="Вакансий пока нет" description="Опубликуйте первую вакансию от имени активной организации." action={<Button size="sm" onClick={() => setShowForm(true)}>Создать вакансию</Button>} />
+            <EmptyState
+              icon={<BriefcaseBusiness size={26} />}
+              title="Вакансий пока нет"
+              description={canPublishVacancies
+                ? 'Создайте первую вакансию от имени активной организации.'
+                : 'Создать вакансию сможет владелец или сотрудник с правом управления наймом после проверки организации.'}
+              action={canPublishVacancies
+                ? <Button size="sm" onClick={() => setShowForm(true)}>Создать вакансию</Button>
+                : undefined}
+            />
           ) : (
             <div className="space-y-2">
               {vacancies.map((vacancy) => (
@@ -542,14 +608,16 @@ export default function JobsEmployerWorkspace() {
                 {selectedVacancy.salary && <span className="text-xs text-txt-muted">{selectedVacancy.salary}</span>}
                 {selectedVacancy.employmentType && <span className="text-xs text-txt-muted">{selectedVacancy.employmentType}</span>}
               </div>
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="secondary" className="min-h-11" disabled={workspaceStatus?.canPublish !== true || vacancyBusyId === selectedVacancy.id} onClick={() => openVacancyEditor(selectedVacancy)}>
-                  <Pencil size={14} /> Редактировать
-                </Button>
-                <Button size="sm" variant="secondary" className="min-h-11" loading={vacancyBusyId === selectedVacancy.id} disabled={vacancyBusyId === selectedVacancy.id || (selectedVacancy.status !== 'open' && workspaceStatus?.canPublish !== true)} onClick={() => void toggleVacancyStatus(selectedVacancy)}>
-                  {selectedVacancy.status === 'open' ? <><PauseCircle size={14} /> Закрыть вакансию</> : <><PlayCircle size={14} /> Опубликовать снова</>}
-                </Button>
-              </div>
+              {canManageHiring && (
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="secondary" className="min-h-11" disabled={!canPublishVacancies || vacancyBusyId === selectedVacancy.id} onClick={() => openVacancyEditor(selectedVacancy)}>
+                    <Pencil size={14} /> Редактировать
+                  </Button>
+                  <Button size="sm" variant="secondary" className="min-h-11" loading={vacancyBusyId === selectedVacancy.id} disabled={vacancyBusyId === selectedVacancy.id || (selectedVacancy.status !== 'open' && !canPublishVacancies)} onClick={() => void toggleVacancyStatus(selectedVacancy)}>
+                    {selectedVacancy.status === 'open' ? <><PauseCircle size={14} /> Закрыть вакансию</> : <><PlayCircle size={14} /> Опубликовать снова</>}
+                  </Button>
+                </div>
+              )}
               <p className="text-xs text-txt-muted">Закрытие убирает вакансию из открытого каталога и останавливает новые отклики. Существующая история кандидатов сохраняется.</p>
             </div>
           )}
@@ -620,19 +688,21 @@ export default function JobsEmployerWorkspace() {
                         ))}
                       </div>
                     )}
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {(application.status === 'reviewing' || application.status === 'interview') && (
-                        <Button size="sm" className="min-h-10" variant="secondary" onClick={() => { setInterviewDraftId(interviewDraftId === application.id ? null : application.id); setOfferDraftId(null); }}>
-                          <CalendarClock size={14} /> Назначить собеседование
-                        </Button>
-                      )}
-                      {(application.status === 'interview' || application.status === 'offer') && (
-                        <Button size="sm" className="min-h-10" variant="secondary" onClick={() => { setOfferDraftId(offerDraftId === application.id ? null : application.id); setInterviewDraftId(null); }}>
-                          <BriefcaseBusiness size={14} /> Отправить предложение
-                        </Button>
-                      )}
-                    </div>
-                    {interviewDraftId === application.id && (
+                    {canManageHiring && (
+                      <>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {(application.status === 'reviewing' || application.status === 'interview') && (
+                            <Button size="sm" className="min-h-10" variant="secondary" onClick={() => { setInterviewDraftId(interviewDraftId === application.id ? null : application.id); setOfferDraftId(null); }}>
+                              <CalendarClock size={14} /> Назначить собеседование
+                            </Button>
+                          )}
+                          {(application.status === 'interview' || application.status === 'offer') && (
+                            <Button size="sm" className="min-h-10" variant="secondary" onClick={() => { setOfferDraftId(offerDraftId === application.id ? null : application.id); setInterviewDraftId(null); }}>
+                              <BriefcaseBusiness size={14} /> Отправить предложение
+                            </Button>
+                          )}
+                        </div>
+                        {interviewDraftId === application.id && (
                       <div className="mt-3 space-y-3 rounded-lg border border-bdr-subtle bg-surface-2 p-3">
                         <p className="text-sm font-semibold text-txt-primary">Назначить онлайн-собеседование</p>
                         <label className="block text-xs text-txt-muted">Дата и время (Тараз, UTC+5)
@@ -663,14 +733,16 @@ export default function JobsEmployerWorkspace() {
                         <p className="text-xs text-txt-muted">Принятие предложения кандидатом не считается подписанием трудового договора.</p>
                       </div>
                     )}
-                    {next.length > 0 && (
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        {next.map((status) => (
-                          <Button key={status} size="sm" variant="secondary" loading={statusBusyId === application.id} disabled={!!statusBusyId} onClick={() => void changeApplicationStatus(application, status)}>
-                            {STATUS_LABEL[status] || status}
-                          </Button>
-                        ))}
-                      </div>
+                        {next.length > 0 && (
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            {next.map((status) => (
+                              <Button key={status} size="sm" variant="secondary" loading={statusBusyId === application.id} disabled={!!statusBusyId} onClick={() => void changeApplicationStatus(application, status)}>
+                                {STATUS_LABEL[status] || status}
+                              </Button>
+                            ))}
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
                 );
@@ -680,9 +752,9 @@ export default function JobsEmployerWorkspace() {
         </Card>
       </div>
 
-      {(workspaceStatus?.canPublish === true || requestedSection === 'candidates') && (
+      {(canSearchCandidates || requestedSection === 'candidates') && (
         <div ref={candidateMarketRef} id="employer-candidate-market" className="scroll-mt-6">
-          {workspaceStatus?.canPublish === true ? (
+          {canSearchCandidates ? (
         <Card padding="md" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -734,9 +806,11 @@ export default function JobsEmployerWorkspace() {
                   )}
                   <div className="mt-3 flex items-center justify-between gap-3">
                     <p className="truncate text-xs text-txt-muted">{[resume.user?.firstName, resume.user?.lastName].filter(Boolean).join(' ') || 'Специалист DentVision'}</p>
-                    <Button className="min-h-10 shrink-0" size="sm" variant="secondary" loading={actionBusyId === resume.id} disabled={!!actionBusyId || !selectedVacancyId} onClick={() => void inviteCandidate(resume)}>
-                      Пригласить
-                    </Button>
+                    {canInviteCandidates && (
+                      <Button className="min-h-10 shrink-0" size="sm" variant="secondary" loading={actionBusyId === resume.id} disabled={!!actionBusyId || !selectedVacancyId} onClick={() => void inviteCandidate(resume)}>
+                        Пригласить
+                      </Button>
+                    )}
                   </div>
                 </article>
               ))}
@@ -745,10 +819,10 @@ export default function JobsEmployerWorkspace() {
           <p className="text-xs text-txt-muted">Контактные данные и идентификаторы кандидатов не раскрываются в каталоге резюме.</p>
         </Card>
           ) : (
-            <Card padding="md" className="space-y-2">
-              <h2 className="font-semibold text-txt-primary">Рынок специалистов пока недоступен</h2>
-              <p className="text-sm text-txt-secondary">
-                База резюме откроется после юридической проверки работодателя, подписания документов владельцем и активации DentVision.
+            <Card padding="md" className="border border-bdr-subtle bg-surface-1">
+              <p className="font-medium text-txt-primary">База резюме пока недоступна</p>
+              <p className="mt-1 text-sm text-txt-secondary">
+                Поиск специалистов откроется сотрудникам с правом просмотра резюме после юридической проверки организации.
               </p>
             </Card>
           )}

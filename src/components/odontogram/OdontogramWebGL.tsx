@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { STATUS_META, normalizeTooth, type PatientTeeth } from '@/lib/odontogram';
+import { STATUS_META, normalizeTooth, statusLabel, type PatientTeeth } from '@/lib/odontogram';
 import { getToothMorphology } from './toothMorphology';
 
 type ToothPoint = { tooth: number; x: number; y: number; upper: boolean };
@@ -259,10 +259,9 @@ export function buildOdontogramPoints(upperTeeth: readonly number[], lowerTeeth:
 
 /**
  * Return a tooth only when the pointer is close to the rendered dental arch.
- * The old nearest-point lookup selected a tooth even when the user clicked
- * empty canvas (including the space between the upper and lower arches).
- * The hit radius follows the generated tooth profile (root tip ≈ 1.04 units)
- * with a small tolerance for pointer imprecision.
+ * A nearest-point lookup without a radius makes empty canvas clicks select an
+ * unrelated tooth, including clicks in the space between the arches.
+ * The radius follows the generated tooth profile (root tip ≈ 1.04 units).
  */
 export function findNearestToothWithinHitRadius(
   points: readonly ToothPoint[],
@@ -454,7 +453,7 @@ export function OdontogramWebGL({
             <button
               key={toothNumber}
               type="button"
-              aria-label={`Зуб ${toothNumber} · ${tooth.status || 'Не обследован'}`}
+              aria-label={`Зуб ${toothNumber} · ${tooth.status ? statusLabel(tooth.status) : 'Не обследован'}`}
               aria-pressed={selectedTooth === toothNumber}
               onClick={() => onToothClick(toothNumber)}
             >

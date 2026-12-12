@@ -14,6 +14,20 @@ import * as api from '@/utils/api'
  */
 export type OrgKind = 'CENTER' | 'LAB'
 
+/** Keep role labels aligned with the active partner workspace, not a shared UI default. */
+export function diagnosticWorkspaceRoleLabel(kind: OrgKind, roleKey: string): string {
+  const role = String(roleKey || '').toLowerCase()
+  const vertical = kind === 'LAB' ? 'медицинской лаборатории' : 'диагностического центра'
+
+  if (role.includes('owner')) return `Владелец ${vertical}`
+  if (role.includes('director')) return `Директор ${vertical}`
+  if (role.includes('admin')) return `Администратор ${vertical}`
+  if (role.includes('manager')) {
+    return kind === 'LAB' ? 'Управляющий медицинской лабораторией' : 'Управляющий диагностическим центром'
+  }
+  return kind === 'LAB' ? 'Сотрудник медицинской лаборатории' : 'Сотрудник диагностического центра'
+}
+
 export interface WorkspaceConfig {
   kind: OrgKind
   /** Matches AuthUser.organizationType when the user belongs to this org. */
@@ -58,11 +72,11 @@ export const WORKSPACES: Record<OrgKind, WorkspaceConfig> = {
   LAB: {
     kind: 'LAB',
     organizationType: 'LABORATORY',
-    title: 'Лаборатория',
+    title: 'Медицинская лаборатория',
     subtitle: 'Заказы, анализы и оплаты',
     referralsLabel: 'Заказы',
     servicesLabel: 'Анализы и цены',
-    pickerLabel: 'Выберите лабораторию',
+    pickerLabel: 'Выберите медицинскую лабораторию',
     emptyLabel: 'Нет заказов',
     listOrganizations: () => api.getDiagnosticLaboratories(),
     referralScope: (orgId) => ({ labId: orgId }),
