@@ -540,9 +540,10 @@ medicalLabLifecycleRouter.post('/direct-intakes/:id/convert-to-order', async (re
     const outcome = await prisma.$transaction(async (tx) => {
       const rows = await tx.$queryRawUnsafe<Array<{
         id: string; labId: string; branchId: string; testId: string; testNameSnapshot: string;
-        customerName: string; customerPhone: string; source: string; status: string; privacyNoticeAcceptedAt: Date;
+        priceMinorSnapshot: bigint | null; customerName: string; customerPhone: string;
+        source: string; status: string; privacyNoticeAcceptedAt: Date;
       }>>(
-        `SELECT "id","labId","branchId","testId","testNameSnapshot","customerName","customerPhone","source","status","privacyNoticeAcceptedAt"
+        `SELECT "id","labId","branchId","testId","testNameSnapshot","priceMinorSnapshot","customerName","customerPhone","source","status","privacyNoticeAcceptedAt"
            FROM "medical_lab_direct_intakes" WHERE "id"=$1 AND "labId"=$2 FOR UPDATE`,
         intakeId, labId,
       );
@@ -551,6 +552,7 @@ medicalLabLifecycleRouter.post('/direct-intakes/:id/convert-to-order', async (re
       if (intake.source !== 'WALK_IN') return { kind: 'unsupported_source' as const };
       if (intake.status !== 'contacted') return { kind: 'not_contacted' as const };
       if (!intake.privacyNoticeAcceptedAt) return { kind: 'privacy_missing' as const };
+      if (intake.priceMinorSnapshot === null) return { kind: 'price_missing' as const };
 
       const tests = await tx.$queryRawUnsafe<Array<{
         id: string; name: string; price: string | number | null; active: boolean;
@@ -583,7 +585,8 @@ medicalLabLifecycleRouter.post('/direct-intakes/:id/convert-to-order', async (re
         preparationConfirmed: Boolean(test.preparationInstructions?.trim()),
         preparationAcknowledgedAt,
       };
-      const priceMinor = tengeToMinor(Number(test.price ?? 0));
+      // Preserve the client-visible quote captured when the enquiry was created.
+      const priceMinor = intake.priceMinorSnapshot;
       await tx.$executeRawUnsafe(
         `INSERT INTO "medical_lab_orders"
           ("id","clinicId","patientId","treatmentCaseId","labId","laboratoryBranchId","orderedByUserId",
@@ -634,6 +637,7 @@ medicalLabLifecycleRouter.post('/direct-intakes/:id/convert-to-order', async (re
     if (outcome.kind === 'unsupported_source') return res.status(409).json({ ok: false, error: 'Этот канал пока не поддерживает преобразование в лабораторный заказ' } satisfies ApiResponse);
     if (outcome.kind === 'not_contacted') return res.status(409).json({ ok: false, error: 'Сначала свяжитесь с клиентом и переведите обращение в статус «Связались»' } satisfies ApiResponse);
     if (outcome.kind === 'privacy_missing') return res.status(409).json({ ok: false, error: 'Не подтверждено уведомление об обработке контактных данных' } satisfies ApiResponse);
+    if (outcome.kind === 'price_missing') return res.status(409).json({ ok: false, code: 'DIRECT_INTAKE_PRICE_MISSING', error: 'В обращении отсутствует сохранённая цена. Создайте новое обращение из актуального каталога.' } satisfies ApiResponse);
     if (outcome.kind === 'test_unavailable') return res.status(409).json({ ok: false, error: 'Анализ удалён или больше не активен' } satisfies ApiResponse);
     if (outcome.kind === 'test_not_eligible') return res.status(409).json({ ok: false, code: 'DIRECT_ORDER_NOT_ELIGIBLE', error: 'Самостоятельный заказ выключен для этого анализа или требуется назначение врача.' } satisfies ApiResponse);
     if (outcome.kind === 'preparation_not_confirmed') return res.status(400).json({ ok: false, code: 'PREPARATION_CONFIRMATION_REQUIRED', error: 'Подтвердите, что клиент ознакомлен с требованиями подготовки.' } satisfies ApiResponse);
