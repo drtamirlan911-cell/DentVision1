@@ -5,6 +5,11 @@ export type SupplierOrderLine = {
   supplierId?: unknown;
 };
 
+export type SupplierShipmentState = {
+  supplierId?: unknown;
+  status?: unknown;
+};
+
 /**
  * A marketplace order may contain lines from multiple sellers. The canonical
  * order.supplierId is only a legacy/primary-seller pointer; the line snapshot
@@ -27,4 +32,49 @@ export function orderHasSupplierLine(
     const productId = String(item.product_id ?? item.productId ?? '').trim();
     return productId.length > 0 && supplierProductIds.has(productId);
   });
+}
+
+/** Resolve the unique seller set persisted on order lines, with a legacy fallback. */
+export function getOrderSupplierIds(rawItems: unknown, legacySupplierId?: string | null): string[] {
+  const supplierIds = new Set<string>();
+  if (Array.isArray(rawItems)) {
+    for (const rawItem of rawItems) {
+      if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) continue;
+      const item = rawItem as SupplierOrderLine;
+      const supplierId = String(item.supplier_id ?? item.supplierId ?? '').trim();
+      if (supplierId) supplierIds.add(supplierId);
+    }
+  }
+
+  if (supplierIds.size === 0) {
+    const fallback = String(legacySupplierId || '').trim();
+    if (fallback) supplierIds.add(fallback);
+  }
+
+  return [...supplierIds].sort();
+}
+
+/**
+ * An order is complete only after every seller represented on its persisted
+ * order lines has a delivered shipment. A primary Order.supplierId pointer is
+ * used only for legacy orders whose line snapshots predate seller ownership.
+ */
+export function areAllSupplierShipmentsDelivered(
+  rawItems: unknown,
+  rawShipments: unknown,
+  legacySupplierId?: string | null,
+): boolean {
+  const expectedSupplierIds = getOrderSupplierIds(rawItems, legacySupplierId);
+  if (expectedSupplierIds.length === 0 || !Array.isArray(rawShipments)) return false;
+
+  const deliveredSupplierIds = new Set<string>();
+  for (const rawShipment of rawShipments) {
+    if (!rawShipment || typeof rawShipment !== 'object' || Array.isArray(rawShipment)) continue;
+    const shipment = rawShipment as SupplierShipmentState;
+    if (String(shipment.status || '').trim().toLowerCase() !== 'delivered') continue;
+    const supplierId = String(shipment.supplierId || '').trim();
+    if (supplierId) deliveredSupplierIds.add(supplierId);
+  }
+
+  return expectedSupplierIds.every((supplierId) => deliveredSupplierIds.has(supplierId));
 }
