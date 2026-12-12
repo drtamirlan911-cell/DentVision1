@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { parseSupplierDeliveryZoneInput } from './supplierDeliveryZone.js';
 
 describe('supplier delivery zone input', () => {
@@ -61,5 +63,39 @@ describe('supplier delivery zone input', () => {
       cities: 'Алматы',
       cost: 2500,
     })).toMatchObject({ ok: false });
+  });
+});
+
+
+const supplierRoutes = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/supplier-workspace/workspace.routes.ts'), 'utf8');
+const shopRoutes = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/shop/shop.routes.ts'), 'utf8');
+
+describe('supplier delivery-zone route contract', () => {
+  it('keeps delivery zones scoped to the active supplier membership', () => {
+    expect(supplierRoutes).toContain("supplierWorkspaceRouter.use(requireSupplierContext)");
+    expect(supplierRoutes).toContain("supplierWorkspaceRouter.get('/delivery-zones'");
+    expect(supplierRoutes).toContain('where: { supplierId: req.user!.supplierId }');
+  });
+
+  it('requires owner/manager write authorization and records zone changes in the audit log', () => {
+    expect(supplierRoutes).toContain("supplierWorkspaceRouter.post('/delivery-zones', requireSupplierWrite");
+    expect(supplierRoutes).toContain("supplierWorkspaceRouter.put('/delivery-zones/:id', requireSupplierWrite");
+    expect(supplierRoutes).toContain("supplierWorkspaceRouter.delete('/delivery-zones/:id', requireSupplierWrite");
+    expect(supplierRoutes).toContain("action: 'supplier.delivery_zone_created'");
+    expect(supplierRoutes).toContain("action: 'supplier.delivery_zone_updated'");
+    expect(supplierRoutes).toContain("action: 'supplier.delivery_zone_deactivated'");
+  });
+
+  it('deactivates a zone without deleting historical configuration', () => {
+    const deliveryZoneRoutes = supplierRoutes.slice(supplierRoutes.indexOf("// ─── Delivery Zones ───"));
+    expect(deliveryZoneRoutes).toContain('data: { isActive: false }');
+    expect(deliveryZoneRoutes).not.toContain('tx.deliveryZone.delete(');
+  });
+
+  it('does not show inactive zones in buyer delivery selectors or calculators', () => {
+    const selector = shopRoutes.slice(shopRoutes.indexOf("shopRouter.get('/delivery-zones'"), shopRoutes.indexOf("shopRouter.get('/delivery-calc'"));
+    const calculator = shopRoutes.slice(shopRoutes.indexOf("shopRouter.get('/delivery-calc'"), shopRoutes.indexOf("shopRouter.get('/delivery-preview'"));
+    expect(selector).toContain('isActive: true');
+    expect(calculator).toContain('isActive: true');
   });
 });
