@@ -1,3 +1,22 @@
+## Implementation log — 2026-12-12 (supplier model reconciliation)
+
+Functional changes are committed on the existing PR #364 branch `feat/supplier-delivery-zone-mainline-20261212`; they are not in `main` yet.
+
+- `d69b2a17ff0bcf836dc8de29c25f5a0fd77f8e5c` — exact-match supplier delivery-zone heading selectors in role-design E2E.
+- `b507643935dbca580fb8feca195191a1e7e47b1d` — seller-snapshot-aware ownership and order-supplier aggregation helper.
+- `2d4b3a89fdb01bce327c0a7f1cf95fa5a8d11663` — unit tests for seller ownership, legacy fallback and multi-supplier completion.
+- `27a0d007d9ad90113ab75b59e0f73e74f89ce3c9` — shipment/fulfilment contract coverage.
+- `962d9654a314c9dfd62fba82eaa45a8365cfca31` — scope the return-response source assertion to the return route only.
+- `c196e32633afb597cbf633c5748f6c40e26ba285` — truthful Marketplace rating/delivery facts and selected-city preview contracts.
+- `73ea5b2189e0207152f91358ec814b45b3acc1bb` — transaction-locked seller-line ownership and all-seller delivery finalization.
+- `047d73c60b73cdb145975d81512eec9395c18894` — historical supplier order rows resolved by persisted seller snapshot.
+- `d1989969ec93ef29d02ebee7efd6f12c63658f8f` + `f35f902ac65f22052c4ff8883a0eb4a94fce9cdb` — mixed legacy/new line handling and regression.
+- `0f7a4306214ec4b9f8b4934f27434761a9920cf4` — contract assertion for supplier historical order visibility; latest audited PR #364 head.
+
+The candidate currently has successful Quality Gate and RB-034 checks; full CI is pending without a returned job list. Do not infer a pass until the CI workflow actually completes.
+
+---
+
 ## Canonical continuation checkpoint — 2026-12-12 (post-#355 integration reconciliation)
 
 - **Canonical repository / branch:** `drtamirlan911-cell/DentVision1` / `main`. Main source checkpoint at audit start: `9a60b707f431a69fb8964f8b419cf49c4e80a903` (includes PR #355 and subsequent PR #362). Documentation reconciliation is being prepared on `chore/reconcile-project-state-20261212`; functional work remains on its own reviewed PR branches. No direct main write, force-push or history rewrite.
