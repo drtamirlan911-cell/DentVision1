@@ -58,6 +58,7 @@ export default function Shop() {
     let cancelled = false;
     setLoading(true);
     setLoadError(false);
+    setDeliveryMap({});
     const params: Record<string, string> = city ? { city, limit: '200' } : { limit: '200' };
     void Promise.all([
       readShopList<BannerItem>(api.getShopBanners()),
