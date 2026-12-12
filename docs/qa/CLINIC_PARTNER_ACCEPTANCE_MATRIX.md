@@ -1,9 +1,27 @@
+## QA checkpoint — 2026-12-12 (current integration status)
+
+**Current source baseline:** `main` at `9a60b707f431a69fb8964f8b419cf49c4e80a903`. PR #355 is merged; do not continue to list it as an open integration candidate. The 2026-12-04 branch name below is historical only.
+
+**Open candidate branches:** #364 supplier delivery zones and seller-scoped fulfillment, #363 case-insensitive email/auth context, #357 partner API/economics hardening, #361 remaining supplier-specific unique diff. PR #351 is still a preserved Draft and is not a wholesale merge target.
+
+**Latest evidence:**
+- Main QG passed; full CI `48949517420` failed Role & Context E2E on pending API/lazy modules and supplier-manager auth-me/refresh 401s.
+- #364 head `0f7a4306214ec4b9f8b4934f27434761a9920cf4`: CI `48977934604` pending; RB-034 `48977934627` and QG `48977934621` in progress at last read.
+- #363 head `0ad5904a2e6646a3c99dadee66e06387b197925c`: QG passed; full CI `48977445025` still in progress at last read.
+- #357 and #361 exact-head full CI were red in their prior runs; their bases are stale. They require synchronization/review and new exact-head checks.
+
+**Supplier acceptance additions in #364:** order-line seller ownership, old/new snapshot compatibility, all-supplier shipment completion, historic seller-order visibility, route-scoped returns assertion and exact heading matching. These are unit/contract protections; they do not certify the full lifecycle or checkout pricing.
+
+**Release status: NOT READY.** Existing section 4 known acceptance gaps and section 5 execution order remain in force. No tests are to be weakened to turn unresolved requests, role denials or external dependencies green.
+
+---
+
 # DentVision — Clinic & Partner Acceptance Matrix
 
 **Status:** ACTIVE QA WORKING DOCUMENT — NOT release certification  
 **Canonical repository:** `drtamirlan911-cell/DentVision1`  
-**Working line:** `feature/medical-lab-role-queues-20261204` → PR #355 → `main`  
-**Prepared against source HEAD:** `25df53cbafcc52d2735bdd9a3719240b90ca87c6`  
+**Working line:** `main` (PR #355 merged 2026-12-12); active changes remain on review branches #357, #361, #363 and #364  
+**Prepared against source HEAD:** `9a60b707f431a69fb8964f8b419cf49c4e80a903`  
 **Normative sources:** `docs/DENTVISION_MASTER_SPEC.md` v5.0, `docs/00_CONSTITUTION/02_PRODUCT_DNA.md`, `docs/PRODUCT/CABINET_UX_AND_WORKFLOW_STANDARD.md`, `docs/DENTVISION_IAM_ROLE_MATRIX.md`, `docs/RELEASE_ROLE_BOUNDARY_MATRIX.md`, `docs/business/DENTVISION_PARTNER_ECONOMICS.md` v1.3.
 
 > This matrix separates implemented code, existing test coverage and release acceptance. A route or screen being present is not proof that its workflow is complete. No test result from an earlier SHA certifies a later SHA.
