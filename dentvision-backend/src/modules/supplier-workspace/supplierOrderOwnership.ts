@@ -36,7 +36,7 @@ export function orderHasSupplierLine(
     // line. Their order-level supplier remains authoritative after catalog
     // ownership changes; use live product ownership only when no legacy owner
     // was recorded on the order.
-    if (legacySupplierId && supplierId === legacySupplierId) return true;
+    if (legacySupplierId) return supplierId === legacySupplierId;
     return supplierProductIds.has(productId);
   });
 }
