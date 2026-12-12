@@ -8,6 +8,9 @@ const schema = read('dentvision-backend/prisma/schema.prisma');
 const migration = read('dentvision-backend/prisma/migrations/20261121210000_supplier_dispute_response/migration.sql');
 const ui = read('src/pages/supplier/SupplierWorkspace.tsx');
 const api = read('src/utils/api.ts');
+const returnRouteStart = routes.indexOf("supplierWorkspaceRouter.post('/returns/:id/respond'");
+const returnRouteEnd = routes.indexOf("supplierWorkspaceRouter.patch('/orders/:id/status'", returnRouteStart);
+const returnRoute = routes.slice(returnRouteStart, returnRouteEnd === -1 ? undefined : returnRouteEnd);
 describe('supplier return response boundary', () => {
   it('stores one supplier-scoped response linked to dispute and order', () => {
     expect(schema).toContain('model SupplierDisputeResponse');
@@ -16,26 +19,25 @@ describe('supplier return response boundary', () => {
     expect(migration).toContain('"disputeId"');
   });
   it('requires the active supplier write role and verifies ownership of an order line', () => {
-    expect(routes).toContain("supplierWorkspaceRouter.post('/returns/:id/respond', requireSupplierWrite");
-    expect(routes).toContain('async function supplierOwnsOrderLine(supplierId: string, disputeId: string, orderId: string, client: any = prisma)');
-    expect(routes).toContain('supplierOwnsOrderLine(supplierId, disputeId, dispute.refId, tx)');
-    expect(routes).toContain('where: { disputeId, orderId, supplierId }');
-    expect(routes).toContain('lineSupplierId === supplierId');
-    expect(routes).not.toContain('orderHasSupplierLine(');
-    expect(routes).toContain("!['order', 'shop_order'].includes(dispute.refType.trim().toLowerCase())");
-    expect(routes).toContain('ACKNOWLEDGE_RETURN_REQUEST');
-    expect(routes).toContain('CONTEST_RETURN_REQUEST');
+    expect(returnRouteStart).toBeGreaterThanOrEqual(0);
+    expect(returnRoute).toContain("supplierWorkspaceRouter.post('/returns/:id/respond', requireSupplierWrite");
+    expect(returnRoute).toContain('async function supplierOwnsOrderLine(supplierId: string, disputeId: string, orderId: string, client: any = prisma)');
+    expect(returnRoute).toContain('supplierOwnsOrderLine(supplierId, disputeId, dispute.refId, tx)');
+    expect(returnRoute).toContain('where: { disputeId, orderId, supplierId }');
+    expect(returnRoute).toContain('lineSupplierId === supplierId');
+    expect(returnRoute).not.toContain('orderHasSupplierLine(');
+    expect(returnRoute).toContain("!['order', 'shop_order'].includes(dispute.refType.trim().toLowerCase())");
+    expect(returnRoute).toContain('ACKNOWLEDGE_RETURN_REQUEST');
+    expect(returnRoute).toContain('CONTEST_RETURN_REQUEST');
   });
   it('does not let the supplier close a platform dispute or trigger a refund', () => {
-    const part = routes.slice(routes.indexOf("supplierWorkspaceRouter.post('/returns/:id/respond'"));
-    const response = part.slice(0, part.indexOf("supplierWorkspaceRouter.patch('/orders/:id/status'"));
-    expect(response).not.toContain('reverseCashback');
-    expect(response).not.toContain('dispute.update');
-    expect(response).not.toContain('dispute.updateMany');
-    expect(response).toContain('writeAuditLog');
-    expect(response).toContain('idempotent: true');
-    expect(response).toContain('FOR UPDATE');
-    expect(response).toContain('}, tx);');
+    expect(returnRoute).not.toContain('reverseCashback');
+    expect(returnRoute).not.toContain('dispute.update');
+    expect(returnRoute).not.toContain('dispute.updateMany');
+    expect(returnRoute).toContain('writeAuditLog');
+    expect(returnRoute).toContain('idempotent: true');
+    expect(returnRoute).toContain('FOR UPDATE');
+    expect(returnRoute).toContain('}, tx);');
   });
   it('returns only disputes attached to supplier-owned orders/products and scopes responses to this supplier', () => {
     expect(dashboard).toContain('where: { returnItems: { some: { supplierId } } }');
