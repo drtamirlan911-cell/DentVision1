@@ -173,7 +173,10 @@ export async function apiRequest(path: string, options: RequestInit = {}): Promi
   }
   const finalOptions: RequestInit = { ...options, headers, credentials: 'include' };
   let res = await fetch(`${API_URL}${path}`, finalOptions); let data = await res.json();
-  if (res.status === 401) {
+  // A failed sign-in is not an expired authenticated session. Retrying the
+  // login request through /refresh replaces the useful credential error with
+  // a misleading "Session expired" message (especially in a clean browser).
+  if (res.status === 401 && path !== '/api/auth/login') {
     try {
       const newToken = await refreshAccessToken();
       headers['Authorization'] = `Bearer ${newToken}`;
