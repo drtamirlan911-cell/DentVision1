@@ -1,3 +1,65 @@
+## Unified audit checkpoint — 2026-12-12 (single consolidated candidate)
+
+The sole active integration candidate is PR #364 → `main`. It carries (1) supplier delivery-zone and seller-safe multi-supplier fulfillment work, (2) the authentication/context corrections formerly tracked in #363, and (3) project-control documentation formerly tracked in #365. The original #363/#365 branches are preserved as source history and are not separate merge targets.
+
+### Consolidated findings to verify
+
+- **Authentication:** login email is trimmed and lowercased before failed-attempt accounting and user lookup. Super Admin login without an explicit clinic clears clinic context; ordinary users retain the default clinic resolver. Clinic switching rotates only the current session within a transaction and audits the context change.
+- **Supplier ownership:** persisted order-line seller snapshots remain authoritative; legacy lines use the defined legacy seller fallback. Shipment creation and delivery confirmation fail closed for unowned/malformed lines. Multi-supplier orders complete only when all represented suppliers have delivered.
+- **Delivery-zone safety:** supplier owner/manager write scope, audit logging, soft deactivation, active-zone filtering and city matching remain enforced. A selected zone is not a checkout charge until per-supplier immutable price snapshots and settlement logic exist.
+- **Idempotency:** repeated delivery proof must not duplicate cashback transfer/restock; pending ledger claim and transactional shipment audit remain covered.
+- **Documentation:** project context, execution plan/log, release blockers and acceptance matrix now identify one active PR and preserve NOT READY status. Historical checkpoints are not current branch instructions.
+
+**Verification caveat:** the last pre-consolidation #364 head was `352a15be3a3560823622e2c227fef4743c6650ba`; its CI was still in progress while QG and RB-034 succeeded. No full-CI pass is claimed for that head or the consolidated head until exact-SHA workflows complete.
+
+**Audit decision: NOT READY.** Main's Role & Context E2E baseline failure and all outstanding operational/security/clinical acceptance blockers remain open. Code and contract tests are not production or clinical certification.
+
+---
+
+## Current system audit — 2026-12-12 (mainline and partner-flow reconciliation)
+
+**Audited baseline:** `main` at `9a60b707f431a69fb8964f8b419cf49c4e80a903`. This audit is a source/test review checkpoint, not a clinical, financial or production certification.
+
+### Integration and source-of-truth reconciliation
+
+- PR #355 merged into main as `f8820e5802d31c67df52327965a853a1cf96d087` on 2026-12-12, preserving 193 files and +11,495 lines of medical-laboratory queues, IAM/branch scopes, assignment and result-lifecycle work. #356 is included. Recovery ref `backup/pr355-preserve-20261212` remains preserved at `d2a00476834f6e45bd1cdcd8a4f5b8ac8ef3297b`.
+- The 2026-12-04 one-branch checkpoint is historical. Current integration target is main; active feature work stays in independent review branches until current exact-head gates and reviews pass.
+- The authoritative product/UX/IAM/economic sources remain Master Spec v5.0, Product DNA, Cabinet UX standard, IAM/role matrices and Partner Economics v1.3. No parallel role or finance truth is introduced.
+- PR #364 is the active supplier-zone implementation candidate. It combines the newer buyer/shop/supplier UI line with selectively reconciled secure delivery logic from #361. The old #361 branch remains open/preserved for remaining unique-diff review; it is not safe to merge both overlapping supplier PRs wholesale.
+
+### Verified code-level findings and corrections on review branches
+
+1. **Supplier order ownership and shipment integrity — #364 candidate:** shipment creation and delivery confirmation now lock the order row and authorize the supplier against persisted order-line seller IDs. Legacy lines without seller snapshots fall back to live product ownership; seller-snapshotted lines do not change ownership when the product catalog record changes. Missing/malformed evidence fails closed.
+2. **Multi-supplier delivery — #364 candidate:** order completion uses all unique sellers represented in order-line snapshots and requires a delivered shipment from each. Mixed old/new snapshots include the legacy order-level primary supplier for unassigned lines. Cashback release/restock is triggered only on the single successful transition to delivered, not on every seller callback.
+3. **Supplier historical order view — #364 candidate:** supplier dashboard filters line items by persisted seller snapshot first and uses current product ownership only for legacy rows. This avoids historical cases disappearing from the original seller's cabinet after catalog ownership changes.
+4. **Supplier test contracts — #364 candidate:** added unit coverage for persisted seller authority, live-product fallback, missing/malformed context, mixed seller/legacy rows and all-seller completion. Shipment contracts cover line ownership, multi-supplier finalization and seller-history visibility. Return-response test now scopes the no-shipment-helper assertion to its own route instead of incorrectly banning the helper from the entire router module.
+5. **Supplier zones — #364 candidate:** owner/manager mutation routes use active supplier context and write audit events; deactivation is soft, not destructive. Buyer discovery excludes inactive zones and matches the selected city. Exact checkout price integration remains deliberately out of scope until a per-supplier delivery line and immutable price snapshot are designed.
+6. **Authentication — #363 candidate:** login email is trimmed/lowercased before failed-attempt keying and user lookup. The stale source-contract assertion was updated to cover explicit Super Admin context clearing, regular user default clinic behavior and transactional current-session rotation. The source/test change is not accepted until full exact-head CI completes.
+7. **Partner API and economics — superseded PR #357:** the ten changed paths were compared with current main. The Super Admin-only Partner Program boundary, vertical allow-list, shared 800 bps standard supplier rate, legal onboarding/backfill, non-destructive `if (existing) continue` behavior, access tests and finance UI change are already in main. Main's two E2E files are newer and still include the narrow navigation-cancellation helper. PR #357 was closed as redundant; its branch/commits are preserved. The current economic authority remains Partner Economics v1.3 Section 8: 8% standard, 6% high-volume, 4–5% strategic, settled only on eligible transactions.
+8. **Role-design E2E locator — #364 candidate:** supplier delivery-zone heading selectors now use exact matching where the page heading and nested empty-state heading share text.
+
+### Exact verification state at checkpoint
+
+- Main Quality Gates had successful runs, but main full CI `48949517420` failed the Role & Context E2E gate. The failing diagnostics include unresolved API and lazy-loaded module requests on real role journeys and supplier-manager auth-me/refresh 401s. This is a real acceptance gap; do not loosen the 20-second request drain, suppress live requests, or skip role tests.
+- PR #364 latest head `5cb6a132662f291e76100f8d2d157900165951a7`: CI `48979809660` has four jobs running; RB-034 `48979809611` succeeded and Quality Gate `48979809633` succeeded. The candidate also includes transactional audit logs, repeat-proof retries for cashback/restock, conditional pending-ledger claims before transfers, and consistent historical seller ownership. Full exact-head CI is still required.
+- PR #363 head `0ad5904a2e6646a3c99dadee66e06387b197925c`: QG runs `48977445084` and `48977441613` succeeded; CI `48977445025` has remained in the Role & Context release gate since 13:02:45Z. All previous lint and E2E/browser/mobile steps succeeded; full gate outcome unresolved.
+- PR #357's earlier CI `48917503685` failed its E2E role/context stage; QG `48917503692` and RB-034 `48917503633` succeeded on its old head. It is based on stale main and needs synchronization before any merge decision.
+- PR #361's earlier CI `48942882420` failed while its QG runs succeeded. Its return contract's global assertion conflicts with the shipment helper added in the same file; the scoped correction is in #364, not yet backported to #361.
+- Vercel Preview status on an earlier #364 attempt failed with an account build-rate limit, not an application compilation result. It is not a source success or failure; a fresh READY Preview is still required.
+
+### Security, data, business and operational boundaries
+
+- **Authorization:** RB-035 remains OPEN; a complete route × role × tenant × organization × clinic × branch × session-state × mutation matrix has not been accepted. Passing source contracts or role screenshots cannot certify server-side object ownership.
+- **PHI and encryption:** RB-029 remains P0/OPEN. Keyring/cipher source support does not prove old-key retention in the real secret manager, historical-data inventory, worker drain, backfill, rollback, restore or operator approval. No historical PHI was queried as part of this audit.
+- **Financial correctness:** checkout delivery amount cannot be trusted from client-selected zone UI. Do not consume the zone tariff in checkout until per-supplier delivery allocation, server-side recomputation, persisted price snapshots, rounding, refunds and ledger reconciliation have tests. Never rewrite completed settlements or auto-reprice historical suppliers.
+- **Supplier returns and fulfillment:** seller reply is evidence for platform adjudication; it must not close the dispute or trigger refunds itself. Shipment proof remains separate from order status. A full accepted supplier journey through payout/refund/reconciliation is still missing.
+- **Clinical workflows:** code-level medical-lab queues and release safeguards do not prove analyzer/LIS/DICOM/PACS hardware integration, clinician sign-off or regulatory/clinical acceptance.
+- **External operations:** no production/staging DB, PHI, credentials/secrets, payments, legal signatures or deployments were accessed or changed. All corrections enumerated above are code/test commits on review branches.
+
+**Audit decision:** source reconciliation is materially improved, but the system remains **NOT READY**. Continue with exact-head CI/root-cause fixes, supplier lifecycle E2E, full clinic/partner role matrix and independent external/operational acceptance.
+
+---
+
 ## Security audit reconciliation — 2026-11-30 (RB-029 / RB-035, PR #353)
 
 - **Audited source:** `drtamirlan911-cell/DentVision1`; candidate PR #353 / `integrate/jarvis-product-knowledge-20261125`; source HEAD before documentation: `87c3c5db2c741d8a543f34c9c3b48e8a735c9b74`. Master Spec v5.0 and Cabinet UX standard remain normative. PR OPEN / not merged.
