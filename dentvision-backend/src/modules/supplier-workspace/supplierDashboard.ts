@@ -53,7 +53,7 @@ export interface SupplierInsight {
   metric?: number;
 }
 
-function parseOrderItems(raw: unknown): Array<{ productId?: string; product_id?: string; name?: string; qty?: number; price?: number; quantity?: number }> {
+function parseOrderItems(raw: unknown): Array<{ productId?: string; product_id?: string; supplierId?: string; supplier_id?: string; name?: string; qty?: number; price?: number; quantity?: number }> {
   if (!Array.isArray(raw)) return [];
   return raw as any[];
 }
@@ -108,7 +108,11 @@ export async function getSupplierOrders(supplierId: string) {
       const items = parseOrderItems(order.items)
         .filter((it) => {
           const pid = itemProductId(it);
-          return pid && productIds.has(pid);
+          if (!pid) return false;
+          const lineSupplierId = String(it.supplier_id ?? it.supplierId ?? '').trim();
+          // Persisted seller identity remains authoritative after catalogue ownership changes.
+          // Older order snapshots without it use the live product owner as a legacy fallback.
+          return lineSupplierId ? lineSupplierId === supplierId : productIds.has(pid);
         })
         .map((it) => {
           const pid = itemProductId(it)!;
