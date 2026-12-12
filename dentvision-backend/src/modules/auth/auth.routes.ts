@@ -64,8 +64,12 @@ async function buildSignInPayload(user: SignInUser, req: any, res: any, requeste
   // No explicit switch during login must keep the canonical default-context
   // resolver available to non-clinic participants. Explicit null is only used
   // when the caller intentionally clears an active clinic context.
-  const contextClinicId = requestedClinicId === undefined ? user.memberships[0]?.clinicId : requestedClinicId;
-  const authContext = requestedClinicId === null
+  const clearContext = requestedClinicId === null
+    || (requestedClinicId === undefined && user.role === 'SUPERADMIN');
+  const contextClinicId = requestedClinicId === undefined
+    ? (user.role === 'SUPERADMIN' ? undefined : user.memberships[0]?.clinicId)
+    : requestedClinicId;
+  const authContext = clearContext
     ? await resolveAuthContext(user.id, { clearContext: true })
     : contextClinicId === undefined
       ? await resolveAuthContext(user.id)
