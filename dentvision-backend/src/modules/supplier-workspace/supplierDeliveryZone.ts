@@ -15,7 +15,7 @@ function hasOwn(value: Record<string, unknown>, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(value, key);
 }
 
-function parseInteger(value: unknown, label: string, minimum: number, maximum: number): number | null {
+function parseInteger(value: unknown, minimum: number, maximum: number): number | null {
   if (typeof value === 'string' && !/^\d+$/.test(value.trim())) return null;
   if (typeof value !== 'string' && typeof value !== 'number') return null;
   const parsed = typeof value === 'number' ? value : Number(value.trim());
@@ -67,7 +67,7 @@ export function parseSupplierDeliveryZoneInput(
   }
 
   if (hasOwn(body, 'cost')) {
-    const cost = parseInteger(body.cost, 'Стоимость', 0, 10_000_000);
+    const cost = parseInteger(body.cost, 0, 10_000_000);
     if (cost === null) return { ok: false, error: 'Стоимость должна быть целым числом от 0 до 10 000 000 ₸' };
     data.cost = cost;
   } else if (!partial) {
@@ -78,7 +78,7 @@ export function parseSupplierDeliveryZoneInput(
     if (body.freeFrom === null || body.freeFrom === '') {
       data.freeFrom = null;
     } else {
-      const freeFrom = parseInteger(body.freeFrom, 'Порог бесплатной доставки', 1, 1_000_000_000);
+      const freeFrom = parseInteger(body.freeFrom, 1, 1_000_000_000);
       if (freeFrom === null) return { ok: false, error: 'Порог бесплатной доставки должен быть положительным целым числом' };
       data.freeFrom = freeFrom;
     }
@@ -88,7 +88,7 @@ export function parseSupplierDeliveryZoneInput(
     if (body.estimatedDays === null || body.estimatedDays === '') {
       data.estimatedDays = null;
     } else {
-      const days = parseInteger(body.estimatedDays, 'Срок доставки', 1, 365);
+      const days = parseInteger(body.estimatedDays, 1, 365);
       if (days === null) return { ok: false, error: 'Срок доставки должен быть от 1 до 365 дней' };
       data.estimatedDays = days;
     }
