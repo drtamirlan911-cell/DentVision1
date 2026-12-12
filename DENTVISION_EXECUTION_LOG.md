@@ -14,7 +14,11 @@ Functional changes are committed on the existing PR #364 branch `feat/supplier-d
 - `6522d46fcf028afa9e10c42cc246c68a51e467e6` — normalized city comparison in delivery zones and calculator.
 - `2fc5dd246dcd9e7a168821545abb1abc727ee070` — route-semantic tests for selected-city filtering before cheapest-zone selection.
 - `3b5561e21ce54984b40cf99f3e3d7b25b8e0f2b4` — explicit `number | null` delivery cost in Marketplace UI.
-- `d1473072ce656d802b5dd340ac1e55fb34fbaa63` — local `deliveryInfo` narrowing for safe rendering; latest audited PR #364 head.
+- `d1473072ce656d802b5dd340ac1e55fb34fbaa63` — local `deliveryInfo` narrowing for safe rendering.
+- `e28032b77a45074a1a4a6d98fa1902214fdaeb5c` — atomically claims pending cashback ledger rows before balanced transfer.
+- `15c7a029a5b3b0a6139c2c3d1e4e43bd819642fb` — tests cashback release concurrency and transfer ordering.
+- `46521ed52e4dfd85ea2ebcdd2004cf2c373e2b5e` — writes shipment/delivery audit in the transaction and retries post-delivery effects on identical proof.
+- `729baf601e32440cc7308d18ec86947e45e130a0` — shipment contract tests for transactional audit and repeat-proof recovery; latest audited PR #364 head.
 
 The candidate currently has successful Quality Gate and RB-034 checks; full CI is pending without a returned job list. Do not infer a pass until the CI workflow actually completes.
 
