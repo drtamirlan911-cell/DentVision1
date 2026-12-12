@@ -1215,7 +1215,7 @@ shopRouter.get('/delivery-preview', async (req, res) => {
           orderBy: { cost: 'asc' },
         })
       : [];
-    // Group by supplier: cheapest zone = default delivery
+    // Preview only the cheapest active zone that explicitly covers the selected city.
     const bySupplier: Record<string, { minCost: number; freeFrom: number | null; days: number | null; zoneName: string }> = {};
     const normalizedCity = city.toLocaleLowerCase('ru-RU');
     for (const z of zones) {
