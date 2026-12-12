@@ -141,7 +141,7 @@ export default function SupplierWorkspace() {
   const [deliveryZonesError, setDeliveryZonesError] = useState(false)
   const [deliveryZoneSaving, setDeliveryZoneSaving] = useState(false)
   const [deliveryZoneEditingId, setDeliveryZoneEditingId] = useState<string | null>(null)
-  const [deliveryZoneForm, setDeliveryZoneForm] = useState({ name: '', cities: '', cost: '0', freeFrom: '', estimatedDays: '' })
+  const [deliveryZoneForm, setDeliveryZoneForm] = useState({ name: '', cities: '', cost: '', freeFrom: '', estimatedDays: '' })
   const [returnResponseDispute, setReturnResponseDispute] = useState<any>(null)
   const [returnResponseNote, setReturnResponseNote] = useState('')
   const [returnResponseSaving, setReturnResponseSaving] = useState(false)
@@ -169,7 +169,7 @@ export default function SupplierWorkspace() {
     setDeliveryZonesError(false)
     setDeliveryZoneSaving(false)
     setDeliveryZoneEditingId(null)
-    setDeliveryZoneForm({ name: '', cities: '', cost: '0', freeFrom: '', estimatedDays: '' })
+    setDeliveryZoneForm({ name: '', cities: '', cost: '', freeFrom: '', estimatedDays: '' })
     setReturnResponseDispute(null)
     setReturnResponseNote('')
     setQuickPrice({})
@@ -378,7 +378,7 @@ export default function SupplierWorkspace() {
 
   const resetDeliveryZoneForm = () => {
     setDeliveryZoneEditingId(null)
-    setDeliveryZoneForm({ name: '', cities: '', cost: '0', freeFrom: '', estimatedDays: '' })
+    setDeliveryZoneForm({ name: '', cities: '', cost: '', freeFrom: '', estimatedDays: '' })
   }
 
   const handleEditDeliveryZone = (zone: any) => {
@@ -404,7 +404,7 @@ export default function SupplierWorkspace() {
 
     if (name.length < 2 || name.length > 100) { toast.error('Название зоны: от 2 до 100 символов'); return }
     if (!cities.length || cities.length > 30) { toast.error('Укажите от 1 до 30 городов или регионов'); return }
-    if (!Number.isSafeInteger(cost) || cost < 0 || cost > 10_000_000) { toast.error('Стоимость должна быть целым числом от 0 до 10 000 000 ₸'); return }
+    if (!deliveryZoneForm.cost.trim() || !Number.isSafeInteger(cost) || cost < 0 || cost > 10_000_000) { toast.error('Стоимость должна быть целым числом от 0 до 10 000 000 ₸'); return }
     if (freeFrom !== null && (!Number.isSafeInteger(freeFrom) || freeFrom < 1 || freeFrom > 1_000_000_000)) { toast.error('Порог бесплатной доставки должен быть положительным целым числом'); return }
     if (estimatedDays !== null && (!Number.isSafeInteger(estimatedDays) || estimatedDays < 1 || estimatedDays > 365)) { toast.error('Срок доставки должен быть от 1 до 365 дней'); return }
 
@@ -1298,7 +1298,7 @@ export default function SupplierWorkspace() {
                     <Input label="Срок, дней" type="number" value={deliveryZoneForm.estimatedDays} onChange={(event) => setDeliveryZoneForm((value) => ({ ...value, estimatedDays: event.target.value }))} placeholder="Не задан" />
                   </div>
                   <div className="flex justify-end">
-                    <Button className="min-h-11" loading={deliveryZoneSaving} disabled={deliveryZoneSaving || !deliveryZoneForm.name.trim() || !deliveryZoneForm.cities.trim()} onClick={() => void handleSaveDeliveryZone()}>
+                    <Button className="min-h-11" loading={deliveryZoneSaving} disabled={deliveryZoneSaving || !deliveryZoneForm.name.trim() || !deliveryZoneForm.cities.trim() || !deliveryZoneForm.cost.trim()} onClick={() => void handleSaveDeliveryZone()}>
                       {deliveryZoneEditingId ? 'Сохранить изменения' : 'Создать зону'}
                     </Button>
                   </div>
