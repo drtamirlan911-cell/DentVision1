@@ -23,7 +23,7 @@
 ### Exact verification state at checkpoint
 
 - Main Quality Gates had successful runs, but main full CI `48949517420` failed the Role & Context E2E gate. The failing diagnostics include unresolved API and lazy-loaded module requests on real role journeys and supplier-manager auth-me/refresh 401s. This is a real acceptance gap; do not loosen the 20-second request drain, suppress live requests, or skip role tests.
-- PR #364 head `0f7a4306214ec4b9f8b4934f27434761a9920cf4`: CI `48977934604` remains PENDING and has not exposed jobs; RB-034 `48977934627` and Quality Gate `48977934621` completed SUCCESS. Previous ancestor statuses do not certify the head.
+- PR #364 latest head `d1473072ce656d802b5dd340ac1e55fb34fbaa63`: CI `48978985051`, RB-034 `48978985140`, and Quality Gate `48978985111` are running. Previous head CI/QG caught two TS2531 errors from nullable delivery tariff handling; latest head narrows a local deliveryInfo before rendering. Current head must pass the fresh checks.
 - PR #363 head `0ad5904a2e6646a3c99dadee66e06387b197925c`: Quality Gate runs `48977445084` and `48977441613` succeeded; CI `48977445025` was in progress at last read.
 - PR #357's earlier CI `48917503685` failed its E2E role/context stage; QG `48917503692` and RB-034 `48917503633` succeeded on its old head. It is based on stale main and needs synchronization before any merge decision.
 - PR #361's earlier CI `48942882420` failed while its QG runs succeeded. Its return contract's global assertion conflicts with the shipment helper added in the same file; the scoped correction is in #364, not yet backported to #361.
