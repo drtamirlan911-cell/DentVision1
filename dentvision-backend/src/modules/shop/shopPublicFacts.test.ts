@@ -52,16 +52,32 @@ describe('Marketplace delivery preview city matching', () => {
     shopRoutes.indexOf("shopRouter.get('/delivery-preview'"),
     shopRoutes.indexOf("shopRouter.get('/products/:id/offers'"),
   );
+  const calculatorRoute = shopRoutes.slice(
+    shopRoutes.indexOf("shopRouter.get('/delivery-calc'"),
+    shopRoutes.indexOf("shopRouter.get('/delivery-preview'"),
+  );
 
-  it('requires an explicitly selected city and active supplier zones', () => {
+  it('requires a selected city and only queries active supplier zones for the preview', () => {
     expect(previewRoute).toContain('supplierIds.length && city');
-    expect(previewRoute).toContain("isActive: true");
-    expect(previewRoute).toContain("coveredCity.trim().toLocaleLowerCase('ru-RU') === city.toLocaleLowerCase('ru-RU')");
+    expect(previewRoute).toContain("where: { supplierId: { in: supplierIds as string[] }, isActive: true }");
+    expect(previewRoute).toContain('const normalizedCity = city.toLocaleLowerCase');
+    expect(previewRoute).toContain('zoneCity.trim().toLocaleLowerCase');
+    expect(previewRoute).toContain('if (!coversSelectedCity) continue;');
   });
 
-  it('does not select the cheapest zone across unrelated cities', () => {
-    expect(previewRoute).toContain('const matchingZones = zones.filter');
-    expect(previewRoute).toContain('for (const zone of matchingZones)');
-    expect(previewRoute).not.toContain('for (const z of zones)');
+  it('selects the cheapest zone only after the requested city has been matched', () => {
+    const cityGuard = previewRoute.indexOf('if (!coversSelectedCity) continue;');
+    const cheapestSelection = previewRoute.indexOf('if (!bySupplier[z.supplierId]');
+    expect(cityGuard).toBeGreaterThanOrEqual(0);
+    expect(cheapestSelection).toBeGreaterThan(cityGuard);
+  });
+
+  it('uses the same trimmed case-insensitive city comparison in the selector and calculator', () => {
+    const selectorRoute = shopRoutes.slice(
+      shopRoutes.indexOf("shopRouter.get('/delivery-zones'"),
+      shopRoutes.indexOf("shopRouter.get('/delivery-calc'"),
+    );
+    expect(selectorRoute).toContain("coveredCity.trim().toLocaleLowerCase('ru-RU') === normalizedCity");
+    expect(calculatorRoute).toContain("coveredCity.trim().toLocaleLowerCase('ru-RU') === normalizedCity");
   });
 });
