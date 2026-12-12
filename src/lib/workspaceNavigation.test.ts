@@ -157,6 +157,16 @@ describe('workspace home navigation', () => {
     expect(getWorkspaceHomeTarget({ scopeType, roleKey })?.path).toBe(path)
   })
 
+  it('shows delivery-zone management to supplier owners and managers only', () => {
+    for (const role of ['owner', 'manager']) {
+      const items = getWorkspaceNavigationGroups('SUPPLIER', role).flatMap((entry) => entry.items);
+      expect(items.find((entry) => entry.id === 'delivery')?.path).toBe('/supplier?tab=delivery');
+    }
+
+    const sellerItems = getWorkspaceNavigationGroups('SUPPLIER', 'seller').flatMap((entry) => entry.items);
+    expect(sellerItems.map((entry) => entry.id)).not.toContain('delivery');
+  });
+
   it('shows lecturer finance as a separate workspace route from analytics', () => {
     const items = getWorkspaceNavigationGroups('LECTURER', 'lecturer').flatMap((entry) => entry.items)
     expect(items.map((entry) => entry.path)).toContain('/school/workspace?tab=analytics')
