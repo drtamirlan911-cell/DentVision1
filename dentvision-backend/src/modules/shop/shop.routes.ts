@@ -991,6 +991,11 @@ shopRouter.get('/suppliers', async (req, res) => {
       },
       include: {
         _count: { select: { products: true } },
+        deliveryZones: {
+          where: { isActive: true },
+          orderBy: [{ cost: 'asc' }, { name: 'asc' }],
+          select: { name: true, cities: true, cost: true, freeFrom: true, estimatedDays: true },
+        },
       },
       orderBy: { name: 'asc' },
       take: 100,
@@ -1003,6 +1008,15 @@ shopRouter.get('/suppliers', async (req, res) => {
       product_count: s._count.products,
       city: resolveSupplierCity(s),
       legalAddress: s.legalAddress,
+      delivery_zones: s.deliveryZones.map((zone) => ({
+        name: zone.name,
+        cities: Array.isArray(zone.cities)
+          ? zone.cities.filter((city): city is string => typeof city === 'string')
+          : [],
+        cost: zone.cost,
+        free_from: zone.freeFrom,
+        estimated_days: zone.estimatedDays,
+      })),
     }));
     res.json({ ok: true, data });
   } catch (error) {
