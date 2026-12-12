@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client';
 
 import { env } from './config.js';
 import prisma from './lib/prisma.js';
+import { STANDARD_SUPPLIER_TAKE_RATE_BPS, STANDARD_SUPPLIER_TAKE_RATE_PERCENT } from './modules/billing/partnerEconomics.js';
 import { eventBus } from './modules/events/index.js';
 import { getEventOrchestrator } from './modules/ai/os/index.js';
 import { startReminderCronInterval } from './jobs/reminderCron.js';
@@ -39,7 +40,7 @@ const LEGAL_SEED_TEMPLATES: Array<{ type: string; name: string; description: str
   {
     type: 'SUPPLIER_AGREEMENT',
     name: 'Агентский договор с поставщиком',
-    description: 'Агентский договор с поставщиками маркетплейса (фиксированная комиссия 10%)',
+    description: 'Агентский договор с поставщиками маркетплейса (стандартная комиссия 8%)',
     variables: ['SupplierName', 'SupplierBIN', 'SupplierDirector', 'SupplierDirectorDoc', 'SupplierDirectorTitle', 'SupplierAddress', 'SupplierBank', 'SupplierBIC', 'SupplierKBE', 'SupplierIBAN', 'SupplierPhone', 'SupplierEmail', 'CommissionRate', 'ContractNumber'],
     content: [
       '<h2>АГЕНТСКИЙ ДОГОВОР № {{ContractNumber}}</h2>',
@@ -1295,7 +1296,7 @@ async function main() {
     console.error('[LEGAL] Template seed failed (non-fatal):', err);
   }
 
-  // ─── Supplier legal partners backfill (existing suppliers get agreement + 10% commission) ───
+  // ─── Supplier legal partners backfill (existing suppliers get agreement + canonical 8% standard rate) ───
   try {
     const legalAdmin = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
       `SELECT id FROM "users" WHERE role IN ('SUPERADMIN','ADMIN') LIMIT 1`,
@@ -1320,12 +1321,12 @@ async function main() {
           iban: '',
           phone: s.phone || '',
           email: s.email || '',
-          commission: 10,
+          commission: STANDARD_SUPPLIER_TAKE_RATE_PERCENT,
         }, legalAdmin[0].id);
-        await prisma.supplier.update({ where: { id: s.id }, data: { commissionRate: 1000 } });
+        await prisma.supplier.update({ where: { id: s.id }, data: { commissionRate: STANDARD_SUPPLIER_TAKE_RATE_BPS } });
         onboarded++;
       }
-      if (onboarded) console.log(`[LEGAL] Onboarded ${onboarded} existing supplier legal partners (10% commission)`);
+      if (onboarded) console.log(`[LEGAL] Onboarded ${onboarded} existing supplier legal partners (8% standard commission)`);
     }
   } catch (err) {
     console.warn('[LEGAL] Supplier legal backfill failed (non-fatal):', err);
