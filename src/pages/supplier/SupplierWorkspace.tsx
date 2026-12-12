@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import {
   Store, Package, Wallet, BarChart3, Plus, Trash2, CheckCircle2, Clock,
   ShieldCheck, Building2, Sparkles, TrendingUp, AlertTriangle, RotateCcw,
-  Megaphone, Tag, Star, Truck, ArrowRight, Box, Percent, Camera, ImageIcon, Users,
+  Megaphone, Tag, Star, Truck, MapPin, ArrowRight, Box, Percent, Camera, ImageIcon, Users,
 } from 'lucide-react'
 import * as api from '@/utils/api'
 import { useAuth, useAuthStore } from '@/store/auth.store'
@@ -136,6 +136,12 @@ export default function SupplierWorkspace() {
   const [deliveryOrder, setDeliveryOrder] = useState<any>(null)
   const [deliveryForm, setDeliveryForm] = useState({ proofUrl: '', recipientName: '', note: '' })
   const [deliverySaving, setDeliverySaving] = useState(false)
+  const [deliveryZones, setDeliveryZones] = useState<any[]>([])
+  const [deliveryZonesLoading, setDeliveryZonesLoading] = useState(false)
+  const [deliveryZonesError, setDeliveryZonesError] = useState(false)
+  const [deliveryZoneSaving, setDeliveryZoneSaving] = useState(false)
+  const [deliveryZoneEditingId, setDeliveryZoneEditingId] = useState<string | null>(null)
+  const [deliveryZoneForm, setDeliveryZoneForm] = useState({ name: '', cities: '', cost: '0', freeFrom: '', estimatedDays: '' })
   const [returnResponseDispute, setReturnResponseDispute] = useState<any>(null)
   const [returnResponseNote, setReturnResponseNote] = useState('')
   const [returnResponseSaving, setReturnResponseSaving] = useState(false)
@@ -158,6 +164,12 @@ export default function SupplierWorkspace() {
     setShipmentForm({ carrier: '', trackingNumber: '', trackingUrl: '' })
     setDeliveryOrder(null)
     setDeliveryForm({ proofUrl: '', recipientName: '', note: '' })
+    setDeliveryZones([])
+    setDeliveryZonesLoading(false)
+    setDeliveryZonesError(false)
+    setDeliveryZoneSaving(false)
+    setDeliveryZoneEditingId(null)
+    setDeliveryZoneForm({ name: '', cities: '', cost: '0', freeFrom: '', estimatedDays: '' })
     setReturnResponseDispute(null)
     setReturnResponseNote('')
     setQuickPrice({})
@@ -190,6 +202,30 @@ export default function SupplierWorkspace() {
     const allRule = rules.find((r: any) => r.scope === 'ALL' && r.active)
     if (allRule) setDefaultCb(String((allRule.rateBps / 100).toFixed(1)).replace(/\.0$/, ''))
   }, [isSupplierTokenCurrent])
+
+  const refreshDeliveryZones = useCallback(async (supplierToken: string) => {
+    const generation = requestGenerationRef.current
+    setDeliveryZonesLoading(true)
+    setDeliveryZonesError(false)
+    try {
+      const rows = await api.supplierWs.deliveryZones(supplierToken)
+      if (!isWorkspaceRequestCurrent(requestGenerationRef, generation) || !isSupplierTokenCurrent(supplierToken)) return
+      setDeliveryZones(Array.isArray(rows) ? rows : [])
+    } catch {
+      if (!isWorkspaceRequestCurrent(requestGenerationRef, generation) || !isSupplierTokenCurrent(supplierToken)) return
+      setDeliveryZones([])
+      setDeliveryZonesError(true)
+    } finally {
+      if (isWorkspaceRequestCurrent(requestGenerationRef, generation) && isSupplierTokenCurrent(supplierToken)) {
+        setDeliveryZonesLoading(false)
+      }
+    }
+  }, [isSupplierTokenCurrent])
+
+  useEffect(() => {
+    if (tab !== 'delivery' || !token || !canAccessSupplierWorkspaceTab('delivery', me?.myRole)) return
+    void refreshDeliveryZones(token)
+  }, [tab, token, me?.myRole, refreshDeliveryZones])
 
   const enterSupplier = useCallback(async (scopeId: string) => {
     const generation = beginWorkspaceRequest(requestGenerationRef)
@@ -330,6 +366,7 @@ export default function SupplierWorkspace() {
   }
 
   const canWrite = me?.myRole === 'owner' || me?.myRole === 'manager'
+  const canManageDelivery = canAccessSupplierWorkspaceTab('delivery', me?.myRole)
   const canViewFinance = canAccessSupplierWorkspaceTab('finance', me?.myRole)
   const activeSupplierContext = contexts.find((context) => context.scopeId === String(me?.id || ''))
   const supplierOrganizationId = activeSupplierContext?.organizationId
@@ -338,6 +375,74 @@ export default function SupplierWorkspace() {
   const products = dash?.products || []
   const kpis = dash?.kpis || {}
   const insights = dash?.insights || []
+
+  const resetDeliveryZoneForm = () => {
+    setDeliveryZoneEditingId(null)
+    setDeliveryZoneForm({ name: '', cities: '', cost: '0', freeFrom: '', estimatedDays: '' })
+  }
+
+  const handleEditDeliveryZone = (zone: any) => {
+    if (!canManageDelivery) return
+    setDeliveryZoneEditingId(String(zone.id))
+    setDeliveryZoneForm({
+      name: String(zone.name || ''),
+      cities: Array.isArray(zone.cities) ? zone.cities.join(', ') : '',
+      cost: String(zone.cost ?? 0),
+      freeFrom: zone.freeFrom == null ? '' : String(zone.freeFrom),
+      estimatedDays: zone.estimatedDays == null ? '' : String(zone.estimatedDays),
+    })
+  }
+
+  const handleSaveDeliveryZone = async () => {
+    const supplierToken = token
+    if (!supplierToken || !canManageDelivery) return
+    const name = deliveryZoneForm.name.trim()
+    const cities = [...new Set(deliveryZoneForm.cities.split(/[;,\\n]/).map((city) => city.trim()).filter(Boolean))]
+    const cost = Number(deliveryZoneForm.cost)
+    const freeFrom = deliveryZoneForm.freeFrom.trim() ? Number(deliveryZoneForm.freeFrom) : null
+    const estimatedDays = deliveryZoneForm.estimatedDays.trim() ? Number(deliveryZoneForm.estimatedDays) : null
+
+    if (name.length < 2 || name.length > 100) { toast.error('Название зоны: от 2 до 100 символов'); return }
+    if (!cities.length || cities.length > 30) { toast.error('Укажите от 1 до 30 городов или регионов'); return }
+    if (!Number.isSafeInteger(cost) || cost < 0 || cost > 10_000_000) { toast.error('Стоимость должна быть целым числом от 0 до 10 000 000 ₸'); return }
+    if (freeFrom !== null && (!Number.isSafeInteger(freeFrom) || freeFrom < 1 || freeFrom > 1_000_000_000)) { toast.error('Порог бесплатной доставки должен быть положительным целым числом'); return }
+    if (estimatedDays !== null && (!Number.isSafeInteger(estimatedDays) || estimatedDays < 1 || estimatedDays > 365)) { toast.error('Срок доставки должен быть от 1 до 365 дней'); return }
+
+    const payload = { name, cities, cost, freeFrom, estimatedDays }
+    setDeliveryZoneSaving(true)
+    try {
+      if (deliveryZoneEditingId) {
+        await api.supplierWs.updateDeliveryZone(supplierToken, deliveryZoneEditingId, payload)
+        toast.success('Зона доставки обновлена')
+      } else {
+        await api.supplierWs.createDeliveryZone(supplierToken, payload)
+        toast.success('Зона доставки создана')
+      }
+      resetDeliveryZoneForm()
+      await refreshDeliveryZones(supplierToken)
+    } catch (error: any) {
+      toast.error(error?.message || 'Не удалось сохранить зону доставки')
+    } finally {
+      if (isSupplierTokenCurrent(supplierToken)) setDeliveryZoneSaving(false)
+    }
+  }
+
+  const handleToggleDeliveryZone = async (zone: any) => {
+    const supplierToken = token
+    if (!supplierToken || !canManageDelivery) return
+    try {
+      if (zone.isActive) {
+        await api.supplierWs.deactivateDeliveryZone(supplierToken, String(zone.id))
+        toast.success('Зона доставки отключена')
+      } else {
+        await api.supplierWs.updateDeliveryZone(supplierToken, String(zone.id), { isActive: true })
+        toast.success('Зона доставки включена')
+      }
+      await refreshDeliveryZones(supplierToken)
+    } catch (error: any) {
+      toast.error(error?.message || 'Не удалось изменить статус зоны доставки')
+    }
+  }
 
   const handlePhotoFile = async (file: File | null) => {
     const supplierToken = token
@@ -1157,6 +1262,95 @@ export default function SupplierWorkspace() {
                         </CardContent>
                       </Card>
                     </motion.div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab === 'delivery' && canManageDelivery && (
+            <div className="space-y-4">
+              <div>
+                <h2 className="text-base font-semibold text-txt-primary">Зоны доставки</h2>
+                <p className="mt-1 text-sm text-txt-muted">
+                  Настройте города, тариф, порог бесплатной доставки и ожидаемый срок. Условия будут показаны покупателям только после сохранения.
+                </p>
+              </div>
+
+              <Card>
+                <CardContent className="space-y-3 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-txt-primary">
+                      {deliveryZoneEditingId ? 'Редактировать зону' : 'Добавить зону'}
+                    </h3>
+                    {deliveryZoneEditingId && (
+                      <Button size="sm" variant="ghost" className="min-h-11" disabled={deliveryZoneSaving} onClick={resetDeliveryZoneForm}>
+                        Отмена редактирования
+                      </Button>
+                    )}
+                  </div>
+                  <Input label="Название зоны *" value={deliveryZoneForm.name} onChange={(event) => setDeliveryZoneForm((value) => ({ ...value, name: event.target.value }))} placeholder="Алматы и область" />
+                  <Input label="Города и регионы *" value={deliveryZoneForm.cities} onChange={(event) => setDeliveryZoneForm((value) => ({ ...value, cities: event.target.value }))} placeholder="Алматы, Конаев, Талгар" />
+                  <p className="text-[11px] text-txt-muted -mt-2">Перечислите через запятую, точку с запятой или с новой строки.</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <Input label="Стоимость, ₸ *" type="number" value={deliveryZoneForm.cost} onChange={(event) => setDeliveryZoneForm((value) => ({ ...value, cost: event.target.value }))} placeholder="2500" />
+                    <Input label="Бесплатно от, ₸" type="number" value={deliveryZoneForm.freeFrom} onChange={(event) => setDeliveryZoneForm((value) => ({ ...value, freeFrom: event.target.value }))} placeholder="Не задано" />
+                    <Input label="Срок, дней" type="number" value={deliveryZoneForm.estimatedDays} onChange={(event) => setDeliveryZoneForm((value) => ({ ...value, estimatedDays: event.target.value }))} placeholder="Не задан" />
+                  </div>
+                  <div className="flex justify-end">
+                    <Button className="min-h-11" loading={deliveryZoneSaving} disabled={deliveryZoneSaving || !deliveryZoneForm.name.trim() || !deliveryZoneForm.cities.trim()} onClick={() => void handleSaveDeliveryZone()}>
+                      {deliveryZoneEditingId ? 'Сохранить изменения' : 'Создать зону'}
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {deliveryZonesLoading ? (
+                <ListSkeleton count={3} />
+              ) : deliveryZonesError ? (
+                <div role="alert" className="rounded-xl border border-warning/30 bg-warning/5 p-4 text-sm text-txt-secondary">
+                  <p>Не удалось загрузить зоны доставки.</p>
+                  <Button variant="secondary" size="sm" className="mt-3 min-h-11" onClick={() => token && void refreshDeliveryZones(token)}>Повторить</Button>
+                </div>
+              ) : deliveryZones.length === 0 ? (
+                <EmptyState icon={<Truck size={32} />} title="Зоны доставки ещё не настроены" description="Создайте первую зону. Пока зона не настроена, магазин не будет показывать доставку как бесплатную." />
+              ) : (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                  {deliveryZones.map((zone) => (
+                    <Card key={zone.id}>
+                      <CardContent className="space-y-3 p-4">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <h3 className="text-sm font-semibold text-txt-primary">{zone.name}</h3>
+                            <p className="mt-1 flex items-start gap-1.5 text-xs text-txt-muted">
+                              <MapPin size={13} className="mt-0.5 shrink-0" />
+                              {Array.isArray(zone.cities) && zone.cities.length ? zone.cities.join(', ') : 'Города не указаны'}
+                            </p>
+                          </div>
+                          <Badge variant={zone.isActive ? 'success' : 'outline'}>{zone.isActive ? 'Активна' : 'Отключена'}</Badge>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 rounded-lg bg-surface-2 p-3">
+                          <div>
+                            <p className="text-[11px] text-txt-muted">Тариф</p>
+                            <p className="mt-1 text-sm font-semibold text-txt-primary">{Number(zone.cost) === 0 ? 'Бесплатно' : fmtTenge(Number(zone.cost))}</p>
+                          </div>
+                          <div>
+                            <p className="text-[11px] text-txt-muted">Бесплатно от</p>
+                            <p className="mt-1 text-sm font-semibold text-txt-primary">{zone.freeFrom == null ? '—' : fmtTenge(Number(zone.freeFrom))}</p>
+                          </div>
+                          <div>
+                            <p className="text-[11px] text-txt-muted">Срок</p>
+                            <p className="mt-1 text-sm font-semibold text-txt-primary">{zone.estimatedDays == null ? 'Не указан' : `${zone.estimatedDays} дн.`}</p>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap justify-end gap-2">
+                          <Button variant="secondary" size="sm" className="min-h-11" onClick={() => handleEditDeliveryZone(zone)}>Изменить</Button>
+                          <Button variant={zone.isActive ? 'ghost' : 'secondary'} size="sm" className="min-h-11" onClick={() => void handleToggleDeliveryZone(zone)}>
+                            {zone.isActive ? 'Отключить' : 'Включить'}
+                          </Button>
+                        </div>
+                      </CardContent>
+                    </Card>
                   ))}
                 </div>
               )}
