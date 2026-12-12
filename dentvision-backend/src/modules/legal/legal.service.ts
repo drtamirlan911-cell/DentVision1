@@ -3,6 +3,7 @@ import { generateDocumentNumber, nextSequenceFromDb } from './legal.number.js';
 import { writeAuditLog } from './legal.audit.js';
 import { buildPlatformVars } from './legal.constants.js';
 import { getPlatformSettings } from './legal.platform-settings.js';
+import { STANDARD_SUPPLIER_TAKE_RATE_PERCENT } from '../billing/partnerEconomics.js';
 
 export async function getDashboardStats() {
   const [documents, partners, templates, expiringSoon] = await Promise.all([
@@ -150,8 +151,8 @@ export async function onboardPartner(data: any, createdBy: string) {
     DIAGNOSTIC_CENTER: 7,
     LABORATORY: 6,
     DENTAL_LAB: 8,
-    SUPPLIER: 8,
-    RESELLER: 8,
+    SUPPLIER: STANDARD_SUPPLIER_TAKE_RATE_PERCENT,
+    RESELLER: STANDARD_SUPPLIER_TAKE_RATE_PERCENT,
     EDUCATION_CENTER: null,
     LECTURER: null,
   };
