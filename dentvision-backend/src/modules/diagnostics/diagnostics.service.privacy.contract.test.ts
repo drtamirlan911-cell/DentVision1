@@ -36,7 +36,7 @@ describe('public diagnostic booking event and notification PHI contract', () => 
       /await emit\('diagnostics\.booking\.(?:created|status_changed)',\s*\{([\s\S]*?)\}\);/g,
     )].map((match) => match[1]);
 
-    expect(eventPayloads).toHaveLength(2);
+    expect(eventPayloads).toHaveLength(3);
     for (const payload of eventPayloads) {
       expect(payload).toMatch(/\bbookingId\s*:/);
       expect(payload).not.toMatch(/\b(?:patientName|patientPhone|studyId|date|time|notes)\s*:/);
@@ -48,7 +48,7 @@ describe('public diagnostic booking event and notification PHI contract', () => 
       /await notifyCenterStaff\([\s\S]*?\);/g,
     )].map((match) => match[0]);
 
-    expect(notificationCalls).toHaveLength(2);
+    expect(notificationCalls).toHaveLength(3);
     expect(notificationCalls.join('\n')).not.toMatch(
       /\bpatientName\b|\bpatientPhone\b|\bstudyId\b|\bstudy\.name\b|updated\.date/,
     );

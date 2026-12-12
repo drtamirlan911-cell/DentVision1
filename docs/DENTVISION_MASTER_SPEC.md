@@ -1144,11 +1144,58 @@ The comparison axes are:
 
 The goal is not “more screens”. The goal is that a clinic, diagnostic center, medical laboratory, dental laboratory, supplier or academy can run its real business from DentVision while participating safely in the larger ecosystem.
 
+
+## 23.1 Partner-owned acquisition and direct operating channels
+
+**Product invariant:** every partner is an independent business with its own demand generation, customer relationships, operating queue, pricing and revenue. Clinic referrals are one source of demand, never the only source of business.
+
+### Channel model
+
+Every partner workflow records a source channel at intake and preserves it through conversion, fulfillment, payment, settlement, refunds and analytics. The initial taxonomy is `CLINIC_REFERRAL`, `PUBLIC_ONLINE`, `WALK_IN`, `DIRECT_B2B`, `MARKETPLACE`, `ACADEMY_PUBLIC`, `EMPLOYER_PUBLIC`, `IMPORT` and `OTHER`. Source is reporting provenance, not permission; it never bypasses tenant scope, role checks, clinical eligibility, consent, payment or audit.
+
+### Diagnostic center
+
+A center must publish its eligible services/prices/location/availability, accept both clinic referrals and direct patient bookings, register walk-in patients at reception, and run the direct journey through a center-owned encounter/worklist, study acquisition, authorized report/result release, payment/receipt, follow-up and analytics. A public booking is only an intake request until accepted and converted into the governed diagnostic workflow. Direct encounters must not require or invent a clinic or referring doctor.
+
+### Medical laboratory
+
+A medical laboratory must expose its eligible tests/panels and branches for public discovery, support direct patient booking/order and reception walk-in intake, and process those orders through its own specimen accession, chain of custody, analysis, QC, independent validation, interpretation, authorized result release, payment and customer history. If a test requires a clinician's order, prescription, preparation or other prerequisite, the intake flow must enforce it. Walk-in is an acquisition channel, not permission to skip clinical controls.
+
+### Dental laboratory
+
+A dental laboratory is primarily an independent B2B manufacturing business, not a walk-in diagnostic provider. It must acquire and manage its own customer practices/dentists, including external practices that do not yet use a DentVision clinic account; receive direct quote requests and case orders; collect prescriptions/specifications/files; agree price and turnaround; manage production/QC/remakes/shipping; and invoice/reconcile receivables. Clinic-originated cases remain a separate source channel. Do not force every external customer into a fabricated clinic tenant.
+
+### Other partner verticals
+
+- **Supplier/manufacturer:** public storefront/catalogue, qualified buyer leads, quotes/orders, repeat purchasing, delivery and seller CRM; customers may be clinics or other eligible organizations.
+- **Academy/lecturer:** public course discovery, direct learner signup/enrollment, payment, learning, assessment and payout without a referring clinic.
+- **Employer/recruiter:** public vacancy discovery, direct candidate applications, pipeline, interview and offer workflows without a clinic intermediary.
+
+### Branch autonomy and branch-scoped operations
+
+A partner organization owns its own branches, opening hours, staff assignments, service availability, intake, operational queues and branch economics. A branch is a first-class business operating scope, not an address-only attribute.
+
+- Owners and authorized administrators may access permitted organization-wide views and branch rollups.
+- Branch-scoped managers, operators and reception staff may read and mutate only records belonging to their authenticated active branch.
+- The server derives branch scope from the active Organization, scoped PersonRole and active BranchMember; a client-provided branch ID is never proof of membership.
+- Public booking must resolve to a published active branch. A multi-branch partner without an unambiguous default/selected public branch must not receive a guessed booking.
+- Branch deactivation or membership revocation must remove queue access to existing as well as new records. Historical records retain provenance and are never reassigned merely to fill a branch queue.
+
+### Data and economics boundaries
+
+Direct customers belong to the partner's authorized tenant/customer scope. A clinic receives no automatic access to a partner's direct patient/customer records. Link or disclose information only through explicit authorization, consent and minimum-necessary policy. Direct partner orders must use partner-owned customer/encounter records or another canonical domain model; never create a fake clinic, doctor, referral or patient row merely to satisfy a legacy non-null foreign key.
+
+Partner economics must attribute gross sales, eligible service base, discounts, delivery/provider costs, commission, refunds and net payout to the correct source channel and partner. Source attribution is not a second finance ledger.
+
+### Acceptance gate
+
+A partner vertical is not independently business-ready until its owner demonstrates an end-to-end non-clinic acquisition journey with synthetic data: discovery/onboarding, direct intake, customer management, service/order execution, payment or receivable, receipt/result/delivery, refund/correction, audit and source-attributed analytics. Include cross-tenant denial and prove no customer data leaks to an unrelated clinic or partner.
+
 ## 24. Final product invariant
 
 **DentVision is one ecosystem with many legitimate centers of work.**
 
-A clinic is not the parent of a diagnostic center. A diagnostic center is not an attachment to a clinic. A medical laboratory is not a hidden tab. A dental laboratory is not a status field inside CRM. A supplier is not only a Shop seller. An academy is not only a course list.
+A clinic is not the parent of a diagnostic center. A diagnostic center is not an attachment to a clinic. A medical laboratory is not a hidden tab. A dental laboratory is not a status field inside CRM. A supplier is not only a Shop seller. An academy is not only a course list. A diagnostic center or laboratory is not only a destination for clinic referrals; every partner must acquire and serve its own customers through domain-appropriate direct channels.
 
 Each is an organization with its own:
 

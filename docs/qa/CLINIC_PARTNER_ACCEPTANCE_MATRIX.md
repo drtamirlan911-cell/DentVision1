@@ -1,9 +1,86 @@
+# Latest acceptance checkpoint — 2026-12-12
+
+
+## Financial settlement finding — 2026-12-12 (source audit)
+
+A source-level audit of `shop.routes.ts`, `payments.routes.ts`, `dentcash/spend.service.ts` and the supplier agreement identified a release-blocking accounting gap:
+
+- Checkout currently forms the payable amount as goods plus delivery, then deducts any DentCash redemption. The persisted order records delivery cost in metadata; the payment intent is for the residual amount after DentCash.
+- `settleOrderPayment` totals product lines by seller, then allocates the **entire payment.amount** proportionally across those seller totals. It does not separately allocate the delivery component.
+- Supplier agreement `legal/contracts/supplier-agreement.md` §4.1 explicitly defines the platform commission base as the value of goods excluding VAT, delivery and other overhead. The current settlement input therefore does not prove that the commission base matches the contract when a delivery charge is present.
+- `spendDentCash` debits the user's DentCash wallet and credits the platform holding wallet. The ledger and settlement contract must explicitly state how seller-funded DentCash redemptions, platform-funded promotions and multi-supplier orders affect each supplier's gross receivable; do not infer that policy from the UI.
+- The current checkout page fetches delivery zones but has no effective selected-zone control in the rendered checkout flow; its `delivery_zone_id` is not authoritative, and the order route ignores the supplied `delivery_method_id`. The server currently applies its fixed tariff. Do not advertise zone pricing as charged at checkout.
+
+**Required before delivery tariffs are charged or supplier settlement is accepted:** persist immutable server-computed snapshots that separate (1) goods gross and commissionable base per supplier, (2) delivery pass-through per supplier/logistics party, (3) DentCash / cash tender allocation and funding party, and (4) platform commission/refunds. Reconcile every component on partial/full refunds, cancellations, provider rejection/unknown outcomes and duplicate callbacks. Preserve exact minor-unit rounding and double-entry balance.
+
+**Required regression matrix:** one and multiple suppliers; supplied and unsupplied catalogue lines; zero/paid delivery; delivery free-threshold; no/partial/full DentCash; mixed seller-funded and platform-funded rewards; payment rejection/unknown; retries; partial and full returns; ledger reconciliation. Add focused tests for settlement arithmetic, not only order-state compare-and-set.
+
+No money movement or commission logic was changed during this audit because the authoritative disposition of delivery pass-through and DentCash funding must be reconciled with the partner economics/legal contract first. Keep delivery-zone values preview-only. Source checkpoint reviewed: `9d45580055931d5547ce20e18989c63f1264361c`. Its QG and RB-034 passed, CI was still running and Vercel status was success; all gates must be rerun for the next commit.
+
+
+
+
+
+## Exact-head verification checkpoint — 2026-12-12 (single integration line)
+
+- **Canonical target:** `drtamirlan911-cell/DentVision1`, target branch `main`. Continue only on PR **#364**, branch `feat/supplier-delivery-zone-mainline-20261212`. Verified source head before this documentation-only reconciliation: `6525141edd1f3cc07ac6aeca732074ec983edad5`; PR has 66 commits and 31 changed files (+1,487 / -132). No new feature or documentation branch is to be created.
+- **Consolidation state:** #355 is merged into main; its recovery ref `backup/pr355-preserve-20261212` remains at `d2a00476834f6e45bd1cdcd8a4f5b8ac8ef3297b`. #363 and #365 are closed unmerged, with their auth/context and project-control content represented in #364. #361 is closed unmerged; its 15 changed paths were compared with #364 and its supplier-zone, seller-ownership, delivery-preview, UI and navigation changes are represented in the single candidate. #357 is closed unmerged; its reviewed economics/security changes are present on main. #351 is closed unmerged; selected Jarvis/product-knowledge and partner-workspace source files are present on main (including productKnowledge, partnerWorkspaceTools, educationWorkspaceTools and employerWorkspaceTools). Do not merge any historical branch wholesale.
+- **Exact-head CI evidence on `6525141edd1f3cc07ac6aeca732074ec983edad5`:** CI run `48982816030` succeeded across E2E, backend lint, frontend lint and lint-test. E2E steps succeeded for the core suite, browser UX, mobile design, Role & Context design, Visual Agent, business-owner journeys, organization-owner lifecycle, Playwright CLI browser smoke and visual-evidence validation. Quality Gate run `48982816087` succeeded. RB-034 Context Diagnostic run `48982816034` succeeded. These results certify this source head only; any later commit requires fresh exact-head checks.
+- **Preview / governance:** the GitHub combined status contains a Vercel failure whose target identifies a build-rate-limit/plan limit. This is not a passing Preview: deployment preview evidence remains unavailable. The current main branch metadata reports branch protection disabled (`protected=false`, required checks enforcement off); RB-033 remains open and must be addressed in repository settings.
+- **Release decision: NOT READY.** Green CI/QG/RB-034 on this PR do not equal release certification. RB-029 PHI lifecycle/key rollout/retention/restore, RB-031 WebKit/CORS/WebSocket, RB-033 branch protection, RB-035 complete route × role × tenant × organization × clinic × branch × session × mutation evidence, supplier multi-seller checkout price snapshots/refunds/settlement, legal/EDS, provider acceptance, DICOM/PACS/LIS, Android, staging/restore and full clinic/partner vertical acceptance remain open or partial.
+- **Supplier checkout safety:** delivery zones remain a buyer preview only. Do not add their amounts to checkout until delivery is allocated per supplier, recomputed server-side, stored as immutable order-price snapshots, and covered by refund and settlement reconciliation.
+- **Safety boundary:** main and the #355 recovery ref are untouched by this checkpoint. No production/staging data, PHI, credentials, payment provider, legal signatures or deployment settings were changed.
+
+
+## Exact candidate test coverage
+
+The current #364 exact-head CI passed the core E2E suite, browser UX, mobile design, Role & Context design release gate, Visual Agent role runs, business-owner journeys and organization-owner lifecycle. Quality Gate and RB-034 also passed. Visual artifacts were uploaded and the workflow's evidence-validation step passed. These results establish automated candidate coverage only; they do not close the full route/role/tenant/branch mutation matrix, external dependencies or partner financial lifecycle.
+
+The old main Role & Context E2E failure is historical and applies to the still-unmerged main baseline. The current #364 candidate's corresponding role/context gate passed. Preview remains unverified because of the Vercel build-rate-limit status. Main branch protection remains disabled (RB-033 OPEN).
+
+**Acceptance rule remains unchanged:** no workflow is accepted solely because a tab, endpoint, screenshot or test exists. Each clinic/partner workflow still needs positive and negative authorization, complete business lifecycle, persistence/audit, data minimization, UX recovery, responsive/browser evidence and external dependency proof.
+
+---
+
+## Unified QA checkpoint — 2026-12-12 (one integration PR)
+
+**Single candidate:** PR #364 → `main`. It includes the supplier delivery-zone/fulfillment work, authentication/context corrections formerly in #363, and documentation/acceptance-matrix reconciliation formerly in #365. The original #363 and #365 branches are preserved but are not separate merge targets.
+
+**Exact-head verification:** parent #364 SHA `352a15be3a3560823622e2c227fef4743c6650ba` had CI `48981810261` in progress, QG `48981810264` successful and RB-034 `48981810241` successful. All gates must rerun on the consolidated head. No parent-SHA result certifies the final candidate.
+
+**Newly consolidated acceptance scope:**
+- Auth: case-insensitive trimmed email login; normalized login throttling; Super Admin global context; regular-user clinic context; transactional rotation of only the active session.
+- Supplier: delivery-zone owner/manager boundaries, audit and soft deactivation; active-zone buyer preview; seller-line ownership; multi-supplier shipment completion; historical supplier visibility; delivery-proof idempotency and cashback ledger safety.
+- Documentation: one canonical candidate, current release blockers, execution log/plan, audit and acceptance status.
+
+**Important limitations:** zone selection is not a checkout price. Multi-supplier delivery allocation and immutable server-side price snapshots remain unimplemented acceptance requirements. Main Role & Context E2E baseline remains red. Overall release is **NOT READY**; existing role, lifecycle, operational and external acceptance gaps remain in force.
+
+---
+
+## QA checkpoint — 2026-12-12 (current integration status)
+
+**Current source baseline:** `main` at `9a60b707f431a69fb8964f8b419cf49c4e80a903`. PR #355 is merged; do not continue to list it as an open integration candidate. The 2026-12-04 branch name below is historical only.
+
+**Open candidate branches:** #364 supplier delivery zones and seller-scoped fulfillment, #363 case-insensitive email/auth context and #361 remaining supplier-specific unique diff. PR #357 is closed as superseded by current main (branch preserved); PR #351 is still a preserved Draft and is not a wholesale merge target.
+
+**Latest evidence:**
+- Main QG passed; full CI `48949517420` failed Role & Context E2E on pending API/lazy modules and supplier-manager auth-me/refresh 401s.
+- #364 latest head `adae5c12a4f8a50e298286c43a871b52eca6ddc8`: CI `48980315259` queued; RB-034 `48980315209` and QG `48980315232` in progress. Legacy `Order.supplierId` now exclusively owns unsnapshotted legacy lines; exact-head CI required.
+- #363 head `0ad5904a2e6646a3c99dadee66e06387b197925c`: QG passed; full CI `48977445025` remains in the Role & Context release gate after lint, main E2E, browser UX and mobile design stages passed.
+- #357 is closed as superseded by current main (all ten paths verified present; branch preserved). #361 remains open on a stale base for final selective-diff review; its overlapping delivery logic is being validated in #364.
+
+**Supplier acceptance additions in #364:** order-line seller ownership, old/new snapshot compatibility, all-supplier shipment completion, historic seller-order visibility, route-scoped returns assertion and exact heading matching. These are unit/contract protections; they do not certify the full lifecycle or checkout pricing.
+
+**Release status: NOT READY.** Existing section 4 known acceptance gaps and section 5 execution order remain in force. No tests are to be weakened to turn unresolved requests, role denials or external dependencies green.
+
+---
+
 # DentVision — Clinic & Partner Acceptance Matrix
 
 **Status:** ACTIVE QA WORKING DOCUMENT — NOT release certification  
 **Canonical repository:** `drtamirlan911-cell/DentVision1`  
-**Working line:** `feature/medical-lab-role-queues-20261204` → PR #355 → `main`  
-**Prepared against source HEAD:** `25df53cbafcc52d2735bdd9a3719240b90ca87c6`  
+**Working line:** `main` (PR #355 merged 2026-12-12); active changes remain on review branches #361, #363 and #364. PR #357 is closed as superseded (branch preserved).
+**Prepared against source HEAD:** `9a60b707f431a69fb8964f8b419cf49c4e80a903`  
 **Normative sources:** `docs/DENTVISION_MASTER_SPEC.md` v5.0, `docs/00_CONSTITUTION/02_PRODUCT_DNA.md`, `docs/PRODUCT/CABINET_UX_AND_WORKFLOW_STANDARD.md`, `docs/DENTVISION_IAM_ROLE_MATRIX.md`, `docs/RELEASE_ROLE_BOUNDARY_MATRIX.md`, `docs/business/DENTVISION_PARTNER_ECONOMICS.md` v1.3.
 
 > This matrix separates implemented code, existing test coverage and release acceptance. A route or screen being present is not proof that its workflow is complete. No test result from an earlier SHA certifies a later SHA.
@@ -99,3 +176,56 @@ These are separate from the existence of UI, unit tests or contract tests:
 - The previous CI run `48860068994` on ancestor SHA `cc9a0f5a7e2c616a70d39bbe03fbf2e3792c1ac0` reported core E2E 265 passed / 5 skipped, Browser UX 4 passed, Mobile Design 19 passed / 5 skipped, Role & Context 173 passed / 1 failed / 273 skipped, Visual Agent 146 passed, Business Owner 11 passed, Organization Owner 8 passed. Quality Gate and RB-034 passed on that ancestor; CI did not. These are historical diagnostics only.
 - New commits in this continuation add: (a) a larger touch target for Diagnostic Settlements refresh; (b) in-flight deduplication of workspace AI thread creation under React StrictMode; (c) an AI StrictMode regression test. Fresh exact-head workflow results are required.
 - **Overall release: NOT READY.** No production/staging data, PHI, real payment, legal signature or production deployment has been changed as part of this acceptance pass.
+
+
+## Partner-owned acquisition and direct business acceptance — 2026-12-12
+
+The clinic-referral channel is optional for independently acquired customers; it is never a mandatory intermediary for every partner order.
+
+| Partner vertical | Required independent acquisition | Required end-to-end proof | Current disposition |
+|---|---|---|---|
+| Diagnostic center | Public profile/search, mounted direct online booking/inbox, staff-entered walk-in | Center-owned encounter/worklist, modality/study, authorized report/result release, patient payment/receipt, follow-up and channel analytics without clinicId | Partial: public booking router and explicit referral bridge are mounted; `PUBLIC_ONLINE`/`WALK_IN` source tracking and authorized walk-in intake exist; full clinical conversion/result/payment remain open |
+| Medical laboratory | Public tests/panels, direct eligible patient booking, reception walk-in intake | Direct order, customer identity, specimen accession/chain of custody, analysis, QC, independent validation, authorized release and payment without fake clinic | Partial: partner-owned, branch-scoped `WALK_IN` enquiry intake now captures contact, active test/price snapshot, actor and privacy acknowledgement without a clinic/patient/referral row; direct clinical order conversion, specimen lifecycle, public online acquisition, payment and result release remain open |
+| Dental laboratory | Independent B2B practice/dentist onboarding and direct case/quote intake | External customer, prescription/specification/files, acceptance, quote, production, QC/remake, dispatch, invoice and receivable | Open: case creation starts from clinic-owned workflow |
+| Supplier/manufacturer | Public catalogue/storefront and direct eligible organization buyers | Buyer lead/order, fulfilment, return, payout and repeat order with acquisition source | Partial: Marketplace exists; source-level business lifecycle evidence needed |
+| Academy/lecturer | Public course discovery and direct student enrollment | Signup, payment/entitlement, learning, assessment, certificate, refund/payout | Partial: public learner journey exists; full direct lifecycle evidence required |
+| Employer/recruiter | Public vacancy and direct applicant acquisition | Application, screening, interview, offer and organization-scoped data | Partial: vacancy/application journeys exist; full acceptance required |
+
+### Mandatory safety and tenant assertions
+
+1. A direct-origin patient order must not create or require a fictitious clinic, doctor, referral or clinic Patient row.
+2. Direct patient records remain scoped to the originating partner and branch. A clinic receives no automatic visibility into those records.
+3. Self-booking is allowed only for services that do not require an external clinician order/prescription or other prerequisite. Eligibility, consent and preparation checks remain enforced.
+4. Walk-in is an intake source, not a clinical bypass: identity, service eligibility, consent, specimen/study custody, validation and result-release rules remain in force.
+5. External dental-lab customers are represented as B2B organizations/practices, not as patients.
+6. Source attribution survives order conversion, payment, settlement, cancellation, refund and analytics. It is not an authorization grant or a parallel finance ledger.
+
+The public diagnostic discovery/booking visibility bypass is corrected in the current #364 candidate and covered by route-contract tests; those changes still need exact-head CI after this commit. Diagnostic intake-to-clinical-encounter conversion, medical-lab enquiry-to-clinical-order conversion/specimen/QC/release/payment, public medical-lab discovery/booking and external dental-lab B2B onboarding remain OPEN.
+
+
+## Diagnostic center branch-isolation acceptance — 2026-12-12
+
+1. Owner/admin can see the organization-scoped booking queue; manager/operator/reception with active branch A membership can see and mutate branch A only.
+2. A known booking ID from branch B returns not found/denied from branch A, including status mutation and referral bridge; branch B must not leak through status counts.
+3. Revoked, inactive or foreign-organization BranchMember grants no queue, patient-contact or mutation access.
+4. Public online booking uses the only active branch or unique configured default; a multi-branch center without one produces a controlled configuration error rather than arbitrary routing.
+5. Historical branch backfill applies only to a unique default/sole active branch; ambiguous rows remain unassigned and source provenance is preserved.
+6. Slot conflicts are branch-local, include in-progress visits and reject past-dated walk-in intake.
+
+These assertions close only booking-intake branch isolation. Full center-owned clinical encounter, study/DICOM, signed result, patient payment/refund and history remain open.
+
+
+### Direct-patient privacy acceptance
+
+- Anonymous public diagnostic booking and partner reception walk-in both require an explicit acknowledgement linked to the published privacy policy before creating a booking.
+- The API rejects a missing/false acknowledgement and persists `privacyNoticeAcceptedAt` on the accepted booking.
+- Generic lifecycle events and staff notifications contain opaque booking identifiers and status/source only; they do not include patient name, phone, study or free-text notes.
+
+
+### Medical laboratory direct-origin order acceptance — 2026-12-12
+
+- Every test is blocked from direct ordering by default; owner/admin must explicitly opt in and cannot enable it while a prescription is required.
+- Reception cannot alter clinical eligibility; it can only convert a contacted walk-in enquiry after privacy acknowledgement, staff-confirmed identity check, specimen selection, and preparation acknowledgement where instructions exist.
+- Conversion is unique per intake and creates no clinic, patient, doctor, or referral row. The source intake, lab, and branch remain traceable.
+- Direct-origin orders are visible only to authorized users in the exact owning laboratory/branch context; clinic users cannot access them through legacy clinic membership.
+- Specimen accession, results, QC, independent verification and interpretation continue through the existing lifecycle. Customer-facing result delivery and direct payment/refund/settlement remain open; this does not certify the workflow for production.

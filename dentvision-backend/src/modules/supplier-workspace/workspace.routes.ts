@@ -11,6 +11,8 @@ import type { AuthRequest, ApiResponse } from '../../types/index.js';
 import { buildSupplierDashboard, buildSupplierInsights, getSupplierOrders, projectSupplierAnalyticsForRole, projectSupplierDashboardForRole } from './supplierDashboard.js';
 import { canTransitionOrder } from '../../lib/orderStatus.js';
 import { writeAuditLog } from '../compliance/audit.service.js';
+import { parseSupplierDeliveryZoneInput } from './supplierDeliveryZone.js';
+import { areAllSupplierShipmentsDelivered, orderHasSupplierLine } from './supplierOrderOwnership.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Supplier Workspace (self-service cabinet). All routes operate strictly on the
@@ -268,11 +270,13 @@ supplierWorkspaceRouter.post('/orders/:id/shipments', requireSupplierWrite, asyn
     if (trackingUrl && !isSecureEvidenceUrl(trackingUrl)) return res.status(400).json({ ok: false, error: 'Ссылка отслеживания должна быть защищённым HTTPS-адресом' } satisfies ApiResponse);
 
     const result = await prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRawUnsafe<Array<{ id: string; status: string; supplierId: string | null }>>(
-        `SELECT "id","status","supplierId" FROM "orders" WHERE "id"=$1 FOR UPDATE`, orderId,
+      const locked = await tx.$queryRawUnsafe<Array<{ id: string; status: string; supplierId: string | null; items: unknown }>>(
+        `SELECT "id","status","supplierId","items" FROM "orders" WHERE "id"=$1 FOR UPDATE`, orderId,
       );
       if (!locked[0]) return { kind: 'not_found' as const };
-      if (locked[0].supplierId && locked[0].supplierId !== supplierId) return { kind: 'foreign_supplier' as const };
+      const ownedProducts = await tx.product.findMany({ where: { supplierId }, select: { id: true } });
+      const ownedProductIds = new Set(ownedProducts.map((product) => product.id));
+      if (!orderHasSupplierLine(locked[0].items, supplierId, ownedProductIds, locked[0].supplierId)) return { kind: 'foreign_supplier' as const };
       const existing = await tx.supplierShipment.findFirst({ where: { orderId, supplierId } });
       if (existing) {
         const same = existing.carrier === carrier && existing.trackingNumber === trackingNumber && existing.trackingUrl === trackingUrl;
@@ -296,15 +300,19 @@ supplierWorkspaceRouter.post('/orders/:id/shipments', requireSupplierWrite, asyn
         if (update.count !== 1) throw new Error('Статус заказа изменился. Обновите страницу.');
         orderStatus = 'shipped';
       }
+      await writeAuditLog({
+        action: 'SUPPLIER_SHIPMENT_CREATED',
+        entity: 'supplier_shipment',
+        entityId: shipment.id,
+        details: { orderId, supplierId, carrier, trackingNumber },
+        userId: req.user!.id,
+      }, tx);
       return { kind: 'created' as const, shipment, orderStatus };
     });
     if (result.kind === 'not_found') return res.status(404).json({ ok: false, error: 'Заказ не найден' } satisfies ApiResponse);
     if (result.kind === 'foreign_supplier') return res.status(403).json({ ok: false, error: 'Заказ закреплён за другим поставщиком' } satisfies ApiResponse);
     if (result.kind === 'already_exists') return res.status(409).json({ ok: false, error: 'Для этого заказа уже зарегистрирована отгрузка', code: 'SUPPLIER_SHIPMENT_ALREADY_EXISTS' } satisfies ApiResponse);
     if (result.kind === 'invalid_status') return res.status(409).json({ ok: false, error: 'Сначала переведите заказ в сборку', code: 'SUPPLIER_ORDER_NOT_PACKED' } satisfies ApiResponse);
-    if (result.kind === 'created') {
-      await writeAuditLog({ action: 'SUPPLIER_SHIPMENT_CREATED', entity: 'supplier_shipment', entityId: result.shipment.id, details: { orderId, supplierId, carrier, trackingNumber }, userId: req.user!.id });
-    }
     return res.status(result.kind === 'created' ? 201 : 200).json({ ok: true, data: { shipment: result.shipment, orderStatus: result.orderStatus, idempotent: result.kind === 'idempotent' } } satisfies ApiResponse);
   } catch (error: any) {
     if (String(error?.code || '') === 'P2002') return res.status(409).json({ ok: false, error: 'Этот трек-номер уже используется поставщиком', code: 'SUPPLIER_TRACKING_DUPLICATE' } satisfies ApiResponse);
@@ -326,16 +334,38 @@ supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation', requireSupplie
     if (recipientName.length < 2) return res.status(400).json({ ok: false, error: 'Укажите имя получателя' } satisfies ApiResponse);
 
     const result = await prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRawUnsafe<Array<{ id: string; status: string; supplierId: string | null }>>(
-        `SELECT "id","status","supplierId" FROM "orders" WHERE "id"=$1 FOR UPDATE`, orderId,
+      const locked = await tx.$queryRawUnsafe<Array<{ id: string; status: string; supplierId: string | null; items: unknown }>>(
+        `SELECT "id","status","supplierId","items" FROM "orders" WHERE "id"=$1 FOR UPDATE`, orderId,
       );
       if (!locked[0]) return { kind: 'not_found' as const };
-      if (locked[0].supplierId && locked[0].supplierId !== supplierId) return { kind: 'foreign_supplier' as const };
+      const ownedProducts = await tx.product.findMany({ where: { supplierId }, select: { id: true } });
+      const ownedProductIds = new Set(ownedProducts.map((product) => product.id));
+      if (!orderHasSupplierLine(locked[0].items, supplierId, ownedProductIds, locked[0].supplierId)) return { kind: 'foreign_supplier' as const };
       const shipment = await tx.supplierShipment.findFirst({ where: { orderId, supplierId } });
       if (!shipment) return { kind: 'shipment_required' as const };
       if (shipment.status === 'delivered') {
         const same = shipment.proofOfDeliveryUrl === proofUrl && shipment.recipientName === recipientName;
-        return same ? { kind: 'idempotent' as const, shipment } : { kind: 'already_delivered' as const };
+        if (!same) return { kind: 'already_delivered' as const };
+        const orderShipments = await tx.supplierShipment.findMany({
+          where: { orderId },
+          select: { supplierId: true, status: true },
+        });
+        const allSuppliersDelivered = areAllSupplierShipmentsDelivered(
+          locked[0].items,
+          orderShipments,
+          locked[0].supplierId,
+        );
+        let orderCompleted = false;
+        if (allSuppliersDelivered) {
+          const orderUpdate = await tx.order.updateMany({
+            where: { id: orderId, status: { in: ['packing', 'shipped'] } },
+            data: { status: 'delivered', deliveredAt: new Date() },
+          });
+          // A previously completed order is also eligible for safe retry of
+          // idempotent cashback release and inventory restock.
+          orderCompleted = orderUpdate.count === 1 || locked[0].status === 'delivered';
+        }
+        return { kind: 'idempotent' as const, shipment, orderCompleted };
       }
       if (shipment.status !== 'shipped') return { kind: 'invalid_shipment_status' as const };
       const updated = await tx.supplierShipment.updateMany({
@@ -351,11 +381,33 @@ supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation', requireSupplie
           actorUserId: req.user!.id, metadata: { proofOfDeliveryUrl: proofUrl, recipientName },
         },
       });
+      const orderShipments = await tx.supplierShipment.findMany({
+        where: { orderId },
+        select: { supplierId: true, status: true },
+      });
+      const allSuppliersDelivered = areAllSupplierShipmentsDelivered(
+        locked[0].items,
+        orderShipments,
+        locked[0].supplierId,
+      );
       let orderCompleted = false;
-      if (locked[0].supplierId === supplierId) {
-        const orderUpdate = await tx.order.updateMany({ where: { id: orderId, supplierId, status: 'shipped' }, data: { status: 'delivered', deliveredAt: new Date() } });
+      if (allSuppliersDelivered) {
+        // Only the transition from a non-completed order runs downstream
+        // cashback release and inventory restock, regardless of which seller
+        // recorded the final shipment proof.
+        const orderUpdate = await tx.order.updateMany({
+          where: { id: orderId, status: { in: ['packing', 'shipped'] } },
+          data: { status: 'delivered', deliveredAt: new Date() },
+        });
         orderCompleted = orderUpdate.count === 1;
       }
+      await writeAuditLog({
+        action: 'SUPPLIER_DELIVERY_CONFIRMED',
+        entity: 'supplier_shipment',
+        entityId: shipment.id,
+        details: { orderId, supplierId, orderCompleted, recipientName },
+        userId: req.user!.id,
+      }, tx);
       return { kind: 'delivered' as const, shipment: await tx.supplierShipment.findUnique({ where: { id: shipment.id } }), orderCompleted };
     });
     if (result.kind === 'not_found') return res.status(404).json({ ok: false, error: 'Заказ не найден' } satisfies ApiResponse);
@@ -363,16 +415,23 @@ supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation', requireSupplie
     if (result.kind === 'shipment_required') return res.status(409).json({ ok: false, error: 'Сначала зарегистрируйте отгрузку и трек-номер', code: 'SUPPLIER_SHIPMENT_REQUIRED' } satisfies ApiResponse);
     if (result.kind === 'invalid_shipment_status') return res.status(409).json({ ok: false, error: 'Отгрузка не находится в пути', code: 'SUPPLIER_SHIPMENT_NOT_IN_TRANSIT' } satisfies ApiResponse);
     if (result.kind === 'already_delivered') return res.status(409).json({ ok: false, error: 'Доставка уже подтверждена другим доказательством', code: 'SUPPLIER_DELIVERY_ALREADY_CONFIRMED' } satisfies ApiResponse);
-    if (result.kind === 'delivered') {
-      await writeAuditLog({ action: 'SUPPLIER_DELIVERY_CONFIRMED', entity: 'supplier_shipment', entityId: result.shipment?.id || orderId, details: { orderId, supplierId, orderCompleted: result.orderCompleted, recipientName }, userId: req.user!.id });
-      if (result.orderCompleted) {
-        const { releaseOrderCashback } = await import('../dentcash/cashback.engine.js');
-        await releaseOrderCashback(orderId).catch((error) => console.error('[dentcash release]', safeErrorKind(error)));
-        const { restockFromOrder } = await import('../inventory/orderRestock.js');
-        await restockFromOrder(orderId).catch((error) => console.error('[inventory restock]', safeErrorKind(error)));
-      }
+    if ((result.kind === 'delivered' || result.kind === 'idempotent') && result.orderCompleted) {
+      // These operations are idempotent. Repeating the same delivery proof
+      // retries any post-delivery work that previously failed without creating
+      // another shipment, ledger transfer or inventory movement.
+      const { releaseOrderCashback } = await import('../dentcash/cashback.engine.js');
+      await releaseOrderCashback(orderId).catch((error) => console.error('[dentcash release]', safeErrorKind(error)));
+      const { restockFromOrder } = await import('../inventory/orderRestock.js');
+      await restockFromOrder(orderId).catch((error) => console.error('[inventory restock]', safeErrorKind(error)));
     }
-    return res.status(200).json({ ok: true, data: { shipment: result.shipment, orderCompleted: result.kind === 'delivered' ? result.orderCompleted : false, idempotent: result.kind === 'idempotent' } } satisfies ApiResponse);
+    return res.status(200).json({
+      ok: true,
+      data: {
+        shipment: result.shipment,
+        orderCompleted: result.kind === 'delivered' || result.kind === 'idempotent' ? result.orderCompleted : false,
+        idempotent: result.kind === 'idempotent',
+      },
+    } satisfies ApiResponse);
   } catch (error) {
     console.error('Supplier delivery confirmation error:', safeErrorKind(error));
     return res.status(400).json({ ok: false, error: 'Не удалось подтвердить доставку' } satisfies ApiResponse);
@@ -838,68 +897,112 @@ supplierWorkspaceRouter.get('/delivery-zones', requireSupplierContext, async (re
   try {
     const zones = await prisma.deliveryZone.findMany({
       where: { supplierId: req.user!.supplierId },
-      orderBy: { name: 'asc' },
+      orderBy: [{ isActive: 'desc' }, { name: 'asc' }],
     });
     return res.json({ ok: true, data: zones } satisfies ApiResponse);
-  } catch (e) {
-    return res.status(500).json({ ok: false, error: 'Ошибка загрузки зон доставки' } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[supplier-workspace] delivery-zone list failed:', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить зоны доставки' } satisfies ApiResponse);
   }
 });
 
 supplierWorkspaceRouter.post('/delivery-zones', requireSupplierWrite, async (req: AuthRequest, res) => {
+  const parsed = parseSupplierDeliveryZoneInput(req.body);
+  if (parsed.ok === false) {
+    return res.status(400).json({ ok: false, error: parsed.error, code: 'SUPPLIER_DELIVERY_ZONE_INVALID' } satisfies ApiResponse);
+  }
+
   try {
-    const { name, cities, cost, freeFrom, estimatedDays } = req.body || {};
-    if (!name) return res.status(400).json({ ok: false, error: 'Название зоны обязательно' } satisfies ApiResponse);
-    const zone = await prisma.deliveryZone.create({
-      data: {
-        id: uid(),
-        supplierId: req.user!.supplierId!,
-        name,
-        cities: cities || [],
-        cost: cost ? parseInt(cost) : 0,
-        freeFrom: freeFrom ? parseInt(freeFrom) : null,
-        estimatedDays: estimatedDays ? parseInt(estimatedDays) : null,
-      },
+    const zone = await prisma.$transaction(async (tx) => {
+      const created = await tx.deliveryZone.create({
+        data: {
+          id: uid(),
+          supplierId: req.user!.supplierId!,
+          name: parsed.data.name!,
+          cities: parsed.data.cities!,
+          cost: parsed.data.cost!,
+          freeFrom: parsed.data.freeFrom ?? null,
+          estimatedDays: parsed.data.estimatedDays ?? null,
+          isActive: parsed.data.isActive ?? true,
+        },
+      });
+      await writeAuditLog({
+        userId: req.user!.id,
+        action: 'supplier.delivery_zone_created',
+        entity: 'delivery_zone',
+        entityId: created.id,
+        details: { supplierId: req.user!.supplierId, name: created.name, cities: created.cities, cost: created.cost },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+      return created;
     });
     return res.status(201).json({ ok: true, data: zone } satisfies ApiResponse);
-  } catch (e: any) {
-    return res.status(500).json({ ok: false, error: e.message || 'Ошибка создания зоны' } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[supplier-workspace] delivery-zone creation failed:', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось создать зону доставки' } satisfies ApiResponse);
   }
 });
 
 supplierWorkspaceRouter.put('/delivery-zones/:id', requireSupplierWrite, async (req: AuthRequest, res) => {
+  const parsed = parseSupplierDeliveryZoneInput(req.body, true);
+  if (parsed.ok === false) {
+    return res.status(400).json({ ok: false, error: parsed.error, code: 'SUPPLIER_DELIVERY_ZONE_INVALID' } satisfies ApiResponse);
+  }
+
   try {
-    const existing = await prisma.deliveryZone.findUnique({ where: { id: req.params.id as string } });
-    if (!existing || existing.supplierId !== req.user!.supplierId) {
-      return res.status(404).json({ ok: false, error: 'Зона не найдена' } satisfies ApiResponse);
-    }
-    const { name, cities, cost, freeFrom, estimatedDays } = req.body || {};
-    const zone = await prisma.deliveryZone.update({
-      where: { id: req.params.id as string },
-      data: {
-        ...(name && { name }),
-        ...(cities !== undefined && { cities }),
-        ...(cost !== undefined && { cost: parseInt(cost) }),
-        ...(freeFrom !== undefined && { freeFrom: freeFrom ? parseInt(freeFrom) : null }),
-        ...(estimatedDays !== undefined && { estimatedDays: estimatedDays ? parseInt(estimatedDays) : null }),
-      },
+    const zone = await prisma.$transaction(async (tx) => {
+      const existing = await tx.deliveryZone.findFirst({
+        where: { id: req.params.id as string, supplierId: req.user!.supplierId },
+      });
+      if (!existing) return null;
+      const updated = await tx.deliveryZone.update({
+        where: { id: existing.id },
+        data: parsed.data,
+      });
+      await writeAuditLog({
+        userId: req.user!.id,
+        action: 'supplier.delivery_zone_updated',
+        entity: 'delivery_zone',
+        entityId: updated.id,
+        details: { supplierId: req.user!.supplierId, changedFields: Object.keys(parsed.data) },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+      return updated;
     });
+    if (!zone) return res.status(404).json({ ok: false, error: 'Зона доставки не найдена' } satisfies ApiResponse);
     return res.json({ ok: true, data: zone } satisfies ApiResponse);
-  } catch (e: any) {
-    return res.status(500).json({ ok: false, error: e.message || 'Ошибка обновления зоны' } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[supplier-workspace] delivery-zone update failed:', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось обновить зону доставки' } satisfies ApiResponse);
   }
 });
 
 supplierWorkspaceRouter.delete('/delivery-zones/:id', requireSupplierWrite, async (req: AuthRequest, res) => {
   try {
-    const existing = await prisma.deliveryZone.findUnique({ where: { id: req.params.id as string } });
-    if (!existing || existing.supplierId !== req.user!.supplierId) {
-      return res.status(404).json({ ok: false, error: 'Зона не найдена' } satisfies ApiResponse);
-    }
-    await prisma.deliveryZone.delete({ where: { id: req.params.id as string } });
-    return res.json({ ok: true } satisfies ApiResponse);
-  } catch (e) {
-    return res.status(500).json({ ok: false, error: 'Ошибка удаления зоны' } satisfies ApiResponse);
+    const deactivated = await prisma.$transaction(async (tx) => {
+      const existing = await tx.deliveryZone.findFirst({
+        where: { id: req.params.id as string, supplierId: req.user!.supplierId },
+      });
+      if (!existing) return false;
+      await tx.deliveryZone.update({
+        where: { id: existing.id },
+        data: { isActive: false },
+      });
+      await writeAuditLog({
+        userId: req.user!.id,
+        action: 'supplier.delivery_zone_deactivated',
+        entity: 'delivery_zone',
+        entityId: existing.id,
+        details: { supplierId: req.user!.supplierId, name: existing.name },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+      return true;
+    });
+    if (!deactivated) return res.status(404).json({ ok: false, error: 'Зона доставки не найдена' } satisfies ApiResponse);
+    return res.json({ ok: true, data: { deactivated: true } } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[supplier-workspace] delivery-zone deactivation failed:', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось отключить зону доставки' } satisfies ApiResponse);
   }
 });
 

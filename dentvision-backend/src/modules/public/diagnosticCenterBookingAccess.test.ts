@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+import {
+  centerBookingScopeWhere,
+  chooseDefaultActiveCenterBranch,
+  resolveCenterBookingRoleScope,
+  type CenterBookingAccess,
+} from './diagnosticCenterBookingAccess.js';
+
+describe('diagnostic center booking access scope', () => {
+  it('keeps owners and admins at organization scope', () => {
+    expect(resolveCenterBookingRoleScope(['DIAGNOSTIC_OWNER'])).toBe('organization');
+    expect(resolveCenterBookingRoleScope(['DIAGNOSTIC_ADMIN'])).toBe('organization');
+  });
+
+  it('scopes managers, operators and reception to a branch', () => {
+    for (const role of ['DIAGNOSTIC_MANAGER', 'DIAGNOSTIC_OPERATOR', 'DIAGNOSTIC_RECEPTION']) {
+      expect(resolveCenterBookingRoleScope([role])).toBe('branch');
+    }
+  });
+
+  it('does not turn radiology, finance or unrelated organization roles into booking administration', () => {
+    expect(resolveCenterBookingRoleScope(['RADIOLOGIST'])).toBeNull();
+    expect(resolveCenterBookingRoleScope(['DIAGNOSTIC_FINANCE'])).toBeNull();
+    expect(resolveCenterBookingRoleScope(['ORG_OWNER'])).toBeNull();
+  });
+
+  it('filters branch operators to exactly their active branch while owners retain organization visibility', () => {
+    const branchAccess: CenterBookingAccess = {
+      scope: 'branch', organizationId: 'org-1', branchId: 'branch-2', roleKeys: ['DIAGNOSTIC_RECEPTION'],
+    };
+    const ownerAccess: CenterBookingAccess = {
+      scope: 'organization', organizationId: 'org-1', roleKeys: ['DIAGNOSTIC_OWNER'],
+    };
+    expect(centerBookingScopeWhere('center-1', branchAccess)).toEqual({ centerId: 'center-1', branchId: 'branch-2' });
+    expect(centerBookingScopeWhere('center-1', ownerAccess)).toEqual({ centerId: 'center-1' });
+  });
+
+  it('uses the default/sole branch and refuses ambiguous multi-branch intake', () => {
+    expect(chooseDefaultActiveCenterBranch([])).toEqual({ ok: true, branchId: null });
+    expect(chooseDefaultActiveCenterBranch([{ id: 'main', isDefault: true }, { id: 'north', isDefault: false }]))
+      .toEqual({ ok: true, branchId: 'main' });
+    expect(chooseDefaultActiveCenterBranch([{ id: 'only', isDefault: false }]))
+      .toEqual({ ok: true, branchId: 'only' });
+    expect(chooseDefaultActiveCenterBranch([{ id: 'one', isDefault: false }, { id: 'two', isDefault: false }]))
+      .toEqual({ ok: false, reason: 'BRANCH_REQUIRED' });
+    expect(chooseDefaultActiveCenterBranch([{ id: 'one', isDefault: true }, { id: 'two', isDefault: true }]))
+      .toEqual({ ok: false, reason: 'BRANCH_REQUIRED' });
+  });
+});

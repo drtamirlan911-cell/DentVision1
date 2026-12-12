@@ -224,6 +224,7 @@ model User {
   referralComments              ReferralComment[]
   signedResults                 DiagnosticResult[]
   diagnosticCenterMembers       DiagnosticCenterMember[]
+  diagnosticBookingsCreated     DiagnosticBooking[] @relation("DiagnosticBookingCreatedBy")
   laboratoryMembers             LaboratoryMember[]
   operators                     Operator[]
   radiologists                  Radiologist[]
@@ -329,6 +330,7 @@ model Branch {
   clinicMembers ClinicMember[] @relation("ClinicMemberBranch")
   members       BranchMember[] @relation("BranchMemberBranch")
   labOrders     LabOrder[]
+  diagnosticBookings DiagnosticBooking[]
 
   @@unique([organizationId, code])
   @@index([organizationId])
@@ -3590,8 +3592,11 @@ model LaboratoryTest {
   description  String?
   price        Decimal?           @default(0)
   turnaroundHr Int?
-  active       Boolean            @default(true)
-  createdAt    DateTime           @default(now())
+  active                  Boolean            @default(true)
+  directOrderingEnabled   Boolean            @default(false)
+  prescriptionRequired   Boolean            @default(true)
+  preparationInstructions String?
+  createdAt               DateTime           @default(now())
 
   lab Laboratory @relation(fields: [labId], references: [id], onDelete: Cascade)
 
@@ -3896,26 +3901,35 @@ model DiagnosticResultVersion {
 }
 
 model DiagnosticBooking {
-  id           String   @id @default(uuid())
-  referralId   String?
-  centerId     String?
-  labId        String?
-  studyId      String?
-  patientName  String
-  patientPhone String?
-  date         DateTime
-  time         String
-  durationMin  Int?
-  notes        String?
-  status       String   @default("pending") // pending|confirmed|completed|cancelled
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id              String   @id @default(uuid())
+  referralId      String?
+  centerId        String?
+  branchId        String?  @map("branch_id")
+  labId           String?
+  studyId         String?
+  patientName     String
+  patientPhone    String?
+  date            DateTime
+  time            String
+  durationMin     Int?
+  notes           String?
+  status          String   @default("pending") // pending|confirmed|in_progress|completed|cancelled|declined
+  source          String   @default("LEGACY") // CLINIC_REFERRAL|PUBLIC_ONLINE|WALK_IN|DIRECT_B2B|LEGACY
+  createdByUserId String?
+  privacyNoticeAcceptedAt DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
-  center DiagnosticCenter? @relation(fields: [centerId], references: [id])
-  lab    Laboratory?       @relation(fields: [labId], references: [id])
-  study  DiagnosticStudy?  @relation(fields: [studyId], references: [id])
+  center    DiagnosticCenter? @relation(fields: [centerId], references: [id])
+  branch    Branch?            @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  lab       Laboratory?       @relation(fields: [labId], references: [id])
+  study     DiagnosticStudy?  @relation(fields: [studyId], references: [id])
+  createdBy User?              @relation("DiagnosticBookingCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
 
   @@index([centerId])
+  @@index([centerId, source, date])
+  @@index([centerId, branchId, source, date], map: "diagnostic_bookings_centerId_branchId_source_date_idx")
+  @@index([createdByUserId])
   @@index([date])
   @@map("diagnostic_bookings")
 }

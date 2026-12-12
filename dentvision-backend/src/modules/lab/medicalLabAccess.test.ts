@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isMedicalLabAssignmentRole, medicalLabAssignmentRoleForWorkspaceRole, medicalLabRoleAllows, medicalLabRolesForWorkspace, resolveMedicalLabOrderAccessScope, selectUniqueMedicalLabMembershipId } from './medicalLabAccess.js';
+import { isMedicalLabAssignmentRole, medicalLabAssignmentRoleForWorkspaceRole, medicalLabRoleAllows, medicalLabRolesForWorkspace, resolveMedicalLabDirectIntakeScope, resolveMedicalLabOrderAccessScope, selectUniqueMedicalLabMembershipId } from './medicalLabAccess.js';
 
 describe('medical laboratory scoped role capabilities', () => {
   it('allows technicians to record results but not validate or perform quality sign-off', () => {
@@ -140,3 +140,48 @@ describe('medical laboratory work-item scope enforcement', () => {
     }
   });
 });
+
+
+describe('medical laboratory direct customer intake access', () => {
+  it('grants read/manage to owners, admins, managers and reception only', () => {
+    for (const role of ['medical_lab_owner', 'medical_lab_admin', 'medical_lab_manager', 'medical_lab_reception']) {
+      expect(medicalLabRoleAllows([role], 'intake.read')).toBe(true);
+      expect(medicalLabRoleAllows([role], 'intake.manage')).toBe(true);
+    }
+    for (const role of ['medical_lab_technician', 'medical_lab_validator', 'medical_lab_doctor', 'medical_lab_quality', 'medical_lab_finance']) {
+      expect(medicalLabRoleAllows([role], 'intake.read')).toBe(false);
+      expect(medicalLabRoleAllows([role], 'intake.manage')).toBe(false);
+    }
+  });
+
+  it('keeps owners/admins organization-scoped and manager/reception branch-scoped', () => {
+    expect(resolveMedicalLabDirectIntakeScope(['medical_lab_owner'], null)).toEqual({ kind: 'organization' });
+    expect(resolveMedicalLabDirectIntakeScope(['medical_lab_admin'], 'branch-a')).toEqual({ kind: 'organization' });
+    expect(resolveMedicalLabDirectIntakeScope(['medical_lab_manager'], 'branch-a')).toEqual({ kind: 'branch', branchId: 'branch-a' });
+    expect(resolveMedicalLabDirectIntakeScope(['medical_lab_reception'], 'branch-b')).toEqual({ kind: 'branch', branchId: 'branch-b' });
+    expect(resolveMedicalLabDirectIntakeScope(['medical_lab_reception'], null)).toEqual({ kind: 'denied' });
+  });
+
+  it('does not grant direct-intake access to finance, production or clinical roles', () => {
+    for (const role of ['medical_lab_technician', 'medical_lab_validator', 'medical_lab_doctor', 'medical_lab_quality', 'medical_lab_finance', 'OWNER', 'LAB']) {
+      expect(resolveMedicalLabDirectIntakeScope([role], 'branch-a')).toEqual({ kind: 'denied' });
+    }
+  });
+
+  it('honors explicit owner/admin scope when a user also has a branch role', () => {
+    expect(resolveMedicalLabDirectIntakeScope(['medical_lab_reception', 'medical_lab_admin'], 'branch-a'))
+      .toEqual({ kind: 'organization' });
+  });
+});
+
+
+describe('medical laboratory direct-order governance', () => {
+  it('allows only owner and admin to configure clinical direct-order eligibility', () => {
+    expect(medicalLabRoleAllows(['medical_lab_owner'], 'intake.configure')).toBe(true);
+    expect(medicalLabRoleAllows(['medical_lab_admin'], 'intake.configure')).toBe(true);
+    for (const role of ['medical_lab_manager', 'medical_lab_reception', 'medical_lab_technician', 'medical_lab_validator', 'medical_lab_doctor', 'medical_lab_finance']) {
+      expect(medicalLabRoleAllows([role], 'intake.configure')).toBe(false);
+    }
+  });
+});
+

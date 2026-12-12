@@ -4,8 +4,10 @@ import { resolve } from 'node:path';
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
 const routes = read('dentvision-backend/src/modules/supplier-workspace/workspace.routes.ts');
+const dashboard = read('dentvision-backend/src/modules/supplier-workspace/supplierDashboard.ts');
 const schema = read('dentvision-backend/prisma/schema.prisma');
 const migration = read('dentvision-backend/prisma/migrations/20261121200000_supplier_shipment_delivery_evidence/migration.sql');
+const deliveryRouteEnd = routes.indexOf("supplierWorkspaceRouter.post('/returns/:id/respond'");
 
 describe('supplier shipment and proof-of-delivery contract', () => {
   it('stores seller-scoped shipments and durable event history', () => {
@@ -32,12 +34,54 @@ describe('supplier shipment and proof-of-delivery contract', () => {
     expect(routes).toContain("eventType: 'DELIVERED'");
   });
 
-  it('only finalizes a global order for its explicitly assigned supplier', () => {
+  it('keeps historical order lines visible to their snapshotted seller after catalogue ownership changes', () => {
+    expect(dashboard).toContain("const lineSupplierId = String(it.supplier_id ?? it.supplierId ?? '').trim()");
+    expect(dashboard).toContain('return lineSupplierId ? lineSupplierId === supplierId : (order.supplierId ? order.supplierId === supplierId : productIds.has(pid))');
+  });
+
+  it('authorizes every seller against its own persisted order lines, not the legacy primary seller pointer', () => {
+    expect(routes).toContain('orderHasSupplierLine(locked[0].items, supplierId, ownedProductIds, locked[0].supplierId)');
+    expect(routes.match(/orderHasSupplierLine\(locked\[0\]\.items, supplierId, ownedProductIds, locked\[0\]\.supplierId\)/g)).toHaveLength(2);
+    expect(routes).not.toContain('if (locked[0].supplierId && locked[0].supplierId !== supplierId)');
+  });
+
+  it('keeps shipment and delivery audit events in the same transaction as their state changes', () => {
+    const shipmentRoute = routes.slice(
+      routes.indexOf("supplierWorkspaceRouter.post('/orders/:id/shipments'"),
+      routes.indexOf("supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation'"),
+    );
+    const deliveryRoute = routes.slice(
+      routes.indexOf("supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation'"),
+      deliveryRouteEnd,
+    );
+    expect(shipmentRoute).toContain("action: 'SUPPLIER_SHIPMENT_CREATED'");
+    expect(shipmentRoute).toContain('}, tx);');
+    expect(deliveryRoute).toContain("action: 'SUPPLIER_DELIVERY_CONFIRMED'");
+    expect(deliveryRoute).toContain('}, tx);');
+  });
+
+  it('retries post-delivery side effects on the same proof without recreating shipment state', () => {
+    const deliveryRoute = routes.slice(
+      routes.indexOf("supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation'"),
+      routes.indexOf('async function supplierOwnsOrderLine'),
+    );
+    expect(deliveryRoute).toContain("if (shipment.status === 'delivered')");
+    expect(deliveryRoute).toContain("return { kind: 'idempotent' as const, shipment, orderCompleted }");
+    expect(deliveryRoute).toContain("(result.kind === 'delivered' || result.kind === 'idempotent') && result.orderCompleted");
+    expect(deliveryRoute).toContain("import('../dentcash/cashback.engine.js')");
+    expect(deliveryRoute).toContain("import('../inventory/orderRestock.js')");
+  });
+
+  it('finalizes a multi-seller order only after every represented supplier shipment is delivered', () => {
     const delivery = routes.slice(routes.indexOf("supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation'"));
-    expect(delivery).toContain('locked[0].supplierId === supplierId');
+    expect(delivery).toContain('areAllSupplierShipmentsDelivered(');
+    expect(delivery).toContain('locked[0].items');
+    expect(delivery).toContain('orderShipments');
+    expect(delivery).toContain("status: { in: ['packing', 'shipped'] }");
     expect(delivery).toContain("status: 'delivered', deliveredAt: new Date()");
-    expect(delivery).toContain('if (result.orderCompleted)');
+    expect(delivery).toContain("(result.kind === 'delivered' || result.kind === 'idempotent') && result.orderCompleted");
     expect(delivery).toContain('releaseOrderCashback(orderId)');
     expect(delivery).toContain('restockFromOrder(orderId)');
+    expect(delivery).not.toContain('if (locked[0].supplierId === supplierId)');
   });
 });

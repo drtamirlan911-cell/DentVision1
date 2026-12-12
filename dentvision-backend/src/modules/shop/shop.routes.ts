@@ -991,6 +991,11 @@ shopRouter.get('/suppliers', async (req, res) => {
       },
       include: {
         _count: { select: { products: true } },
+        deliveryZones: {
+          where: { isActive: true },
+          orderBy: [{ cost: 'asc' }, { name: 'asc' }],
+          select: { name: true, cities: true, cost: true, freeFrom: true, estimatedDays: true },
+        },
       },
       orderBy: { name: 'asc' },
       take: 100,
@@ -1003,6 +1008,15 @@ shopRouter.get('/suppliers', async (req, res) => {
       product_count: s._count.products,
       city: resolveSupplierCity(s),
       legalAddress: s.legalAddress,
+      delivery_zones: s.deliveryZones.map((zone) => ({
+        name: zone.name,
+        cities: Array.isArray(zone.cities)
+          ? zone.cities.filter((city): city is string => typeof city === 'string')
+          : [],
+        cost: zone.cost,
+        free_from: zone.freeFrom,
+        estimated_days: zone.estimatedDays,
+      })),
     }));
     res.json({ ok: true, data });
   } catch (error) {
@@ -1163,13 +1177,16 @@ shopRouter.get('/spec-templates', async (_req, res) => {
 shopRouter.get('/delivery-zones', async (req, res) => {
   try {
     const supplierId = req.query.supplierId as string;
-    const city = req.query.city as string;
-    const where: any = {};
+    const city = typeof req.query.city === 'string' ? req.query.city.trim() : '';
+    const where: any = { isActive: true };
     if (supplierId) where.supplierId = supplierId;
     const zones = await prisma.deliveryZone.findMany({ where, orderBy: { cost: 'asc' } });
-    // Filter by city if specified (cities is JSON array)
+    // An absent city returns active zone configuration; a supplied city is matched exactly after normalization.
+    const normalizedCity = city.toLocaleLowerCase('ru-RU');
     const filtered = city
-      ? zones.filter(z => Array.isArray(z.cities) && (z.cities as string[]).some(c => c.toLowerCase() === city.toLowerCase()))
+      ? zones.filter((zone) => Array.isArray(zone.cities) && (zone.cities as string[]).some((coveredCity) => (
+          coveredCity.trim().toLocaleLowerCase('ru-RU') === normalizedCity
+        )))
       : zones;
     res.json({ ok: true, data: filtered });
   } catch (e) { res.status(500).json({ ok: false, error: 'Failed to load delivery zones' }); }
@@ -1180,11 +1197,14 @@ shopRouter.get('/delivery-calc', async (req, res) => {
   try {
     const { city, cartTotal, supplierId } = req.query;
     if (!city) return res.status(400).json({ ok: false, error: 'city required' });
-    const where: any = {};
+    const where: any = { isActive: true };
     if (supplierId) where.supplierId = String(supplierId);
     const zones = await prisma.deliveryZone.findMany({ where, orderBy: { cost: 'asc' } });
     // Filter zones that cover this city
-    const matching = zones.filter(z => Array.isArray(z.cities) && (z.cities as string[]).some(c => c.toLowerCase() === String(city).toLowerCase()));
+    const normalizedCity = String(city).trim().toLocaleLowerCase('ru-RU');
+    const matching = zones.filter((zone) => Array.isArray(zone.cities) && (zone.cities as string[]).some((coveredCity) => (
+      coveredCity.trim().toLocaleLowerCase('ru-RU') === normalizedCity
+    )));
     const total = parseInt(String(cartTotal || '0'));
     const options = matching.map(z => ({
       zoneId: z.id, name: z.name, cost: z.cost,
@@ -1198,25 +1218,32 @@ shopRouter.get('/delivery-calc', async (req, res) => {
   } catch (e) { res.status(500).json({ ok: false, error: 'Failed to calculate delivery' }); }
 });
 
-// Product-level delivery preview: shows delivery for each product in cart without asking city
+// Product-level delivery preview: requires a selected city; unknown tariffs remain unknown.
 shopRouter.get('/delivery-preview', async (req, res) => {
   try {
     const productIds = (req.query.ids as string || '').split(',').filter(Boolean);
+    const city = String(req.query.city || '').trim();
     if (!productIds.length) return res.json({ ok: true, data: [] });
     const products = await prisma.product.findMany({
       where: { id: { in: productIds } },
       select: { id: true, name: true, supplierId: true, weight: true },
     });
     const supplierIds = [...new Set(products.map(p => p.supplierId).filter(Boolean))];
-    const zones = supplierIds.length
+    const zones = supplierIds.length && city
       ? await prisma.deliveryZone.findMany({
           where: { supplierId: { in: supplierIds as string[] }, isActive: true },
           orderBy: { cost: 'asc' },
         })
       : [];
-    // Group by supplier: cheapest zone = default delivery
+    // Preview only the cheapest active zone that explicitly covers the selected city.
     const bySupplier: Record<string, { minCost: number; freeFrom: number | null; days: number | null; zoneName: string }> = {};
+    const normalizedCity = city.toLocaleLowerCase('ru-RU');
     for (const z of zones) {
+      const coveredCities = Array.isArray(z.cities) ? z.cities as string[] : [];
+      const coversSelectedCity = coveredCities.some((zoneCity) => (
+        String(zoneCity).trim().toLocaleLowerCase('ru-RU') === normalizedCity
+      ));
+      if (!coversSelectedCity) continue;
       if (!bySupplier[z.supplierId] || z.cost < bySupplier[z.supplierId].minCost) {
         bySupplier[z.supplierId] = { minCost: z.cost, freeFrom: z.freeFrom, days: z.estimatedDays, zoneName: z.name };
       }

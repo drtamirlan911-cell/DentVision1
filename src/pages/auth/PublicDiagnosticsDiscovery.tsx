@@ -32,6 +32,7 @@ export default function PublicDiagnosticsDiscovery() {
   const [date, setDate] = useState(tomorrow);
   const [time, setTime] = useState('10:00');
   const [notes, setNotes] = useState('');
+  const [privacyNoticeAccepted, setPrivacyNoticeAccepted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [order, setOrder] = useState<OrderResult | null>(null);
   const [orderError, setOrderError] = useState('');
@@ -73,17 +74,18 @@ export default function PublicDiagnosticsDiscovery() {
     setSelectedStudy(study);
     setOrderOpen(true);
     setOrderError('');
+    setPrivacyNoticeAccepted(false);
     setOrder(null);
   };
 
   const submitOrder = async () => {
-    if (!selected || !selectedStudy) return;
+    if (!selected || !selectedStudy || !privacyNoticeAccepted) return;
     setSubmitting(true); setOrderError('');
     try {
       const response = await fetch(`${API_URL}/api/public/diagnostics/order`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ centerId: selected.id, studyId: selectedStudy.id, patientName: name, patientPhone: phone, date, time, notes }),
+        body: JSON.stringify({ centerId: selected.id, studyId: selectedStudy.id, patientName: name, patientPhone: phone, date, time, notes, privacyNoticeAccepted }),
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload?.error || 'Не удалось отправить заявку');
@@ -114,7 +116,10 @@ export default function PublicDiagnosticsDiscovery() {
             <span className="block text-[20px] leading-6 tracking-[-0.02em]">DentVision</span>
             <span className="block text-[10px] leading-3 text-dv-gold">Diagnostics · by Dr.Tamirlan</span>
           </button>
-          <Button variant="ghost" onClick={() => navigate('/login')} className="min-h-11">Войти</Button>
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" onClick={() => navigate('/medical-labs/discover')} className="min-h-11">Медицинские лаборатории</Button>
+            <Button variant="ghost" onClick={() => navigate('/login')} className="min-h-11">Войти</Button>
+          </div>
         </header>
 
         <section className="mt-12 max-w-3xl">
@@ -153,7 +158,7 @@ export default function PublicDiagnosticsDiscovery() {
         <Card padding="lg" className="w-full max-w-xl max-h-[92dvh] overflow-y-auto" onClick={(e: any) => e.stopPropagation()}>
           <div className="flex items-start justify-between gap-4"><div><p className="text-xs text-dv-gold">Запись на исследование</p><h2 className="mt-1 text-xl font-semibold">{selectedStudy.name}</h2><p className="mt-1 text-sm text-txt-muted">{selected.name} · {selected.city || 'Город не указан'}</p></div><button type="button" onClick={() => !submitting && setOrderOpen(false)} className="min-h-11 min-w-11 rounded-xl text-txt-muted hover:bg-surface-1"><X size={18} /></button></div>
           {order ? <div className="mt-7"><div className="flex h-12 w-12 items-center justify-center rounded-full border border-dv-gold/40 text-dv-gold"><Check size={22} /></div><h3 className="mt-4 text-lg font-semibold">Заявка отправлена</h3><p className="mt-2 text-sm text-txt-secondary">Центр должен подтвердить выбранное время.</p><div className="mt-4 rounded-2xl border border-bdr-subtle bg-surface-1 p-4 text-sm"><div className="flex justify-between gap-3"><span className="text-txt-muted">Номер заявки</span><span className="font-mono font-medium">{order.id}</span></div><div className="mt-2 flex justify-between gap-3"><span className="text-txt-muted">Дата и время</span><span>{order.date} · {order.time}</span></div></div><div className="mt-5 flex gap-2"><Button variant="primary" onClick={() => { setOrderOpen(false); setTrackId(order.id); setTrackPhone(phone); }}>Готово</Button><Button variant="ghost" onClick={() => { setOrderOpen(false); setSelected(null); setSelectedStudy(null); }}>Закрыть</Button></div></div>
-            : <div className="mt-6 space-y-3"><label className="block"><span className="mb-1.5 block text-xs text-txt-muted">ФИО</span><input value={name} onChange={e => setName(e.target.value)} autoComplete="name" placeholder="Ваше имя" className="min-h-12 w-full rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm outline-none focus:ring-1 focus:ring-dv-gold" /></label><label className="block"><span className="mb-1.5 block text-xs text-txt-muted">Телефон</span><input value={phone} onChange={e => setPhone(e.target.value)} autoComplete="tel" placeholder="+7 700 000 00 00" className="min-h-12 w-full rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm outline-none focus:ring-1 focus:ring-dv-gold" /></label><div className="grid gap-3 sm:grid-cols-2"><label className="block"><span className="mb-1.5 block text-xs text-txt-muted">Дата</span><input type="date" min={tomorrow()} value={date} onChange={e => setDate(e.target.value)} className="min-h-12 w-full rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm outline-none focus:ring-1 focus:ring-dv-gold" /></label><label className="block"><span className="mb-1.5 block text-xs text-txt-muted">Желаемое время</span><input type="time" value={time} onChange={e => setTime(e.target.value)} className="min-h-12 w-full rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm outline-none focus:ring-1 focus:ring-dv-gold" /></label></div><label className="block"><span className="mb-1.5 block text-xs text-txt-muted">Комментарий <span className="text-txt-ghost">необязательно</span></span><textarea value={notes} onChange={e => setNotes(e.target.value)} rows={3} placeholder="Например: нужен CBCT верхней челюсти" className="w-full resize-none rounded-xl border border-bdr-subtle bg-surface-1 px-3 py-3 text-sm outline-none focus:ring-1 focus:ring-dv-gold" /></label>{orderError && <p className="rounded-xl border border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-400">{orderError}</p>}<div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end"><Button variant="ghost" disabled={submitting} onClick={() => setOrderOpen(false)}>Отмена</Button><Button variant="primary" disabled={submitting || !name.trim() || !phone.trim() || !date || !time} onClick={submitOrder} icon={<ArrowRight size={15} />}>{submitting ? 'Отправляем…' : 'Отправить заявку'}</Button></div><p className="text-[11px] leading-5 text-txt-ghost">Заявка отправляется выбранному диагностическому центру. Медицинские данные на этом шаге не требуются.</p></div>}
+            : <div className="mt-6 space-y-3"><label className="block"><span className="mb-1.5 block text-xs text-txt-muted">ФИО</span><input value={name} onChange={e => setName(e.target.value)} autoComplete="name" placeholder="Ваше имя" className="min-h-12 w-full rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm outline-none focus:ring-1 focus:ring-dv-gold" /></label><label className="block"><span className="mb-1.5 block text-xs text-txt-muted">Телефон</span><input value={phone} onChange={e => setPhone(e.target.value)} autoComplete="tel" placeholder="+7 700 000 00 00" className="min-h-12 w-full rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm outline-none focus:ring-1 focus:ring-dv-gold" /></label><div className="grid gap-3 sm:grid-cols-2"><label className="block"><span className="mb-1.5 block text-xs text-txt-muted">Дата</span><input type="date" min={tomorrow()} value={date} onChange={e => setDate(e.target.value)} className="min-h-12 w-full rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm outline-none focus:ring-1 focus:ring-dv-gold" /></label><label className="block"><span className="mb-1.5 block text-xs text-txt-muted">Желаемое время</span><input type="time" value={time} onChange={e => setTime(e.target.value)} className="min-h-12 w-full rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm outline-none focus:ring-1 focus:ring-dv-gold" /></label></div><label className="block"><span className="mb-1.5 block text-xs text-txt-muted">Комментарий <span className="text-txt-ghost">необязательно</span></span><textarea value={notes} onChange={e => setNotes(e.target.value)} rows={3} placeholder="Например: нужен CBCT верхней челюсти" className="w-full resize-none rounded-xl border border-bdr-subtle bg-surface-1 px-3 py-3 text-sm outline-none focus:ring-1 focus:ring-dv-gold" /></label><label className="flex items-start gap-2 rounded-xl border border-bdr-subtle bg-surface-1 px-3 py-3 text-xs leading-5 text-txt-secondary"><input type="checkbox" checked={privacyNoticeAccepted} onChange={event => setPrivacyNoticeAccepted(event.target.checked)} className="mt-0.5 h-4 w-4 shrink-0" /><span>Я ознакомлен(а) с <a href="/privacy" target="_blank" rel="noreferrer" className="text-dv-gold underline underline-offset-2">Политикой конфиденциальности</a> и соглашаюсь на обработку моего имени и телефона диагностическим центром для организации записи и связи со мной.</span></label>{orderError && <p className="rounded-xl border border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-400">{orderError}</p>}<div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end"><Button variant="ghost" disabled={submitting} onClick={() => setOrderOpen(false)}>Отмена</Button><Button variant="primary" disabled={submitting || !name.trim() || !phone.trim() || !date || !time || !privacyNoticeAccepted} onClick={submitOrder} icon={<ArrowRight size={15} />}>{submitting ? 'Отправляем…' : 'Отправить заявку'}</Button></div><p className="text-[11px] leading-5 text-txt-ghost">Заявка отправляется выбранному диагностическому центру. Медицинские данные на этом шаге не требуются.</p></div>}
         </Card>
       </div>}
     </main>

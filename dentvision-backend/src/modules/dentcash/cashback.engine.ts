@@ -227,8 +227,18 @@ export async function releaseOrderCashback(orderId: string, opts?: { sellerId?: 
       funderWallet = await getOrCreateWallet('PLATFORM', 'system');
     }
 
-    // Atomic: balancedTransfer + ledger update in one transaction
-    await prisma.$transaction(async (tx) => {
+    // Claim the pending ledger row before transferring funds. The conditional
+    // status transition serializes concurrent delivery/retry callbacks, so only
+    // one caller can create the balanced transfer for this ledger entry. Both
+    // the claim and transfer share one transaction: a failed transfer rolls the
+    // claim back to pending and can be retried safely.
+    const didRelease = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.dentCashLedger.updateMany({
+        where: { id: row.id, status: 'pending' },
+        data: { status: 'available', availableAt: new Date() },
+      });
+      if (claimed.count !== 1) return false;
+
       await balancedTransfer({
         type: 'dentcash_release',
         amountMinor: row.amountMinor,
@@ -239,13 +249,9 @@ export async function releaseOrderCashback(orderId: string, opts?: { sellerId?: 
         meta: { ledgerId: row.id },
         tx,
       });
-
-      await tx.dentCashLedger.update({
-        where: { id: row.id },
-        data: { status: 'available', availableAt: new Date() },
-      });
+      return true;
     });
-    released += row.amountMinor;
+    if (didRelease) released += row.amountMinor;
   }
   return { released };
 }

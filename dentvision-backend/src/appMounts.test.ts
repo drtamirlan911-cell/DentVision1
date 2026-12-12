@@ -95,3 +95,10 @@ describe('every router imported into app.ts is reachable over HTTP', () => {
     expect(unimported).toEqual([]);
   });
 });
+
+describe('diagnostic partner direct-acquisition routers are reachable', () => {
+  it('mounts public booking, partner inbox and referral bridge under /api/public', () => {
+    expect(APP).toContain("app.use('/api/public', publicDiagnosticsBookingRouter)");
+    expect(APP).toContain("app.use('/api/public', diagnosticBookingReferralRouter)");
+  });
+});

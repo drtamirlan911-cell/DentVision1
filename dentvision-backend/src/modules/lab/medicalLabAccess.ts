@@ -12,13 +12,16 @@ export type MedicalLabCapability =
   | 'finance.manage'
   | 'staff.read'
   | 'staff.write'
-  | 'staff.manage';
+  | 'staff.manage'
+  | 'intake.read'
+  | 'intake.manage'
+  | 'intake.configure';
 
 const ROLE_CAPABILITIES: Record<string, readonly MedicalLabCapability[]> = {
-  medical_lab_owner: ['specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'order.assign', 'quality.perform', 'finance.read', 'finance.manage', 'staff.read', 'staff.write', 'staff.manage'],
-  medical_lab_admin: ['specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'order.assign', 'quality.perform', 'finance.read', 'staff.read', 'staff.write'],
-  medical_lab_manager: ['specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'order.assign', 'quality.perform', 'finance.read', 'staff.read'],
-  medical_lab_reception: ['specimen.collect', 'specimen.receive', 'order.cancel', 'finance.read'],
+  medical_lab_owner: ['specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'order.assign', 'quality.perform', 'finance.read', 'finance.manage', 'staff.read', 'staff.write', 'staff.manage', 'intake.read', 'intake.manage', 'intake.configure'],
+  medical_lab_admin: ['specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'order.assign', 'quality.perform', 'finance.read', 'staff.read', 'staff.write', 'intake.read', 'intake.manage', 'intake.configure'],
+  medical_lab_manager: ['specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'order.assign', 'quality.perform', 'finance.read', 'staff.read', 'intake.read', 'intake.manage'],
+  medical_lab_reception: ['specimen.collect', 'specimen.receive', 'order.cancel', 'finance.read', 'intake.read', 'intake.manage'],
   medical_lab_technician: ['specimen.collect', 'specimen.receive', 'order.process', 'result.write'],
   medical_lab_validator: ['result.verify'],
   medical_lab_doctor: ['result.interpret'],
@@ -58,6 +61,9 @@ export const MEDICAL_LAB_CAPABILITIES: readonly MedicalLabCapability[] = [
   'staff.read',
   'staff.write',
   'staff.manage',
+  'intake.read',
+  'intake.manage',
+  'intake.configure',
 ];
 
 export function medicalLabCapabilitiesForRoles(roleKeys: readonly string[]): MedicalLabCapability[] {
@@ -135,4 +141,25 @@ export function resolveMedicalLabOrderAccessScope(
 
 export function isMedicalLabAssignmentRole(value: unknown): value is MedicalLabAssignmentRole {
   return value === 'validator' || value === 'doctor';
+}
+
+
+export type MedicalLabDirectIntakeAccessScope =
+  | { kind: 'organization' }
+  | { kind: 'branch'; branchId: string }
+  | { kind: 'denied' };
+
+export function resolveMedicalLabDirectIntakeScope(
+  roleKeys: readonly string[],
+  activeBranchId: string | null | undefined,
+): MedicalLabDirectIntakeAccessScope {
+  const roles = medicalLabRolesForWorkspace(roleKeys);
+  if (roles.some((role) => role === 'medical_lab_owner' || role === 'medical_lab_admin')) {
+    return { kind: 'organization' };
+  }
+  if (roles.some((role) => role === 'medical_lab_manager' || role === 'medical_lab_reception')) {
+    const branchId = String(activeBranchId || '').trim();
+    return branchId ? { kind: 'branch', branchId } : { kind: 'denied' };
+  }
+  return { kind: 'denied' };
 }
