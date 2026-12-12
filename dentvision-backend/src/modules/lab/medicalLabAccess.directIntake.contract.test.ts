@@ -6,10 +6,11 @@ const ROUTES = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modul
 const MIGRATION = readFileSync(resolve(process.cwd(), 'dentvision-backend/prisma/migrations/20261212210000_medical_lab_direct_intake/migration.sql'), 'utf8');
 const START = ROUTES.indexOf("medicalLabLifecycleRouter.get('/direct-intakes/catalog'");
 const CONVERSION_START = ROUTES.indexOf("medicalLabLifecycleRouter.post('/direct-intakes/:id/convert-to-order'", START);
-const STATUS_START = ROUTES.indexOf("medicalLabLifecycleRouter.post('/direct-intakes/:id/status'", CONVERSION_END);
-const STATUS_END_INDEX = ROUTES.indexOf("\\nmedicalLabLifecycleRouter.", STATUS_START + 1);
+const CONVERSION_END = ROUTES.indexOf("medicalLabLifecycleRouter.post('/direct-intakes/:id/status'", CONVERSION_START);
+const STATUS_START = CONVERSION_END;
+const STATUS_END_INDEX = ROUTES.indexOf("\nmedicalLabLifecycleRouter.", STATUS_START + 1);
 const STATUS_ROUTE = ROUTES.slice(STATUS_START, STATUS_END_INDEX === -1 ? ROUTES.length : STATUS_END_INDEX);
-const INTAKE_ROUTES = ROUTES.slice(START, CONVERSION_START) + "\\n" + STATUS_ROUTE;
+const INTAKE_ROUTES = ROUTES.slice(START, CONVERSION_START) + "\n" + STATUS_ROUTE;
 const DIRECT_ORDER_ROUTE = ROUTES.slice(CONVERSION_START, CONVERSION_END);
 
 describe('medical laboratory direct-intake route contract', () => {
