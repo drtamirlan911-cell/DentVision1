@@ -65,6 +65,39 @@ describe('AIConversationSync conversation generation guard', () => {
     localStorage.clear()
   })
 
+  it('creates only one durable workspace thread when StrictMode replays the effect', async () => {
+    let resolveCreation!: (value: unknown) => void
+    mocks.apiRequest.mockImplementation((path: string) => {
+      if (path === '/api/ai/threads/new') {
+        return new Promise((resolve) => { resolveCreation = resolve })
+      }
+      throw new Error(`Unexpected required API request: ${path}`)
+    })
+    mocks.apiRequestOptional.mockResolvedValue([])
+
+    render(
+      <React.StrictMode>
+        <AIConversationSync />
+      </React.StrictMode>,
+    )
+
+    await waitFor(() => {
+      expect(mocks.apiRequest).toHaveBeenCalledTimes(1)
+    })
+
+    await act(async () => {
+      resolveCreation({ data: { sessionId: 'strict-mode-session-123' } })
+    })
+
+    await waitFor(() => {
+      expect(localStorage.getItem('dv_ai_workspace_session_v1_user-1_workspace-1')).toBe('strict-mode-session-123')
+    })
+    expect(mocks.apiRequest).toHaveBeenCalledTimes(1)
+    expect(mocks.apiRequest).toHaveBeenCalledWith('/api/ai/threads/new', expect.objectContaining({
+      method: 'POST',
+    }))
+  })
+
   it('discards a late workspace history response after a new conversation starts', async () => {
     let resolveHistory!: (value: unknown) => void
     let markHistoryStarted!: () => void
