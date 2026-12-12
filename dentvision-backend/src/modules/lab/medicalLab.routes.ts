@@ -264,11 +264,11 @@ type MedicalLabDirectIntakeBranch = { id: string; name: string; isDefault: boole
 
 async function listMedicalLabDirectIntakeBranches(organizationId: string): Promise<MedicalLabDirectIntakeBranch[]> {
   return prisma.$queryRawUnsafe<MedicalLabDirectIntakeBranch[]>(
-    \`SELECT "id", "name", "isDefault"
+    `SELECT "id", "name", "isDefault"
        FROM "branches"
       WHERE "organization_id" = $1
         AND "active" = true
-      ORDER BY "isDefault" DESC, "name" ASC, "id" ASC\`,
+      ORDER BY "isDefault" DESC, "name" ASC, "id" ASC`,
     organizationId,
   );
 }
@@ -343,7 +343,7 @@ medicalLabLifecycleRouter.get('/direct-intakes', async (req: AuthRequest, res) =
 
     const branchFilter = scope.kind === 'branch' ? 'AND intake."branchId" = $2' : '';
     const rows = await prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(
-      \`SELECT intake."id", intake."labId", intake."branchId", branch."name" AS "branchName",
+      `SELECT intake."id", intake."labId", intake."branchId", branch."name" AS "branchName",
               intake."testId", intake."testNameSnapshot", intake."priceMinorSnapshot",
               intake."customerName", intake."customerPhone", intake."source", intake."status",
               intake."privacyNoticeAcceptedAt", intake."createdByUserId", intake."createdAt", intake."updatedAt"
@@ -351,7 +351,7 @@ medicalLabLifecycleRouter.get('/direct-intakes', async (req: AuthRequest, res) =
          JOIN "branches" AS branch ON branch."id" = intake."branchId"
         WHERE intake."labId" = $1 ${branchFilter}
         ORDER BY intake."createdAt" DESC, intake."id" DESC
-        LIMIT 200\`,
+        LIMIT 200`,
       ...(scope.kind === 'branch' ? [labId, scope.branchId] : [labId]),
     );
     return res.json({ ok: true, data: serializeBigInt(rows) } satisfies ApiResponse);
@@ -416,18 +416,18 @@ medicalLabLifecycleRouter.post('/direct-intakes/walk-in', async (req: AuthReques
     const privacyNoticeAcceptedAt = new Date();
     await prisma.$transaction(async (tx) => {
       await tx.$executeRawUnsafe(
-        \`INSERT INTO "medical_lab_direct_intakes"
+        `INSERT INTO "medical_lab_direct_intakes"
           ("id","labId","branchId","testId","testNameSnapshot","priceMinorSnapshot",
            "customerName","customerPhone","source","status","privacyNoticeAcceptedAt",
            "createdByUserId","createdAt","updatedAt")
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'WALK_IN','pending',$9,$10,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)\`,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'WALK_IN','pending',$9,$10,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
         intakeId, labId, branchId, test.id, test.name, priceMinorSnapshot, customerName, customerPhone,
         privacyNoticeAcceptedAt, req.user!.id,
       );
       await tx.$executeRawUnsafe(
-        \`INSERT INTO "medical_lab_direct_intake_events"
+        `INSERT INTO "medical_lab_direct_intake_events"
           ("id","intakeId","labId","branchId","fromStatus","toStatus","actorUserId","createdAt")
-         VALUES ($1,$2,$3,$4,NULL,'pending',$5,CURRENT_TIMESTAMP)\`,
+         VALUES ($1,$2,$3,$4,NULL,'pending',$5,CURRENT_TIMESTAMP)`,
         uid(), intakeId, labId, branchId, req.user!.id,
       );
       await writeAuditLog({
@@ -477,10 +477,10 @@ medicalLabLifecycleRouter.post('/direct-intakes/:id/status', async (req: AuthReq
 
     const result = await prisma.$transaction(async (tx) => {
       const rows = await tx.$queryRawUnsafe<Array<{ branchId: string; status: string }>>(
-        \`SELECT "branchId", "status"
+        `SELECT "branchId", "status"
            FROM "medical_lab_direct_intakes"
           WHERE "id" = $1 AND "labId" = $2
-          FOR UPDATE\`,
+          FOR UPDATE`,
         intakeId, labId,
       );
       const current = rows[0];
@@ -492,17 +492,17 @@ medicalLabLifecycleRouter.post('/direct-intakes/:id/status', async (req: AuthReq
       if (!(allowed[current.status] || []).includes(nextStatus)) return { kind: 'conflict' as const, currentStatus: current.status };
 
       const changed = await tx.$executeRawUnsafe(
-        \`UPDATE "medical_lab_direct_intakes"
+        `UPDATE "medical_lab_direct_intakes"
             SET "status" = $4, "updatedByUserId" = $5, "updatedAt" = CURRENT_TIMESTAMP
-          WHERE "id" = $1 AND "labId" = $2 AND "branchId" = $3 AND "status" = $6\`,
+          WHERE "id" = $1 AND "labId" = $2 AND "branchId" = $3 AND "status" = $6`,
         intakeId, labId, current.branchId, nextStatus, req.user!.id, current.status,
       );
       if (changed !== 1) return { kind: 'conflict' as const, currentStatus: current.status };
 
       await tx.$executeRawUnsafe(
-        \`INSERT INTO "medical_lab_direct_intake_events"
+        `INSERT INTO "medical_lab_direct_intake_events"
           ("id","intakeId","labId","branchId","fromStatus","toStatus","actorUserId","createdAt")
-         VALUES ($1,$2,$3,$4,$5,$6,$7,CURRENT_TIMESTAMP)\`,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,CURRENT_TIMESTAMP)`,
         uid(), intakeId, labId, current.branchId, current.status, nextStatus, req.user!.id,
       );
       await writeAuditLog({
