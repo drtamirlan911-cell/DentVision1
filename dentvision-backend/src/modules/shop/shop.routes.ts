@@ -1164,7 +1164,7 @@ shopRouter.get('/delivery-zones', async (req, res) => {
   try {
     const supplierId = req.query.supplierId as string;
     const city = req.query.city as string;
-    const where: any = {};
+    const where: any = { isActive: true };
     if (supplierId) where.supplierId = supplierId;
     const zones = await prisma.deliveryZone.findMany({ where, orderBy: { cost: 'asc' } });
     // Filter by city if specified (cities is JSON array)
@@ -1180,7 +1180,7 @@ shopRouter.get('/delivery-calc', async (req, res) => {
   try {
     const { city, cartTotal, supplierId } = req.query;
     if (!city) return res.status(400).json({ ok: false, error: 'city required' });
-    const where: any = {};
+    const where: any = { isActive: true };
     if (supplierId) where.supplierId = String(supplierId);
     const zones = await prisma.deliveryZone.findMany({ where, orderBy: { cost: 'asc' } });
     // Filter zones that cover this city
