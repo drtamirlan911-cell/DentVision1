@@ -12,6 +12,7 @@ import { buildSupplierDashboard, buildSupplierInsights, getSupplierOrders, proje
 import { canTransitionOrder } from '../../lib/orderStatus.js';
 import { writeAuditLog } from '../compliance/audit.service.js';
 import { parseSupplierDeliveryZoneInput } from './supplierDeliveryZone.js';
+import { areAllSupplierShipmentsDelivered, orderHasSupplierLine } from './supplierOrderOwnership.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Supplier Workspace (self-service cabinet). All routes operate strictly on the
@@ -269,11 +270,13 @@ supplierWorkspaceRouter.post('/orders/:id/shipments', requireSupplierWrite, asyn
     if (trackingUrl && !isSecureEvidenceUrl(trackingUrl)) return res.status(400).json({ ok: false, error: 'Ссылка отслеживания должна быть защищённым HTTPS-адресом' } satisfies ApiResponse);
 
     const result = await prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRawUnsafe<Array<{ id: string; status: string; supplierId: string | null }>>(
-        `SELECT "id","status","supplierId" FROM "orders" WHERE "id"=$1 FOR UPDATE`, orderId,
+      const locked = await tx.$queryRawUnsafe<Array<{ id: string; status: string; supplierId: string | null; items: unknown }>>(
+        `SELECT "id","status","supplierId","items" FROM "orders" WHERE "id"=$1 FOR UPDATE`, orderId,
       );
       if (!locked[0]) return { kind: 'not_found' as const };
-      if (locked[0].supplierId && locked[0].supplierId !== supplierId) return { kind: 'foreign_supplier' as const };
+      const ownedProducts = await tx.product.findMany({ where: { supplierId }, select: { id: true } });
+      const ownedProductIds = new Set(ownedProducts.map((product) => product.id));
+      if (!orderHasSupplierLine(locked[0].items, supplierId, ownedProductIds)) return { kind: 'foreign_supplier' as const };
       const existing = await tx.supplierShipment.findFirst({ where: { orderId, supplierId } });
       if (existing) {
         const same = existing.carrier === carrier && existing.trackingNumber === trackingNumber && existing.trackingUrl === trackingUrl;
@@ -327,11 +330,13 @@ supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation', requireSupplie
     if (recipientName.length < 2) return res.status(400).json({ ok: false, error: 'Укажите имя получателя' } satisfies ApiResponse);
 
     const result = await prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRawUnsafe<Array<{ id: string; status: string; supplierId: string | null }>>(
-        `SELECT "id","status","supplierId" FROM "orders" WHERE "id"=$1 FOR UPDATE`, orderId,
+      const locked = await tx.$queryRawUnsafe<Array<{ id: string; status: string; supplierId: string | null; items: unknown }>>(
+        `SELECT "id","status","supplierId","items" FROM "orders" WHERE "id"=$1 FOR UPDATE`, orderId,
       );
       if (!locked[0]) return { kind: 'not_found' as const };
-      if (locked[0].supplierId && locked[0].supplierId !== supplierId) return { kind: 'foreign_supplier' as const };
+      const ownedProducts = await tx.product.findMany({ where: { supplierId }, select: { id: true } });
+      const ownedProductIds = new Set(ownedProducts.map((product) => product.id));
+      if (!orderHasSupplierLine(locked[0].items, supplierId, ownedProductIds)) return { kind: 'foreign_supplier' as const };
       const shipment = await tx.supplierShipment.findFirst({ where: { orderId, supplierId } });
       if (!shipment) return { kind: 'shipment_required' as const };
       if (shipment.status === 'delivered') {
@@ -352,9 +357,24 @@ supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation', requireSupplie
           actorUserId: req.user!.id, metadata: { proofOfDeliveryUrl: proofUrl, recipientName },
         },
       });
+      const orderShipments = await tx.supplierShipment.findMany({
+        where: { orderId },
+        select: { supplierId: true, status: true },
+      });
+      const allSuppliersDelivered = areAllSupplierShipmentsDelivered(
+        locked[0].items,
+        orderShipments,
+        locked[0].supplierId,
+      );
       let orderCompleted = false;
-      if (locked[0].supplierId === supplierId) {
-        const orderUpdate = await tx.order.updateMany({ where: { id: orderId, supplierId, status: 'shipped' }, data: { status: 'delivered', deliveredAt: new Date() } });
+      if (allSuppliersDelivered) {
+        // Only the transition from a non-completed order runs downstream
+        // cashback release and inventory restock, regardless of which seller
+        // recorded the final shipment proof.
+        const orderUpdate = await tx.order.updateMany({
+          where: { id: orderId, status: { in: ['packing', 'shipped'] } },
+          data: { status: 'delivered', deliveredAt: new Date() },
+        });
         orderCompleted = orderUpdate.count === 1;
       }
       return { kind: 'delivered' as const, shipment: await tx.supplierShipment.findUnique({ where: { id: shipment.id } }), orderCompleted };
