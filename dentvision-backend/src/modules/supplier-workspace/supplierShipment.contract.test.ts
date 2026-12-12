@@ -44,6 +44,33 @@ describe('supplier shipment and proof-of-delivery contract', () => {
     expect(routes).not.toContain('if (locked[0].supplierId && locked[0].supplierId !== supplierId)');
   });
 
+  it('keeps shipment and delivery audit events in the same transaction as their state changes', () => {
+    const shipmentRoute = routes.slice(
+      routes.indexOf("supplierWorkspaceRouter.post('/orders/:id/shipments'"),
+      routes.indexOf("supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation'"),
+    );
+    const deliveryRoute = routes.slice(
+      routes.indexOf("supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation'"),
+      routes.indexOf('async function supplierOwnsOrderLine'),
+    );
+    expect(shipmentRoute).toContain("action: 'SUPPLIER_SHIPMENT_CREATED'");
+    expect(shipmentRoute).toContain('}, tx);');
+    expect(deliveryRoute).toContain("action: 'SUPPLIER_DELIVERY_CONFIRMED'");
+    expect(deliveryRoute).toContain('}, tx);');
+  });
+
+  it('retries post-delivery side effects on the same proof without recreating shipment state', () => {
+    const deliveryRoute = routes.slice(
+      routes.indexOf("supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation'"),
+      routes.indexOf('async function supplierOwnsOrderLine'),
+    );
+    expect(deliveryRoute).toContain("if (shipment.status === 'delivered')");
+    expect(deliveryRoute).toContain("return { kind: 'idempotent' as const, shipment, orderCompleted }");
+    expect(deliveryRoute).toContain("(result.kind === 'delivered' || result.kind === 'idempotent') && result.orderCompleted");
+    expect(deliveryRoute).toContain("import('../dentcash/cashback.engine.js')");
+    expect(deliveryRoute).toContain("import('../inventory/orderRestock.js')");
+  });
+
   it('finalizes a multi-seller order only after every represented supplier shipment is delivered', () => {
     const delivery = routes.slice(routes.indexOf("supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation'"));
     expect(delivery).toContain('areAllSupplierShipmentsDelivered(');
