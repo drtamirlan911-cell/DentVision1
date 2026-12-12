@@ -1,17 +1,16 @@
 # Latest implementation and verification log — 2026-12-12
 
-## Partner-owned acquisition and public diagnostics visibility — 2026-12-12
+## Partner-owned acquisition and direct diagnostic intake — 2026-12-12
 
-- Added the partner-independence product invariant to Master Spec §23.1 and the clinic/partner acceptance matrix: direct B2C/walk-in for eligible diagnostic-center and medical-lab services; independent B2B customer acquisition/case intake for dental laboratories; direct buyer, learner and candidate funnels for suppliers, academies and employers.
-- Audited current source. Diagnostic anonymous booking currently creates a standalone `DiagnosticBooking`; it is not automatically converted into a center-owned clinical worklist encounter. Medical-lab creation rejects a LABORATORY workspace, and the underlying order/event schema requires clinic IDs. Dental-lab case creation requires a clinic context. These remain OPEN.
-- Hardened diagnostic public discovery by using the existing `listCenters` policy (public Organization visibility plus active/trial subscription eligibility), then loading selectable studies only for the allowed IDs.
-- Hardened anonymous diagnostic booking with the same `getCenter` visibility/subscription check before accepting a guessed center/study ID.
-- Added route-contract regression tests for discovery and booking visibility gates.
-- No clinic, medical or financial schema was changed and no synthetic clinic was introduced. Direct encounter and lab-order models require a deliberate tenant-safe design.
-- All changes are committed only to the existing PR #364 branch. Fresh CI, Quality Gate, RB-034 and Preview evidence is required for the resulting SHA.
-
-
-
+- Added the partner-independence invariant to Master Spec §23.1 and the partner acceptance matrix: diagnostic centers and eligible medical-lab services need direct patient/walk-in channels; dental labs need independent external B2B practices; suppliers, academies and employers need their own buyer, learner and candidate funnels.
+- Hardened public diagnostic discovery with the canonical Organization visibility and center-subscription policy, and rechecked public visibility/subscription on booking POST.
+- Found and fixed a runtime wiring defect: `publicDiagnosticsBookingRouter` (anonymous diagnostic booking, partner inbox and status updates) and `diagnosticBookingReferralRouter` (explicit referral bridge) were not imported or mounted in `app.ts`. Both are now mounted under `/api/public`; `appMounts.test.ts` and route-contract tests cover this.
+- Added explicit diagnostic booking acquisition provenance. Public bookings are `PUBLIC_ONLINE`; reception-created visits are `WALK_IN`; historic rows keep `LEGACY` and are not falsely reclassified. Staff-created visits record `createdByUserId` and `privacyNoticeAcceptedAt`.
+- Added a center-owned reception intake API and UI. It reads the center's own active service catalogue, requires the exact active diagnostic-center context and an authorized diagnostic owner/admin/manager/operator/reception role with `diagnostics.write` (plus narrow legacy-role compatibility), validates contact/date/time, records the source and actor, and creates the visit without clinicId/referralId.
+- Added an explicit patient-notification checkbox for contact-data processing at walk-in intake; the server requires it and persists its timestamp.
+- Added an idempotent additive migration for source, staff actor and privacy acknowledgement; migration tests verify that historic booking origins are not rewritten and no clinic foreign key is introduced.
+- **Still OPEN:** direct online and walk-in bookings remain intake records, not full clinical encounters. The center-owned worklist, study acquisition/DICOM linkage, signed result/report, direct payment/receipt, refunds and complete customer history must be implemented without a fabricated clinic or doctor. Medical-lab direct orders and dental-lab external B2B case intake remain OPEN.
+- No production data, patient clinical content, money movement or real payment was changed. All source changes are on the existing PR #364 branch; exact-head CI, Quality Gate, RB-034 and Preview evidence is required after commit.
 
 ## Financial settlement finding — 2026-12-12 (source audit)
 

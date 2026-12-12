@@ -4,7 +4,7 @@
 
 **Status: OPEN / PARTIAL.** Clinic referrals must be one acquisition source, not the exclusive path to partner revenue.
 
-- Diagnostic centers have public discovery and anonymous booking, but bookings are not promoted into a clinic-independent diagnostic encounter/worklist; no staff walk-in intake journey is present. Public discovery and booking eligibility were inconsistent in the old route and are corrected on PR #364.
+- Diagnostic centers now have mounted public discovery/booking and a working partner inbox. PR #364 adds `PUBLIC_ONLINE` source tracking plus a role-gated reception walk-in intake (`WALK_IN`) with staff actor and privacy-notice timestamp; discovery and anonymous booking both use the canonical visibility/subscription gate. **Still open:** both origins are intake records only and are not yet converted into a full center-owned clinical encounter/worklist with study acquisition, signed result, patient payment/receipt, refunds and customer history.
 - Medical-lab order creation is clinic-context-only, the lifecycle schema requires a clinic ID, and public medical-lab discovery/booking is absent.
 - Dental-lab case creation is clinic-owned. Independent onboarding and direct B2B case intake for practices outside the DentVision clinic tenant are not yet evidenced.
 - Supplier Marketplace, Academy learner signup and Employer candidate funnels provide partial direct channels; prove the complete conversion-to-settlement/entitlement lifecycle and source analytics.

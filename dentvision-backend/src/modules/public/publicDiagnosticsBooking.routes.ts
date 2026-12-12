@@ -6,6 +6,7 @@ import { uid } from '../../lib/helpers.js';
 import { authenticate } from '../../middleware/auth.js';
 import { emit } from '../../lib/events.js';
 import { getCenter } from '../diagnostics/diagnostics.service.js';
+import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
 
 type AuthRequest = any;
 
@@ -23,6 +24,14 @@ const trackingLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { ok: false, error: 'Слишком много запросов. Подождите минуту.' },
+});
+
+const walkInLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { ok: false, error: 'Слишком много регистраций за минуту. Подождите немного.' },
 });
 
 export const publicDiagnosticsBookingRouter = Router();
@@ -60,6 +69,57 @@ async function canAccessCenter(user: any, centerId: string): Promise<boolean> {
     select: { id: true },
   });
   return !!person;
+}
+
+async function canCreateCenterWalkIn(user: any, centerId: string): Promise<boolean> {
+  if (!user || !centerId) return false;
+  if (String(user.role || '').toUpperCase() === 'SUPERADMIN') return true;
+
+  const organization = await prisma.organization.findFirst({
+    where: { type: 'DIAGNOSTIC_CENTER', originalType: 'DiagnosticCenter', originalId: centerId },
+    select: { id: true },
+  });
+  if (!organization) return false;
+
+  // A membership in another center is not sufficient. The request must execute
+  // inside the active organization context for this exact center.
+  const organizationType = String(user.organizationType || '').toUpperCase();
+  const organizationId = String(user.organizationId || '');
+  const originalId = String(user.organizationOriginalId || '');
+  if (organizationType !== 'DIAGNOSTIC_CENTER'
+      || (organizationId !== organization.id && organizationId !== centerId && originalId !== centerId)) {
+    return false;
+  }
+
+  const personRoles = await prisma.personRole.findMany({
+    where: {
+      scopeType: 'organization',
+      scopeId: organization.id,
+      person: { userId: user.id, organizationId: organization.id },
+    },
+    select: { role: { select: { key: true } } },
+  });
+  const allowedKeys = new Set([
+    'DIAGNOSTIC_OWNER',
+    'DIAGNOSTIC_ADMIN',
+    'DIAGNOSTIC_MANAGER',
+    'DIAGNOSTIC_OPERATOR',
+    'DIAGNOSTIC_RECEPTION',
+  ]);
+  const hasCanonicalWriteRole = personRoles.some((membership) => {
+    const key = String(membership.role?.key || '').trim().toUpperCase();
+    return allowedKeys.has(key)
+      && Boolean(PARTNER_ROLE_BY_KEY[key]?.permissions.includes('diagnostics.write'));
+  });
+  if (hasCanonicalWriteRole) return true;
+
+  // Narrow compatibility for pre-IAM center memberships during migration.
+  const legacyMember = await (prisma as any).diagnosticCenterMember.findFirst({
+    where: { centerId, userId: user.id },
+    select: { role: true },
+  });
+  const legacyRole = String(legacyMember?.role || '').trim().toLowerCase();
+  return ['owner', 'admin', 'manager', 'operator', 'reception', 'registrar', 'diagnostic_reception'].includes(legacyRole);
 }
 
 async function notifyCenterStaff(centerId: string, title: string, message: string) {
@@ -153,6 +213,7 @@ publicDiagnosticsBookingRouter.post('/diagnostics/order', limiter, async (req, r
         durationMin: study.durationMin,
         notes,
         status: 'pending',
+        source: 'PUBLIC_ONLINE',
       },
     });
 
@@ -218,6 +279,7 @@ publicDiagnosticsBookingRouter.get('/diagnostics/order/:id', trackingLimiter, as
         date: booking.date.toISOString().slice(0, 10),
         time: booking.time,
         status: booking.status,
+        source: booking.source,
         notes: booking.notes,
         center: booking.center,
         study: booking.study,
@@ -228,6 +290,121 @@ publicDiagnosticsBookingRouter.get('/diagnostics/order/:id', trackingLimiter, as
   } catch (error) {
     console.error('[Public] diagnostics order status', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось получить статус заявки' });
+  }
+});
+
+/** Authenticated partner-side catalogue for reception intake. */
+publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings/catalog', authenticate, async (req: AuthRequest, res: any) => {
+  try {
+    const centerId = String(req.params.centerId || '').trim();
+    if (!centerId || !(await canAccessCenter(req.user, centerId))) {
+      return res.status(403).json({ ok: false, error: 'Нет доступа к диагностическому центру' });
+    }
+    const studies = await prisma.diagnosticStudy.findMany({
+      where: { centerId, active: true },
+      select: { id: true, name: true, category: true, price: true, durationMin: true },
+      orderBy: { name: 'asc' },
+    });
+    return res.json({ ok: true, data: { studies } });
+  } catch (error) {
+    console.error('[Diagnostics] center intake catalogue', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить услуги центра' });
+  }
+});
+
+/** Reception walk-in: a center-owned intake record with no clinic or referral. */
+publicDiagnosticsBookingRouter.post('/diagnostics/center/:centerId/bookings/walk-in', walkInLimiter, authenticate, async (req: AuthRequest, res: any) => {
+  try {
+    const centerId = String(req.params.centerId || '').trim();
+    if (!centerId) return res.status(400).json({ ok: false, error: 'centerId обязателен' });
+    if (!(await canCreateCenterWalkIn(req.user, centerId))) {
+      return res.status(403).json({ ok: false, error: 'Нужна активная роль регистратуры или управления этого центра' });
+    }
+
+    const body = req.body || {};
+    const studyId = String(body.studyId || '').trim();
+    const patientName = String(body.patientName || '').trim();
+    const patientPhone = normalizePhone(body.patientPhone || body.phone);
+    const date = String(body.date || '').trim();
+    const time = String(body.time || '').trim();
+    const notes = body.notes ? String(body.notes).trim().slice(0, 500) : null;
+    const privacyNoticeAccepted = body.privacyNoticeAccepted === true;
+
+    if (!privacyNoticeAccepted) {
+      return res.status(400).json({ ok: false, error: 'Подтвердите, что пациент уведомлён об обработке данных для записи' });
+    }
+    if (!studyId || patientName.length < 2 || patientName.length > 120
+        || patientPhone.length < 10 || patientPhone.length > 15
+        || !validDate(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+      return res.status(400).json({ ok: false, error: 'Проверьте услугу, ФИО, телефон, дату и время приёма' });
+    }
+
+    const center = await prisma.diagnosticCenter.findFirst({
+      where: { id: centerId, active: true },
+      select: { id: true, name: true },
+    });
+    if (!center) return res.status(404).json({ ok: false, error: 'Диагностический центр недоступен' });
+
+    const study = await prisma.diagnosticStudy.findFirst({
+      where: { id: studyId, centerId, active: true },
+      select: { id: true, name: true, price: true, durationMin: true },
+    });
+    if (!study) return res.status(404).json({ ok: false, error: 'Услуга не принадлежит этому центру или отключена' });
+
+    const visitDate = new Date(`${date}T00:00:00.000Z`);
+    if (Number.isNaN(visitDate.getTime())) return res.status(400).json({ ok: false, error: 'Некорректная дата' });
+
+    const row = await prisma.diagnosticBooking.create({
+      data: {
+        id: uid(),
+        centerId,
+        studyId,
+        patientName,
+        patientPhone,
+        date: visitDate,
+        time,
+        durationMin: study.durationMin,
+        notes,
+        status: 'confirmed',
+        source: 'WALK_IN',
+        createdByUserId: req.user!.id,
+        privacyNoticeAcceptedAt: new Date(),
+      },
+    });
+
+    await emit('diagnostics.booking.created', {
+      centerId,
+      bookingId: row.id,
+      status: row.status,
+      source: 'WALK_IN',
+      userId: req.user!.id,
+    });
+    await notifyCenterStaff(
+      centerId,
+      'Зарегистрирован пациент без направления',
+      'Регистратура добавила самостоятельный визит. Откройте очередь центра для обработки.',
+    );
+
+    return res.status(201).json({
+      ok: true,
+      data: {
+        id: row.id,
+        centerId,
+        centerName: center.name,
+        studyId,
+        studyName: study.name,
+        price: study.price,
+        patientName: row.patientName,
+        patientPhone: row.patientPhone,
+        date,
+        time,
+        status: row.status,
+        source: row.source,
+      },
+    });
+  } catch (error) {
+    console.error('[Diagnostics] center walk-in intake', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось зарегистрировать самостоятельный визит' });
   }
 });
 
@@ -258,6 +435,7 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
         durationMin: true,
         notes: true,
         status: true,
+        source: true,
         createdAt: true,
         updatedAt: true,
         study: { select: { id: true, name: true, category: true, price: true, durationMin: true } },

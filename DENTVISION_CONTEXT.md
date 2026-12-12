@@ -19,6 +19,13 @@
 
 DentVision partners must own their customer acquisition and operating channels. Clinics are one demand source, not the only source. Diagnostic centers and medical laboratories need eligible direct patient bookings and reception walk-in journeys; dental laboratories need independent B2B practice onboarding/case intake; suppliers, academies and employers need their own buyer, learner and candidate funnels. No fake clinic or doctor may be created to satisfy legacy foreign keys. See Master Spec §23.1, the QA acceptance matrix and P1 release blocker.
 
+## Diagnostic center direct-intake slice — 2026-12-12
+
+- The existing public booking and booking/referral bridge routers were not mounted in `app.ts`. PR #364 now mounts both under `/api/public`; app-level tests guard against another silent 404 regression.
+- Public booking records now carry `PUBLIC_ONLINE`; partner-side reception intake creates a center-owned `DiagnosticBooking` with `WALK_IN`, the authenticated staff actor and a timestamp proving the patient was notified about contact-data processing.
+- The center workspace has a direct walk-in form backed by the center's own active service catalogue. Its write requires the exact active diagnostic-center context and a diagnostic owner/admin/manager/operator/reception role with `diagnostics.write` (or a narrow legacy role during IAM migration).
+- This is an intake/booking milestone only. It does not yet create the center-owned clinical encounter/worklist, imaging acquisition, signed result, payment/receipt or complete patient history. Diagnostic center remains PARTIAL; medical-lab direct order and dental-lab external B2B intake remain OPEN.
+
 ## Unified integration checkpoint — 2026-12-12 (single review PR)
 
 - **Single integration PR:** #364 → `main`, carried by `feat/supplier-delivery-zone-mainline-20261212`. The consolidated candidate contains the supplier delivery-zone and seller-safe multi-supplier fulfillment work, the authentication/context corrections from former PR #363, and the project-control documentation reconciliation from former PR #365.
