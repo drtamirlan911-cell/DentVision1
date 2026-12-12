@@ -17,10 +17,18 @@ describe('auth and diagnostics endpoint security contracts', () => {
   it('rotates only the current session on clinic switch and supports explicit context clearing', () => {
     expect((auth.match(/authRouter\.post\('\/switch-clinic'/g) || [])).toHaveLength(1);
     expect(auth).toContain("authRouter.post('/switch-clinic', authenticate");
-    expect(auth).toContain('requestedClinicId === undefined ? user.memberships[0]?.clinicId : requestedClinicId');
+    expect(auth).toContain('const clearContext = requestedClinicId === null');
+    expect(auth).toContain("(requestedClinicId === undefined && user.role === 'SUPERADMIN')");
+    expect(auth).toContain('const contextClinicId = requestedClinicId === undefined');
+    expect(auth).toContain("user.role === 'SUPERADMIN' ? undefined : user.memberships[0]?.clinicId");
+    expect(auth).toContain('const authContext = clearContext');
+    expect(auth).toContain('await resolveAuthContext(user.id, { clearContext: true })');
     expect(auth).toContain('contextClinicId === undefined');
     expect(auth).toContain('await resolveAuthContext(user.id)');
     expect(auth).toContain('await resolveAuthContext(user.id, { clinicId: contextClinicId })');
+    expect(auth).toContain('const session = rotateSessionId');
+    expect(auth).toContain('await prisma.$transaction(async (tx) => {');
+    expect(auth).toContain('await createSession(user.id, req.ip, req.headers[\'user-agent\'], tx)');
     expect(auth).toContain('expireSession(rotateSessionId, user.id, tx)');
     expect(auth).toContain('await auditFromReq(req, {');
     expect(auth).toContain('previousClinicId: req.user?.clinicId ?? null');
