@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { isExpectedOptionalReadNavigationCancellation } from '../helpers/expected-navigation-cancellation';
 
 const BASE_URL = process.env.PLAYWRIGHT_UI_URL || 'http://127.0.0.1:3000';
 const API_BASE_URL = process.env.VITE_API_URL || 'http://127.0.0.1:3001';
@@ -562,6 +563,11 @@ function collectors(page: Page) {
     const belongsToPreviousDocument = requestEpoch !== undefined && requestEpoch < ledger.epoch;
     const navigationAbort = /ERR_ABORTED|Load request cancelled/i.test(errorText);
     const failureLabel = request.method() + ' ' + request.url() + ' :: ' + errorText;
+
+    if (isExpectedOptionalReadNavigationCancellation(request.method(), request.url(), errorText, API_BASE_URL)) {
+      problems.navigationCancellations.push(failureLabel);
+      return;
+    }
 
     if (belongsToPreviousDocument) {
       if (navigationAbort) problems.navigationCancellations.push(failureLabel);
