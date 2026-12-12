@@ -15,6 +15,10 @@
 
 ---
 
+## Partner business-independence requirement — 2026-12-12
+
+DentVision partners must own their customer acquisition and operating channels. Clinics are one demand source, not the only source. Diagnostic centers and medical laboratories need eligible direct patient bookings and reception walk-in journeys; dental laboratories need independent B2B practice onboarding/case intake; suppliers, academies and employers need their own buyer, learner and candidate funnels. No fake clinic or doctor may be created to satisfy legacy foreign keys. See Master Spec §23.1, the QA acceptance matrix and P1 release blocker.
+
 ## Unified integration checkpoint — 2026-12-12 (single review PR)
 
 - **Single integration PR:** #364 → `main`, carried by `feat/supplier-delivery-zone-mainline-20261212`. The consolidated candidate contains the supplier delivery-zone and seller-safe multi-supplier fulfillment work, the authentication/context corrections from former PR #363, and the project-control documentation reconciliation from former PR #365.

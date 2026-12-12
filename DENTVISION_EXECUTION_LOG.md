@@ -1,5 +1,17 @@
 # Latest implementation and verification log — 2026-12-12
 
+## Partner-owned acquisition and public diagnostics visibility — 2026-12-12
+
+- Added the partner-independence product invariant to Master Spec §23.1 and the clinic/partner acceptance matrix: direct B2C/walk-in for eligible diagnostic-center and medical-lab services; independent B2B customer acquisition/case intake for dental laboratories; direct buyer, learner and candidate funnels for suppliers, academies and employers.
+- Audited current source. Diagnostic anonymous booking currently creates a standalone `DiagnosticBooking`; it is not automatically converted into a center-owned clinical worklist encounter. Medical-lab creation rejects a LABORATORY workspace, and the underlying order/event schema requires clinic IDs. Dental-lab case creation requires a clinic context. These remain OPEN.
+- Hardened diagnostic public discovery by using the existing `listCenters` policy (public Organization visibility plus active/trial subscription eligibility), then loading selectable studies only for the allowed IDs.
+- Hardened anonymous diagnostic booking with the same `getCenter` visibility/subscription check before accepting a guessed center/study ID.
+- Added route-contract regression tests for discovery and booking visibility gates.
+- No clinic, medical or financial schema was changed and no synthetic clinic was introduced. Direct encounter and lab-order models require a deliberate tenant-safe design.
+- All changes are committed only to the existing PR #364 branch. Fresh CI, Quality Gate, RB-034 and Preview evidence is required for the resulting SHA.
+
+
+
 
 ## Financial settlement finding — 2026-12-12 (source audit)
 

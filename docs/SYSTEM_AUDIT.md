@@ -1,5 +1,23 @@
 # Latest source and control audit — 2026-12-12
 
+## Partner-owned growth and direct intake — 2026-12-12
+
+The requirement is explicit: no partner may depend exclusively on clinic-originated referrals. Each vertical needs its own customer acquisition, intake, customer relationships, operations, economics and source-attributed analytics.
+
+**Verified current implementation and gaps:**
+
+- **Diagnostic centers:** public discovery and anonymous booking exist. The booking creates `DiagnosticBooking`, but it does not itself create a center-owned diagnostic encounter/worklist record. The only explicit booking-to-clinical-referral bridge requires an existing clinic referral, so a directly acquired patient cannot yet complete the full study/report/result workflow independently. A staff-created walk-in route is not present.
+- **Medical laboratories:** `POST /api/lab-orders/medical-laboratory/orders` explicitly rejects a LABORATORY workspace and requires the acting user's clinic context. The schema bootstrap declares `medical_lab_orders.clinicId NOT NULL` and the medical-lab event table also requires a clinic ID. There is no public medical-laboratory discovery/booking route in the public router. This blocks direct patient/walk-in orders without a fabricated clinic.
+- **Dental laboratories:** `lab.routes.ts` case creation requires `req.user.clinicId` and clinic permission. The lab can execute handed-off cases, but independent external-practice onboarding/quote/case intake is not yet evidenced. This is a B2B acquisition requirement, not a patient walk-in requirement.
+- **Suppliers:** public Marketplace/catalogue and buyer checkout provide an independent B2B order channel; partner value still needs source tracking and verified end-to-end settlement.
+- **Academies and employers:** public learner and candidate journeys exist in part; exact-head acceptance must prove direct signup/application, payment/entitlement and lifecycle without a clinic relationship.
+
+**Security correction in this candidate:** the previous public diagnostic discovery route queried every active center and filtered only by active studies, bypassing the canonical `ecosystemVisible` / subscription gate in `diagnostics.service.listCenters`. The direct booking POST similarly checked only active center/study rows. PR #364 now reuses `listCenters` for public discovery and `getCenter` before accepting a direct booking; hidden or subscription-ineligible centers cannot receive anonymous bookings by guessing an ID. Route-contract tests cover both boundaries.
+
+**Not implemented by this correction:** conversion of a direct diagnostic booking or walk-in into the center-owned clinical encounter; direct medical-lab orders and walk-in specimen intake; external dental-lab customer onboarding/case orders. These remain explicit implementation blockers. Public booking alone does not make a diagnostic center independent-business ready.
+
+
+
 
 ## Financial settlement finding — 2026-12-12 (source audit)
 

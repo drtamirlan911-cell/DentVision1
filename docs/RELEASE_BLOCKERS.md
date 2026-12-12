@@ -1,5 +1,18 @@
 # Current release decision — 2026-12-12
 
+## P1 — Independent partner acquisition and direct intake
+
+**Status: OPEN / PARTIAL.** Clinic referrals must be one acquisition source, not the exclusive path to partner revenue.
+
+- Diagnostic centers have public discovery and anonymous booking, but bookings are not promoted into a clinic-independent diagnostic encounter/worklist; no staff walk-in intake journey is present. Public discovery and booking eligibility were inconsistent in the old route and are corrected on PR #364.
+- Medical-lab order creation is clinic-context-only, the lifecycle schema requires a clinic ID, and public medical-lab discovery/booking is absent.
+- Dental-lab case creation is clinic-owned. Independent onboarding and direct B2B case intake for practices outside the DentVision clinic tenant are not yet evidenced.
+- Supplier Marketplace, Academy learner signup and Employer candidate funnels provide partial direct channels; prove the complete conversion-to-settlement/entitlement lifecycle and source analytics.
+
+**Release/market acceptance:** each partner must complete a synthetic direct journey appropriate to its vertical: diagnostic/medical-lab B2C and walk-in where the service is eligible; dental-lab external B2B clients; supplier direct buyers; Academy direct learners; employer direct candidates. No fake clinic/doctor/customer records. Keep this open until end-to-end evidence, negative tenant tests, consent and finance reconciliation are attached to an exact SHA.
+
+
+
 
 ## Financial settlement finding — 2026-12-12 (source audit)
 

@@ -176,3 +176,28 @@ These are separate from the existence of UI, unit tests or contract tests:
 - The previous CI run `48860068994` on ancestor SHA `cc9a0f5a7e2c616a70d39bbe03fbf2e3792c1ac0` reported core E2E 265 passed / 5 skipped, Browser UX 4 passed, Mobile Design 19 passed / 5 skipped, Role & Context 173 passed / 1 failed / 273 skipped, Visual Agent 146 passed, Business Owner 11 passed, Organization Owner 8 passed. Quality Gate and RB-034 passed on that ancestor; CI did not. These are historical diagnostics only.
 - New commits in this continuation add: (a) a larger touch target for Diagnostic Settlements refresh; (b) in-flight deduplication of workspace AI thread creation under React StrictMode; (c) an AI StrictMode regression test. Fresh exact-head workflow results are required.
 - **Overall release: NOT READY.** No production/staging data, PHI, real payment, legal signature or production deployment has been changed as part of this acceptance pass.
+
+
+## Partner-owned acquisition and direct business acceptance — 2026-12-12
+
+The clinic-referral channel is optional for independently acquired customers; it is never a mandatory intermediary for every partner order.
+
+| Partner vertical | Required independent acquisition | Required end-to-end proof | Current disposition |
+|---|---|---|---|
+| Diagnostic center | Public profile/search, direct online booking, staff-entered walk-in | Center-owned encounter/worklist, modality/study, authorized report/result release, patient payment/receipt, follow-up and channel analytics without clinicId | Partial: anonymous booking exists; no full clinical conversion or walk-in intake yet |
+| Medical laboratory | Public tests/panels, direct eligible patient booking, walk-in specimen intake | Direct order, customer identity, specimen accession/chain of custody, analysis, QC, independent validation, authorized release and payment without fake clinic | Open: current create route and DB schema require clinic context |
+| Dental laboratory | Independent B2B practice/dentist onboarding and direct case/quote intake | External customer, prescription/specification/files, acceptance, quote, production, QC/remake, dispatch, invoice and receivable | Open: case creation starts from clinic-owned workflow |
+| Supplier/manufacturer | Public catalogue/storefront and direct eligible organization buyers | Buyer lead/order, fulfilment, return, payout and repeat order with acquisition source | Partial: Marketplace exists; source-level business lifecycle evidence needed |
+| Academy/lecturer | Public course discovery and direct student enrollment | Signup, payment/entitlement, learning, assessment, certificate, refund/payout | Partial: public learner journey exists; full direct lifecycle evidence required |
+| Employer/recruiter | Public vacancy and direct applicant acquisition | Application, screening, interview, offer and organization-scoped data | Partial: vacancy/application journeys exist; full acceptance required |
+
+### Mandatory safety and tenant assertions
+
+1. A direct-origin patient order must not create or require a fictitious clinic, doctor, referral or clinic Patient row.
+2. Direct patient records remain scoped to the originating partner and branch. A clinic receives no automatic visibility into those records.
+3. Self-booking is allowed only for services that do not require an external clinician order/prescription or other prerequisite. Eligibility, consent and preparation checks remain enforced.
+4. Walk-in is an intake source, not a clinical bypass: identity, service eligibility, consent, specimen/study custody, validation and result-release rules remain in force.
+5. External dental-lab customers are represented as B2B organizations/practices, not as patients.
+6. Source attribution survives order conversion, payment, settlement, cancellation, refund and analytics. It is not an authorization grant or a parallel finance ledger.
+
+The public diagnostic discovery/booking visibility bypass is corrected in the current #364 candidate and covered by route-contract tests; those changes still need exact-head CI after this commit. Direct booking-to-encounter conversion, walk-in intake, direct medical-lab order lifecycle and external dental-lab B2B onboarding remain OPEN.

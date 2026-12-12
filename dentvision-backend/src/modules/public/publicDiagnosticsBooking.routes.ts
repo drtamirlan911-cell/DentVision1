@@ -5,6 +5,7 @@ import prisma from '../../lib/prisma.js';
 import { uid } from '../../lib/helpers.js';
 import { authenticate } from '../../middleware/auth.js';
 import { emit } from '../../lib/events.js';
+import { getCenter } from '../diagnostics/diagnostics.service.js';
 
 type AuthRequest = any;
 
@@ -117,17 +118,10 @@ publicDiagnosticsBookingRouter.post('/diagnostics/order', limiter, async (req, r
       return res.status(400).json({ ok: false, error: 'Некорректное время' });
     }
 
-    const study = await prisma.diagnosticStudy.findFirst({
-      where: { id: studyId, centerId, active: true },
-      select: { id: true, centerId: true, name: true, price: true, durationMin: true },
-    });
+    const center = await getCenter(centerId);
+    if (!center) return res.status(404).json({ ok: false, error: 'Диагностический центр не найден или не принимает публичные заявки' });
+    const study = center.studies.find((candidate) => candidate.id === studyId);
     if (!study) return res.status(404).json({ ok: false, error: 'Исследование недоступно в выбранном центре' });
-
-    const center = await prisma.diagnosticCenter.findFirst({
-      where: { id: centerId, active: true },
-      select: { id: true, name: true },
-    });
-    if (!center) return res.status(404).json({ ok: false, error: 'Диагностический центр не найден' });
 
     const dayStart = new Date(`${date}T00:00:00.000Z`);
     const dayEnd = new Date(`${date}T23:59:59.999Z`);

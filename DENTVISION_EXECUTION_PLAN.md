@@ -1,5 +1,20 @@
 # Current execution order — 2026-12-12
 
+## Partner-owned acquisition workstream — 2026-12-12
+
+The clinic-referral channel must not be the sole acquisition source for any partner. Keep all work on this same PR #364 line; do not create separate branches.
+
+1. Close the public diagnostic publication bypass: discovery must use the canonical visible-center/subscription policy, and booking must recheck the selected center. Add source-contract regression tests. (Implemented in this candidate; exact-head tests still required.)
+2. Design tenant-owned partner customer/encounter records with immutable source channel, branch, consent/authorization and direct customer identity. Do not reuse a fake clinic or doctor to satisfy the legacy schema.
+3. Diagnostic center: convert anonymous online booking and reception walk-in into a center-owned diagnostic order/encounter and worklist; support study acquisition, authorized reporting/result delivery, patient payment/receipt, follow-up and source-attributed analytics. Keep clinic referrals as a separate origin.
+4. Medical laboratory: add public test/panel discovery and eligible direct booking/order; add reception walk-in registration, client identity, specimen/accession, chain of custody, analysis, QC, independent validation, authorized interpretation/release, payment and direct customer history. Make clinic relationship optional only for direct-origin orders, with explicit source/scope contracts and migration tests.
+5. Dental laboratory: enable independent B2B client-practice onboarding, quote requests, specification/file intake, case conversion, production, QC/remake, shipping, invoice and receivable lifecycle for external practices. This is not a patient walk-in channel.
+6. Supplier: verify public catalogue → buyer lead/order → delivery → settlement/payout → repeat order and source analytics. Academy: direct public enrollment → payment → learning → certificate/refund. Employer: public vacancy → direct candidate application → interview/offer.
+7. Run positive and negative tenant/role tests, consent and result-release tests, direct-vs-clinic source attribution, payment/refund/idempotency and full E2E for each vertical. Record each journey on the exact candidate SHA.
+8. Treat the unimplemented direct-acquisition flows above as release/market-adoption blockers. Do not mark the partner ecosystem complete while any vertical still requires a clinic referral for every new customer.
+
+
+
 
 ## Financial settlement finding — 2026-12-12 (source audit)
 
