@@ -208,7 +208,7 @@ export async function canManageMembers(
       where: {
         scopeType: 'organization',
         scopeId: org.id,
-        person: { userId },
+        person: { userId, organizationId: org.id },
         role: { key: 'employer_owner' },
       },
       select: { id: true },
@@ -282,7 +282,7 @@ export async function isAlreadyMember(
   }
   if (org.type === 'EMPLOYER') {
     return !!(await prisma.personRole.findFirst({
-      where: { scopeType: 'organization', scopeId: org.id, person: { userId } },
+      where: { scopeType: 'organization', scopeId: org.id, person: { userId, organizationId: org.id } },
       select: { id: true },
     }));
   }
