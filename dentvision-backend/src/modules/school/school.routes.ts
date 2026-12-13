@@ -1103,7 +1103,11 @@ schoolRouter.patch('/enrollments/managed/:id/access', authenticate, requireAcade
       // Compare the old status inside the transaction so two concurrent
       // owner actions cannot both claim to have changed the same entitlement.
       const changed = await tx.schoolEnrollment.updateMany({
-        where: { id: enrollment.id, accessStatus: enrollment.accessStatus },
+        where: {
+          id: enrollment.id,
+          accessStatus: enrollment.accessStatus,
+          accessExpiresAt: enrollment.accessExpiresAt,
+        },
         data: { accessStatus: transition.accessStatus },
       });
       if (changed.count !== 1) {
