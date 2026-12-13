@@ -6,10 +6,11 @@ const meta = {
   delivery_method: 'courier',
   delivery_city: 'Алматы',
   deliveryPricingSnapshot: {
-    policyVersion: 'marketplace-delivery-v1',
+    policyVersion: 'marketplace-delivery-quote-v1',
+    chargeStatus: 'PREVIEW_ONLY',
     method: 'courier',
     city: 'Алматы',
-    totalCostKzt: 2_800,
+    quotedTotalCostKzt: 2_800,
     suppliers: [
       {
         supplierId: 'supplier-a',
@@ -18,7 +19,7 @@ const meta = {
         city: 'Алматы',
         itemSubtotalKzt: 20_000,
         configuredCostKzt: 1_200,
-        chargedCostKzt: 1_200,
+        quotedCostKzt: 1_200,
         freeFromKzt: 30_000,
         estimatedDays: 2,
         method: 'courier',
@@ -30,13 +31,13 @@ const meta = {
         city: 'Алматы',
         itemSubtotalKzt: 15_000,
         configuredCostKzt: 1_600,
-        chargedCostKzt: 1_600,
+        quotedCostKzt: 1_600,
         freeFromKzt: null,
         estimatedDays: 4,
         method: 'courier',
       },
     ],
-    platform: { itemSubtotalKzt: 1_000, configuredCostKzt: 2_500, chargedCostKzt: 2_500 },
+    platform: { itemSubtotalKzt: 1_000, configuredCostKzt: 2_500, quotedCostKzt: 2_500 },
   },
 };
 
@@ -50,7 +51,8 @@ describe('supplier-scoped order delivery projection', () => {
       zoneName: 'Север',
       estimatedDays: 2,
       configuredCostKzt: 1_200,
-      chargedCostKzt: 1_200,
+      quotedCostKzt: 1_200,
+      chargeStatus: 'PREVIEW_ONLY',
       freeFromKzt: 30_000,
       pricingKnown: true,
     });
@@ -60,14 +62,15 @@ describe('supplier-scoped order delivery projection', () => {
     expect(projectSupplierFulfillmentDelivery({ supplierId: 'supplier-b', orderMeta: meta })).toMatchObject({
       zoneId: 'zone-b',
       zoneName: 'Юг',
-      chargedCostKzt: 1_600,
+      quotedCostKzt: 1_600,
       estimatedDays: 4,
     });
     expect(projectSupplierFulfillmentDelivery({ supplierId: 'supplier-c', orderMeta: meta })).toMatchObject({
       zoneId: null,
       zoneName: null,
       configuredCostKzt: null,
-      chargedCostKzt: null,
+      quotedCostKzt: null,
+      chargeStatus: 'UNKNOWN',
       pricingKnown: false,
     });
   });
@@ -84,7 +87,8 @@ describe('supplier-scoped order delivery projection', () => {
       zoneName: null,
       estimatedDays: null,
       configuredCostKzt: null,
-      chargedCostKzt: null,
+      quotedCostKzt: null,
+      chargeStatus: 'UNKNOWN',
       freeFromKzt: null,
       pricingKnown: false,
     });
@@ -97,11 +101,38 @@ describe('supplier-scoped order delivery projection', () => {
         delivery_address: 'Internal pickup note must not leak',
         delivery_method: 'self',
         deliveryPricingSnapshot: {
+          policyVersion: 'marketplace-delivery-quote-v1',
+          chargeStatus: 'PREVIEW_ONLY',
           method: 'self',
           city: null,
-          suppliers: [{ supplierId: 'supplier-a', method: 'self', chargedCostKzt: 0, configuredCostKzt: 0 }],
+          suppliers: [{ supplierId: 'supplier-a', method: 'self', quotedCostKzt: 0, configuredCostKzt: 0 }],
         },
       },
-    })).toMatchObject({ method: 'self', address: null, chargedCostKzt: 0, pricingKnown: true });
+    })).toMatchObject({ method: 'self', address: null, quotedCostKzt: 0, chargeStatus: 'PREVIEW_ONLY', pricingKnown: true });
   });
+
+  it('reads a historical tariff snapshot without claiming it was charged or settled', () => {
+    expect(projectSupplierFulfillmentDelivery({
+      supplierId: 'supplier-a',
+      orderMeta: {
+        delivery_method: 'courier',
+        delivery_city: 'Тараз',
+        delivery_address: 'Тараз, Толе би 1',
+        deliveryPricingSnapshot: {
+          policyVersion: 'marketplace-delivery-v1',
+          method: 'courier',
+          suppliers: [{
+            supplierId: 'supplier-a',
+            configuredCostKzt: 900,
+            chargedCostKzt: 900,
+          }],
+        },
+      },
+    })).toMatchObject({
+      quotedCostKzt: 900,
+      chargeStatus: 'UNKNOWN',
+      pricingKnown: true,
+    });
+  });
+
 });

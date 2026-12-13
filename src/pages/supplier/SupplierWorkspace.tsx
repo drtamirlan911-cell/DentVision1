@@ -932,7 +932,7 @@ export default function SupplierWorkspace() {
                           {o.delivery.address && <p className="text-txt-secondary">Адрес: {o.delivery.address}</p>}
                           {o.delivery.zoneName && <p className="text-txt-secondary">Ваш тариф: {o.delivery.zoneName}</p>}
                           {o.delivery.pricingKnown
-                            ? <p className="text-txt-secondary">Ваша доставка: {fmtTenge(o.delivery.chargedCostKzt || 0)}{o.delivery.estimatedDays ? ` · ${o.delivery.estimatedDays} дн.` : ''}</p>
+                            ? <p className="text-txt-secondary">{o.delivery.chargeStatus === 'PREVIEW_ONLY' ? 'Оценка доставки (не списана)' : 'Сохранённая стоимость доставки (статус оплаты не определён)'}: {fmtTenge(o.delivery.quotedCostKzt || 0)}{o.delivery.estimatedDays ? ` · ${o.delivery.estimatedDays} дн.` : ''}</p>
                             : <p className="text-txt-muted">Тариф доставки для этого заказа не был сохранён.</p>}
                         </div>
                       )}

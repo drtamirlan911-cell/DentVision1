@@ -8,7 +8,8 @@ export interface SupplierFulfillmentDelivery {
   zoneName: string | null;
   estimatedDays: number | null;
   configuredCostKzt: number | null;
-  chargedCostKzt: number | null;
+  quotedCostKzt: number | null;
+  chargeStatus: 'PREVIEW_ONLY' | 'UNKNOWN';
   freeFromKzt: number | null;
   pricingKnown: boolean;
 }
@@ -68,14 +69,18 @@ export function projectSupplierFulfillmentDelivery(input: {
       zoneName: null,
       estimatedDays: null,
       configuredCostKzt: null,
-      chargedCostKzt: null,
+      quotedCostKzt: null,
+      chargeStatus: 'UNKNOWN',
       freeFromKzt: null,
       pricingKnown: false,
     };
   }
 
   const configuredCostKzt = nonNegativeSafeInteger(ownRow.configuredCostKzt);
-  const chargedCostKzt = nonNegativeSafeInteger(ownRow.chargedCostKzt);
+  // New quote snapshots use quotedCostKzt. Retain read compatibility for
+  // historical candidates but never describe their charge status as settled.
+  const quotedCostKzt = nonNegativeSafeInteger(ownRow.quotedCostKzt ?? ownRow.chargedCostKzt);
+  const chargeStatus = snapshot?.chargeStatus === 'PREVIEW_ONLY' ? 'PREVIEW_ONLY' : 'UNKNOWN';
   const freeFromKzt = positiveSafeIntegerOrNull(ownRow.freeFromKzt);
   const estimatedDays = positiveSafeIntegerOrNull(ownRow.estimatedDays);
   const ownMethod = String(ownRow.method || method).trim().toLowerCase();
@@ -91,8 +96,9 @@ export function projectSupplierFulfillmentDelivery(input: {
     zoneName: cleanText(ownRow.zoneName, 100),
     estimatedDays,
     configuredCostKzt,
-    chargedCostKzt,
+    quotedCostKzt,
+    chargeStatus,
     freeFromKzt,
-    pricingKnown: configuredCostKzt !== null && chargedCostKzt !== null,
+    pricingKnown: configuredCostKzt !== null && quotedCostKzt !== null,
   };
 }
