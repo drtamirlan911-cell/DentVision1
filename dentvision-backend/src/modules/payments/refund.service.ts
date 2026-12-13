@@ -93,6 +93,49 @@ export async function refundPayment(
       }
     }
 
+    // Academy cashback is earned against the exact enrollment. Reverse it in
+    // this same transaction as the course refund so the refund, entitlement
+    // revocation and loyalty-wallet clawback cannot diverge.
+    const academyCashbackRows = academyEnrollment && requested === remaining
+      ? await tx.dentCashLedger.findMany({
+          where: {
+            userId: academyEnrollment.userId,
+            refType: 'enrollment',
+            refId: academyEnrollment.id,
+            type: 'earn',
+            status: { in: ['pending', 'available', 'spent'] },
+          },
+          orderBy: { createdAt: 'asc' },
+        })
+      : [];
+    const academyCashbackWallets = new Map<string, { userWalletId: string; funderWalletId: string; currency: string }>();
+    for (const cashback of academyCashbackRows) {
+      if (cashback.status !== 'available') continue;
+      const funderType = String(cashback.sellerType || '');
+      if (!['ACADEMY', 'LECTURER', 'PLATFORM'].includes(funderType)) {
+        throw new PaymentRefundError('NOT_REFUNDABLE', 'Источник начисления Academy DentCash не распознан; требуется финансовая сверка');
+      }
+      const currency = String(cashback.currency || payment.currency || 'KZT');
+      const [userWallet, funderWallet] = await Promise.all([
+        tx.wallet.findUnique({
+          where: { ownerType_ownerId_currency: { ownerType: 'USER', ownerId: cashback.userId, currency } },
+          select: { id: true },
+        }),
+        tx.wallet.findUnique({
+          where: { ownerType_ownerId_currency: { ownerType: funderType, ownerId: cashback.sellerId || 'system', currency } },
+          select: { id: true },
+        }),
+      ]);
+      if (!userWallet || !funderWallet || userWallet.id === funderWallet.id) {
+        throw new PaymentRefundError('NOT_REFUNDABLE', 'Кошельки начисления Academy DentCash не совпадают с исходной операцией');
+      }
+      academyCashbackWallets.set(cashback.id, {
+        userWalletId: userWallet.id,
+        funderWalletId: funderWallet.id,
+        currency,
+      });
+    }
+
     const originals = payment.refType === 'enrollment' && academyEnrollment
       ? await tx.transaction.findMany({
           where: { type: 'sale', refType: 'enrollment', refId: academyEnrollment.id },
@@ -210,7 +253,8 @@ export async function refundPayment(
     // Refunds and payouts share a wallet-level lock. This prevents a refund
     // from consuming funds already reserved for an approved payout, and keeps
     // two refunds for different payments from spending the same partner balance.
-    const walletIds = [...new Set(refundEntries.map((entry) => entry.walletId))].sort();
+    const cashbackWalletIds = [...academyCashbackWallets.values()].flatMap((wallets) => [wallets.userWalletId, wallets.funderWalletId]);
+    const walletIds = [...new Set([...refundEntries.map((entry) => entry.walletId), ...cashbackWalletIds])].sort();
     for (const walletId of walletIds) {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'wallet-funds:' + walletId}))`;
     }
@@ -294,6 +338,82 @@ export async function refundPayment(
       });
       if (revoked.count !== 1) {
         throw new PaymentRefundError('NOT_REFUNDABLE', 'Статус учебного доступа изменился; обновите зачисление перед возвратом');
+      }
+
+      for (const cashback of academyCashbackRows) {
+        const claimed = await tx.dentCashLedger.updateMany({
+          where: { id: cashback.id, status: cashback.status },
+          data: { status: 'reversed' },
+        });
+        if (claimed.count !== 1) {
+          throw new PaymentRefundError('NOT_REFUNDABLE', 'Начисление Academy DentCash одновременно изменяется; повторите возврат');
+        }
+
+        let clawedBack = 0n;
+        if (cashback.status === 'available') {
+          const wallets = academyCashbackWallets.get(cashback.id);
+          if (!wallets) throw new PaymentRefundError('NOT_REFUNDABLE', 'Не найдена связь кошельков Academy DentCash');
+          const userWallet = await tx.wallet.findUnique({ where: { id: wallets.userWalletId }, select: { balance: true } });
+          if (!userWallet) throw new PaymentRefundError('NOT_REFUNDABLE', 'Кошелёк учащегося для возврата DentCash не найден');
+          const available = userWallet.balance > 0n ? userWallet.balance : 0n;
+          const requestedClawback = cashback.amountMinor < available ? cashback.amountMinor : available;
+          if (requestedClawback > 0n) {
+            const debited = await tx.wallet.updateMany({
+              where: { id: wallets.userWalletId, balance: { gte: requestedClawback } },
+              data: { balance: { decrement: requestedClawback } },
+            });
+            if (debited.count === 1) {
+              clawedBack = requestedClawback;
+              await tx.wallet.update({
+                where: { id: wallets.funderWalletId },
+                data: { balance: { increment: clawedBack } },
+              });
+              await tx.transaction.create({
+                data: {
+                  type: 'dentcash_clawback',
+                  status: 'completed',
+                  amount: clawedBack,
+                  currency: wallets.currency,
+                  refType: 'enrollment',
+                  refId: academyEnrollment.id,
+                  meta: { reason: 'academy_payment_refund', paymentId: payment.id, sourceLedgerId: cashback.id },
+                  ledgerEntries: { create: [
+                    { walletId: wallets.userWalletId, direction: 'debit', amount: clawedBack },
+                    { walletId: wallets.funderWalletId, direction: 'credit', amount: clawedBack },
+                  ] },
+                },
+              });
+            }
+          }
+        }
+
+        const outstanding = cashback.amountMinor - clawedBack;
+        if (outstanding > 0n && cashback.status !== 'pending') {
+          await tx.dentCashLedger.create({
+            data: {
+              userId: cashback.userId,
+              type: 'clawback',
+              status: 'pending',
+              amountMinor: outstanding,
+              currency: cashback.currency || payment.currency || 'KZT',
+              refType: 'enrollment',
+              refId: academyEnrollment.id,
+              meta: { reason: 'academy_payment_refund', paymentId: payment.id, sourceLedgerId: cashback.id },
+            },
+          });
+        }
+        await tx.dentCashLedger.create({
+          data: {
+            userId: cashback.userId,
+            type: 'clawback',
+            status: 'reversed',
+            amountMinor: cashback.amountMinor,
+            currency: cashback.currency || payment.currency || 'KZT',
+            refType: 'enrollment',
+            refId: academyEnrollment.id,
+            meta: { reason: 'academy_payment_refund', paymentId: payment.id, sourceLedgerId: cashback.id },
+          },
+        });
       }
     }
     if (payment.refType === 'dental_lab_order') {
