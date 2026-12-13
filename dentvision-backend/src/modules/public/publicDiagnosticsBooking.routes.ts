@@ -449,15 +449,28 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
         meta: { qr: typeof meta.qr === 'string' ? meta.qr : null },
       });
     }
-    const bookingsWithPayment = bookings.map((booking: any) => ({
-      ...booking,
-      priceMinorSnapshot: booking.priceMinorSnapshot == null ? null : booking.priceMinorSnapshot.toString(),
-      payment: latestPaymentByBooking.get(booking.id) || null,
-    }));
     const canManageBilling = Boolean(access.superAdmin) || access.roleKeys.some((key) => {
       const definition = PARTNER_ROLE_BY_KEY[String(key || '').toUpperCase()];
       return definition?.family === 'DIAGNOSTIC_CENTER' && definition.permissions.includes('billing.manage');
     });
+    const canManageBookings = Boolean(access.superAdmin) || access.roleKeys.some((key) => {
+      const normalized = String(key || '').toUpperCase();
+      const definition = PARTNER_ROLE_BY_KEY[normalized];
+      return Boolean(definition?.family === 'DIAGNOSTIC_CENTER' && definition.permissions.includes('diagnostics.write'))
+        || normalized.startsWith('LEGACY_');
+    });
+    const bookingsWithPayment = bookings.map((booking: any) => ({
+      ...booking,
+      // Finance-only staff can reconcile the sale, but must not receive patient
+      // identity, phone number, or free-text clinical/reception notes.
+      ...(canManageBookings ? {} : {
+        patientName: 'Клиент самостоятельной записи',
+        patientPhone: null,
+        notes: null,
+      }),
+      priceMinorSnapshot: booking.priceMinorSnapshot == null ? null : booking.priceMinorSnapshot.toString(),
+      payment: latestPaymentByBooking.get(booking.id) || null,
+    }));
 
     const counts = await Promise.all(
       [...allowedStatuses].map(async (value) => [value, await (prisma as any).diagnosticBooking.count({ where: { ...bookingScope, status: value } })] as const),
@@ -469,7 +482,7 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
         bookings: bookingsWithPayment,
         counts: Object.fromEntries(counts),
         branchScope: access.scope === 'branch' ? access.branchId : null,
-        capabilities: { canManageBilling },
+        capabilities: { canManageBilling, canManageBookings },
       },
     });
   } catch (error) {
