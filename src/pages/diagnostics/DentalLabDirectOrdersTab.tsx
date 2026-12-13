@@ -37,7 +37,7 @@ const STATUS_ACTION: Record<DentalLabDirectOrderStatus, string> = {
 const money = (minor: string) => (Number(minor || 0) / 100).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ₸';
 const date = (value: string | null) => value ? new Date(value).toLocaleDateString('ru-RU') : 'Не указан';
 
-export default function DentalLabDirectOrdersTab({ cacheScope, canAssignTechnician }: { cacheScope: string; canAssignTechnician: boolean }) {
+export default function DentalLabDirectOrdersTab({ cacheScope, canAssignTechnician, canViewCommercials }: { cacheScope: string; canAssignTechnician: boolean; canViewCommercials: boolean }) {
   const qc = useQueryClient();
   const [technicians, setTechnicians] = useState<Record<string, string>>({});
   const orders = useQuery({
@@ -72,7 +72,7 @@ export default function DentalLabDirectOrdersTab({ cacheScope, canAssignTechnici
       <div className="grid gap-3 md:grid-cols-3">
         <Card padding="md"><div className="flex items-center gap-2 text-xs text-txt-muted"><BriefcaseBusiness size={14} /> Прямые B2B-заказы</div><p className="mt-2 text-2xl font-semibold">{rows.length}</p></Card>
         <Card padding="md"><div className="flex items-center gap-2 text-xs text-txt-muted"><ClipboardList size={14} /> В работе</div><p className="mt-2 text-2xl font-semibold">{active}</p></Card>
-        <Card padding="md"><div className="flex items-center gap-2 text-xs text-txt-muted"><Wallet size={14} /> Ожидают оплаты</div><p className="mt-2 text-2xl font-semibold">{unpaid}</p></Card>
+        {canViewCommercials && <Card padding="md"><div className="flex items-center gap-2 text-xs text-txt-muted"><Wallet size={14} /> Ожидают оплаты</div><p className="mt-2 text-2xl font-semibold">{unpaid}</p></Card>}
       </div>
       <div className="flex items-center justify-between gap-3">
         <div><h2 className="text-base font-semibold">Заказы внешних практик</h2><p className="mt-1 text-xs text-txt-muted">Отдельная очередь, не связанная с пациентскими и клиническими LabOrder.</p></div>
@@ -87,8 +87,10 @@ export default function DentalLabDirectOrdersTab({ cacheScope, canAssignTechnici
               <Badge variant={order.status === 'completed' ? 'success' : order.status === 'delayed' ? 'warning' : 'outline'}>{STATUS_LABEL[order.status] || order.status}</Badge>
             </div>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              <div><p className="text-[10px] text-txt-muted">Согласованная сумма</p><p className="mt-1 text-base font-semibold">{money(order.acceptedAmountMinor)}</p></div>
-              <div><p className="text-[10px] text-txt-muted">Оплата</p><p className="mt-1 text-sm font-medium">{order.paymentStatus === 'unpaid' ? 'Не оплачено' : order.paymentStatus}</p></div>
+              {canViewCommercials && order.canViewCommercials && <>
+                <div><p className="text-[10px] text-txt-muted">Согласованная сумма</p><p className="mt-1 text-base font-semibold">{money(order.acceptedAmountMinor || '0')}</p></div>
+                <div><p className="text-[10px] text-txt-muted">Оплата</p><p className="mt-1 text-sm font-medium">{order.paymentStatus === 'unpaid' ? 'Не оплачено' : order.paymentStatus}</p></div>
+              </>}
               <div><p className="text-[10px] text-txt-muted">Филиал</p><p className="mt-1 text-xs">{order.branchName || 'Не указан'}</p></div>
               <div><p className="text-[10px] text-txt-muted">Плановое завершение</p><p className="mt-1 flex items-center gap-1 text-xs"><CalendarClock size={12} /> {date(order.targetCompletionAt)}</p></div>
             </div>
