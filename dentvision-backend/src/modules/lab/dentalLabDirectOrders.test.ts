@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canChangeDentalLabDirectOrderStatus, isDentalLabDirectOrderTransitionAllowed, resolveDentalLabDirectOrderReadScope } from './dentalLabDirectOrders.js';
+import { canChangeDentalLabDirectOrderStatus, canViewDentalLabDirectOrderCommercials, isDentalLabDirectOrderTransitionAllowed, resolveDentalLabDirectOrderReadScope } from './dentalLabDirectOrders.js';
 
 describe('dental-lab direct B2B manufacturing lifecycle', () => {
   it('enforces the standalone order state machine', () => {
@@ -19,6 +19,14 @@ describe('dental-lab direct B2B manufacturing lifecycle', () => {
     expect(resolveDentalLabDirectOrderReadScope({ role: 'technician', labId: 'lab-1', userId: 't1' })).toEqual({ labId: 'lab-1', assignedTechnicianId: 't1' });
     expect(resolveDentalLabDirectOrderReadScope({ role: 'technician', labId: 'lab-1', userId: '' })).toBeNull();
     expect(resolveDentalLabDirectOrderReadScope({ role: 'finance', labId: 'lab-1', userId: 'f1' })).toBeNull();
+  });
+  it('keeps commercial and external-practice contact details within the manager boundary', () => {
+    expect(canViewDentalLabDirectOrderCommercials('owner')).toBe(true);
+    expect(canViewDentalLabDirectOrderCommercials('admin')).toBe(true);
+    expect(canViewDentalLabDirectOrderCommercials('lab_manager')).toBe(true);
+    for (const role of ['technician', 'lab_technician', 'qc_specialist', 'lab_coordinator', 'courier', 'finance']) {
+      expect(canViewDentalLabDirectOrderCommercials(role)).toBe(false);
+    }
   });
   it('authorizes only role-appropriate status transitions and assigned technicians', () => {
     expect(canChangeDentalLabDirectOrderStatus({ role: 'lab_manager', userId: 'm1', fromStatus: 'accepted', toStatus: 'in_progress' })).toBe(true);
