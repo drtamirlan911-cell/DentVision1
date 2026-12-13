@@ -20,9 +20,29 @@ describe('diagnostic center booking access scope', () => {
   });
 
   it('grants finance organization-level read access without granting booking administration', () => {
-    expect(resolveCenterBookingRoleScope(['RADIOLOGIST'])).toBeNull();
+    expect(resolveCenterBookingRoleScope(['RADIOLOGIST'])).toBe('assigned');
     expect(resolveCenterBookingRoleScope(['DIAGNOSTIC_FINANCE'])).toBe('organization');
     expect(resolveCenterBookingRoleScope(['ORG_OWNER'])).toBeNull();
+  });
+
+  it('limits the radiologist inbox to the radiologist\'s assigned encounters', () => {
+    const assigned: CenterBookingAccess = {
+      scope: 'assigned', organizationId: 'org-1', userId: 'radiologist-7',
+      roleKeys: ['RADIOLOGIST'], permissions: ['diagnostics.read', 'diagnostics.write'],
+    };
+    expect(centerBookingScopeWhere('center-1', assigned)).toEqual({
+      centerId: 'center-1',
+      encounter: { is: { radiologistUserId: 'radiologist-7' } },
+    });
+    expect(hasCenterBookingWriteAccess(assigned)).toBe(true);
+  });
+
+  it('keeps diagnostic quality read-only at organization scope', () => {
+    expect(resolveCenterBookingRoleScope(['DIAGNOSTIC_QUALITY'])).toBe('organization');
+    expect(hasCenterBookingWriteAccess({
+      scope: 'organization', organizationId: 'org-1', roleKeys: ['DIAGNOSTIC_QUALITY'],
+      permissions: ['diagnostics.read', 'audit.read'],
+    })).toBe(false);
   });
 
   it('filters branch operators to exactly their active branch while owners retain organization visibility', () => {
