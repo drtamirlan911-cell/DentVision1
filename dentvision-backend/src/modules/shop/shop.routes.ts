@@ -15,6 +15,7 @@ import { compensateDeterministicCheckoutFailure } from './checkout.compensation.
 import { cancelBuyerShopOrder } from './buyerOrderCancellation.js';
 import { canRequestMarketplaceReturn, normalizeMarketplaceReturnItems } from './marketplaceReturnRequest.js';
 import { assertCheckoutSupplierEligibility } from './supplierIntegrity.js';
+import { parseCheckoutDeliveryZoneSelection, resolveCheckoutDeliveryQuote } from './checkoutDelivery.js';
 import { publicDeliveryFields, publicRatingFields } from './shopPublicFacts.js';
 import { auditFromReq } from '../compliance/audit.service.js';
 import { audiencesFromProductTags, canExposeCatalogItem, resolveActiveContentContext } from '../../iam/contentCatalogAccess.js';
@@ -261,7 +262,7 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
       return;
     }
 
-    const { items, total, dentCashMinor, dentCashTenge, delivery_address, delivery_method, payment_method, notes, clinic_id, clinicId: bodyClinicId } = req.body;
+    const { items, total, dentCashMinor, dentCashTenge, delivery_address, delivery_method, delivery_method_id, delivery_city, delivery_zone_ids, payment_method, notes, clinic_id, clinicId: bodyClinicId } = req.body;
 
     // Resolve clinic: JWT → body (membership-checked) → first membership
     let clinicId = req.user?.clinicId || null;
@@ -382,7 +383,65 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
       });
     }
 
-    const deliveryCost = goodsTotal >= 50000 ? 0 : 2500;
+    const supplierIds = [...new Set(lines.map((line) => line.supplierId).filter((id): id is string => Boolean(id)))].sort();
+    const zoneSelection = parseCheckoutDeliveryZoneSelection(delivery_zone_ids);
+    if (!zoneSelection) {
+      if (idempotencyKey) await deleteIdempotencyKey(idempotencyKey).catch(() => {});
+      return res.status(400).json({ ok: false, code: 'INVALID_DELIVERY_ZONE_SELECTION', error: 'Некорректный выбор зон доставки' });
+    }
+    // Backward compatibility for an older single-supplier checkout client.
+    if (delivery_method_id && supplierIds.length === 1 && !zoneSelection[supplierIds[0]]) {
+      zoneSelection[supplierIds[0]] = String(delivery_method_id).trim();
+    }
+    const selectedZoneIds = [...new Set(Object.values(zoneSelection))];
+    const selectedZones = selectedZoneIds.length > 0
+      ? await prisma.deliveryZone.findMany({
+          where: {
+            id: { in: selectedZoneIds },
+            supplierId: { in: supplierIds },
+            isActive: true,
+          },
+          select: { id: true, supplierId: true, name: true, cities: true, cost: true, freeFrom: true, estimatedDays: true, isActive: true },
+        })
+      : [];
+    const deliveryQuote = resolveCheckoutDeliveryQuote({
+      lines: lines.map((line) => ({
+        productId: line.productId,
+        supplierId: line.supplierId,
+        priceTenge: line.priceTenge,
+        quantity: line.qty,
+      })),
+      method: delivery_method,
+      city: delivery_city,
+      address: delivery_address,
+      zoneIdsBySupplier: zoneSelection,
+      zones: selectedZones,
+    });
+    if (!deliveryQuote.ok) {
+      if (idempotencyKey) await deleteIdempotencyKey(idempotencyKey).catch(() => {});
+      return res.status(deliveryQuote.httpStatus).json({
+        ok: false,
+        code: deliveryQuote.code,
+        error: deliveryQuote.error,
+      });
+    }
+    const deliveryMethod = deliveryQuote.snapshot.method;
+    const deliveryAddress = deliveryMethod === 'self' ? null : String(delivery_address || '').trim();
+    const deliveryCity = deliveryQuote.snapshot.city;
+    const deliveryCost = deliveryQuote.totalDeliveryCostKzt;
+    const orderBaseMeta = {
+      delivery_address: deliveryAddress,
+      delivery_method: deliveryMethod,
+      delivery_city: deliveryCity,
+      delivery_zone_ids: zoneSelection,
+      payment_method,
+      notes,
+      goodsTotal,
+      deliveryCost,
+      deliveryPricingSnapshot: deliveryQuote.snapshot,
+      dentCashMinor: '0',
+      dentCashTenge: 0,
+    };
     const payableBeforeCash = goodsTotal + deliveryCost;
     const { spendDentCash } = await import('../dentcash/spend.service.js');
     const { accrueShopOrderCashback } = await import('../dentcash/cashback.engine.js');
@@ -440,16 +499,7 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
           })),
           total: payableBeforeCash,
           status: 'pending',
-          meta: {
-            delivery_address,
-            delivery_method,
-            payment_method,
-            notes,
-            goodsTotal,
-            deliveryCost,
-            dentCashMinor: '0',
-            dentCashTenge: 0,
-          },
+          meta: orderBaseMeta,
         },
       });
       return o;
@@ -491,11 +541,7 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
           data: {
             total: finalTotal,
             status: 'pending',
-            meta: {
-              delivery_address, delivery_method, payment_method, notes,
-              goodsTotal, deliveryCost, dentCashMinor: spent.toString(),
-              dentCashTenge: Number(spent) / 100,
-            },
+            meta: { ...orderBaseMeta, dentCashMinor: spent.toString(), dentCashTenge: Number(spent) / 100 },
           },
         });
       });
@@ -525,8 +571,7 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
           where: { id: orderId, status: 'pending', paymentStatus: 'pending' },
           data: {
             total: finalTotal, status: 'payment_processing',
-            meta: { delivery_address, delivery_method, payment_method, notes, goodsTotal, deliveryCost,
-              dentCashMinor: spent.toString(), dentCashTenge: Number(spent) / 100, paymentId: pay.id },
+            meta: { ...orderBaseMeta, dentCashMinor: spent.toString(), dentCashTenge: Number(spent) / 100, paymentId: pay.id },
           },
         });
         if (claimed.count === 0) throw new Error('SHOP_ORDER_STATE_CONFLICT');
@@ -591,8 +636,7 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
         where: { id: orderId },
         data: {
           total: finalTotal, status: 'pending',
-          meta: { delivery_address, delivery_method, payment_method, notes, goodsTotal, deliveryCost,
-            dentCashMinor: spent.toString(), dentCashTenge: Number(spent) / 100 },
+          meta: { ...orderBaseMeta, dentCashMinor: spent.toString(), dentCashTenge: Number(spent) / 100 },
         },
       });
     }

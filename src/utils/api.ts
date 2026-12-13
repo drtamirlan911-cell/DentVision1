@@ -562,7 +562,17 @@ export async function createShopReview(data: any): Promise<any> { return apiRequ
 export async function getShopReviews(productId: string): Promise<any> { try { const raw = await apiRequest(`/api/shop/products/${productId}/reviews`); return Array.isArray(raw) ? raw : (raw?.data ?? []); } catch { return []; } }
 export async function toggleShopFavorite(data: any): Promise<any> { return apiRequest('/api/shop/favorites', { method: 'POST', body: JSON.stringify(data) }); }
 export async function getShopFavorites(clinicId: string): Promise<any> { return apiRequest('/api/shop/favorites'); }
-export async function getDeliveryZones(supplierId?: string): Promise<any> { try { const q = supplierId ? `?supplierId=${supplierId}` : ''; const raw = await apiRequest(`/api/shop/delivery-zones${q}`); return Array.isArray(raw) ? raw : (raw?.data ?? []); } catch { return []; } }
+export async function getDeliveryZones(supplierId?: string, city?: string): Promise<any> {
+  try {
+    const q = new URLSearchParams();
+    if (supplierId) q.set('supplierId', supplierId);
+    if (city?.trim()) q.set('city', city.trim());
+    const raw = await apiRequest(`/api/shop/delivery-zones${q.toString() ? `?${q.toString()}` : ''}`);
+    return Array.isArray(raw) ? raw : (raw?.data ?? []);
+  } catch {
+    return [];
+  }
+}
 export async function getShopRecommendations(params: Record<string, string> = {}): Promise<any> { try { const q = new URLSearchParams(); Object.entries(params).forEach(([k, v]) => { if (v) q.set(k, v); }); const raw = await apiRequest(`/api/shop/recommendations?${q}`); const rows = Array.isArray(raw) ? raw : (raw?.data ?? []); return Array.isArray(rows) ? rows.map(mapShopProduct) : []; } catch { return []; } }
 export async function getDentCashWallet(): Promise<any> { return apiRequest('/api/dentcash/wallet'); }
 export async function getDentCashTransactions(limit = 50): Promise<any> { return apiRequest(`/api/dentcash/transactions?limit=${limit}`); }

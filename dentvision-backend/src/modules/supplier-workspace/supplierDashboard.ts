@@ -1,6 +1,7 @@
 import prisma from '../../lib/prisma.js';
 import { getOrCreateWallet } from '../finance/finance.service.js';
 import { availableBalanceMinor } from '../finance/payout.service.js';
+import { projectSupplierFulfillmentDelivery } from './supplierOrderDeliveryProjection.js';
 
 /**
  * Supplier finance is an owner/manager capability. Operational supplier staff
@@ -130,6 +131,10 @@ export async function getSupplierOrders(supplierId: string) {
       if (items.length === 0) return null;
 
       const subtotal = items.reduce((s, i) => s + i.total, 0);
+      const orderMeta = order.meta && typeof order.meta === 'object' && !Array.isArray(order.meta)
+        ? order.meta as Record<string, unknown>
+        : {};
+      const delivery = projectSupplierFulfillmentDelivery({ supplierId, orderMeta });
       return {
         id: order.id,
         status: order.status,
@@ -144,7 +149,9 @@ export async function getSupplierOrders(supplierId: string) {
         buyerName: order.user ? `${order.user.firstName} ${order.user.lastName}`.trim() : 'Покупатель',
         items,
         subtotal,
-        total: order.total,
+        // Never expose the full multi-seller order total or other sellers'
+        // delivery terms in this supplier-scoped projection.
+        delivery,
       };
     })
     .filter(Boolean);

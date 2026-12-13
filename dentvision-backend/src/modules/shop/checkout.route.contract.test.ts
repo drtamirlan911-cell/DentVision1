@@ -21,6 +21,12 @@ describe('checkout route contract', () => {
     assert.doesNotMatch(checkoutRoute, /Math\.max\(1, Number\(raw\.(?:quantity|qty)/);
     assert.match(checkoutRoute, /for \(const line of normalizedItems\)/);
     assert.match(checkoutRoute, /assertCheckoutSupplierEligibility\(p\.supplier\?\.status, p\.supplierId, !!p\.ownBrand\)/);
+    assert.match(checkoutRoute, /parseCheckoutDeliveryZoneSelection\(delivery_zone_ids\)/);
+    assert.match(checkoutRoute, /prisma\.deliveryZone\.findMany/);
+    assert.match(checkoutRoute, /resolveCheckoutDeliveryQuote\(/);
+    assert.match(checkoutRoute, /deliveryPricingSnapshot: deliveryQuote\.snapshot/);
+    assert.match(checkoutRoute, /delivery_zone_ids: zoneSelection/);
+    assert.match(checkoutRoute, /delivery_method_id && supplierIds\.length === 1/);
 
     const providerCall = "providers.kaspi_qr.createPayment({ amountMinor, refId: order.id })";
     const providerIndex = checkoutRoute.indexOf(providerCall);

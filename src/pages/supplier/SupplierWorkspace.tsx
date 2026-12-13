@@ -923,6 +923,19 @@ export default function SupplierWorkspace() {
                           </div>
                         ))}
                       </div>
+                      {o.delivery && (
+                        <div className="rounded-lg border border-bdr-subtle bg-surface-2 p-3 text-xs space-y-1">
+                          <p className="font-semibold text-txt-primary">
+                            {o.delivery.method === 'self' ? 'Самовывоз' : o.delivery.method === 'post' ? 'Почта' : 'Курьерская доставка'}
+                          </p>
+                          {o.delivery.city && <p className="text-txt-secondary">Город: {o.delivery.city}</p>}
+                          {o.delivery.address && <p className="text-txt-secondary">Адрес: {o.delivery.address}</p>}
+                          {o.delivery.zoneName && <p className="text-txt-secondary">Ваш тариф: {o.delivery.zoneName}</p>}
+                          {o.delivery.pricingKnown
+                            ? <p className="text-txt-secondary">Ваша доставка: {fmtTenge(o.delivery.chargedCostKzt || 0)}{o.delivery.estimatedDays ? ` · ${o.delivery.estimatedDays} дн.` : ''}</p>
+                            : <p className="text-txt-muted">Тариф доставки для этого заказа не был сохранён.</p>}
+                        </div>
+                      )}
                       {o.supplierShipment && (
                         <div className="rounded-lg border border-bdr-subtle bg-surface-2 p-3 text-xs space-y-1">
                           <div className="flex flex-wrap items-center justify-between gap-2">
