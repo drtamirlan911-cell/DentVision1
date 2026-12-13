@@ -1117,7 +1117,7 @@ iamRouter.put('/members/:userId/access', async (req: AuthRequest, res) => {
       ...existingAllows.map((item) => String(item.permission?.key || '')).filter(Boolean),
     ];
     const validation = validateMemberPermissionOverrides(requested, knownKeys, validationActorPermissions);
-    if (!validation.ok) return res.status(400).json({ ok: false, error: validation.error } satisfies ApiResponse);
+    if (validation.ok === false) return res.status(400).json({ ok: false, error: validation.error } satisfies ApiResponse);
     const existingAllowByKey = new Map(existingAllows.map((item) => [
       String(item.permission?.key || ''),
       item.expiresAt ? new Date(item.expiresAt).getTime() : null,
@@ -1172,7 +1172,7 @@ iamRouter.put('/members/:userId/access', async (req: AuthRequest, res) => {
       }, tx);
     });
 
-    const payload = await loadMemberAccessPayload(targetUserId, organization, actorPermissions);
+    const payload = await loadMemberAccessPayload(targetUserId, organization, actorPermissions, req.user!.id);
     return res.json({ ok: true, data: payload } satisfies ApiResponse);
   } catch (error) {
     console.error('IAM member access update error:', error);
