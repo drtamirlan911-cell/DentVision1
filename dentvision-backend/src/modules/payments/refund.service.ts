@@ -111,10 +111,12 @@ export async function refundPayment(
     const academyCashbackWallets = new Map<string, { userWalletId: string; funderWalletId: string; currency: string }>();
     for (const cashback of academyCashbackRows) {
       if (cashback.status !== 'available') continue;
-      const funderType = String(cashback.sellerType || '');
-      if (!['ACADEMY', 'LECTURER', 'PLATFORM'].includes(funderType)) {
+      const funderType = cashback.sellerType;
+      if (funderType !== 'ACADEMY' && funderType !== 'LECTURER' && funderType !== 'PLATFORM') {
         throw new PaymentRefundError('NOT_REFUNDABLE', 'Источник начисления Academy DentCash не распознан; требуется финансовая сверка');
       }
+      const funderId = cashback.sellerId || (funderType === 'PLATFORM' ? 'system' : '');
+      if (!funderId) throw new PaymentRefundError('NOT_REFUNDABLE', 'Для источника Academy DentCash не указан владелец кошелька');
       const currency = String(cashback.currency || payment.currency || 'KZT');
       const [userWallet, funderWallet] = await Promise.all([
         tx.wallet.findUnique({
@@ -122,7 +124,7 @@ export async function refundPayment(
           select: { id: true },
         }),
         tx.wallet.findUnique({
-          where: { ownerType_ownerId_currency: { ownerType: funderType, ownerId: cashback.sellerId || 'system', currency } },
+          where: { ownerType_ownerId_currency: { ownerType: funderType, ownerId: funderId, currency } },
           select: { id: true },
         }),
       ]);
