@@ -3518,3 +3518,14 @@ Added route-contract tests covering all write routes and the laboratory-context 
 
 
 - 2026-12-12 — PR #364: added fail-closed medical-lab direct-order eligibility (default disabled; prescription-required by default), owner/admin-only policy management, and an idempotent contacted WALK_IN intake conversion into a laboratory-owned order with no clinic or Patient surrogate. Conversion records notice timestamp, staff identity-check assertion, preparation acknowledgement, branch, source-intake provenance, and audit history. The existing specimen/result/QC/verification workflow is reused under laboratory-only RBAC. Still partial: no public medical-lab discovery/booking, customer result portal, direct payment/refund/settlement, or legal eligibility certification. Exact-head CI is required before merge.
+
+
+## 2026-12-13 — Registration, role intent and first workspace handoff (PR #364)
+
+- Re-audited exact PR #364 source HEAD `b52871d953f19af05437b39185c4ce5c706928c3`. The public registration endpoint deliberately ignores caller-supplied global roles and creates an unscoped account; partner owner authority is attached only by `POST /api/organizations/self-service` through the canonical organization/person-scoped IAM model. This backend protection was preserved.
+- Fixed first-screen routes so dental-lab, medical-lab and diagnostic-center registrations carry the actual organization type. The previous `role=owner` + legacy return-URL chain could create a clinic before opening the intended partner onboarding, leaving an unwanted extra organization. Added the employer role path.
+- Added a medical-vs-dental choice for the legacy generic `laboratory` alias instead of silently guessing a vertical. Added unit tests for role-to-organization mapping, ambiguous-role behavior and canonical first destinations.
+- Fixed the post-registration context handoff: after creating an organization the frontend now stores the scoped access/refresh tokens returned by the backend and opens its server-provided `nextPath`. If organization creation fails after account creation, the same form can retry only organization creation rather than repeating account registration. This retry also covers the Google-signup path.
+- Removed the unused registration login-name field. Authentication is email-based; the prior separate login value was never persisted. Login now explicitly requests and validates email.
+- Increased main landing-page supporting text sizes for mobile legibility. Full WCAG contrast, screen-reader, keyboard and real-device visual acceptance remain separate gates.
+- No change to backend public-role hardening, no global owner privilege from client input, no direct write to `main`, and no change to the preserved #355 work or production/staging data. Exact-head CI and remaining visual/security/release gates are required; release remains **NOT READY**.

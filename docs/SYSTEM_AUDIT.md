@@ -1101,3 +1101,16 @@ The next work should therefore prioritize architectural convergence and vertical
 - Employer viewers no longer receive the general public Jobs market shortcut in their secondary menu; their primary surface remains hiring status. Recruiter/owner workflows keep the job-market route when their scoped menu grants it.
 - These corrections are on the same existing PR #355 integration branch. They do not grant production or clinical access to finance roles and do not alter backend resource/action authorization.
 - Exact-head Quality Gate/CI and visual E2E have not yet completed after the latest code commits. Ancestor checks and 2026-12-09 visual screenshots remain historical evidence, not current acceptance. RB-035 and release readiness remain OPEN / NOT READY.
+
+
+## Registration and first-context audit — 2026-12-13 (PR #364)
+
+**Confirmed defect:** the welcome screen previously sent diagnostic-center, medical-lab and dental-lab owners through `role=owner` with a legacy return URL. The registration form maps `owner` to `clinic`, so it could create a clinic before the legacy route opened onboarding for the intended partner organization. The result was an unwanted extra clinic and an incorrect first-workspace handoff.
+
+**Correction on the single PR #364 line:** each partner registration now carries its actual organization intent. The generic legacy `laboratory` alias requires an explicit medical-vs-dental choice. The frontend still uses public account registration without trusting a requested role; the backend creates an unscoped account. It then creates the selected organization through the canonical self-service endpoint, stores the scoped JWT returned by that endpoint and opens the server-provided destination. A failed organization-creation request can be retried without registering the account a second time, including after Google signup.
+
+**Additional correction:** the separate registration “Логин” was not persisted by the backend; authentication uses email. The misleading field was removed and login now asks for email. Primary landing-page auxiliary typography was increased for mobile legibility. Automated registration-intent mapping tests were added. This does not certify full WCAG 2.2 AA or final visual quality across physical devices.
+
+**Security boundary preserved:** `publicRegistrationRole()` continues to ignore caller-provided privileged roles. Partner owner authority remains scoped to an organization/person role issued by the self-service onboarding transaction. No global role shortcut was added.
+
+**Verification requirement:** final exact PR SHA must pass CI, unit tests, browser UX, mobile design, role/context, Visual Agent and owner-lifecycle gates. Dependency findings and RB-029/031/033/035, complete vertical acceptance, payment/settlement, clinical integrations and staging/restore remain separate open criteria. Overall release remains **NOT READY**.
