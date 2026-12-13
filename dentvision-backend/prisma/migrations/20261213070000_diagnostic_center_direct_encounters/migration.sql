@@ -107,4 +107,69 @@ DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'diagnostic_center_encounter_events_actor_user_id_fkey') THEN
     ALTER TABLE "diagnostic_center_encounter_events" ADD CONSTRAINT "diagnostic_center_encounter_events_actor_user_id_fkey" FOREIGN KEY ("actor_user_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
   END IF;
-END $$;
+END $;
+
+-- Backfill already accepted direct bookings. Older rows marked completed by
+-- the legacy booking-only workflow have no signed RIS result, so reopen them
+-- as IN_PROGRESS rather than fabricating a completed/signature state.
+INSERT INTO "diagnostic_center_encounters" (
+  "id", "booking_id", "center_id", "branch_id", "study_id", "source",
+  "patient_name_snapshot", "patient_phone_snapshot", "study_name_snapshot",
+  "price_minor_snapshot", "status", "accepted_at", "scheduled_at",
+  "arrived_at", "started_at", "created_at", "updated_at"
+)
+SELECT
+  'direct-' || b."id",
+  b."id",
+  b."centerId",
+  b."branch_id",
+  b."studyId",
+  b."source",
+  b."patientName",
+  b."patientPhone",
+  s."name",
+  b."price_minor_snapshot",
+  CASE WHEN b."status" IN ('in_progress', 'completed') THEN 'IN_PROGRESS' ELSE 'ACCEPTED' END,
+  b."createdAt",
+  (b."date"::date + b."time"::time),
+  CASE WHEN b."status" IN ('in_progress', 'completed') THEN b."updatedAt" ELSE NULL END,
+  CASE WHEN b."status" IN ('in_progress', 'completed') THEN b."updatedAt" ELSE NULL END,
+  b."createdAt",
+  b."updatedAt"
+FROM "diagnostic_bookings" b
+JOIN "diagnostic_studies" s ON s."id" = b."studyId" AND s."centerId" = b."centerId"
+WHERE b."source" IN ('WALK_IN', 'PUBLIC_ONLINE')
+  AND b."status" IN ('confirmed', 'in_progress', 'completed')
+  AND b."centerId" IS NOT NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM "diagnostic_center_encounters" e WHERE e."booking_id" = b."id"
+  )
+ON CONFLICT ("booking_id") DO NOTHING;
+
+INSERT INTO "diagnostic_center_encounter_events" (
+  "id", "encounter_id", "actor_user_id", "action", "details", "created_at"
+)
+SELECT
+  'direct-migrated-' || e."id",
+  e."id",
+  b."createdByUserId",
+  'MIGRATED_FROM_LEGACY_BOOKING',
+  jsonb_build_object('source', b."source", 'legacyBookingStatus', b."status"),
+  CURRENT_TIMESTAMP
+FROM "diagnostic_center_encounters" e
+JOIN "diagnostic_bookings" b ON b."id" = e."booking_id"
+WHERE e."id" LIKE 'direct-%'
+  AND NOT EXISTS (
+    SELECT 1 FROM "diagnostic_center_encounter_events" ev
+    WHERE ev."encounter_id" = e."id" AND ev."action" = 'MIGRATED_FROM_LEGACY_BOOKING'
+  );
+
+UPDATE "diagnostic_bookings" b
+SET "status" = 'in_progress'
+WHERE b."source" IN ('WALK_IN', 'PUBLIC_ONLINE')
+  AND b."status" = 'completed'
+  AND EXISTS (
+    SELECT 1 FROM "diagnostic_center_encounters" e
+    WHERE e."booking_id" = b."id" AND e."status" = 'IN_PROGRESS'
+  );
+
