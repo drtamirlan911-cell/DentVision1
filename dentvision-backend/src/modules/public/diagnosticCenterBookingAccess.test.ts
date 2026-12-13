@@ -18,9 +18,9 @@ describe('diagnostic center booking access scope', () => {
     }
   });
 
-  it('does not turn radiology, finance or unrelated organization roles into booking administration', () => {
+  it('grants finance organization-level read access without granting booking administration', () => {
     expect(resolveCenterBookingRoleScope(['RADIOLOGIST'])).toBeNull();
-    expect(resolveCenterBookingRoleScope(['DIAGNOSTIC_FINANCE'])).toBeNull();
+    expect(resolveCenterBookingRoleScope(['DIAGNOSTIC_FINANCE'])).toBe('organization');
     expect(resolveCenterBookingRoleScope(['ORG_OWNER'])).toBeNull();
   });
 
