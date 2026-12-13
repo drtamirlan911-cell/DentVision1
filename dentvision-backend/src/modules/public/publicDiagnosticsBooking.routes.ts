@@ -296,6 +296,13 @@ publicDiagnosticsBookingRouter.get('/diagnostics/order/:id', trackingLimiter, as
       include: {
         center: { select: { id: true, name: true, city: true, address: true, phone: true } },
         study: { select: { id: true, name: true, category: true, price: true, durationMin: true } },
+        encounter: {
+          select: {
+            id: true, status: true, operatorUserId: true, radiologistUserId: true, modalityId: true,
+            scheduledAt: true, arrivedAt: true, startedAt: true, completedAt: true, deliveredAt: true,
+            result: { select: { id: true, conclusion: true, signedAt: true, version: true } },
+          },
+        },
       },
     });
     if (!booking) return res.status(404).json({ ok: false, error: 'Заявка не найдена' });
@@ -487,7 +494,9 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
       const definition = PARTNER_ROLE_BY_KEY[String(key || '').toUpperCase()];
       return definition?.family === 'DIAGNOSTIC_CENTER' && definition.permissions.includes('billing.manage');
     });
-    const canManageBookings = hasCenterBookingWriteAccess(access);
+    const canManageBookings = access.scope !== 'assigned' && hasCenterBookingWriteAccess(access);
+    const canReadClinicalDetail = canReadDiagnosticCenterClinicalDetail(access.roleKeys);
+    const canManageAssignments = canManageDiagnosticEncounterAssignments(access.roleKeys) && canManageBookings;
     // Finance-only users see only direct customer bookings. Referral records
     // can contain wider clinic/patient context and are outside their remit.
     const dataScope = {
@@ -551,11 +560,11 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
       ...booking,
       // Finance-only staff can reconcile the sale, but must not receive patient
       // identity, phone number, or free-text clinical/reception notes.
-      ...(canManageBookings ? {} : {
+      ...(!canReadClinicalDetail ? {
         patientName: 'Клиент самостоятельной записи',
         patientPhone: null,
         notes: null,
-      }),
+      } : {}),
       priceMinorSnapshot: booking.priceMinorSnapshot == null ? null : booking.priceMinorSnapshot.toString(),
       payment: latestPaymentByBooking.get(booking.id) || null,
     }));
@@ -570,7 +579,8 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
         bookings: bookingsWithPayment,
         counts: Object.fromEntries(counts),
         branchScope: access.scope === 'branch' ? access.branchId : null,
-        capabilities: { canManageBilling, canManageBookings },
+        accessScope: access.scope,
+        capabilities: { canManageBilling, canManageBookings, canReadClinicalDetail, canManageAssignments },
       },
     });
   } catch (error) {
