@@ -552,6 +552,21 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
         updatedAt: true,
         study: { select: { id: true, name: true, category: true, price: true, durationMin: true } },
       },
+              encounter: {
+          select: {
+            id: true,
+            status: true,
+            operatorUserId: true,
+            radiologistUserId: true,
+            modalityId: true,
+            scheduledAt: true,
+            arrivedAt: true,
+            startedAt: true,
+            completedAt: true,
+            deliveredAt: true,
+            result: { select: { id: true, conclusion: true, signedAt: true, version: true } },
+          },
+        },
       orderBy: [{ date: 'asc' }, { time: 'asc' }, { createdAt: 'desc' }],
       take: limit,
     });
@@ -592,20 +607,6 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
         ...booking.encounter,
         result: booking.encounter.result
           ? (canReadClinicalResult
-            ? booking.encounter.result
-            : { id: booking.encounter.result.id, signedAt: booking.encounter.result.signedAt, version: booking.encounter.result.version })
-          : null,
-        canSignResult: Boolean(
-          access.roleKeys.some((key) => String(key).toUpperCase() === 'RADIOLOGIST')
-          && booking.encounter.radiologistUserId === req.user!.id
-          && access.permissions.includes('medical.read')
-          && access.permissions.includes('diagnostics.write'),
-        ),
-      } : null,
-      encounter: booking.encounter ? {
-        ...booking.encounter,
-        result: booking.encounter.result
-          ? (Boolean(access.superAdmin) || access.permissions.includes('medical.read')
             ? booking.encounter.result
             : { id: booking.encounter.result.id, signedAt: booking.encounter.result.signedAt, version: booking.encounter.result.version })
           : null,
