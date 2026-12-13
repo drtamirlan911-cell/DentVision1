@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canChangeDentalLabDirectOrderStatus, canViewDentalLabDirectOrderCommercials, isDentalLabDirectOrderTransitionAllowed, projectDentalLabDirectOrderCommercialFields, resolveDentalLabDirectOrderReadScope } from './dentalLabDirectOrders.js';
+import { canChangeDentalLabDirectOrderStatus, canViewDentalLabDirectOrderCommercials, isDentalLabDirectOrderTransitionAllowed, projectDentalLabDirectOrderCommercialFields, projectDentalLabDirectOrderEventNote, resolveDentalLabDirectOrderReadScope } from './dentalLabDirectOrders.js';
 
 describe('dental-lab direct B2B manufacturing lifecycle', () => {
   it('enforces the standalone order state machine', () => {
@@ -26,6 +26,13 @@ describe('dental-lab direct B2B manufacturing lifecycle', () => {
     expect(canViewDentalLabDirectOrderCommercials('lab_manager')).toBe(true);
     for (const role of ['technician', 'lab_technician', 'qc_specialist', 'lab_coordinator', 'courier', 'finance']) {
       expect(canViewDentalLabDirectOrderCommercials(role)).toBe(false);
+    }
+  });
+
+  it('does not expose arbitrary free-text workflow notes to non-manager roles', () => {
+    expect(projectDentalLabDirectOrderEventNote('Commercial contact: +77000000000', 'lab_manager')).toBe('Commercial contact: +77000000000');
+    for (const role of ['technician', 'qc_specialist', 'lab_coordinator', 'courier', 'finance', 'lab_finance']) {
+      expect(projectDentalLabDirectOrderEventNote('Commercial contact: +77000000000', role)).toBeNull();
     }
   });
 
