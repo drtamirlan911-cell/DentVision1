@@ -391,7 +391,7 @@ async function login(page: Page, email: string) {
   };
   page.on('request', captureGuestSession);
   await page.goto(BASE_URL + '/login?role=owner', {waitUntil:'domcontentloaded',timeout:30000});
-  await page.locator('input[autocomplete="username"]').fill(email);
+  await page.locator('input[type="email"]').fill(email);
   await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
   await page.getByRole('button',{name:'Войти в DentVision'}).click();
   // SPA navigation can reach the correct URL without producing a fresh
@@ -1416,7 +1416,7 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
         const loginLocation = new URL(page.url());
         expect(loginLocation.searchParams.get('portal')).toBe('patient');
         expect(loginLocation.searchParams.get('returnUrl')).toContain('/patient-portal');
-        await expect(page.locator('input[autocomplete="username"]')).toBeVisible({ timeout: 10000 });
+        await expect(page.locator('input[type="email"]')).toBeVisible({ timeout: 10000 });
         continue;
       }
 
