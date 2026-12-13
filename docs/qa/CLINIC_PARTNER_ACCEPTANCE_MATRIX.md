@@ -1,3 +1,11 @@
+## Current exact-head continuation — 2026-12-13 (single PR #364)
+
+- Canonical candidate: PR #364 → `main`, branch `feat/supplier-delivery-zone-mainline-20261212`. PR #355 is merged; keep its recovery ref. PRs #363/#365 are closed unmerged; their selected work is on #364. PR #351 is retained as a historical divergent line and must only be mined selectively.
+- Code checkpoint before this documentation update: `6d99a1b7faf38aa824c59675b46b2bbd68381429`. It adds server-side and UI role filtering for direct B2B price/payment/quote/contact fields. CI, Quality Gate and RB-034 were in progress at last read; no result is claimed here. Vercel Preview is rate-limited and not certified.
+- Dental-lab B2B acceptance now covers verified discovery, one-time-secret quote access, fixed-quote acceptance, idempotent standalone production-order creation, branch/role-scoped queue, technician assignment and audited production/QC/rework states. Finance, secure files, dispatch/proof, invoice/tax, payment/refund and receivable settlement remain open.
+- The new negative role test protects the commercial boundary: only manager roles can obtain price, payment state, quote note and external-practice contacts from the direct-order queue; production/QC/coordinator/logistics and finance-only roles cannot.
+- This document change creates a new candidate SHA. Re-run and inspect exact-head CI, Quality Gate and RB-034; do not reuse results from the code-only SHA or ancestors. Release remains **NOT READY** due RB-029/031/033/035, external payment/legal, DICOM/PACS/LIS, Android, staging/restore and complete partner lifecycle acceptance.
+
 ## Medical-laboratory direct customer journey — 2026-12-13 (secure result handoff implemented / payment partial)
 
 **Implemented under PR #364:** public discovery → explicit self-ordering eligibility → direct intake → branch-scoped laboratory inbox → staff identity check and preparation confirmation → clinic-free `PUBLIC_ONLINE` order → specimen processing → result entry → separate QC → independent validation → credentialed customer result access.
@@ -26,7 +34,7 @@ This completes the direct result handoff, not the full paid customer lifecycle. 
 | Ownership | Inquiry and accepted direct order belong to the Laboratory's B2B customer; optional Branch and DentalLabService must belong to the same lab. Direct order has no Clinic or Patient foreign key. |
 | External quote access | Request status and quote require request ID, normalized original phone and a high-entropy one-time credential; credential hash only is persisted; the secret is not accepted in URL parameters. |
 | Quote acceptance | Only a quoted inquiry with a positive accepted price and a 1–365 day turnaround can be accepted. Row locking and unique inquiry-to-order relation make acceptance idempotent. |
-| Production scope | Manager/owner and authorized specialist roles see only their allowed lab/branch work. Technicians see assigned orders; QC roles receive only QC transitions; status changes are audited and evented. |
+| Production scope | Manager/owner and authorized specialist roles see only their allowed lab/branch work. Technicians see assigned orders; QC roles receive only QC transitions; status changes are audited and evented. |\n| Commercial-field boundary | Only manager roles receive accepted price, payment status, quote note and external practice contacts from the direct-order endpoint; technician, QC, coordinator, logistics and finance-only roles receive redacted fields. |
 | Order lifecycle | Accepted → production → QC → ready → completed; remake, delay and cancellation paths are role- and state-constrained. Assignment accepts only a technician who is a member of the same laboratory. |
 | Remaining acceptance | Direct order currently starts `unpaid`. External-practice account/history, secure CAD/CAM files, direct-order shipping/tracking/proof, invoice/tax documents, payment/receipt, refund and settlement/payout are not implemented as a complete lifecycle. |
 
@@ -113,7 +121,7 @@ The old main Role & Context E2E failure is historical and applies to the still-u
 
 **Status:** ACTIVE QA WORKING DOCUMENT — NOT release certification  
 **Canonical repository:** `drtamirlan911-cell/DentVision1`  
-**Working line:** `main` (PR #355 merged 2026-12-12); active changes remain on review branches #361, #363 and #364. PR #357 is closed as superseded (branch preserved).
+**Working line:** single active integration candidate PR #364 → `main`; #355 merged with recovery ref preserved; #363 and #365 closed unmerged with selected changes consolidated in #364; #357 and #351 retained as historical branches, not wholesale merge targets.
 **Prepared against source HEAD:** `9a60b707f431a69fb8964f8b419cf49c4e80a903`  
 **Normative sources:** `docs/DENTVISION_MASTER_SPEC.md` v5.0, `docs/00_CONSTITUTION/02_PRODUCT_DNA.md`, `docs/PRODUCT/CABINET_UX_AND_WORKFLOW_STANDARD.md`, `docs/DENTVISION_IAM_ROLE_MATRIX.md`, `docs/RELEASE_ROLE_BOUNDARY_MATRIX.md`, `docs/business/DENTVISION_PARTNER_ECONOMICS.md` v1.3.
 
@@ -185,7 +193,7 @@ These are separate from the existence of UI, unit tests or contract tests:
 
 1. **All clinic roles:** the route/role matrix must be supplemented by role-by-role live mutations and denial checks for each sensitive surface. A route being visible is not evidence that its API and resource-state rules are correct.
 2. **Diagnostic center:** exact-head role/browser and visual runs must pass; external DICOM/PACS modality and device interoperability, signed report workflow, real provider acceptance and settlement reconciliation require their own evidence.
-3. **Medical laboratory:** PR #355 must pass all current-head E2E/role-context gates; DICOM/LIS/analyzer and real lab operations are outside the code-only queue implementation.
+3. **Medical laboratory:** the current #364 candidate must pass exact-head E2E/role-context gates; public customer payment/receipt/refund, analyzer/LIS and real lab operations require separate evidence.
 4. **Dental laboratory:** contract tests exist for materials, services, QC, shipment, invoices and finance, but full production/CAD-CAM integration, remake-to-settlement and real operator/device acceptance still require end-to-end proof.
 5. **Suppliers:** existing tests cover marketplace order rules and several supplier contracts; one continuous supplier journey must prove accepted order → fulfilment → shipment → delivery → return/refund/dispute → final payout and finance reconciliation.
 6. **Academy:** course/lesson and learner progress/certificate protection are covered. Full owner/lecturer lifecycle across schedules, audience, assessments, enrolments, revenue share, refunds and payouts needs explicit end-to-end acceptance.
@@ -195,7 +203,7 @@ These are separate from the existence of UI, unit tests or contract tests:
 
 ## 5. Required execution order
 
-1. Fix the current exact-head PR #355 failures without weakening request-drain, authorization or negative assertions.
+1. Fix only reproducible failures on the current exact-head PR #364 candidate without weakening request-drain, authorization, privacy or negative assertions.
 2. Run the full CI, Quality Gate and RB-034 on the resulting exact SHA. Inspect role diagnostics, Playwright traces, screenshots and skipped-test counts; do not reuse ancestor-SHA statuses.
 3. Run the clinic core workflow matrix and each partner lifecycle end to end with synthetic data; record pass/fail/blocked and the exact evidence artifact per scenario.
 4. Close or explicitly disposition every review thread and every release blocker with owner, evidence and exact SHA.
