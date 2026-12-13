@@ -430,7 +430,6 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
     const deliveryMethod = deliveryQuote.snapshot.method;
     const deliveryAddress = deliveryMethod === 'self' ? null : String(delivery_address || '').trim();
     const deliveryCity = deliveryQuote.snapshot.city;
-    const deliveryCost = deliveryQuote.totalDeliveryCostKzt;
     const orderBaseMeta = {
       delivery_address: deliveryAddress,
       delivery_method: deliveryMethod,
