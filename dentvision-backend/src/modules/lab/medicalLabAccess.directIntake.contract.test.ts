@@ -46,6 +46,12 @@ describe('medical laboratory direct-intake route contract', () => {
     expect(INTAKE_ROUTES).toContain('FOR UPDATE');
   });
 
+  it('preserves the actual direct-intake origin in order metadata and audit', () => {
+    expect(DIRECT_ORDER_ROUTE).toContain('source: intake.source');
+    expect(DIRECT_ORDER_ROUTE).toContain('source: intake.source,');
+    expect(DIRECT_ORDER_ROUTE).not.toContain("testId: test.id, source: 'WALK_IN'");
+  });
+
   it('keeps enquiry capture separate from a direct order and never creates a fake clinic or patient', () => {
     expect(INTAKE_ROUTES).not.toContain('INSERT INTO "medical_lab_orders"');
     expect(INTAKE_ROUTES).not.toContain('clinicId');
