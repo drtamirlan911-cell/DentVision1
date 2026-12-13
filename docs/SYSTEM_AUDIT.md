@@ -1123,3 +1123,25 @@ The direct external-practice channel has progressed beyond a quote lead. The pub
 **Still partial:** the direct order starts `paymentStatus=unpaid`; external-practice accounts/history, secure CAD/CAM attachments, direct-order shipment/tracking/proof, invoices/tax documents, customer payment/receipt/refund and payout/settlement are not a completed lifecycle. Do not equate a production order record with a paid delivered order. Public intake continues to reject patient identifiers and clinical identifiers.
 
 **CI correction on this PR:** the first exact-head run exposed missing typed domain-event declarations for the three direct-order events, a missing import of the existing dental-lab phone normalizer, an untyped conflict response field and stale generated System Map counts. These are corrected in this commit; no checks from the failed/incomplete head are carried forward.
+
+
+
+## 2026-12-13 — PR #364 implementation re-audit
+
+The current implementation candidate is PR #364 on the single branch `feat/supplier-delivery-zone-mainline-20261212`. PR #355 is already integrated into `main`; its recovery ref is preserved. PR #363/#365 are historical closed candidates, not additional merge targets.
+
+**Confirmed implementation advances**
+- Partner registration now carries the intended organization vertical into self-service creation rather than routing every generic owner to a clinic.
+- Organization-scoped employee permission overrides support INHERIT/ALLOW/DENY, expiry and audit. Deny precedence, grantor authority, protected-owner and platform-permission boundaries are enforced by the backend; branch and assigned-resource scope remain independent.
+- Diagnostic-center booking intake has branch-aware routing and source tracking. Full center-owned clinical encounter/study, signed result, direct payment/refund and customer-history acceptance remain incomplete.
+- Medical-lab WALK_IN enquiries can convert to lab-owned direct orders without a fabricated Clinic/Patient/referral/doctor entity, retaining branch scope and existing specimen/result/QC/validation requirements. Public direct discovery/booking, customer result access and direct financial close-out remain incomplete.
+- Dental-lab direct B2B quote retrieval/acceptance produces a standalone external-practice order, with branch/role-scoped production, technician assignment and audited QC/rework transitions. Secure attachments, external customer lifecycle, dispatch, invoice/payment/refund/settlement remain incomplete.
+- Supplier seller authorization, delivery-zone management, shipment completion/audit and cashback idempotency have progressed. Checkout shipping is explicitly preview-only and DentCash redemption is blocked pending seller-proceeds/refund reconciliation; do not represent checkout as production-ready.
+- The unified partner navigation and context model remains the intended pattern: one global workspace/branch selector, role-scoped sidebar on wide screens and compact local tabs only where needed.
+
+**Current test defect and remediation**
+- The preceding CI showed green static/unit gates but failed browser login helpers because they selected the retired `autocomplete=username` field while the current Login component renders an email input. Updated six selectors across five E2E files to use `input[type=email]`; no product auth code or security assertions were relaxed.
+- Candidate code checkpoint before documentation reconciliation: `22558f200fa54dbcfdc449b5b9a3f4efacda15cb`. Fresh exact-head CI/Quality Gate/RB-034/Preview is mandatory after this documentation commit.
+
+**Audit conclusion**
+The system has materially advanced but the existence of cabinets and intake screens is not equivalent to completed vertical workflows. All verticals still need full synthetic end-to-end acceptance from independent acquisition through work execution, finance/receipt/refund, notifications, analytics and audit, plus cross-tenant denial. Release remains **NOT READY** until RB-029/031/033/035 and external acceptance are evidenced.
