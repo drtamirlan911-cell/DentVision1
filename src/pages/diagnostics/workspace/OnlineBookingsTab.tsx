@@ -163,7 +163,16 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
   const pendingCount = Number(counts.pending || 0)
   const canManageBilling = Boolean(query.data?.capabilities?.canManageBilling ?? query.data?.data?.capabilities?.canManageBilling)
 
-  const visible = useMemo(() => bookings.filter((b) => ['pending', 'confirmed', 'in_progress'].includes(b.status)), [bookings])
+  const visible = useMemo(() => bookings.filter((booking) => {
+    if (['pending', 'confirmed', 'in_progress'].includes(booking.status)) return true
+    // Keep completed direct visits visible until paid so the center can still
+    // collect an overdue balance without reopening or rewriting the visit.
+    return booking.status === 'completed'
+      && ['WALK_IN', 'PUBLIC_ONLINE'].includes(String(booking.source || ''))
+      && booking.priceMinorSnapshot != null
+      && Number(booking.priceMinorSnapshot) > 0
+      && booking.payment?.status !== 'paid'
+  }), [bookings])
   const walkInStudies = catalogQuery.data?.data?.studies || catalogQuery.data?.studies || []
 
   if (query.isLoading) {
