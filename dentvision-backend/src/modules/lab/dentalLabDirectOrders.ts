@@ -5,6 +5,7 @@ import {
   isLabManagerRole,
   isLabQualityRole,
   isLabTechnicianRole,
+  isLabManagerRole,
 } from './labPlatform.authorization.js';
 
 export type DentalLabDirectOrderStatus = 'accepted' | 'in_progress' | 'qc' | 'ready' | 'remake' | 'delayed' | 'cancelled' | 'completed';
@@ -23,6 +24,11 @@ const transitions: Record<DentalLabDirectOrderStatus, DentalLabDirectOrderStatus
 export function isDentalLabDirectOrderTransitionAllowed(fromStatus: unknown, toStatus: unknown): boolean {
   if (typeof fromStatus !== 'string' || typeof toStatus !== 'string') return false;
   return (transitions[fromStatus as DentalLabDirectOrderStatus] || []).includes(toStatus as DentalLabDirectOrderStatus);
+}
+
+/** Financial and external-practice contact details belong to the lab management boundary. */
+export function canViewDentalLabDirectOrderCommercials(role: unknown): boolean {
+  return isLabManagerRole(role);
 }
 
 export function resolveDentalLabDirectOrderReadScope(input: { role: unknown; labId: string; userId: string; branchIds?: readonly string[] }): Record<string, unknown> | null {
