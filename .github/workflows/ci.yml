@@ -251,6 +251,7 @@ jobs:
           echo "Backend did not become healthy in time" >&2
           exit 1
       - name: Validate Google sign-in UI configuration for browser gates
+        id: google_oauth_config
         run: |
           if [ -z "$VITE_GOOGLE_CLIENT_ID" ]; then
             echo "::error::Set the GitHub Actions repository variable VITE_GOOGLE_CLIENT_ID to the public Web OAuth client ID used by DentVision. The browser build must not silently hide Google sign-in."
@@ -291,7 +292,7 @@ jobs:
       - name: Run browser UX coverage
         id: browser_ux
         # Continue after failed tests, but never run a new suite after workflow cancellation.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.google_oauth_config.outcome == 'success' }}
         env:
           PLAYWRIGHT_UI_URL: http://127.0.0.1:3000
           PLAYWRIGHT_OUTPUT_DIR: e2e/test-results/ux-coverage
@@ -312,7 +313,7 @@ jobs:
       - name: Run mobile design release gate
         id: mobile_design_gate
         # Continue after failed tests, but never run a new suite after workflow cancellation.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.google_oauth_config.outcome == 'success' }}
         env:
           PLAYWRIGHT_UI_URL: http://127.0.0.1:3000
           PLAYWRIGHT_OUTPUT_DIR: e2e/test-results/mobile-design-gate
@@ -353,7 +354,7 @@ jobs:
       - name: Run role and context design release gate
         id: role_design_gate
         # Continue after failed tests, but never run a new suite after workflow cancellation.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.google_oauth_config.outcome == 'success' }}
         env:
           PLAYWRIGHT_UI_URL: http://127.0.0.1:3000
           PLAYWRIGHT_OUTPUT_DIR: e2e/test-results/role-design-gate
@@ -394,7 +395,7 @@ jobs:
       - name: Run Visual Agent eyes/hands across all ecosystem roles
         id: visual_agent
         # Continue after failed tests, but never run a new suite after workflow cancellation.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.google_oauth_config.outcome == 'success' }}
         env:
           PLAYWRIGHT_UI_URL: http://127.0.0.1:3000
           PLAYWRIGHT_OUTPUT_DIR: e2e/test-results/visual-agent
@@ -425,7 +426,7 @@ jobs:
       - name: Run business owner journeys
         id: business_owner_journeys
         # Continue after failed tests, but never run a new suite after workflow cancellation.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.google_oauth_config.outcome == 'success' }}
         env:
           PLAYWRIGHT_UI_URL: http://127.0.0.1:3000
           PLAYWRIGHT_OUTPUT_DIR: e2e/test-results/business-owner-journeys
@@ -446,7 +447,7 @@ jobs:
       - name: Run organization owner lifecycle release gate
         id: organization_owner_lifecycle
         # Continue after failed tests, but never run a new suite after workflow cancellation.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.google_oauth_config.outcome == 'success' }}
         env:
           PLAYWRIGHT_UI_URL: http://127.0.0.1:3000
           PLAYWRIGHT_OUTPUT_DIR: e2e/test-results/organization-owner-lifecycle
@@ -466,21 +467,21 @@ jobs:
           compression-level: 9
       - name: Install official Playwright CLI
         # Continue after failed tests, but never run a new suite after workflow cancellation.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.google_oauth_config.outcome == 'success' }}
         run: npm install --global @playwright/cli@latest
       - name: Install Playwright agent skills
         # Continue after failed tests, but never run a new suite after workflow cancellation.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.google_oauth_config.outcome == 'success' }}
         run: playwright-cli install --skills
       - name: Run Playwright CLI browser smoke
         # Continue after failed tests, but never run a new suite after workflow cancellation.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.google_oauth_config.outcome == 'success' }}
         env:
           PLAYWRIGHT_CLI_SESSION: dentvision-ci-smoke
         run: bash quality-scripts/run-e2e-gate.sh playwright-cli-smoke bash quality-scripts/playwright-cli-smoke.sh
       - name: Validate visual release evidence
         # Continue after failed tests, but never run a new suite after workflow cancellation.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.google_oauth_config.outcome == 'success' }}
         run: bash quality-scripts/run-e2e-gate.sh visual-release-gate npx tsx quality-scripts/visual-release-gate.ts
 
       - name: Generate bounded E2E artifact manifest
