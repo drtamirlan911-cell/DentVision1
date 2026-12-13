@@ -19,7 +19,7 @@ import { writeAuditLog } from '../compliance/audit.service.js';
 import { safeErrorKind } from '../../lib/safeError.js';
 import { canLabManageFinance, canLabManageShipment, canLabMemberChangeStatus, canLabMemberReadOrders, isDentalLabWorkspaceOrganizationSettings, isLabLogisticsRole, isLabManagerRole, isLabQualityRole, labMemberOrderReadScope, validateLabQualityControl, validateLabRemakeDecision } from './labPlatform.authorization.js';
 import { isLabCoordinatorRole, isLabTechnicianRole, dentalLabInquiryBranchScope } from './labPlatform.authorization.js';
-import { isDentalLabInquiryTransitionAllowed } from './dentalLabPublicIntake.js';
+import { isDentalLabInquiryTransitionAllowed, isPublishedDentalLabSettings } from './dentalLabPublicIntake.js';
 import { calculateMaterialCostMinor, materialConsumptionFingerprint, parseDentalLabMaterialDraft, parseMaterialQuantityMilli } from './dentalLabMaterials.js';
 
 export const labPlatformRouter = Router();
@@ -130,18 +130,7 @@ function metaOf(files: unknown): LabMeta {
 }
 
 function isVerifiedDentalLabSettings(value: unknown): boolean {
-  const settings = value && typeof value === 'object' && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : {};
-  const legal = settings.legal && typeof settings.legal === 'object' && !Array.isArray(settings.legal)
-    ? settings.legal as Record<string, unknown>
-    : {};
-  return settings.laboratoryType === 'DENTAL_LAB'
-    && settings.selfServiceType === 'dental_lab'
-    && settings.lifecycle === 'ACTIVE'
-    && settings.verification === 'VERIFIED'
-    && settings.ecosystemVisible === true
-    && legal.status === 'READY';
+  return isPublishedDentalLabSettings(value);
 }
 
 async function appendEventInTransaction(

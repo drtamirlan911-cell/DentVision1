@@ -8,15 +8,19 @@ import {
 } from './dentalLabPublicIntake.js';
 const published = {
   laboratoryType: 'DENTAL_LAB', selfServiceType: 'dental_lab',
-  lifecycle: 'ACTIVE', verification: 'VERIFIED', ecosystemVisible: true, legal: { status: 'READY' },
+  lifecycle: 'ACTIVE_VERIFIED', verification: 'APPROVED', ecosystemVisible: true,
+  legal: { status: 'DOCUMENTS_READY', ownerSigned: true, platformSigned: true, partnerId: 'legal-partner-1' },
 };
 describe('public dental-lab acquisition policy', () => {
   it('publishes only verified, active and legally ready dental laboratories', () => {
     expect(isPublishedDentalLabSettings(published)).toBe(true);
-    expect(isPublishedDentalLabSettings({ ...published, lifecycle: 'PENDING' })).toBe(false);
-    expect(isPublishedDentalLabSettings({ ...published, verification: 'PENDING' })).toBe(false);
+    expect(isPublishedDentalLabSettings({ ...published, lifecycle: 'PENDING_VERIFICATION' })).toBe(false);
+    expect(isPublishedDentalLabSettings({ ...published, lifecycle: 'ACTIVE' })).toBe(false);
+    expect(isPublishedDentalLabSettings({ ...published, verification: 'VERIFIED' })).toBe(false);
+    expect(isPublishedDentalLabSettings({ ...published, verification: 'OWNER_SIGNED' })).toBe(false);
     expect(isPublishedDentalLabSettings({ ...published, ecosystemVisible: false })).toBe(false);
-    expect(isPublishedDentalLabSettings({ ...published, legal: { status: 'DRAFT' } })).toBe(false);
+    expect(isPublishedDentalLabSettings({ ...published, legal: { ...published.legal, ownerSigned: false } })).toBe(false);
+    expect(isPublishedDentalLabSettings({ ...published, legal: { ...published.legal, platformSigned: false } })).toBe(false);
     expect(isPublishedDentalLabSettings({ laboratoryType: 'MEDICAL_LAB', selfServiceType: 'medical_lab' })).toBe(false);
   });
   it('normalizes public contact phones', () => {

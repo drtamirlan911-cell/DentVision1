@@ -28,12 +28,16 @@ export function isPublishedDentalLabSettings(value: unknown): boolean {
     ? value as Record<string, unknown> : {};
   const legal = settings.legal && typeof settings.legal === 'object' && !Array.isArray(settings.legal)
     ? settings.legal as Record<string, unknown> : {};
+  // Match organizations.routes.ts: approval sets ACTIVE_VERIFIED + APPROVED
+  // only after owner signature and all legal documents are published; it then
+  // records the platform signature on the same legal object.
   return settings.laboratoryType === 'DENTAL_LAB'
     && settings.selfServiceType === 'dental_lab'
-    && settings.lifecycle === 'ACTIVE'
-    && settings.verification === 'VERIFIED'
+    && settings.lifecycle === 'ACTIVE_VERIFIED'
+    && settings.verification === 'APPROVED'
     && settings.ecosystemVisible === true
-    && legal.status === 'READY';
+    && legal.ownerSigned === true
+    && legal.platformSigned === true;
 }
 export function resolvePublicDentalLabBranch(
   branches: PublicDentalLabBranchOption[],
