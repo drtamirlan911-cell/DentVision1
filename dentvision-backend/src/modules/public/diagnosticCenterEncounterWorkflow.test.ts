@@ -5,6 +5,7 @@ import {
   diagnosticEncounterBookingStatus,
   normalizeEncounterAssignmentId,
   validateDiagnosticCenterReport,
+  validateDiagnosticResultDelivery,
 } from './diagnosticCenterEncounterWorkflow.js';
 
 describe('diagnostic center direct encounter workflow', () => {
@@ -34,6 +35,17 @@ describe('diagnostic center direct encounter workflow', () => {
     expect(normalizeEncounterAssignmentId('  user-1  ')).toBe('user-1');
     expect(normalizeEncounterAssignmentId(42)).toBeUndefined();
     expect(normalizeEncounterAssignmentId('x'.repeat(129))).toBeUndefined();
+  });
+
+  it('requires valid method, named recipient and explicit confirmation before result handoff', () => {
+    expect(validateDiagnosticResultDelivery('CARRIER', 'Patient', true)).toEqual({ ok: false, code: 'DELIVERY_METHOD_INVALID' });
+    expect(validateDiagnosticResultDelivery('IN_PERSON', ' ', true)).toEqual({ ok: false, code: 'DELIVERY_RECIPIENT_REQUIRED' });
+    expect(validateDiagnosticResultDelivery('PRINTED', 'Patient', false)).toEqual({ ok: false, code: 'DELIVERY_CONFIRMATION_REQUIRED' });
+    expect(validateDiagnosticResultDelivery('IN_PERSON', '  Patient Representative  ', true)).toEqual({
+      ok: true,
+      method: 'IN_PERSON',
+      recipient: 'Patient Representative',
+    });
   });
 
   it('requires a meaningful report and conclusion and enforces upper limits', () => {
