@@ -627,7 +627,7 @@ medicalLabLifecycleRouter.post('/direct-intakes/:id/convert-to-order', async (re
         action: 'MEDICAL_LAB_DIRECT_INTAKE_CONVERTED',
         entity: 'medical_lab_order',
         entityId: orderId,
-        details: { laboratoryId: labId, branchId: intake.branchId, intakeId: intake.id, testId: test.id, source: 'WALK_IN' },
+        details: { laboratoryId: labId, branchId: intake.branchId, intakeId: intake.id, testId: test.id, source: intake.source },
         userId: req.user!.id,
       }, tx);
       return { kind: 'created' as const, orderId };
