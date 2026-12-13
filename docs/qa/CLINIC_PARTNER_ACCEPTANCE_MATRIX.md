@@ -14,22 +14,23 @@
 This completes the direct result handoff, not the full paid customer lifecycle. Run the exact-SHA unit, migration, API and negative-access checks before release.
 # Latest acceptance checkpoint — 2026-12-13
 
-## Direct dental-lab B2B acceptance — 2026-12-13 (PARTIAL)
+## Direct dental-lab B2B acceptance — 2026-12-13 (standalone production order implemented / finance partial)
 
-**Implemented slice under PR #364:** `/dental-labs/discover` → verified active dental laboratory/service → external practice quote request → persisted `DIRECT_B2B` inquiry → lab manager inbox → mark contacted → store quoted amount/turnaround.
+**Implemented under PR #364:** `/dental-labs/discover` → verified active lab/service → direct practice quote request → lab-owned B2B customer/inquiry → authenticated quote lookup using request ID + phone + one-time secret → customer accepts a fixed quote → row-locked, idempotent creation of a standalone `DentalLabDirectOrder` → branch/role-scoped production queue → technician assignment and audited status lifecycle.
 
 | Check | Expected acceptance |
 |---|---|
-| Public visibility | Only active, verified, legally-ready and ecosystem-visible dental labs and active services appear. Inactive/unverified/hidden/unpublished organizations do not. |
-| Contact/consent | Practice name, contact name/phone, optional email/dentist; explicit privacy acknowledgement; malformed phone, invalid date, excessive quantity and missing consent are rejected. |
-| Data minimization | Additional patient name, IIN, patient phone, diagnosis or clinical identifiers are rejected by the server allow-list. Contact/specification are absent from domain-event, notification and audit metadata. |
-| Ownership | Inquiry belongs to Laboratory; optional Branch and DentalLabService are validated against the same lab. No Clinic or Patient foreign key/row is created. |
-| RBAC | Owner/admin/director/lab-manager can see organization inbox. Branch manager is restricted to authenticated assigned branch. Technician, QC, courier/logistics and finance-only roles are denied. |
-| State / quote | new → contacted → quoted or declined only; invalid jumps conflict. Quote requires positive KZT amount and 1–365 day turnaround. Changes are row-locked and audited. |
-| Tenant isolation | Another laboratory, inactive branch, unassigned branch manager or guessed inquiry ID cannot read or mutate the request. |
-| Remaining acceptance | Quote is currently stored only; automatic email/SMS, external practice account, quote acceptance, standalone production case, secure file exchange, invoice/payment/refund/settlement and customer history are not implemented. |
+| Public visibility | Only active, verified, legally-ready and ecosystem-visible dental labs and active services appear. |
+| Contact/consent | Practice name, contact name/phone, optional email/dentist, explicit privacy acknowledgement; malformed phone, invalid date, excessive quantity and missing consent are rejected. |
+| Data minimization | Patient name, IIN, patient phone, diagnosis and clinical identifiers are rejected by the public allow-list. Public quote events and notifications do not contain contact/specification payloads. |
+| Ownership | Inquiry and accepted direct order belong to the Laboratory's B2B customer; optional Branch and DentalLabService must belong to the same lab. Direct order has no Clinic or Patient foreign key. |
+| External quote access | Request status and quote require request ID, normalized original phone and a high-entropy one-time credential; credential hash only is persisted; the secret is not accepted in URL parameters. |
+| Quote acceptance | Only a quoted inquiry with a positive accepted price and a 1–365 day turnaround can be accepted. Row locking and unique inquiry-to-order relation make acceptance idempotent. |
+| Production scope | Manager/owner and authorized specialist roles see only their allowed lab/branch work. Technicians see assigned orders; QC roles receive only QC transitions; status changes are audited and evented. |
+| Order lifecycle | Accepted → production → QC → ready → completed; remake, delay and cancellation paths are role- and state-constrained. Assignment accepts only a technician who is a member of the same laboratory. |
+| Remaining acceptance | Direct order currently starts `unpaid`. External-practice account/history, secure CAD/CAM files, direct-order shipping/tracking/proof, invoice/tax documents, payment/receipt, refund and settlement/payout are not implemented as a complete lifecycle. |
 
-This stage is **PARTIAL**. Do not mark a dental-lab B2B order, production or D10 lifecycle complete until quote acceptance and the independent manufacturing/finance lifecycle are proven on an exact SHA. Run browser/device and negative RBAC/tenant tests in CI; contract tests alone are not end-to-end acceptance.
+The B2B vertical now has an independent quote-to-production-order path, but it is **not a fully paid, shipped and settled customer lifecycle**. Preserve the patient/clinical-data boundary. Exact-head CI, browser journeys, negative tenant/branch tests and finance acceptance are required before D10/release can be closed.
 
 
 

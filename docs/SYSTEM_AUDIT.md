@@ -1114,3 +1114,12 @@ The next work should therefore prioritize architectural convergence and vertical
 **Security boundary preserved:** `publicRegistrationRole()` continues to ignore caller-provided privileged roles. Partner owner authority remains scoped to an organization/person role issued by the self-service onboarding transaction. No global role shortcut was added.
 
 **Verification requirement:** final exact PR SHA must pass CI, unit tests, browser UX, mobile design, role/context, Visual Agent and owner-lifecycle gates. Dependency findings and RB-029/031/033/035, complete vertical acceptance, payment/settlement, clinical integrations and staging/restore remain separate open criteria. Overall release remains **NOT READY**.
+
+
+## Dental-lab B2B lifecycle update — 2026-12-13 (PR #364)
+
+The direct external-practice channel has progressed beyond a quote lead. The public practice can retrieve a quote using its request ID, normalized phone and one-time secret, then accept a fixed quote. Acceptance is row-locked/idempotent and creates a lab-owned `DentalLabDirectOrder` with B2B customer, optional branch, price/turnaround snapshots and no Clinic/Patient relation. A separate branch/role-scoped production tab supports technician assignment and audited status transitions from accepted through production, QC, ready and completed, with remake/delay/cancel paths.
+
+**Still partial:** the direct order starts `paymentStatus=unpaid`; external-practice accounts/history, secure CAD/CAM attachments, direct-order shipment/tracking/proof, invoices/tax documents, customer payment/receipt/refund and payout/settlement are not a completed lifecycle. Do not equate a production order record with a paid delivered order. Public intake continues to reject patient identifiers and clinical identifiers.
+
+**CI correction on this PR:** the first exact-head run exposed missing typed domain-event declarations for the three direct-order events, a missing import of the existing dental-lab phone normalizer, an untyped conflict response field and stale generated System Map counts. These are corrected in this commit; no checks from the failed/incomplete head are carried forward.

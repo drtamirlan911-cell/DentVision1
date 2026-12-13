@@ -1240,7 +1240,7 @@ labPlatformRouter.patch('/direct-orders/:id/status', async (req: AuthRequest, re
     });
     if (outcome.kind === 'not_found') return res.status(404).json({ ok: false, error: 'B2B-заказ не найден в доступном филиале' } satisfies ApiResponse);
     if (outcome.kind === 'forbidden') return res.status(403).json({ ok: false, error: 'Эта роль не может выполнить данный переход' } satisfies ApiResponse);
-    if (outcome.kind === 'invalid_transition') return res.status(409).json({ ok: false, error: 'Недопустимый переход статуса B2B-заказа', currentStatus: outcome.currentStatus } satisfies ApiResponse);
+    if (outcome.kind === 'invalid_transition') return res.status(409).json({ ok: false, error: 'Недопустимый переход статуса B2B-заказа', data: { currentStatus: outcome.currentStatus } } satisfies ApiResponse);
 
     emit('dentalLab.direct_order.status_changed', {
       directOrderId: outcome.order.id, labId: membership.labId, branchId: outcome.order.branchId || undefined,

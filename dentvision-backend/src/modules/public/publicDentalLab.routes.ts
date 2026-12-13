@@ -9,6 +9,7 @@ import { createDentalLabQuoteAccessCredential, verifyDentalLabQuoteAccessCredent
 import { isDentalLabInquiryTransitionAllowed } from '../lab/dentalLabPublicIntake.js';
 import {
   isPublishedDentalLabSettings,
+  normalizeDentalLabPublicPhone,
   parsePublicDentalLabInquiry,
   resolvePublicDentalLabBranch,
 } from '../lab/dentalLabPublicIntake.js';

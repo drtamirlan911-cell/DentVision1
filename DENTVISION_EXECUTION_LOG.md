@@ -3529,3 +3529,11 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - Removed the unused registration login-name field. Authentication is email-based; the prior separate login value was never persisted. Login now explicitly requests and validates email.
 - Increased main landing-page supporting text sizes for mobile legibility. Full WCAG contrast, screen-reader, keyboard and real-device visual acceptance remain separate gates.
 - No change to backend public-role hardening, no global owner privilege from client input, no direct write to `main`, and no change to the preserved #355 work or production/staging data. Exact-head CI and remaining visual/security/release gates are required; release remains **NOT READY**.
+
+
+## 2026-12-13 — Dental-lab direct order integration and type-contract correction (PR #364)
+
+- Reconciled the direct external-practice flow against the current source: a practice can inspect a quote using request ID + normalized phone + one-time secret, then accept a fixed quote. Acceptance creates a standalone clinic-/patient-free `DentalLabDirectOrder`; manager branch scope, technician assignment, role-specific transitions and audit history are implemented in a separate production tab.
+- Corrected typed event declarations for `dentalLab.direct_order.accepted`, `dentalLab.direct_order.status_changed` and `dentalLab.direct_order.technician_assigned`; imported the existing `normalizeDentalLabPublicPhone`; moved invalid-transition `currentStatus` inside the typed API `data` property; synchronized System Map with source (72 routers, 797 unique route handlers, 727 registered routes, 179 Prisma models, 13 jobs).
+- Updated release and acceptance documents to distinguish the implemented standalone production order from the still-unpaid financial/shipping lifecycle. Direct orders start `paymentStatus=unpaid`; CAD/CAM files, shipment proof, invoice/payment/refund/settlement and external customer history remain open.
+- The prior exact-head CI showed the concrete type-contract and generated-map defects. All gates must rerun on the new commit; earlier SHA results do not certify it.
