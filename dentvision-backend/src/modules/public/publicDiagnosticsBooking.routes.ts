@@ -740,6 +740,309 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/bookings/:id
 });
 
 
+
+/** Staff directory for a center's independently acquired diagnostic cases. */
+publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/encounters/staff', authenticate, async (req: AuthRequest, res: any) => {
+  try {
+    const centerId = String(req.params.centerId || '').trim();
+    const access = await resolveCenterBookingAccess(req.user, centerId);
+    if (!access) return res.status(403).json({ ok: false, error: 'Нет доступа к диагностическому центру' });
+    if (access.scope === 'assigned' || !canManageDiagnosticEncounterAssignments(access.roleKeys) || !hasCenterBookingWriteAccess(access)) {
+      return res.status(403).json({ ok: false, error: 'Назначать сотрудников и оборудование может только владелец, администратор или управляющий центра' });
+    }
+
+    const [operators, radiologists, modalities] = await Promise.all([
+      prisma.operator.findMany({
+        where: { centerId, active: true },
+        select: { id: true, userId: true, specialty: true, user: { select: { firstName: true, lastName: true, email: true } } },
+        orderBy: [{ specialty: 'asc' }, { createdAt: 'asc' }],
+      }),
+      prisma.radiologist.findMany({
+        where: { centerId, active: true },
+        select: { id: true, userId: true, specialty: true, license: true, user: { select: { firstName: true, lastName: true, email: true } } },
+        orderBy: [{ specialty: 'asc' }, { createdAt: 'asc' }],
+      }),
+      prisma.diagnosticModality.findMany({
+        where: { centerId, status: 'active' },
+        select: { id: true, name: true, kind: true, room: true, status: true },
+        orderBy: [{ kind: 'asc' }, { name: 'asc' }],
+      }),
+    ]);
+
+    const allUserIds = [...new Set([...operators, ...radiologists].map((row) => row.userId))];
+    let branchUserIds = new Set(allUserIds);
+    if (access.scope === 'branch') {
+      const people = await prisma.person.findMany({
+        where: { organizationId: access.organizationId, userId: { in: allUserIds } },
+        select: { id: true, userId: true },
+      });
+      const memberships = people.length ? await prisma.branchMember.findMany({
+        where: { branchId: access.branchId, active: true, personId: { in: people.map((person) => person.id) } },
+        select: { person: { select: { userId: true } } },
+      }) : [];
+      branchUserIds = new Set(memberships.map((row) => row.person.userId));
+    }
+
+    return res.json({
+      ok: true,
+      data: {
+        operators: operators.filter((row) => branchUserIds.has(row.userId)),
+        radiologists: radiologists.filter((row) => branchUserIds.has(row.userId)),
+        modalities,
+        branchScope: access.scope === 'branch' ? access.branchId : null,
+      },
+    });
+  } catch (error) {
+    console.error('[Diagnostics] direct encounter staff directory', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить сотрудников и оборудование центра' });
+  }
+});
+
+/** Assign the center's own operator, radiologist and modality to a direct case. */
+publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/encounters/:id/assign', authenticate, async (req: AuthRequest, res: any) => {
+  try {
+    const centerId = String(req.params.centerId || '').trim();
+    const id = String(req.params.id || '').trim();
+    if (!centerId || !id) return res.status(400).json({ ok: false, error: 'centerId и encounter id обязательны' });
+    const access = await resolveCenterBookingAccess(req.user, centerId);
+    if (!access) return res.status(403).json({ ok: false, error: 'Нет доступа к диагностическому центру' });
+    if (access.scope === 'assigned' || !canManageDiagnosticEncounterAssignments(access.roleKeys) || !hasCenterBookingWriteAccess(access)) {
+      return res.status(403).json({ ok: false, error: 'Назначение доступно только владельцу, администратору или управляющему центра' });
+    }
+
+    const encounterScope = diagnosticEncounterScopeWhere(centerId, access);
+    const current = await prisma.diagnosticCenterEncounter.findFirst({
+      where: { id, ...encounterScope },
+      select: { id: true, status: true, branchId: true, operatorUserId: true, radiologistUserId: true, modalityId: true },
+    });
+    if (!current) return res.status(404).json({ ok: false, error: 'Самостоятельный случай не найден' });
+    if (!['ACCEPTED', 'SCHEDULED', 'PATIENT_ARRIVED'].includes(current.status)) {
+      return res.status(409).json({ ok: false, error: 'Назначения можно менять только до начала исследования' });
+    }
+
+    const operatorUserId = normalizeEncounterAssignmentId(req.body?.operatorUserId);
+    const radiologistUserId = normalizeEncounterAssignmentId(req.body?.radiologistUserId);
+    const modalityId = normalizeEncounterAssignmentId(req.body?.modalityId);
+    if (operatorUserId === undefined || radiologistUserId === undefined || modalityId === undefined) {
+      return res.status(400).json({ ok: false, error: 'Некорректный идентификатор сотрудника или аппарата' });
+    }
+
+    const [operator, radiologist, modality] = await Promise.all([
+      operatorUserId ? prisma.operator.findFirst({ where: { centerId, userId: operatorUserId, active: true }, select: { userId: true } }) : null,
+      radiologistUserId ? prisma.radiologist.findFirst({ where: { centerId, userId: radiologistUserId, active: true }, select: { userId: true } }) : null,
+      modalityId ? prisma.diagnosticModality.findFirst({ where: { id: modalityId, centerId, status: 'active' }, select: { id: true } }) : null,
+    ]);
+    if (operatorUserId && !operator) return res.status(400).json({ ok: false, error: 'Оператор не состоит в активной команде этого центра' });
+    if (radiologistUserId && !radiologist) return res.status(400).json({ ok: false, error: 'Рентгенолог не состоит в активной команде этого центра' });
+    if (modalityId && !modality) return res.status(400).json({ ok: false, error: 'Аппарат не принадлежит центру или находится на обслуживании' });
+
+    if (access.scope === 'branch') {
+      const assignedUsers = [operatorUserId, radiologistUserId].filter((value): value is string => Boolean(value));
+      if (assignedUsers.length) {
+        const people = await prisma.person.findMany({
+          where: { organizationId: access.organizationId, userId: { in: assignedUsers } },
+          select: { id: true, userId: true },
+        });
+        const branchMembers = people.length ? await prisma.branchMember.findMany({
+          where: { branchId: access.branchId, active: true, personId: { in: people.map((person) => person.id) } },
+          select: { person: { select: { userId: true } } },
+        }) : [];
+        const allowedUsers = new Set(branchMembers.map((row) => row.person.userId));
+        if (assignedUsers.some((userId) => !allowedUsers.has(userId))) {
+          return res.status(403).json({ ok: false, error: 'Сотрудник не состоит в том же филиале. Назначение запрещено.' });
+        }
+      }
+      if (current.branchId !== access.branchId) return res.status(404).json({ ok: false, error: 'Случай не найден в активном филиале' });
+    }
+
+    const saved = await prisma.$transaction(async (tx) => {
+      const changed = await tx.diagnosticCenterEncounter.updateMany({
+        where: {
+          id, ...encounterScope, status: current.status,
+          operatorUserId: current.operatorUserId, radiologistUserId: current.radiologistUserId, modalityId: current.modalityId,
+        },
+        data: { operatorUserId: operatorUserId === undefined ? current.operatorUserId : operatorUserId,
+          radiologistUserId: radiologistUserId === undefined ? current.radiologistUserId : radiologistUserId,
+          modalityId: modalityId === undefined ? current.modalityId : modalityId },
+      });
+      if (changed.count !== 1) throw Object.assign(new Error('Назначение уже изменено другим сотрудником. Обновите случай.'), { status: 409, code: 'DIAGNOSTIC_ENCOUNTER_ASSIGNMENT_CONFLICT' });
+      const row = await tx.diagnosticCenterEncounter.findUniqueOrThrow({
+        where: { id },
+        select: { id: true, status: true, operatorUserId: true, radiologistUserId: true, modalityId: true, updatedAt: true },
+      });
+      await tx.diagnosticCenterEncounterEvent.create({
+        data: { id: uid(), encounterId: id, actorUserId: req.user!.id, action: 'ASSIGNMENT_CHANGED',
+          details: { operatorUserId: row.operatorUserId, radiologistUserId: row.radiologistUserId, modalityId: row.modalityId } },
+      });
+      await writeAuditLog({
+        userId: req.user!.id, action: 'DIAGNOSTIC_DIRECT_ENCOUNTER_ASSIGNED',
+        entity: 'diagnostic_center_encounter', entityId: id,
+        details: { centerId, branchId: current.branchId, operatorUserId: row.operatorUserId, radiologistUserId: row.radiologistUserId, modalityId: row.modalityId },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+      return row;
+    });
+    return res.json({ ok: true, data: saved });
+  } catch (error) {
+    const status = Number((error as { status?: number })?.status);
+    if (status === 409) return res.status(409).json({ ok: false, error: (error as Error).message });
+    console.error('[Diagnostics] direct encounter assignment', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось назначить сотрудников и оборудование' });
+  }
+});
+
+/** Advance a center-owned encounter. Completion is reserved for the signed-result endpoint. */
+publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/encounters/:id/status', authenticate, async (req: AuthRequest, res: any) => {
+  try {
+    const centerId = String(req.params.centerId || '').trim();
+    const id = String(req.params.id || '').trim();
+    const access = await resolveCenterBookingAccess(req.user, centerId);
+    if (!access) return res.status(403).json({ ok: false, error: 'Нет доступа к диагностическому центру' });
+    if (!hasCenterBookingWriteAccess(access)) return res.status(403).json({ ok: false, error: 'Требуется эффективное право diagnostics.write' });
+    const scope = diagnosticEncounterScopeWhere(centerId, access);
+    const current = await prisma.diagnosticCenterEncounter.findFirst({
+      where: { id, ...scope },
+      include: { result: { select: { signedAt: true } } },
+    });
+    if (!current) return res.status(404).json({ ok: false, error: 'Самостоятельный случай не найден' });
+
+    const requestedStatus = String(req.body?.status || '').trim().toUpperCase();
+    const roles = normalizeDiagnosticEncounterRoleKeys(access);
+    const isAssignedRadiologist = current.radiologistUserId === req.user!.id;
+    let nextStatus: DiagnosticCenterEncounterStatus;
+
+    if (requestedStatus === 'CANCELLED') {
+      if (!canManageDiagnosticCenterCancellations(access.roleKeys) || ['COMPLETED', 'DELIVERED', 'CANCELLED'].includes(current.status)) {
+        return res.status(403).json({ ok: false, error: 'Отменить можно только незавершённый случай уполномоченным сотрудником центра' });
+      }
+      nextStatus = 'CANCELLED';
+    } else {
+      const decision = authorizeDiagnosticCenterStatusTransition({
+        currentStatus: current.status, nextStatus: requestedStatus, roleKeys: roles,
+        resultSignedAt: current.result?.signedAt || null, isAssignedRadiologist,
+      });
+      if (!decision.allowed) return res.status(decision.status).json({ ok: false, error: decision.reason, code: decision.code });
+      nextStatus = decision.nextStatus;
+    }
+
+    const now = new Date();
+    const timestampData: Record<string, Date | string> = {};
+    if (nextStatus === 'SCHEDULED') timestampData.scheduledAt = now;
+    if (nextStatus === 'PATIENT_ARRIVED') timestampData.arrivedAt = now;
+    if (nextStatus === 'IN_PROGRESS') timestampData.startedAt = now;
+    if (nextStatus === 'CANCELLED') timestampData.completedAt = now;
+    if (nextStatus === 'DELIVERED') timestampData.deliveredAt = now;
+
+    const saved = await prisma.$transaction(async (tx) => {
+      const changed = await tx.diagnosticCenterEncounter.updateMany({
+        where: { id, ...scope, status: current.status, radiologistUserId: current.radiologistUserId },
+        data: { status: nextStatus, ...timestampData },
+      });
+      if (changed.count !== 1) throw Object.assign(new Error('Случай уже изменён другим сотрудником. Обновите рабочую очередь.'), { status: 409 });
+      await tx.diagnosticBooking.updateMany({
+        where: { id: current.bookingId, centerId },
+        data: { status: diagnosticEncounterBookingStatus(nextStatus) },
+      });
+      const row = await tx.diagnosticCenterEncounter.findUniqueOrThrow({
+        where: { id }, select: { id: true, status: true, updatedAt: true, completedAt: true, deliveredAt: true },
+      });
+      await tx.diagnosticCenterEncounterEvent.create({
+        data: { id: uid(), encounterId: id, actorUserId: req.user!.id, action: 'STATUS_CHANGED',
+          details: { previousStatus: current.status, status: nextStatus } },
+      });
+      await writeAuditLog({
+        userId: req.user!.id, action: 'DIAGNOSTIC_DIRECT_ENCOUNTER_STATUS_CHANGED',
+        entity: 'diagnostic_center_encounter', entityId: id,
+        details: { centerId, previousStatus: current.status, status: nextStatus, bookingId: current.bookingId },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+      return row;
+    });
+    await emit('diagnostics.encounter.status_changed', {
+      centerId, encounterId: id, bookingId: current.bookingId, status: nextStatus,
+      previousStatus: current.status, userId: req.user!.id, branchId: current.branchId || undefined,
+    });
+    return res.json({ ok: true, data: saved });
+  } catch (error) {
+    const status = Number((error as { status?: number })?.status);
+    if (status === 409) return res.status(409).json({ ok: false, error: (error as Error).message });
+    console.error('[Diagnostics] direct encounter transition', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось изменить этап диагностического случая' });
+  }
+});
+
+/** A signed diagnostic conclusion is the only operation that completes a direct study. */
+publicDiagnosticsBookingRouter.post('/diagnostics/center/:centerId/encounters/:id/result', authenticate, async (req: AuthRequest, res: any) => {
+  try {
+    const centerId = String(req.params.centerId || '').trim();
+    const id = String(req.params.id || '').trim();
+    const access = await resolveCenterBookingAccess(req.user, centerId);
+    if (!access) return res.status(403).json({ ok: false, error: 'Нет доступа к диагностическому центру' });
+    const roles = normalizeDiagnosticEncounterRoleKeys(access);
+    if (!roles.includes('radiologist') || access.permissions.includes('diagnostics.write') !== true) {
+      return res.status(403).json({ ok: false, error: 'Подписывать заключение может только рентгенолог с правом diagnostics.write' });
+    }
+    const validated = validateDiagnosticCenterReport(req.body?.reportText, req.body?.conclusion);
+    if (!validated.ok) return res.status(400).json({ ok: false, code: validated.code, error: 'Заполните заключение: описание не менее 30 символов, вывод не менее 5 символов' });
+
+    const encounter = await prisma.diagnosticCenterEncounter.findFirst({
+      where: { id, centerId },
+      select: { id: true, centerId: true, bookingId: true, branchId: true, status: true, radiologistUserId: true },
+    });
+    if (!encounter) return res.status(404).json({ ok: false, error: 'Самостоятельный случай не найден' });
+    if (encounter.radiologistUserId !== req.user!.id) return res.status(403).json({ ok: false, error: 'Подписывать можно только назначенное вам исследование' });
+    if (encounter.status !== 'IN_PROGRESS') return res.status(409).json({ ok: false, error: 'Подписать заключение можно только после завершения технического этапа исследования' });
+
+    const radiologist = await prisma.radiologist.findFirst({ where: { centerId, userId: req.user!.id, active: true }, select: { id: true } });
+    if (!radiologist) return res.status(403).json({ ok: false, error: 'Активный профиль рентгенолога этого центра не найден' });
+
+    const signedAt = new Date();
+    const saved = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.diagnosticCenterEncounter.updateMany({
+        where: { id, centerId, status: 'IN_PROGRESS', radiologistUserId: req.user!.id },
+        data: { status: 'COMPLETED', completedAt: signedAt },
+      });
+      if (claimed.count !== 1) throw Object.assign(new Error('Исследование уже изменено другим сотрудником. Обновите очередь.'), { status: 409 });
+      const result = await tx.diagnosticCenterEncounterResult.create({
+        data: {
+          id: uid(), encounterId: id,
+          reportText: validated.reportText, conclusion: validated.conclusion,
+          signedByUserId: req.user!.id, signedAt, version: 1,
+          versions: { create: {
+            id: uid(), version: 1, reportText: validated.reportText, conclusion: validated.conclusion,
+            signedByUserId: req.user!.id, signedAt,
+          } },
+        },
+        select: { id: true, encounterId: true, conclusion: true, signedAt: true, version: true },
+      });
+      await tx.diagnosticBooking.updateMany({ where: { id: encounter.bookingId, centerId }, data: { status: 'completed' } });
+      await tx.diagnosticCenterEncounterEvent.create({
+        data: { id: uid(), encounterId: id, actorUserId: req.user!.id, action: 'RESULT_SIGNED',
+          details: { resultId: result.id, version: result.version, signedAt: signedAt.toISOString() } },
+      });
+      await writeAuditLog({
+        userId: req.user!.id, action: 'DIAGNOSTIC_DIRECT_RESULT_SIGNED',
+        entity: 'diagnostic_center_encounter_result', entityId: result.id,
+        details: { centerId, encounterId: id, bookingId: encounter.bookingId, version: result.version },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+      return result;
+    });
+    await emit('diagnostics.encounter.result_signed', {
+      centerId, encounterId: id, bookingId: encounter.bookingId, resultId: saved.id,
+      userId: req.user!.id, branchId: encounter.branchId || undefined,
+    });
+    return res.status(201).json({ ok: true, data: saved });
+  } catch (error) {
+    const status = Number((error as { status?: number })?.status);
+    if (status === 409) return res.status(409).json({ ok: false, error: (error as Error).message });
+    console.error('[Diagnostics] direct encounter result signing', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось подписать заключение' });
+  }
+});
+
+
+
 /**
  * Public medical-laboratory catalogue.
  * Only ecosystem-visible labs, active branches, and explicitly approved self-order tests are shown.
