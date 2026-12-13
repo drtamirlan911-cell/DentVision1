@@ -3565,3 +3565,15 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - Code correction commit: `22558f200fa54dbcfdc449b5b9a3f4efacda15cb`. CI `49136405583`, Quality Gate `49136405564` and RB-034 `49136405729` were in progress when this note was prepared. This documentation commit advances the PR head, so fresh checks are required on the resulting SHA; none of the pending results is claimed as a pass.
 - Remaining business acceptance is partial: diagnostic-center encounter/study/result/payment lifecycle; medical-lab public online discovery/result/payment; dental-lab customer/file/shipping/invoice/payment/settlement; supplier return/refund/mixed-seller settlement; Academy and employer full direct lifecycle. Employee-specific override editor is implemented for clinic and several partner teams; employer employee-directory UI is not connected.
 - Release remains **NOT READY**. RB-029, RB-031, RB-033, RB-035, legal/EDS, payment provider, refunds/settlement, DICOM/PACS/LIS, Android, staging restore and operational sign-off remain open or unverified. No main merge, production/staging data, PHI, live payment or deployment was changed.
+
+
+
+## 2026-12-13 — Google sign-in / registration missing from CI screenshot
+
+- Re-opened the exact failed-login screenshot supplied by the 2026-12-13 CI artifact. The Google button and “или” divider are visibly missing; the earlier statement that the screenshot only demonstrated a stale Playwright selector was incomplete.
+- Source trace: `GoogleSignInButton.tsx` renders nothing when `isGoogleConfigured()` is false. `googleSignIn.ts` reads `import.meta.env.VITE_GOOGLE_CLIENT_ID`. Both sign-in and sign-up screens use this shared button; the registration handler posts the Google ID token to `/api/auth/google`.
+- Confirmed the CI E2E build job had no `VITE_GOOGLE_CLIENT_ID` definition before `npm run build`. That fully explains why the CI screenshot contained no Google control.
+- Corrected the job to consume GitHub Actions repository variable `VITE_GOOGLE_CLIENT_ID` and added a fail-fast configuration check before the frontend build. Missing setup now fails with an actionable message rather than producing a misleading screenshot. Commit: `9d883159155d5e47ffa5ead55989231ffb5e8bf0`.
+- Render's `dentvision-api` environment key list contains `GOOGLE_CLIENT_ID` and `VITE_GOOGLE_CLIENT_ID`. This does not verify the Vercel frontend build configuration. Vercel project environment still needs inspection; do not infer that backend env is inherited by Vercel.
+- No dummy or fabricated OAuth client ID was added. The real public Web OAuth client ID must be configured in Vercel and GitHub Actions; backend verification must continue to use the matching `GOOGLE_CLIENT_ID`. A real Google account login was not exercised.
+- After configuration, re-run exact-head CI, Quality Gate, RB-034 and Vercel Preview; visually check both /login and registration for signin_with/signup_with.
