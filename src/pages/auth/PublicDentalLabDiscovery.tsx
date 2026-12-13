@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Activity, MapPin, Phone, Search, Send } from 'lucide-react';
+import { Activity, Copy, MapPin, Phone, Search, Send } from 'lucide-react';
 import { Button, Card, Skeleton } from '@/components/ui/ds';
 import { API_URL } from '@/utils/apiOrigin';
 
@@ -12,6 +12,11 @@ type PublicBranch = { id: string; name: string; city: string | null; address: st
 type PublicDentalLab = {
   id: string; name: string; city: string | null; address: string | null; phone: string | null;
   branches: PublicBranch[]; defaultBranchId: string | null; services: PublicService[];
+};
+type PublicDentalLabQuoteStatus = {
+  id: string; labName: string; status: string; createdAt: string;
+  quote: { amountMinor: string | null; turnaroundDays: number | null; note: string | null } | null;
+  directOrder: { id: string; status: string; paymentStatus: string; acceptedAmountMinor: string; acceptedAt: string; targetCompletionAt: string | null } | null;
 };
 
 const PUBLIC_DENTAL_LAB_DISCOVERY_PATH = '/api/public/dental-labs/discover';
@@ -49,7 +54,15 @@ export default function PublicDentalLabDiscovery() {
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
-  const [created, setCreated] = useState<{ id: string; labName: string } | null>(null);
+  const [created, setCreated] = useState<{ id: string; labName: string; status: string; quoteAccessToken: string } | null>(null);
+  const [trackingId, setTrackingId] = useState('');
+  const [trackingPhone, setTrackingPhone] = useState('');
+  const [trackingToken, setTrackingToken] = useState('');
+  const [tracking, setTracking] = useState<PublicDentalLabQuoteStatus | null>(null);
+  const [trackingBusy, setTrackingBusy] = useState(false);
+  const [acceptBusy, setAcceptBusy] = useState(false);
+  const [trackingError, setTrackingError] = useState('');
+  const [tokenCopied, setTokenCopied] = useState(false);
 
   const loadCatalog = useCallback(async (nextQuery: string, nextCity: string) => {
     setLoading(true);
@@ -85,6 +98,12 @@ export default function PublicDentalLabDiscovery() {
     setPrivacyAccepted(false);
     setSubmitError('');
     setCreated(null);
+    setTracking(null);
+    setTrackingError('');
+    setTrackingId('');
+    setTrackingPhone('');
+    setTrackingToken('');
+    setTokenCopied(false);
   };
 
   const submitRequest = async () => {
@@ -95,7 +114,7 @@ export default function PublicDentalLabDiscovery() {
     setSubmitError('');
     try {
       const quoteRequestPath = PUBLIC_DENTAL_LAB_QUOTE_REQUEST_PATH.replace(':labId', encodeURIComponent(selectedLab.id));
-      const data = await api<{ id: string; labName: string }>(quoteRequestPath, {
+      const data = await api<{ id: string; labName: string; status: string; quoteAccessToken: string }>(quoteRequestPath, {
         method: 'POST',
         body: JSON.stringify({
           practiceName, contactName, contactPhone, contactEmail, doctorName,
@@ -104,10 +123,61 @@ export default function PublicDentalLabDiscovery() {
         }),
       });
       setCreated(data);
+      setTrackingId(data.id);
+      setTrackingPhone(contactPhone);
+      setTrackingToken(data.quoteAccessToken);
+      setTracking(null);
+      setTrackingError('');
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : 'Не удалось отправить запрос');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+
+  const refreshQuoteStatus = async () => {
+    if (!trackingId.trim() || !trackingPhone.trim() || !trackingToken.trim()) return;
+    setTrackingBusy(true);
+    setTrackingError('');
+    try {
+      const data = await api<PublicDentalLabQuoteStatus>(`/api/public/dental-labs/inquiries/${encodeURIComponent(trackingId)}/status`, {
+        method: 'POST',
+        body: JSON.stringify({ phone: trackingPhone, accessToken: trackingToken }),
+      });
+      setTracking(data);
+    } catch (error) {
+      setTracking(null);
+      setTrackingError(error instanceof Error ? error.message : 'Не удалось проверить запрос');
+    } finally {
+      setTrackingBusy(false);
+    }
+  };
+
+  const acceptQuote = async () => {
+    if (!tracking || !tracking.quote || tracking.status !== 'quoted') return;
+    setAcceptBusy(true);
+    setTrackingError('');
+    try {
+      await api<{ id: string; status: string; paymentStatus: string; acceptedAmountMinor: string; targetCompletionAt: string | null }>(
+        `/api/public/dental-labs/inquiries/${encodeURIComponent(trackingId)}/accept`,
+        { method: 'POST', body: JSON.stringify({ phone: trackingPhone, accessToken: trackingToken }) },
+      );
+      await refreshQuoteStatus();
+    } catch (error) {
+      setTrackingError(error instanceof Error ? error.message : 'Не удалось принять смету');
+    } finally {
+      setAcceptBusy(false);
+    }
+  };
+
+  const copyQuoteToken = async () => {
+    if (!created?.quoteAccessToken) return;
+    try {
+      await navigator.clipboard.writeText(created.quoteAccessToken);
+      setTokenCopied(true);
+    } catch {
+      setTokenCopied(false);
     }
   };
 
@@ -178,8 +248,16 @@ export default function PublicDentalLabDiscovery() {
             {created ? (
               <div className="mt-5 rounded-xl border border-bdr-subtle bg-surface-1 p-4">
                 <p className="text-sm font-semibold">Запрос отправлен</p>
-                <p className="mt-1 text-xs leading-5 text-txt-muted">Лаборатория получила обращение от вашей практики и свяжется по указанным контактам. Номер запроса:</p>
-                <p className="mt-3 break-all font-mono text-sm">{created.id}</p>
+                <p className="mt-1 text-xs leading-5 text-txt-muted">Сохраните номер запроса и секретный ключ. По ним вы сможете получить смету и принять её без регистрации в DentVision. Ключ показывается только один раз.</p>
+                <p className="mt-3 text-[10px] text-txt-muted">Номер запроса</p>
+                <p className="break-all font-mono text-sm">{created.id}</p>
+                <div className="mt-3 rounded-xl border border-dv-gold/30 bg-surface-0 p-3">
+                  <p className="text-[10px] font-semibold text-dv-gold">Секретный ключ доступа</p>
+                  <p className="mt-1 break-all font-mono text-xs">{created.quoteAccessToken}</p>
+                  <Button variant="secondary" className="mt-2 min-h-10" onClick={() => void copyQuoteToken()} icon={<Copy size={14} />}>
+                    {tokenCopied ? 'Ключ скопирован' : 'Скопировать ключ'}
+                  </Button>
+                </div>
               </div>
             ) : (
               <div className="mt-5 grid gap-3 md:grid-cols-2">
@@ -198,12 +276,44 @@ export default function PublicDentalLabDiscovery() {
                 <label className="flex min-h-11 items-center gap-3 text-xs text-txt-secondary md:col-span-2"><input type="checkbox" checked={privacyAccepted} onChange={(event) => setPrivacyAccepted(event.target.checked)} className="h-9 w-9 min-h-9 min-w-9 shrink-0" /><span className="leading-6">Я принимаю <a href="/privacy" className="underline">политику конфиденциальности</a> и разрешаю передать контактные данные выбранной лаборатории для ответа на запрос.</span></label>
                 {submitError && <p className="text-xs text-red-400 md:col-span-2">{submitError}</p>}
                 <div className="md:col-span-2"><Button variant="primary" loading={submitting} disabled={submitting || practiceName.trim().length < 2 || contactName.trim().length < 2 || !contactPhone.trim() || specification.trim().length < 5 || !privacyAccepted || (selectedLab.branches.length > 0 && !branchId)} onClick={submitRequest} icon={<Send size={15} />}>Отправить запрос на расчёт</Button></div>
-                <p className="text-xs text-txt-ghost md:col-span-2">Это коммерческий запрос, а не производственный или медицинский заказ. Производство начнётся после согласования условий и оформления отдельного заказа между практикой и лабораторией.</p>
+                <p className="text-xs text-txt-ghost md:col-span-2">Это коммерческий B2B-запрос. После публикации сметы вы сможете принять её самостоятельно; принятие создаст отдельный заказ лаборатории без клинической карты пациента.</p>
               </div>
             )}
           </Card>
         )}
       </div>
+
+        <Card padding="lg" className="mt-8 border-bdr-subtle">
+          <div className="flex items-center gap-2"><Activity size={16} className="text-dv-gold" /><h2 className="text-base font-semibold">Мои запросы и сметы</h2></div>
+          <p className="mt-2 text-xs leading-5 text-txt-muted">Введите номер запроса, тот же телефон и секретный ключ, выданный при отправке. Ключ и телефон передаются в защищённом теле запроса, а не в ссылке.</p>
+          <div className="mt-4 grid gap-2 md:grid-cols-2">
+            <input value={trackingId} onChange={(event) => setTrackingId(event.target.value)} placeholder="Номер запроса" className="min-h-11 rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm" />
+            <input value={trackingPhone} onChange={(event) => setTrackingPhone(event.target.value)} placeholder="Телефон практики" className="min-h-11 rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm" />
+            <input value={trackingToken} onChange={(event) => setTrackingToken(event.target.value)} placeholder="Секретный ключ доступа" className="min-h-11 rounded-xl border border-bdr-subtle bg-surface-1 px-3 font-mono text-xs md:col-span-2" />
+            <Button variant="secondary" className="min-h-11 md:col-span-2" loading={trackingBusy} disabled={trackingBusy || !trackingId.trim() || !trackingPhone.trim() || !trackingToken.trim()} onClick={() => void refreshQuoteStatus()}>
+              Проверить статус и смету
+            </Button>
+          </div>
+          {trackingError && <p className="mt-3 text-xs text-red-400">{trackingError}</p>}
+          {tracking && <div className="mt-4 rounded-xl border border-bdr-subtle bg-surface-1 p-4">
+            <p className="text-sm font-semibold">{tracking.labName}</p>
+            <p className="mt-1 text-xs text-txt-muted">Статус: {tracking.status === 'new' ? 'Получен' : tracking.status === 'contacted' ? 'Лаборатория связалась с вами' : tracking.status === 'quoted' ? 'Смета подготовлена' : tracking.status === 'accepted' ? 'Заказ принят в производство' : tracking.status === 'declined' ? 'Запрос отклонён' : tracking.status}</p>
+            {tracking.quote && <div className="mt-3 rounded-lg border border-bdr-subtle bg-surface-0 p-3">
+              <p className="text-[10px] font-semibold text-dv-gold">Коммерческое предложение</p>
+              <p className="mt-1 text-lg font-semibold">{tracking.quote.amountMinor ? (Number(tracking.quote.amountMinor) / 100).toLocaleString('ru-RU') + ' ₸' : 'Цена не указана'}</p>
+              {tracking.quote.turnaroundDays && <p className="mt-1 text-xs text-txt-muted">Срок выполнения: {tracking.quote.turnaroundDays} дн.</p>}
+              {tracking.quote.note && <p className="mt-2 whitespace-pre-wrap text-xs text-txt-secondary">{tracking.quote.note}</p>}
+              {tracking.status === 'quoted' && <Button className="mt-3 min-h-11" loading={acceptBusy} disabled={acceptBusy} onClick={() => void acceptQuote()}>Принять смету и оформить заказ</Button>}
+            </div>}
+            {tracking.directOrder && <div className="mt-3 rounded-lg border border-dv-gold/30 bg-surface-0 p-3">
+              <p className="text-sm font-semibold">Самостоятельный B2B-заказ оформлен</p>
+              <p className="mt-1 break-all font-mono text-xs">{tracking.directOrder.id}</p>
+              <p className="mt-2 text-xs text-txt-muted">Производство: {tracking.directOrder.status === 'accepted' ? 'Ожидает запуска' : tracking.directOrder.status}</p>
+              <p className="mt-1 text-xs text-txt-muted">Оплата: {tracking.directOrder.paymentStatus === 'unpaid' ? 'Не оплачено — согласуйте способ оплаты с лабораторией' : tracking.directOrder.paymentStatus}</p>
+              {tracking.directOrder.targetCompletionAt && <p className="mt-1 text-xs text-txt-muted">Плановый срок: {new Date(tracking.directOrder.targetCompletionAt).toLocaleDateString('ru-RU')}</p>}
+            </div>}
+          </div>}
+        </Card>
     </main>
   );
 }
