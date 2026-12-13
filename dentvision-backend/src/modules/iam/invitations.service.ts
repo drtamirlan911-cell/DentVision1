@@ -145,6 +145,9 @@ export function isOrganizationMemberRoleAllowed(
       : MEDICAL_LAB_INVITE_ROLES;
     return (allowed as readonly string[]).includes(wanted);
   }
+  if (organization.type === 'EMPLOYER') {
+    return (EMPLOYER_INVITE_ROLES as readonly string[]).includes(wanted);
+  }
   return false;
 }
 
