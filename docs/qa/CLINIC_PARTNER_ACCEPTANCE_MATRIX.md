@@ -2,7 +2,7 @@
 
 ## Direct dental-lab B2B acceptance — 2026-12-13 (PARTIAL)
 
-**Implemented slice under PR #364:** \`/dental-labs/discover\` → verified active dental laboratory/service → external practice quote request → persisted \`DIRECT_B2B\` inquiry → lab manager inbox → mark contacted → store quoted amount/turnaround.
+**Implemented slice under PR #364:** `/dental-labs/discover` → verified active dental laboratory/service → external practice quote request → persisted `DIRECT_B2B` inquiry → lab manager inbox → mark contacted → store quoted amount/turnaround.
 
 | Check | Expected acceptance |
 |---|---|

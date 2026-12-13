@@ -2,10 +2,10 @@
 
 ## 2026-12-13 exact-head review — independent dental-lab acquisition (PARTIAL)
 
-- **Implemented first stage:** public verified-lab/service discovery, direct \`DIRECT_B2B\` quote request from an external practice, strict consent/allow-list/rate limiting, additive lab-owned lead model without Clinic/Patient foreign keys, authenticated manager inbox, branch scoping, stored quote and PII-minimized events/audit.
+- **Implemented first stage:** public verified-lab/service discovery, direct `DIRECT_B2B` quote request from an external practice, strict consent/allow-list/rate limiting, additive lab-owned lead model without Clinic/Patient foreign keys, authenticated manager inbox, branch scoping, stored quote and PII-minimized events/audit.
 - **Still OPEN:** external-practice account and customer relationship, quote delivery/acceptance/expiry, secure technical file exchange, standalone manufacturing case after acceptance, invoice/tax document, payment/refund, receivable/settlement/payout and independent customer history. The current quote is not automatically delivered to the practice; the route must not be described as a fully completed order.
 - **Clinical/privacy boundary:** the public commercial form rejects patient identifiers and clinical identifiers. Any later case/file workflow needs a separate consented, legally approved, purpose-limited clinical data boundary and authorization; do not place identifiable patient data in a public quote request or event/notification.
-- **Exact-head evidence:** parent SHA \`460ad51f8dfc9463c8ebc971cb3127962344e20b\` passed Quality Gate, RB-034, frontend lint, backend lint and lint-test; full E2E was still running. New code and follow-up commits require a new exact-head run; no green status is carried forward.
+- **Exact-head evidence:** parent SHA `460ad51f8dfc9463c8ebc971cb3127962344e20b` passed Quality Gate, RB-034, frontend lint, backend lint and lint-test; full E2E was still running. New code and follow-up commits require a new exact-head run; no green status is carried forward.
 - **Security:** the last available npm audit artifact showed 15 High web and 6 High backend findings. Keep this open; do not mass-upgrade majors without lockfile/build/migration proof.
 - **Release: NOT READY.** RB-029/031/033/035, staging/restore, legal/EDS, provider/payment acceptance, DICOM/PACS/LIS, Android, supplier settlement and full clinic/partner workflows remain independent release gates.
 
@@ -615,8 +615,8 @@ This entry supersedes stale source-level claims below where explicitly noted, bu
 
 #### Follow-up — medical-history backfill root-shape guard (2026-11-01)
 
-- **Finding:** the backfill classified every non-null value that was not an \`ENC:\` scalar or new envelope as plaintext. That would include JSON arrays and scalar roots; serializing these as encrypted history would preserve bytes but not restore the documented structured Patient DTO contract.
-- **Fix in PR #330:** the preflight now requires plaintext history and decrypted versioned envelopes to have an object root. Unsupported roots are counted without logging patient content/identifiers and the run aborts before dry-run success or write mode. The write pass repeats the root-shape guard defensively. The historical patient-portal scalar \`ENC:\` compatibility path remains separately readable and is not rewritten.
+- **Finding:** the backfill classified every non-null value that was not an `ENC:` scalar or new envelope as plaintext. That would include JSON arrays and scalar roots; serializing these as encrypted history would preserve bytes but not restore the documented structured Patient DTO contract.
+- **Fix in PR #330:** the preflight now requires plaintext history and decrypted versioned envelopes to have an object root. Unsupported roots are counted without logging patient content/identifiers and the run aborts before dry-run success or write mode. The write pass repeats the root-shape guard defensively. The historical patient-portal scalar `ENC:` compatibility path remains separately readable and is not rewritten.
 - **Tests:** added pure root-shape contract coverage for object vs array/string/number/boolean/null. Exact-head CI remains required; no DB query or backfill was run.
 - **Remaining:** a per-record PHI-free exception ledger, approved staging dry run, backup/restore drill, reconciliation and key lifecycle evidence are still required. RB-029 remains OPEN.
 
@@ -624,7 +624,7 @@ This entry supersedes stale source-level claims below where explicitly noted, bu
 #### Follow-up — structured medical-history root enforcement (2026-11-01)
 
 - **Finding:** the Patient Portal profile writer encrypted arbitrary JSON roots, including strings and arrays. The canonical Patient create/PATCH writers also accepted non-object roots and normalized them inconsistently. Such rows would be classified by the guarded backfill as unsupported roots and violate the structured Patient DTO contract.
-- **Fix in PR #330:** shared \`isStructuredMedicalHistoryRoot()\` now accepts JSON object roots only. Patient Portal \`PUT /api/patient-portal/me/profile\`, Patient \`POST /api/patients\` and Patient \`PATCH /api/patients/:id\` reject scalar and array history values before encrypting or merging. Null remains supported as no-history; root-level client ciphertext/envelopes remain rejected. Legacy scalar \`ENC:\` rows remain read-compatible and are not reintroduced as client writes.
+- **Fix in PR #330:** shared `isStructuredMedicalHistoryRoot()` now accepts JSON object roots only. Patient Portal `PUT /api/patient-portal/me/profile`, Patient `POST /api/patients` and Patient `PATCH /api/patients/:id` reject scalar and array history values before encrypting or merging. Null remains supported as no-history; root-level client ciphertext/envelopes remain rejected. Legacy scalar `ENC:` rows remain read-compatible and are not reintroduced as client writes.
 - **Regression coverage:** shared PHI unit tests cover object/null acceptance and array/string/number/boolean rejection; Patient route and Patient Portal route contracts lock the write boundary. Exact-head CI remains required.
 - **Remaining:** all consumers/concurrent legacy writers, exception ledger, approved staging dry run, backup/restore, key rotation and data reconciliation remain open. No database operation or PHI backfill was run; RB-029 remains OPEN.
 
@@ -966,9 +966,9 @@ This entry supersedes stale source-level claims below where explicitly noted, bu
 - **Latest failure evidence (2026-10-31, CI 41186233177):** frontend/backend lint passed; the exhaustive role-1280 run recorded 15 failures because current-document lazy source modules (`/src/**/*.tsx`) and several finite `/api/*` requests were still pending at the 20-second drain boundary. The workflow was still using Vite's on-demand dev server for browser gates. This is a test-environment delivery/settling failure, not permission to weaken the gate; the next exact-head attempt builds the frontend once and serves the production bundle through `vite preview`, retaining all role/route assertions and the 700 ms quiet-window check. **Verification pending.**
 #### Follow-up — WebKit cancellation/navigation race (2026-11-01)
 
-- Exact-head run \`41312419249\` completed Role/Context with 139 passed and one failed; the only failure was PATIENT on \`role-mobile-safari\`, where \`GET /api/patient-portal/conversation\` reported \`Load request cancelled\`. Trace showed nearby HTTP 200 responses and a new main-document navigation to \`/profile\` three milliseconds after the cancelled request.
+- Exact-head run `41312419249` completed Role/Context with 139 passed and one failed; the only failure was PATIENT on `role-mobile-safari`, where `GET /api/patient-portal/conversation` reported `Load request cancelled`. Trace showed nearby HTTP 200 responses and a new main-document navigation to `/profile` three milliseconds after the cancelled request.
 - The request-failed event could arrive before Playwright emitted the replacing main-document request, so the old request retained the current document epoch and was misclassified as a live-route failure.
-- The fix defers only \`ERR_ABORTED\` / \`Load request cancelled\` for 75 ms and recognizes a navigation cancellation only if the main-document epoch actually advances. Without a new navigation it remains a hard failed-request assertion; no failed-request, HTTP, CORS, authorization or tenant checks are suppressed.
+- The fix defers only `ERR_ABORTED` / `Load request cancelled` for 75 ms and recognizes a navigation cancellation only if the main-document epoch actually advances. Without a new navigation it remains a hard failed-request assertion; no failed-request, HTTP, CORS, authorization or tenant checks are suppressed.
 - Exact-head verification remains pending; RB-024/RB-025 remain OPEN until the complete role gate and visual evidence pass on the same final SHA.
 
 ### RB-025 — Role gate exposed auth/route and responsive UI regressions
@@ -985,7 +985,7 @@ This entry supersedes stale source-level claims below where explicitly noted, bu
 
 #### Follow-up — exact-head role evidence (2026-11-01)
 
-- On HEAD \`c9b8136cce44275629021d715074b83a0f05b941\`, Role/Context executed 168 tests: 139 passed, 28 skipped according to the viewport coverage policy, and one PATIENT Safari request-cancellation race failed. The 36px, role, route, page/console, HTTP and server assertions remained enabled.
+- On HEAD `c9b8136cce44275629021d715074b83a0f05b941`, Role/Context executed 168 tests: 139 passed, 28 skipped according to the viewport coverage policy, and one PATIENT Safari request-cancellation race failed. The 36px, role, route, page/console, HTTP and server assertions remained enabled.
 - Visual Agent, Business Owner, Organization Owner, Playwright CLI and visual release evidence all completed successfully on the same run. Core E2E, Browser UX and Mobile Design passed. Overall CI remained red because of the two stale RB-035 source matchers and the single Role/Context cancellation race. The current candidate fixes both causes; fresh exact-head verification is required.
 
 ### RB-026 — Playwright CLI smoke never reaches browser checks
