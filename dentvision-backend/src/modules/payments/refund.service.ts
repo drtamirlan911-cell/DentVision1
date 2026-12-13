@@ -85,7 +85,15 @@ export async function refundPayment(
               include: { ledgerEntries: true },
               orderBy: { createdAt: 'asc' },
             })
-          : payment.refType === 'sale'
+          : payment.refType === 'diagnostic_booking' && payment.refId
+            ? await tx.transaction.findMany({
+                // Direct diagnostic bookings settle only against the immutable
+                // booking-price snapshot and the DIAGNOSTIC_3D partner ledger.
+                where: { type: 'partner_economics', refType: 'DIAGNOSTIC_3D', refId: payment.refId },
+                include: { ledgerEntries: true },
+                orderBy: { createdAt: 'asc' },
+              })
+            : payment.refType === 'sale'
           ? await tx.transaction.findMany({
               where: { type: 'sale', refType: 'payment', refId: payment.id },
               include: { ledgerEntries: true },
