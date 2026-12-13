@@ -401,9 +401,9 @@ export default function MedicalLabWorkspace() {
                 {(directIntakeCatalogQuery.data?.branches || []).length === 0 && !directIntakeCatalogQuery.isPending && (
                   <p className="text-xs text-error">Нет активного филиала. Создайте филиал в настройках организации перед регистрацией обращений.</p>
                 )}
-                <label className="flex items-start gap-2 text-xs text-txt-secondary md:col-span-2">
-                  <input type="checkbox" checked={intakePrivacyAccepted} onChange={(event) => setIntakePrivacyAccepted(event.target.checked)} className="mt-0.5 h-4 w-4" />
-                  <span>Клиент уведомлён об обработке контактных данных. <a href="/privacy" className="underline">Политика конфиденциальности</a>.</span>
+                <label className="flex min-h-11 items-center gap-3 text-xs text-txt-secondary md:col-span-2">
+                  <input type="checkbox" checked={intakePrivacyAccepted} onChange={(event) => setIntakePrivacyAccepted(event.target.checked)} className="h-9 w-9 min-h-9 min-w-9 shrink-0" />
+                  <span className="min-w-0 leading-6">Клиент уведомлён об обработке контактных данных. <a href="/privacy" className="inline-flex min-h-9 min-w-9 items-center justify-center rounded px-1 underline">Политика конфиденциальности</a>.</span>
                 </label>
                 <div className="md:col-span-2">
                   <Button

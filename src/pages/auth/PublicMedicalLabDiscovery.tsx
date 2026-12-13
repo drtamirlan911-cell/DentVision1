@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Activity, ClipboardList, MapPin, Phone, Search } from 'lucide-react';
 import { Button, Card, Skeleton } from '@/components/ui/ds';
@@ -62,7 +62,7 @@ export default function PublicMedicalLabDiscovery() {
   const [tracking, setTracking] = useState<IntakeStatus | null>(null);
   const [trackError, setTrackError] = useState('');
 
-  const loadCatalog = async (nextQuery = query, nextCity = city) => {
+  const loadCatalog = useCallback(async (nextQuery: string, nextCity: string) => {
     setLoading(true);
     setCatalogError('');
     try {
@@ -76,9 +76,9 @@ export default function PublicMedicalLabDiscovery() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  useEffect(() => { void loadCatalog('', ''); }, []);
+  useEffect(() => { void loadCatalog('', ''); }, [loadCatalog]);
 
   const chooseTest = (lab: PublicLab, test: PublicLabTest) => {
     setSelected({ lab, test });
@@ -199,7 +199,7 @@ export default function PublicMedicalLabDiscovery() {
                 <label className="space-y-1 text-xs text-txt-secondary"><span>Телефон</span><input value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} maxLength={32} className="min-h-11 w-full rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm" placeholder="+7 7XX XXX XX XX" /></label>
                 <label className="space-y-1 text-xs text-txt-secondary md:col-span-2"><span>Филиал</span><select value={branchId} onChange={(event) => setBranchId(event.target.value)} className="min-h-11 w-full rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm"><option value="">Выберите филиал</option>{selected.lab.branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}{branch.city ? ` · ${branch.city}` : ''}</option>)}</select></label>
                 {selected.test.preparationInstructions && <div className="rounded-xl border border-bdr-subtle bg-surface-1 p-3 text-xs text-txt-secondary md:col-span-2"><p className="font-semibold">Подготовка к анализу</p><p className="mt-1">{selected.test.preparationInstructions}</p></div>}
-                <label className="flex items-start gap-2 text-xs text-txt-secondary md:col-span-2"><input type="checkbox" checked={privacyAccepted} onChange={(event) => setPrivacyAccepted(event.target.checked)} className="mt-0.5" /><span>Я ознакомлен(а) с уведомлением об обработке персональных данных и разрешаю передать имя и телефон выбранной лаборатории для связи по этой заявке.</span></label>
+                <label className="flex min-h-11 items-center gap-3 text-xs text-txt-secondary md:col-span-2"><input type="checkbox" checked={privacyAccepted} onChange={(event) => setPrivacyAccepted(event.target.checked)} className="h-9 w-9 min-h-9 min-w-9 shrink-0" /><span className="leading-6">Я ознакомлен(а) с уведомлением об обработке персональных данных и разрешаю передать имя и телефон выбранной лаборатории для связи по этой заявке.</span></label>
                 {submitError && <p className="text-xs text-red-400 md:col-span-2">{submitError}</p>}
                 <div className="md:col-span-2"><Button variant="primary" disabled={submitting || !branchId || customerName.trim().length < 2 || !customerPhone.trim() || !privacyAccepted} onClick={submitRequest}>{submitting ? 'Отправляем…' : 'Отправить обращение'}</Button></div>
                 <p className="text-xs text-txt-ghost md:col-span-2">Обращение не является назначением врача. Лаборатория проверит клиническую допустимость, личность и подготовку до оформления медицинского заказа.</p>

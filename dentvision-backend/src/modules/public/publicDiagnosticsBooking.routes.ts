@@ -536,6 +536,7 @@ publicDiagnosticsBookingRouter.get('/medical-labs/discover', trackingLimiter, as
         select: {
           id: true, labId: true, name: true, category: true, description: true,
           price: true, turnaroundHr: true, preparationInstructions: true,
+          active: true, directOrderingEnabled: true, prescriptionRequired: true,
         },
         orderBy: [{ category: 'asc' }, { name: 'asc' }],
       }),
@@ -648,7 +649,7 @@ publicDiagnosticsBookingRouter.post('/medical-labs/direct-intakes', limiter, asy
     }
 
     const branch = resolvePublicMedicalLabBranch(organization.branches, requestedBranchId);
-    if (!branch.ok) {
+    if (branch.ok === false) {
       return res.status(409).json({
         ok: false,
         code: branch.reason === 'branch_required' ? 'LAB_BRANCH_REQUIRED' : 'LAB_BRANCH_UNAVAILABLE',
