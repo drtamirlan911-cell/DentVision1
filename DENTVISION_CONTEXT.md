@@ -1,3 +1,10 @@
+## Medical-lab direct customer results — 2026-12-13
+
+- Public direct-intake requests receive a random 256-bit customer credential once at creation. Only its SHA-256 hash is persisted in `medical_lab_direct_intakes.statusTokenHash`; the raw credential is returned only in the creation response and displayed once on the public page.
+- New customer status/result lookup requires the request ID, the same normalized phone and the secret credential in a POST body, not URL parameters. Legacy requests without a credential retain status-only access and never receive public result access.
+- Linked clinic-free `PUBLIC_ONLINE` orders expose result values only after the order is `verified`, has `verifiedAt`, and every test result row has its own verification timestamp. The public projection excludes staff assignments, specimens, barcodes, internal audit events and credential hashes.
+- The clinical sequence remains staff identity verification → preparation confirmation → specimen chain of custody → result entry → independent QC → independent validator → customer result handoff.
+- Public online payment/receipt and persistent customer account/history remain open; a released lab result is not a payment receipt. Do not mark this vertical commercially complete until those journeys are implemented and tested.
 # Current operating state — 2026-12-13
 
 ## External dental-lab B2B intake — 2026-12-13 (first stage / PARTIAL)

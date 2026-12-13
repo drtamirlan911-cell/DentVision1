@@ -1,3 +1,17 @@
+## Medical-laboratory direct customer journey — 2026-12-13 (secure result handoff implemented / payment partial)
+
+**Implemented under PR #364:** public discovery → explicit self-ordering eligibility → direct intake → branch-scoped laboratory inbox → staff identity check and preparation confirmation → clinic-free `PUBLIC_ONLINE` order → specimen processing → result entry → separate QC → independent validation → credentialed customer result access.
+
+| Check | Acceptance |
+|---|---|
+| Public catalogue | Only active, ecosystem-visible labs, active branches and tests explicitly enabled for self-ordering without prescription are published. |
+| Clinical conversion | Direct enquiry does not create a clinic, patient, doctor or referral. Lab staff verify identity, specimen and preparation before conversion. |
+| Result release | Result entry, QC and validator sign-off remain separate. The public result route returns values only when the order and every result row are verified. |
+| Customer access | A random 256-bit credential is returned once; only SHA-256 hash is stored. Lookup requires request ID, normalized phone and credential in POST body. |
+| Data minimization | Public result response excludes assignments, specimen/barcode records, internal events, staff identities and credential hash. |
+| Remaining acceptance | Public online payment/receipt and persistent customer account/history are not yet complete. The partner finance/payout cabinet does not turn a released result into a customer receipt. |
+
+This completes the direct result handoff, not the full paid customer lifecycle. Run the exact-SHA unit, migration, API and negative-access checks before release.
 # Latest acceptance checkpoint — 2026-12-13
 
 ## Direct dental-lab B2B acceptance — 2026-12-13 (PARTIAL)

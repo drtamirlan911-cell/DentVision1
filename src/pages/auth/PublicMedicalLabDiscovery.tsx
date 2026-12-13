@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Activity, ClipboardList, MapPin, Phone, Search } from 'lucide-react';
+import { Activity, ClipboardList, Copy, MapPin, Phone, Search } from 'lucide-react';
 import { Button, Card, Skeleton } from '@/components/ui/ds';
 import { API_URL } from '@/utils/apiOrigin';
 
@@ -23,11 +23,21 @@ type PublicLab = {
   branches: Array<{ id: string; name: string; city: string | null; address: string | null; isDefault: boolean }>;
   tests: PublicLabTest[];
 };
-type IntakeStatus = { status: string; createdAt: string; testName: string; labName: string };
+type IntakeStatus = {
+  status: string;
+  createdAt: string;
+  testName: string;
+  labName: string;
+  orderStatus?: string | null;
+  resultsAvailable?: boolean;
+  results?: Array<{ name: string; result: string | null; unit: string | null; referenceRange: string | null; flag: string | null; resultText: string | null }>;
+  verifiedAt?: string | null;
+  interpretation?: string | null;
+};
 const statusLabel: Record<string, string> = {
   pending: 'Заявка принята. Лаборатория ещё не связалась с вами.',
   contacted: 'Лаборатория связалась с вами.',
-  converted: 'После проверки лаборатория оформила заказ.',
+  converted: 'Заказ оформлен. Лаборатория выполняет исследование.',
   rejected: 'Лаборатория не приняла заявку.',
   cancelled: 'Заявка отменена.',
 };
@@ -56,9 +66,11 @@ export default function PublicMedicalLabDiscovery() {
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
-  const [created, setCreated] = useState<{ id: string; labName: string; testName: string; price: number } | null>(null);
+  const [created, setCreated] = useState<{ id: string; labName: string; testName: string; price: number; statusAccessToken: string } | null>(null);
   const [trackId, setTrackId] = useState('');
   const [trackPhone, setTrackPhone] = useState('');
+  const [trackAccessToken, setTrackAccessToken] = useState('');
+  const [tokenCopied, setTokenCopied] = useState(false);
   const [tracking, setTracking] = useState<IntakeStatus | null>(null);
   const [trackError, setTrackError] = useState('');
 
@@ -87,6 +99,8 @@ export default function PublicMedicalLabDiscovery() {
     setCustomerPhone('');
     setPrivacyAccepted(false);
     setCreated(null);
+    setTrackAccessToken('');
+    setTokenCopied(false);
     setSubmitError('');
   };
 
@@ -95,7 +109,7 @@ export default function PublicMedicalLabDiscovery() {
     setSubmitting(true);
     setSubmitError('');
     try {
-      const data = await api<{ id: string; labName: string; testName: string; price: number }>('/medical-labs/direct-intakes', {
+      const data = await api<{ id: string; labName: string; testName: string; price: number; statusAccessToken: string }>('/medical-labs/direct-intakes', {
         method: 'POST',
         body: JSON.stringify({
           labId: selected.lab.id,
@@ -109,6 +123,8 @@ export default function PublicMedicalLabDiscovery() {
       setCreated(data);
       setTrackId(data.id);
       setTrackPhone(customerPhone);
+      setTrackAccessToken(data.statusAccessToken);
+      setTokenCopied(false);
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : 'Не удалось отправить заявку');
     } finally {
@@ -120,14 +136,25 @@ export default function PublicMedicalLabDiscovery() {
     setTracking(null);
     setTrackError('');
     try {
-      const params = new URLSearchParams({ phone: trackPhone });
-      const data = await api<IntakeStatus>(`/medical-labs/direct-intakes/${encodeURIComponent(trackId)}/status?${params.toString()}`);
+      const data = await api<IntakeStatus>(`/medical-labs/direct-intakes/${encodeURIComponent(trackId)}/status`, {
+        method: 'POST',
+        body: JSON.stringify({ phone: trackPhone, accessToken: trackAccessToken }),
+      });
       setTracking(data);
     } catch (error) {
       setTrackError(error instanceof Error ? error.message : 'Заявка не найдена');
     }
   };
 
+  const copyStatusToken = async () => {
+    if (!created?.statusAccessToken) return;
+    try {
+      await navigator.clipboard.writeText(created.statusAccessToken);
+      setTokenCopied(true);
+    } catch {
+      setTokenCopied(false);
+    }
+  };
   return (
     <main className="min-h-[100dvh] bg-surface-0 text-txt-primary">
       <div className="mx-auto w-full max-w-6xl px-4 py-6 md:px-8 md:py-10">
@@ -190,8 +217,16 @@ export default function PublicMedicalLabDiscovery() {
             {created ? (
               <div className="mt-5 rounded-xl border border-bdr-subtle bg-surface-1 p-4">
                 <p className="text-sm font-semibold">Обращение отправлено</p>
-                <p className="mt-1 text-xs text-txt-muted">Сотрудник лаборатории свяжется с вами. Сохраните номер обращения для проверки статуса.</p>
-                <p className="mt-3 break-all font-mono text-sm">{created.id}</p>
+                <p className="mt-1 text-xs text-txt-muted">Сотрудник лаборатории свяжется с вами. Для дальнейшего доступа к статусу и выпущенному результату сохраните номер заявки и секретный ключ. Ключ показывается только при создании заявки.</p>
+                <p className="mt-3 text-[10px] text-txt-muted">Номер заявки</p>
+                <p className="break-all font-mono text-sm">{created.id}</p>
+                <div className="mt-3 rounded-lg border border-dv-gold/30 bg-surface-0 p-3">
+                  <p className="text-[10px] font-semibold text-dv-gold">Секретный ключ доступа</p>
+                  <p className="mt-1 break-all font-mono text-xs">{created.statusAccessToken}</p>
+                  <Button variant="secondary" className="mt-2 min-h-10" onClick={() => void copyStatusToken()}>
+                    <Copy size={14} className="mr-2" />{tokenCopied ? 'Ключ скопирован' : 'Скопировать ключ'}
+                  </Button>
+                </div>
               </div>
             ) : (
               <div className="mt-5 grid gap-3 md:grid-cols-2">
@@ -211,14 +246,33 @@ export default function PublicMedicalLabDiscovery() {
         <Card padding="md" className="mt-8 border-bdr-subtle">
           <div className="flex items-start gap-3"><ClipboardList size={18} className="mt-0.5 text-dv-gold" /><div className="min-w-0 flex-1">
             <h2 className="text-sm font-semibold">Проверить обращение</h2>
-            <p className="mt-1 text-xs text-txt-muted">Введите номер обращения и тот же номер телефона, который указали при отправке.</p>
-            <div className="mt-3 grid gap-2 md:grid-cols-[1fr_1fr_auto]">
-              <input value={trackId} onChange={(event) => setTrackId(event.target.value)} placeholder="Номер обращения" className="min-h-11 rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm" />
+            <p className="mt-1 text-xs text-txt-muted">Введите номер заявки, тот же телефон и сохранённый секретный ключ. Результаты появятся только после проверки и выпуска лабораторией.</p>
+            <div className="mt-3 grid gap-2 md:grid-cols-2">
+              <input value={trackId} onChange={(event) => setTrackId(event.target.value)} placeholder="Номер заявки" className="min-h-11 rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm" />
               <input value={trackPhone} onChange={(event) => setTrackPhone(event.target.value)} placeholder="Телефон" className="min-h-11 rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm" />
-              <Button variant="secondary" className="min-h-11" disabled={!trackId.trim() || !trackPhone.trim()} onClick={checkStatus}>Проверить</Button>
+              <input value={trackAccessToken} onChange={(event) => setTrackAccessToken(event.target.value)} placeholder="Секретный ключ доступа" className="min-h-11 rounded-xl border border-bdr-subtle bg-surface-1 px-3 font-mono text-xs md:col-span-2" />
+              <Button variant="secondary" className="min-h-11 md:col-span-2" disabled={!trackId.trim() || !trackPhone.trim() || !trackAccessToken.trim()} onClick={checkStatus}>Проверить статус и результат</Button>
             </div>
             {trackError && <p className="mt-2 text-xs text-red-400">{trackError}</p>}
-            {tracking && <div className="mt-3 rounded-xl border border-bdr-subtle bg-surface-1 p-3 text-sm"><p className="font-medium">{tracking.labName} · {tracking.testName}</p><p className="mt-1 text-xs text-txt-muted">{statusLabel[tracking.status] || 'Статус обновлён'} · {new Date(tracking.createdAt).toLocaleString('ru-RU')}</p></div>}
+            {tracking && <div className="mt-3 rounded-xl border border-bdr-subtle bg-surface-1 p-3 text-sm">
+              <p className="font-medium">{tracking.labName} · {tracking.testName}</p>
+              <p className="mt-1 text-xs text-txt-muted">{statusLabel[tracking.status] || 'Статус обновлён'} · {new Date(tracking.createdAt).toLocaleString('ru-RU')}</p>
+              {tracking.orderStatus && <p className="mt-2 text-xs text-txt-secondary">Статус лабораторного заказа: {tracking.orderStatus}</p>}
+              {tracking.resultsAvailable && <div className="mt-4 space-y-3 border-t border-bdr-subtle pt-3">
+                <p className="text-sm font-semibold">Верифицированные результаты</p>
+                {(tracking.results || []).map((result, index) => (
+                  <div key={index} className="rounded-lg border border-bdr-subtle bg-surface-0 p-3">
+                    <p className="text-xs font-semibold">{result.name}</p>
+                    <p className="mt-1 text-base">{result.resultText || result.result || '—'}{result.unit ? ` ${result.unit}` : ''}</p>
+                    {result.referenceRange && <p className="mt-1 text-[10px] text-txt-muted">Референсный диапазон: {result.referenceRange}</p>}
+                    {result.flag && <p className="mt-1 text-[10px] text-txt-muted">Маркер: {result.flag}</p>}
+                  </div>
+                ))}
+                {tracking.interpretation && <div className="rounded-lg border border-bdr-subtle bg-surface-0 p-3"><p className="text-xs font-semibold">Заключение лаборатории</p><p className="mt-1 whitespace-pre-wrap text-sm">{tracking.interpretation}</p></div>}
+                <p className="text-[10px] text-txt-muted">Результаты опубликованы после контроля качества и верификации. Интерпретацию и дальнейшие решения обсудите с лечащим врачом.</p>
+              </div>}
+              {!tracking.resultsAvailable && tracking.orderStatus === 'verified' && <p className="mt-2 text-xs text-txt-muted">Лаборатория завершает проверку полного набора результатов.</p>}
+            </div>}
           </div></div>
         </Card>
       </div>
