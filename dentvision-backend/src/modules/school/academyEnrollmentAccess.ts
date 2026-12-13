@@ -27,8 +27,8 @@ export function transitionAcademyEnrollmentAccess(
     };
   }
 
-  const expiresAt = enrollment.accessExpiresAt ? new Date(enrollment.accessExpiresAt) : null;
-  if (expiresAt && expiresAt.getTime() <= now.getTime()) {
+  const expiresAt = enrollment.accessExpiresAt?.getTime() ?? null;
+  if (expiresAt !== null && expiresAt <= now.getTime()) {
     return {
       ok: false,
       statusCode: 409,
