@@ -30,6 +30,8 @@ describe('checkout route contract', () => {
     assert.match(checkoutRoute, /deliveryChargeStatus: 'PREVIEW_ONLY'/);
     assert.match(checkoutRoute, /deliveryPricingSnapshot,/);
     assert.match(checkoutRoute, /const payableBeforeCash = goodsTotal/);
+    assert.match(checkoutRoute, /if \(spendWanted > 0n\)/);
+    assert.match(checkoutRoute, /DENTCASH_MARKETPLACE_REDEMPTION_PAUSED/);
     assert.match(checkoutRoute, /delivery_zone_ids: zoneSelection/);
     assert.match(checkoutRoute, /delivery_method_id && supplierIds\.length === 1/);
 

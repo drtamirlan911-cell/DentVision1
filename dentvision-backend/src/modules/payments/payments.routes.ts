@@ -28,6 +28,7 @@ import { resolveUserPermissions } from '../../lib/resolvePermissions.js';
 import { assertClinicBillingAccess, getClinicSubscriptionAmountMinor, isSaasPlanId } from '../billing/clinicSubscription.service.js';
 import { resolveClinicAccess as resolveClinicSubscriptionAccess } from '../billing/planEntitlements.js';
 import { canTransitionOrder } from '../../lib/orderStatus.js';
+import { resolveShopOrderSettlementAllocations } from '../shop/shopOrderSettlement.js';
 import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js';
 import { hasAcceptedLatestDentalLabDelivery } from '../lab/dentalLabAcceptance.js';
 import { medicalLabRoleAllows, medicalLabRolesForWorkspace } from '../lab/medicalLabAccess.js';
@@ -534,60 +535,81 @@ async function settleOrderPayment(
   });
   if (transitioned.count === 0) return false;
 
-  const items = Array.isArray(order.items) ? (order.items as any[]) : [];
-  const bySupplier = new Map<string, number>();
-  for (const line of items) {
-    const supplierId = String(line.supplier_id || line.supplierId || '');
-    if (!supplierId) continue;
-    const lineTotal = Number(line.price || 0) * Number(line.quantity || line.qty || 1);
-    bySupplier.set(supplierId, (bySupplier.get(supplierId) || 0) + lineTotal);
+  const isPreviewOnlyDeliveryOrder = prevMeta.deliveryChargeStatus === 'PREVIEW_ONLY';
+  const expectedOrderAmountMinor = tengeToMinor(Number(order.total || 0));
+  const sellerAllocations = isPreviewOnlyDeliveryOrder
+    ? resolveShopOrderSettlementAllocations(order.items, expectedOrderAmountMinor)
+    : null;
+  if (isPreviewOnlyDeliveryOrder && (
+    sellerAllocations === null
+    || payment.amount !== expectedOrderAmountMinor
+  )) {
+    throw new Error('Сумма заказа не совпадает с распределением товаров между поставщиками и платформой');
   }
 
   const alreadySold = await db.transaction.findFirst({
     where: { refType: 'order', refId: order.id, type: 'sale' },
   });
 
-  // The payment itself is the financial source of truth. Allocate the paid
-  // amount across supplier lines proportionally, then keep any residual on
-  // the platform wallet. This also guarantees every paid order has a durable
-  // sale transaction even when a product has no supplierId.
   if (!alreadySold && payment.amount > 0n) {
-    const supplierTotalMinor = Array.from(bySupplier.values()).reduce(
-      (sum, tenge) => sum + tengeToMinor(tenge),
-      0n,
-    );
-    let allocated = 0n;
-    if (supplierTotalMinor > 0n) {
-      const entries = Array.from(bySupplier.entries());
-      for (const [index, [supplierId, tenge]] of entries.entries()) {
-        const raw = tengeToMinor(tenge);
-        const share =
-          index === entries.length - 1
+    if (sellerAllocations) {
+      for (const allocation of sellerAllocations) {
+        await recordSaleTx({
+          domain: 'shop',
+          sellerType: allocation.sellerType,
+          sellerId: allocation.sellerId,
+          amountMinor: allocation.amountMinor,
+          refType: 'order',
+          refId: order.id,
+        }, db);
+      }
+    } else {
+      // Backward-compatible settlement for legacy orders created before the
+      // immutable PREVIEW_ONLY checkout snapshot and DentCash redemption gate.
+      const items = Array.isArray(order.items) ? (order.items as any[]) : [];
+      const bySupplier = new Map<string, number>();
+      for (const line of items) {
+        const supplierId = String(line.supplier_id || line.supplierId || '');
+        if (!supplierId) continue;
+        const lineTotal = Number(line.price || 0) * Number(line.quantity || line.qty || 1);
+        bySupplier.set(supplierId, (bySupplier.get(supplierId) || 0) + lineTotal);
+      }
+      const supplierTotalMinor = Array.from(bySupplier.values()).reduce(
+        (sum, tenge) => sum + tengeToMinor(tenge),
+        0n,
+      );
+      let allocated = 0n;
+      if (supplierTotalMinor > 0n) {
+        const entries = Array.from(bySupplier.entries());
+        for (const [index, [supplierId, tenge]] of entries.entries()) {
+          const raw = tengeToMinor(tenge);
+          const share = index === entries.length - 1
             ? payment.amount - allocated
             : (payment.amount * raw) / supplierTotalMinor;
-        if (share > 0n) {
-          allocated += share;
-          await recordSaleTx({
-            domain: 'shop',
-            sellerType: 'SUPPLIER',
-            sellerId: supplierId,
-            amountMinor: share,
-            refType: 'order',
-            refId: order.id,
-          }, db);
+          if (share > 0n) {
+            allocated += share;
+            await recordSaleTx({
+              domain: 'shop',
+              sellerType: 'SUPPLIER',
+              sellerId: supplierId,
+              amountMinor: share,
+              refType: 'order',
+              refId: order.id,
+            }, db);
+          }
         }
       }
-    }
-    const residual = payment.amount - allocated;
-    if (residual > 0n) {
-      await recordSaleTx({
-        domain: 'shop',
-        sellerType: 'PLATFORM',
-        sellerId: 'system',
-        amountMinor: residual,
-        refType: 'order',
-        refId: order.id,
-      }, db);
+      const residual = payment.amount - allocated;
+      if (residual > 0n) {
+        await recordSaleTx({
+          domain: 'shop',
+          sellerType: 'PLATFORM',
+          sellerId: 'system',
+          amountMinor: residual,
+          refType: 'order',
+          refId: order.id,
+        }, db);
+      }
     }
   }
 

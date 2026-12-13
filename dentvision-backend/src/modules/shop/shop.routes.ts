@@ -456,6 +456,14 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
     let spendWanted = 0n;
     if (dentCashMinor != null) spendWanted = BigInt(dentCashMinor);
     else if (dentCashTenge != null) spendWanted = tengeToMinor(Number(dentCashTenge));
+    if (spendWanted > 0n) {
+      if (idempotencyKey) await deleteIdempotencyKey(idempotencyKey).catch(() => {});
+      return res.status(409).json({
+        ok: false,
+        code: 'DENTCASH_MARKETPLACE_REDEMPTION_PAUSED',
+        error: 'Списание DentCash в магазине временно отключено до завершения расчётов выплат и возвратов поставщикам',
+      });
+    }
 
     // C7: Atomic checkout — order + payment writes in $transaction
     let spent = 0n;

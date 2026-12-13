@@ -469,6 +469,68 @@ describe('Shop order settlement compare-and-set', () => {
 });
 
 
+describe('Shop order seller allocation on preview-only checkout', () => {
+  it('settles each supplier from its own item lines and keeps platform goods separate', async () => {
+    const db = {
+      order: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'order-mixed-sellers',
+          status: 'pending',
+          total: 2_750,
+          items: [
+            { product_id: 'a-1', supplier_id: 'supplier-a', price: 1_000, quantity: 2 },
+            { product_id: 'b-1', supplier_id: 'supplier-b', price: 250, quantity: 1 },
+            { product_id: 'p-1', supplier_id: null, price: 500, quantity: 1 },
+          ],
+          meta: { deliveryChargeStatus: 'PREVIEW_ONLY', deliveryCost: 0, dentCashMinor: '0' },
+        }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      transaction: { findFirst: vi.fn().mockResolvedValue(null) },
+    } as any;
+
+    const settled = await settlePaidPayment({
+      id: 'pay-mixed-sellers', refType: 'order', refId: 'order-mixed-sellers',
+      domain: 'shop', sellerType: null, sellerId: null, amount: 275_000n, meta: null,
+    }, db);
+
+    expect(settled).toBe(true);
+    expect(recordSaleTx).toHaveBeenCalledTimes(3);
+    expect(recordSaleTx).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      sellerType: 'SUPPLIER', sellerId: 'supplier-a', amountMinor: 200_000n,
+    }), db);
+    expect(recordSaleTx).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      sellerType: 'SUPPLIER', sellerId: 'supplier-b', amountMinor: 25_000n,
+    }), db);
+    expect(recordSaleTx).toHaveBeenNthCalledWith(3, expect.objectContaining({
+      sellerType: 'PLATFORM', sellerId: 'system', amountMinor: 50_000n,
+    }), db);
+  });
+
+  it('rejects a gateway payment that does not reconcile to new checkout merchandise', async () => {
+    const db = {
+      order: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'order-mismatch',
+          status: 'pending',
+          total: 2_750,
+          items: [{ product_id: 'a-1', supplier_id: 'supplier-a', price: 1_000, quantity: 2 }],
+          meta: { deliveryChargeStatus: 'PREVIEW_ONLY', deliveryCost: 0, dentCashMinor: '0' },
+        }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      transaction: { findFirst: vi.fn().mockResolvedValue(null) },
+    } as any;
+
+    await expect(settlePaidPayment({
+      id: 'pay-mismatch', refType: 'order', refId: 'order-mismatch',
+      domain: 'shop', sellerType: null, sellerId: null, amount: 200_000n, meta: null,
+    }, db)).rejects.toThrow('Сумма заказа не совпадает с распределением товаров');
+    expect(recordSaleTx).not.toHaveBeenCalled();
+  });
+});
+
+
 describe('Academy settlement source-of-truth contract', () => {
   it('derives course payment amount and seller identity from the canonical course', () => {
     const source = readFileSync(
