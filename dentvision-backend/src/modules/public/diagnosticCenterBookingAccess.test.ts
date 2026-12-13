@@ -27,10 +27,10 @@ describe('diagnostic center booking access scope', () => {
 
   it('filters branch operators to exactly their active branch while owners retain organization visibility', () => {
     const branchAccess: CenterBookingAccess = {
-      scope: 'branch', organizationId: 'org-1', branchId: 'branch-2', roleKeys: ['DIAGNOSTIC_RECEPTION'],
+      scope: 'branch', organizationId: 'org-1', branchId: 'branch-2', roleKeys: ['DIAGNOSTIC_RECEPTION'], permissions: ['diagnostics.read', 'diagnostics.write'],
     };
     const ownerAccess: CenterBookingAccess = {
-      scope: 'organization', organizationId: 'org-1', roleKeys: ['DIAGNOSTIC_OWNER'],
+      scope: 'organization', organizationId: 'org-1', roleKeys: ['DIAGNOSTIC_OWNER'], permissions: ['diagnostics.read', 'diagnostics.write'],
     };
     expect(centerBookingScopeWhere('center-1', branchAccess)).toEqual({ centerId: 'center-1', branchId: 'branch-2' });
     expect(centerBookingScopeWhere('center-1', ownerAccess)).toEqual({ centerId: 'center-1' });
