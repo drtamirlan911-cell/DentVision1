@@ -17,6 +17,7 @@ import {
 import {
   centerBookingScopeWhere,
   resolveCenterBookingAccess,
+  hasCenterBookingWriteAccess,
   resolveCenterBookingCreateBranch,
   resolvePublicCenterBookingBranch,
 } from './diagnosticCenterBookingAccess.js';
@@ -401,12 +402,7 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
       const definition = PARTNER_ROLE_BY_KEY[String(key || '').toUpperCase()];
       return definition?.family === 'DIAGNOSTIC_CENTER' && definition.permissions.includes('billing.manage');
     });
-    const canManageBookings = Boolean(access.superAdmin) || access.roleKeys.some((key) => {
-      const normalized = String(key || '').toUpperCase();
-      const definition = PARTNER_ROLE_BY_KEY[normalized];
-      return Boolean(definition?.family === 'DIAGNOSTIC_CENTER' && definition.permissions.includes('diagnostics.write'))
-        || normalized.startsWith('LEGACY_');
-    });
+    const canManageBookings = hasCenterBookingWriteAccess(access);
     // Finance-only users see only direct customer bookings. Referral records
     // can contain wider clinic/patient context and are outside their remit.
     const dataScope = {
@@ -506,6 +502,9 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/bookings/:id
     const access = await resolveCenterBookingAccess(req.user, centerId);
     if (!access) {
       return res.status(403).json({ ok: false, error: 'Нет доступа к рабочей очереди этого диагностического центра' });
+    }
+    if (!hasCenterBookingWriteAccess(access)) {
+      return res.status(403).json({ ok: false, error: 'Для изменения заявок требуется эффективное право diagnostics.write' });
     }
     const bookingScope = centerBookingScopeWhere(centerId, access);
 
