@@ -18,6 +18,7 @@ import {
   createInvitation,
   rejectInvitation,
   isOrganizationMemberRoleAllowed,
+  EMPLOYER_INVITE_ROLES,
 } from './invitations.service.js';
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
 import type { UserRole } from '@prisma/client';
@@ -729,8 +730,8 @@ async function getActiveManageablePartnerOrganization(req: AuthRequest, res: any
   const organizationId = String(req.user?.organizationId || '').trim();
   const organizationType = String(req.user?.organizationType || '').trim().toUpperCase();
   const originalId = String((req.user as any)?.organizationOriginalId || '').trim();
-  if (!organizationId || !originalId || !['DIAGNOSTIC_CENTER', 'LABORATORY'].includes(organizationType)) {
-    res.status(403).json({ ok: false, error: 'Откройте кабинет диагностического центра или лаборатории для управления сотрудниками' } satisfies ApiResponse);
+  if (!organizationId || !originalId || !['DIAGNOSTIC_CENTER', 'LABORATORY', 'EMPLOYER'].includes(organizationType)) {
+    res.status(403).json({ ok: false, error: 'Откройте активный кабинет организации для управления сотрудниками' } satisfies ApiResponse);
     return null;
   }
   const organization = await prisma.organization.findFirst({
@@ -748,8 +749,20 @@ async function getActiveManageablePartnerOrganization(req: AuthRequest, res: any
   return organization;
 }
 
-async function findPartnerMemberRole(client: typeof prisma | Prisma.TransactionClient, organization: { type: string; originalId: string | null }, userId: string) {
+async function findPartnerMemberRole(client: typeof prisma | Prisma.TransactionClient, organization: { id: string; type: string; originalId: string | null }, userId: string): Promise<{ id: string; role: string; personId?: string } | null> {
   const entityId = String(organization.originalId || '');
+  if (organization.type === 'EMPLOYER') {
+    const assignment = await client.personRole.findFirst({
+      where: {
+        scopeType: 'organization',
+        scopeId: organization.id,
+        person: { userId, organizationId: organization.id },
+        role: { key: { in: ['employer_owner', ...EMPLOYER_INVITE_ROLES] } },
+      },
+      select: { id: true, personId: true, role: { select: { key: true } } },
+    });
+    return assignment ? { id: assignment.id, personId: assignment.personId, role: assignment.role.key } : null;
+  }
   if (organization.type === 'DIAGNOSTIC_CENTER') {
     return client.diagnosticCenterMember.findUnique({
       where: { centerId_userId: { centerId: entityId, userId } },
@@ -765,6 +778,63 @@ async function findPartnerMemberRole(client: typeof prisma | Prisma.TransactionC
   return null;
 }
 
+
+iamRouter.get('/members', async (req: AuthRequest, res) => {
+  try {
+    const organization = await getActiveManageablePartnerOrganization(req, res);
+    if (!organization) return;
+    if (organization.type !== 'EMPLOYER') {
+      return res.status(404).json({ ok: false, error: 'Список команды доступен в кабинете работодателя' } satisfies ApiResponse);
+    }
+    const members = await prisma.person.findMany({
+      where: {
+        organizationId: organization.id,
+        userId: { not: null },
+        personRoles: {
+          some: {
+            scopeType: 'organization',
+            scopeId: organization.id,
+            role: { key: { in: ['employer_owner', ...EMPLOYER_INVITE_ROLES] } },
+          },
+        },
+      },
+      select: {
+        id: true,
+        userId: true,
+        fullName: true,
+        email: true,
+        createdAt: true,
+        personRoles: {
+          where: {
+            scopeType: 'organization',
+            scopeId: organization.id,
+            role: { key: { in: ['employer_owner', ...EMPLOYER_INVITE_ROLES] } },
+          },
+          select: { role: { select: { key: true, name: true } } },
+        },
+      },
+      orderBy: { fullName: 'asc' },
+    });
+    return res.json({
+      ok: true,
+      data: {
+        members: members.map((person) => ({
+          personId: person.id,
+          userId: person.userId,
+          fullName: person.fullName,
+          email: person.email,
+          joinedAt: person.createdAt,
+          role: person.personRoles[0]?.role.key || 'employer_viewer',
+          roleName: person.personRoles[0]?.role.name || 'Наблюдатель работодателя',
+        })),
+      },
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('IAM employer members list error:', error);
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить команду работодателя' } satisfies ApiResponse);
+  }
+});
+
 iamRouter.patch('/members/:userId/role', async (req: AuthRequest, res) => {
   try {
     const organization = await getActiveManageablePartnerOrganization(req, res);
@@ -773,8 +843,9 @@ iamRouter.patch('/members/:userId/role', async (req: AuthRequest, res) => {
     const requestedRole = String(req.body?.role || '').trim().toLowerCase();
     if (!targetUserId || !requestedRole) return res.status(400).json({ ok: false, error: 'userId и role обязательны' } satisfies ApiResponse);
 
+    const ownerRole = organization.type === 'EMPLOYER' ? 'employer_owner' : 'owner';
     const actor = await findPartnerMemberRole(prisma, organization, req.user!.id);
-    if (!actor || String(actor.role).toLowerCase() !== 'owner') {
+    if (!actor || String(actor.role).toLowerCase() !== ownerRole) {
       return res.status(403).json({ ok: false, error: 'Изменять роли сотрудников может только владелец организации' } satisfies ApiResponse);
     }
     if (!isOrganizationMemberRoleAllowed(organization, requestedRole)) {
@@ -783,11 +854,25 @@ iamRouter.patch('/members/:userId/role', async (req: AuthRequest, res) => {
 
     const outcome = await prisma.$transaction(async (tx) => {
       const actorInTransaction = await findPartnerMemberRole(tx, organization, req.user!.id);
-      if (!actorInTransaction || String(actorInTransaction.role).toLowerCase() !== 'owner') return { kind: 'forbidden' as const };
+      if (!actorInTransaction || String(actorInTransaction.role).toLowerCase() !== ownerRole) return { kind: 'forbidden' as const };
       const target = await findPartnerMemberRole(tx, organization, targetUserId);
       if (!target) return { kind: 'not_found' as const };
-      if (String(target.role).toLowerCase() === 'owner') return { kind: 'protected_owner' as const };
+      if (String(target.role).toLowerCase() === ownerRole) return { kind: 'protected_owner' as const };
 
+      if (organization.type === 'EMPLOYER') {
+        if (!target.personId) return { kind: 'not_found' as const };
+        const role = await tx.role.findUnique({ where: { key: requestedRole }, select: { id: true } });
+        if (!role) return { kind: 'not_found' as const };
+        await tx.personRole.deleteMany({
+          where: { personId: target.personId, scopeType: 'organization', scopeId: organization.id, role: { key: { in: [...EMPLOYER_INVITE_ROLES] } } },
+        });
+        const scopeKey = `organization:${organization.id}`;
+        await tx.personRole.upsert({
+          where: { personId_roleId_scopeKey: { personId: target.personId, roleId: role.id, scopeKey } },
+          update: { scopeType: 'organization', scopeId: organization.id },
+          create: { id: uid(), personId: target.personId, roleId: role.id, scopeType: 'organization', scopeId: organization.id, scopeKey },
+        });
+      } else {
       const person = await tx.person.findFirst({
         where: {
           userId: targetUserId,
@@ -812,6 +897,7 @@ iamRouter.patch('/members/:userId/role', async (req: AuthRequest, res) => {
         tx,
       );
       if (!granted) return { kind: 'not_found' as const };
+      }
 
       await auditFromReq(req, {
         action: 'organization.member_role_changed',
@@ -841,12 +927,26 @@ iamRouter.delete('/members/:userId', async (req: AuthRequest, res) => {
 
     const outcome = await prisma.$transaction(async (tx) => {
       const actor = await findPartnerMemberRole(tx, organization, req.user!.id);
-      if (!actor || !['owner', 'admin'].includes(String(actor.role).toLowerCase())) return { kind: 'forbidden' as const };
+      const actorRole = String(actor?.role || '').toLowerCase();
+      const employerOwner = organization.type === 'EMPLOYER';
+      if (!actor || (employerOwner ? actorRole !== 'employer_owner' : !['owner', 'admin'].includes(actorRole))) return { kind: 'forbidden' as const };
       const target = await findPartnerMemberRole(tx, organization, targetUserId);
       if (!target) return { kind: 'not_found' as const };
-      if (String(target.role).toLowerCase() === 'owner') return { kind: 'protected_owner' as const };
-      if (String(target.role).toLowerCase() === 'admin' && String(actor.role).toLowerCase() !== 'owner') return { kind: 'forbidden' as const };
+      const ownerRole = employerOwner ? 'employer_owner' : 'owner';
+      if (String(target.role).toLowerCase() === ownerRole) return { kind: 'protected_owner' as const };
+      if (String(target.role).toLowerCase() === 'admin' && actorRole !== 'owner') return { kind: 'forbidden' as const };
 
+      if (employerOwner) {
+        if (!target.personId) return { kind: 'not_found' as const };
+        await tx.personRole.deleteMany({
+          where: { personId: target.personId, scopeType: 'organization', scopeId: organization.id, role: { key: { in: [...EMPLOYER_INVITE_ROLES] } } },
+        });
+        await tx.branchMember.deleteMany({ where: { personId: target.personId } });
+        await tx.personPermissionOverride.updateMany({
+          where: { personId: target.personId, scopeType: 'organization', scopeId: organization.id },
+          data: { expiresAt: new Date() },
+        });
+      } else {
       const personType = organization.type === 'DIAGNOSTIC_CENTER' ? 'DiagnosticCenterMember' : 'LaboratoryMember';
       const person = await tx.person.findFirst({
         where: {
@@ -879,6 +979,8 @@ iamRouter.delete('/members/:userId', async (req: AuthRequest, res) => {
         // Keep the Person identity for historical work-item references and audit
         // history. Removing the scoped role + active branch memberships revokes
         // workspace access without erasing the employee's historical identity.
+      }
+
       }
 
       await auditFromReq(req, {
