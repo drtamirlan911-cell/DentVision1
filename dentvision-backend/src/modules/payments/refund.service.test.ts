@@ -11,6 +11,7 @@ const { tx, prismaMock } = vi.hoisted(() => {
     payout: { findMany: vi.fn() },
     dentalLabInvoice: { findUnique: vi.fn(), update: vi.fn() },
     schoolEnrollment: { findFirst: vi.fn(), updateMany: vi.fn() },
+    dentCashLedger: { findMany: vi.fn(), updateMany: vi.fn(), create: vi.fn() },
   };
   return {
     tx,
@@ -37,6 +38,9 @@ beforeEach(() => {
   tx.dentalLabInvoice.update.mockImplementation(async ({ data }: any) => ({ id: 'invoice-1', ...data }));
   tx.schoolEnrollment.findFirst.mockResolvedValue(null);
   tx.schoolEnrollment.updateMany.mockResolvedValue({ count: 1 });
+  tx.dentCashLedger.findMany.mockResolvedValue([]);
+  tx.dentCashLedger.updateMany.mockResolvedValue({ count: 1 });
+  tx.dentCashLedger.create.mockImplementation(async ({ data }: any) => ({ id: 'cashback-reversal-1', ...data }));
 });
 
 function paidPayment() {
@@ -358,6 +362,79 @@ describe('refundPayment', () => {
       data: { accessStatus: 'refunded' },
     });
     expect(result.payment.status).toBe('refunded');
+  });
+
+  it('reverses Academy DentCash in the same transaction and leaves a clawback obligation for spent value', async () => {
+    paidAcademyEnrollmentPayment();
+    tx.dentCashLedger.findMany.mockResolvedValueOnce([{
+      id: 'academy-cashback-1',
+      userId: 'student-1',
+      type: 'earn',
+      status: 'available',
+      amountMinor: 500n,
+      currency: 'KZT',
+      sellerType: 'ACADEMY',
+      sellerId: 'academy-1',
+    }]);
+    tx.wallet.findUnique.mockImplementation(async ({ where }: any) => {
+      if (where.ownerType_ownerId_currency?.ownerType === 'USER') return { id: 'student-wallet', balance: 300n };
+      if (where.ownerType_ownerId_currency?.ownerType === 'ACADEMY') return { id: 'academy-wallet', balance: 0n };
+      if (where.id === 'student-wallet') return { id: 'student-wallet', balance: 300n };
+      return { id: where.id || 'payment-wallet', balance: 100_000n };
+    });
+
+    const result = await refundPayment('p-academy-1', null, 'academy-cashback-refund', 'course refund');
+
+    expect(result.payment.status).toBe('refunded');
+    expect(tx.dentCashLedger.updateMany).toHaveBeenCalledWith({
+      where: { id: 'academy-cashback-1', status: 'available' },
+      data: { status: 'reversed' },
+    });
+    const clawbackTransaction = tx.transaction.create.mock.calls
+      .map((call: any[]) => call[0].data)
+      .find((data: any) => data.type === 'dentcash_clawback');
+    expect(clawbackTransaction).toMatchObject({
+      amount: 300n,
+      refType: 'enrollment',
+      refId: 'enrollment-1',
+      ledgerEntries: { create: [
+        { walletId: 'student-wallet', direction: 'debit', amount: 300n },
+        { walletId: 'academy-wallet', direction: 'credit', amount: 300n },
+      ] },
+    });
+    expect(tx.wallet.updateMany).toHaveBeenCalledWith({
+      where: { id: 'student-wallet', balance: { gte: 300n } },
+      data: { balance: { decrement: 300n } },
+    });
+    expect(tx.wallet.update).toHaveBeenCalledWith({
+      where: { id: 'academy-wallet' },
+      data: { balance: { increment: 300n } },
+    });
+    expect(tx.dentCashLedger.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ type: 'clawback', status: 'pending', amountMinor: 200n, refId: 'enrollment-1' }),
+    }));
+    expect(tx.dentCashLedger.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ type: 'clawback', status: 'reversed', amountMinor: 500n, refId: 'enrollment-1' }),
+    }));
+  });
+
+  it('marks a pending Academy DentCash earn reversed without moving wallets or creating debt', async () => {
+    paidAcademyEnrollmentPayment();
+    tx.dentCashLedger.findMany.mockResolvedValueOnce([{
+      id: 'academy-cashback-pending', userId: 'student-1', type: 'earn', status: 'pending',
+      amountMinor: 500n, currency: 'KZT', sellerType: 'ACADEMY', sellerId: 'academy-1',
+    }]);
+
+    await refundPayment('p-academy-1', null, 'academy-pending-refund', 'course refund');
+
+    expect(tx.dentCashLedger.updateMany).toHaveBeenCalledWith({
+      where: { id: 'academy-cashback-pending', status: 'pending' }, data: { status: 'reversed' },
+    });
+    expect(tx.transaction.create.mock.calls.map((call: any[]) => call[0].data.type)).toEqual(['refund']);
+    expect(tx.dentCashLedger.create).toHaveBeenCalledTimes(1);
+    expect(tx.dentCashLedger.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ type: 'clawback', status: 'reversed', amountMinor: 500n }),
+    }));
   });
 
   it('rejects partial course refunds until academy access and certificate policy supports proration', async () => {
