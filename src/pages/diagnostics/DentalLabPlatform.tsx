@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, AlertTriangle, ArrowRight, CheckCircle2, Clock3, FlaskConical, History, Inbox, PackageCheck, RefreshCw, Truck, Users, Wallet, Wrench } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowRight, BriefcaseBusiness, CheckCircle2, Clock3, FlaskConical, History, Inbox, PackageCheck, RefreshCw, Truck, Users, Wallet, Wrench } from 'lucide-react';
 import { Card } from '@/components/ui/ds/Card';
 import { Badge } from '@/components/ui/ds/Badge';
 import { Button } from '@/components/ui/ds/Button';
@@ -11,6 +11,7 @@ import { getLabPlatformDashboard, getLabPlatformFinance, getLabPlatformOrderLife
 import DentalLabServicesTab from './DentalLabServicesTab';
 import DentalLabMaterialsTab from './DentalLabMaterialsTab';
 import DentalLabInquiriesTab from './DentalLabInquiriesTab';
+import DentalLabDirectOrdersTab from './DentalLabDirectOrdersTab';
 import { useEcosystemUrlContext } from '@/hooks/useEcosystemUrlContext';
 import { useAuth } from '@/store/auth.store';
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling';
@@ -298,7 +299,7 @@ function OrderCard({
 export default function DentalLabPlatform() {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
-  const validTab = requestedTab === 'priority' || requestedTab === 'team' || requestedTab === 'services' || requestedTab === 'materials' || requestedTab === 'shipping' || requestedTab === 'finance' || requestedTab === 'quality' ? requestedTab : 'board';
+  const validTab = requestedTab === 'priority' || requestedTab === 'team' || requestedTab === 'services' || requestedTab === 'materials' || requestedTab === 'shipping' || requestedTab === 'finance' || requestedTab === 'quality' || requestedTab === 'direct_orders' ? requestedTab : 'board';
   const [tab, setTab] = useState(validTab);
   const [filter, setFilter] = useState<string | undefined>();
   const [expandedStages, setExpandedStages] = useState<Record<string, boolean>>({});
@@ -335,6 +336,7 @@ export default function DentalLabPlatform() {
   } = resolveDentalLabRoleCapabilities(memberRole);
   const availableTabIds = [
     ...(canReadProduction ? ['board', 'priority', 'materials'] : []),
+    ...(canReadOrders ? ['direct_orders'] : []),
     ...(canPerformQc ? ['quality'] : []),
     ...(canManageQc ? ['team', 'services', 'inquiries'] : []),
     ...(canManageShipping ? ['shipping'] : []),
@@ -366,6 +368,7 @@ export default function DentalLabPlatform() {
       || (['team', 'services', 'inquiries'].includes(tab) && !canManageQc)
       || (tab === 'quality' && !canPerformQc)
       || (tab === 'materials' && !canReadProduction)
+      || (tab === 'direct_orders' && !canReadOrders)
       || (tab === 'shipping' && !canManageShipping)
       || (['board', 'priority'].includes(tab) && !canReadProduction) ? 'board' : tab;
   const orders = useQuery({ queryKey: ['lab-platform', workspaceCacheScope, 'orders', filter], queryFn: () => getLabPlatformOrders(filter), enabled: canReadOrders, refetchInterval: 30_000 });
@@ -441,6 +444,7 @@ export default function DentalLabPlatform() {
       { id: 'priority', label: 'Приоритет', icon: <AlertTriangle size={14} /> },
       { id: 'materials', label: 'Материалы', icon: <PackageCheck size={14} /> },
     ] : []),
+    ...(canReadOrders ? [{ id: 'direct_orders', label: 'B2B-заказы', icon: <BriefcaseBusiness size={14} /> }] : []),
     ...(canManageQc ? [
       { id: 'team', label: 'Команда', icon: <Users size={14} /> },
       { id: 'services', label: 'Услуги и цены', icon: <PackageCheck size={14} /> },
@@ -565,6 +569,7 @@ export default function DentalLabPlatform() {
       </div>}
       {effectiveTab === 'services' && <DentalLabServicesTab canManage={canManageQc} cacheScope={workspaceCacheScope} />}
       {effectiveTab === 'inquiries' && canManageQc && <DentalLabInquiriesTab cacheScope={workspaceCacheScope} />}
+      {effectiveTab === 'direct_orders' && canReadOrders && <DentalLabDirectOrdersTab cacheScope={workspaceCacheScope} canAssignTechnician={canManageQc} />}
       {effectiveTab === 'materials' && <DentalLabMaterialsTab canManage={canManageQc} canConsume={canConsumeMaterials} cacheScope={workspaceCacheScope} />}
       {effectiveTab === 'team' && <Card padding="md"><div className="divide-y divide-bdr-subtle">{(team.data || []).map((member) => <div key={member.id} className="flex items-center justify-between py-3"><div><p className="text-sm font-medium">{member.firstName} {member.lastName}</p><p className="text-xs text-txt-muted">{member.email}</p></div><Badge variant="outline">{member.role || 'Сотрудник'}</Badge></div>)}{!team.data?.length && <p className="py-6 text-center text-sm text-txt-muted">Команда пока не загружена.</p>}</div></Card>}
       {effectiveTab === 'finance' && (!canManageFinance
