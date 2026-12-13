@@ -730,14 +730,15 @@ async function getActiveManageablePartnerOrganization(req: AuthRequest, res: any
   const organizationId = String(req.user?.organizationId || '').trim();
   const organizationType = String(req.user?.organizationType || '').trim().toUpperCase();
   const originalId = String((req.user as any)?.organizationOriginalId || '').trim();
-  if (!organizationId || !originalId || !['DIAGNOSTIC_CENTER', 'LABORATORY', 'EMPLOYER'].includes(organizationType)) {
+  const needsLegacyOriginalId = organizationType !== 'EMPLOYER';
+  if (!organizationId || (needsLegacyOriginalId && !originalId) || !['DIAGNOSTIC_CENTER', 'LABORATORY', 'EMPLOYER'].includes(organizationType)) {
     res.status(403).json({ ok: false, error: 'Откройте активный кабинет организации для управления сотрудниками' } satisfies ApiResponse);
     return null;
   }
   const organization = await prisma.organization.findFirst({
     where: { id: organizationId, archivedAt: null },
   });
-  if (!organization || organization.type !== organizationType || organization.originalId !== originalId) {
+  if (!organization || organization.type !== organizationType || (needsLegacyOriginalId && organization.originalId !== originalId)) {
     res.status(403).json({ ok: false, error: 'Активная организация не совпадает с контекстом сотрудника' } satisfies ApiResponse);
     return null;
   }
