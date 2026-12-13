@@ -598,13 +598,26 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/bookings/:id
     if (!access) {
       return res.status(403).json({ ok: false, error: 'Нет доступа к рабочей очереди этого диагностического центра' });
     }
-    if (!hasCenterBookingWriteAccess(access)) {
-      return res.status(403).json({ ok: false, error: 'Для изменения заявок требуется эффективное право diagnostics.write' });
+    // A radiologist can operate only on their assigned encounter, not accept,
+    // decline or reschedule arbitrary front-desk bookings.
+    if (access.scope === 'assigned' || !hasCenterBookingWriteAccess(access)) {
+      return res.status(403).json({ ok: false, error: 'Для изменения входящей записи требуется операционное право центра' });
     }
     const bookingScope = centerBookingScopeWhere(centerId, access);
-
     const requestedStatus = String(req.body?.status || '').trim();
-    const allowedTransitions: Record<string, string[]> = {
+
+    const current = await prisma.diagnosticBooking.findFirst({
+      where: { id, ...bookingScope },
+      select: {
+        id: true, centerId: true, branchId: true, source: true, status: true,
+        patientName: true, patientPhone: true, studyId: true, date: true, time: true,
+        durationMin: true, notes: true, priceMinorSnapshot: true,
+      },
+    });
+    if (!current) return res.status(404).json({ ok: false, error: 'Заявка не найдена' });
+    const directBooking = ['WALK_IN', 'PUBLIC_ONLINE'].includes(String(current.source || ''));
+
+    const legacyTransitions: Record<string, string[]> = {
       pending: ['confirmed', 'declined', 'cancelled'],
       confirmed: ['in_progress', 'cancelled'],
       in_progress: ['completed', 'cancelled'],
@@ -612,35 +625,95 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/bookings/:id
       cancelled: [],
       declined: [],
     };
-
-    const current = await (prisma as any).diagnosticBooking.findFirst({
-      where: { id, ...bookingScope },
-      select: { id: true, centerId: true, branchId: true, source: true, status: true, patientName: true, studyId: true, date: true, time: true },
-    });
-    if (!current) return res.status(404).json({ ok: false, error: 'Заявка не найдена' });
-    if (!requestedStatus || !Object.prototype.hasOwnProperty.call(allowedTransitions, current.status) || !allowedTransitions[current.status].includes(requestedStatus)) {
+    const directTransitions: Record<string, string[]> = {
+      pending: ['confirmed', 'declined', 'cancelled'],
+      confirmed: ['cancelled'],
+      in_progress: ['cancelled'],
+      completed: [],
+      cancelled: [],
+      declined: [],
+    };
+    const transitions = directBooking ? directTransitions : legacyTransitions;
+    if (!requestedStatus || !Object.prototype.hasOwnProperty.call(transitions, current.status) || !transitions[current.status].includes(requestedStatus)) {
+      if (directBooking && ['in_progress', 'completed'].includes(requestedStatus)) {
+        return res.status(409).json({
+          ok: false,
+          code: 'DIAGNOSTIC_ENCOUNTER_WORKFLOW_REQUIRED',
+          error: 'Самостоятельное исследование проходит через рабочий случай центра и завершается только после подписания заключения рентгенологом.',
+        });
+      }
       return res.status(409).json({ ok: false, error: `Переход ${current.status} → ${requestedStatus} недоступен` });
     }
 
-    const claimed = await (prisma as any).diagnosticBooking.updateMany({
-      where: { id, ...bookingScope, status: current.status },
-      data: { status: requestedStatus },
-    });
-    if (claimed.count !== 1) {
-      return res.status(409).json({ ok: false, error: 'Заявка уже была изменена другим сотрудником. Обновите очередь.' });
-    }
-    const updated = await (prisma as any).diagnosticBooking.findFirst({
-      where: { id, ...bookingScope },
-      select: { id: true, centerId: true, branchId: true, studyId: true, patientName: true, patientPhone: true, date: true, time: true, durationMin: true, notes: true, status: true, source: true, createdAt: true, updatedAt: true },
+    const result = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.diagnosticBooking.updateMany({
+        where: { id, ...bookingScope, status: current.status },
+        data: { status: requestedStatus },
+      });
+      if (claimed.count !== 1) {
+        throw Object.assign(new Error('Заявка уже была изменена другим сотрудником. Обновите очередь.'), {
+          status: 409, code: 'DIAGNOSTIC_BOOKING_CONCURRENT_CHANGE',
+        });
+      }
+
+      let encounter: any = null;
+      if (directBooking && requestedStatus === 'confirmed') {
+        encounter = await ensureDirectDiagnosticEncounter(tx, current, req.user?.id || null);
+      } else if (directBooking && requestedStatus === 'cancelled') {
+        encounter = await tx.diagnosticCenterEncounter.findUnique({ where: { bookingId: id } });
+        if (encounter && !['DELIVERED', 'CANCELLED'].includes(encounter.status)) {
+          const cancelled = await tx.diagnosticCenterEncounter.updateMany({
+            where: { id: encounter.id, centerId, status: encounter.status },
+            data: { status: 'CANCELLED' },
+          });
+          if (cancelled.count !== 1) {
+            throw Object.assign(new Error('Состояние диагностического случая уже изменилось. Обновите очередь.'), {
+              status: 409, code: 'DIAGNOSTIC_ENCOUNTER_CONCURRENT_CHANGE',
+            });
+          }
+          await tx.diagnosticCenterEncounterEvent.create({
+            data: {
+              id: uid(), encounterId: encounter.id, actorUserId: req.user!.id,
+              action: 'CANCELLED',
+              details: { reason: String(req.body?.reason || '').trim().slice(0, 400) || null },
+            },
+          });
+          encounter = { ...encounter, status: 'CANCELLED' };
+        }
+      }
+
+      const saved = await tx.diagnosticBooking.findFirst({
+        where: { id, ...bookingScope },
+        select: {
+          id: true, centerId: true, branchId: true, studyId: true, patientName: true, patientPhone: true,
+          date: true, time: true, durationMin: true, notes: true, status: true, source: true,
+          priceMinorSnapshot: true, createdAt: true, updatedAt: true,
+        },
+      });
+      if (!saved) throw Object.assign(new Error('Заявка не найдена'), { status: 404 });
+      if (directBooking) {
+        await writeAuditLog({
+          userId: req.user!.id,
+          action: requestedStatus === 'confirmed' ? 'DIAGNOSTIC_DIRECT_BOOKING_ACCEPTED'
+            : requestedStatus === 'cancelled' ? 'DIAGNOSTIC_DIRECT_BOOKING_CANCELLED'
+              : requestedStatus === 'declined' ? 'DIAGNOSTIC_DIRECT_BOOKING_DECLINED'
+                : 'DIAGNOSTIC_DIRECT_BOOKING_STATUS_CHANGED',
+          entity: 'diagnostic_booking',
+          entityId: id,
+          details: { centerId, branchId: current.branchId, source: current.source, previousStatus: current.status, status: requestedStatus, encounterId: encounter?.id || null },
+          ip: req.ip || req.socket?.remoteAddress,
+        }, tx);
+      }
+      return { booking: saved, encounter };
     });
 
     await emit('diagnostics.booking.status_changed', {
       centerId,
-      bookingId: updated.id,
-      status: updated.status,
+      bookingId: result.booking.id,
+      status: result.booking.status,
       previousStatus: current.status,
-      source: updated.source,
-      branchId: updated.branchId || undefined,
+      source: result.booking.source,
+      branchId: result.booking.branchId || undefined,
       userId: req.user?.id || 'system',
     });
 
@@ -652,8 +725,15 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/bookings/:id
       );
     }
 
-    return res.json({ ok: true, data: updated });
+    return res.json({
+      ok: true,
+      data: { ...result.booking, encounter: result.encounter ? { id: result.encounter.id, status: result.encounter.status } : null },
+    });
   } catch (error) {
+    const status = Number((error as { status?: number })?.status);
+    if (status === 404 || status === 409) {
+      return res.status(status).json({ ok: false, error: (error as Error).message, code: (error as { code?: string }).code });
+    }
     console.error('[Diagnostics] center booking update', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось изменить заявку' });
   }
