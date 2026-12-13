@@ -109,6 +109,11 @@ DO $$ BEGIN
   END IF;
 END $;
 
+ALTER TABLE "diagnostic_center_encounters"
+  ADD COLUMN IF NOT EXISTS "delivery_method" TEXT,
+  ADD COLUMN IF NOT EXISTS "delivery_recipient_snapshot" TEXT,
+  ADD COLUMN IF NOT EXISTS "delivery_confirmed_at" TIMESTAMP(3);
+
 -- Backfill already accepted direct bookings. Older rows marked completed by
 -- the legacy booking-only workflow have no signed RIS result, so reopen them
 -- as IN_PROGRESS rather than fabricating a completed/signature state.
