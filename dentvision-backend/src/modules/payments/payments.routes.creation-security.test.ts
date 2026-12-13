@@ -14,6 +14,7 @@ const m = vi.hoisted(() => ({
   invoiceFindFirst: vi.fn(),
   organizationFindFirst: vi.fn(),
   personRoleFindMany: vi.fn(),
+  personFindFirst: vi.fn(),
   partnerBranchInvoiceFindFirst: vi.fn(),
   partnerBranchInvoiceFindUnique: vi.fn(),
   partnerBranchInvoiceUpdate: vi.fn(),
@@ -53,6 +54,7 @@ vi.mock('../../lib/prisma.js', () => ({
     invoice: { findFirst: m.invoiceFindFirst },
     organization: { findFirst: m.organizationFindFirst },
     personRole: { findMany: m.personRoleFindMany },
+    person: { findFirst: m.personFindFirst },
     partnerBranchSubscriptionInvoice: {
       findFirst: m.partnerBranchInvoiceFindFirst,
       findUnique: m.partnerBranchInvoiceFindUnique,
@@ -172,6 +174,7 @@ beforeEach(() => {
     id: 'org-center-1', type: 'DIAGNOSTIC_CENTER', originalType: 'DiagnosticCenter',
   });
   m.personRoleFindMany.mockResolvedValue([]);
+  m.personFindFirst.mockResolvedValue({ personRoles: [] });
   m.partnerBranchInvoiceFindFirst.mockResolvedValue(null);
   m.partnerBranchInvoiceFindUnique.mockResolvedValue(null);
   m.partnerBranchInvoiceUpdate.mockResolvedValue({});
@@ -229,7 +232,9 @@ beforeEach(() => {
       findUnique: m.labOrderFindUnique,
       update: m.labOrderUpdate,
     },
-    $queryRawUnsafe: vi.fn(async () => []),
+    organization: { findFirst: m.organizationFindFirst },
+    person: { findFirst: m.personFindFirst },
+    $queryRawUnsafe: m.queryRawUnsafe,
     $queryRaw: vi.fn(async () => []),
   }));
   m.paymentCreate.mockImplementation(async ({ data }: any) => ({
@@ -466,6 +471,81 @@ describe('payment creation server-side pricing and metadata protection', () => {
     expect(m.paymentCreate).not.toHaveBeenCalled();
   });
 
+  it('allows a clinicless medical-lab order to be paid from its own active laboratory workspace', async () => {
+    m.user = {
+      id: 'lab-finance-user',
+      role: 'STUDENT',
+      organizationId: 'org-lab-1',
+      organizationOriginalId: 'lab-1',
+      organizationType: 'LABORATORY',
+      branchId: 'lab-branch-1',
+      assignedBranchId: 'lab-branch-1',
+    } as any;
+    m.organizationFindFirst.mockResolvedValue({
+      id: 'org-lab-1',
+      type: 'LABORATORY',
+      originalId: 'lab-1',
+    });
+    m.personFindFirst.mockResolvedValue({
+      personRoles: [{ role: { key: 'medical_lab_finance' } }],
+    });
+    const directOrder = {
+      clinicId: null,
+      labId: 'lab-1',
+      branchId: 'lab-branch-1',
+      source: 'PUBLIC_ONLINE',
+    };
+    m.queryRawUnsafe
+      .mockResolvedValueOnce([directOrder])
+      .mockResolvedValueOnce([{ id: 'lab-branch-1' }])
+      .mockResolvedValueOnce([{ priceMinor: 10000n, price: null }])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([directOrder])
+      .mockResolvedValueOnce([{ id: 'lab-branch-1' }])
+      .mockResolvedValueOnce([{ priceMinor: 10000n, price: null }]);
+
+    const { response, body } = await postPayment({
+      amountMinor: '10000',
+      refType: 'medical_lab_order',
+      refId: 'medical-order-direct',
+      meta: { clinicId: 'attacker-clinic', laboratoryId: 'attacker-lab', branchId: 'attacker-branch' },
+    });
+
+    expect(response.status).toBe(201);
+    expect(body.ok).toBe(true);
+    expect(m.providerCreate).toHaveBeenCalledWith({ amountMinor: 10000n, refId: 'medical-order-direct' });
+    const created = m.paymentCreate.mock.calls[0][0].data;
+    expect(created.sellerType).toBe('LABORATORY');
+    expect(created.sellerId).toBe('lab-1');
+    expect(created.domain).toBe('medical_lab');
+    expect(created.meta.laboratoryId).toBe('lab-1');
+    expect(created.meta.branchId).toBe('lab-branch-1');
+    expect(created.meta.clinicId).toBeUndefined();
+    expect(created.meta.merchantScope).toBe('platform');
+  });
+
+  it('denies direct medical-lab payment outside the owning laboratory finance role', async () => {
+    m.queryRawUnsafe.mockResolvedValueOnce([{
+      clinicId: null,
+      labId: 'lab-1',
+      branchId: 'lab-branch-1',
+      source: 'WALK_IN',
+    }]);
+
+    const { response, body } = await postPayment({
+      amountMinor: '10000',
+      refType: 'medical_lab_order',
+      refId: 'medical-order-direct',
+      meta: {},
+    });
+
+    expect(response.status).toBe(403);
+    expect(body.ok).toBe(false);
+    expect(m.queryRawUnsafe).toHaveBeenCalledTimes(1);
+    expect(m.providerCreate).not.toHaveBeenCalled();
+    expect(m.paymentCreate).not.toHaveBeenCalled();
+  });
+
   it('rejects creating a medical-lab payment for an archived patient branch', async () => {
     m.queryRawUnsafe.mockResolvedValueOnce([{
       clinicId: 'clinic-owned',
@@ -488,8 +568,17 @@ describe('payment creation server-side pricing and metadata protection', () => {
   });
 
   it('allows a medical-lab payment only for the active branch and immutable server price', async () => {
+    const clinicOrder = {
+      clinicId: 'clinic-owned',
+      labId: 'lab-1',
+      branchId: 'branch-1',
+      source: 'CLINIC_REFERRAL',
+    };
     m.queryRawUnsafe
-      .mockResolvedValueOnce([{ clinicId: 'clinic-owned', labId: 'lab-1', branchId: 'branch-1' }])
+      .mockResolvedValueOnce([clinicOrder])
+      .mockResolvedValueOnce([{ priceMinor: 10000n, price: null }])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([clinicOrder])
       .mockResolvedValueOnce([{ priceMinor: 10000n, price: null }]);
 
     const { response, body } = await postPayment({
