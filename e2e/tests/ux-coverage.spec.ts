@@ -24,7 +24,7 @@ const ROUTES = [
 
 async function login(page: Page) {
   await page.goto(`${BASE_URL}/login?role=owner`, { waitUntil: 'domcontentloaded', timeout: 20000 });
-  await page.locator('input[autocomplete="username"]').fill(E2E_USER);
+  await page.locator('input[type="email"]').fill(E2E_USER);
   await page.locator('input[autocomplete="current-password"]').fill(E2E_PASSWORD);
   await page.getByRole('button', { name: 'Войти в DentVision' }).click();
   await page.waitForURL(/\/ai(?:$|[?#])/, { timeout: 20000 });
