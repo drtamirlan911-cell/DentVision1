@@ -417,7 +417,7 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
       zoneIdsBySupplier: zoneSelection,
       zones: selectedZones,
     });
-    if (!deliveryQuote.ok) {
+    if (deliveryQuote.ok === false) {
       if (idempotencyKey) await deleteIdempotencyKey(idempotencyKey).catch(() => {});
       return res.status(deliveryQuote.httpStatus).json({
         ok: false,
@@ -425,6 +425,7 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
         error: deliveryQuote.error,
       });
     }
+    const deliveryPricingSnapshot = JSON.parse(JSON.stringify(deliveryQuote.snapshot)) as Prisma.InputJsonObject;
     const deliveryMethod = deliveryQuote.snapshot.method;
     const deliveryAddress = deliveryMethod === 'self' ? null : String(delivery_address || '').trim();
     const deliveryCity = deliveryQuote.snapshot.city;
@@ -438,7 +439,7 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
       notes,
       goodsTotal,
       deliveryCost,
-      deliveryPricingSnapshot: deliveryQuote.snapshot,
+      deliveryPricingSnapshot,
       dentCashMinor: '0',
       dentCashTenge: 0,
     };

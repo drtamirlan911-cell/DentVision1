@@ -7,7 +7,7 @@
 - Mounted routers: **72**
 - Unique route handlers: **791**
 - Registered HTTP routes after mount: **724**
-- Routes without detected web/mobile consumer: **111**
+- Routes without detected web/mobile consumer: **112**
 - Prisma models: **176**
 - Background jobs: **13**
 - Permission roles: **11**
@@ -36,7 +36,7 @@ Identity -> Active Workspace -> Organization -> Branch -> Role -> Permission -> 
 | /api/inventory | inventoryRouter | 8 | 0 |
 | /api/stock-rules | stockRulesRouter | 4 | 0 |
 | /api/marketing | marketingRouter | 9 | 0 |
-| /api/shop | shopRouter | 39 | 2 |
+| /api/shop | shopRouter | 39 | 3 |
 | /api/suppliers | suppliersRouter | 10 | 3 |
 | /api/supplier | supplierWorkspaceRouter | 28 | 0 |
 | /api/lecturer | lecturerRouter | 10 | 0 |
