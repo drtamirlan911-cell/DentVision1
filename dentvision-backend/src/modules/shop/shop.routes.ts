@@ -426,6 +426,7 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
       });
     }
     const deliveryPricingSnapshot = JSON.parse(JSON.stringify(deliveryQuote.snapshot)) as Prisma.InputJsonObject;
+    const deliveryQuotedCost = deliveryQuote.quotedDeliveryCostKzt;
     const deliveryMethod = deliveryQuote.snapshot.method;
     const deliveryAddress = deliveryMethod === 'self' ? null : String(delivery_address || '').trim();
     const deliveryCity = deliveryQuote.snapshot.city;
@@ -438,12 +439,16 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
       payment_method,
       notes,
       goodsTotal,
-      deliveryCost,
+      deliveryCost: 0,
+      deliveryQuotedCost,
+      deliveryChargeStatus: 'PREVIEW_ONLY',
       deliveryPricingSnapshot,
       dentCashMinor: '0',
       dentCashTenge: 0,
     };
-    const payableBeforeCash = goodsTotal + deliveryCost;
+    // Delivery is a non-binding estimate at this stage. Do not collect it
+    // until supplier/platform funding, payout and refund reconciliation are closed.
+    const payableBeforeCash = goodsTotal;
     const { spendDentCash } = await import('../dentcash/spend.service.js');
     const { accrueShopOrderCashback } = await import('../dentcash/cashback.engine.js');
     const { tengeToMinor } = await import('../../lib/money.js');

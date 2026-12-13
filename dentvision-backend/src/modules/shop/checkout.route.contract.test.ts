@@ -24,7 +24,12 @@ describe('checkout route contract', () => {
     assert.match(checkoutRoute, /parseCheckoutDeliveryZoneSelection\(delivery_zone_ids\)/);
     assert.match(checkoutRoute, /prisma\.deliveryZone\.findMany/);
     assert.match(checkoutRoute, /resolveCheckoutDeliveryQuote\(/);
-    assert.match(checkoutRoute, /deliveryPricingSnapshot: deliveryQuote\.snapshot/);
+    assert.match(checkoutRoute, /const deliveryPricingSnapshot = JSON\.parse\(JSON\.stringify\(deliveryQuote\.snapshot\)\) as Prisma\.InputJsonObject/);
+    assert.match(checkoutRoute, /const deliveryQuotedCost = deliveryQuote\.quotedDeliveryCostKzt/);
+    assert.match(checkoutRoute, /deliveryCost: 0/);
+    assert.match(checkoutRoute, /deliveryChargeStatus: 'PREVIEW_ONLY'/);
+    assert.match(checkoutRoute, /deliveryPricingSnapshot,/);
+    assert.match(checkoutRoute, /const payableBeforeCash = goodsTotal/);
     assert.match(checkoutRoute, /delivery_zone_ids: zoneSelection/);
     assert.match(checkoutRoute, /delivery_method_id && supplierIds\.length === 1/);
 

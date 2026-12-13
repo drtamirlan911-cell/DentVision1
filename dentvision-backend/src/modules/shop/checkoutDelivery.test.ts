@@ -37,7 +37,8 @@ describe('checkout delivery pricing', () => {
     });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.totalDeliveryCostKzt).toBe(800);
+    expect(result.quotedDeliveryCostKzt).toBe(800);
+    expect(result.snapshot).toMatchObject({ chargeStatus: 'PREVIEW_ONLY', quotedTotalCostKzt: 800 });
     expect(result.snapshot.suppliers).toEqual([
       {
         supplierId: 'supplier-a',
@@ -46,7 +47,7 @@ describe('checkout delivery pricing', () => {
         city: 'Алматы',
         itemSubtotalKzt: 20_000,
         configuredCostKzt: 1_200,
-        chargedCostKzt: 0,
+        quotedCostKzt: 0,
         freeFromKzt: 15_000,
         estimatedDays: 2,
         method: 'courier',
@@ -58,7 +59,7 @@ describe('checkout delivery pricing', () => {
         city: 'Алматы',
         itemSubtotalKzt: 15_000,
         configuredCostKzt: 800,
-        chargedCostKzt: 800,
+        quotedCostKzt: 800,
         freeFromKzt: null,
         estimatedDays: 3,
         method: 'courier',
@@ -116,11 +117,11 @@ describe('checkout delivery pricing', () => {
     });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.totalDeliveryCostKzt).toBe(3_300);
+    expect(result.quotedDeliveryCostKzt).toBe(3_300);
     expect(result.snapshot.platform).toMatchObject({
       itemSubtotalKzt: 10_000,
       configuredCostKzt: 2_500,
-      chargedCostKzt: 2_500,
+      quotedCostKzt: 2_500,
       freeFromKzt: 50_000,
     });
   });
@@ -134,7 +135,7 @@ describe('checkout delivery pricing', () => {
     });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.totalDeliveryCostKzt).toBe(0);
-    expect(result.snapshot.suppliers.every((row) => row.chargedCostKzt === 0 && row.zoneId === null)).toBe(true);
+    expect(result.quotedDeliveryCostKzt).toBe(0);
+    expect(result.snapshot.suppliers.every((row) => row.quotedCostKzt === 0 && row.zoneId === null)).toBe(true);
   });
 });

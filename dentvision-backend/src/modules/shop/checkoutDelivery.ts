@@ -25,23 +25,24 @@ export interface CheckoutSupplierDeliverySnapshot {
   city: string | null;
   itemSubtotalKzt: number;
   configuredCostKzt: number;
-  chargedCostKzt: number;
+  quotedCostKzt: number;
   freeFromKzt: number | null;
   estimatedDays: number | null;
   method: CheckoutDeliveryMethod;
 }
 
 export interface CheckoutDeliverySnapshot {
-  policyVersion: 'marketplace-delivery-v1';
+  policyVersion: 'marketplace-delivery-quote-v1';
+  chargeStatus: 'PREVIEW_ONLY';
   currency: 'KZT';
   method: CheckoutDeliveryMethod;
   city: string | null;
-  totalCostKzt: number;
+  quotedTotalCostKzt: number;
   suppliers: CheckoutSupplierDeliverySnapshot[];
   platform: {
     itemSubtotalKzt: number;
     configuredCostKzt: number;
-    chargedCostKzt: number;
+    quotedCostKzt: number;
     freeFromKzt: number;
     method: CheckoutDeliveryMethod;
   } | null;
@@ -58,7 +59,7 @@ export type CheckoutDeliveryErrorCode =
   | 'DELIVERY_AMOUNT_INVALID';
 
 export type CheckoutDeliveryQuote =
-  | { ok: true; totalDeliveryCostKzt: number; snapshot: CheckoutDeliverySnapshot }
+  | { ok: true; quotedDeliveryCostKzt: number; snapshot: CheckoutDeliverySnapshot }
   | { ok: false; code: CheckoutDeliveryErrorCode; httpStatus: 400 | 409; error: string };
 
 const PLATFORM_DEFAULT_DELIVERY_COST_KZT = 2_500;
@@ -103,12 +104,11 @@ export function parseCheckoutDeliveryZoneSelection(
 }
 
 /**
- * Produces an authoritative checkout delivery quote from the supplier's active
- * zones. Each seller is charged against its own item subtotal and free-delivery
- * threshold. Platform-owned goods retain the pre-existing platform tariff.
- *
- * The returned snapshot is persisted with the order so later zone edits cannot
- * change what the buyer agreed to pay.
+ * Produces a server-validated, non-binding delivery quote from each supplier's
+ * active zones. It validates ownership, city coverage and free-delivery thresholds.
+ * The quote is persisted for fulfilment coordination, but is not included in the
+ * checkout payable amount until seller funding, payout and refund reconciliation
+ * are implemented end-to-end.
  */
 export function resolveCheckoutDeliveryQuote(input: {
   lines: readonly CheckoutDeliveryLine[];
@@ -166,7 +166,7 @@ export function resolveCheckoutDeliveryQuote(input: {
   }
 
   const suppliers: CheckoutSupplierDeliverySnapshot[] = [];
-  let totalDeliveryCostKzt = 0;
+  let quotedDeliveryCostKzt = 0;
 
   for (const supplierId of supplierIds) {
     const itemSubtotalKzt = supplierSubtotals.get(supplierId) || 0;
@@ -178,7 +178,7 @@ export function resolveCheckoutDeliveryQuote(input: {
         city: null,
         itemSubtotalKzt,
         configuredCostKzt: 0,
-        chargedCostKzt: 0,
+        quotedCostKzt: 0,
         freeFromKzt: null,
         estimatedDays: null,
         method,
@@ -221,10 +221,10 @@ export function resolveCheckoutDeliveryQuote(input: {
     }
 
     const free = freeFromKzt !== null && itemSubtotalKzt >= freeFromKzt;
-    const chargedCostKzt = free ? 0 : configuredCostKzt;
-    const nextTotal = addSafeAmount(totalDeliveryCostKzt, chargedCostKzt);
+    const quotedCostKzt = free ? 0 : configuredCostKzt;
+    const nextTotal = addSafeAmount(quotedDeliveryCostKzt, quotedCostKzt);
     if (nextTotal === null) return fail('DELIVERY_AMOUNT_INVALID', 400, 'Сумма доставки превышает допустимый диапазон');
-    totalDeliveryCostKzt = nextTotal;
+    quotedDeliveryCostKzt = nextTotal;
 
     suppliers.push({
       supplierId,
@@ -233,7 +233,7 @@ export function resolveCheckoutDeliveryQuote(input: {
       city,
       itemSubtotalKzt,
       configuredCostKzt,
-      chargedCostKzt,
+      quotedCostKzt,
       freeFromKzt,
       estimatedDays,
       method,
@@ -245,16 +245,16 @@ export function resolveCheckoutDeliveryQuote(input: {
     const configuredCostKzt = method === 'self'
       ? 0
       : PLATFORM_DEFAULT_DELIVERY_COST_KZT;
-    const chargedCostKzt = method === 'self' || platformSubtotal >= PLATFORM_DEFAULT_FREE_FROM_KZT
+    const quotedCostKzt = method === 'self' || platformSubtotal >= PLATFORM_DEFAULT_FREE_FROM_KZT
       ? 0
       : configuredCostKzt;
-    const nextTotal = addSafeAmount(totalDeliveryCostKzt, chargedCostKzt);
+    const nextTotal = addSafeAmount(quotedDeliveryCostKzt, quotedCostKzt);
     if (nextTotal === null) return fail('DELIVERY_AMOUNT_INVALID', 400, 'Сумма доставки превышает допустимый диапазон');
-    totalDeliveryCostKzt = nextTotal;
+    quotedDeliveryCostKzt = nextTotal;
     platform = {
       itemSubtotalKzt: platformSubtotal,
       configuredCostKzt,
-      chargedCostKzt,
+      quotedCostKzt,
       freeFromKzt: PLATFORM_DEFAULT_FREE_FROM_KZT,
       method,
     };
@@ -262,13 +262,14 @@ export function resolveCheckoutDeliveryQuote(input: {
 
   return {
     ok: true,
-    totalDeliveryCostKzt,
+    quotedDeliveryCostKzt,
     snapshot: {
-      policyVersion: 'marketplace-delivery-v1',
+      policyVersion: 'marketplace-delivery-quote-v1',
+      chargeStatus: 'PREVIEW_ONLY',
       currency: 'KZT',
       method,
       city: method === 'self' ? null : city || null,
-      totalCostKzt: totalDeliveryCostKzt,
+      quotedTotalCostKzt: quotedDeliveryCostKzt,
       suppliers,
       platform,
     },
