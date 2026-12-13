@@ -25,6 +25,20 @@ type OnlineBooking = {
   priceMinorSnapshot?: string | number | null
   payment?: { id: string; status: string; amountMinor: string; qr?: string | null } | null
   study?: { id: string; name: string; category?: string | null; price?: number | null; durationMin?: number | null }
+  encounter?: {
+    id: string
+    status: string
+    operatorUserId?: string | null
+    radiologistUserId?: string | null
+    modalityId?: string | null
+    scheduledAt?: string | null
+    arrivedAt?: string | null
+    startedAt?: string | null
+    completedAt?: string | null
+    deliveredAt?: string | null
+    canSignResult?: boolean
+    result?: { id?: string; conclusion?: string; signedAt?: string; version?: number } | null
+  } | null
 }
 
 const statusLabel: Record<string, string> = {
@@ -34,6 +48,16 @@ const statusLabel: Record<string, string> = {
   completed: 'Завершена',
   cancelled: 'Отменена',
   declined: 'Отклонена',
+}
+
+const encounterStatusLabel: Record<string, string> = {
+  ACCEPTED: 'Принят центром',
+  SCHEDULED: 'Запланировано',
+  PATIENT_ARRIVED: 'Пациент прибыл',
+  IN_PROGRESS: 'Исследование выполняется',
+  COMPLETED: 'Заключение подписано',
+  DELIVERED: 'Результат выдан',
+  CANCELLED: 'Случай отменён',
 }
 
 function dateInputValue(date: Date) {
@@ -58,10 +82,18 @@ function formatDate(value: string) {
   return new Date(value).toLocaleDateString('ru-RU', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
-function nextAction(status: string) {
+function nextAction(status: string, directBooking = false) {
   if (status === 'pending') return [{ value: 'confirmed', label: 'Подтвердить', icon: <Check size={15} /> }, { value: 'declined', label: 'Отклонить', icon: <X size={15} /> }]
-  if (status === 'confirmed') return [{ value: 'in_progress', label: 'Принять в работу', icon: <Clock3 size={15} /> }]
-  if (status === 'in_progress') return [{ value: 'completed', label: 'Завершить', icon: <Check size={15} /> }]
+  if (!directBooking && status === 'confirmed') return [{ value: 'in_progress', label: 'Принять в работу', icon: <Clock3 size={15} /> }]
+  if (!directBooking && status === 'in_progress') return [{ value: 'completed', label: 'Завершить', icon: <Check size={15} /> }]
+  return []
+}
+
+function encounterNextAction(status: string) {
+  if (status === 'ACCEPTED') return [{ value: 'SCHEDULED', label: 'Запланировать' }]
+  if (status === 'SCHEDULED') return [{ value: 'PATIENT_ARRIVED', label: 'Пациент прибыл' }]
+  if (status === 'PATIENT_ARRIVED') return [{ value: 'IN_PROGRESS', label: 'Начать исследование' }]
+  if (status === 'COMPLETED') return [{ value: 'DELIVERED', label: 'Отметить выдачу результата' }]
   return []
 }
 
@@ -76,6 +108,9 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
   const [walkInNotes, setWalkInNotes] = useState('')
   const [privacyNoticeAccepted, setPrivacyNoticeAccepted] = useState(false)
   const [paymentView, setPaymentView] = useState<{ payment: any; title: string; amount: number } | null>(null)
+  const [assignmentDrafts, setAssignmentDrafts] = useState<Record<string, { operatorUserId: string; radiologistUserId: string; modalityId: string }>>({})
+  const [reportDrafts, setReportDrafts] = useState<Record<string, string>>({})
+  const [conclusionDrafts, setConclusionDrafts] = useState<Record<string, string>>({})
   const queryKey = ['diagnostics', 'online-bookings', centerId]
 
   const query = useQuery({
@@ -158,6 +193,50 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
     },
   })
 
+  const capabilities = query.data?.capabilities || query.data?.data?.capabilities || {}
+  const canManageAssignments = Boolean(capabilities.canManageAssignments)
+  const canWorkAssignedEncounters = Boolean(capabilities.canWorkAssignedEncounters)
+  const staffQuery = useQuery({
+    queryKey: ['diagnostics', 'encounter-staff', centerId],
+    queryFn: () => apiRequest(`/api/public/diagnostics/center/${encodeURIComponent(centerId)}/encounters/staff`),
+    enabled: Boolean(centerId && canManageAssignments),
+    staleTime: 60_000,
+  })
+
+  const assignmentMutation = useMutation({
+    mutationFn: ({ encounterId, assignment }: { encounterId: string; assignment: { operatorUserId: string | null; radiologistUserId: string | null; modalityId: string | null } }) =>
+      apiRequest(`/api/public/diagnostics/center/${encodeURIComponent(centerId)}/encounters/${encodeURIComponent(encounterId)}/assign`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(assignment),
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey }),
+  })
+
+  const encounterStatusMutation = useMutation({
+    mutationFn: ({ encounterId, status }: { encounterId: string; status: string }) =>
+      apiRequest(`/api/public/diagnostics/center/${encodeURIComponent(centerId)}/encounters/${encodeURIComponent(encounterId)}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey }),
+  })
+
+  const reportMutation = useMutation({
+    mutationFn: ({ encounterId, reportText, conclusion }: { encounterId: string; reportText: string; conclusion: string }) =>
+      apiRequest(`/api/public/diagnostics/center/${encodeURIComponent(centerId)}/encounters/${encodeURIComponent(encounterId)}/result`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reportText, conclusion }),
+      }),
+    onSuccess: (_result, variables) => {
+      setReportDrafts((current) => ({ ...current, [variables.encounterId]: '' }))
+      setConclusionDrafts((current) => ({ ...current, [variables.encounterId]: '' }))
+      queryClient.invalidateQueries({ queryKey })
+    },
+  })
+
   const bookings: OnlineBooking[] = query.data?.bookings || query.data?.data?.bookings || []
   const counts = query.data?.counts || query.data?.data?.counts || {}
   const pendingCount = Number(counts.pending || 0)
@@ -219,6 +298,9 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
       {confirmPaymentMutation.isError && (
         <p className="text-sm text-red-500">{confirmPaymentMutation.error instanceof Error ? confirmPaymentMutation.error.message : 'Не удалось проверить оплату'}</p>
       )}
+      {assignmentMutation.isError && <p className="text-sm text-red-500">{assignmentMutation.error instanceof Error ? assignmentMutation.error.message : 'Не удалось сохранить назначения'}</p>}
+      {encounterStatusMutation.isError && <p className="text-sm text-red-500">{encounterStatusMutation.error instanceof Error ? encounterStatusMutation.error.message : 'Не удалось изменить этап исследования'}</p>}
+      {reportMutation.isError && <p className="text-sm text-red-500">{reportMutation.error instanceof Error ? reportMutation.error.message : 'Не удалось подписать заключение'}</p>}
 
       {canManageBookings && walkInOpen && (
         <Card padding="lg">
@@ -312,6 +394,96 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
                 {booking.payment?.status === 'paid' && <Badge variant="success">Оплачено</Badge>}
                 {booking.payment?.status === 'pending' && <Badge variant="gold">Ожидает оплаты</Badge>}
                 {booking.notes && <div className="mt-3 rounded-lg bg-surface-2 px-3 py-2 text-sm text-txt-secondary">{booking.notes}</div>}
+                {booking.encounter && (
+                  <div className="mt-3 rounded-xl border border-bdr-subtle bg-surface-2 p-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-semibold uppercase tracking-wide text-txt-muted">Рабочий случай центра</span>
+                      <Badge variant={booking.encounter.status === 'COMPLETED' || booking.encounter.status === 'DELIVERED' ? 'success' : booking.encounter.status === 'CANCELLED' ? 'warning' : 'outline'}>
+                        {encounterStatusLabel[booking.encounter.status] || booking.encounter.status}
+                      </Badge>
+                    </div>
+                    {booking.encounter.result?.signedAt && (
+                      <p className="mt-2 text-xs text-txt-muted">Подписано: {formatDate(booking.encounter.result.signedAt)} · версия {booking.encounter.result.version || 1}</p>
+                    )}
+                    {canManageAssignments && !['IN_PROGRESS', 'COMPLETED', 'DELIVERED', 'CANCELLED'].includes(booking.encounter.status) && (
+                      <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                        {(() => {
+                          const draft = assignmentDrafts[booking.id] || {
+                            operatorUserId: booking.encounter?.operatorUserId || '',
+                            radiologistUserId: booking.encounter?.radiologistUserId || '',
+                            modalityId: booking.encounter?.modalityId || '',
+                          }
+                          const operators = staffQuery.data?.operators || []
+                          const radiologists = staffQuery.data?.radiologists || []
+                          const modalities = staffQuery.data?.modalities || []
+                          return (
+                            <>
+                              <label className="space-y-1 text-xs text-txt-muted">Оператор
+                                <select value={draft.operatorUserId} onChange={(event) => setAssignmentDrafts((current) => ({ ...current, [booking.id]: { ...draft, operatorUserId: event.target.value } }))} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-2 text-sm text-txt-primary">
+                                  <option value="">Не назначен</option>
+                                  {operators.map((person: any) => <option key={person.userId} value={person.userId}>{[person.user.firstName, person.user.lastName].filter(Boolean).join(' ') || person.user.email}</option>)}
+                                </select>
+                              </label>
+                              <label className="space-y-1 text-xs text-txt-muted">Рентгенолог
+                                <select value={draft.radiologistUserId} onChange={(event) => setAssignmentDrafts((current) => ({ ...current, [booking.id]: { ...draft, radiologistUserId: event.target.value } }))} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-2 text-sm text-txt-primary">
+                                  <option value="">Не назначен</option>
+                                  {radiologists.map((person: any) => <option key={person.userId} value={person.userId}>{[person.user.firstName, person.user.lastName].filter(Boolean).join(' ') || person.user.email}</option>)}
+                                </select>
+                              </label>
+                              <label className="space-y-1 text-xs text-txt-muted">Аппарат
+                                <select value={draft.modalityId} onChange={(event) => setAssignmentDrafts((current) => ({ ...current, [booking.id]: { ...draft, modalityId: event.target.value } }))} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-2 text-sm text-txt-primary">
+                                  <option value="">Не выбран</option>
+                                  {modalities.map((item: any) => <option key={item.id} value={item.id}>{item.name} · {item.kind}{item.room ? ` · ${item.room}` : ''}</option>)}
+                                </select>
+                              </label>
+                              <div className="sm:col-span-3 flex items-center justify-between gap-2">
+                                {staffQuery.isError && <span className="text-xs text-red-500">Не удалось загрузить список сотрудников</span>}
+                                <Button size="sm" variant="secondary" disabled={assignmentMutation.isPending || staffQuery.isLoading}
+                                  onClick={() => assignmentMutation.mutate({ encounterId: booking.encounter!.id, assignment: { operatorUserId: draft.operatorUserId || null, radiologistUserId: draft.radiologistUserId || null, modalityId: draft.modalityId || null } })}>
+                                  {assignmentMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <UserPlus size={14} />}
+                                  Сохранить назначения
+                                </Button>
+                              </div>
+                            </>
+                          )
+                        })()}
+                      </div>
+                    )}
+                    {(['IN_PROGRESS', 'ACCEPTED', 'SCHEDULED', 'PATIENT_ARRIVED', 'COMPLETED'].includes(booking.encounter.status))
+                      && (canManageBookings || canWorkAssignedEncounters)
+                      && encounterNextAction(booking.encounter.status)
+                        .filter((action) => action.value !== 'DELIVERED' || canManageAssignments || booking.encounter?.canSignResult)
+                        .map((action) => (
+                          <Button key={action.value} size="sm" className="mt-3 mr-2" variant="primary"
+                            disabled={encounterStatusMutation.isPending}
+                            onClick={() => encounterStatusMutation.mutate({ encounterId: booking.encounter!.id, status: action.value })}>
+                            {encounterStatusMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <Clock3 size={14} />}
+                            {action.label}
+                          </Button>
+                        ))}
+                    {booking.encounter.canSignResult && booking.encounter.status === 'IN_PROGRESS' && (
+                      <div className="mt-4 space-y-2 rounded-lg border border-bdr-subtle bg-surface-1 p-3">
+                        <p className="text-sm font-semibold text-txt-primary">Подписание заключения рентгенологом</p>
+                        <label className="block space-y-1 text-xs text-txt-muted">Описание исследования
+                          <textarea value={reportDrafts[booking.encounter.id] || ''} onChange={(event) => setReportDrafts((current) => ({ ...current, [booking.encounter!.id]: event.target.value }))} rows={4} maxLength={20000} className="w-full rounded-lg border border-bdr-subtle bg-surface-raised p-3 text-sm text-txt-primary" placeholder="Опишите методику, находки и значимые особенности…" />
+                        </label>
+                        <label className="block space-y-1 text-xs text-txt-muted">Заключение
+                          <textarea value={conclusionDrafts[booking.encounter.id] || ''} onChange={(event) => setConclusionDrafts((current) => ({ ...current, [booking.encounter!.id]: event.target.value }))} rows={2} maxLength={5000} className="w-full rounded-lg border border-bdr-subtle bg-surface-raised p-3 text-sm text-txt-primary" placeholder="Краткий клинический вывод…" />
+                        </label>
+                        <div className="flex justify-end">
+                          <Button size="sm" disabled={reportMutation.isPending || (reportDrafts[booking.encounter.id] || '').trim().length < 30 || (conclusionDrafts[booking.encounter.id] || '').trim().length < 5}
+                            onClick={() => reportMutation.mutate({ encounterId: booking.encounter!.id, reportText: reportDrafts[booking.encounter.id] || '', conclusion: conclusionDrafts[booking.encounter.id] || '' })}>
+                            {reportMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                            Подписать и завершить
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                    {booking.encounter.result?.conclusion && (
+                      <p className="mt-3 rounded-lg bg-surface-1 p-3 text-sm text-txt-secondary">{booking.encounter.result.conclusion}</p>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="flex shrink-0 flex-wrap gap-2">
@@ -345,7 +517,7 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
                       Выставить QR
                     </Button>
                   )}
-                {canManageBookings && nextAction(booking.status).map((action) => (
+                {canManageBookings && nextAction(booking.status, ['WALK_IN', 'PUBLIC_ONLINE'].includes(String(booking.source || ''))).map((action) => (
                   <Button
                     key={action.value}
                     variant={action.value === 'declined' ? 'secondary' : 'primary'}
@@ -357,6 +529,12 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
                     {action.label}
                   </Button>
                 ))}
+                {canManageBookings && booking.encounter && !['DELIVERED', 'CANCELLED', 'COMPLETED'].includes(booking.encounter.status) && (
+                  <Button variant="secondary" size="sm" disabled={mutation.isPending || encounterStatusMutation.isPending}
+                    onClick={() => mutation.mutate({ id: booking.id, status: 'cancelled' })}>
+                    Отменить визит
+                  </Button>
+                )}
               </div>
             </div>
           </Card>
