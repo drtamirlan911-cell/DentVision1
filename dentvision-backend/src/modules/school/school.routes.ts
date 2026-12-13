@@ -1091,7 +1091,7 @@ schoolRouter.patch('/enrollments/managed/:id/access', authenticate, requireAcade
       accessStatus: enrollment.accessStatus,
       accessExpiresAt: enrollment.accessExpiresAt,
     }, action);
-    if (!transition.ok) {
+    if (transition.ok === false) {
       return res.status(transition.statusCode).json({
         ok: false,
         error: transition.error,
