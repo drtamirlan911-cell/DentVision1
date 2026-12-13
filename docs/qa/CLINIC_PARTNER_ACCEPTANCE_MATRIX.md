@@ -219,8 +219,8 @@ The clinic-referral channel is optional for independently acquired customers; it
 | Partner vertical | Required independent acquisition | Required end-to-end proof | Current disposition |
 |---|---|---|---|
 | Diagnostic center | Public profile/search, mounted direct online booking/inbox, staff-entered walk-in | Center-owned encounter/worklist, modality/study, authorized report/result release, patient payment/receipt, follow-up and channel analytics without clinicId | Partial: public booking router and explicit referral bridge are mounted; `PUBLIC_ONLINE`/`WALK_IN` source tracking and authorized walk-in intake exist; full clinical conversion/result/payment remain open |
-| Medical laboratory | Public tests/panels, direct eligible patient booking, reception walk-in intake | Direct order, customer identity, specimen accession/chain of custody, analysis, QC, independent validation, authorized release and payment without fake clinic | Partial: partner-owned, branch-scoped `WALK_IN` enquiry intake now captures contact, active test/price snapshot, actor and privacy acknowledgement without a clinic/patient/referral row; direct clinical order conversion, specimen lifecycle, public online acquisition, payment and result release remain open |
-| Dental laboratory | Independent B2B practice/dentist onboarding and direct case/quote intake | External customer, prescription/specification/files, acceptance, quote, production, QC/remake, dispatch, invoice and receivable | **PARTIAL:** direct `DIRECT_B2B` quote lead and manager inbox added; quote delivery/acceptance, standalone case, files and finance lifecycle still open |
+| Medical laboratory | Public tests/panels, direct eligible patient booking, reception walk-in intake | Direct order, customer identity, specimen accession/chain of custody, analysis, QC, independent validation, authorized release and payment without fake clinic | Partial: owner-enabled direct-order eligibility and branch-scoped WALK_IN conversion to a lab-owned order are implemented without a fake clinic/patient/referral/doctor; public discovery/booking, customer-facing results, payment/refund and settlement remain open |
+| Dental laboratory | Independent B2B practice/dentist onboarding and direct case/quote intake | External customer, prescription/specification/files, acceptance, quote, production, QC/remake, dispatch, invoice and receivable | **PARTIAL:** public DIRECT_B2B quote retrieval/fixed-quote acceptance creates a standalone clinic-/patient-free manufacturing order with scoped production/QC; external practice history, secure files, dispatch, invoice, payment/refund and settlement remain open |
 | Supplier/manufacturer | Public catalogue/storefront and direct eligible organization buyers | Buyer lead/order, fulfilment, return, payout and repeat order with acquisition source | Partial: Marketplace exists; source-level business lifecycle evidence needed |
 | Academy/lecturer | Public course discovery and direct student enrollment | Signup, payment/entitlement, learning, assessment, certificate, refund/payout | Partial: public learner journey exists; full direct lifecycle evidence required |
 | Employer/recruiter | Public vacancy and direct applicant acquisition | Application, screening, interview, offer and organization-scoped data | Partial: vacancy/application journeys exist; full acceptance required |
@@ -263,3 +263,25 @@ These assertions close only booking-intake branch isolation. Full center-owned c
 - Conversion is unique per intake and creates no clinic, patient, doctor, or referral row. The source intake, lab, and branch remain traceable.
 - Direct-origin orders are visible only to authorized users in the exact owning laboratory/branch context; clinic users cannot access them through legacy clinic membership.
 - Specimen accession, results, QC, independent verification and interpretation continue through the existing lifecycle. Customer-facing result delivery and direct payment/refund/settlement remain open; this does not certify the workflow for production.
+
+
+
+## 2026-12-13 — Current vertical-state corrections and verification
+
+The following status corrections supersede only the stale descriptions in the earlier table; prior dated checkpoints remain historical evidence.
+
+| Partner vertical | Corrected implementation state | Still required for acceptance |
+|---|---|---|
+| Diagnostic center | Public booking/referral intake, branch isolation and source attribution are present. | Clinic-free center-owned encounter/worklist, modality/study acquisition, authorized signed report release, patient payment/receipt/refund, customer history and channel analytics. |
+| Medical laboratory | Owner-enabled direct-order eligibility and branch-scoped WALK_IN enquiry conversion to a lab-owned order are implemented. The conversion does not create a Clinic/Patient/referral/doctor surrogate; specimen and existing QC/validation lifecycle controls remain in force. | Public test/panel discovery and eligible online booking, customer identity/history, customer-facing result access/release, direct payment/receipt/refund and settlement. |
+| Dental laboratory | Public DIRECT_B2B enquiry, request-ID/phone/one-time-secret quote retrieval, fixed-quote acceptance and standalone clinic-/patient-free B2B production order are implemented. Technician assignment and audited production/QC/rework states are present. | External practice account/history, secure CAD/CAM files, dispatch/tracking/proof, invoice/tax documents, customer payment/receipt/refund and receivable settlement/payout. |
+| Supplier/manufacturer | Marketplace catalogue, supplier-scoped fulfilment and delivery-zone management are present; new Shop shipping economics remain PREVIEW_ONLY. | Mixed-seller payable allocation, seller proceeds, DentCash redemption, refunds/returns/disputes, payout/settlement and source-attributed repeat purchasing. |
+| Academy/lecturer | Public course and learner journeys exist. | Full direct enrollment/payment/entitlement, assessment/certificate, refund and lecturer payout end-to-end. |
+| Employer/recruiter | Public vacancy and application pipeline primitives exist. | Full direct candidate, screening/interview/offer and organization-scoped recruiter/viewer acceptance. |
+
+### Exact-head verification status
+
+- PR #364 is the only open integration candidate. #355 is merged and preserved by its backup ref; #363 and #365 are closed without separate merges.
+- CI on the preceding #364 candidate reported passing frontend/backend lint, TypeScript/build and unit tests, but browser login checks failed because E2E helpers selected `input[autocomplete="username"]` while Login renders `input[type="email"]` / `autocomplete="email"`.
+- The six stale selectors in five E2E files have been updated to `input[type="email"]`. The following new exact-head CI, Quality Gate, RB-034 and Preview results are required; no browser, role/context, mobile or visual gate is marked passed by this source correction alone.
+- Overall release remains **NOT READY**. Negative cross-tenant, branch, revoked-membership, assigned-resource, session-switch and mutation checks must remain enabled.
