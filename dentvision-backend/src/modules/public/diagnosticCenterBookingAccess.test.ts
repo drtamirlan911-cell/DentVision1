@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   centerBookingScopeWhere,
   chooseDefaultActiveCenterBranch,
+  hasCenterBookingWriteAccess,
   resolveCenterBookingRoleScope,
   type CenterBookingAccess,
 } from './diagnosticCenterBookingAccess.js';
@@ -45,5 +46,53 @@ describe('diagnostic center booking access scope', () => {
       .toEqual({ ok: false, reason: 'BRANCH_REQUIRED' });
     expect(chooseDefaultActiveCenterBranch([{ id: 'one', isDefault: true }, { id: 'two', isDefault: true }]))
       .toEqual({ ok: false, reason: 'BRANCH_REQUIRED' });
+  });
+});
+
+
+describe('diagnostic center booking write capability', () => {
+  it('keeps finance read-only unless an effective diagnostics.write permission is explicitly granted', () => {
+    expect(hasCenterBookingWriteAccess({
+      scope: 'organization',
+      organizationId: 'org-1',
+      roleKeys: ['DIAGNOSTIC_FINANCE'],
+      permissions: ['billing.read', 'billing.manage', 'analytics.read'],
+    })).toBe(false);
+
+    expect(hasCenterBookingWriteAccess({
+      scope: 'organization',
+      organizationId: 'org-1',
+      roleKeys: ['DIAGNOSTIC_FINANCE'],
+      permissions: ['billing.read', 'billing.manage', 'diagnostics.write'],
+    })).toBe(true);
+  });
+
+  it('honors effective DENY by checking the resolved permission set, not the inherited role key', () => {
+    expect(hasCenterBookingWriteAccess({
+      scope: 'organization',
+      organizationId: 'org-1',
+      roleKeys: ['DIAGNOSTIC_OWNER'],
+      permissions: ['diagnostics.read'],
+    })).toBe(false);
+  });
+
+  it('allows branch operators only when their effective organization permission grants writes', () => {
+    expect(hasCenterBookingWriteAccess({
+      scope: 'branch',
+      organizationId: 'org-1',
+      branchId: 'branch-2',
+      roleKeys: ['DIAGNOSTIC_RECEPTION'],
+      permissions: ['diagnostics.read', 'diagnostics.write'],
+    })).toBe(true);
+  });
+
+  it('keeps the platform super-admin capability explicit', () => {
+    expect(hasCenterBookingWriteAccess({
+      scope: 'organization',
+      organizationId: 'org-1',
+      roleKeys: ['SUPERADMIN'],
+      permissions: ['*'],
+      superAdmin: true,
+    })).toBe(true);
   });
 });
