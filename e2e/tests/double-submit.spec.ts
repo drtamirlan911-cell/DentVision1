@@ -157,14 +157,12 @@ test.describe('Double Submit / Race Condition Tests', () => {
     // below is exercised at all.
     const payload = {
       items: [{ productId: product.id, quantity: 1 }],
+      delivery_method: 'self',
       notes: `double-003-${Date.now()}`,
     };
-    // The handler ignores any client-supplied `total` (`void total;` in
-    // shop.routes.ts) and computes it itself: goodsTotal + a flat delivery
-    // fee under the free-delivery threshold. Matching that here — rather
-    // than asserting against a client-invented number — is what makes this
-    // assertion mean anything.
-    const expectedTotal = product.price + (product.price >= 50000 ? 0 : 2500);
+    // Self-pickup has no delivery charge. Delivery tariffs are preview-only
+    // until supplier/platform payout and refund reconciliation is complete.
+    const expectedTotal = product.price;
     const startedAt = new Date();
 
     const [res1, res2] = await Promise.all([
@@ -232,7 +230,7 @@ test.describe('Double Submit / Race Condition Tests', () => {
       // No payment_method → defaults to 'kaspi' (payments.routes.ts's
       // shop.routes.ts handler), which takes the online-pay branch and
       // creates a real Payment row with an externalId to call back on.
-      data: { items: [{ productId: product.id, quantity: 1 }], notes: `double-005-${Date.now()}` },
+      data: { items: [{ productId: product.id, quantity: 1 }], delivery_method: 'self', notes: `double-005-${Date.now()}` },
     });
     expect(orderRes.status()).toBe(201);
     const order = await apiPayload(orderRes);
