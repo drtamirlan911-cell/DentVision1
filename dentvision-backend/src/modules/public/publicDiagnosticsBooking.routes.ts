@@ -303,6 +303,13 @@ publicDiagnosticsBookingRouter.get('/diagnostics/order/:id', trackingLimiter, as
             result: { select: { id: true, conclusion: true, signedAt: true, version: true } },
           },
         },
+        encounter: {
+          select: {
+            id: true, status: true, operatorUserId: true, radiologistUserId: true, modalityId: true,
+            scheduledAt: true, arrivedAt: true, startedAt: true, completedAt: true, deliveredAt: true,
+            result: { select: { id: true, conclusion: true, signedAt: true, version: true } },
+          },
+        },
       },
     });
     if (!booking) return res.status(404).json({ ok: false, error: 'Заявка не найдена' });
@@ -556,15 +563,30 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
         meta: { qr: typeof meta.qr === 'string' ? meta.qr : null },
       });
     }
+    const canReadClinicalResult = Boolean(access.superAdmin) || access.permissions.includes('medical.read');
     const bookingsWithPayment = bookings.map((booking: any) => ({
       ...booking,
-      // Finance-only staff can reconcile the sale, but must not receive patient
-      // identity, phone number, or free-text clinical/reception notes.
+      // Finance, quality, reception and technical roles do not receive clinical
+      // identifiers or the report conclusion unless medical.read is effective.
       ...(!canReadClinicalDetail ? {
         patientName: 'Клиент самостоятельной записи',
         patientPhone: null,
         notes: null,
       } : {}),
+      encounter: booking.encounter ? {
+        ...booking.encounter,
+        result: booking.encounter.result
+          ? (canReadClinicalResult
+            ? booking.encounter.result
+            : { id: booking.encounter.result.id, signedAt: booking.encounter.result.signedAt, version: booking.encounter.result.version })
+          : null,
+        canSignResult: Boolean(
+          access.roleKeys.some((key) => String(key).toUpperCase() === 'RADIOLOGIST')
+          && booking.encounter.radiologistUserId === req.user!.id
+          && access.permissions.includes('medical.read')
+          && access.permissions.includes('diagnostics.write'),
+        ),
+      } : null,
       priceMinorSnapshot: booking.priceMinorSnapshot == null ? null : booking.priceMinorSnapshot.toString(),
       payment: latestPaymentByBooking.get(booking.id) || null,
     }));
@@ -580,7 +602,10 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
         counts: Object.fromEntries(counts),
         branchScope: access.scope === 'branch' ? access.branchId : null,
         accessScope: access.scope,
-        capabilities: { canManageBilling, canManageBookings, canReadClinicalDetail, canManageAssignments },
+        capabilities: {
+          canManageBilling, canManageBookings, canReadClinicalDetail, canManageAssignments,
+          canWorkAssignedEncounters: access.scope === 'assigned',
+        },
       },
     });
   } catch (error) {
@@ -926,11 +951,10 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/encounters/:
     }
 
     const now = new Date();
-    const timestampData: Record<string, Date | string> = {};
+    const timestampData: Record<string, Date> = {};
     if (nextStatus === 'SCHEDULED') timestampData.scheduledAt = now;
     if (nextStatus === 'PATIENT_ARRIVED') timestampData.arrivedAt = now;
     if (nextStatus === 'IN_PROGRESS') timestampData.startedAt = now;
-    if (nextStatus === 'CANCELLED') timestampData.completedAt = now;
     if (nextStatus === 'DELIVERED') timestampData.deliveredAt = now;
 
     const saved = await prisma.$transaction(async (tx) => {
