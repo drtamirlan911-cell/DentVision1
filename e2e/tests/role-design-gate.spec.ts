@@ -178,6 +178,37 @@ test.describe('Supplier delivery-zone management access', () => {
   });
 });
 
+test('request drain resets when the active SPA route changes', async ({ page }, info) => {
+  test.skip(info.project.name !== 'role-1280', 'Request-ledger regression runs once per CI pipeline.');
+
+  collectors(page);
+  await page.goto(BASE_URL + '/pricing', { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await waitForRouteActivity(page, 'request-ledger', '/pricing');
+
+  let releasePendingRequest: (() => void) | null = null;
+  const pendingPath = '/api/__e2e_stalled_route_read';
+  await page.route('**' + pendingPath, async route => {
+    await new Promise<void>(resolve => { releasePendingRequest = resolve; });
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+  });
+
+  const started = page.waitForRequest(request => new URL(request.url()).pathname === pendingPath);
+  await page.evaluate(path => { void fetch(path).catch(() => undefined); }, pendingPath);
+  await started;
+  await page.evaluate(() => {
+    window.history.pushState({ e2e: true }, '', '/terms');
+    window.dispatchEvent(new PopStateEvent('popstate', { state: { e2e: true } }));
+  });
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/terms');
+
+  try {
+    await waitForRouteActivity(page, 'request-ledger', '/terms');
+  } finally {
+    releasePendingRequest?.();
+    await page.unroute('**' + pendingPath);
+  }
+});
+
 test('browser and visual role matrices cover every canonical clinic and partner IAM role', async () => {
   const [clinicRegistry, partnerRegistry, roleDesignSource, visualAgentSource] = await Promise.all([
     fs.readFile(new URL('../../dentvision-backend/src/lib/clinicRoleAccessRegistry.ts', import.meta.url), 'utf8'),
@@ -500,6 +531,39 @@ function collectors(page: Page) {
     }
   };
 
+  const advanceDocumentEpoch = (nextUrl: string) => {
+    let next: URL;
+    try { next = new URL(nextUrl, BASE_URL); } catch { return; }
+    let current: URL | null = null;
+    try { current = ledger.documentUrl ? new URL(ledger.documentUrl) : null; } catch { /* recover below */ }
+
+    const changed = !current
+      || current.origin !== next.origin
+      || current.pathname !== next.pathname
+      || current.search !== next.search;
+    if (!changed) {
+      ledger.documentUrl = next.href;
+      ledger.lastActivityAt = Date.now();
+      return;
+    }
+
+    ledger.epoch += 1;
+    ledger.documentUrl = next.href;
+    ledger.lastActivityAt = Date.now();
+    const staleIds = new Set<number>();
+    for (const [id, entry] of ledger.pending) {
+      if (entry.epoch < ledger.epoch) {
+        ledger.pending.delete(id);
+        staleIds.add(id);
+      }
+    }
+    for (const [key, queue] of ledger.byIdentity) {
+      const remaining = queue.filter(id => !staleIds.has(id));
+      if (remaining.length) ledger.byIdentity.set(key, remaining);
+      else ledger.byIdentity.delete(key);
+    }
+  };
+
   page.on('request', request => {
     let mainDocumentNavigation = false;
     let requestFrameUrl: string | undefined;
@@ -516,23 +580,7 @@ function collectors(page: Page) {
         && isMainFrameRequest;
     } catch { /* detached-frame and service-worker requests are not main navigation */ }
 
-    if (mainDocumentNavigation) {
-      ledger.epoch += 1;
-      ledger.documentUrl = request.url();
-      ledger.lastActivityAt = Date.now();
-      const staleIds = new Set<number>();
-      for (const [id, entry] of ledger.pending) {
-        if (entry.epoch < ledger.epoch) {
-          ledger.pending.delete(id);
-          staleIds.add(id);
-        }
-      }
-      for (const [key, queue] of ledger.byIdentity) {
-        const remaining = queue.filter(id => !staleIds.has(id));
-        if (remaining.length) ledger.byIdentity.set(key, remaining);
-        else ledger.byIdentity.delete(key);
-      }
-    }
+    if (mainDocumentNavigation) advanceDocumentEpoch(request.url());
 
     // Browser lifecycle events from a document being replaced may be delivered
     // after the next document has already navigated. This applies to API fetches
@@ -605,8 +653,11 @@ function collectors(page: Page) {
   page.on('framenavigated', frame => {
     try {
       if (frame.parentFrame() === null) {
-        ledger.documentUrl = frame.url();
-        ledger.lastActivityAt = Date.now();
+        // BrowserRouter/history.pushState navigations do not send a new document
+        // request. They still end the previous route's request-drain window.
+        // Cross-document navigations are already advanced by the request event;
+        // the URL comparison prevents double-counting that same navigation.
+        advanceDocumentEpoch(frame.url());
       }
     } catch { /* detached frames do not affect main-document readiness */ }
   });
