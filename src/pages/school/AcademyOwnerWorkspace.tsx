@@ -754,7 +754,9 @@ function AcademyManagement() {
                   {filteredEnrollments.map((row) => {
                     const progress = progressValue(row.progress);
                     const access = accessLabel(row.accessStatus, row.completed, row.accessExpiresAt);
-                        const accessExpired = Boolean(row.accessExpiresAt && new Date(row.accessExpiresAt).getTime() <= Date.now());
+                    const expiryTimestamp = row.accessExpiresAt ? new Date(row.accessExpiresAt).getTime() : null;
+                    const accessExpired = row.accessStatus === 'expired'
+                      || (expiryTimestamp !== null && (!Number.isFinite(expiryTimestamp) || expiryTimestamp <= Date.now()));
                     return (
                       <article key={row.id} className="rounded-xl border border-bdr-subtle bg-surface-raised p-3">
                         <div className="flex items-start justify-between gap-2">
@@ -795,7 +797,9 @@ function AcademyManagement() {
                       {filteredEnrollments.map((row) => {
                         const progress = progressValue(row.progress);
                         const access = accessLabel(row.accessStatus, row.completed, row.accessExpiresAt);
-                        const accessExpired = Boolean(row.accessExpiresAt && new Date(row.accessExpiresAt).getTime() <= Date.now());
+                        const expiryTimestamp = row.accessExpiresAt ? new Date(row.accessExpiresAt).getTime() : null;
+                        const accessExpired = row.accessStatus === 'expired'
+                          || (expiryTimestamp !== null && (!Number.isFinite(expiryTimestamp) || expiryTimestamp <= Date.now()));
                         return (
                           <tr key={row.id} className="border-t border-bdr-subtle">
                             <td className="px-4 py-3">
