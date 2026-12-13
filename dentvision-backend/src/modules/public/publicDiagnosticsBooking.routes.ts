@@ -4,7 +4,7 @@ import rateLimit from 'express-rate-limit';
 import prisma from '../../lib/prisma.js';
 import { uid } from '../../lib/helpers.js';
 import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
-import { tengeToMinor } from '../../lib/money.js';
+import { parseTengeToMinor } from '../../lib/money.js';
 import { authenticate } from '../../middleware/auth.js';
 import { emit } from '../../lib/events.js';
 import { getCenter, listLaboratories } from '../diagnostics/diagnostics.service.js';
@@ -158,7 +158,7 @@ publicDiagnosticsBookingRouter.post('/diagnostics/order', limiter, async (req, r
         status: 'pending',
         source: 'PUBLIC_ONLINE',
         branchId: branchResolution.branchId,
-        priceMinorSnapshot: tengeToMinor(Number(study.price ?? 0)),
+        priceMinorSnapshot: parseTengeToMinor(String(study.price ?? 0)),
         privacyNoticeAcceptedAt: new Date(),
       },
     });
@@ -342,7 +342,7 @@ publicDiagnosticsBookingRouter.post('/diagnostics/center/:centerId/bookings/walk
         status: 'confirmed',
         source: 'WALK_IN',
         branchId: branchResolution.branchId,
-        priceMinorSnapshot: tengeToMinor(Number(study.price ?? 0)),
+        priceMinorSnapshot: parseTengeToMinor(String(study.price ?? 0)),
         createdByUserId: req.user!.id,
         privacyNoticeAcceptedAt: new Date(),
       },
