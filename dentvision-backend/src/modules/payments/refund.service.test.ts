@@ -88,6 +88,30 @@ function paidDentalLabPayment() {
     }]);
 }
 
+function paidDiagnosticBookingPayment() {
+  tx.transaction.findMany.mockReset();
+  tx.payment.findUnique.mockResolvedValue({
+    id: 'p-diagnostic-1',
+    amount: 10_000n,
+    currency: 'KZT',
+    status: 'paid',
+    refType: 'diagnostic_booking',
+    refId: 'booking-1',
+    meta: { centerId: 'center-1', branchId: 'branch-1' },
+  });
+  tx.transaction.findMany
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([{
+      id: 'diagnostic-partner-economics-1',
+      amount: 10_000n,
+      ledgerEntries: [
+        { walletId: 'gateway', direction: 'debit', amount: 10_000n },
+        { walletId: 'diagnostic-partner', direction: 'credit', amount: 9_300n },
+        { walletId: 'platform', direction: 'credit', amount: 700n },
+      ],
+    }]);
+}
+
 function paidMedicalLabPayment() {
   // Clear unconsumed one-shot query results so an early return in one test
   // cannot leak a queued result into the next test.
@@ -244,6 +268,21 @@ describe('refundPayment', () => {
     expect(tx.wallet.update).toHaveBeenCalledTimes(1);
     expect(tx.payment.update).toHaveBeenCalledWith(expect.objectContaining({ data: { status: 'refunded' } }));
     expect(tx.dentalLabInvoice.update).not.toHaveBeenCalled();
+  });
+
+  it('reverses the direct diagnostic booking partner/platform ledger on a full refund', async () => {
+    paidDiagnosticBookingPayment();
+    const result = await refundPayment('p-diagnostic-1', 10_000n, 'diagnostic-full', 'diagnostic refund');
+
+    expect(result.alreadyProcessed).toBe(false);
+    const args = tx.transaction.create.mock.calls[0][0].data;
+    expect(args.meta.originalTransactionIds).toEqual(['diagnostic-partner-economics-1']);
+    expect(args.ledgerEntries.create).toEqual([
+      { walletId: 'gateway', direction: 'credit', amount: 10_000n },
+      { walletId: 'diagnostic-partner', direction: 'debit', amount: 9_300n },
+      { walletId: 'platform', direction: 'debit', amount: 700n },
+    ]);
+    expect(tx.payment.update).toHaveBeenCalledWith(expect.objectContaining({ data: { status: 'refunded' } }));
   });
 
   it('supports a partial medical-analysis refund with proportional platform commission reversal', async () => {
