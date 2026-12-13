@@ -41,7 +41,7 @@ export const paymentsRouter = Router();
 
 const SERVER_OWNED_PAYMENT_META_KEYS = new Set([
   'userid', 'clinicid', 'merchantscope', 'clinicpaymode', 'qr', 'laboratoryid', 'laborderid', 'branchid',
-  'partnerbranchsubscriptioninvoiceid', 'organizationid', 'organizationoriginalid', 'ownerid', 'vertical', 'policyversion', 'centerid',
+  'partnerbranchsubscriptioninvoiceid', 'organizationid', 'organizationoriginalid', 'ownerid', 'vertical', 'policyversion', 'centerid', 'diagnosticbookingid',
 ]);
 
 function clientSafePaymentMeta(value: unknown): Record<string, unknown> {
