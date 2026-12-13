@@ -331,6 +331,7 @@ model Branch {
   members       BranchMember[] @relation("BranchMemberBranch")
   labOrders     LabOrder[]
   dentalLabInquiries DentalLabInquiry[]
+  dentalLabDirectOrders DentalLabDirectOrder[]
   diagnosticBookings DiagnosticBooking[]
 
   @@unique([organizationId, code])
@@ -3346,6 +3347,8 @@ model Laboratory {
   bookings  DiagnosticBooking[]
   dentalServices DentalLabService[]
   dentalLabInquiries DentalLabInquiry[]
+  dentalLabBusinessCustomers DentalLabBusinessCustomer[]
+  dentalLabDirectOrders DentalLabDirectOrder[]
   dentalLabShipments DentalLabShipment[]
   dentalMaterials DentalLabMaterial[]
   dentalMaterialLots DentalLabMaterialLot[]
@@ -3385,6 +3388,7 @@ model DentalLabService {
   lab    Laboratory @relation(fields: [labId], references: [id], onDelete: Cascade)
   orders LabOrder[]
   inquiries DentalLabInquiry[]
+  directOrders DentalLabDirectOrder[]
 
   @@unique([labId, code])
   @@index([labId, active])
@@ -3396,6 +3400,9 @@ model DentalLabInquiry {
   labId                   String
   branchId                String?  @map("branch_id")
   serviceId               String?
+  customerId              String?
+  quoteAccessTokenHash    String?  @db.Char(64)
+  quoteAcceptedAt         DateTime?
   source                  String   @default("DIRECT_B2B")
   practiceName            String
   contactName             String
@@ -3418,12 +3425,101 @@ model DentalLabInquiry {
 
   lab     Laboratory        @relation(fields: [labId], references: [id], onDelete: Cascade)
   branch  Branch?           @relation(fields: [branchId], references: [id], onDelete: SetNull)
-  service DentalLabService? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  service      DentalLabService?          @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  customer     DentalLabBusinessCustomer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  directOrder  DentalLabDirectOrder?
 
   @@index([labId, status, createdAt(sort: Desc)])
   @@index([branchId, createdAt(sort: Desc)])
   @@map("dental_lab_inquiries")
 }
+
+model DentalLabBusinessCustomer {
+  id              String   @id
+  labId           String
+  practiceName    String
+  contactName     String
+  contactPhone    String
+  normalizedPhone String
+  contactEmail    String?
+  firstRequestAt  DateTime @default(now())
+  lastRequestAt   DateTime @default(now())
+  totalInquiries  Int      @default(1)
+  totalOrders     Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  lab          Laboratory             @relation(fields: [labId], references: [id], onDelete: Cascade)
+  inquiries    DentalLabInquiry[]
+  directOrders DentalLabDirectOrder[]
+
+  @@unique([labId, normalizedPhone])
+  @@index([labId, practiceName])
+  @@index([labId, lastRequestAt(sort: Desc)])
+  @@map("dental_lab_business_customers")
+}
+
+model DentalLabDirectOrder {
+  id                   String   @id
+  labId                String
+  customerId           String
+  inquiryId            String   @unique
+  branchId             String?  @map("branch_id")
+  serviceId            String?
+  source               String   @default("DIRECT_B2B")
+  practiceNameSnapshot String
+  contactNameSnapshot  String
+  contactPhoneSnapshot String
+  contactEmailSnapshot String?
+  doctorNameSnapshot   String?
+  serviceNameSnapshot  String?
+  requestedMaterial    String?
+  quantity             Int
+  requestedDueDate     DateTime?
+  specification        String
+  acceptedAmountMinor  BigInt
+  quotedTurnaroundDays Int
+  quoteNoteSnapshot    String?
+  status               String   @default("accepted")
+  paymentStatus        String   @default("unpaid")
+  assignedTechnicianId String?
+  acceptedAt           DateTime @default(now())
+  targetCompletionAt   DateTime?
+  completedAt          DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  lab       Laboratory                @relation(fields: [labId], references: [id], onDelete: Cascade)
+  customer  DentalLabBusinessCustomer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  inquiry   DentalLabInquiry          @relation(fields: [inquiryId], references: [id], onDelete: Restrict)
+  branch    Branch?                   @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  service   DentalLabService?         @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  events    DentalLabDirectOrderEvent[]
+
+  @@index([labId, status, createdAt(sort: Desc)])
+  @@index([branchId, status, createdAt(sort: Desc)])
+  @@index([customerId, createdAt(sort: Desc)])
+  @@index([labId, contactPhoneSnapshot, createdAt(sort: Desc)])
+  @@index([assignedTechnicianId, status])
+  @@map("dental_lab_direct_orders")
+}
+
+model DentalLabDirectOrderEvent {
+  id            String   @id
+  directOrderId String
+  fromStatus    String?
+  toStatus      String
+  actorType     String
+  actorUserId   String?
+  note          String?
+  createdAt     DateTime @default(now())
+
+  directOrder DentalLabDirectOrder @relation(fields: [directOrderId], references: [id], onDelete: Cascade)
+
+  @@index([directOrderId, createdAt])
+  @@map("dental_lab_direct_order_events")
+}
+
 
 model DentalLabMaterial {
   id                String   @id @default(uuid())
