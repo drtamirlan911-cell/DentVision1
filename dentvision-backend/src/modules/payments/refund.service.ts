@@ -18,6 +18,7 @@ type PaymentForRefund = {
   currency: string;
   refType: string | null;
   refId: string | null;
+  domain: string | null;
   meta: unknown;
 };
 
@@ -64,7 +65,41 @@ export async function refundPayment(
       throw new PaymentRefundError('INVALID_AMOUNT', 'Сумма возврата превышает невозвращённый остаток');
     }
 
-    const originals = payment.refType === 'order' && payment.refId
+    // Academy purchases are one indivisible course entitlement. Resolve the
+    // exact enrollment linked by the server-owned payment snapshot before
+    // touching any Finance Core wallet; partial refunds need an explicit
+    // academic/commercial policy and are therefore rejected here.
+    let academyEnrollment: { id: string; userId: string; courseId: string; paidAmountMinor: bigint | null; accessStatus: string; completed: boolean } | null = null;
+    if (payment.refType === 'enrollment') {
+      const paymentMeta = payment.meta && typeof payment.meta === 'object' && !Array.isArray(payment.meta)
+        ? payment.meta as Record<string, unknown>
+        : {};
+      const payerId = typeof paymentMeta.userId === 'string' ? paymentMeta.userId : '';
+      if (payment.domain !== 'school' || !payment.refId || !payerId) {
+        throw new PaymentRefundError('NOT_REFUNDABLE', 'Платёж курса не содержит канонической связи с учащимся и курсом');
+      }
+      academyEnrollment = await tx.schoolEnrollment.findFirst({
+        where: { paymentId: payment.id, userId: payerId, courseId: payment.refId },
+        select: { id: true, userId: true, courseId: true, paidAmountMinor: true, accessStatus: true, completed: true },
+      });
+      if (!academyEnrollment || academyEnrollment.paidAmountMinor !== payment.amount) {
+        throw new PaymentRefundError('NOT_REFUNDABLE', 'Зачисление не связано с исходным платёжным снимком курса');
+      }
+      if (academyEnrollment.completed) {
+        throw new PaymentRefundError('NOT_REFUNDABLE', 'Возврат завершённого курса требует отдельной академической и сертификатной процедуры');
+      }
+      if (requested !== remaining) {
+        throw new PaymentRefundError('NOT_REFUNDABLE', 'Для покупки курса поддерживается только полный возврат; частичный возврат без изменения учебного права не разрешён');
+      }
+    }
+
+    const originals = payment.refType === 'enrollment' && academyEnrollment
+      ? await tx.transaction.findMany({
+          where: { type: 'sale', refType: 'enrollment', refId: academyEnrollment.id },
+          include: { ledgerEntries: true },
+          orderBy: { createdAt: 'asc' },
+        })
+      : payment.refType === 'order' && payment.refId
       ? await tx.transaction.findMany({
           where: { type: 'sale', refType: 'order', refId: payment.refId },
           include: { ledgerEntries: true },
@@ -103,6 +138,9 @@ export async function refundPayment(
 
     const financialTotal = originals.reduce((sum, row) => sum + row.amount, 0n);
     const financialRemaining = financialTotal - refunded;
+    if (academyEnrollment && financialTotal !== payment.amount) {
+      throw new PaymentRefundError('NOT_REFUNDABLE', 'Двойная запись курса не совпадает с исходной суммой оплаты; требуется финансовая сверка');
+    }
     if (!originals.length || financialTotal <= 0n) {
       throw new PaymentRefundError(
         'NOT_REFUNDABLE',
@@ -245,6 +283,19 @@ export async function refundPayment(
 
     const totalRefunded = refunded + requested;
     const nextStatus = totalRefunded === payment.amount ? 'refunded' : 'paid';
+    if (academyEnrollment && totalRefunded === payment.amount) {
+      const revoked = await tx.schoolEnrollment.updateMany({
+        where: {
+          id: academyEnrollment.id,
+          paymentId: payment.id,
+          accessStatus: { in: ['active', 'suspended', 'expired'] },
+        },
+        data: { accessStatus: 'refunded' },
+      });
+      if (revoked.count !== 1) {
+        throw new PaymentRefundError('NOT_REFUNDABLE', 'Статус учебного доступа изменился; обновите зачисление перед возвратом');
+      }
+    }
     if (payment.refType === 'dental_lab_order') {
       const paymentMeta = payment.meta && typeof payment.meta === 'object' && !Array.isArray(payment.meta)
         ? payment.meta as Record<string, unknown>
