@@ -19,13 +19,15 @@ const READ_ONLY_ORGANIZATION_ROLES = new Set(['DIAGNOSTIC_QUALITY']);
 export function resolveCenterBookingRoleScope(roleKeys: readonly string[]): 'organization' | 'branch' | 'assigned' | null {
   const normalized = roleKeys.map((key) => String(key || '').trim().toUpperCase());
   if (normalized.some((key) => ORGANIZATION_BOOKING_ROLES.has(key) && Boolean(PARTNER_ROLE_BY_KEY[key]?.permissions.includes('diagnostics.write')))) return 'organization';
+  // Resource-assigned radiologists remain case-scoped even if a finance role
+  // is also present. A combined role must not widen a clinical queue to center-wide.
+  if (normalized.some((key) => ASSIGNED_BOOKING_ROLES.has(key) && Boolean(PARTNER_ROLE_BY_KEY[key]?.permissions.includes('diagnostics.read')))) return 'assigned';
   // Finance is allowed to read the direct-booking payment queue at organization
   // scope, but the route sanitizes patient identity and suppresses operations.
   if (normalized.some((key) => {
     const definition = PARTNER_ROLE_BY_KEY[key];
     return definition?.family === 'DIAGNOSTIC_CENTER' && definition.permissions.includes('billing.manage');
   })) return 'organization';
-  if (normalized.some((key) => ASSIGNED_BOOKING_ROLES.has(key) && Boolean(PARTNER_ROLE_BY_KEY[key]?.permissions.includes('diagnostics.read')))) return 'assigned';
   if (normalized.some((key) => READ_ONLY_ORGANIZATION_ROLES.has(key) && Boolean(PARTNER_ROLE_BY_KEY[key]?.permissions.includes('diagnostics.read')))) return 'organization';
   if (normalized.some((key) => BRANCH_BOOKING_ROLES.has(key) && Boolean(PARTNER_ROLE_BY_KEY[key]?.permissions.includes('diagnostics.write')))) return 'branch';
   return null;
