@@ -60,6 +60,19 @@ export interface IamResolver {
   isPersonal: boolean
 }
 
+export function iamPermissionSatisfies(granted: readonly string[], required: string): boolean {
+  if (granted.includes('*') || granted.includes(required)) return true;
+  const [domain, action, extra] = required.split('.');
+  if (!domain || !action || extra) return false;
+  const satisfyingActions: Record<string, string[]> = {
+    read: ['read', 'write', 'delete', 'manage'],
+    write: ['write', 'delete', 'manage'],
+    delete: ['delete', 'manage'],
+    manage: ['manage'],
+  };
+  return (satisfyingActions[action] || [action]).some((candidate) => granted.includes(`${domain}.${candidate}`));
+}
+
 export function createIamResolver(ctx: IamContext): IamResolver {
   const role = String(ctx.role || 'user')
   const roleInfo = ctx.roleInfo || {}
@@ -107,7 +120,7 @@ export function createIamResolver(ctx: IamContext): IamResolver {
 
   return {
     can: (capability) => capabilities[capability as keyof typeof capabilities] ?? false,
-    hasPermission: (key) => effective.includes(key),
+    hasPermission: (key) => iamPermissionSatisfies(effective, key),
     canAccessPage,
     pages,
     role,
@@ -117,5 +130,5 @@ export function createIamResolver(ctx: IamContext): IamResolver {
 }
 
 function isIamPermission(key: unknown): key is IamPermission {
-  return typeof key === 'string' && (Object.values(IAM_PERMISSIONS) as string[]).includes(key)
+  return typeof key === 'string' && (key === '*' || /^[a-z][a-z0-9_-]*\.[a-z][a-z0-9_-]*$/i.test(key))
 }

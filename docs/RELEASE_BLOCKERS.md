@@ -1,5 +1,13 @@
 # Current release decision — 2026-12-13
 
+## 2026-12-13 — employee-specific permission management
+
+- **Implemented in PR #364:** organization-scoped individual permission overrides (ALLOW / DENY) layered over existing clinic and partner roles. The policy is stored separately from PersonRole in person_permission_overrides, supports an optional expiry, and is audit-logged in the same transaction as the change.
+- **Enforcement:** the active organization is resolved from the authenticated workspace token; the API does not accept a tenant ID from the caller. Explicit DENY is checked before inherited role/action permissions. An override cannot cross organizations or create platform/admin/security access.
+- **Grant boundary:** a manager can only add a permission they already hold. Sensitive manage/delete, clinical sign-off, audit and backup rights require staff.manage. Self-escalation and changes to protected owner/director accounts are blocked. Role assignment/removal is separate and requires staff.manage.
+- **Scope boundary:** personal permissions do not add branch membership or task ownership. Branch/assigned-resource filtering remains a separate access constraint and must still be enforced by each resource query.
+- **Management UI:** a shared permissions editor is connected to clinic staff, diagnostic-centre/medical-lab teams, dental-lab teams, supplier teams and academy lecturer teams. It shows role inheritance and supports per-permission inherit/allow/deny with optional expiry. The employer workspace does not yet expose an employee directory, so it is not listed as a connected team screen. Existing roles remain the source of baseline rights; this is not a free-form role-creation tool.
+- **Remaining validation:** exact-head CI, migration execution, tenant/role/branch matrix, session revocation/expiry and all vertical acceptance must pass before release. This feature does not close RB-035 or change the overall release decision.
 ## 2026-12-13 exact-head review — dental-lab direct B2B order (production PARTIAL / finance OPEN)
 
 - **Implemented:** verified public dental-lab/service discovery; strict, rate-limited external-practice quote intake with explicit privacy acknowledgement and patient/clinical identifier rejection; a lab-owned B2B customer/inquiry record without Clinic/Patient foreign keys; manager/branch-scoped quote inbox; one-time quote access credential whose hash is stored; customer status/quote lookup by request ID + normalized phone + secret; customer acceptance of a quoted offer; row-locked/idempotent creation of a separate `DentalLabDirectOrder`; a dedicated branch/role-scoped direct-orders tab; assignment to an eligible lab technician; audited/evented production status transitions and planned completion date.

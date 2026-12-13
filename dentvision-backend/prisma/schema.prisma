@@ -4500,6 +4500,7 @@ model Person {
 
   organization Organization?       @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   personRoles  PersonRole[]
+  permissionOverrides PersonPermissionOverride[]
   branchMemberships BranchMember[]
   compensation PersonCompensation?
 
@@ -4557,6 +4558,7 @@ model Permission {
   domain      String // 'crm' | 'finance' | 'settings' | 'admin' | 'ai' | etc.
 
   roles RolePermission[]
+  personOverrides PersonPermissionOverride[]
 
   createdAt DateTime @default(now())
 
@@ -4576,6 +4578,29 @@ model Role {
   personRoles PersonRole[]
 
   @@map("roles")
+}
+
+model PersonPermissionOverride {
+  id           String   @id @default(uuid())
+  personId     String
+  permissionId String
+  scopeType    String   @default("organization")
+  scopeId      String
+  scopeKey     String
+  effect       String
+  reason       String?
+  expiresAt    DateTime?
+  createdBy    String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @default(now()) @updatedAt
+
+  person     Person     @relation(fields: [personId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([personId, permissionId, scopeKey])
+  @@index([scopeKey, effect])
+  @@index([expiresAt])
+  @@map("person_permission_overrides")
 }
 
 model RolePermission {

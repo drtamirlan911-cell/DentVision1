@@ -3,7 +3,7 @@ import { useOutletContext } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
   Users, UserPlus, Shield, Stethoscope, Briefcase, Crown, Phone, Mail,
-  Calendar, Lock, Edit, Eye, EyeOff, Clock, Award, Settings, Copy, Check, Link2, Camera, Trash2,
+  Calendar, Lock, Edit, Eye, EyeOff, Clock, Award, Settings, Copy, Check, Link2, Camera, Trash2, ShieldCheck,
 } from 'lucide-react'
 import { useAuth } from '@/store/auth.store'
 import { ORG_ROLES } from '@/store/auth.store'
@@ -24,6 +24,7 @@ import { Avatar } from '../../components/ui/ds/Avatar'
 import { VISIBILITY_OPTIONS } from '../../utils/constants'
 import { cn } from '../../lib/utils'
 import { PROFILE_PHOTO_ACCEPT, readImageAsDataUrl } from '@/lib/image-upload'
+import { MemberAccessDialog } from '@/components/team/MemberAccessDialog'
 import type { User as UserType, Clinic, RoleInfo } from '../../types'
 
 const ROLE_OPTIONS = [
@@ -157,6 +158,7 @@ export default function Staff() {
   const [inviteSaving, setInviteSaving] = useState(false)
   const [copied, setCopied] = useState(false)
   const [profileModal, setProfileModal] = useState<UserType | null>(null)
+  const [accessTarget, setAccessTarget] = useState<UserType | null>(null)
   const [form, setForm] = useState<StaffForm>(EMPTY_FORM)
   const [photoUploading, setPhotoUploading] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -923,6 +925,17 @@ export default function Staff() {
                     {/* Actions */}
                     {canManageMember(member) && (
                       <div className="mt-3 flex flex-col sm:flex-row gap-2">
+                        {!isCurrentUser && !isOwnerStaff(member.role) && (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            className="w-full sm:w-auto min-h-11"
+                            icon={<ShieldCheck size={14} />}
+                            onClick={(e) => { e.stopPropagation(); setAccessTarget(member) }}
+                          >
+                            Права
+                          </Button>
+                        )}
                         <Button
                           variant="ghost"
                           size="sm"
@@ -958,6 +971,12 @@ export default function Staff() {
       {inviteModal}
       {staffFormModal}
       {profileDetailModal}
+      <MemberAccessDialog
+        open={Boolean(accessTarget)}
+        onClose={() => setAccessTarget(null)}
+        userId={accessTarget?.id || null}
+        memberName={accessTarget?.name || accessTarget?.email || 'Сотрудник'}
+      />
 
       <ConfirmModal
         open={!!deleteStaffTarget}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Check, Copy, Mail, Trash2, UserPlus, Users, X } from 'lucide-react'
+import { Check, Copy, Mail, Trash2, UserPlus, Users, X, ShieldCheck } from 'lucide-react'
 
 import * as api from '@/utils/api'
 import { Badge } from '@/components/ui/ds/Badge'
@@ -9,6 +9,8 @@ import { Input } from '@/components/ui/ds/Input'
 import { useToast } from '@/components/ui/ds/Toast'
 import { ListSkeleton } from '@/components/ui/ds/Skeleton'
 import { ConfirmModal } from '@/components/ui/ds/Modal'
+import { useIam } from '@/iam'
+import { MemberAccessDialog } from '@/components/team/MemberAccessDialog'
 
 interface SupplierTeamMember {
   id: string
@@ -51,6 +53,8 @@ function roleTitle(role: string): string {
 
 export default function SupplierTeamTab({ token, supplierId, organizationId }: SupplierTeamTabProps) {
   const toast = useToast()
+  const iam = useIam()
+  const canManageAccess = iam.hasPermission('supplier.manage') || iam.hasPermission('staff.write') || iam.hasPermission('staff.manage')
   const [team, setTeam] = useState<SupplierTeamMember[]>([])
   const [invitations, setInvitations] = useState<SupplierInvitation[]>([])
   const [email, setEmail] = useState('')
@@ -61,6 +65,7 @@ export default function SupplierTeamTab({ token, supplierId, organizationId }: S
   const [busyInvitationId, setBusyInvitationId] = useState<string | null>(null)
   const [copiedCode, setCopiedCode] = useState<string | null>(null)
   const [memberToRemove, setMemberToRemove] = useState<SupplierTeamMember | null>(null)
+  const [accessMember, setAccessMember] = useState<SupplierTeamMember | null>(null)
   const requestGeneration = useRef(0)
 
   const load = useCallback(async () => {
@@ -234,6 +239,11 @@ export default function SupplierTeamTab({ token, supplierId, organizationId }: S
                       {member.email && <p className="break-all text-xs text-txt-muted">{member.email}</p>}
                     </div>
                     <Badge variant={member.role === 'owner' ? 'gold' : 'outline'}>{roleTitle(member.role)}</Badge>
+                    {canManageAccess && member.role !== 'owner' && (
+                      <Button size="xs" variant="secondary" className="min-h-10" onClick={() => setAccessMember(member)}>
+                        <ShieldCheck size={14} /> Права
+                      </Button>
+                    )}
                     {member.role !== 'owner' && (
                       <Button
                         size="xs"
@@ -298,6 +308,12 @@ export default function SupplierTeamTab({ token, supplierId, organizationId }: S
           )}
         </CardContent>
       </Card>
+      <MemberAccessDialog
+        open={Boolean(accessMember)}
+        onClose={() => setAccessMember(null)}
+        userId={accessMember?.userId || null}
+        memberName={[accessMember?.firstName, accessMember?.lastName].filter(Boolean).join(' ') || accessMember?.email || 'Сотрудник'}
+      />
       <ConfirmModal
         open={Boolean(memberToRemove)}
         onClose={() => setMemberToRemove(null)}

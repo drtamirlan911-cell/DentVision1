@@ -3,7 +3,7 @@ import prisma from '../lib/prisma.js';
 import type { AuthRequest } from '../types/index.js';
 import type { UserRole } from '@prisma/client';
 import { permissionsSatisfy, roleHasPermission, LEGACY_KEY_MAP, type PermissionKey } from '../lib/permissions.js';
-import { resolveUserPermissions } from '../lib/resolvePermissions.js';
+import { resolveUserPermissionPolicy } from '../lib/resolvePermissions.js';
 
 const ROLE_HIERARCHY: Record<string, number> = {
   SUPERADMIN: 5,
@@ -108,21 +108,26 @@ export function requirePermission(...keys: (PermissionKey | string)[]) {
       const isCanonicalClinicScope =
         !req.user.organizationId ||
         String((req.user as any).organizationType || '').toUpperCase() === 'CLINIC';
-      const permissions = await resolveUserPermissions(
+      const policy = await resolveUserPermissionPolicy(
         req.user.id,
         scopeId,
         isCanonicalClinicScope ? req.user.role : undefined,
       );
+      const permissions = policy.permissions;
+      const denied = new Set(policy.denied);
       const granted = new Set(permissions);
       const resolved = effectiveKeys.map((key) => (LEGACY_KEY_MAP as Record<string, string>)[key] || key);
 
+      if (resolved.some((key) => denied.has(key))) {
+        return res.status(403).json({ ok: false, error: 'Доступ ограничен персональными правами' });
+      }
       if (resolved.every((key) => permissionsSatisfy(granted, key))) return next();
 
       // Legacy role fallback is only safe for canonical clinic scopes.
       // Partner workspaces must fail closed when their scoped policy is empty;
       // their JWT role is a compatibility enum value (e.g. OWNER/ASSISTANT),
       // not a tenant-wide clinic authorization grant.
-      if (permissions.length === 0 && isCanonicalClinicScope) {
+      if (permissions.length === 0 && policy.denied.length === 0 && isCanonicalClinicScope) {
         const allowed = effectiveKeys.every((key) => roleHasPermission(req.user!.role, key));
         if (allowed) return next();
       }
