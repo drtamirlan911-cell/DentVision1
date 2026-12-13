@@ -908,7 +908,7 @@ iamRouter.delete('/members/:userId', async (req: AuthRequest, res) => {
 async function getMemberAccessOrganization(req: AuthRequest, res: any) {
   const activeOrganizationId = String(req.user?.organizationId || '').trim();
   const activeClinicId = String(req.user?.clinicId || '').trim();
-  let organization = activeOrganizationId
+  const organization = activeOrganizationId
     ? await prisma.organization.findUnique({ where: { id: activeOrganizationId } })
     : activeClinicId
       ? await prisma.organization.findFirst({ where: { originalType: 'Clinic', originalId: activeClinicId } })
