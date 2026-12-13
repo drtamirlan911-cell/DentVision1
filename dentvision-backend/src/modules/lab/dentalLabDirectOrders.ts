@@ -30,6 +30,31 @@ export function canViewDentalLabDirectOrderCommercials(role: unknown): boolean {
   return isLabManagerRole(role);
 }
 
+export function projectDentalLabDirectOrderCommercialFields(
+  order: {
+    contactNameSnapshot: string | null;
+    contactPhoneSnapshot: string | null;
+    contactEmailSnapshot: string | null;
+    doctorNameSnapshot: string | null;
+    acceptedAmountMinor: bigint;
+    quoteNoteSnapshot: string | null;
+    paymentStatus: string;
+  },
+  role: unknown,
+) {
+  const canViewCommercials = canViewDentalLabDirectOrderCommercials(role);
+  return {
+    contactName: canViewCommercials ? order.contactNameSnapshot : null,
+    contactPhone: canViewCommercials ? order.contactPhoneSnapshot : null,
+    contactEmail: canViewCommercials ? order.contactEmailSnapshot : null,
+    doctorName: canViewCommercials ? order.doctorNameSnapshot : null,
+    acceptedAmountMinor: canViewCommercials ? order.acceptedAmountMinor.toString() : null,
+    quoteNote: canViewCommercials ? order.quoteNoteSnapshot : null,
+    paymentStatus: canViewCommercials ? order.paymentStatus : null,
+    canViewCommercials,
+  };
+}
+
 export function resolveDentalLabDirectOrderReadScope(input: { role: unknown; labId: string; userId: string; branchIds?: readonly string[] }): Record<string, unknown> | null {
   if (isLabManagerRole(input.role)) {
     const branchScope = dentalLabInquiryBranchScope({ role: input.role, branchIds: input.branchIds || [] });
