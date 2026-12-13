@@ -1479,3 +1479,14 @@ The 2026-11-26 CRM-only / commission-only amendment was an incorrect interpretat
 - Organization-scoped employee permission overrides are implemented in #364, but RB-035 and migration/exact-head verification remain required. An employee override never grants branch membership or assigned-resource access.
 
 **Decision:** release remains **NOT READY**. No release blocker is closed by this documentation update; no production/staging data, PHI, live payments, legal signatures or deployment were changed.
+
+
+
+## 2026-12-13 — Google sign-in configuration closure
+
+- **Confirmed UI symptom:** the 2026-12-13 E2E failure screenshot shows no Google sign-in control or divider.
+- **Confirmed cause in CI:** the shared component intentionally hides itself when `VITE_GOOGLE_CLIENT_ID` is empty, and the Vite E2E build had no such variable. Both login and signup therefore lost the Google button in that build.
+- **CI correction:** `.github/workflows/ci.yml` now reads the public OAuth Client ID from GitHub Actions repository variable `VITE_GOOGLE_CLIENT_ID` and fails before build if it is absent. Commit `9d883159155d5e47ffa5ead55989231ffb5e8bf0`.
+- **Open production configuration check:** the Render API service has the backend `GOOGLE_CLIENT_ID` plus a `VITE_GOOGLE_CLIENT_ID` key, but this does not prove the Vercel frontend service has the build-time variable. Vercel production/preview environments must be checked and populated with the same Web OAuth Client ID. The GitHub repository variable must also be configured for CI.
+- Do not introduce a dummy ID, OAuth client secret, fake callback or bypass. Backend `/api/auth/google` must keep validating Google's ID token with its configured audience and verified email.
+- **Acceptance outstanding:** fresh exact-head CI, visible official Google control on login and signup, authorized real-account sign-in and signup, correct partner workspace creation/context, and Vercel production/Preview origin validation.
