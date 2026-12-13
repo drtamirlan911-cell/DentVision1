@@ -3952,6 +3952,7 @@ model DiagnosticBooking {
   notes           String?
   status          String   @default("pending") // pending|confirmed|in_progress|completed|cancelled|declined
   source          String   @default("LEGACY") // CLINIC_REFERRAL|PUBLIC_ONLINE|WALK_IN|DIRECT_B2B|LEGACY
+  priceMinorSnapshot BigInt? @map("price_minor_snapshot")
   createdByUserId String?
   privacyNoticeAcceptedAt DateTime?
   createdAt       DateTime @default(now())
