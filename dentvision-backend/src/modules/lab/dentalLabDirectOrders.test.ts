@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canChangeDentalLabDirectOrderStatus, canViewDentalLabDirectOrderCommercials, isDentalLabDirectOrderTransitionAllowed, resolveDentalLabDirectOrderReadScope } from './dentalLabDirectOrders.js';
+import { canChangeDentalLabDirectOrderStatus, canViewDentalLabDirectOrderCommercials, isDentalLabDirectOrderTransitionAllowed, projectDentalLabDirectOrderCommercialFields, resolveDentalLabDirectOrderReadScope } from './dentalLabDirectOrders.js';
 
 describe('dental-lab direct B2B manufacturing lifecycle', () => {
   it('enforces the standalone order state machine', () => {
@@ -26,6 +26,40 @@ describe('dental-lab direct B2B manufacturing lifecycle', () => {
     expect(canViewDentalLabDirectOrderCommercials('lab_manager')).toBe(true);
     for (const role of ['technician', 'lab_technician', 'qc_specialist', 'lab_coordinator', 'courier', 'finance']) {
       expect(canViewDentalLabDirectOrderCommercials(role)).toBe(false);
+    }
+  });
+
+  it('redacts every commercial field from production and finance-only projections', () => {
+    const order = {
+      contactNameSnapshot: 'External contact',
+      contactPhoneSnapshot: '+77000000000',
+      contactEmailSnapshot: 'practice@example.test',
+      doctorNameSnapshot: 'External dentist',
+      acceptedAmountMinor: 125000n,
+      quoteNoteSnapshot: 'Commercial terms',
+      paymentStatus: 'unpaid',
+    };
+    expect(projectDentalLabDirectOrderCommercialFields(order, 'lab_manager')).toEqual({
+      contactName: 'External contact',
+      contactPhone: '+77000000000',
+      contactEmail: 'practice@example.test',
+      doctorName: 'External dentist',
+      acceptedAmountMinor: '125000',
+      quoteNote: 'Commercial terms',
+      paymentStatus: 'unpaid',
+      canViewCommercials: true,
+    });
+    for (const role of ['technician', 'qc_specialist', 'lab_coordinator', 'courier', 'finance', 'lab_finance']) {
+      expect(projectDentalLabDirectOrderCommercialFields(order, role)).toEqual({
+        contactName: null,
+        contactPhone: null,
+        contactEmail: null,
+        doctorName: null,
+        acceptedAmountMinor: null,
+        quoteNote: null,
+        paymentStatus: null,
+        canViewCommercials: false,
+      });
     }
   });
   it('authorizes only role-appropriate status transitions and assigned technicians', () => {
