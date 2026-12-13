@@ -24,7 +24,7 @@ Identity -> Active Workspace -> Organization -> Branch -> Role -> Permission -> 
 |---|---|---:|---:|
 | /api | compatRouter | 0 | 0 |
 | /api/auth | authRouter | 12 | 1 |
-| /api/iam | iamRouter | 14 | 1 |
+| /api/iam | iamRouter | 16 | 1 |
 | /api/clinics | clinicsRouter | 10 | 0 |
 | /api/patients | patientsRouter | 17 | 3 |
 | /api/appointments | appointmentsRouter | 6 | 1 |
