@@ -159,6 +159,7 @@ export async function resolveCenterBookingAccess(user: any, centerId: string): P
 }
 
 export async function resolveCenterBookingCreateBranch(access: CenterBookingAccess, user: any): Promise<BranchResolution> {
+  if (access.scope === 'assigned') return { ok: false, reason: 'BRANCH_INVALID' };
   if (access.scope === 'branch') return { ok: true, branchId: access.branchId };
   if (!access.organizationId) return { ok: true, branchId: null };
 
