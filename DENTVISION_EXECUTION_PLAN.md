@@ -1717,3 +1717,13 @@ Recognition is an outcome of independently verifiable product quality and adopti
 - RB-029 PHI lifecycle, encryption/key rollout, retention and encrypted backup/restore; RB-031 WebKit/CORS/WebSocket; RB-033 branch protection; RB-035 complete route × role × tenant × organization × clinic × branch × session × mutation matrix.
 - External/legal EDS, live Kaspi/payment acceptance, complete refunds and settlement reconciliation, DICOM/PACS/LIS, physical Android, staging restore, monitoring/incident operations and owner sign-off.
 - Keep overall release **NOT READY** until all required evidence belongs to the exact candidate and production acceptance is complete.
+
+
+
+## Google Identity Services — required environment closure
+
+1. Connect the Vercel workspace and inspect the DentVision frontend project. Confirm `VITE_GOOGLE_CLIENT_ID` exists for the environments used by production and Preview. Do not assume a Render backend variable is inherited by Vercel.
+2. Use the exact same public Web OAuth Client ID for Vercel's `VITE_GOOGLE_CLIENT_ID`, GitHub Actions repository variable `VITE_GOOGLE_CLIENT_ID`, and the backend's `GOOGLE_CLIENT_ID`. No OAuth client secret is used in this ID-token flow.
+3. Ensure the Google Cloud OAuth client lists the production and preview frontend origins as authorized JavaScript origins. Validate origin alignment before accepting the deployment.
+4. Deploy the frontend build with the configured variable; verify the official Google button and divider appear on both login and registration screens. Exercise sign-in and new-account signup in an authorized test account, checking the returned scoped workspace and partner-registration flow.
+5. Retain the CI fail-fast check so a future build cannot silently omit Google sign-in. Do not add a fake OAuth ID or weaken backend ID-token verification.
