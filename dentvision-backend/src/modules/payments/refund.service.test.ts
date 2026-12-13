@@ -10,6 +10,7 @@ const { tx, prismaMock } = vi.hoisted(() => {
     wallet: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     payout: { findMany: vi.fn() },
     dentalLabInvoice: { findUnique: vi.fn(), update: vi.fn() },
+    schoolEnrollment: { findFirst: vi.fn(), updateMany: vi.fn() },
   };
   return {
     tx,
@@ -34,6 +35,8 @@ beforeEach(() => {
   tx.payout.findMany.mockResolvedValue([]);
   tx.dentalLabInvoice.findUnique.mockResolvedValue({ id: 'invoice-1', paymentId: 'p-dental-1', amountMinor: 10_000n, refundedMinor: 0n, status: 'paid' });
   tx.dentalLabInvoice.update.mockImplementation(async ({ data }: any) => ({ id: 'invoice-1', ...data }));
+  tx.schoolEnrollment.findFirst.mockResolvedValue(null);
+  tx.schoolEnrollment.updateMany.mockResolvedValue({ count: 1 });
 });
 
 function paidPayment() {
@@ -108,6 +111,40 @@ function paidDiagnosticBookingPayment() {
         { walletId: 'gateway', direction: 'debit', amount: 10_000n },
         { walletId: 'diagnostic-partner', direction: 'credit', amount: 9_300n },
         { walletId: 'platform', direction: 'credit', amount: 700n },
+      ],
+    }]);
+}
+
+
+function paidAcademyEnrollmentPayment() {
+  tx.transaction.findMany.mockReset();
+  tx.payment.findUnique.mockResolvedValue({
+    id: 'p-academy-1',
+    amount: 10_000n,
+    currency: 'KZT',
+    status: 'paid',
+    refType: 'enrollment',
+    refId: 'course-1',
+    domain: 'school',
+    meta: { userId: 'student-1', courseId: 'course-1' },
+  });
+  tx.schoolEnrollment.findFirst.mockResolvedValue({
+    id: 'enrollment-1',
+    userId: 'student-1',
+    courseId: 'course-1',
+    paidAmountMinor: 10_000n,
+    accessStatus: 'active',
+    completed: false,
+  });
+  tx.transaction.findMany
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([{
+      id: 'academy-sale-1',
+      amount: 10_000n,
+      ledgerEntries: [
+        { walletId: 'gateway', direction: 'debit', amount: 10_000n },
+        { walletId: 'academy', direction: 'credit', amount: 9_000n },
+        { walletId: 'platform', direction: 'credit', amount: 1_000n },
       ],
     }]);
 }
@@ -297,6 +334,68 @@ describe('refundPayment', () => {
       { walletId: 'platform', direction: 'debit', amount: 300n },
     ]);
     expect(tx.dentalLabInvoice.update).not.toHaveBeenCalled();
+  });
+
+
+  it('reverses the academy ledger and revokes the exact course entitlement on a full refund', async () => {
+    paidAcademyEnrollmentPayment();
+
+    const result = await refundPayment('p-academy-1', null, 'academy-full', 'approved course refund');
+
+    expect(result.alreadyProcessed).toBe(false);
+    expect(tx.schoolEnrollment.findFirst).toHaveBeenCalledWith({
+      where: { paymentId: 'p-academy-1', userId: 'student-1', courseId: 'course-1' },
+      select: { id: true, userId: true, courseId: true, paidAmountMinor: true, accessStatus: true, completed: true },
+    });
+    const entries = tx.transaction.create.mock.calls[0][0].data.ledgerEntries.create;
+    expect(entries).toEqual([
+      { walletId: 'gateway', direction: 'credit', amount: 10_000n },
+      { walletId: 'academy', direction: 'debit', amount: 9_000n },
+      { walletId: 'platform', direction: 'debit', amount: 1_000n },
+    ]);
+    expect(tx.schoolEnrollment.updateMany).toHaveBeenCalledWith({
+      where: { id: 'enrollment-1', paymentId: 'p-academy-1', accessStatus: { in: ['active', 'suspended', 'expired'] } },
+      data: { accessStatus: 'refunded' },
+    });
+    expect(result.payment.status).toBe('refunded');
+  });
+
+  it('rejects partial course refunds until academy access and certificate policy supports proration', async () => {
+    paidAcademyEnrollmentPayment();
+
+    await expect(refundPayment('p-academy-1', 5_000n, 'academy-partial', 'partial course refund'))
+      .rejects.toMatchObject({ code: 'NOT_REFUNDABLE' });
+    expect(tx.transaction.create).not.toHaveBeenCalled();
+    expect(tx.wallet.update).not.toHaveBeenCalled();
+    expect(tx.wallet.updateMany).not.toHaveBeenCalled();
+    expect(tx.schoolEnrollment.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('does not refund a completed course entitlement or change a certificate-bearing learner record', async () => {
+    paidAcademyEnrollmentPayment();
+    tx.schoolEnrollment.findFirst.mockResolvedValueOnce({
+      id: 'enrollment-1',
+      userId: 'student-1',
+      courseId: 'course-1',
+      paidAmountMinor: 10_000n,
+      accessStatus: 'active',
+      completed: true,
+    });
+
+    await expect(refundPayment('p-academy-1', null, 'academy-completed', 'completed course'))
+      .rejects.toMatchObject({ code: 'NOT_REFUNDABLE' });
+    expect(tx.transaction.create).not.toHaveBeenCalled();
+    expect(tx.schoolEnrollment.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when the payment is not linked to the student's canonical enrollment snapshot', async () => {
+    paidAcademyEnrollmentPayment();
+    tx.schoolEnrollment.findFirst.mockResolvedValueOnce(null);
+
+    await expect(refundPayment('p-academy-1', null, 'academy-orphan', 'orphaned course payment'))
+      .rejects.toMatchObject({ code: 'NOT_REFUNDABLE' });
+    expect(tx.transaction.create).not.toHaveBeenCalled();
+    expect(tx.schoolEnrollment.updateMany).not.toHaveBeenCalled();
   });
 
   it('reverses the original ledger with opposite directions', async () => {
