@@ -162,6 +162,7 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
   const counts = query.data?.counts || query.data?.data?.counts || {}
   const pendingCount = Number(counts.pending || 0)
   const canManageBilling = Boolean(query.data?.capabilities?.canManageBilling ?? query.data?.data?.capabilities?.canManageBilling)
+  const canManageBookings = Boolean(query.data?.capabilities?.canManageBookings ?? query.data?.data?.capabilities?.canManageBookings)
 
   const visible = useMemo(() => bookings.filter((booking) => {
     if (['pending', 'confirmed', 'in_progress'].includes(booking.status)) return true
@@ -196,7 +197,7 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
           </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" size="sm" onClick={() => query.refetch()}>Обновить</Button>
-            <Button size="sm" onClick={() => setWalkInOpen((open) => !open)}><UserPlus size={15} className="mr-1" />Пациент с улицы</Button>
+            {canManageBookings && <Button size="sm" onClick={() => setWalkInOpen((open) => !open)}><UserPlus size={15} className="mr-1" />Пациент с улицы</Button>}
           </div>
         </div>
       </Card>
@@ -219,7 +220,7 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
         <p className="text-sm text-red-500">{confirmPaymentMutation.error instanceof Error ? confirmPaymentMutation.error.message : 'Не удалось проверить оплату'}</p>
       )}
 
-      {walkInOpen && (
+      {canManageBookings && walkInOpen && (
         <Card padding="lg">
           <div className="flex items-center gap-2">
             <UserPlus size={18} />
@@ -298,7 +299,7 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
                 </div>
                 <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm text-txt-secondary">
                   <span className="inline-flex items-center gap-1.5"><CalendarClock size={14} /> {formatDate(booking.date)} · {booking.time}</span>
-                  <span className="inline-flex items-center gap-1.5"><Phone size={14} /> {booking.patientPhone}</span>
+                  {booking.patientPhone && <span className="inline-flex items-center gap-1.5"><Phone size={14} /> {booking.patientPhone}</span>}
                   {booking.durationMin && <span>{booking.durationMin} мин</span>}
                 </div>
                 <div className="mt-3 text-sm text-txt-primary">{booking.study?.name || 'Исследование'}</div>
@@ -344,7 +345,7 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
                       Выставить QR
                     </Button>
                   )}
-                {nextAction(booking.status).map((action) => (
+                {canManageBookings && nextAction(booking.status).map((action) => (
                   <Button
                     key={action.value}
                     variant={action.value === 'declined' ? 'secondary' : 'primary'}
