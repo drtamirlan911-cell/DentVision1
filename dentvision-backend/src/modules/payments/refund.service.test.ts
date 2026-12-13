@@ -388,7 +388,7 @@ describe('refundPayment', () => {
     expect(tx.schoolEnrollment.updateMany).not.toHaveBeenCalled();
   });
 
-  it('fails closed when the payment is not linked to the student's canonical enrollment snapshot', async () => {
+  it("fails closed when the payment is not linked to the student's canonical enrollment snapshot", async () => {
     paidAcademyEnrollmentPayment();
     tx.schoolEnrollment.findFirst.mockResolvedValueOnce(null);
 
