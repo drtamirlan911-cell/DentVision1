@@ -54,7 +54,7 @@ async function activateSeededClinicWorkspace(page: Page) {
 }
 async function login(page: Page) {
   await gotoStable(page, `${BASE_URL}/login?role=owner`);
-  await page.locator('input[autocomplete="username"]').fill(E2E_USER);
+  await page.locator('input[type="email"]').fill(E2E_USER);
   await page.locator('input[autocomplete="current-password"]').fill(E2E_PASSWORD);
   await page.getByRole('button', { name: 'Войти в DentVision' }).click();
   await page.waitForURL(/\/ai(?:$|[?#])/, { timeout: 30000 });
