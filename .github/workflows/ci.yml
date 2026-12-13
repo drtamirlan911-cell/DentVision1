@@ -188,6 +188,9 @@ jobs:
       - name: Apply dental laboratory material lots and case consumption
         run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261125090000_dental_lab_material_lots_and_case_consumption/migration.sql
         working-directory: dentvision-backend
+      - name: Apply standalone dental-lab practice CRM and direct B2B orders
+        run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261213120000_dental_lab_direct_orders/migration.sql
+        working-directory: dentvision-backend
       - name: Apply supplier shipment and proof-of-delivery records
         run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261121200000_supplier_shipment_delivery_evidence/migration.sql
         working-directory: dentvision-backend

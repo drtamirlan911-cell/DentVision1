@@ -21,6 +21,7 @@ import { canLabManageFinance, canLabManageShipment, canLabMemberChangeStatus, ca
 import { isLabCoordinatorRole, isLabTechnicianRole, dentalLabInquiryBranchScope } from './labPlatform.authorization.js';
 import { isDentalLabInquiryTransitionAllowed, isPublishedDentalLabSettings } from './dentalLabPublicIntake.js';
 import { calculateMaterialCostMinor, materialConsumptionFingerprint, parseDentalLabMaterialDraft, parseMaterialQuantityMilli } from './dentalLabMaterials.js';
+import { allowedDentalLabDirectOrderTransitions, canChangeDentalLabDirectOrderStatus, resolveDentalLabDirectOrderReadScope, isDentalLabDirectOrderTransitionAllowed } from './dentalLabDirectOrders.js';
 
 export const labPlatformRouter = Router();
 labPlatformRouter.use(authenticate);
@@ -1117,6 +1118,189 @@ labPlatformRouter.patch('/inquiries/:id', async (req: AuthRequest, res) => {
   } catch (error) {
     console.error('[LabPlatform] inquiry update error:', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось обновить коммерческое обращение' } satisfies ApiResponse);
+  }
+});
+
+
+labPlatformRouter.get('/direct-orders', async (req: AuthRequest, res) => {
+  try {
+    const membership = await resolveLab(req);
+    if (!membership || !canLabMemberReadOrders(membership.role)) {
+      return res.status(403).json({ ok: false, error: 'Нет доступа к производственной очереди лаборатории' } satisfies ApiResponse);
+    }
+    const scope = resolveDentalLabDirectOrderReadScope({
+      role: membership.role, labId: membership.labId, userId: req.user!.id, branchIds: req.user?.branchIds || [],
+    });
+    if (!scope) return res.status(403).json({ ok: false, error: 'Нет доступа к прямым B2B-заказам' } satisfies ApiResponse);
+    const status = req.query.status ? String(req.query.status).trim() : undefined;
+    if (status && !['accepted', 'in_progress', 'qc', 'ready', 'remake', 'delayed', 'cancelled', 'completed'].includes(status)) {
+      return res.status(400).json({ ok: false, error: 'Недопустимый статус прямого заказа' } satisfies ApiResponse);
+    }
+    const rows = await prisma.dentalLabDirectOrder.findMany({
+      where: { ...(scope as any), ...(status ? { status } : {}) },
+      include: {
+        branch: { select: { id: true, name: true } },
+        customer: { select: { practiceName: true, contactName: true, contactPhone: true, contactEmail: true } },
+        service: { select: { id: true, name: true } },
+        events: { orderBy: { createdAt: 'desc' }, take: 5 },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    const limitedContact = isLabTechnicianRole(membership.role) || isLabLogisticsRole(membership.role);
+    return res.json({
+      ok: true,
+      data: rows.map((order) => ({
+        id: order.id,
+        inquiryId: order.inquiryId,
+        source: order.source,
+        practiceName: order.practiceNameSnapshot,
+        contactName: limitedContact ? null : order.contactNameSnapshot,
+        contactPhone: limitedContact ? null : order.contactPhoneSnapshot,
+        contactEmail: limitedContact ? null : order.contactEmailSnapshot,
+        doctorName: order.doctorNameSnapshot,
+        serviceId: order.serviceId,
+        serviceName: order.serviceNameSnapshot || order.service?.name || null,
+        requestedMaterial: order.requestedMaterial,
+        quantity: order.quantity,
+        requestedDueDate: order.requestedDueDate,
+        specification: order.specification,
+        acceptedAmountMinor: order.acceptedAmountMinor.toString(),
+        quotedTurnaroundDays: order.quotedTurnaroundDays,
+        quoteNote: order.quoteNoteSnapshot,
+        status: order.status,
+        paymentStatus: order.paymentStatus,
+        branchId: order.branchId,
+        branchName: order.branch?.name || null,
+        assignedTechnicianId: order.assignedTechnicianId,
+        acceptedAt: order.acceptedAt,
+        targetCompletionAt: order.targetCompletionAt,
+        completedAt: order.completedAt,
+        allowedTransitions: allowedDentalLabDirectOrderTransitions({
+          role: membership.role,
+          userId: req.user!.id,
+          assignedTechnicianId: order.assignedTechnicianId,
+          fromStatus: order.status as any,
+        }),
+        events: order.events.map((event) => ({
+          id: event.id, fromStatus: event.fromStatus, toStatus: event.toStatus,
+          actorType: event.actorType, note: event.note, createdAt: event.createdAt,
+        })),
+      })),
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[LabPlatform] direct B2B orders read error:', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить самостоятельные B2B-заказы' } satisfies ApiResponse);
+  }
+});
+
+labPlatformRouter.patch('/direct-orders/:id/status', async (req: AuthRequest, res) => {
+  try {
+    const membership = await resolveLab(req);
+    if (!membership) return res.status(403).json({ ok: false, error: 'Нет доступа к лаборатории' } satisfies ApiResponse);
+    const scope = resolveDentalLabDirectOrderReadScope({
+      role: membership.role, labId: membership.labId, userId: req.user!.id, branchIds: req.user?.branchIds || [],
+    });
+    if (!scope) return res.status(403).json({ ok: false, error: 'Нет доступа к прямым B2B-заказам' } satisfies ApiResponse);
+    const orderId = String(req.params.id || '').trim();
+    const nextStatus = String(req.body?.status || '').trim().toLowerCase();
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 1500) : '';
+    if (!orderId || !nextStatus) return res.status(400).json({ ok: false, error: 'Укажите заказ и следующий статус' } satisfies ApiResponse);
+
+    const outcome = await prisma.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe('SELECT "id" FROM "dental_lab_direct_orders" WHERE "id"=$1 AND "labId"=$2 FOR UPDATE', orderId, membership.labId);
+      const current = await tx.dentalLabDirectOrder.findFirst({ where: { id: orderId, ...(scope as any) } });
+      if (!current) return { kind: 'not_found' as const };
+      if (!isDentalLabDirectOrderTransitionAllowed(current.status, nextStatus)) {
+        return { kind: 'invalid_transition' as const, currentStatus: current.status };
+      }
+      if (!canChangeDentalLabDirectOrderStatus({
+        role: membership.role, userId: req.user!.id, assignedTechnicianId: current.assignedTechnicianId,
+        fromStatus: current.status, toStatus: nextStatus,
+      })) return { kind: 'forbidden' as const };
+
+      const updated = await tx.dentalLabDirectOrder.update({
+        where: { id: current.id },
+        data: { status: nextStatus, ...(nextStatus === 'completed' ? { completedAt: new Date() } : {}) },
+      });
+      await tx.dentalLabDirectOrderEvent.create({
+        data: {
+          id: uid(), directOrderId: current.id, fromStatus: current.status, toStatus: nextStatus,
+          actorType: 'STAFF', actorUserId: req.user!.id, note: note || null,
+        },
+      });
+      await writeAuditLog({
+        action: 'DENTAL_LAB_DIRECT_ORDER_STATUS_CHANGED',
+        entity: 'dental_lab_direct_order',
+        entityId: current.id,
+        details: { laboratoryId: membership.labId, branchId: current.branchId, fromStatus: current.status, toStatus: nextStatus },
+        userId: req.user!.id,
+      }, tx);
+      return { kind: 'updated' as const, order: updated, previousStatus: current.status };
+    });
+    if (outcome.kind === 'not_found') return res.status(404).json({ ok: false, error: 'B2B-заказ не найден в доступном филиале' } satisfies ApiResponse);
+    if (outcome.kind === 'forbidden') return res.status(403).json({ ok: false, error: 'Эта роль не может выполнить данный переход' } satisfies ApiResponse);
+    if (outcome.kind === 'invalid_transition') return res.status(409).json({ ok: false, error: 'Недопустимый переход статуса B2B-заказа', currentStatus: outcome.currentStatus } satisfies ApiResponse);
+
+    emit('dentalLab.direct_order.status_changed', {
+      directOrderId: outcome.order.id, labId: membership.labId, branchId: outcome.order.branchId || undefined,
+      fromStatus: outcome.previousStatus, toStatus: outcome.order.status, userId: req.user!.id,
+    });
+    return res.json({ ok: true, data: { id: outcome.order.id, status: outcome.order.status, completedAt: outcome.order.completedAt } } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[LabPlatform] direct B2B order status update error:', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось изменить статус самостоятельного заказа' } satisfies ApiResponse);
+  }
+});
+
+labPlatformRouter.patch('/direct-orders/:id/technician', async (req: AuthRequest, res) => {
+  try {
+    const membership = await resolveLab(req);
+    if (!membership || !isLabManagerRole(membership.role)) {
+      return res.status(403).json({ ok: false, error: 'Назначать техника может только руководитель лаборатории' } satisfies ApiResponse);
+    }
+    const scope = resolveDentalLabDirectOrderReadScope({
+      role: membership.role, labId: membership.labId, userId: req.user!.id, branchIds: req.user?.branchIds || [],
+    });
+    if (!scope) return res.status(403).json({ ok: false, error: 'Нет доступа к филиалу заказа' } satisfies ApiResponse);
+    const orderId = String(req.params.id || '').trim();
+    const technicianId = req.body?.technicianId == null || req.body?.technicianId === '' ? null : String(req.body.technicianId).trim();
+    if (!orderId) return res.status(400).json({ ok: false, error: 'Укажите заказ' } satisfies ApiResponse);
+    if (technicianId) {
+      const technician = await prisma.laboratoryMember.findFirst({
+        where: { labId: membership.labId, userId: technicianId }, select: { role: true },
+      });
+      if (!technician || !isLabTechnicianRole(technician.role)) {
+        return res.status(400).json({ ok: false, error: 'Выбранный сотрудник не является техником этой лаборатории' } satisfies ApiResponse);
+      }
+    }
+    const outcome = await prisma.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe('SELECT "id" FROM "dental_lab_direct_orders" WHERE "id"=$1 AND "labId"=$2 FOR UPDATE', orderId, membership.labId);
+      const current = await tx.dentalLabDirectOrder.findFirst({ where: { id: orderId, ...(scope as any) } });
+      if (!current) return { kind: 'not_found' as const };
+      const updated = await tx.dentalLabDirectOrder.update({ where: { id: orderId }, data: { assignedTechnicianId: technicianId } });
+      await tx.dentalLabDirectOrderEvent.create({
+        data: {
+          id: uid(), directOrderId: orderId, fromStatus: current.status, toStatus: current.status,
+          actorType: 'STAFF', actorUserId: req.user!.id,
+          note: technicianId ? 'Исполнитель назначен.' : 'Исполнитель снят с заказа.',
+        },
+      });
+      await writeAuditLog({
+        action: 'DENTAL_LAB_DIRECT_ORDER_TECHNICIAN_ASSIGNED',
+        entity: 'dental_lab_direct_order',
+        entityId: orderId,
+        details: { laboratoryId: membership.labId, branchId: current.branchId, assignedTechnicianId: technicianId },
+        userId: req.user!.id,
+      }, tx);
+      return { kind: 'updated' as const, order: updated };
+    });
+    if (outcome.kind === 'not_found') return res.status(404).json({ ok: false, error: 'B2B-заказ не найден в доступном филиале' } satisfies ApiResponse);
+    emit('dentalLab.direct_order.technician_assigned', { directOrderId: orderId, labId: membership.labId, technicianId: technicianId || undefined, userId: req.user!.id });
+    return res.json({ ok: true, data: { id: orderId, assignedTechnicianId: outcome.order.assignedTechnicianId } } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[LabPlatform] direct B2B technician assignment error:', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось назначить исполнителя' } satisfies ApiResponse);
   }
 });
 

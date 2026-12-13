@@ -18,11 +18,23 @@ describe('public dental-lab B2B acquisition contract', () => {
     const create = routes.slice(start);
     expect(create).toContain("source: 'DIRECT_B2B'");
     expect(create).toContain('privacyNoticeAcceptedAt');
+    expect(create).toContain('dentalLabBusinessCustomer.upsert');
+    expect(create).toContain('quoteAccessTokenHash: quoteCredential.accessTokenHash');
+    expect(create).toContain('quoteAccessToken: quoteCredential.accessToken');
     expect(create).not.toContain('clinicId');
     expect(create).not.toContain('patientId');
     expect(create).not.toContain('patientName');
     expect(create).not.toContain('INSERT INTO "lab_orders"');
     expect(create).toContain('branchResolution.branchId');
+  });
+  it('supports credentialed quote status and acceptance without URL secrets', () => {
+    expect(routes).toContain("publicDentalLabRouter.post('/dental-labs/inquiries/:id/status'");
+    expect(routes).toContain("publicDentalLabRouter.post('/dental-labs/inquiries/:id/accept'");
+    expect(routes).toContain('verifyDentalLabQuoteAccessCredential(accessToken, inquiry.quoteAccessTokenHash)');
+    expect(routes).toContain('tx.dentalLabDirectOrder.create');
+    expect(routes).toContain('tx.dentalLabDirectOrderEvent.create');
+    expect(routes).toContain("paymentStatus: 'unpaid'");
+    expect(routes).toContain('where: { inquiryId: inquiry.id }');
   });
   it('keeps contact and work details out of notifications and event payloads', () => {
     expect(routes).toContain("emit('dentalLab.inquiry.created'");
@@ -36,6 +48,10 @@ describe('public dental-lab B2B acquisition contract', () => {
   it('provides a separate authenticated partner inbox and branch-aware scope', () => {
     expect(platform).toContain("labPlatformRouter.get('/inquiries'");
     expect(platform).toContain("labPlatformRouter.patch('/inquiries/:id'");
+    expect(platform).toContain("labPlatformRouter.get('/direct-orders'");
+    expect(platform).toContain("labPlatformRouter.patch('/direct-orders/:id/status'");
+    expect(platform).toContain("labPlatformRouter.patch('/direct-orders/:id/technician'");
+    expect(platform).toContain('resolveDentalLabDirectOrderReadScope');
     expect(platform).toContain('isLabManagerRole(membership.role)');
     expect(platform).toContain('branchIds');
     expect(platform).toContain('FOR UPDATE');
