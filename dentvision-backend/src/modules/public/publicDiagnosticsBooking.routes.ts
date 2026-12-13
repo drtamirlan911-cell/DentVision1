@@ -3,6 +3,7 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import prisma from '../../lib/prisma.js';
 import { uid } from '../../lib/helpers.js';
+import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
 import { tengeToMinor } from '../../lib/money.js';
 import { authenticate } from '../../middleware/auth.js';
 import { emit } from '../../lib/events.js';
@@ -445,12 +446,24 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
       ...booking,
       payment: latestPaymentByBooking.get(booking.id) || null,
     }));
+    const canManageBilling = Boolean(access.superAdmin) || access.roleKeys.some((key) => {
+      const definition = PARTNER_ROLE_BY_KEY[String(key || '').toUpperCase()];
+      return definition?.family === 'DIAGNOSTIC_CENTER' && definition.permissions.includes('billing.manage');
+    });
 
     const counts = await Promise.all(
       [...allowedStatuses].map(async (value) => [value, await (prisma as any).diagnosticBooking.count({ where: { ...bookingScope, status: value } })] as const),
     );
 
-    return res.json({ ok: true, data: { bookings: bookingsWithPayment, counts: Object.fromEntries(counts), branchScope: access.scope === 'branch' ? access.branchId : null } });
+    return res.json({
+      ok: true,
+      data: {
+        bookings: bookingsWithPayment,
+        counts: Object.fromEntries(counts),
+        branchScope: access.scope === 'branch' ? access.branchId : null,
+        capabilities: { canManageBilling },
+      },
+    });
   } catch (error) {
     console.error('[Diagnostics] center booking inbox', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось загрузить заявки' });
