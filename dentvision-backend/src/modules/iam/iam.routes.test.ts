@@ -223,8 +223,9 @@ describe('IAM partner context archive and legacy branch protection', () => {
     expect(source).toContain("iamRouter.delete('/members/:userId'");
     expect(source).toContain('getActiveManageablePartnerOrganization');
     expect(source).toContain('isOrganizationMemberRoleAllowed(organization, requestedRole)');
-    expect(source).toContain("String(actor.role).toLowerCase() !== 'owner'");
-    expect(source).toContain("String(target.role).toLowerCase() === 'owner'");
+    expect(source).toContain("const ownerRole = organization.type === 'EMPLOYER' ? 'employer_owner' : 'owner'");
+    expect(source).toContain("String(actor.role).toLowerCase() !== ownerRole");
+    expect(source).toContain("String(target.role).toLowerCase() === ownerRole");
     expect(source).toContain("organization.member_removed");
     expect(source).toContain("organization.member_role_changed");
     expect(source).toContain('await auditFromReq(req, {');
