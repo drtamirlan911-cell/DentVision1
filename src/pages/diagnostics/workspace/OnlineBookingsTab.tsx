@@ -465,14 +465,14 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
                       <div className="mt-4 space-y-2 rounded-lg border border-bdr-subtle bg-surface-1 p-3">
                         <p className="text-sm font-semibold text-txt-primary">Подписание заключения рентгенологом</p>
                         <label className="block space-y-1 text-xs text-txt-muted">Описание исследования
-                          <textarea value={reportDrafts[booking.encounter.id] || ''} onChange={(event) => setReportDrafts((current) => ({ ...current, [booking.encounter!.id]: event.target.value }))} rows={4} maxLength={20000} className="w-full rounded-lg border border-bdr-subtle bg-surface-raised p-3 text-sm text-txt-primary" placeholder="Опишите методику, находки и значимые особенности…" />
+                          <textarea value={reportDrafts[booking.encounter!.id] || ''} onChange={(event) => setReportDrafts((current) => ({ ...current, [booking.encounter!.id]: event.target.value }))} rows={4} maxLength={20000} className="w-full rounded-lg border border-bdr-subtle bg-surface-raised p-3 text-sm text-txt-primary" placeholder="Опишите методику, находки и значимые особенности…" />
                         </label>
                         <label className="block space-y-1 text-xs text-txt-muted">Заключение
-                          <textarea value={conclusionDrafts[booking.encounter.id] || ''} onChange={(event) => setConclusionDrafts((current) => ({ ...current, [booking.encounter!.id]: event.target.value }))} rows={2} maxLength={5000} className="w-full rounded-lg border border-bdr-subtle bg-surface-raised p-3 text-sm text-txt-primary" placeholder="Краткий клинический вывод…" />
+                          <textarea value={conclusionDrafts[booking.encounter!.id] || ''} onChange={(event) => setConclusionDrafts((current) => ({ ...current, [booking.encounter!.id]: event.target.value }))} rows={2} maxLength={5000} className="w-full rounded-lg border border-bdr-subtle bg-surface-raised p-3 text-sm text-txt-primary" placeholder="Краткий клинический вывод…" />
                         </label>
                         <div className="flex justify-end">
-                          <Button size="sm" disabled={reportMutation.isPending || (reportDrafts[booking.encounter.id] || '').trim().length < 30 || (conclusionDrafts[booking.encounter.id] || '').trim().length < 5}
-                            onClick={() => reportMutation.mutate({ encounterId: booking.encounter!.id, reportText: reportDrafts[booking.encounter.id] || '', conclusion: conclusionDrafts[booking.encounter.id] || '' })}>
+                          <Button size="sm" disabled={reportMutation.isPending || (reportDrafts[booking.encounter!.id] || '').trim().length < 30 || (conclusionDrafts[booking.encounter!.id] || '').trim().length < 5}
+                            onClick={() => reportMutation.mutate({ encounterId: booking.encounter!.id, reportText: reportDrafts[booking.encounter!.id] || '', conclusion: conclusionDrafts[booking.encounter!.id] || '' })}>
                             {reportMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
                             Подписать и завершить
                           </Button>
