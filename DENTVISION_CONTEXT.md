@@ -1161,3 +1161,32 @@ PARTNER-003 verifies only the current basic handoff and production path. It does
 ## Medical-laboratory direct-origin lifecycle — 2026-12-12
 
 PR #364 extends the walk-in enquiry path into a controlled partner-owned laboratory order. LaboratoryTest directOrderingEnabled is opt-in and defaults to false; prescriptionRequired defaults to true. Only canonical medical-lab owner/admin roles may configure this policy. A test cannot be enabled for direct orders while a prescription is required. Conversion is limited to a contacted WALK_IN intake, recorded privacy acknowledgement, staff-confirmed identity check, valid specimen type, and preparation acknowledgement when instructions exist. It creates a medical-lab order with a nullable clinic link, no Patient row, no clinic/referral/doctor surrogate, a unique source-intake link, laboratory branch ownership, and the existing specimen/result/QC/verification lifecycle. Direct orders remain visible only in the owning laboratory context. This is not a public medical-lab booking funnel and does not complete patient result delivery, clinical/legal eligibility review, payment collection, or settlement; those remain release gates.
+
+
+
+## 2026-12-13 — Canonical integration and current verification checkpoint
+
+**Repository and integration truth**
+- Canonical repository: `drtamirlan911-cell/DentVision1`; base branch: `main`.
+- PR #355 was merged into `main` on 2026-12-12. The historical recovery ref `backup/pr355-preserve-20261212` remains preserved; do not replay its changes.
+- PR #364 (`feat/supplier-delivery-zone-mainline-20261212` → `main`) is the only open integration candidate. PR #363 and #365 are closed without independent merges; their intended auth and control-document content is carried in the #364 integration line. Keep one PR and one feature branch; do not create duplicate integration targets.
+- Before this documentation reconciliation, the #364 feature branch was 149 commits ahead and 0 behind `main`. Its current code checkpoint after the E2E selector correction was `22558f200fa54dbcfdc449b5b9a3f4efacda15cb`; the next documentation commit will move the candidate head and require fresh exact-head checks.
+
+**E2E root cause confirmed and corrected**
+- Login now renders an email credential input (`type="email"`, `autocomplete="email"`). The CI E2E setup still searched for the obsolete `input[autocomplete="username"]`, so browser login helpers waited for a field that no longer existed.
+- On the prior candidate checkpoint, core E2E had 264 passed / 5 skipped / 5 failed; Browser UX had 4 failures; Mobile Design had 8 passed / 8 failed. All reported failures were 180-second `locator.fill` timeouts on that obsolete selector. The login failure screenshot showed the actual Email field; this was a test/UI contract mismatch, not evidence of a broken login backend.
+- Corrected the selector to `input[type="email"]` in `branch-management.spec.ts`, `notifications.spec.ts`, `ux-coverage.spec.ts`, `mobile-design-gate.spec.ts` and `role-design-gate.spec.ts` (six occurrences total). No login policy, auth requirement, timeout, assertion or RBAC check was relaxed.
+- CI, Quality Gate and RB-034 were started for the corrected code HEAD. Their results must be read again after this documentation update because it creates a new branch HEAD.
+
+**Current product boundaries — do not overstate completion**
+- Clinic and partner workspaces use the scoped IAM and branch/resource boundaries. Individual employee overrides are organization-scoped INHERIT/ALLOW/DENY with expiry and audit; DENY wins, a grantor cannot grant beyond their own authority, and personal permission does not substitute for branch membership or assigned-resource ownership.
+- Diagnostic center: public booking and branch-scoped intake are present; clinic-free center-owned encounters, study/modality workflow, signed result release, direct patient payment/refund and complete history remain incomplete.
+- Medical laboratory: controlled WALK_IN intake can convert to a lab-owned direct order with no fabricated Clinic/Patient/referral/doctor row, preserving lab/branch ownership and specimen/QC/validation controls. Public discovery/online self-booking, customer-facing result delivery, direct payment/refund and settlement remain incomplete.
+- Dental laboratory: direct external-practice quote retrieval and fixed-quote acceptance create a standalone B2B manufacturing order; role/branch-scoped production/QC/rework is present. Customer account/history, secure CAD/CAM files, shipment/tracking/proof, invoice/tax, customer payment/refund and payout/settlement remain incomplete.
+- Supplier Marketplace checkout is still preview-only for delivery economics; Shop DentCash redemption remains blocked until mixed-seller proceeds, refunds and settlement reconcile. Seller returns, payouts and end-to-end independent repeat purchasing remain release blockers.
+- Academy and employer public acquisition exists in part; full independently acquired learner/employer lifecycle and financial acceptance remain open.
+
+**Verification and release**
+- Previous #364 candidate run: frontend lint, backend lint, TypeScript/build/project-map checks and the full unit-test step succeeded; Quality Gate and RB-034 succeeded; Vercel status was successful. The E2E gates did not pass, and Role/Context, Visual Agent and owner journeys were not certified.
+- New checks are mandatory on the latest #364 HEAD. RB-029, RB-031, RB-033, RB-035, approved staging/backup-restore, Kazakhstan legal/EDS, live payment-provider acceptance, complete refund/settlement, DICOM/PACS/LIS, physical Android and operator sign-off remain open or unverified.
+- **Release remains NOT READY.** No direct `main` write, PR merge, production/staging database change, PHI operation, live payment, legal signature or production deployment was performed in this checkpoint.
