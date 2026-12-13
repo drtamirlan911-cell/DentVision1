@@ -8,7 +8,7 @@ import { parseTengeToMinor, serializeBigInt } from '../../lib/money.js';
 import { getOrCreateWallet } from '../finance/finance.service.js';
 import { availableBalanceMinor, requestPayout, PayoutError } from '../finance/payout.service.js';
 import { getPartnerEconomicsTransparency } from '../finance/partner-economics.service.js';
-import { publish } from '../../lib/events.js';
+import { publish, emit } from '../../lib/events.js';
 import { assertClinicOrgAccess } from '../../lib/orgContext.js';
 import { resolveClinicAccess as resolveClinicSubscriptionAccess } from '../billing/planEntitlements.js';
 import { uid } from '../../lib/helpers.js';

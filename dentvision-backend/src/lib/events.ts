@@ -55,7 +55,7 @@ export interface DomainEventMap {
   'medicalLabSpecimen.aliquot_created': { orderId: string; specimenId: string; parentSpecimenId: string; labId: string; userId: string };
   'medicalLabDirectIntake.created': { intakeId: string; labId: string; branchId: string; testId: string; source: 'WALK_IN' | 'PUBLIC_ONLINE'; userId?: string };
   'medicalLabDirectIntake.statusChanged': { intakeId: string; labId: string; status: string; userId?: string };
-  'dentalLab.inquiry.created': { inquiryId: string; labId: string; branchId?: string; source: 'PUBLIC_B2B'; userId?: string };
+  'dentalLab.inquiry.created': { inquiryId: string; labId: string; branchId?: string; source: 'DIRECT_B2B'; userId?: string };
   'dentalLab.inquiry.status_changed': { inquiryId: string; labId: string; branchId?: string | null; fromStatus: string; toStatus: string; userId?: string };
   'growth.event': GrowthEventPayload;
 }
