@@ -38,6 +38,9 @@ type OnlineBooking = {
     deliveredAt?: string | null
     canSignResult?: boolean
     result?: { id?: string; conclusion?: string; signedAt?: string; version?: number } | null
+    deliveryMethod?: 'IN_PERSON' | 'PRINTED' | null
+    deliveryRecipientSnapshot?: string | null
+    deliveryConfirmedAt?: string | null
   } | null
 }
 
@@ -93,7 +96,6 @@ function encounterNextAction(status: string) {
   if (status === 'ACCEPTED') return [{ value: 'SCHEDULED', label: 'Запланировать' }]
   if (status === 'SCHEDULED') return [{ value: 'PATIENT_ARRIVED', label: 'Пациент прибыл' }]
   if (status === 'PATIENT_ARRIVED') return [{ value: 'IN_PROGRESS', label: 'Начать исследование' }]
-  if (status === 'COMPLETED') return [{ value: 'DELIVERED', label: 'Отметить выдачу результата' }]
   return []
 }
 
@@ -111,6 +113,7 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
   const [assignmentDrafts, setAssignmentDrafts] = useState<Record<string, { operatorUserId: string; radiologistUserId: string; modalityId: string }>>({})
   const [reportDrafts, setReportDrafts] = useState<Record<string, string>>({})
   const [conclusionDrafts, setConclusionDrafts] = useState<Record<string, string>>({})
+  const [deliveryDrafts, setDeliveryDrafts] = useState<Record<string, { method: 'IN_PERSON' | 'PRINTED'; recipient: string }>>({})
   const queryKey = ['diagnostics', 'online-bookings', centerId]
 
   const query = useQuery({
@@ -214,11 +217,16 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
   })
 
   const encounterStatusMutation = useMutation({
-    mutationFn: ({ encounterId, status }: { encounterId: string; status: string }) =>
+    mutationFn: ({ encounterId, status, deliveryMethod, deliveryRecipient }: {
+      encounterId: string; status: string; deliveryMethod?: 'IN_PERSON' | 'PRINTED'; deliveryRecipient?: string;
+    }) =>
       apiRequest(`/api/public/diagnostics/center/${encodeURIComponent(centerId)}/encounters/${encodeURIComponent(encounterId)}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({
+          status, deliveryMethod, deliveryRecipient,
+          ...(status === 'DELIVERED' ? { deliveryConfirmed: true } : {}),
+        }),
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey }),
   })
@@ -481,6 +489,50 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
                     )}
                     {booking.encounter.result?.conclusion && (
                       <p className="mt-3 rounded-lg bg-surface-1 p-3 text-sm text-txt-secondary">{booking.encounter.result.conclusion}</p>
+                    )}
+                    {booking.encounter.status === 'COMPLETED' && (canManageAssignments || booking.encounter.canSignResult) && (
+                      <div className="mt-4 space-y-2 rounded-lg border border-bdr-subtle bg-surface-1 p-3">
+                        <p className="text-sm font-semibold text-txt-primary">Подтверждение выдачи заключения</p>
+                        {(() => {
+                          const delivery = deliveryDrafts[booking.encounter!.id] || { method: 'IN_PERSON' as const, recipient: '' }
+                          return (
+                            <>
+                              <label className="block space-y-1 text-xs text-txt-muted">Способ передачи
+                                <select value={delivery.method} onChange={(event) => setDeliveryDrafts((current) => ({
+                                  ...current,
+                                  [booking.encounter!.id]: { ...delivery, method: event.target.value as 'IN_PERSON' | 'PRINTED' },
+                                }))} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-raised px-3 text-sm text-txt-primary">
+                                  <option value="IN_PERSON">Лично пациенту / представителю</option>
+                                  <option value="PRINTED">Печатный документ</option>
+                                </select>
+                              </label>
+                              <label className="block space-y-1 text-xs text-txt-muted">Фактический получатель
+                                <input value={delivery.recipient} onChange={(event) => setDeliveryDrafts((current) => ({
+                                  ...current,
+                                  [booking.encounter!.id]: { ...delivery, recipient: event.target.value },
+                                }))} maxLength={180} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-raised px-3 text-sm text-txt-primary" placeholder="ФИО получателя" />
+                              </label>
+                              <div className="flex justify-end">
+                                <Button size="sm" disabled={encounterStatusMutation.isPending || delivery.recipient.trim().length < 2}
+                                  onClick={() => encounterStatusMutation.mutate({
+                                    encounterId: booking.encounter!.id,
+                                    status: 'DELIVERED',
+                                    deliveryMethod: delivery.method,
+                                    deliveryRecipient: delivery.recipient.trim(),
+                                  })}>
+                                  {encounterStatusMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                                  Подтвердить выдачу
+                                </Button>
+                              </div>
+                            </>
+                          )
+                        })()}
+                      </div>
+                    )}
+                    {booking.encounter.status === 'DELIVERED' && booking.encounter.deliveryConfirmedAt && (
+                      <p className="mt-3 text-xs text-txt-muted">
+                        Передано: {booking.encounter.deliveryRecipientSnapshot || 'получатель не указан'} · {booking.encounter.deliveryMethod === 'PRINTED' ? 'печатный документ' : 'личная передача'} · {formatDate(booking.encounter.deliveryConfirmedAt)}
+                      </p>
                     )}
                   </div>
                 )}
