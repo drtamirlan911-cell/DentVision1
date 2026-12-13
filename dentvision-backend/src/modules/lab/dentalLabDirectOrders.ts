@@ -30,6 +30,11 @@ export function canViewDentalLabDirectOrderCommercials(role: unknown): boolean {
   return isLabManagerRole(role);
 }
 
+/** Free-text workflow notes may contain commercial contacts or terms; share them with managers only. */
+export function projectDentalLabDirectOrderEventNote(note: string | null, role: unknown): string | null {
+  return canViewDentalLabDirectOrderCommercials(role) ? note : null;
+}
+
 export function projectDentalLabDirectOrderCommercialFields(
   order: {
     contactNameSnapshot: string | null;
