@@ -5,15 +5,18 @@ import { resolveUserPermissionPolicy } from '../../lib/resolvePermissions.js';
 export type CenterBookingAccess =
   | { scope: 'organization'; organizationId: string; roleKeys: string[]; permissions: string[]; superAdmin?: boolean }
   | { scope: 'branch'; organizationId: string; branchId: string; roleKeys: string[]; permissions: string[]; superAdmin?: false }
+  | { scope: 'assigned'; organizationId: string; userId: string; roleKeys: string[]; permissions: string[]; superAdmin?: false }
 
 export type BranchResolution =
   | { ok: true; branchId: string | null }
   | { ok: false; reason: 'BRANCH_REQUIRED' | 'BRANCH_INVALID' };
 
 const ORGANIZATION_BOOKING_ROLES = new Set(['DIAGNOSTIC_OWNER', 'DIAGNOSTIC_ADMIN']);
-const BRANCH_BOOKING_ROLES = new Set(['DIAGNOSTIC_MANAGER', 'DIAGNOSTIC_OPERATOR', 'DIAGNOSTIC_RECEPTION']);
+const BRANCH_BOOKING_ROLES = new Set(['DIAGNOSTIC_MANAGER', 'DIAGNOSTIC_OPERATOR', 'DIAGNOSTIC_RECEPTION', 'RADIOLOGY_TECHNICIAN']);
+const ASSIGNED_BOOKING_ROLES = new Set(['RADIOLOGIST']);
+const READ_ONLY_ORGANIZATION_ROLES = new Set(['DIAGNOSTIC_QUALITY']);
 
-export function resolveCenterBookingRoleScope(roleKeys: readonly string[]): 'organization' | 'branch' | null {
+export function resolveCenterBookingRoleScope(roleKeys: readonly string[]): 'organization' | 'branch' | 'assigned' | null {
   const normalized = roleKeys.map((key) => String(key || '').trim().toUpperCase());
   if (normalized.some((key) => ORGANIZATION_BOOKING_ROLES.has(key) && Boolean(PARTNER_ROLE_BY_KEY[key]?.permissions.includes('diagnostics.write')))) return 'organization';
   // Finance is allowed to read the direct-booking payment queue at organization
@@ -22,12 +25,16 @@ export function resolveCenterBookingRoleScope(roleKeys: readonly string[]): 'org
     const definition = PARTNER_ROLE_BY_KEY[key];
     return definition?.family === 'DIAGNOSTIC_CENTER' && definition.permissions.includes('billing.manage');
   })) return 'organization';
+  if (normalized.some((key) => ASSIGNED_BOOKING_ROLES.has(key) && Boolean(PARTNER_ROLE_BY_KEY[key]?.permissions.includes('diagnostics.read')))) return 'assigned';
+  if (normalized.some((key) => READ_ONLY_ORGANIZATION_ROLES.has(key) && Boolean(PARTNER_ROLE_BY_KEY[key]?.permissions.includes('diagnostics.read')))) return 'organization';
   if (normalized.some((key) => BRANCH_BOOKING_ROLES.has(key) && Boolean(PARTNER_ROLE_BY_KEY[key]?.permissions.includes('diagnostics.write')))) return 'branch';
   return null;
 }
 
 export function centerBookingScopeWhere(centerId: string, access: CenterBookingAccess): Record<string, unknown> {
-  return { centerId, ...(access.scope === 'branch' ? { branchId: access.branchId } : {}) };
+  if (access.scope === 'branch') return { centerId, branchId: access.branchId };
+  if (access.scope === 'assigned') return { centerId, encounter: { is: { radiologistUserId: access.userId } } };
+  return { centerId };
 }
 
 /** Uses the effective organization policy, including personal ALLOW/DENY overrides. */
@@ -106,13 +113,26 @@ export async function resolveCenterBookingAccess(user: any, centerId: string): P
     } else if (legacyRole === 'admin') {
       roleKeys = ['DIAGNOSTIC_ADMIN'];
       scope = 'organization';
-    } else if (['manager', 'operator', 'reception', 'registrar', 'diagnostic_reception'].includes(legacyRole)) {
-      roleKeys = ['LEGACY_' + legacyRole.toUpperCase()];
+    } else if (legacyRole === 'radiologist') {
+      roleKeys = ['RADIOLOGIST'];
+      scope = 'assigned';
+    } else if (['manager', 'operator', 'reception', 'registrar', 'diagnostic_reception', 'radiology_technician'].includes(legacyRole)) {
+      roleKeys = [legacyRole === 'radiology_technician' ? 'RADIOLOGY_TECHNICIAN' : 'LEGACY_' + legacyRole.toUpperCase()];
       scope = 'branch';
     }
   }
 
   if (!scope) return null;
+
+  // A radiologist is resource-scoped, not center-wide. Require an active
+  // radiologist profile at this exact center before resolving assigned cases.
+  if (scope === 'assigned') {
+    const radiologist = await prisma.radiologist.findFirst({
+      where: { centerId, userId: user.id, active: true },
+      select: { id: true },
+    });
+    if (!radiologist) return null;
+  }
 
   // Resolve the actual effective permissions for this organization. This is
   // deliberately separate from the role-derived data scope above: explicit
@@ -128,6 +148,7 @@ export async function resolveCenterBookingAccess(user: any, centerId: string): P
   }
   const effectivePermissions = Array.from(permissions);
   if (scope === 'organization') return { scope, organizationId: organization.id, roleKeys, permissions: effectivePermissions };
+  if (scope === 'assigned') return { scope, organizationId: organization.id, userId: user.id, roleKeys, permissions: effectivePermissions };
 
   const selectedBranchId = String(user.branchId || user.assignedBranchId || '').trim();
   const assignedBranchIds = Array.isArray(user.branchIds) ? user.branchIds.filter(Boolean) : [];
