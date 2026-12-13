@@ -409,25 +409,30 @@ publicDiagnosticsBookingRouter.post('/diagnostics/center/:centerId/bookings/walk
     });
     if (conflict) return res.status(409).json({ ok: false, error: 'Это время уже занято в выбранном филиале' });
 
-    const row = await prisma.diagnosticBooking.create({
-      data: {
-        id: uid(),
-        centerId,
-        studyId,
-        patientName,
-        patientPhone,
-        date: visitDate,
-        time,
-        durationMin: study.durationMin,
-        notes,
-        status: 'confirmed',
-        source: 'WALK_IN',
-        branchId: branchResolution.branchId,
-        priceMinorSnapshot: parseTengeToMinor(String(study.price ?? 0)),
-        createdByUserId: req.user!.id,
-        privacyNoticeAcceptedAt: new Date(),
-      },
+    const created = await prisma.$transaction(async (tx) => {
+      const row = await tx.diagnosticBooking.create({
+        data: {
+          id: uid(),
+          centerId,
+          studyId,
+          patientName,
+          patientPhone,
+          date: visitDate,
+          time,
+          durationMin: study.durationMin,
+          notes,
+          status: 'confirmed',
+          source: 'WALK_IN',
+          branchId: branchResolution.branchId,
+          priceMinorSnapshot: parseTengeToMinor(String(study.price ?? 0)),
+          createdByUserId: req.user!.id,
+          privacyNoticeAcceptedAt: new Date(),
+        },
+      });
+      const encounter = await ensureDirectDiagnosticEncounter(tx, row, req.user!.id);
+      return { row, encounter };
     });
+    const { row, encounter } = created;
 
     await emit('diagnostics.booking.created', {
       centerId,
@@ -460,6 +465,7 @@ publicDiagnosticsBookingRouter.post('/diagnostics/center/:centerId/bookings/walk
         status: row.status,
         source: row.source,
         branchId: row.branchId,
+        encounter: encounter ? { id: encounter.id, status: encounter.status } : null,
       },
     });
   } catch (error) {
