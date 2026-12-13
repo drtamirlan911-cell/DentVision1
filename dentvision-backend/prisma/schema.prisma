@@ -330,6 +330,7 @@ model Branch {
   clinicMembers ClinicMember[] @relation("ClinicMemberBranch")
   members       BranchMember[] @relation("BranchMemberBranch")
   labOrders     LabOrder[]
+  dentalLabInquiries DentalLabInquiry[]
   diagnosticBookings DiagnosticBooking[]
 
   @@unique([organizationId, code])
@@ -3344,6 +3345,7 @@ model Laboratory {
   tests     LaboratoryTest[]
   bookings  DiagnosticBooking[]
   dentalServices DentalLabService[]
+  dentalLabInquiries DentalLabInquiry[]
   dentalLabShipments DentalLabShipment[]
   dentalMaterials DentalLabMaterial[]
   dentalMaterialLots DentalLabMaterialLot[]
@@ -3382,10 +3384,45 @@ model DentalLabService {
 
   lab    Laboratory @relation(fields: [labId], references: [id], onDelete: Cascade)
   orders LabOrder[]
+  inquiries DentalLabInquiry[]
 
   @@unique([labId, code])
   @@index([labId, active])
   @@map("dental_lab_services")
+}
+
+model DentalLabInquiry {
+  id                      String   @id
+  labId                   String
+  branchId                String?  @map("branch_id")
+  serviceId               String?
+  source                  String   @default("PUBLIC_B2B")
+  practiceName            String
+  contactName             String
+  contactPhone            String
+  contactEmail            String?
+  doctorName              String?
+  serviceNameSnapshot     String?
+  requestedMaterial       String?
+  quantity                Int      @default(1)
+  requestedDueDate        DateTime?
+  specification           String
+  privacyNoticeAcceptedAt DateTime
+  privacyNoticeVersion    String   @default("dental-lab-b2b-v1")
+  status                  String   @default("new")
+  quotedAmountMinor       BigInt?
+  quotedTurnaroundDays    Int?
+  quoteNote               String?
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  lab     Laboratory        @relation(fields: [labId], references: [id], onDelete: Cascade)
+  branch  Branch?           @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  service DentalLabService? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+
+  @@index([labId, status, createdAt(sort: Desc)])
+  @@index([branchId, createdAt(sort: Desc)])
+  @@map("dental_lab_inquiries")
 }
 
 model DentalLabMaterial {

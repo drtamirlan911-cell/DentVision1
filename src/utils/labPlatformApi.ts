@@ -248,3 +248,43 @@ export const consumeDentalLabOrderMaterial = (orderId: string, body: {
 }) => request<DentalLabCaseMaterial>(`/orders/${encodeURIComponent(orderId)}/material-consumptions`, { method: 'POST', body: JSON.stringify(body) });
 export const reverseDentalLabOrderMaterialConsumption = (orderId: string, consumptionId: string, reason: string) =>
   request<DentalLabCaseMaterial>(`/orders/${encodeURIComponent(orderId)}/material-consumptions/${encodeURIComponent(consumptionId)}/reversal`, { method: 'POST', body: JSON.stringify({ reason }) });
+
+
+export interface DentalLabInquiry {
+  id: string;
+  labId: string;
+  branchId: string | null;
+  branchName: string | null;
+  serviceId: string | null;
+  serviceName: string | null;
+  source: 'PUBLIC_B2B' | string;
+  practiceName: string;
+  contactName: string;
+  contactPhone: string;
+  contactEmail: string | null;
+  doctorName: string | null;
+  requestedMaterial: string | null;
+  quantity: number;
+  requestedDueDate: string | null;
+  specification: string;
+  status: 'new' | 'contacted' | 'quoted' | 'declined' | string;
+  quotedAmountMinor: string | null;
+  quotedTurnaroundDays: number | null;
+  quoteNote: string | null;
+  privacyNoticeAcceptedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+export const getLabPlatformInquiries = () => request<DentalLabInquiry[]>('/inquiries');
+export const updateLabPlatformInquiry = (
+  id: string,
+  body: {
+    status: 'contacted' | 'quoted' | 'declined';
+    quotedAmountTenge?: string;
+    quotedTurnaroundDays?: number;
+    quoteNote?: string;
+  },
+) => request<Pick<DentalLabInquiry, 'id' | 'status' | 'quotedAmountMinor' | 'quotedTurnaroundDays' | 'quoteNote' | 'updatedAt'>>(
+  '/inquiries/' + encodeURIComponent(id),
+  { method: 'PATCH', body: JSON.stringify(body) },
+);

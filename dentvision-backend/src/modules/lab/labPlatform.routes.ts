@@ -18,7 +18,8 @@ import { createNotificationForClinic } from '../../services/notification.service
 import { writeAuditLog } from '../compliance/audit.service.js';
 import { safeErrorKind } from '../../lib/safeError.js';
 import { canLabManageFinance, canLabManageShipment, canLabMemberChangeStatus, canLabMemberReadOrders, isDentalLabWorkspaceOrganizationSettings, isLabLogisticsRole, isLabManagerRole, isLabQualityRole, labMemberOrderReadScope, validateLabQualityControl, validateLabRemakeDecision } from './labPlatform.authorization.js';
-import { isLabCoordinatorRole, isLabTechnicianRole } from './labPlatform.authorization.js';
+import { isLabCoordinatorRole, isLabTechnicianRole, dentalLabInquiryBranchScope } from './labPlatform.authorization.js';
+import { isDentalLabInquiryTransitionAllowed } from './dentalLabPublicIntake.js';
 import { calculateMaterialCostMinor, materialConsumptionFingerprint, parseDentalLabMaterialDraft, parseMaterialQuantityMilli } from './dentalLabMaterials.js';
 
 export const labPlatformRouter = Router();
@@ -962,6 +963,163 @@ labPlatformRouter.post('/payouts', async (req: AuthRequest, res) => {
   } catch (error) {
     console.error('[LabPlatform] payout request error:', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось создать запрос на выплату' } satisfies ApiResponse);
+  }
+});
+
+
+
+/**
+ * External-practice enquiries are commercial leads, not clinic LabOrders.
+ * Only lab managers can read/quote them; branch managers stay in their branch.
+ */
+labPlatformRouter.get('/inquiries', async (req: AuthRequest, res) => {
+  try {
+    const membership = await resolveLab(req);
+    const branchScope = membership
+      ? dentalLabInquiryBranchScope({ role: membership.role, branchIds: req.user?.branchIds || [] })
+      : null;
+    if (!membership || !branchScope) {
+      return res.status(403).json({ ok: false, error: 'Коммерческие обращения доступны руководителю лаборатории или менеджеру назначенного филиала' } satisfies ApiResponse);
+    }
+    const status = req.query.status ? String(req.query.status) : undefined;
+    if (status && !['new', 'contacted', 'quoted', 'declined'].includes(status)) {
+      return res.status(400).json({ ok: false, error: 'Недопустимый статус обращения' } satisfies ApiResponse);
+    }
+    const inquiries = await prisma.dentalLabInquiry.findMany({
+      where: { labId: membership.labId, ...branchScope, ...(status ? { status } : {}) },
+      include: {
+        branch: { select: { id: true, name: true } },
+        service: { select: { id: true, name: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    return res.json({
+      ok: true,
+      data: inquiries.map((inquiry) => ({
+        id: inquiry.id,
+        labId: inquiry.labId,
+        branchId: inquiry.branchId,
+        branchName: inquiry.branch?.name || null,
+        serviceId: inquiry.serviceId,
+        serviceName: inquiry.serviceNameSnapshot || inquiry.service?.name || null,
+        source: inquiry.source,
+        practiceName: inquiry.practiceName,
+        contactName: inquiry.contactName,
+        contactPhone: inquiry.contactPhone,
+        contactEmail: inquiry.contactEmail,
+        doctorName: inquiry.doctorName,
+        requestedMaterial: inquiry.requestedMaterial,
+        quantity: inquiry.quantity,
+        requestedDueDate: inquiry.requestedDueDate,
+        specification: inquiry.specification,
+        status: inquiry.status,
+        quotedAmountMinor: inquiry.quotedAmountMinor?.toString() || null,
+        quotedTurnaroundDays: inquiry.quotedTurnaroundDays,
+        quoteNote: inquiry.quoteNote,
+        privacyNoticeAcceptedAt: inquiry.privacyNoticeAcceptedAt,
+        createdAt: inquiry.createdAt,
+        updatedAt: inquiry.updatedAt,
+      })),
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[LabPlatform] inquiries read error:', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить прямые B2B-обращения' } satisfies ApiResponse);
+  }
+});
+
+labPlatformRouter.patch('/inquiries/:id', async (req: AuthRequest, res) => {
+  try {
+    const membership = await resolveLab(req);
+    const branchScope = membership
+      ? dentalLabInquiryBranchScope({ role: membership.role, branchIds: req.user?.branchIds || [] })
+      : null;
+    if (!membership || !branchScope) {
+      return res.status(403).json({ ok: false, error: 'Изменять коммерческие обращения может только руководитель лаборатории или менеджер назначенного филиала' } satisfies ApiResponse);
+    }
+
+    const inquiryId = String(req.params.id || '').trim();
+    const nextStatus = String(req.body?.status || '').trim().toLowerCase();
+    if (!inquiryId || !['contacted', 'quoted', 'declined'].includes(nextStatus)) {
+      return res.status(400).json({ ok: false, error: 'Укажите допустимый статус обращения' } satisfies ApiResponse);
+    }
+
+    const quoteNote = typeof req.body?.quoteNote === 'string' ? req.body.quoteNote.trim() : '';
+    if (quoteNote.length > 2000 || (nextStatus === 'declined' && quoteNote.length < 5)) {
+      return res.status(400).json({ ok: false, error: 'При отказе укажите причину; примечание не должно превышать 2000 символов' } satisfies ApiResponse);
+    }
+
+    let quotedAmountMinor: bigint | null = null;
+    let quotedTurnaroundDays: number | null = null;
+    if (nextStatus === 'quoted') {
+      try {
+        quotedAmountMinor = parseTengeToMinor(req.body?.quotedAmountTenge);
+      } catch {
+        return res.status(400).json({ ok: false, error: 'Укажите корректную цену предложения в тенге' } satisfies ApiResponse);
+      }
+      quotedTurnaroundDays = Number(req.body?.quotedTurnaroundDays);
+      if (quotedAmountMinor <= 0n || quotedAmountMinor > 100_000_000_000n
+        || !Number.isInteger(quotedTurnaroundDays) || quotedTurnaroundDays < 1 || quotedTurnaroundDays > 365) {
+        return res.status(400).json({ ok: false, error: 'Проверьте цену и срок выполнения предложения' } satisfies ApiResponse);
+      }
+    }
+
+    const outcome = await prisma.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe(
+        'SELECT "id" FROM "dental_lab_inquiries" WHERE "id"=$1 AND "labId"=$2 FOR UPDATE',
+        inquiryId,
+        membership.labId,
+      );
+      const current = await tx.dentalLabInquiry.findFirst({
+        where: { id: inquiryId, labId: membership.labId, ...branchScope },
+      });
+      if (!current) return { kind: 'not_found' as const };
+      if (!isDentalLabInquiryTransitionAllowed(current.status, nextStatus)) {
+        return { kind: 'invalid_transition' as const, currentStatus: current.status };
+      }
+
+      const updated = await tx.dentalLabInquiry.update({
+        where: { id: current.id },
+        data: {
+          status: nextStatus,
+          ...(nextStatus === 'quoted' ? { quotedAmountMinor, quotedTurnaroundDays, quoteNote: quoteNote || null } : {}),
+          ...(nextStatus === 'declined' ? { quoteNote } : {}),
+          ...(nextStatus === 'contacted' && quoteNote ? { quoteNote } : {}),
+        },
+      });
+      await writeAuditLog({
+        action: 'DENTAL_LAB_INQUIRY_UPDATED',
+        entity: 'dental_lab_inquiry',
+        entityId: updated.id,
+        details: {
+          laboratoryId: membership.labId,
+          branchId: updated.branchId,
+          fromStatus: current.status,
+          toStatus: updated.status,
+          quotedAmountMinor: quotedAmountMinor?.toString() || null,
+          quotedTurnaroundDays,
+        },
+        userId: req.user!.id,
+      }, tx);
+      return { kind: 'updated' as const, inquiry: updated };
+    });
+
+    if (outcome.kind === 'not_found') return res.status(404).json({ ok: false, error: 'Обращение не найдено в доступном филиале' } satisfies ApiResponse);
+    if (outcome.kind === 'invalid_transition') return res.status(409).json({ ok: false, error: 'Это обращение уже прошло допустимый этап обработки', code: 'DENTAL_LAB_INQUIRY_STATUS_CONFLICT' } satisfies ApiResponse);
+    return res.json({
+      ok: true,
+      data: {
+        id: outcome.inquiry.id,
+        status: outcome.inquiry.status,
+        quotedAmountMinor: outcome.inquiry.quotedAmountMinor?.toString() || null,
+        quotedTurnaroundDays: outcome.inquiry.quotedTurnaroundDays,
+        quoteNote: outcome.inquiry.quoteNote,
+        updatedAt: outcome.inquiry.updatedAt,
+      },
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[LabPlatform] inquiry update error:', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось обновить коммерческое обращение' } satisfies ApiResponse);
   }
 });
 

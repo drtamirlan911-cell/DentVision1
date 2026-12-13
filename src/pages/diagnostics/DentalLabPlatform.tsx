@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, AlertTriangle, ArrowRight, CheckCircle2, Clock3, FlaskConical, History, PackageCheck, RefreshCw, Truck, Users, Wallet, Wrench } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowRight, CheckCircle2, Clock3, FlaskConical, History, Inbox, PackageCheck, RefreshCw, Truck, Users, Wallet, Wrench } from 'lucide-react';
 import { Card } from '@/components/ui/ds/Card';
 import { Badge } from '@/components/ui/ds/Badge';
 import { Button } from '@/components/ui/ds/Button';
@@ -10,6 +10,7 @@ import { QueryError } from '@/components/ui/ds/QueryError';
 import { getLabPlatformDashboard, getLabPlatformFinance, getLabPlatformOrderLifecycle, getLabPlatformOrders, getLabPlatformTeam, assignLabTechnician, issueLabPlatformInvoice, requestLabPlatformPayout, updateLabPlatformOrderStatus, updateLabPlatformQualityControl, updateLabPlatformRemakeRequest, createLabPlatformShipment, confirmLabPlatformDelivery, type LabPlatformOrder } from '@/utils/labPlatformApi';
 import DentalLabServicesTab from './DentalLabServicesTab';
 import DentalLabMaterialsTab from './DentalLabMaterialsTab';
+import DentalLabInquiriesTab from './DentalLabInquiriesTab';
 import { useEcosystemUrlContext } from '@/hooks/useEcosystemUrlContext';
 import { useAuth } from '@/store/auth.store';
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling';
@@ -335,7 +336,7 @@ export default function DentalLabPlatform() {
   const availableTabIds = [
     ...(canReadProduction ? ['board', 'priority', 'materials'] : []),
     ...(canPerformQc ? ['quality'] : []),
-    ...(canManageQc ? ['team', 'services'] : []),
+    ...(canManageQc ? ['team', 'services', 'inquiries'] : []),
     ...(canManageShipping ? ['shipping'] : []),
     ...(canManageFinance ? ['finance'] : []),
   ]
@@ -362,7 +363,7 @@ export default function DentalLabPlatform() {
   const effectiveTab = !canReadProduction && tab === 'board' && canManageFinance ? 'finance'
     : !canReadProduction && tab === 'board' && canManageShipping ? 'shipping'
     : (tab === 'finance' && !canManageFinance)
-      || (['team', 'services'].includes(tab) && !canManageQc)
+      || (['team', 'services', 'inquiries'].includes(tab) && !canManageQc)
       || (tab === 'quality' && !canPerformQc)
       || (tab === 'materials' && !canReadProduction)
       || (tab === 'shipping' && !canManageShipping)
@@ -443,6 +444,7 @@ export default function DentalLabPlatform() {
     ...(canManageQc ? [
       { id: 'team', label: 'Команда', icon: <Users size={14} /> },
       { id: 'services', label: 'Услуги и цены', icon: <PackageCheck size={14} /> },
+      { id: 'inquiries', label: 'Прямые запросы', icon: <Inbox size={14} /> },
     ] : []),
     ...(canManageShipping ? [{ id: 'shipping', label: 'Выдача и доставка', icon: <Truck size={14} /> }] : []),
     ...(canManageFinance ? [{ id: 'finance', label: 'Финансы', icon: <Wallet size={14} /> }] : []),
@@ -562,6 +564,7 @@ export default function DentalLabPlatform() {
         {!(orders.data || []).some((order) => order.status === 'ready' || order.status === 'delivered') && <Card padding="lg"><p className="text-sm text-txt-muted">Нет заказов, ожидающих отправки, самовывоза или подтверждения вручения.</p></Card>}
       </div>}
       {effectiveTab === 'services' && <DentalLabServicesTab canManage={canManageQc} cacheScope={workspaceCacheScope} />}
+      {effectiveTab === 'inquiries' && canManageQc && <DentalLabInquiriesTab cacheScope={workspaceCacheScope} />}
       {effectiveTab === 'materials' && <DentalLabMaterialsTab canManage={canManageQc} canConsume={canConsumeMaterials} cacheScope={workspaceCacheScope} />}
       {effectiveTab === 'team' && <Card padding="md"><div className="divide-y divide-bdr-subtle">{(team.data || []).map((member) => <div key={member.id} className="flex items-center justify-between py-3"><div><p className="text-sm font-medium">{member.firstName} {member.lastName}</p><p className="text-xs text-txt-muted">{member.email}</p></div><Badge variant="outline">{member.role || 'Сотрудник'}</Badge></div>)}{!team.data?.length && <p className="py-6 text-center text-sm text-txt-muted">Команда пока не загружена.</p>}</div></Card>}
       {effectiveTab === 'finance' && (!canManageFinance
