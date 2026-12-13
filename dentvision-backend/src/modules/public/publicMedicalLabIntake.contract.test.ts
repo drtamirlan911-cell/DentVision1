@@ -22,11 +22,20 @@ describe('public medical-laboratory discovery and enquiry contract', () => {
     expect(createRoute).not.toContain('INSERT INTO "medical_lab_orders"');
     expect(createRoute).not.toContain('INSERT INTO "patients"');
     expect(createRoute).toContain('privacyNoticeAccepted');
+    expect(createRoute).toContain('createMedicalLabPublicStatusCredential');
+    expect(createRoute).toContain('"statusTokenHash"');
+    expect(createRoute).toContain('statusAccessToken: statusCredential.accessToken');
   });
 
-  it('requires the same normalized phone and enquiry id to read status', () => {
+  it('keeps legacy status-only lookup and requires the one-time credential for results', () => {
     expect(routes).toContain("publicDiagnosticsBookingRouter.get('/medical-labs/direct-intakes/:id/status'");
-    expect(routes).toContain('intake."customerPhone"=$2');
-    expect(routes).toContain("intake.\"source\"='PUBLIC_ONLINE'");
+    expect(routes).toContain("publicDiagnosticsBookingRouter.post('/medical-labs/direct-intakes/:id/status'");
+    const start = routes.indexOf("publicDiagnosticsBookingRouter.post('/medical-labs/direct-intakes/:id/status'");
+    const statusRoute = routes.slice(start, routes.indexOf("\n});", start) + 4);
+    expect(statusRoute).toContain('verifyMedicalLabPublicStatusCredential(accessToken, intake.statusTokenHash)');
+    expect(statusRoute).toContain("order.status === 'verified' && order.verifiedAt");
+    expect(statusRoute).toContain('tests.every((test) => Boolean(test.verifiedAt))');
+    expect(statusRoute).toContain('data.resultsAvailable = true');
+    expect(statusRoute).not.toContain('req.query?.accessToken');
   });
 });
