@@ -27,6 +27,7 @@ import {
   diagnosticEncounterBookingStatus,
   normalizeEncounterAssignmentId,
   validateDiagnosticCenterReport,
+  validateDiagnosticResultDelivery,
   type DiagnosticCenterEncounterStatus,
 } from './diagnosticCenterEncounterWorkflow.js';
 import { writeAuditLog } from '../compliance/audit.service.js';
@@ -951,15 +952,15 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/encounters/:
     const isAssignedRadiologist = current.radiologistUserId === req.user!.id;
     let deliveryProof: { method: 'IN_PERSON' | 'PRINTED'; recipient: string } | null = null;
     if (requestedStatus === 'DELIVERED') {
-      const method = String(req.body?.deliveryMethod || '').trim().toUpperCase();
-      const recipient = typeof req.body?.deliveryRecipient === 'string' ? req.body.deliveryRecipient.trim() : '';
-      if ((method !== 'IN_PERSON' && method !== 'PRINTED') || recipient.length < 2 || recipient.length > 180 || req.body?.deliveryConfirmed !== true) {
+      const proof = validateDiagnosticResultDelivery(req.body?.deliveryMethod, req.body?.deliveryRecipient, req.body?.deliveryConfirmed);
+      if (proof.ok === false) {
         return res.status(400).json({
-          ok: false, code: 'DIAGNOSTIC_RESULT_HANDOFF_PROOF_REQUIRED',
+          ok: false,
+          code: proof.code,
           error: 'Подтвердите фактическую передачу: способ, имя получателя и отметка сотрудника обязательны.',
         });
       }
-      deliveryProof = { method, recipient };
+      deliveryProof = { method: proof.method, recipient: proof.recipient };
     }
     let nextStatus: DiagnosticCenterEncounterStatus;
 
