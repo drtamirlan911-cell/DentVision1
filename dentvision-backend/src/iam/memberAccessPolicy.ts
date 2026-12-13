@@ -25,7 +25,17 @@ export function canGrantMemberPermission(permissionKey: string, actorPermissions
   const key = String(permissionKey || '').trim().toLowerCase();
   if (!key || isReservedMemberPermission(key)) return false;
   const actor = new Set(actorPermissions);
-  if (!(actor.has('*') || actor.has(key))) return false;
+  const [domain, action] = key.split('.');
+  const actionsSatisfyingRequired: Record<string, string[]> = {
+    read: ['read', 'write', 'delete', 'manage'],
+    write: ['write', 'delete', 'manage'],
+    delete: ['delete', 'manage'],
+    manage: ['manage'],
+  };
+  const hasGrant = actor.has('*') || (actionsSatisfyingRequired[action] || [action]).some(
+    (candidate) => actor.has(`${domain}.${candidate}`),
+  );
+  if (!hasGrant) return false;
   const sensitive = SENSITIVE_PERMISSION_KEYS.has(key) || key.endsWith('.manage') || key.endsWith('.delete');
   return !sensitive || actor.has('*') || actor.has('staff.manage');
 }

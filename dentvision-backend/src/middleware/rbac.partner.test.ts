@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-const { resolveUserPermissions } = vi.hoisted(() => ({ resolveUserPermissions: vi.fn() }));
+const { resolveUserPermissionPolicy } = vi.hoisted(() => ({ resolveUserPermissionPolicy: vi.fn() }));
 
-vi.mock('../lib/resolvePermissions.js', () => ({ resolveUserPermissions }));
+vi.mock('../lib/resolvePermissions.js', () => ({ resolveUserPermissionPolicy }));
 vi.mock('../lib/prisma.js', () => ({ default: {} }));
 
 import { requirePermission } from './rbac.js';
@@ -16,7 +16,7 @@ function makeResponse() {
 
 describe('partner permission baseline isolation', () => {
   it('does not pass the global OWNER/ASSISTANT role as a baseline for partner scopes', async () => {
-    resolveUserPermissions.mockResolvedValueOnce(['shop.manage']);
+    resolveUserPermissionPolicy.mockResolvedValueOnce({ permissions: ['supplier.manage'], denied: [] });
 
     const req = {
       user: {
@@ -33,12 +33,12 @@ describe('partner permission baseline isolation', () => {
 
     await requirePermission('supplier.manage')(req, res as any, next);
 
-    expect(resolveUserPermissions).toHaveBeenCalledWith('user-1', 'org-supplier', undefined);
+    expect(resolveUserPermissionPolicy).toHaveBeenCalledWith('user-1', 'org-supplier', undefined);
     expect(next).toHaveBeenCalledTimes(1);
   });
 
   it('fails closed when a partner scoped policy has no grants', async () => {
-    resolveUserPermissions.mockResolvedValueOnce([]);
+    resolveUserPermissionPolicy.mockResolvedValueOnce({ permissions: [], denied: [] });
 
     const req = {
       user: {
@@ -60,7 +60,7 @@ describe('partner permission baseline isolation', () => {
   });
 
   it('keeps the role baseline for a canonical clinic scope', async () => {
-    resolveUserPermissions.mockResolvedValueOnce(['patients.read']);
+    resolveUserPermissionPolicy.mockResolvedValueOnce({ permissions: ['patients.read'], denied: [] });
 
     const req = {
       user: {
@@ -77,7 +77,7 @@ describe('partner permission baseline isolation', () => {
 
     await requirePermission('patients.read')(req, res as any, next);
 
-    expect(resolveUserPermissions).toHaveBeenCalledWith('user-1', 'org-clinic', 'OWNER');
+    expect(resolveUserPermissionPolicy).toHaveBeenCalledWith('user-1', 'org-clinic', 'OWNER');
     expect(next).toHaveBeenCalledTimes(1);
   });
 });

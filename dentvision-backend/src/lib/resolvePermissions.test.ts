@@ -144,42 +144,17 @@ describe('organization scope isolation', () => {
 });
 
 
-describe('personal organization permission overrides', () => {
-  it('applies ALLOW and DENY after inherited role grants', async () => {
-    personFindFirst.mockResolvedValueOnce(makePerson([]));
-    permissionOverrideFindMany.mockResolvedValueOnce([
-      { effect: 'DENY', permission: { key: 'billing.manage' } },
-      { effect: 'ALLOW', permission: { key: 'lab.write' } },
-    ]);
-    const result = await resolveUserPermissions('user-1', 'org-1', 'OWNER');
-    expect(result).not.toContain('billing.manage');
-    expect(result).toContain('lab.write');
-    expect(permissionOverrideFindMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({
-        personId: 'person-1',
-        scopeType: 'organization',
-        scopeId: 'org-1',
-        scopeKey: 'organization:org-1',
-      }),
-    }));
-  });
 
-  it('does not load personal overrides for unscoped permission reads', async () => {
-    userFindUnique.mockResolvedValueOnce({ role: 'OWNER' });
-    personFindFirst.mockResolvedValueOnce(makePerson(['patients.read']));
-    await resolveUserPermissions('user-1');
-    expect(permissionOverrideFindMany).not.toHaveBeenCalled();
-  });
-
-  it('fails closed when the scoped personal access policy cannot be read', async () => {
-    personFindFirst.mockResolvedValueOnce(makePerson([]));
-    permissionOverrideFindMany.mockRejectedValueOnce(new Error('policy table unavailable'));
-    await expect(resolveUserPermissions('user-1', 'org-1', 'DOCTOR')).rejects.toThrow('policy table unavailable');
-  });
-});
 
 
 describe('personal organization permission overrides', () => {
+  beforeEach(() => {
+    permissionOverrideFindMany.mockReset();
+    permissionOverrideFindMany.mockResolvedValue([]);
+    personFindFirst.mockReset();
+    userFindUnique.mockReset();
+  });
+
   it('applies ALLOW and DENY after inherited role grants', async () => {
     personFindFirst.mockResolvedValueOnce(makePerson([]));
     permissionOverrideFindMany.mockResolvedValueOnce([

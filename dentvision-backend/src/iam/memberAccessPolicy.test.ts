@@ -68,7 +68,6 @@ describe('member access policy', () => {
     expect(isProtectedOrganizationOwner(['dental_lab_owner'])).toBe(true);
     expect(isProtectedOrganizationOwner(['employer_owner'])).toBe(true);
     expect(isProtectedOrganizationOwner(['director'])).toBe(true);
-    expect(isProtectedOrganizationOwner(['director'])).toBe(true);
     expect(isProtectedOrganizationOwner(['medical_lab_technician'])).toBe(false);
   });
 });
