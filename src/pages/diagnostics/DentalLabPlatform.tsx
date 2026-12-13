@@ -571,7 +571,7 @@ export default function DentalLabPlatform() {
       </div>}
       {effectiveTab === 'services' && <DentalLabServicesTab canManage={canManageQc} cacheScope={workspaceCacheScope} />}
       {effectiveTab === 'inquiries' && canManageQc && <DentalLabInquiriesTab cacheScope={workspaceCacheScope} />}
-      {effectiveTab === 'direct_orders' && canReadOrders && <DentalLabDirectOrdersTab cacheScope={workspaceCacheScope} canAssignTechnician={canManageQc} />}
+      {effectiveTab === 'direct_orders' && canReadOrders && <DentalLabDirectOrdersTab cacheScope={workspaceCacheScope} canAssignTechnician={canManageQc} canViewCommercials={canManageFinance} />}
       {effectiveTab === 'materials' && <DentalLabMaterialsTab canManage={canManageQc} canConsume={canConsumeMaterials} cacheScope={workspaceCacheScope} />}
       {effectiveTab === 'team' && <div className="space-y-3">
         <Card padding="md">
