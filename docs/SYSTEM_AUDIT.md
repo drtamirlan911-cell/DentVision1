@@ -1145,3 +1145,11 @@ The current implementation candidate is PR #364 on the single branch `feat/suppl
 
 **Audit conclusion**
 The system has materially advanced but the existence of cabinets and intake screens is not equivalent to completed vertical workflows. All verticals still need full synthetic end-to-end acceptance from independent acquisition through work execution, finance/receipt/refund, notifications, analytics and audit, plus cross-tenant denial. Release remains **NOT READY** until RB-029/031/033/035 and external acceptance are evidenced.
+
+
+
+## 2026-12-13 — Google sign-in visibility defect
+
+The official Google button had not been removed from either authentication page. Both login and registration import the same `GoogleSignInButton`; the shared component returns `null` when the Vite build does not contain `VITE_GOOGLE_CLIENT_ID`. The reviewed CI screenshot visibly lacked both the button and its divider, so the user-facing defect is confirmed.
+
+The E2E workflow omitted this build-time variable. The correction now reads the public client ID from the GitHub Actions repository variable and stops the browser build early when that variable is missing. The Render API environment contains relevant Google key names, but backend service variables do not configure a separately built Vercel frontend. Vercel Production and Preview values remain unverified and must be checked before claiming the live website is restored. No dummy OAuth ID was added; backend ID-token validation remains authoritative.
