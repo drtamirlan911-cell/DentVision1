@@ -146,10 +146,15 @@ function normalizeCourseModules(course: AcademyCourse): AcademyCourseModule[] {
   }));
 }
 
-function accessLabel(status: string, completed: boolean) {
+function accessLabel(status: string, completed: boolean, accessExpiresAt?: string | null) {
   if (completed) return { label: 'Завершено', variant: 'success' as const };
+  if (status === 'refunded') return { label: 'Возврат оформлен', variant: 'warning' as const };
+  if (status === 'suspended') return { label: 'Приостановлен', variant: 'warning' as const };
+  const expiry = accessExpiresAt ? new Date(accessExpiresAt).getTime() : null;
+  if (status === 'expired' || (expiry !== null && Number.isFinite(expiry) && expiry <= Date.now())) {
+    return { label: 'Срок доступа истёк', variant: 'default' as const };
+  }
   if (status === 'active') return { label: 'Доступ открыт', variant: 'success' as const };
-  if (status === 'suspended' || status === 'refunded') return { label: 'Приостановлен', variant: 'warning' as const };
   return { label: 'Доступ закрыт', variant: 'default' as const };
 }
 
@@ -234,6 +239,9 @@ function AcademyManagement() {
   const [busyCourseId, setBusyCourseId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AcademyCourse | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [accessTarget, setAccessTarget] = useState<{ enrollment: AcademyEnrollment; action: 'suspend' | 'restore' } | null>(null);
+  const [accessReason, setAccessReason] = useState('');
+  const [accessSaving, setAccessSaving] = useState(false);
   const [contentTarget, setContentTarget] = useState<AcademyCourse | null>(null);
   const [contentModules, setContentModules] = useState<AcademyCourseModule[]>([]);
   const [contentSaving, setContentSaving] = useState(false);
@@ -282,7 +290,7 @@ function AcademyManagement() {
 
   const publishedCount = courses.filter((course) => course.publicationStatus === 'published').length;
   const archivedCount = courses.filter((course) => course.publicationStatus === 'archived').length;
-  const activeLearners = enrollments.filter((row) => row.accessStatus === 'active' && !row.completed).length;
+  const activeLearners = enrollments.filter((row) => row.accessStatus === 'active' && !row.completed && (!row.accessExpiresAt || new Date(row.accessExpiresAt).getTime() > Date.now())).length;
   const completedLearners = enrollments.filter((row) => row.completed).length;
 
   const filteredCourses = useMemo(() => {
@@ -494,6 +502,36 @@ function AcademyManagement() {
       setNotice({ type: 'error', text: cause instanceof Error ? cause.message : 'Не удалось изменить публикацию курса' });
     } finally {
       setBusyCourseId(null);
+    }
+  }
+
+  function openAccessChange(enrollment: AcademyEnrollment, action: 'suspend' | 'restore') {
+    setAccessReason('');
+    setAccessTarget({ enrollment, action });
+  }
+
+  async function saveAccessChange() {
+    if (!accessTarget || accessSaving) return;
+    const reason = accessReason.trim();
+    if (reason.length < 8 || reason.length > 400) {
+      setNotice({ type: 'error', text: 'Укажите причину длиной от 8 до 400 символов.' });
+      return;
+    }
+    setAccessSaving(true);
+    setNotice(null);
+    try {
+      const result = await api.updateManagedSchoolEnrollmentAccess(accessTarget.enrollment.id, accessTarget.action, reason);
+      const nextStatus = result?.accessStatus || (accessTarget.action === 'suspend' ? 'suspended' : 'active');
+      setEnrollments((current) => current.map((row) => row.id === accessTarget.enrollment.id
+        ? { ...row, accessStatus: nextStatus, updatedAt: result?.updatedAt || new Date().toISOString() }
+        : row));
+      setNotice({ type: 'success', text: accessTarget.action === 'suspend' ? 'Доступ к курсу приостановлен. Оплата и учебная история сохранены.' : 'Доступ к курсу восстановлен до исходной даты окончания.' });
+      setAccessTarget(null);
+      setAccessReason('');
+    } catch (cause) {
+      setNotice({ type: 'error', text: cause instanceof Error ? cause.message : 'Не удалось изменить доступ учащегося' });
+    } finally {
+      setAccessSaving(false);
     }
   }
 
@@ -715,7 +753,8 @@ function AcademyManagement() {
                 <div className="space-y-2 md:hidden">
                   {filteredEnrollments.map((row) => {
                     const progress = progressValue(row.progress);
-                    const access = accessLabel(row.accessStatus, row.completed);
+                    const access = accessLabel(row.accessStatus, row.completed, row.accessExpiresAt);
+                        const accessExpired = Boolean(row.accessExpiresAt && new Date(row.accessExpiresAt).getTime() <= Date.now());
                     return (
                       <article key={row.id} className="rounded-xl border border-bdr-subtle bg-surface-raised p-3">
                         <div className="flex items-start justify-between gap-2">
@@ -733,6 +772,9 @@ function AcademyManagement() {
                           <div className="h-full rounded-full bg-dv-gold" style={{ width: `${progress}%` }} />
                         </div>
                         <p className="mt-2 text-xs text-txt-muted">Записан: {formatDate(row.enrolledAt)}</p>
+                        {row.accessExpiresAt && <p className="mt-1 text-xs text-txt-muted">Доступ до: {formatDate(row.accessExpiresAt)}</p>}
+                        {!row.completed && !accessExpired && row.accessStatus === 'active' && <Button size="sm" variant="outline" className="mt-3 min-h-10" onClick={() => openAccessChange(row, 'suspend')}>Приостановить доступ</Button>}
+                        {!row.completed && !accessExpired && row.accessStatus === 'suspended' && <Button size="sm" variant="outline" className="mt-3 min-h-10" onClick={() => openAccessChange(row, 'restore')}>Восстановить доступ</Button>}
                       </article>
                     );
                   })}
@@ -746,12 +788,14 @@ function AcademyManagement() {
                         <th className="px-4 py-3 font-medium">Прогресс</th>
                         <th className="px-4 py-3 font-medium">Доступ</th>
                         <th className="px-4 py-3 font-medium">Дата записи</th>
+                        <th className="px-4 py-3 font-medium">Действия</th>
                       </tr>
                     </thead>
                     <tbody>
                       {filteredEnrollments.map((row) => {
                         const progress = progressValue(row.progress);
-                        const access = accessLabel(row.accessStatus, row.completed);
+                        const access = accessLabel(row.accessStatus, row.completed, row.accessExpiresAt);
+                        const accessExpired = Boolean(row.accessExpiresAt && new Date(row.accessExpiresAt).getTime() <= Date.now());
                         return (
                           <tr key={row.id} className="border-t border-bdr-subtle">
                             <td className="px-4 py-3">
@@ -767,8 +811,12 @@ function AcademyManagement() {
                                 <span className="w-9 text-right text-xs tabular-nums text-txt-muted">{progress}%</span>
                               </div>
                             </td>
-                            <td className="px-4 py-3"><Badge variant={access.variant}>{access.label}</Badge></td>
+                            <td className="px-4 py-3"><Badge variant={access.variant}>{access.label}</Badge>{row.accessExpiresAt && <p className="mt-1 text-xs text-txt-muted">До {formatDate(row.accessExpiresAt)}</p>}</td>
                             <td className="px-4 py-3 text-xs text-txt-muted">{formatDate(row.enrolledAt)}</td>
+                            <td className="px-4 py-3">
+                              {!row.completed && !accessExpired && row.accessStatus === 'active' && <Button size="xs" variant="outline" onClick={() => openAccessChange(row, 'suspend')}>Приостановить</Button>}
+                              {!row.completed && !accessExpired && row.accessStatus === 'suspended' && <Button size="xs" variant="outline" onClick={() => openAccessChange(row, 'restore')}>Восстановить</Button>}
+                            </td>
                           </tr>
                         );
                       })}
@@ -984,6 +1032,26 @@ function AcademyManagement() {
                 Сохранить материалы
               </Button>
             )}
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(accessTarget)}
+        onClose={() => { if (!accessSaving) { setAccessTarget(null); setAccessReason(''); } }}
+        title={accessTarget?.action === 'suspend' ? 'Приостановить доступ к курсу?' : 'Восстановить доступ к курсу?'}
+        description="Действие влияет только на право обучения. Платёж, история прогресса, экзамены и сертификаты не изменяются."
+        size="sm"
+      >
+        <div className="space-y-4 p-4 sm:p-5">
+          <div className="rounded-lg border border-bdr-subtle bg-surface-1 p-3 text-sm text-txt-secondary">
+            <p className="font-medium text-txt-primary">{accessTarget?.enrollment.learner.name || 'Учащийся'}</p>
+            <p className="mt-1">{accessTarget?.enrollment.course.title || 'Курс'}</p>
+          </div>
+          <Textarea label="Причина для внутреннего аудита (без персональных медицинских данных)" value={accessReason} onChange={(event) => setAccessReason(event.target.value)} rows={3} maxLength={400} placeholder="Укажите основание действия…" />
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button type="button" variant="ghost" className="min-h-11" disabled={accessSaving} onClick={() => { setAccessTarget(null); setAccessReason(''); }}>Отмена</Button>
+            <Button type="button" variant="primary" className="min-h-11" loading={accessSaving} disabled={accessReason.trim().length < 8} onClick={() => void saveAccessChange()}>{accessTarget?.action === 'suspend' ? 'Приостановить' : 'Восстановить'}</Button>
           </div>
         </div>
       </Modal>
