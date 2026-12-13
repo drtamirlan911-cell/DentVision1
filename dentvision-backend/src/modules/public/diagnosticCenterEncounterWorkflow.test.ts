@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  canManageDiagnosticEncounterAssignments,
+  diagnosticEncounterBookingStatus,
+  normalizeEncounterAssignmentId,
+  validateDiagnosticCenterReport,
+} from './diagnosticCenterEncounterWorkflow.js';
+
+describe('diagnostic center direct encounter workflow', () => {
+  it('allows only center leadership to change staff and modality assignments', () => {
+    expect(canManageDiagnosticEncounterAssignments(['DIAGNOSTIC_OWNER'])).toBe(true);
+    expect(canManageDiagnosticEncounterAssignments(['DIAGNOSTIC_ADMIN'])).toBe(true);
+    expect(canManageDiagnosticEncounterAssignments(['DIAGNOSTIC_MANAGER'])).toBe(true);
+    for (const role of ['DIAGNOSTIC_OPERATOR', 'DIAGNOSTIC_RECEPTION', 'RADIOLOGY_TECHNICIAN', 'RADIOLOGIST', 'DIAGNOSTIC_FINANCE', 'DIAGNOSTIC_QUALITY', 'ORG_OWNER']) {
+      expect(canManageDiagnosticEncounterAssignments([role])).toBe(false);
+    }
+  });
+
+  it('maps the RIS encounter lifecycle to the booking queue without inventing a clinic referral', () => {
+    expect(diagnosticEncounterBookingStatus('ACCEPTED')).toBe('confirmed');
+    expect(diagnosticEncounterBookingStatus('SCHEDULED')).toBe('confirmed');
+    expect(diagnosticEncounterBookingStatus('PATIENT_ARRIVED')).toBe('confirmed');
+    expect(diagnosticEncounterBookingStatus('IN_PROGRESS')).toBe('in_progress');
+    expect(diagnosticEncounterBookingStatus('COMPLETED')).toBe('completed');
+    expect(diagnosticEncounterBookingStatus('DELIVERED')).toBe('completed');
+    expect(diagnosticEncounterBookingStatus('CANCELLED')).toBe('cancelled');
+  });
+
+  it('normalizes nullable assignment fields without accepting malformed identifiers', () => {
+    expect(normalizeEncounterAssignmentId(undefined)).toBeUndefined();
+    expect(normalizeEncounterAssignmentId(null)).toBeNull();
+    expect(normalizeEncounterAssignmentId('')).toBeNull();
+    expect(normalizeEncounterAssignmentId('  user-1  ')).toBe('user-1');
+    expect(normalizeEncounterAssignmentId(42)).toBeUndefined();
+    expect(normalizeEncounterAssignmentId('x'.repeat(129))).toBeUndefined();
+  });
+
+  it('requires a meaningful report and conclusion and enforces upper limits', () => {
+    expect(validateDiagnosticCenterReport('short', 'ok')).toEqual({ ok: false, code: 'REPORT_REQUIRED' });
+    expect(validateDiagnosticCenterReport('A'.repeat(30), 'ok')).toEqual({ ok: false, code: 'CONCLUSION_REQUIRED' });
+    expect(validateDiagnosticCenterReport('A'.repeat(20_001), 'Conclusion')).toEqual({ ok: false, code: 'REPORT_TOO_LONG' });
+    expect(validateDiagnosticCenterReport('A'.repeat(30), 'C'.repeat(5_001))).toEqual({ ok: false, code: 'CONCLUSION_TOO_LONG' });
+    expect(validateDiagnosticCenterReport('  ' + 'A'.repeat(30) + '  ', '  Normal findings  ')).toEqual({
+      ok: true,
+      reportText: 'A'.repeat(30),
+      conclusion: 'Normal findings',
+    });
+  });
+});
