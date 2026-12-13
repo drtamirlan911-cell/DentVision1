@@ -1,9 +1,10 @@
 import prisma from '../../lib/prisma.js';
 import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
+import { resolveUserPermissionPolicy } from '../../lib/resolvePermissions.js';
 
 export type CenterBookingAccess =
-  | { scope: 'organization'; organizationId: string; roleKeys: string[]; superAdmin?: boolean }
-  | { scope: 'branch'; organizationId: string; branchId: string; roleKeys: string[]; superAdmin?: false }
+  | { scope: 'organization'; organizationId: string; roleKeys: string[]; permissions: string[]; superAdmin?: boolean }
+  | { scope: 'branch'; organizationId: string; branchId: string; roleKeys: string[]; permissions: string[]; superAdmin?: false }
 
 export type BranchResolution =
   | { ok: true; branchId: string | null }
@@ -27,6 +28,11 @@ export function resolveCenterBookingRoleScope(roleKeys: readonly string[]): 'org
 
 export function centerBookingScopeWhere(centerId: string, access: CenterBookingAccess): Record<string, unknown> {
   return { centerId, ...(access.scope === 'branch' ? { branchId: access.branchId } : {}) };
+}
+
+/** Uses the effective organization policy, including personal ALLOW/DENY overrides. */
+export function hasCenterBookingWriteAccess(access: Pick<CenterBookingAccess, 'permissions' | 'superAdmin'>): boolean {
+  return Boolean(access.superAdmin) || access.permissions.includes('diagnostics.write');
 }
 
 export function chooseDefaultActiveCenterBranch(branches: readonly { id: string; isDefault: boolean }[]): BranchResolution {
@@ -65,7 +71,7 @@ export async function resolveCenterBookingAccess(user: any, centerId: string): P
   const organization = await centerOrganization(centerId);
   if (!organization) return null;
   if (String(user.role || '').toUpperCase() === 'SUPERADMIN') {
-    return { scope: 'organization', organizationId: organization.id, roleKeys: ['SUPERADMIN'], superAdmin: true };
+    return { scope: 'organization', organizationId: organization.id, roleKeys: ['SUPERADMIN'], permissions: ['*'], superAdmin: true };
   }
 
   if (
@@ -107,14 +113,28 @@ export async function resolveCenterBookingAccess(user: any, centerId: string): P
   }
 
   if (!scope) return null;
-  if (scope === 'organization') return { scope, organizationId: organization.id, roleKeys };
+
+  // Resolve the actual effective permissions for this organization. This is
+  // deliberately separate from the role-derived data scope above: explicit
+  // DENY must override inherited diagnostics.write, and an owner-approved
+  // ALLOW can be honored without inventing a new role.
+  const policy = await resolveUserPermissionPolicy(user.id, organization.id);
+  const permissions = new Set(policy.permissions);
+  // Older center memberships may predate canonical PersonRole seeding. Keep
+  // their known operational capabilities during migration, but never bypass
+  // an explicit personal DENY.
+  if (roleKeys.some((key) => key.startsWith('LEGACY_')) && !policy.denied.includes('diagnostics.write')) {
+    permissions.add('diagnostics.write');
+  }
+  const effectivePermissions = Array.from(permissions);
+  if (scope === 'organization') return { scope, organizationId: organization.id, roleKeys, permissions: effectivePermissions };
 
   const selectedBranchId = String(user.branchId || user.assignedBranchId || '').trim();
   const assignedBranchIds = Array.isArray(user.branchIds) ? user.branchIds.filter(Boolean) : [];
   if (!selectedBranchId || !assignedBranchIds.includes(selectedBranchId)) return null;
   const branchId = await resolveActiveBranch(organization.id, selectedBranchId);
   if (!branchId) return null;
-  return { scope: 'branch', organizationId: organization.id, branchId, roleKeys };
+  return { scope: 'branch', organizationId: organization.id, branchId, roleKeys, permissions: effectivePermissions };
 }
 
 export async function resolveCenterBookingCreateBranch(access: CenterBookingAccess, user: any): Promise<BranchResolution> {
