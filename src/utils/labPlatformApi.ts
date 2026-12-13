@@ -313,11 +313,12 @@ export interface DentalLabDirectOrder {
   quantity: number;
   requestedDueDate: string | null;
   specification: string;
-  acceptedAmountMinor: string;
+  acceptedAmountMinor: string | null;
+  canViewCommercials: boolean;
   quotedTurnaroundDays: number;
   quoteNote: string | null;
   status: DentalLabDirectOrderStatus;
-  paymentStatus: 'unpaid' | 'pending' | 'paid' | 'partially_refunded' | 'refunded';
+  paymentStatus: 'unpaid' | 'pending' | 'paid' | 'partially_refunded' | 'refunded' | null;
   branchId: string | null;
   branchName: string | null;
   assignedTechnicianId: string | null;
