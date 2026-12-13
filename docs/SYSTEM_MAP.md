@@ -5,8 +5,8 @@
 ## Summary
 
 - Mounted routers: **72**
-- Unique route handlers: **800**
-- Registered HTTP routes after mount: **730**
+- Unique route handlers: **801**
+- Registered HTTP routes after mount: **731**
 - Routes without detected web/mobile consumer: **113**
 - Prisma models: **180**
 - Background jobs: **13**
@@ -40,7 +40,7 @@ Identity -> Active Workspace -> Organization -> Branch -> Role -> Permission -> 
 | /api/suppliers | suppliersRouter | 10 | 3 |
 | /api/supplier | supplierWorkspaceRouter | 28 | 0 |
 | /api/lecturer | lecturerRouter | 10 | 0 |
-| /api/school | schoolRouter | 33 | 0 |
+| /api/school | schoolRouter | 34 | 0 |
 | /api/dentcash | dentcashRouter | 4 | 1 |
 | /api/academies | academiesRouter | 5 | 0 |
 | /api/lecturers | lecturersRouter | 6 | 2 |
