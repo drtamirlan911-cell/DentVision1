@@ -117,9 +117,9 @@ export function MemberAccessDialog({ open, onClose, userId, memberName }: Member
       const response = await api.saveOrganizationMemberAccess(userId, overrides);
       const payload = unwrap<MemberAccessData>(response);
       setAccess(payload);
-      const now = Date.now();
+      const savedAt = Date.now();
       const activeOverrides = (payload.overrides || [])
-        .filter((item) => !item.expiresAt || new Date(item.expiresAt).getTime() > now);
+        .filter((item) => !item.expiresAt || new Date(item.expiresAt).getTime() > savedAt);
       setEffects(Object.fromEntries(activeOverrides.map((item) => [item.permissionKey, item.effect])));
       setExpiries(Object.fromEntries(activeOverrides
         .filter((item) => item.expiresAt)
