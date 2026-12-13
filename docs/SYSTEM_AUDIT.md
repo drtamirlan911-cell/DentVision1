@@ -2,6 +2,16 @@
 
 ## Source audit update — 2026-12-13
 
+## Academy entitlement, refund and DentCash accounting — 2026-12-13
+
+**Implemented:** Academy owner can suspend or restore an individual learner's course access from both responsive learner registries. The server derives the Academy from the authenticated owner context and the course relation, validates the reason, and performs a serializable compare-and-set on enrollment/course/user/status/expiry. The audit record carries reason and transition state; payment, amount, progress, assessment attempts and certificates are untouched by manual access control.
+
+**Refund correctness:** paid-course refund is linked to the canonical payment, learner, course and enrollment snapshot and to an existing balanced Finance Core sale. Partial course refunds are rejected; completed/certificate-bearing course refunds are rejected until certificate and academic reversal rules exist. On a full refund the same transaction reverses the Finance Core sale, revokes the exact entitlement and reverses its Academy DentCash earn. Available cashback moves back to the original funder; already-spent cashback becomes a pending clawback obligation; pending cashback never moves a wallet. This avoids a negative learner balance and keeps the accounting entries atomic.
+
+**Verification boundary:** 4,419 unit tests and frontend/backend static checks passed on code SHA `59ed48c6a91ff248037f61fa653edbcc77fbae34`; Quality Gate and RB-034 passed. The CI E2E runner successfully built its database and backend environment but did not run browser suites because the GitHub Actions repository variable `VITE_GOOGLE_CLIENT_ID` is missing. No E2E or visual acceptance is claimed. Vercel Preview is blocked by the daily build-rate limit.
+
+**Remaining Academy gaps:** live browser proof of the end-to-end learner purchase/learning/assessment/certificate/refund flow; policy for refunds after course completion/certificate issue; lecturer and Academy revenue-share/payout/tax settlement; and full owner/lecturer operational acceptance.
+
 **Dental laboratory — an independent B2B quote-to-production path is implemented, but the commercial lifecycle is partial.** PR #364 now provides verified public discovery, privacy-gated direct practice intake, a lab-owned inquiry/customer, high-entropy quote retrieval, fixed-quote acceptance and row-locked/idempotent creation of a standalone clinic-/patient-free `DentalLabDirectOrder`. Production/QC/rework transitions, branch/role scope, technician assignment and audit/event history are present. Account/history, secure CAD/CAM files, standalone dispatch/proof, invoice/tax, customer payments/receipts/refunds and receivable settlement remain open.
 
 **Direct B2B production-data boundary — corrected in PR #364.** Source review found that the production queue exposed agreed price, payment status, quote notes and external-practice contacts to non-manager roles. The current code filters these fields on the server and the UI; manager roles retain commercial access, while technicians, QC, coordinators, logistics and finance-only roles receive redacted fields. Focused allow/deny regression coverage is added. This is source-level remediation pending exact-head CI.

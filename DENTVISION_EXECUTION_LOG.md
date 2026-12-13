@@ -1,5 +1,21 @@
 # Latest implementation and verification log — 2026-12-13
 
+## Academy learner access and refund — 2026-12-13
+
+- Added the owner-controlled suspend/restore flow to the Academy learner registry on mobile and desktop. The API binds the target to the active Academy through the course relation, validates an 8–400 character reason, and uses a serializable compare-and-set over the enrollment ID, course ID, learner ID, previous status and expiry snapshot.
+- The transition writes a transactional audit event with reason and before/after access state. It changes only the course entitlement; payment state, amount paid, progress, completed lessons, assessment attempts and certificate records remain unchanged.
+- Hardened client expiry gating: invalid or expired timestamps do not show an access-restoration action. Server policy rejects expired/refunded entitlements and completed-course refund remains fail-closed.
+- Academy full refunds now verify the server-owned payment → learner → course → enrollment snapshot and the matching balanced Finance Core sale. Partial course refunds are rejected until pro-rata academic policy is defined.
+- Full refund revokes the exact enrollment and reverses Academy DentCash within the same database transaction. Available earn is clawed back from the learner wallet and credited to its original Academy/Lecturer/Platform funder; spent cashback creates a pending clawback obligation; pending earns are reversed without a wallet movement. No negative user-wallet balance is written.
+- Added regression tests for available/pending Academy DentCash, the pending clawback amount, canonical enrollment linkage, completed-course rejection and owner access boundaries. The E2E suite includes an Academy owner scenario covering required reason, wrong-Academy 404, repeated-transition 409, audit details, restore and payment/progress preservation.
+
+## Exact-head verification — code SHA `59ed48c6a91ff248037f61fa653edbcc77fbae34`
+
+- CI run `49142636567`: frontend lint **SUCCESS**, backend lint/TypeScript **SUCCESS**, lint-test **SUCCESS**. Unit tests: **444 test files / 4,419 tests passed**. Project index, Prisma generate, root build, TypeScript, command-center audit and generated System Map validation passed.
+- Quality Gate run `49142636623`: **SUCCESS**. RB-034 Context Diagnostic run `49142636619`: **SUCCESS**.
+- E2E run `49142636567`: PostgreSQL startup, schema setup, partner/clinic migrations, IAM fixtures and backend health succeeded. The job failed the explicit OAuth preflight because repository variable `VITE_GOOGLE_CLIENT_ID` was empty; frontend build/start and all browser gates were skipped. **No E2E pass is claimed.**
+- Vercel Preview is rate-limited by the account's daily deployment cap. This code SHA is not a release candidate until final docs SHA checks, browser journeys and Preview are addressed.
+
 ## External dental-lab B2B — 2026-12-13 (quote-to-production, finance partial)
 
 - Added verified public dental-lab/service discovery and strict, rate-limited `DIRECT_B2B` quote intake with explicit privacy acknowledgement. The public parser rejects patient identity, IIN, patient phone and clinical identifiers.

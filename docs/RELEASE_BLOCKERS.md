@@ -1,5 +1,20 @@
 # Current release decision — 2026-12-13
 
+## Exact-head verification — 2026-12-13 (code SHA `59ed48c6a91ff248037f61fa653edbcc77fbae34`)
+
+- **Passed:** frontend lint, backend lint, backend TypeScript, build, project index, Prisma generation, command-center audit, generated System Map, 444 unit-test files / 4,419 tests, Quality Gate and RB-034.
+- **E2E blocker:** run `49142636567` prepared the isolated PostgreSQL schema, migrations, canonical IAM contexts and backend. It failed the explicit Google sign-in preflight because the GitHub Actions repository variable `VITE_GOOGLE_CLIENT_ID` is empty. Frontend build/start, core API/UI E2E, Browser UX, Mobile Design, Role/Context and business-owner browser suites were skipped. Set the real public OAuth Web client ID in repository Variables and rerun; no dummy value or skipped-gate waiver is acceptable.
+- **Preview blocker:** Vercel status is a daily deployment/build-rate-limit failure; the latest candidate has no certified Preview.
+- The documentation commit changes the source SHA, so all exact-head statuses must be rerun. Earlier passing results certify only `59ed48c6a91ff248037f61fa653edbcc77fbae34`.
+
+## Academy learner entitlement and purchase refund — implemented, end-to-end acceptance partial
+
+- **Owner access control:** both responsive Academy learner lists expose suspend/restore. The API requires an Academy-owner context, scopes the enrollment through its course's Academy, requires a reason (8–400 characters), and compare-and-sets enrollment/course/user/status/expiry in a serializable transaction. Audit event records the action and reason. Payment, paid amount, progress, assessments and certificates are unchanged.
+- **Refund control:** full course refund requires the canonical paid enrollment snapshot and a matching Finance Core sale. Partial refunds and completed/certificate-bearing course refunds are blocked pending an explicit academic policy. Full refund updates the exact entitlement to `refunded`.
+- **DentCash accounting:** the full refund also reverses the exact enrollment's cashback earn in the same transaction. Available value returns from learner wallet to the recorded Academy/Lecturer/Platform funder; spent value creates a pending clawback obligation; pending earn is reversed without wallet movement. The user wallet is not driven negative.
+- **Tests:** helper transition coverage, refund service contract tests and Academy E2E owner-flow coverage were added. The current unit suite passes; the browser E2E for this flow has not run because the OAuth variable above is missing.
+- **Still open:** complete provider-backed Academy purchase → learning → assessment → certificate → refund journeys in a live browser; certificate treatment for refunds after completion; lecturer/Academy revenue-share, payouts and tax/settlement reconciliation. Academy is not a fully certified independent commercial lifecycle.
+
 ## 2026-12-13 — employee-specific permission management
 
 - **Implemented in PR #364:** organization-scoped individual permission overrides (ALLOW / DENY) layered over existing clinic and partner roles. The policy is stored separately from PersonRole in person_permission_overrides, supports an optional expiry, and is audit-logged in the same transaction as the change.

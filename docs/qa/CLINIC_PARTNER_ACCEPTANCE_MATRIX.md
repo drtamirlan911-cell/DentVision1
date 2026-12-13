@@ -1,10 +1,25 @@
 ## Current exact-head continuation — 2026-12-13 (single PR #364)
 
-- Canonical candidate: PR #364 → `main`, branch `feat/supplier-delivery-zone-mainline-20261212`. PR #355 is merged; keep its recovery ref. PRs #363/#365 are closed unmerged; their selected work is on #364. PR #351 is retained as a historical divergent line and must only be mined selectively.
-- Code checkpoint before this documentation update: `6d99a1b7faf38aa824c59675b46b2bbd68381429`. It adds server-side and UI role filtering for direct B2B price/payment/quote/contact fields. CI, Quality Gate and RB-034 were in progress at last read; no result is claimed here. Vercel Preview is rate-limited and not certified.
-- Dental-lab B2B acceptance now covers verified discovery, one-time-secret quote access, fixed-quote acceptance, idempotent standalone production-order creation, branch/role-scoped queue, technician assignment and audited production/QC/rework states. Finance, secure files, dispatch/proof, invoice/tax, payment/refund and receivable settlement remain open.
-- The new negative role test protects the commercial boundary: only manager roles can obtain price, payment state, quote note and external-practice contacts from the direct-order queue; production/QC/coordinator/logistics and finance-only roles cannot.
-- This document change creates a new candidate SHA. Re-run and inspect exact-head CI, Quality Gate and RB-034; do not reuse results from the code-only SHA or ancestors. Release remains **NOT READY** due RB-029/031/033/035, external payment/legal, DICOM/PACS/LIS, Android, staging/restore and complete partner lifecycle acceptance.
+- Canonical candidate: PR #364 → `main`, branch `feat/supplier-delivery-zone-mainline-20261212`. #355 is merged with recovery ref preserved; #363/#365 are closed unmerged; #351 remains a historical divergent line.
+- **Code SHA before this docs commit:** `59ed48c6a91ff248037f61fa653edbcc77fbae34`. Frontend lint, backend lint, backend TypeScript, build, Prisma generation, project index, command-center audit, generated System Map and **444 unit-test files / 4,419 tests** passed. Quality Gate and RB-034 passed.
+- **E2E:** isolated database, all partner migrations, canonical IAM fixture seed and backend health passed. Browser gates did not start because `VITE_GOOGLE_CLIENT_ID` is empty in GitHub Actions. E2E is **not passed**. The actual public Google OAuth Web client ID must be configured in repository Variables; no dummy value or waiver.
+- **Preview:** Vercel is blocked by the daily build-rate limit. There is no exact-head Preview evidence.
+- Dental-lab B2B remains quote-to-production partial; the production queue's commercial/contact fields are manager-only. Customer account/history, secure files, dispatch/proof, invoice/tax, payment/refund and receivable settlement remain open.
+- Release remains **NOT READY** until E2E/browser/mobile/role evidence, Preview, RB-029/031/033/035, legal/payment-provider, DICOM/PACS/LIS, Android and complete partner lifecycle acceptance are evidenced on a final SHA.
+
+## Academy owner learner access and purchase refund — 2026-12-13
+
+| Check | Acceptance |
+|---|---|
+| Owner context | Only an Academy owner in the active Academy can mutate enrollment access. The target enrollment is found through its course's Academy; a foreign Academy ID returns 404. |
+| Reason and audit | Suspend/restore requires an 8–400 character reason. The transaction records actor, Academy, course, learner, prior/new status and reason in audit history. |
+| Concurrency/expiry | Compare-and-set includes enrollment, course, learner, previous access status and exact expiry timestamp. Expired/refunded entitlements cannot be reopened; stale concurrent writes return 409. |
+| Financial/history invariants | Manual suspension/restoration never changes payment, paid amount, progress, assessments or certificates. |
+| Refund authority | Full course refund requires a canonical payment → learner → course → enrollment snapshot and a matching balanced Finance Core sale. Partial and completed/certificate-bearing course refunds fail closed pending policy. |
+| DentCash | The same full-refund transaction reverses the exact enrollment earn. Available cashback moves learner → original funder; already-spent value is recorded as a pending clawback; pending earn is cancelled without wallet movement; no negative user balance is permitted. |
+| Evidence | Unit coverage is included in the passing 4,419-test suite. An Academy E2E scenario covers reason validation, cross-Academy deny, repeated-transition deny, audit, restore and payment/progress preservation, but is not executed until OAuth configuration is provided. |
+
+Academy access controls and full-refund accounting are implemented at source level; Academy's full direct commercial journey is **PARTIAL**, not certified. Lecturer/Academy revenue-share, payouts, certificate policy for completed-course refunds and actual browser evidence remain open.
 
 ## Medical-laboratory direct customer journey — 2026-12-13 (secure result handoff implemented / payment partial)
 

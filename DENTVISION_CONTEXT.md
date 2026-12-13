@@ -1,10 +1,14 @@
-# Current continuation checkpoint — 2026-12-13
+# Current continuation checkpoint — 2026-12-13 (verified code SHA)
 
-- Canonical integration target remains PR #364 on `feat/supplier-delivery-zone-mainline-20261212`; do not create parallel PRs or write directly to `main`.
-- PR #355 is merged to `main`; preserve `backup/pr355-preserve-20261212`. PRs #363 and #365 are closed unmerged and their selected changes are in #364. PR #351 remains an archived divergent line: retain it and port only source-audited components, never merge it wholesale.
-- Latest code checkpoint before this document reconciliation: `6d99a1b7faf38aa824c59675b46b2bbd68381429`. It adds server and UI redaction of direct B2B financial/contact fields for non-manager roles. CI, Quality Gate and RB-034 were started on that exact SHA and were still running at last status read. The Vercel status is blocked by the account's daily deployment rate limit; no current-HEAD Preview is certified.
-- Documentation changes below change the branch SHA. Re-run exact-head CI, Quality Gate and RB-034 after this reconciliation; do not reuse results from `6d99a1b` or ancestor commits.
-- Release remains **NOT READY**. RB-029, RB-031, RB-033, RB-035, staging/restore, legal/EDS, provider-backed payments/refunds/settlement, DICOM/PACS/LIS, Android/device validation and complete clinic/partner lifecycle evidence remain separate blockers.
+- Canonical integration target: PR #364, `feat/supplier-delivery-zone-mainline-20261212` → `main`. Do not create parallel PRs or write directly to `main`.
+- PR #355 is merged; preserve `backup/pr355-preserve-20261212`. PRs #363/#365 are closed unmerged and their selected changes are on #364. PR #351 remains an archived divergent line; do not merge it wholesale.
+- **Exact code SHA before this documentation-only reconciliation:** `59ed48c6a91ff248037f61fa653edbcc77fbae34`.
+- **Exact-head CI run 49142636567:** frontend lint, backend lint and `lint-test` succeeded. The full unit suite passed **444 test files / 4,419 tests**. TypeScript, Prisma generation, build, command-center audit, generated project index and generated System Map validation passed.
+- **Quality Gate 49142636623:** success. **RB-034 Context Diagnostic 49142636619:** success.
+- **E2E run 49142636567:** isolated PostgreSQL startup, schema setup, partner/clinic fixtures, canonical IAM context seeding and backend health succeeded. The job then failed its explicit Google sign-in preflight because `VITE_GOOGLE_CLIENT_ID` is empty. Frontend build/start, core E2E, Browser UX, Mobile Design, Role/Context and business-owner browser gates were skipped. This is **not** an E2E pass.
+- **Preview:** Vercel status is blocked by the project's daily deployment/build-rate limit; no current-head Preview is certified.
+- This documentation commit changes the source SHA. Re-run exact-head CI, Quality Gate and RB-034 on the resulting HEAD. Do not reuse results from `59ed48c` or its ancestors as final exact-head evidence.
+- Release remains **NOT READY**: RB-029, RB-031, RB-033, RB-035, staging/restore, legal/EDS, provider-backed payments/refunds/settlement, DICOM/PACS/LIS, Android/device validation and complete clinic/partner lifecycle evidence remain independent blockers.
 
 ## Medical-lab direct customer results — 2026-12-13
 
@@ -24,15 +28,22 @@
 - **Commercial data boundary (2026-12-13):** production, QC, coordinator, logistics and finance-only roles must not receive accepted price, payment status, quote note or external-practice contact details through this production queue. PR #364 adds server-side field redaction and UI gating; manager roles retain the commercial view. Exact-head tests are required.
 - **Still open:** external-practice authenticated account/history; secure CAD/CAM file exchange; dispatch/tracking/proof for standalone direct orders; invoice/tax documents; customer collection, partial/full refunds, receivable settlement and payout; customer-facing receipts and repeat-order history. A new direct order starts unpaid. This vertical is independent of clinic referrals but is not a fully paid, shipped and settled business lifecycle.
 
+## Academy learner access and purchase refund — 2026-12-13
+
+- Academy owners can suspend or restore a learner's course entitlement from the responsive learner list. The API resolves the enrollment through the active Academy's own course and rejects cross-Academy IDs; a reason of 8–400 characters is required.
+- The state transition is transactional and compare-and-set guarded by enrollment, course, learner, previous access status and exact expiry timestamp. It writes an audit event and does not change paid amount, payment state, progress, assessment attempts or certificates.
+- A full course refund requires a canonical payment → learner → course → enrollment link, matching paid snapshot and a balanced Finance Core sale. Partial course refunds and refunds of completed/certificate-bearing courses are deliberately rejected pending a separate academic policy.
+- A full approved refund reverses the Finance Core ledger, marks the exact enrollment refunded and reverses the corresponding Academy DentCash earn in the same transaction. Available cashback is clawed back from the learner and credited to the original Academy/Lecturer/Platform funder; already-spent value becomes a pending clawback obligation, never a negative wallet balance; pending earn is reversed without wallet movement.
+- Regression coverage exists in `academyEnrollmentAccess.test.ts`, `refund.service.test.ts` and `e2e/tests/academy.spec.ts`. Unit and static checks passed on the code SHA above; full browser acceptance remains blocked by the missing OAuth repository variable.
+
 ## Integration and release checkpoint — 2026-12-13
 
-- Continue only on PR **#364**, branch `feat/supplier-delivery-zone-mainline-20261212`, targeting `main`. PR #355 is already merged into `main`; its recovery branch `backup/pr355-preserve-20261212` remains preserved. PR #363 and #365 are closed unmerged. Do not create more integration branches.
-- Code commit `305dcba88d66f586ee357c1e495cbb2e4ec35bb8` contains the first B2B slice. Follow-up commit `efaeac0c000c241c26f601687eda738ee78c5c1a` registers typed domain events, synchronizes the route-to-client system map and updates the implementation/QA specifications; all remain in PR #364.
-- On parent SHA `460ad51f8dfc9463c8ebc971cb3127962344e20b`, Quality Gate, RB-034, frontend lint, backend lint and lint-test had passed; full E2E was still running. Those results do not certify the newer B2B commit. Exact-head CI/QG/RB-034, generated map and Preview must be rerun after every subsequent commit.
-- The last available dependency-audit artifact showed 15 High findings in the web package and 6 High findings in the backend package. This is a separate security release blocker; exact-head audit must be rerun and remediation must preserve compatible lockfiles.
-- Supplier delivery zones are validated server-side per seller and the quote is frozen in order metadata with an explicit `PREVIEW_ONLY` marker. The quoted amount is displayed to the buyer but **excluded from the payable total**. New-order settlement reconciles immutable merchandise lines to each supplier and separately credits DentVision-owned items to the platform wallet. DentCash redemption is blocked for Shop orders until platform-funded seller proceeds can be reconciled with partial/full refunds. Delivery charges remain non-binding until the same funding, payout and refund controls are complete.
-- **Release decision: NOT READY.** RB-029, RB-031, RB-033, RB-035, staging/restore, legal/EDS, payment-provider acceptance, DICOM/PACS/LIS, Android/device verification, supplier multi-seller settlement and the remaining clinic/partner end-to-end lifecycles remain open or partial.
-- No production/staging data, PHI, payment, production deployment, legal signature or secret/key was changed; `main` was not modified in this work.
+- Continue only on PR **#364**, branch `feat/supplier-delivery-zone-mainline-20261212`, targeting `main`. #355 is merged and its recovery ref preserved; #363/#365 are closed unmerged; do not create another integration branch.
+- The verified code candidate immediately before this docs commit is `59ed48c6a91ff248037f61fa653edbcc77fbae34`. Frontend lint, backend lint, TypeScript, Prisma generation, build, project-index validation, command-center audit, generated System Map validation and all **4,419 unit tests** passed. Quality Gate and RB-034 passed.
+- E2E reached database/schema setup, all partner-specific migrations and fixtures, canonical IAM seeding and backend health. It did not start the frontend or any browser test because GitHub Actions has no repository variable `VITE_GOOGLE_CLIENT_ID`. The preflight error is intentional: do not supply a fake client ID or mark skipped browser gates green. The real public Web OAuth client ID must be configured in the repository variables.
+- Vercel Preview is unavailable because the account hit its daily deployment/build-rate limit. No Preview success is claimed.
+- **Release decision: NOT READY.** RB-029, RB-031, RB-033, RB-035, external payment/legal acceptance, DICOM/PACS/LIS, Android, staging/restore, supplier multi-seller settlement and complete clinic/partner lifecycles remain open or partial.
+- No production/staging data, PHI, live payment, production deployment, legal signature or secret/key was changed; `main` was not modified.
 
 ## Medical laboratory independent reception intake — 2026-12-12
 
