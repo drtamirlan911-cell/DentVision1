@@ -6,7 +6,7 @@ const OWNER_EMAIL = 'owner-a@test.com';
 
 async function login(page: Page) {
   await page.goto(BASE + '/login?role=owner');
-  await page.locator('input[autocomplete="username"]').fill(OWNER_EMAIL);
+  await page.locator('input[autocomplete="email"]').fill(OWNER_EMAIL);
   await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
   await page.getByRole('button', { name: 'Войти в DentVision' }).click();
   await expect(page).toHaveURL(/\/ai(?:$|[?#])/, { timeout: 20000 });
@@ -39,22 +39,25 @@ test.describe('Welcome real-click and self-service organization onboarding', () 
 
   test('WELCOME-002: every organization founder card reaches authenticated onboarding', async ({ page }) => {
     const roles = [
-      ['Я врач', null],
-      ['Я владелец клиники', '/my-clinics?create=clinic'],
-      ['Я зуботехническая лаборатория', '/register-diagnostics?type=dental_laboratory'],
-      ['Я медицинская лаборатория', '/register-diagnostics?type=laboratory'],
-      ['Я диагностический центр', '/register-diagnostics?type=center'],
-      ['Я поставщик', null],
-      ['Я академия', null],
-      ['Я лектор', null],
-      ['Я сотрудник клиники', null],
+      ['Я врач', 'doctor', null],
+      ['Я владелец клиники', 'owner', '/my-clinics?create=clinic'],
+      ['Я зуботехническая лаборатория', 'dental_lab', null],
+      ['Я медицинская лаборатория', 'medical_lab', null],
+      ['Я диагностический центр', 'diagnostic_center', null],
+      ['Я поставщик', 'supplier', null],
+      ['Я академия', 'academy', null],
+      ['Я лектор', 'lecturer', null],
+      ['Я сотрудник клиники', 'admin', null],
+      ['Я работодатель', 'employer', null],
     ] as const;
 
-    for (const [label, expected] of roles) {
+    for (const [label, expectedRole, expectedReturn] of roles) {
       await page.goto(BASE + '/');
       await page.getByRole('button', { name: new RegExp(label) }).click();
       await expect(page).toHaveURL(/\/login\?/);
-      if (expected) expect(new URL(page.url()).searchParams.get('returnUrl')).toBe(expected);
+      const params = new URL(page.url()).searchParams;
+      expect(params.get('role')).toBe(expectedRole);
+      expect(params.get('returnUrl')).toBe(expectedReturn);
     }
   });
 
@@ -101,4 +104,37 @@ test.describe('Welcome real-click and self-service organization onboarding', () 
     await expect(page).toHaveURL(/\/crm\/schedule/, { timeout: 20000 });
     await expect(page.locator('body')).not.toContainText('404');
   });
+
+  test('WELCOME-007: new dental-lab owner creates only the selected partner workspace', async ({ page }) => {
+    const unique = Date.now();
+    await page.goto(BASE + '/login?role=dental_lab&register=1');
+    await page.getByLabel('Имя и фамилия').fill('E2E Dental Owner ' + unique);
+    await page.getByLabel('Email для входа').fill('dental-owner-' + unique + '@example.test');
+    await page.getByLabel('Телефон').fill('+7701000' + String(unique).slice(-4));
+    await page.getByLabel('Название зуботехнической лаборатории').fill('E2E Dental Lab ' + unique);
+    await page.getByLabel('Город').fill('Тараз');
+    await page.getByLabel('Пароль', { exact: true }).fill(PASSWORD);
+    await page.getByLabel('Повторите пароль').fill(PASSWORD);
+    await page.getByRole('checkbox').check();
+    await page.getByRole('button', { name: 'Создать аккаунт и рабочее пространство' }).click();
+    await expect(page).toHaveURL(/\/diagnostics\/lab\?workspace=dental-lab/, { timeout: 30000 });
+    await expect(page.locator('body')).not.toContainText('404');
+  });
+
+  test('WELCOME-008: new medical-lab owner lands directly in the medical-lab workspace', async ({ page }) => {
+    const unique = Date.now();
+    await page.goto(BASE + '/login?role=medical_lab&register=1');
+    await page.getByLabel('Имя и фамилия').fill('E2E Medical Owner ' + unique);
+    await page.getByLabel('Email для входа').fill('medical-owner-' + unique + '@example.test');
+    await page.getByLabel('Телефон').fill('+7702000' + String(unique).slice(-4));
+    await page.getByLabel('Название медицинской лаборатории').fill('E2E Medical Lab ' + unique);
+    await page.getByLabel('Город').fill('Тараз');
+    await page.getByLabel('Пароль', { exact: true }).fill(PASSWORD);
+    await page.getByLabel('Повторите пароль').fill(PASSWORD);
+    await page.getByRole('checkbox').check();
+    await page.getByRole('button', { name: 'Создать аккаунт и рабочее пространство' }).click();
+    await expect(page).toHaveURL(/\/diagnostics\/lab\?workspace=medical-lab/, { timeout: 30000 });
+    await expect(page.locator('body')).not.toContainText('404');
+  });
+
 });

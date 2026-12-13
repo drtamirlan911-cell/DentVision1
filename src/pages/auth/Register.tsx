@@ -74,7 +74,9 @@ export default function Register({ onBack }: RegisterProps) {
       if (!result?.accessToken) throw new Error('Сервер не вернул токен авторизации');
       setTokens(result.accessToken, result.refreshToken || null);
       setAccountCreated(true);
-      if (organizationType) { await createOrganizationAndOpen(result?.user?.email || form.email); return; }
+      const verifiedEmail = String(result?.user?.email || form.email).trim().toLowerCase();
+      setForm(current => ({ ...current, email: verifiedEmail }));
+      if (organizationType) { await createOrganizationAndOpen(verifiedEmail); return; }
       if (role === 'lecturer') await apiRequest('/api/lecturer/register', { method: 'POST', body: JSON.stringify({ bio: '', academyId: undefined }) });
       window.location.assign(safeReturnTo);
     } catch (err) { setLocalError((err as Error)?.message || 'Не удалось завершить регистрацию через Google'); }
