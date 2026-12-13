@@ -6,7 +6,8 @@ import { Card } from '@/components/ui/ds/Card'
 import { Badge } from '@/components/ui/ds/Badge'
 import { Button } from '@/components/ui/ds/Button'
 import { QueryError } from '@/components/ui/ds/QueryError'
-import { apiRequest } from '@/utils/api'
+import { apiRequest, createPayment, confirmPayment } from '@/utils/api'
+import { PaymentQrPanel } from '@/components/payments/PaymentQrPanel'
 
 type OnlineBooking = {
   id: string
@@ -21,6 +22,8 @@ type OnlineBooking = {
   source?: string | null
   createdAt: string
   updatedAt?: string | null
+  priceMinorSnapshot?: string | number | null
+  payment?: { id: string; status: string; amountMinor: string; qr?: string | null } | null
   study?: { id: string; name: string; category?: string | null; price?: number | null; durationMin?: number | null }
 }
 
@@ -72,6 +75,7 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
   const [walkInTime, setWalkInTime] = useState(() => timeInputValue(new Date()))
   const [walkInNotes, setWalkInNotes] = useState('')
   const [privacyNoticeAccepted, setPrivacyNoticeAccepted] = useState(false)
+  const [paymentView, setPaymentView] = useState<{ payment: any; title: string; amount: number } | null>(null)
   const queryKey = ['diagnostics', 'online-bookings', centerId]
 
   const query = useQuery({
@@ -123,9 +127,41 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey }),
   })
 
+  const createPaymentMutation = useMutation({
+    mutationFn: async (booking: OnlineBooking) => createPayment({
+      amountMinor: String(booking.priceMinorSnapshot),
+      refType: 'diagnostic_booking',
+      refId: booking.id,
+      meta: { title: `Оплата диагностики · ${booking.study?.name || 'Исследование'}` },
+    }),
+    onSuccess: (result: any, booking) => {
+      const payment = result?.data?.payment || result?.data || result?.payment || result
+      setPaymentView({
+        payment,
+        title: `Оплата диагностики · ${booking.study?.name || 'Исследование'}`,
+        amount: Number(booking.priceMinorSnapshot || 0) / 100,
+      })
+      queryClient.invalidateQueries({ queryKey })
+    },
+  })
+
+  const confirmPaymentMutation = useMutation({
+    mutationFn: async () => {
+      if (!paymentView?.payment?.id) throw new Error('Не найден идентификатор платежа')
+      return confirmPayment(String(paymentView.payment.id))
+    },
+    onSuccess: (result: any) => {
+      const payment = result?.data?.payment || result?.data || result?.payment || result
+      if (payment?.settled || payment?.status === 'paid') setPaymentView(null)
+      else if (payment?.id) setPaymentView((current) => current ? { ...current, payment: { ...current.payment, ...payment } } : current)
+      queryClient.invalidateQueries({ queryKey })
+    },
+  })
+
   const bookings: OnlineBooking[] = query.data?.bookings || query.data?.data?.bookings || []
   const counts = query.data?.counts || query.data?.data?.counts || {}
   const pendingCount = Number(counts.pending || 0)
+  const canManageBilling = Boolean(query.data?.capabilities?.canManageBilling ?? query.data?.data?.capabilities?.canManageBilling)
 
   const visible = useMemo(() => bookings.filter((b) => ['pending', 'confirmed', 'in_progress'].includes(b.status)), [bookings])
   const walkInStudies = catalogQuery.data?.data?.studies || catalogQuery.data?.studies || []
@@ -155,6 +191,24 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
           </div>
         </div>
       </Card>
+
+      {paymentView && (
+        <PaymentQrPanel
+          payment={paymentView.payment}
+          title={paymentView.title}
+          amount={paymentView.amount}
+          busy={confirmPaymentMutation.isPending}
+          onConfirm={() => confirmPaymentMutation.mutate()}
+          onCancel={() => setPaymentView(null)}
+          hint="После оплаты проверьте статус. Выручка будет отражена в финансовом учёте центра после подтверждения платежа."
+        />
+      )}
+      {createPaymentMutation.isError && (
+        <p className="text-sm text-red-500">{createPaymentMutation.error instanceof Error ? createPaymentMutation.error.message : 'Не удалось выставить счёт'}</p>
+      )}
+      {confirmPaymentMutation.isError && (
+        <p className="text-sm text-red-500">{confirmPaymentMutation.error instanceof Error ? confirmPaymentMutation.error.message : 'Не удалось проверить оплату'}</p>
+      )}
 
       {walkInOpen && (
         <Card padding="lg">
@@ -239,11 +293,48 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
                   {booking.durationMin && <span>{booking.durationMin} мин</span>}
                 </div>
                 <div className="mt-3 text-sm text-txt-primary">{booking.study?.name || 'Исследование'}</div>
-                {booking.study?.price != null && <div className="mt-1 text-sm font-medium text-txt-secondary">{Number(booking.study.price).toLocaleString('ru-RU')} ₸</div>}
+                {(booking.priceMinorSnapshot != null || booking.study?.price != null) && (
+                  <div className="mt-1 text-sm font-medium text-txt-secondary">
+                    {(booking.priceMinorSnapshot != null ? Number(booking.priceMinorSnapshot) / 100 : Number(booking.study?.price || 0)).toLocaleString('ru-RU')} ₸
+                    {booking.priceMinorSnapshot == null && <span className="ml-2 text-xs text-amber-500">Цена не зафиксирована для старой записи</span>}
+                  </div>
+                )}
+                {booking.payment?.status === 'paid' && <Badge variant="success">Оплачено</Badge>}
+                {booking.payment?.status === 'pending' && <Badge variant="gold">Ожидает оплаты</Badge>}
                 {booking.notes && <div className="mt-3 rounded-lg bg-surface-2 px-3 py-2 text-sm text-txt-secondary">{booking.notes}</div>}
               </div>
 
               <div className="flex shrink-0 flex-wrap gap-2">
+                {canManageBilling && booking.source && ['WALK_IN', 'PUBLIC_ONLINE'].includes(booking.source) && booking.payment?.status === 'pending' && booking.payment.qr && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setPaymentView({
+                      payment: { id: booking.payment!.id, status: booking.payment!.status, qr: booking.payment!.qr, meta: { qr: booking.payment!.qr } },
+                      title: `Оплата диагностики · ${booking.study?.name || 'Исследование'}`,
+                      amount: Number(booking.payment!.amountMinor || 0) / 100,
+                    })}
+                  >
+                    Показать QR
+                  </Button>
+                )}
+                {canManageBilling
+                  && booking.source && ['WALK_IN', 'PUBLIC_ONLINE'].includes(booking.source)
+                  && ['confirmed', 'in_progress', 'completed'].includes(booking.status)
+                  && booking.priceMinorSnapshot != null
+                  && Number(booking.priceMinorSnapshot) > 0
+                  && !['pending', 'paid'].includes(String(booking.payment?.status || ''))
+                  && (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      loading={createPaymentMutation.isPending && createPaymentMutation.variables?.id === booking.id}
+                      disabled={createPaymentMutation.isPending}
+                      onClick={() => createPaymentMutation.mutate(booking)}
+                    >
+                      Выставить QR
+                    </Button>
+                  )}
                 {nextAction(booking.status).map((action) => (
                   <Button
                     key={action.value}
