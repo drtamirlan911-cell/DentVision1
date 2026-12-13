@@ -31,7 +31,7 @@ If the override policy cannot be read after the employee identity has been resol
 
 ## Management workflow
 
-The shared Employee permissions editor is available from staff lists for clinics, diagnostic centres, medical and dental laboratories, suppliers, and academies. The administrator chooses inherit, allow or deny for each permission. The editor shows the source role and effective access. Updates are written in one transaction with an audit event.
+The shared Employee permissions editor is available from staff lists for clinics, diagnostic centres, medical and dental laboratories, suppliers, academies, and employers. The administrator chooses inherit, allow or deny for each permission. The editor shows the source role and effective access. Updates are written in one transaction with an audit event.
 
 The API derives the organization from the authenticated workspace context. A request body cannot select another organization. An override can have an optional expiry and is ignored after that timestamp. The editor also supports a per-permission expiry date and time; leaving it empty keeps the override active until it is changed or revoked.
 
