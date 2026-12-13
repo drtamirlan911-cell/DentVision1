@@ -1447,3 +1447,35 @@ The 2026-11-26 CRM-only / commission-only amendment was an incorrect interpretat
 - Employer viewers no longer receive the general public Jobs market shortcut in their secondary menu; their primary surface remains hiring status. Recruiter/owner workflows keep the job-market route when their scoped menu grants it.
 - These corrections are on the same existing PR #355 integration branch. They do not grant production or clinical access to finance roles and do not alter backend resource/action authorization.
 - Exact-head Quality Gate/CI and visual E2E have not yet completed after the latest code commits. Ancestor checks and 2026-12-09 visual screenshots remain historical evidence, not current acceptance. RB-035 and release readiness remain OPEN / NOT READY.
+
+
+
+## 2026-12-13 — Current PR #364 verification and blocker reconciliation
+
+**Integration state**
+- Canonical integration target is PR #364 → `main`; its feature branch is `feat/supplier-delivery-zone-mainline-20261212`.
+- PR #355 is merged; `backup/pr355-preserve-20261212` remains preserved. PR #363 and #365 are closed without standalone merges. No extra PR/branch is required.
+- The #364 candidate is the only open integration target. Do not merge until the latest exact-head CI and all release gates pass.
+
+**Confirmed current CI defect**
+- The login page exposes an email input (`type=email`, `autocomplete=email`), while the E2E helper searched for `autocomplete=username`. The resulting 180-second locator timeouts caused core, Browser UX and Mobile Design failures; the Role/Context stage was cancelled before completion.
+- The screenshot evidence showed the expected Email field. The mismatch was in stale test selectors, not a reason to change the login method or loosen security checks.
+- Updated six Playwright selector occurrences across five test files to `input[type="email"]`. New code checkpoint was `22558f200fa54dbcfdc449b5b9a3f4efacda15cb`; workflows were in progress before this document update. The new documentation HEAD must receive fresh CI, Quality Gate, RB-034 and Preview checks.
+- Previous candidate checks: frontend/backend lint, TypeScript/build and unit suite passed; Quality Gate and RB-034 passed; CI E2E failed. Do not treat these ancestor results as certification of the new head.
+
+**Release blockers remain open**
+- RB-029: PHI lifecycle, key management/rotation, legacy medical-history remediation, downstream PHI audit and encrypted backup/restore evidence.
+- RB-031: WebKit/CORS/WebSocket acceptance.
+- RB-033: branch-protection evidence.
+- RB-035: full route × role × tenant × organization × clinic × branch × session × mutation authorization matrix, including negative and revoked-membership cases.
+- External acceptance: Kazakhstan legal/EDS review, live payment-provider acceptance, end-to-end collection/refund/settlement, DICOM/PACS/LIS integration, physical Android/device acceptance, staging backup/restore and operational sign-off.
+
+**Partner lifecycle gaps are not closed by intake alone**
+- Diagnostic center: direct/public and branch-scoped booking are partial; center-owned encounter/study, signed result, direct payment/refund, customer history and analytics still need acceptance.
+- Medical laboratory: a WALK_IN enquiry can convert to a partner-owned order with specimen/QC/validation guards; public discovery/online booking, customer result access, payment/receipt/refund and settlement remain open.
+- Dental laboratory: external B2B quote acceptance creates a clinic-/patient-free manufacturing order with scoped production/QC. External practice history, secure CAD/CAM files, dispatch proof, invoice/tax, payment/refund and receivable settlement/payout remain open.
+- Supplier: Shop delivery economics remain preview-only; mixed-seller allocation, seller proceeds, DentCash redemption, refunds, returns/disputes and settlement are not certified.
+- Academy and employer: full independently acquired payment/entitlement/refund/certificate/payout and hiring lifecycle acceptance remain open.
+- Organization-scoped employee permission overrides are implemented in #364, but RB-035 and migration/exact-head verification remain required. An employee override never grants branch membership or assigned-resource access.
+
+**Decision:** release remains **NOT READY**. No release blocker is closed by this documentation update; no production/staging data, PHI, live payments, legal signatures or deployment were changed.
