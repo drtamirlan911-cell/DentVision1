@@ -1684,3 +1684,36 @@ Recognition is an outcome of independently verifiable product quality and adopti
 - Implement Issue #358's First Value and Partner Value Dashboard only by reusing current domain events, canonical queue/settlement/ledger records and permission-scoped projections. Every KPI needs source, formula, scope, freshness and empty/error states.
 - Keep PR #357 separate until its own exact-head CI, role-context, visual and review evidence passes. Do not merge #355 or #357 merely because Quality Gate or a subset of E2E passes.
 - Continue to hold release as NOT READY until RB-029, RB-031, RB-033, RB-035, staging/restore, legal/EDS, payment provider, DICOM/PACS/LIS, Android device and operator acceptance are separately evidenced.
+
+
+
+## 2026-12-13 — Current execution plan on the single PR #364 line
+
+**Integration discipline**
+- Continue only in `drtamirlan911-cell/DentVision1`, branch `feat/supplier-delivery-zone-mainline-20261212`, PR #364 → `main`.
+- #355 is already merged and its recovery ref is preserved. #363/#365 stay closed as source/history records; do not reopen them or create duplicate PRs. Do not merge #364 until its current full checks and acceptance gates pass.
+- Every new code or documentation commit invalidates the previous exact-head verification. Read CI, Quality Gate, RB-034 and Preview against the current PR SHA only.
+
+**Immediate verification slice**
+1. Resolve the E2E login-field contract mismatch without weakening assertions. The login form uses an email input; all affected Playwright helpers now target `input[type="email"]`. Run the full suite, including core, browser UX, mobile, role/context, Visual Agent and business/organization-owner journeys.
+2. Inspect E2E artifacts and all failures after the selector fix. A green unit suite is not a substitute for browser, authorization, mobile or visual gates. Preserve request-failure, route-denial and cross-tenant assertions.
+3. Re-run Quality Gate, RB-034 and Preview against the final exact PR head. Confirm no workflow is cancelled or skipped due to a prior failed stage, and inspect generated project/system-map counters.
+4. Reconcile every remaining release blocker with evidence, owner and status. No blocker is closed by documentation alone.
+
+**Partner product completion order**
+1. Diagnostic center: convert accepted clinic-free direct and walk-in bookings into center-owned encounters/worklists; implement study/modality acquisition and signed/versioned report release; complete patient payment/receipt/refund and customer history; preserve branch ownership and clinic-consent isolation.
+2. Medical laboratory: complete public test/panel discovery and eligible direct booking; convert direct intake into partner-owned orders; finish specimen chain-of-custody, analysis/QC, independent validation, interpretation and controlled customer result delivery; finish direct payment/receipt/refund and settlement.
+3. Dental laboratory: finish external practice/customer identity and history, secure CAD/CAM attachment lifecycle, dispatch/tracking/proof, invoice/tax documents, customer payment/refund and receivable/payout settlement. Keep B2B practices separate from patient and clinic records.
+4. Supplier: complete mixed-seller checkout economics, seller proceeds, delivery-fee allocation, DentCash redemption/refunds, returns/disputes, settlement and repeat-order attribution. Do not charge delivery fees that remain PREVIEW_ONLY.
+5. Academy and employer: complete independent learner enrollment/payment/entitlement/refund/certificate/payout and vacancy→application→screening→interview→offer flows, with scoped customer and finance data.
+
+**Cross-cutting access and UX**
+- Keep organization role and individual permission overrides separate from branch membership and assigned-resource checks. DENY wins; only permissions already held by a grantor may be delegated; sensitive rights require staff.manage.
+- Verify each cabinet independently: organization onboarding → team/role → branch → home/queue → record/workflow → persistence/events → customer notification → finance/outcome → audit → mobile.
+- Maintain one workspace selector and one desktop section navigation source; compact layouts may retain role-local quick navigation. Recheck desktop, tablet, phone and short-landscape visual evidence.
+- Keep direct partner acquisition optional to clinic referral. Every direct-origin record stays under the partner's own tenant/branch and must not fabricate a clinic, patient, doctor or referral.
+
+**Release gates still open**
+- RB-029 PHI lifecycle, encryption/key rollout, retention and encrypted backup/restore; RB-031 WebKit/CORS/WebSocket; RB-033 branch protection; RB-035 complete route × role × tenant × organization × clinic × branch × session × mutation matrix.
+- External/legal EDS, live Kaspi/payment acceptance, complete refunds and settlement reconciliation, DICOM/PACS/LIS, physical Android, staging restore, monitoring/incident operations and owner sign-off.
+- Keep overall release **NOT READY** until all required evidence belongs to the exact candidate and production acceptance is complete.
