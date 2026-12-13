@@ -4100,6 +4100,9 @@ model DiagnosticCenterEncounter {
   startedAt            DateTime? @map("started_at")
   completedAt          DateTime? @map("completed_at")
   deliveredAt          DateTime? @map("delivered_at")
+  deliveryMethod       String?   @map("delivery_method")
+  deliveryRecipientSnapshot String? @map("delivery_recipient_snapshot")
+  deliveryConfirmedAt  DateTime? @map("delivery_confirmed_at")
   createdAt            DateTime @default(now()) @map("created_at")
   updatedAt            DateTime @updatedAt @map("updated_at")
 
