@@ -234,6 +234,7 @@ beforeEach(() => {
     },
     organization: { findFirst: m.organizationFindFirst },
     person: { findFirst: m.personFindFirst },
+    personRole: { findMany: m.personRoleFindMany },
     $queryRawUnsafe: m.queryRawUnsafe,
     $queryRaw: vi.fn(async () => []),
   }));
@@ -563,6 +564,129 @@ describe('payment creation server-side pricing and metadata protection', () => {
     expect(response.status).toBe(403);
     expect(body.ok).toBe(false);
     expect(m.queryRawUnsafe).toHaveBeenCalledTimes(1);
+    expect(m.providerCreate).not.toHaveBeenCalled();
+    expect(m.paymentCreate).not.toHaveBeenCalled();
+  });
+
+  it('allows a direct diagnostic booking payment only for the center finance role and captured booking price', async () => {
+    m.user = {
+      id: 'center-finance-user',
+      role: 'STUDENT',
+      organizationId: 'org-center-1',
+      organizationOriginalId: 'center-1',
+      organizationType: 'DIAGNOSTIC_CENTER',
+      branchId: 'branch-1',
+      assignedBranchId: 'branch-1',
+    } as any;
+    m.organizationFindFirst.mockResolvedValue({
+      id: 'org-center-1',
+      type: 'DIAGNOSTIC_CENTER',
+      originalType: 'DiagnosticCenter',
+      originalId: 'center-1',
+    });
+    m.personRoleFindMany.mockResolvedValue([{ role: { key: 'DIAGNOSTIC_FINANCE' } }]);
+    const booking = {
+      centerId: 'center-1',
+      branchId: 'branch-1',
+      source: 'WALK_IN',
+      status: 'confirmed',
+      priceMinor: 125000n,
+    };
+    m.queryRawUnsafe
+      .mockResolvedValueOnce([booking]) // preflight snapshot
+      .mockResolvedValueOnce([{ id: 'branch-1' }]) // active branch
+      .mockResolvedValueOnce([]) // booking row lock
+      .mockResolvedValueOnce([booking]) // locked booking re-read
+      .mockResolvedValueOnce([{ id: 'branch-1' }]); // locked branch re-check
+
+    const { response, body } = await postPayment({
+      amountMinor: '125000',
+      refType: 'diagnostic_booking',
+      refId: 'booking-direct-1',
+      meta: { centerId: 'attacker-center', branchId: 'attacker-branch', clinicId: 'attacker-clinic' },
+    });
+
+    expect(response.status).toBe(201);
+    expect(body.ok).toBe(true);
+    const created = m.paymentCreate.mock.calls[0][0].data;
+    expect(created.sellerType).toBe('DIAGNOSTIC_CENTER');
+    expect(created.sellerId).toBe('center-1');
+    expect(created.domain).toBe('diagnostics');
+    expect(created.refType).toBe('diagnostic_booking');
+    expect(created.refId).toBe('booking-direct-1');
+    expect(created.meta.centerId).toBe('center-1');
+    expect(created.meta.branchId).toBe('branch-1');
+    expect(created.meta.merchantScope).toBe('platform');
+    expect(created.meta.clinicId).toBeUndefined();
+  });
+
+  it('denies a direct diagnostic booking payment to roles without billing.manage', async () => {
+    m.user = {
+      id: 'center-admin-user',
+      role: 'STUDENT',
+      organizationId: 'org-center-1',
+      organizationOriginalId: 'center-1',
+      organizationType: 'DIAGNOSTIC_CENTER',
+      branchId: 'branch-1',
+    } as any;
+    m.organizationFindFirst.mockResolvedValue({
+      id: 'org-center-1',
+      type: 'DIAGNOSTIC_CENTER',
+      originalType: 'DiagnosticCenter',
+      originalId: 'center-1',
+    });
+    m.personRoleFindMany.mockResolvedValue([{ role: { key: 'DIAGNOSTIC_ADMIN' } }]);
+    m.queryRawUnsafe.mockResolvedValueOnce([{
+      centerId: 'center-1',
+      branchId: 'branch-1',
+      source: 'PUBLIC_ONLINE',
+      status: 'confirmed',
+      priceMinor: 125000n,
+    }]);
+
+    const { response, body } = await postPayment({
+      amountMinor: '125000',
+      refType: 'diagnostic_booking',
+      refId: 'booking-direct-2',
+      meta: {},
+    });
+
+    expect(response.status).toBe(403);
+    expect(body.ok).toBe(false);
+    expect(m.providerCreate).not.toHaveBeenCalled();
+    expect(m.paymentCreate).not.toHaveBeenCalled();
+  });
+
+  it('rejects a direct diagnostic booking amount that differs from its immutable price snapshot', async () => {
+    m.user = {
+      id: 'center-finance-user',
+      role: 'STUDENT',
+      organizationId: 'org-center-1',
+      organizationOriginalId: 'center-1',
+      organizationType: 'DIAGNOSTIC_CENTER',
+      branchId: 'branch-1',
+    } as any;
+    m.organizationFindFirst.mockResolvedValue({ id: 'org-center-1', type: 'DIAGNOSTIC_CENTER', originalType: 'DiagnosticCenter', originalId: 'center-1' });
+    m.personRoleFindMany.mockResolvedValue([{ role: { key: 'DIAGNOSTIC_FINANCE' } }]);
+    m.queryRawUnsafe
+      .mockResolvedValueOnce([{
+        centerId: 'center-1',
+        branchId: 'branch-1',
+        source: 'PUBLIC_ONLINE',
+        status: 'confirmed',
+        priceMinor: 125000n,
+      }])
+      .mockResolvedValueOnce([{ id: 'branch-1' }]);
+
+    const { response, body } = await postPayment({
+      amountMinor: '124999',
+      refType: 'diagnostic_booking',
+      refId: 'booking-direct-3',
+      meta: {},
+    });
+
+    expect(response.status).toBe(409);
+    expect(body.ok).toBe(false);
     expect(m.providerCreate).not.toHaveBeenCalled();
     expect(m.paymentCreate).not.toHaveBeenCalled();
   });
