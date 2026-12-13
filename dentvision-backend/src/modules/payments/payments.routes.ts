@@ -1050,6 +1050,19 @@ async function assertPaymentOwner(
     }
   }
 
+  if (payment.refType === 'diagnostic_booking') {
+    if (!payment.refId || !req.user) return false;
+    try {
+      const booking = await diagnosticBookingPaymentContext(payment.refId);
+      return Boolean(
+        booking
+        && await canManageDirectDiagnosticBooking(req.user, booking),
+      );
+    } catch {
+      return false;
+    }
+  }
+
   // Orders are canonical ownership records. Historical payment metadata was
   // client-writable before the metadata hardening, so it must never override an
   // order's actual owner when reading, confirming, refunding, or replaying a
@@ -1218,6 +1231,7 @@ paymentsRouter.post('/', authenticate, async (req: AuthRequest, res) => {
     let partnerBranchInvoiceId: string | null = null;
     let dentalLabExpectedAmountMinor: bigint | null = null;
     let medicalLabOrderId: string | null = null;
+    let diagnosticBookingId: string | null = null;
 
     // P1-1 fix: never trust the client-submitted amount. For order/shop refTypes
     // we recompute the expected total server-side and reconcile with what the
@@ -1339,6 +1353,32 @@ paymentsRouter.post('/', authenticate, async (req: AuthRequest, res) => {
       };
     }
 
+
+    if (refType === 'diagnostic_booking') {
+      if (!refId) return res.status(400).json({ ok: false, error: 'bookingId обязателен для оплаты самостоятельной записи' } satisfies ApiResponse);
+      const booking = await diagnosticBookingPaymentContext(String(refId));
+      if (!booking) return res.status(404).json({ ok: false, error: 'Самостоятельная запись не найдена или не имеет закреплённой цены' } satisfies ApiResponse);
+      if (!(await canManageDirectDiagnosticBooking(req.user, booking))) {
+        return res.status(403).json({ ok: false, error: 'Выставлять оплату может только финансовая роль этого диагностического центра' } satisfies ApiResponse);
+      }
+      if (!['confirmed', 'in_progress', 'completed'].includes(booking.status)) {
+        return res.status(409).json({ ok: false, error: 'Оплата доступна после подтверждения записи центром' } satisfies ApiResponse);
+      }
+      if (booking.priceMinor <= 0n) return res.status(400).json({ ok: false, error: 'У записи отсутствует платная услуга' } satisfies ApiResponse);
+      if (booking.priceMinor !== minor) {
+        return res.status(409).json({ ok: false, error: `Сумма не совпадает с зафиксированной при записи ценой: ожидалось ${booking.priceMinor}, получено ${minor}` } satisfies ApiResponse);
+      }
+      diagnosticBookingId = String(refId);
+      trustedSellerType = 'DIAGNOSTIC_CENTER';
+      trustedSellerId = booking.centerId;
+      trustedDomain = 'diagnostics';
+      trustedMeta = {
+        ...trustedMeta,
+        centerId: booking.centerId,
+        branchId: booking.branchId,
+        diagnosticBookingId,
+      };
+    }
 
     if (refType === 'partner_branch_subscription_invoice') {
       if (!refId) return res.status(400).json({ ok: false, error: 'invoiceId обязателен для филиальной подписки' } satisfies ApiResponse);
@@ -1636,8 +1676,35 @@ paymentsRouter.post('/', authenticate, async (req: AuthRequest, res) => {
         merchantScope: 'platform',
       },
     };
-    const payment = medicalLabOrderId
+    const payment = diagnosticBookingId
       ? await prisma.$transaction(async (tx) => {
+          await tx.$queryRawUnsafe<Array<{ id: string }>>(
+            'SELECT "id" FROM "diagnostic_bookings" WHERE "id" = $1 FOR UPDATE',
+            diagnosticBookingId,
+          );
+          const currentBooking = await diagnosticBookingPaymentContext(diagnosticBookingId, tx);
+          if (!currentBooking
+            || currentBooking.centerId !== trustedSellerId
+            || currentBooking.branchId !== (trustedMeta.branchId ?? null)
+            || currentBooking.source !== 'WALK_IN' && currentBooking.source !== 'PUBLIC_ONLINE'
+            || !['confirmed', 'in_progress', 'completed'].includes(currentBooking.status)
+            || currentBooking.priceMinor !== minor) {
+            throw new DiagnosticBookingPaymentStateError('Запись, филиал или зафиксированная цена изменились до создания оплаты');
+          }
+          if (!(await canManageDirectDiagnosticBooking(req.user, currentBooking, tx))) {
+            throw new DiagnosticBookingPaymentStateError('Изменился доступ к диагностическому центру или филиалу');
+          }
+          const existingPayment = await tx.payment.findFirst({
+            where: { refType: 'diagnostic_booking', refId: diagnosticBookingId, status: { in: ['pending', 'paid'] } },
+            select: { id: true },
+          });
+          if (existingPayment) {
+            throw new DiagnosticBookingPaymentStateError('Для этой записи уже существует активный или оплаченный платёж');
+          }
+          return tx.payment.create({ data: paymentData });
+        })
+      : medicalLabOrderId
+        ? await prisma.$transaction(async (tx) => {
           // A direct lab order has no clinic/patient foreign key. Lock the
           // order itself, re-check its owner/branch and price snapshot, and
           // prevent multiple active payment intents for the same sale.
@@ -1787,7 +1854,7 @@ paymentsRouter.post('/', authenticate, async (req: AuthRequest, res) => {
     if (idempotencyKey && keyReserved && !keyCompleted) {
       await deleteIdempotencyKey(idempotencyKey);
     }
-    if (error instanceof MedicalLabPaymentStateError || error instanceof DentalLabPaymentStateError) {
+    if (error instanceof MedicalLabPaymentStateError || error instanceof DiagnosticBookingPaymentStateError || error instanceof DentalLabPaymentStateError) {
       return res.status(409).json({ ok: false, error: error.message, code: error.code } satisfies ApiResponse);
     }
     if (error instanceof PartnerBranchBillingError) {
