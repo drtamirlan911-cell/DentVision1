@@ -77,7 +77,7 @@ async function ensureDirectDiagnosticEncounter(
   });
   if (!study) throw new Error('Исследование не принадлежит этому диагностическому центру');
 
-  const scheduledAt = booking.date instanceof Date && /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(booking.time || ''))
+  const scheduledAt = booking.date instanceof Date && /^([01]\d|2[0-3]):[0-5]\d$/.test(String(booking.time || ''))
     ? new Date(`${booking.date.toISOString().slice(0, 10)}T${booking.time}:00.000Z`)
     : null;
   const encounter = await tx.diagnosticCenterEncounter.create({
@@ -95,7 +95,7 @@ async function ensureDirectDiagnosticEncounter(
       status: 'ACCEPTED',
       acceptedAt: new Date(),
       scheduledAt,
-      operatorUserId: actorUserId,
+      operatorUserId: null,
       events: {
         create: {
           id: uid(),
@@ -981,7 +981,7 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/encounters/:
     }
 
     const now = new Date();
-    const timestampData: Record<string, Date> = {};
+    const timestampData: { scheduledAt?: Date; arrivedAt?: Date; startedAt?: Date; deliveredAt?: Date } = {};
     if (nextStatus === 'SCHEDULED') timestampData.scheduledAt = now;
     if (nextStatus === 'PATIENT_ARRIVED') timestampData.arrivedAt = now;
     if (nextStatus === 'IN_PROGRESS') timestampData.startedAt = now;
