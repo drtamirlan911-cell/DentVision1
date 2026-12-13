@@ -108,6 +108,7 @@ export function isDentalLabInquiryTransitionAllowed(fromStatus: unknown, toStatu
   const transitions: Record<string, string[]> = {
     new: ['contacted', 'declined'],
     contacted: ['quoted', 'declined'],
+    quoted: ['accepted'],
   };
   if (fromStatus === toStatus) return true;
   return typeof fromStatus === 'string' && typeof toStatus === 'string'

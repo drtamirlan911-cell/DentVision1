@@ -58,7 +58,8 @@ describe('public dental-lab acquisition policy', () => {
     expect(isDentalLabInquiryTransitionAllowed('new', 'contacted')).toBe(true);
     expect(isDentalLabInquiryTransitionAllowed('contacted', 'quoted')).toBe(true);
     expect(isDentalLabInquiryTransitionAllowed('new', 'quoted')).toBe(false);
-    expect(isDentalLabInquiryTransitionAllowed('quoted', 'accepted')).toBe(false);
+    expect(isDentalLabInquiryTransitionAllowed('quoted', 'accepted')).toBe(true);
+    expect(isDentalLabInquiryTransitionAllowed('accepted', 'quoted')).toBe(false);
     expect(isDentalLabInquiryTransitionAllowed('declined', 'contacted')).toBe(false);
   });
 });
