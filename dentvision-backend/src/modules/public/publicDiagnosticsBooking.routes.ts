@@ -396,6 +396,22 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
       return res.status(403).json({ ok: false, error: 'Нет доступа к рабочей очереди этого диагностического центра' });
     }
     const bookingScope = centerBookingScopeWhere(centerId, access);
+    const canManageBilling = Boolean(access.superAdmin) || access.roleKeys.some((key) => {
+      const definition = PARTNER_ROLE_BY_KEY[String(key || '').toUpperCase()];
+      return definition?.family === 'DIAGNOSTIC_CENTER' && definition.permissions.includes('billing.manage');
+    });
+    const canManageBookings = Boolean(access.superAdmin) || access.roleKeys.some((key) => {
+      const normalized = String(key || '').toUpperCase();
+      const definition = PARTNER_ROLE_BY_KEY[normalized];
+      return Boolean(definition?.family === 'DIAGNOSTIC_CENTER' && definition.permissions.includes('diagnostics.write'))
+        || normalized.startsWith('LEGACY_');
+    });
+    // Finance-only users see only direct customer bookings. Referral records
+    // can contain wider clinic/patient context and are outside their remit.
+    const dataScope = {
+      ...bookingScope,
+      ...(canManageBookings ? {} : { source: { in: ['WALK_IN', 'PUBLIC_ONLINE'] } }),
+    };
 
     const status = String(req.query.status || '').trim();
     const allowedStatuses = new Set(['pending', 'confirmed', 'in_progress', 'completed', 'cancelled', 'declined']);
@@ -405,7 +421,7 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
     const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
 
     const bookings = await (prisma as any).diagnosticBooking.findMany({
-      where: { ...bookingScope, ...(status ? { status } : {}) },
+      where: { ...dataScope, ...(status ? { status } : {}) },
       select: {
         id: true,
         studyId: true,
@@ -449,16 +465,6 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
         meta: { qr: typeof meta.qr === 'string' ? meta.qr : null },
       });
     }
-    const canManageBilling = Boolean(access.superAdmin) || access.roleKeys.some((key) => {
-      const definition = PARTNER_ROLE_BY_KEY[String(key || '').toUpperCase()];
-      return definition?.family === 'DIAGNOSTIC_CENTER' && definition.permissions.includes('billing.manage');
-    });
-    const canManageBookings = Boolean(access.superAdmin) || access.roleKeys.some((key) => {
-      const normalized = String(key || '').toUpperCase();
-      const definition = PARTNER_ROLE_BY_KEY[normalized];
-      return Boolean(definition?.family === 'DIAGNOSTIC_CENTER' && definition.permissions.includes('diagnostics.write'))
-        || normalized.startsWith('LEGACY_');
-    });
     const bookingsWithPayment = bookings.map((booking: any) => ({
       ...booking,
       // Finance-only staff can reconcile the sale, but must not receive patient
@@ -473,7 +479,7 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
     }));
 
     const counts = await Promise.all(
-      [...allowedStatuses].map(async (value) => [value, await (prisma as any).diagnosticBooking.count({ where: { ...bookingScope, status: value } })] as const),
+      [...allowedStatuses].map(async (value) => [value, await (prisma as any).diagnosticBooking.count({ where: { ...dataScope, status: value } })] as const),
     );
 
     return res.json({
