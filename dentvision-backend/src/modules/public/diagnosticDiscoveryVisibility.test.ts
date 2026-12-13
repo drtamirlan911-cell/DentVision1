@@ -92,8 +92,15 @@ describe('center-owned direct and walk-in acquisition contracts', () => {
 describe('diagnostic booking branch isolation', () => {
   it('filters queue lists, status counts and status compare-and-set to the resolved booking scope', () => {
     expect(BOOKING_ROUTES).toContain('const bookingScope = centerBookingScopeWhere(centerId, access)');
-    expect(BOOKING_ROUTES).toContain('where: { ...bookingScope, ...(status ? { status } : {}) }');
-    expect(BOOKING_ROUTES).toContain('where: { ...bookingScope, status: value }');
+    // The shared organization/branch scope is retained, while finance-only
+    // users receive an additional source restriction to direct customer intake.
+    expect(BOOKING_ROUTES).toContain('const dataScope = {');
+    expect(BOOKING_ROUTES).toContain('...bookingScope,');
+    expect(BOOKING_ROUTES).toContain("source: { in: ['WALK_IN', 'PUBLIC_ONLINE'] }");
+    expect(BOOKING_ROUTES).toContain('where: { ...dataScope, ...(status ? { status } : {}) }');
+    expect(BOOKING_ROUTES).toContain('where: { ...dataScope, status: value }');
+    // Status changes remain restricted to the resolved booking scope and use
+    // compare-and-set so stale or cross-branch requests cannot update a row.
     expect(BOOKING_ROUTES).toContain('where: { id, ...bookingScope, status: current.status }');
     expect(BOOKING_ROUTES).toContain("status: { in: ['pending', 'confirmed', 'in_progress'] }");
   });
