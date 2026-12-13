@@ -31,6 +31,7 @@ import { canTransitionOrder } from '../../lib/orderStatus.js';
 import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js';
 import { hasAcceptedLatestDentalLabDelivery } from '../lab/dentalLabAcceptance.js';
 import { medicalLabRoleAllows, medicalLabRolesForWorkspace } from '../lab/medicalLabAccess.js';
+import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
 import { auditFromReq, writeAuditLog } from '../compliance/audit.service.js';
 import { reserveIdempotencyKey, completeIdempotencyKey, deleteIdempotencyKey } from '../../lib/idempotency.js';
 import { hasPartnerBranchBillingPermission, releasePartnerBranchSubscriptionInvoicePayment, settlePartnerBranchSubscriptionInvoicePayment, PartnerBranchBillingError } from '../billing/partnerBranchBilling.service.js';
@@ -40,7 +41,7 @@ export const paymentsRouter = Router();
 
 const SERVER_OWNED_PAYMENT_META_KEYS = new Set([
   'userid', 'clinicid', 'merchantscope', 'clinicpaymode', 'qr', 'laboratoryid', 'laborderid', 'branchid',
-  'partnerbranchsubscriptioninvoiceid', 'organizationid', 'organizationoriginalid', 'ownerid', 'vertical', 'policyversion',
+  'partnerbranchsubscriptioninvoiceid', 'organizationid', 'organizationoriginalid', 'ownerid', 'vertical', 'policyversion', 'centerid',
 ]);
 
 function clientSafePaymentMeta(value: unknown): Record<string, unknown> {
@@ -153,6 +154,116 @@ class MedicalLabPaymentStateError extends Error {
     super(message);
     this.name = 'MedicalLabPaymentStateError';
     this.code = 'MEDICAL_LAB_PAYMENT_STATE_CHANGED';
+  }
+  code: string;
+}
+
+type DiagnosticBookingPaymentContext = {
+  centerId: string;
+  branchId: string | null;
+  source: string;
+  status: string;
+  priceMinor: bigint;
+};
+
+async function diagnosticBookingPaymentContext(
+  bookingId: string,
+  db: Prisma.TransactionClient | typeof prisma = prisma,
+): Promise<DiagnosticBookingPaymentContext | null> {
+  const rows = await db.$queryRawUnsafe<Array<{
+    centerId: string | null;
+    branchId: string | null;
+    source: string;
+    status: string;
+    priceMinor: bigint | string | number | null;
+  }>>(
+    `SELECT booking."centerId", booking."branch_id" AS "branchId", booking."source",
+            booking."status", booking."price_minor_snapshot" AS "priceMinor"
+       FROM "diagnostic_bookings" AS booking
+      WHERE booking."id" = $1
+      LIMIT 1`,
+    bookingId,
+  );
+  const row = rows[0];
+  if (!row?.centerId || !['WALK_IN', 'PUBLIC_ONLINE'].includes(row.source) || row.priceMinor == null) return null;
+  return {
+    centerId: row.centerId,
+    branchId: row.branchId,
+    source: row.source,
+    status: row.status,
+    priceMinor: BigInt(row.priceMinor),
+  };
+}
+
+async function canManageDirectDiagnosticBooking(
+  user: AuthRequest['user'],
+  booking: DiagnosticBookingPaymentContext,
+  db: Prisma.TransactionClient | typeof prisma = prisma,
+): Promise<boolean> {
+  if (!user?.id || !booking.centerId) return false;
+  if (String(user.role || '').toUpperCase() === 'SUPERADMIN') return true;
+  const organizationId = String(user.organizationId || '').trim();
+  if (!organizationId || String(user.organizationType || '').toUpperCase() !== 'DIAGNOSTIC_CENTER') return false;
+  const tokenCenterId = String(user.organizationOriginalId || '').trim();
+  if (tokenCenterId && tokenCenterId !== booking.centerId) return false;
+
+  const organization = await db.organization.findFirst({
+    where: {
+      id: organizationId,
+      type: 'DIAGNOSTIC_CENTER',
+      originalType: 'DiagnosticCenter',
+      originalId: booking.centerId,
+      archivedAt: null,
+    },
+    select: { id: true },
+  });
+  if (!organization) return false;
+
+  const assignments = await db.personRole.findMany({
+    where: {
+      scopeType: 'organization',
+      scopeId: organization.id,
+      person: { userId: user.id, organizationId: organization.id },
+    },
+    select: { role: { select: { key: true } } },
+  });
+  const canManageBilling = assignments.some((assignment) => {
+    const key = String(assignment.role?.key || '').trim().toUpperCase();
+    const definition = PARTNER_ROLE_BY_KEY[key];
+    return definition?.family === 'DIAGNOSTIC_CENTER' && definition.permissions.includes('billing.manage');
+  });
+  if (!canManageBilling) return false;
+
+  const selectedBranchId = String(user.branchId || user.assignedBranchId || '').trim();
+  if (selectedBranchId && booking.branchId && selectedBranchId !== booking.branchId) return false;
+  if (booking.branchId) {
+    const branchRows = await db.$queryRawUnsafe<Array<{ id: string }>>(
+      `SELECT branch."id"
+         FROM "branches" AS branch
+         JOIN "organizations" AS organization ON organization."id" = branch."organization_id"
+        WHERE branch."id" = $1
+          AND branch."active" = true
+          AND organization."id" = $2
+          AND organization."type" = 'DIAGNOSTIC_CENTER'
+          AND organization."originalType" = 'DiagnosticCenter'
+          AND organization."originalId" = $3
+          AND organization."archivedAt" IS NULL
+        LIMIT 1`,
+      booking.branchId,
+      organization.id,
+      booking.centerId,
+    );
+    if (branchRows.length !== 1) return false;
+  }
+  if (selectedBranchId && !booking.branchId) return false;
+  return true;
+}
+
+class DiagnosticBookingPaymentStateError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'DiagnosticBookingPaymentStateError';
+    this.code = 'DIAGNOSTIC_BOOKING_PAYMENT_STATE_CHANGED';
   }
   code: string;
 }
@@ -370,6 +481,28 @@ async function settleMedicalLabOrderPayment(
     grossMinor: order.amountMinor,
     operationId: payment.refId,
     branchId: order.branchId,
+    paymentId: payment.id,
+  }, db);
+  return true;
+}
+
+async function settleDiagnosticBookingPayment(
+  payment: { id: string; refId: string | null; amount: bigint },
+  db: Prisma.TransactionClient,
+): Promise<boolean> {
+  if (!payment.refId) return false;
+  const booking = await diagnosticBookingPaymentContext(payment.refId, db);
+  if (!booking || !['confirmed', 'in_progress', 'completed'].includes(booking.status) || booking.priceMinor <= 0n) return false;
+  if (payment.amount !== booking.priceMinor) {
+    throw new Error(`Сумма оплаты диагностической записи не совпадает со снимком цены: ожидалось ${booking.priceMinor}, получено ${payment.amount}`);
+  }
+  const { recordPartnerEconomics } = await import('../finance/partner-economics.service.js');
+  await recordPartnerEconomics({
+    vertical: 'DIAGNOSTIC_3D',
+    partnerId: booking.centerId,
+    grossMinor: booking.priceMinor,
+    operationId: payment.refId,
+    branchId: booking.branchId,
     paymentId: payment.id,
   }, db);
   return true;
@@ -706,6 +839,10 @@ async function settlePaidPayment(
 
   if (payment.refType === 'medical_lab_order') {
     settled = (await settleMedicalLabOrderPayment(payment, db)) || settled;
+  }
+
+  if (payment.refType === 'diagnostic_booking') {
+    settled = (await settleDiagnosticBookingPayment(payment, db)) || settled;
   }
 
   if (payment.refType === 'dental_lab_order') {
