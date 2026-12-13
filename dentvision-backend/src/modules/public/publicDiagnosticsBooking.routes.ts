@@ -21,6 +21,15 @@ import {
   resolveCenterBookingCreateBranch,
   resolvePublicCenterBookingBranch,
 } from './diagnosticCenterBookingAccess.js';
+import { authorizeDiagnosticCenterStatusTransition, canReadDiagnosticCenterClinicalDetail } from '../diagnostics/diagnosticCenterWorkflow.js';
+import {
+  canManageDiagnosticEncounterAssignments,
+  diagnosticEncounterBookingStatus,
+  normalizeEncounterAssignmentId,
+  validateDiagnosticCenterReport,
+  type DiagnosticCenterEncounterStatus,
+} from './diagnosticCenterEncounterWorkflow.js';
+import { writeAuditLog } from '../compliance/audit.service.js';
 
 type AuthRequest = any;
 
@@ -49,6 +58,76 @@ const walkInLimiter = rateLimit({
 });
 
 export const publicDiagnosticsBookingRouter = Router();
+
+/** Materialize a standalone RIS case from a centre-owned booking inside its write transaction. */
+async function ensureDirectDiagnosticEncounter(
+  tx: any,
+  booking: any,
+  actorUserId: string | null,
+) {
+  if (!booking || !['PUBLIC_ONLINE', 'WALK_IN'].includes(String(booking.source || ''))) return null;
+  if (!booking.centerId || !booking.studyId) throw new Error('Самостоятельный визит не связан с центром и исследованием');
+
+  const existing = await tx.diagnosticCenterEncounter.findUnique({ where: { bookingId: booking.id } });
+  if (existing) return existing;
+
+  const study = await tx.diagnosticStudy.findFirst({
+    where: { id: booking.studyId, centerId: booking.centerId },
+    select: { id: true, name: true },
+  });
+  if (!study) throw new Error('Исследование не принадлежит этому диагностическому центру');
+
+  const scheduledAt = booking.date instanceof Date && /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(booking.time || ''))
+    ? new Date(`${booking.date.toISOString().slice(0, 10)}T${booking.time}:00.000Z`)
+    : null;
+  const encounter = await tx.diagnosticCenterEncounter.create({
+    data: {
+      id: uid(),
+      bookingId: booking.id,
+      centerId: booking.centerId,
+      branchId: booking.branchId || null,
+      studyId: booking.studyId,
+      source: booking.source,
+      patientNameSnapshot: booking.patientName,
+      patientPhoneSnapshot: booking.patientPhone || null,
+      studyNameSnapshot: study.name,
+      priceMinorSnapshot: booking.priceMinorSnapshot ?? null,
+      status: 'ACCEPTED',
+      acceptedAt: new Date(),
+      scheduledAt,
+      operatorUserId: actorUserId,
+      events: {
+        create: {
+          id: uid(),
+          actorUserId,
+          action: 'CREATED_FROM_DIRECT_BOOKING',
+          details: {
+            source: booking.source,
+            branchId: booking.branchId || null,
+            scheduledDate: booking.date instanceof Date ? booking.date.toISOString().slice(0, 10) : null,
+            scheduledTime: booking.time || null,
+          },
+        },
+      },
+    },
+  });
+  return encounter;
+}
+
+function diagnosticEncounterScopeWhere(centerId: string, access: any) {
+  if (access.scope === 'branch') return { centerId, branchId: access.branchId };
+  if (access.scope === 'assigned') return { centerId, radiologistUserId: access.userId };
+  return { centerId };
+}
+
+function canManageDiagnosticCenterCancellations(roleKeys: readonly string[]) {
+  const roles = new Set(['DIAGNOSTIC_OWNER', 'DIAGNOSTIC_ADMIN', 'DIAGNOSTIC_MANAGER', 'DIAGNOSTIC_OPERATOR', 'DIAGNOSTIC_RECEPTION']);
+  return roleKeys.some((key) => roles.has(String(key || '').trim().toUpperCase()));
+}
+
+function normalizeDiagnosticEncounterRoleKeys(access: any): string[] {
+  return (access?.roleKeys || []).map((key: unknown) => String(key || '').trim().toLowerCase()).filter(Boolean);
+}
 
 function normalizePhone(phone: unknown): string {
   return String(phone || '').replace(/\D/g, '');
