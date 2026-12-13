@@ -454,6 +454,98 @@ test.describe('Academy / Course Workflow', () => {
     return { academyToken, courseId: course.id, enrollmentId };
   }
 
+  test('ACADEMY-013: owner-managed learner access is scoped, reasoned and preserves paid history', async () => {
+    const own = await createAcademyHistoryFixture('Owner-managed learner access');
+    const foreign = await createAcademyHistoryFixture('Foreign academy learner access');
+    expect(own.enrollmentId).toBeTruthy();
+    expect(foreign.enrollmentId).toBeTruthy();
+
+    const before = await prisma.schoolEnrollment.findUniqueOrThrow({
+      where: { id: own.enrollmentId },
+      select: {
+        accessStatus: true,
+        accessExpiresAt: true,
+        progress: true,
+        completed: true,
+        paidAmountMinor: true,
+        currency: true,
+        paymentId: true,
+        purchaseConfirmedAt: true,
+      },
+    });
+    expect(before.accessStatus).toBe('active');
+
+    const invalidReason = await api.patch(`${BASE_URL}/api/school/enrollments/managed/${own.enrollmentId}/access`, {
+      headers: auth(own.academyToken),
+      data: { action: 'suspend', reason: 'коротко' },
+    });
+    expect(invalidReason.status()).toBe(400);
+    expect((await invalidReason.json()).code).toBe('ACADEMY_ENROLLMENT_ACCESS_REASON_INVALID');
+
+    const crossAcademy = await api.patch(`${BASE_URL}/api/school/enrollments/managed/${foreign.enrollmentId}/access`, {
+      headers: auth(own.academyToken),
+      data: { action: 'suspend', reason: 'Проверка границ академии' },
+    });
+    expect(crossAcademy.status()).toBe(404);
+    expect(await prisma.schoolEnrollment.findUnique({
+      where: { id: foreign.enrollmentId },
+      select: { accessStatus: true },
+    })).toMatchObject({ accessStatus: 'active' });
+
+    const suspended = await api.patch(`${BASE_URL}/api/school/enrollments/managed/${own.enrollmentId}/access`, {
+      headers: auth(own.academyToken),
+      data: { action: 'suspend', reason: 'Доступ временно приостановлен по обращению' },
+    });
+    const suspendedText = await suspended.text();
+    expect(suspended.status(), suspendedText).toBe(200);
+    expect(JSON.parse(suspendedText).data).toMatchObject({ accessStatus: 'suspended' });
+
+    const repeatedSuspend = await api.patch(`${BASE_URL}/api/school/enrollments/managed/${own.enrollmentId}/access`, {
+      headers: auth(own.academyToken),
+      data: { action: 'suspend', reason: 'Повторная приостановка доступа' },
+    });
+    expect(repeatedSuspend.status()).toBe(409);
+    expect((await repeatedSuspend.json()).code).toBe('ACADEMY_ENROLLMENT_ACCESS_NOT_ACTIVE');
+
+    const audit = await prisma.auditLog.findFirst({
+      where: {
+        entityId: own.enrollmentId,
+        action: 'ACADEMY_ENROLLMENT_ACCESS_SUSPENDED',
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, details: true },
+    });
+    expect(audit).not.toBeNull();
+    expect(audit?.details).toMatchObject({
+      reason: 'Доступ временно приостановлен по обращению',
+      paymentStateChanged: false,
+      learningHistoryChanged: false,
+    });
+
+    const restored = await api.patch(`${BASE_URL}/api/school/enrollments/managed/${own.enrollmentId}/access`, {
+      headers: auth(own.academyToken),
+      data: { action: 'restore', reason: 'Основание для восстановления подтверждено' },
+    });
+    const restoredText = await restored.text();
+    expect(restored.status(), restoredText).toBe(200);
+    expect(JSON.parse(restoredText).data).toMatchObject({ accessStatus: 'active' });
+
+    const after = await prisma.schoolEnrollment.findUniqueOrThrow({
+      where: { id: own.enrollmentId },
+      select: {
+        accessStatus: true,
+        accessExpiresAt: true,
+        progress: true,
+        completed: true,
+        paidAmountMinor: true,
+        currency: true,
+        paymentId: true,
+        purchaseConfirmedAt: true,
+      },
+    });
+    expect(after).toEqual({ ...before, accessStatus: 'active' });
+  });
+
   test('ACADEMY-010: academy owner cannot replace lesson history for enrolled learners', async () => {
     const fixture = await createAcademyHistoryFixture('Immutable learning history update');
     const beforeLessons = await prisma.lesson.findMany({
