@@ -92,6 +92,39 @@ const fakeTx = {
 } as any;
 
 describe('settlePaidPayment — db threading', () => {
+  it('direct diagnostic booking branch: credits the center using the immutable booking price and branch', async () => {
+    fakeTx.$queryRawUnsafe.mockResolvedValueOnce([{
+      centerId: 'center-1',
+      branchId: 'branch-1',
+      source: 'WALK_IN',
+      status: 'confirmed',
+      priceMinor: 125000n,
+    }]);
+
+    await settlePaidPayment(
+      {
+        id: 'pay-diagnostic-1',
+        refType: 'diagnostic_booking',
+        refId: 'booking-direct-1',
+        domain: 'diagnostics',
+        sellerType: 'DIAGNOSTIC_CENTER',
+        sellerId: 'center-1',
+        amount: 125000n,
+        meta: { centerId: 'center-1', branchId: 'branch-1' },
+      },
+      fakeTx,
+    );
+
+    expect(recordPartnerEconomics).toHaveBeenCalledWith({
+      vertical: 'DIAGNOSTIC_3D',
+      partnerId: 'center-1',
+      grossMinor: 125000n,
+      operationId: 'booking-direct-1',
+      branchId: 'branch-1',
+      paymentId: 'pay-diagnostic-1',
+    }, fakeTx);
+  });
+
   it('sale branch: passes db through to recordSaleTx', async () => {
     await settlePaidPayment(
       {
