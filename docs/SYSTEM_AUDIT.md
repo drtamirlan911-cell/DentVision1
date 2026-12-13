@@ -1,4 +1,18 @@
-# Latest source and control audit — 2026-12-12
+# Latest source and control audit — 2026-12-13
+
+## Source audit update — 2026-12-13
+
+**Dental laboratory — new independent B2B intake is PARTIAL, not a production-order flow.** The clinic-linked \`LabOrder\` constraint was confirmed: legacy production creation requires a clinic/order context. PR #364 adds a separate \`DentalLabInquiry\` lead entity with source \`DIRECT_B2B\`, public verified-lab discovery, rate-limited quote intake and a branch-scoped manager inbox. It does not create a patient, clinic, doctor or manufacturing order. The quote is stored, not automatically sent to the practice; external-account binding, quote acceptance, standalone production-case creation, technical file transfer, invoice/payment/refund/settlement and customer history remain open.
+
+**Medical laboratory — partial independent channel.** The current branch contains public discovery/direct intake, a separate partner-owned WALK_IN enquiry and controlled clinicless order conversion with clinical eligibility, prescription/preparation acknowledgement and the existing specimen/result/QC/verification workflow. This does not certify analyzer/LIS integration, legal eligibility, customer-facing result delivery, payment/refund/receipt or full direct-customer history.
+
+**Diagnostic centers — partial direct acquisition.** Public discovery/booking and reception walk-in intake are present with visibility/branch/privacy checks. A directly acquired booking still needs a center-owned encounter/worklist, study acquisition, authorized result/report, customer payment/receipt/refund, follow-up and source-attributed analytics before it is a complete independent center lifecycle.
+
+**Security and commercial controls remain open.** Last available dependency-audit artifact: 15 High in the web package and 6 High in backend; obtain an exact-head rescan and remediate compatible dependencies/lockfiles. Supplier settlement remains blocked by the unresolved per-seller delivery allocation, DentCash funding-party and immutable refund/settlement snapshot contract. Delivery zones remain previews, not authoritative checkout prices.
+
+**Overall classification: NOT READY.** The new B2B lead channel improves partner demand acquisition but does not close Dental Lab D10 or the overall partner operating system. No production database, PHI, payment provider, legal signature or deployment was changed.
+
+
 
 ## Partner-owned growth and direct intake — 2026-12-12
 
@@ -8,7 +22,7 @@ The requirement is explicit: no partner may depend exclusively on clinic-origina
 
 - **Diagnostic centers:** public discovery and anonymous booking exist. The booking creates `DiagnosticBooking`, but it does not itself create a center-owned diagnostic encounter/worklist record. The only explicit booking-to-clinical-referral bridge requires an existing clinic referral, so a directly acquired patient cannot yet complete the full study/report/result workflow independently. A staff-created walk-in route is not present.
 - **Medical laboratories:** `POST /api/lab-orders/medical-laboratory/orders` explicitly rejects a LABORATORY workspace and requires the acting user's clinic context. The schema bootstrap declares `medical_lab_orders.clinicId NOT NULL` and the medical-lab event table also requires a clinic ID. There is no public medical-laboratory discovery/booking route in the public router. This blocks direct patient/walk-in orders without a fabricated clinic.
-- **Dental laboratories:** `lab.routes.ts` case creation requires `req.user.clinicId` and clinic permission. The lab can execute handed-off cases, but independent external-practice onboarding/quote/case intake is not yet evidenced. This is a B2B acquisition requirement, not a patient walk-in requirement.
+- **Dental laboratories:** legacy production `LabOrder` creation remains clinic-bound, but PR #364 adds a separate external-practice `DIRECT_B2B` quote lead, verified public catalogue and manager/branch-scoped inbox. It is a sales lead only; quote delivery/acceptance, standalone manufacturing case conversion, secure file exchange and invoice/settlement remain open.
 - **Suppliers:** public Marketplace/catalogue and buyer checkout provide an independent B2B order channel; partner value still needs source tracking and verified end-to-end settlement.
 - **Academies and employers:** public learner and candidate journeys exist in part; exact-head acceptance must prove direct signup/application, payment/entitlement and lifecycle without a clinic relationship.
 

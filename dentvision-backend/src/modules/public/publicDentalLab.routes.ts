@@ -152,7 +152,7 @@ publicDentalLabRouter.post('/dental-labs/:labId/quote-requests', inquiryLimiter,
         branchId: branchResolution.branchId,
         serviceId: service?.id || null,
         serviceNameSnapshot: service?.name || null,
-        source: 'PUBLIC_B2B',
+        source: 'DIRECT_B2B',
         practiceName: parsed.practiceName,
         contactName: parsed.contactName,
         contactPhone: parsed.contactPhone,
@@ -172,8 +172,8 @@ publicDentalLabRouter.post('/dental-labs/:labId/quote-requests', inquiryLimiter,
       inquiryId: inquiry.id,
       labId,
       branchId: branchResolution.branchId || undefined,
-      source: 'PUBLIC_B2B',
-      userId: 'system:public-dental-lab',
+      source: 'DIRECT_B2B',
+      userId: 'system',
     });
 
     // Notification contains no practice contact details or work specification.
@@ -191,7 +191,7 @@ publicDentalLabRouter.post('/dental-labs/:labId/quote-requests', inquiryLimiter,
             type: 'system',
             title: 'Новый прямой B2B-запрос',
             message: 'Поступил новый запрос на расчёт от внешней стоматологической практики.',
-            link: '/diagnostics',
+            link: '/diagnostics/lab?workspace=dental-lab&tab=inquiries',
           })),
         });
       }

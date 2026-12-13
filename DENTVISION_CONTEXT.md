@@ -1,4 +1,23 @@
-# Current operating state — 2026-12-12
+# Current operating state — 2026-12-13
+
+## External dental-lab B2B intake — 2026-12-13 (first stage / PARTIAL)
+
+- PR #364 now adds a public catalogue at \`/dental-labs/discover\` and a direct B2B quote-request route at \`POST /api/public/dental-labs/:labId/quote-requests\`. Only active dental laboratories with the required verified, active, legally-ready, ecosystem-visible organization settings are published; only active services are selectable.
+- Requests identify the external dental practice and its contact, optional dentist, selected service/material, quantity, target date and technical specification. The server enforces a strict allow-list, normalized contact phone, explicit privacy acknowledgement, branch selection and rate limiting. Patient name, IIN, patient contact and clinical identifiers are not accepted on this commercial intake form.
+- The request is stored as a separate lab-owned \`DentalLabInquiry\` with source \`DIRECT_B2B\`, optional branch/service relations, privacy-notice timestamp/version and quote fields. It has no clinic or patient foreign key and does not create a legacy \`LabOrder\`.
+- Lab owners/admins/directors/lab managers receive organization-wide inbox access; branch managers are restricted to their authenticated assigned branches. Production, technician, QC, logistics and finance roles do not get access to the commercial lead inbox solely by virtue of those roles. New → contacted → quoted/declined is serialized, audited and emits PII-minimized domain events.
+- A partner can mark contact and store a price/turnaround quote. **The quote is not yet automatically delivered to the external practice**, there is no external practice account/quote-acceptance flow, and no independent production case/invoice/payment/settlement conversion yet. This is an acquisition + lead/quote preparation slice, not a complete B2B business lifecycle.
+- The production \`LabOrder\` model remains clinic-bound. Do not fabricate a clinic, patient or doctor to convert an external practice lead. The next domain step is a proper external-practice/customer entity and accepted-quote → standalone manufacturing case transition, with controlled, consented and purpose-limited technical file handling.
+
+## Integration and release checkpoint — 2026-12-13
+
+- Continue only on PR **#364**, branch \`feat/supplier-delivery-zone-mainline-20261212\`, targeting \`main\`. PR #355 is already merged into \`main\`; its recovery branch \`backup/pr355-preserve-20261212\` remains preserved. PR #363 and #365 are closed unmerged. Do not create more integration branches.
+- Code commit \`305dcba88d66f586ee357c1e495cbb2e4ec35bb8\` contains the first B2B slice; follow-up type/event and documentation corrections remain on the same PR.
+- On parent SHA \`460ad51f8dfc9463c8ebc971cb3127962344e20b\`, Quality Gate, RB-034, frontend lint, backend lint and lint-test had passed; full E2E was still running. Those results do not certify the newer B2B commit. Exact-head CI/QG/RB-034, generated map and Preview must be rerun after every subsequent commit.
+- The last available dependency-audit artifact showed 15 High findings in the web package and 6 High findings in the backend package. This is a separate security release blocker; exact-head audit must be rerun and remediation must preserve compatible lockfiles.
+- Supplier delivery-zone prices remain preview-only until server-side per-supplier delivery allocation, immutable price snapshots, DentCash funding policy, refunds and settlement reconciliation are contractually and technically closed.
+- **Release decision: NOT READY.** RB-029, RB-031, RB-033, RB-035, staging/restore, legal/EDS, payment-provider acceptance, DICOM/PACS/LIS, Android/device verification, supplier multi-seller settlement and the remaining clinic/partner end-to-end lifecycles remain open or partial.
+- No production/staging data, PHI, payment, production deployment, legal signature or secret/key was changed; \`main\` was not modified in this work.
 
 ## Medical laboratory independent reception intake — 2026-12-12
 

@@ -16,7 +16,7 @@ describe('public dental-lab B2B acquisition contract', () => {
   it('captures external-practice enquiries without creating clinic or patient records', () => {
     const start = routes.indexOf("publicDentalLabRouter.post('/dental-labs/:labId/quote-requests'");
     const create = routes.slice(start);
-    expect(create).toContain("source: 'PUBLIC_B2B'");
+    expect(create).toContain("source: 'DIRECT_B2B'");
     expect(create).toContain('privacyNoticeAcceptedAt');
     expect(create).not.toContain('clinicId');
     expect(create).not.toContain('patientId');

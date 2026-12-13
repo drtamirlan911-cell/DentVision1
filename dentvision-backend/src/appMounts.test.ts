@@ -100,5 +100,6 @@ describe('diagnostic partner direct-acquisition routers are reachable', () => {
   it('mounts public booking, partner inbox and referral bridge under /api/public', () => {
     expect(APP).toContain("app.use('/api/public', publicDiagnosticsBookingRouter)");
     expect(APP).toContain("app.use('/api/public', diagnosticBookingReferralRouter)");
+    expect(APP).toContain("app.use('/api/public', publicDentalLabRouter)");
   });
 });

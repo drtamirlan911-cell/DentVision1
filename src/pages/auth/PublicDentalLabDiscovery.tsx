@@ -14,8 +14,11 @@ type PublicDentalLab = {
   branches: PublicBranch[]; defaultBranchId: string | null; services: PublicService[];
 };
 
+const PUBLIC_DENTAL_LAB_DISCOVERY_PATH = '/api/public/dental-labs/discover';
+const PUBLIC_DENTAL_LAB_QUOTE_REQUEST_PATH = '/api/public/dental-labs/:labId/quote-requests';
+
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(API_URL + '/api/public' + path, {
+  const response = await fetch(API_URL + path, {
     ...init,
     headers: { ...(init?.headers || {}), ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
   });
@@ -55,7 +58,7 @@ export default function PublicDentalLabDiscovery() {
       const params = new URLSearchParams();
       if (nextQuery.trim()) params.set('q', nextQuery.trim());
       if (nextCity.trim()) params.set('city', nextCity.trim());
-      const data = await api<{ labs: PublicDentalLab[] }>('/dental-labs/discover?' + params.toString());
+      const data = await api<{ labs: PublicDentalLab[] }>(PUBLIC_DENTAL_LAB_DISCOVERY_PATH + '?' + params.toString());
       setLabs(data.labs || []);
     } catch (error) {
       setCatalogError(error instanceof Error ? error.message : 'Каталог временно недоступен');
@@ -91,7 +94,8 @@ export default function PublicDentalLabDiscovery() {
     setSubmitting(true);
     setSubmitError('');
     try {
-      const data = await api<{ id: string; labName: string }>('/dental-labs/' + encodeURIComponent(selectedLab.id) + '/quote-requests', {
+      const quoteRequestPath = PUBLIC_DENTAL_LAB_QUOTE_REQUEST_PATH.replace(':labId', encodeURIComponent(selectedLab.id));
+      const data = await api<{ id: string; labName: string }>(quoteRequestPath, {
         method: 'POST',
         body: JSON.stringify({
           practiceName, contactName, contactPhone, contactEmail, doctorName,

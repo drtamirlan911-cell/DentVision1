@@ -1101,11 +1101,19 @@ labPlatformRouter.patch('/inquiries/:id', async (req: AuthRequest, res) => {
         },
         userId: req.user!.id,
       }, tx);
-      return { kind: 'updated' as const, inquiry: updated };
+      return { kind: 'updated' as const, inquiry: updated, previousStatus: current.status };
     });
 
     if (outcome.kind === 'not_found') return res.status(404).json({ ok: false, error: 'Обращение не найдено в доступном филиале' } satisfies ApiResponse);
     if (outcome.kind === 'invalid_transition') return res.status(409).json({ ok: false, error: 'Это обращение уже прошло допустимый этап обработки', code: 'DENTAL_LAB_INQUIRY_STATUS_CONFLICT' } satisfies ApiResponse);
+    emit('dentalLab.inquiry.status_changed', {
+      inquiryId: outcome.inquiry.id,
+      labId: membership.labId,
+      branchId: outcome.inquiry.branchId,
+      fromStatus: outcome.previousStatus,
+      toStatus: outcome.inquiry.status,
+      userId: req.user!.id,
+    });
     return res.json({
       ok: true,
       data: {

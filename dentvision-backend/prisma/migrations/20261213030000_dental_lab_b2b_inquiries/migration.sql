@@ -3,7 +3,7 @@ CREATE TABLE "dental_lab_inquiries" (
   "labId" TEXT NOT NULL,
   "branch_id" TEXT,
   "serviceId" TEXT,
-  "source" TEXT NOT NULL DEFAULT 'PUBLIC_B2B',
+  "source" TEXT NOT NULL DEFAULT 'DIRECT_B2B',
   "practiceName" TEXT NOT NULL,
   "contactName" TEXT NOT NULL,
   "contactPhone" TEXT NOT NULL,

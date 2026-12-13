@@ -1,4 +1,23 @@
-# Latest acceptance checkpoint — 2026-12-12
+# Latest acceptance checkpoint — 2026-12-13
+
+## Direct dental-lab B2B acceptance — 2026-12-13 (PARTIAL)
+
+**Implemented slice under PR #364:** \`/dental-labs/discover\` → verified active dental laboratory/service → external practice quote request → persisted \`DIRECT_B2B\` inquiry → lab manager inbox → mark contacted → store quoted amount/turnaround.
+
+| Check | Expected acceptance |
+|---|---|
+| Public visibility | Only active, verified, legally-ready and ecosystem-visible dental labs and active services appear. Inactive/unverified/hidden/unpublished organizations do not. |
+| Contact/consent | Practice name, contact name/phone, optional email/dentist; explicit privacy acknowledgement; malformed phone, invalid date, excessive quantity and missing consent are rejected. |
+| Data minimization | Additional patient name, IIN, patient phone, diagnosis or clinical identifiers are rejected by the server allow-list. Contact/specification are absent from domain-event, notification and audit metadata. |
+| Ownership | Inquiry belongs to Laboratory; optional Branch and DentalLabService are validated against the same lab. No Clinic or Patient foreign key/row is created. |
+| RBAC | Owner/admin/director/lab-manager can see organization inbox. Branch manager is restricted to authenticated assigned branch. Technician, QC, courier/logistics and finance-only roles are denied. |
+| State / quote | new → contacted → quoted or declined only; invalid jumps conflict. Quote requires positive KZT amount and 1–365 day turnaround. Changes are row-locked and audited. |
+| Tenant isolation | Another laboratory, inactive branch, unassigned branch manager or guessed inquiry ID cannot read or mutate the request. |
+| Remaining acceptance | Quote is currently stored only; automatic email/SMS, external practice account, quote acceptance, standalone production case, secure file exchange, invoice/payment/refund/settlement and customer history are not implemented. |
+
+This stage is **PARTIAL**. Do not mark a dental-lab B2B order, production or D10 lifecycle complete until quote acceptance and the independent manufacturing/finance lifecycle are proven on an exact SHA. Run browser/device and negative RBAC/tenant tests in CI; contract tests alone are not end-to-end acceptance.
+
+
 
 
 ## Financial settlement finding — 2026-12-12 (source audit)
@@ -186,7 +205,7 @@ The clinic-referral channel is optional for independently acquired customers; it
 |---|---|---|---|
 | Diagnostic center | Public profile/search, mounted direct online booking/inbox, staff-entered walk-in | Center-owned encounter/worklist, modality/study, authorized report/result release, patient payment/receipt, follow-up and channel analytics without clinicId | Partial: public booking router and explicit referral bridge are mounted; `PUBLIC_ONLINE`/`WALK_IN` source tracking and authorized walk-in intake exist; full clinical conversion/result/payment remain open |
 | Medical laboratory | Public tests/panels, direct eligible patient booking, reception walk-in intake | Direct order, customer identity, specimen accession/chain of custody, analysis, QC, independent validation, authorized release and payment without fake clinic | Partial: partner-owned, branch-scoped `WALK_IN` enquiry intake now captures contact, active test/price snapshot, actor and privacy acknowledgement without a clinic/patient/referral row; direct clinical order conversion, specimen lifecycle, public online acquisition, payment and result release remain open |
-| Dental laboratory | Independent B2B practice/dentist onboarding and direct case/quote intake | External customer, prescription/specification/files, acceptance, quote, production, QC/remake, dispatch, invoice and receivable | Open: case creation starts from clinic-owned workflow |
+| Dental laboratory | Independent B2B practice/dentist onboarding and direct case/quote intake | External customer, prescription/specification/files, acceptance, quote, production, QC/remake, dispatch, invoice and receivable | **PARTIAL:** direct `DIRECT_B2B` quote lead and manager inbox added; quote delivery/acceptance, standalone case, files and finance lifecycle still open |
 | Supplier/manufacturer | Public catalogue/storefront and direct eligible organization buyers | Buyer lead/order, fulfilment, return, payout and repeat order with acquisition source | Partial: Marketplace exists; source-level business lifecycle evidence needed |
 | Academy/lecturer | Public course discovery and direct student enrollment | Signup, payment/entitlement, learning, assessment, certificate, refund/payout | Partial: public learner journey exists; full direct lifecycle evidence required |
 | Employer/recruiter | Public vacancy and direct applicant acquisition | Application, screening, interview, offer and organization-scoped data | Partial: vacancy/application journeys exist; full acceptance required |

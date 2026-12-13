@@ -1,4 +1,18 @@
-# Latest implementation and verification log — 2026-12-12
+# Latest implementation and verification log — 2026-12-13
+
+## External dental-lab B2B acquisition — 2026-12-13
+
+- Added a verified public dental-lab catalogue and an anonymous \`DIRECT_B2B\` quote-request endpoint. The catalogue only publishes active, verified, legally-ready and ecosystem-visible dental labs and their active services.
+- Added a strict server parser for practice/contact/service/material/quantity/target-date/technical-specification fields. It requires privacy acknowledgement, normalizes the phone, rejects additional fields (including patient-identifying fields), validates branch/service ownership and rate-limits public intake.
+- Added the additive \`DentalLabInquiry\` model and migration. The lead belongs to the Laboratory, may be scoped to its Branch and active DentalLabService, stores the privacy notice version/timestamp, and deliberately has no Clinic or Patient relation.
+- Added typed \`dentalLab.inquiry.created\` and \`dentalLab.inquiry.status_changed\` events with minimized payloads; lab managers receive an in-app notification without the practice's contact details or work specification.
+- Added the authenticated partner inbox and quote update API. Organization-wide owner/admin/director/lab-manager roles see the lab queue; branch managers see only assigned branches; production/QC/logistics/finance-only roles cannot read it by default. Status updates use a row lock, valid transition checks and transactional audit.
+- Added public discovery/form UI and a manager-only “Прямые запросы” cabinet tab with mark-contacted and quote-price/turnaround actions. Notifications deep-link to that tab.
+- **Not completed:** quote is stored in DentVision but is not automatically emailed/SMS-delivered; no external practice account or acceptance flow exists yet; no standalone B2B production case is created; the existing clinic-linked LabOrder remains unchanged; invoice/payment/refund/settlement and customer history for independent practices remain open.
+- Updated app-mount coverage, route/contract/migration/role-scope tests and system-map source counts. All work remains in PR #364; no new branch was created and main was not changed.
+- Parent SHA \`460ad51f8dfc9463c8ebc971cb3127962344e20b\` passed Quality Gate, RB-034, frontend lint, backend lint and lint-test; E2E was still in progress. New code commit \`305dcba88d66f586ee357c1e495cbb2e4ec35bb8\` and follow-up changes require fresh exact-head CI/QG/RB-034/Preview. Do not infer a pass from ancestor commits.
+
+
 
 ## Medical laboratory independent reception intake — 2026-12-12
 

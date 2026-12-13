@@ -1,4 +1,14 @@
-# Current execution order — 2026-12-12
+# Current execution order — 2026-12-13
+
+## 2026-12-13 — current execution priorities
+
+1. Complete exact-head typecheck, lint, migration, app-mount and full E2E evidence for the new independent dental-lab B2B slice on PR #364. Repair real failures only; never weaken privacy, tenant, role, branch or acceptance assertions.
+2. Keep public acquisition and production as separate domains. The B2B lead/quote must not be converted into a clinic-owned \`LabOrder\`. Model the external practice/customer relationship and a standalone dental manufacturing case with immutable source \`DIRECT_B2B\`, agreed service/specification, quote version, price, turnaround, consent and branch.
+3. Complete the commercial loop: authenticated practice account or verified contact binding; quote delivery/acceptance/decline/expiry; secure file/specification exchange; order creation after acceptance; invoice/tax-document lifecycle; actual payment/refund/receivable/settlement; branch operations and customer history. Add data minimization and legal/privacy review before handling identifiable clinical files.
+4. Add negative role/tenant/branch tests: owner/admin/director organization-wide, manager assigned-branch only, technician/QC/logistics/finance denied to sales contacts unless explicit permission is separately approved. Verify no PII in events, notifications or audit metadata.
+5. Update the consolidated acceptance matrix and generated system map; keep the release at NOT READY until the full vertical and all global release blockers are independently evidenced.
+
+
 
 ## Partner-owned acquisition workstream — 2026-12-12
 
@@ -8,7 +18,7 @@ The clinic-referral channel must not be the sole acquisition source for any part
 2. Design tenant-owned partner customer/encounter records with immutable source channel, branch, consent/authorization and direct customer identity. Do not reuse a fake clinic or doctor to satisfy the legacy schema.
 3. Diagnostic center: the first intake slice is implemented: mounted anonymous online booking/inbox, `PUBLIC_ONLINE`/`WALK_IN` source attribution, reception walk-in registration against the center's own service catalogue, active-center role check, staff actor and privacy-notice timestamp. Next convert both intake origins into a center-owned clinical encounter/worklist, then complete study acquisition, authorized reporting/result delivery, patient payment/receipt, follow-up and source-attributed analytics. Keep clinic referrals as a separate origin.
 4. Medical laboratory: the first independent-channel slice is now a partner-owned, branch-scoped reception `WALK_IN` enquiry queue over active laboratory tests, with customer contact, privacy acknowledgement, price snapshot and audited status. Next add public test/panel discovery and eligible direct booking, then design safe clinicless clinical-order conversion with prescription/preparation eligibility, specimen/accession, chain of custody, analysis, QC, independent validation, authorized interpretation/release, payment/refund and direct customer history. Never create a fake clinic or clinic patient.
-5. Dental laboratory: enable independent B2B client-practice onboarding, quote requests, specification/file intake, case conversion, production, QC/remake, shipping, invoice and receivable lifecycle for external practices. This is not a patient walk-in channel.
+5. Dental laboratory: the first independent B2B slice is implemented on PR #364: verified public discovery, strict-consent quote request, separate `DIRECT_B2B` lead record, manager/branch-scoped inbox and stored quote. Still required: external practice relationship, quote delivery and acceptance, privacy-controlled file/specification exchange, standalone production case, invoice/payment/refund, shipping and independent receivable/settlement lifecycle. This is not a patient walk-in channel.
 6. Supplier: verify public catalogue → buyer lead/order → delivery → settlement/payout → repeat order and source analytics. Academy: direct public enrollment → payment → learning → certificate/refund. Employer: public vacancy → direct candidate application → interview/offer.
 7. Run positive and negative tenant/role tests, consent and result-release tests, direct-vs-clinic source attribution, payment/refund/idempotency and full E2E for each vertical. Record each journey on the exact candidate SHA.
 8. Treat the unimplemented direct-acquisition flows above as release/market-adoption blockers. Do not mark the partner ecosystem complete while any vertical still requires a clinic referral for every new customer.

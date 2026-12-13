@@ -1,4 +1,15 @@
-# Current release decision — 2026-12-12
+# Current release decision — 2026-12-13
+
+## 2026-12-13 exact-head review — independent dental-lab acquisition (PARTIAL)
+
+- **Implemented first stage:** public verified-lab/service discovery, direct \`DIRECT_B2B\` quote request from an external practice, strict consent/allow-list/rate limiting, additive lab-owned lead model without Clinic/Patient foreign keys, authenticated manager inbox, branch scoping, stored quote and PII-minimized events/audit.
+- **Still OPEN:** external-practice account and customer relationship, quote delivery/acceptance/expiry, secure technical file exchange, standalone manufacturing case after acceptance, invoice/tax document, payment/refund, receivable/settlement/payout and independent customer history. The current quote is not automatically delivered to the practice; the route must not be described as a fully completed order.
+- **Clinical/privacy boundary:** the public commercial form rejects patient identifiers and clinical identifiers. Any later case/file workflow needs a separate consented, legally approved, purpose-limited clinical data boundary and authorization; do not place identifiable patient data in a public quote request or event/notification.
+- **Exact-head evidence:** parent SHA \`460ad51f8dfc9463c8ebc971cb3127962344e20b\` passed Quality Gate, RB-034, frontend lint, backend lint and lint-test; full E2E was still running. New code and follow-up commits require a new exact-head run; no green status is carried forward.
+- **Security:** the last available npm audit artifact showed 15 High web and 6 High backend findings. Keep this open; do not mass-upgrade majors without lockfile/build/migration proof.
+- **Release: NOT READY.** RB-029/031/033/035, staging/restore, legal/EDS, provider/payment acceptance, DICOM/PACS/LIS, Android, supplier settlement and full clinic/partner workflows remain independent release gates.
+
+
 
 ## P1 — Independent partner acquisition and direct intake
 
@@ -6,7 +17,7 @@
 
 - Diagnostic centers now have mounted public discovery/booking and a working partner inbox. PR #364 adds `PUBLIC_ONLINE` source tracking plus a role-gated reception walk-in intake (`WALK_IN`) with staff actor and privacy-notice timestamp; discovery and anonymous booking both use the canonical visibility/subscription gate. **Still open:** both origins are intake records only and are not yet converted into a full center-owned clinical encounter/worklist with study acquisition, signed result, patient payment/receipt, refunds and customer history.
 - Medical labs now have a separate branch-scoped reception walk-in enquiry queue (`WALK_IN`) based on the lab's active test catalogue, with immutable test/price snapshot, staff actor, privacy acknowledgement and status audit. This is not a medical order and creates no clinic, clinic-patient or referral record. Public discovery/online acquisition, safe clinicless order conversion, prescription/preparation eligibility, specimen accession, QC, independent validation, interpretation/release, payment/receipt/refund and customer history remain OPEN.
-- Dental-lab case creation is clinic-owned. Independent onboarding and direct B2B case intake for practices outside the DentVision clinic tenant are not yet evidenced.
+- Dental-lab **production case** creation remains clinic-owned, but PR #364 now adds a separate first-stage public `DIRECT_B2B` practice quote lead and manager/branch-scoped partner inbox. External practice accounts, quote delivery/acceptance, standalone case conversion, file handling, invoice/payment/refund and independent settlement remain OPEN.
 - Supplier Marketplace, Academy learner signup and Employer candidate funnels provide partial direct channels; prove the complete conversion-to-settlement/entitlement lifecycle and source analytics.
 
 **Diagnostic branch control status:** the diagnostic booking intake now stores an optional canonical Branch relation and applies the active-organization/branch resolver to inbox reads, counts, status mutations and explicit referral linking. Owners/admins remain center-wide; manager/operator/reception are branch-scoped. Public booking resolves a unique default/sole branch and refuses ambiguous multi-branch routing. Both direct public and walk-in intake require a visible privacy acknowledgement and store its timestamp. This closes intake-level branch isolation only; clinical encounter/worklist isolation and full study/report/payment lifecycle remain open.

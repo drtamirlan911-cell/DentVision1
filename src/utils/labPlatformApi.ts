@@ -257,7 +257,7 @@ export interface DentalLabInquiry {
   branchName: string | null;
   serviceId: string | null;
   serviceName: string | null;
-  source: 'PUBLIC_B2B' | string;
+  source: 'DIRECT_B2B' | string;
   practiceName: string;
   contactName: string;
   contactPhone: string;

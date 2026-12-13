@@ -3396,7 +3396,7 @@ model DentalLabInquiry {
   labId                   String
   branchId                String?  @map("branch_id")
   serviceId               String?
-  source                  String   @default("PUBLIC_B2B")
+  source                  String   @default("DIRECT_B2B")
   practiceName            String
   contactName             String
   contactPhone            String
