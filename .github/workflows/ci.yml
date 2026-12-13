@@ -586,7 +586,7 @@ jobs:
         if: failure()
         run: cat /tmp/backend.log
       - name: Frontend log (on failure)
-        if: failure()
+        if: ${{ failure() && steps.google_oauth_config.outcome == 'success' }}
         run: cat /tmp/frontend.log
       - name: Upload HTML reports and CLI snapshots on failure
         uses: actions/upload-artifact@v4
