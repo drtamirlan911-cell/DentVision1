@@ -186,15 +186,31 @@ test('request drain resets when the active SPA route changes', async ({ page }, 
   await waitForRouteActivity(page, 'request-ledger', '/pricing');
 
   let releasePendingRequest: (() => void) | null = null;
+  let signalPendingRequestIntercepted: (() => void) | null = null;
+  let signalPendingRouteSettled: (() => void) | null = null;
   const pendingPath = '/api/__e2e_stalled_route_read';
+  const pendingRequestIntercepted = new Promise<void>(resolve => {
+    signalPendingRequestIntercepted = resolve;
+  });
+  const pendingRouteSettled = new Promise<void>(resolve => {
+    signalPendingRouteSettled = resolve;
+  });
   await page.route('**' + pendingPath, async route => {
-    await new Promise<void>(resolve => { releasePendingRequest = resolve; });
-    await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    await new Promise<void>(resolve => {
+      releasePendingRequest = resolve;
+      signalPendingRequestIntercepted?.();
+    });
+    try {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    } finally {
+      signalPendingRouteSettled?.();
+    }
   });
 
   const started = page.waitForRequest(request => new URL(request.url()).pathname === pendingPath);
   await page.evaluate(path => { void fetch(path).catch(() => undefined); }, pendingPath);
   await started;
+  await pendingRequestIntercepted;
   await page.evaluate(() => {
     window.history.pushState({ e2e: true }, '', '/terms');
     window.dispatchEvent(new PopStateEvent('popstate', { state: { e2e: true } }));
@@ -204,7 +220,10 @@ test('request drain resets when the active SPA route changes', async ({ page }, 
   try {
     await waitForRouteActivity(page, 'request-ledger', '/terms');
   } finally {
+    // Resolve and await the intercepted route before removing its handler.
+    // Calling unroute immediately can auto-continue the route and race fulfill.
     releasePendingRequest?.();
+    await pendingRouteSettled;
     await page.unroute('**' + pendingPath);
   }
 });
