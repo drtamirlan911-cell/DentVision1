@@ -1276,14 +1276,11 @@ paymentsRouter.post('/', authenticate, async (req: AuthRequest, res) => {
         } satisfies ApiResponse);
       }
       // Reconcile against `order.total`, not a sum of `order.items` prices.
-      // `shop.routes.ts` sets `total` to goods + delivery, minus any DentCash
-      // spent — `items` only ever held the product lines. Comparing to a
-      // from-items recomputation ignored delivery and DentCash on every order,
-      // so any order under the free-delivery threshold (or with cashback
-      // applied) could never be paid: this check rejected it as tampered every
-      // time. `order.total` is itself server-computed at order creation — the
-      // client never supplied it — so it's exactly the source of truth the
-      // comment above already says this check exists to trust.
+      // Shop checkout currently treats delivery as PREVIEW_ONLY and does
+      // not include it in the payable total. DentCash redemption is also
+      // paused for new marketplace orders until seller funding/refund flows
+      // are reconciled. The server-computed order.total is therefore the
+      // merchandise payable and remains the canonical comparison value.
       const expectedMinor = tengeToMinor(ref.total);
       if (expectedMinor !== minor) {
         return res.status(409).json({
