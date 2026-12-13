@@ -1,3 +1,11 @@
+# Current continuation checkpoint — 2026-12-13
+
+- Canonical integration target remains PR #364 on `feat/supplier-delivery-zone-mainline-20261212`; do not create parallel PRs or write directly to `main`.
+- PR #355 is merged to `main`; preserve `backup/pr355-preserve-20261212`. PRs #363 and #365 are closed unmerged and their selected changes are in #364. PR #351 remains an archived divergent line: retain it and port only source-audited components, never merge it wholesale.
+- Latest code checkpoint before this document reconciliation: `6d99a1b7faf38aa824c59675b46b2bbd68381429`. It adds server and UI redaction of direct B2B financial/contact fields for non-manager roles. CI, Quality Gate and RB-034 were started on that exact SHA and were still running at last status read. The Vercel status is blocked by the account's daily deployment rate limit; no current-HEAD Preview is certified.
+- Documentation changes below change the branch SHA. Re-run exact-head CI, Quality Gate and RB-034 after this reconciliation; do not reuse results from `6d99a1b` or ancestor commits.
+- Release remains **NOT READY**. RB-029, RB-031, RB-033, RB-035, staging/restore, legal/EDS, provider-backed payments/refunds/settlement, DICOM/PACS/LIS, Android/device validation and complete clinic/partner lifecycle evidence remain separate blockers.
+
 ## Medical-lab direct customer results — 2026-12-13
 
 - Public direct-intake requests receive a random 256-bit customer credential once at creation. Only its SHA-256 hash is persisted in `medical_lab_direct_intakes.statusTokenHash`; the raw credential is returned only in the creation response and displayed once on the public page.
@@ -7,14 +15,14 @@
 - Public online payment/receipt and persistent customer account/history remain open; a released lab result is not a payment receipt. Do not mark this vertical commercially complete until those journeys are implemented and tested.
 # Current operating state — 2026-12-13
 
-## External dental-lab B2B intake — 2026-12-13 (first stage / PARTIAL)
+## External dental-lab B2B — 2026-12-13 (quote-to-production implemented / finance and delivery partial)
 
-- PR #364 now adds a public catalogue at `/dental-labs/discover` and a direct B2B quote-request route at `POST /api/public/dental-labs/:labId/quote-requests`. Only active dental laboratories with the required verified, active, legally-ready, ecosystem-visible organization settings are published; only active services are selectable.
-- Requests identify the external dental practice and its contact, optional dentist, selected service/material, quantity, target date and technical specification. The server enforces a strict allow-list, normalized contact phone, explicit privacy acknowledgement, branch selection and rate limiting. Patient name, IIN, patient contact and clinical identifiers are not accepted on this commercial intake form.
-- The request is stored as a separate lab-owned `DentalLabInquiry` with source `DIRECT_B2B`, optional branch/service relations, privacy-notice timestamp/version and quote fields. It has no clinic or patient foreign key and does not create a legacy `LabOrder`.
-- Lab owners/admins/directors/lab managers receive organization-wide inbox access; branch managers are restricted to their authenticated assigned branches. Production, technician, QC, logistics and finance roles do not get access to the commercial lead inbox solely by virtue of those roles. New → contacted → quoted/declined is serialized, audited and emits PII-minimized domain events.
-- A partner can mark contact and store a price/turnaround quote. **The quote is not yet automatically delivered to the external practice**, there is no external practice account/quote-acceptance flow, and no independent production case/invoice/payment/settlement conversion yet. This is an acquisition + lead/quote preparation slice, not a complete B2B business lifecycle.
-- The production `LabOrder` model remains clinic-bound. Do not fabricate a clinic, patient or doctor to convert an external practice lead. The next domain step is a proper external-practice/customer entity and accepted-quote → standalone manufacturing case transition, with controlled, consented and purpose-limited technical file handling.
+- PR #364 now supports a verified public catalogue at `/dental-labs/discover` and strict, rate-limited `DIRECT_B2B` quote intake. The public allow-list requires explicit privacy acknowledgement and rejects patient identity, IIN, patient contact and clinical identifiers.
+- The lab-owned `DentalLabInquiry` and `DentalLabBusinessCustomer` records are separate from clinic/patient data. External quote access requires request ID, normalized phone and a high-entropy one-time secret; only the credential hash is stored and the secret is not accepted in URL parameters.
+- A quoted practice can accept the fixed quote. The server row-locks the inquiry and creates one idempotent standalone `DentalLabDirectOrder` linked to the external customer, lab, optional branch and service. It does not fabricate a clinic, patient, doctor or legacy clinic-bound `LabOrder`.
+- The partner workspace has a dedicated branch/role-scoped direct-order queue, technician assignment and audited accepted → production → QC → ready → completed / remake / delayed / cancelled transitions.
+- **Commercial data boundary (2026-12-13):** production, QC, coordinator, logistics and finance-only roles must not receive accepted price, payment status, quote note or external-practice contact details through this production queue. PR #364 adds server-side field redaction and UI gating; manager roles retain the commercial view. Exact-head tests are required.
+- **Still open:** external-practice authenticated account/history; secure CAD/CAM file exchange; dispatch/tracking/proof for standalone direct orders; invoice/tax documents; customer collection, partial/full refunds, receivable settlement and payout; customer-facing receipts and repeat-order history. A new direct order starts unpaid. This vertical is independent of clinic referrals but is not a fully paid, shipped and settled business lifecycle.
 
 ## Integration and release checkpoint — 2026-12-13
 
