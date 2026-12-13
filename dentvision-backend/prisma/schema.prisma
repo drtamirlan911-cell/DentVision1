@@ -225,6 +225,10 @@ model User {
   signedResults                 DiagnosticResult[]
   diagnosticCenterMembers       DiagnosticCenterMember[]
   diagnosticBookingsCreated     DiagnosticBooking[] @relation("DiagnosticBookingCreatedBy")
+  diagnosticCenterEncountersAsOperator    DiagnosticCenterEncounter[] @relation("DiagnosticCenterEncounterOperator")
+  diagnosticCenterEncountersAsRadiologist DiagnosticCenterEncounter[] @relation("DiagnosticCenterEncounterRadiologist")
+  diagnosticCenterEncounterResultsSigned  DiagnosticCenterEncounterResult[] @relation("DiagnosticCenterEncounterResultSigner")
+  diagnosticCenterEncounterEvents         DiagnosticCenterEncounterEvent[] @relation("DiagnosticCenterEncounterEventActor")
   laboratoryMembers             LaboratoryMember[]
   operators                     Operator[]
   radiologists                  Radiologist[]
@@ -333,6 +337,7 @@ model Branch {
   dentalLabInquiries DentalLabInquiry[]
   dentalLabDirectOrders DentalLabDirectOrder[]
   diagnosticBookings DiagnosticBooking[]
+  diagnosticCenterEncounters DiagnosticCenterEncounter[]
 
   @@unique([organizationId, code])
   @@index([organizationId])
@@ -3309,6 +3314,7 @@ model DiagnosticCenter {
   bookings     DiagnosticBooking[]
   modalities   DiagnosticModality[]
   dicomStudies DiagnosticDicomStudy[]
+  encounters DiagnosticCenterEncounter[]
 
   @@map("diagnostic_centers")
 }
@@ -3692,6 +3698,7 @@ model DiagnosticModality {
   center    DiagnosticCenter @relation(fields: [centerId], references: [id], onDelete: Cascade)
   referrals Referral[]
   dicomStudies DiagnosticDicomStudy[]
+  encounters DiagnosticCenterEncounter[]
 
   @@unique([centerId, serialNumber])
   @@index([centerId, status])
@@ -3711,6 +3718,7 @@ model DiagnosticStudy {
 
   center   DiagnosticCenter    @relation(fields: [centerId], references: [id], onDelete: Cascade)
   bookings DiagnosticBooking[]
+  encounters DiagnosticCenterEncounter[]
 
   @@index([centerId])
   @@index([category])
@@ -4059,6 +4067,7 @@ model DiagnosticBooking {
   lab       Laboratory?       @relation(fields: [labId], references: [id])
   study     DiagnosticStudy?  @relation(fields: [studyId], references: [id])
   createdBy User?              @relation("DiagnosticBookingCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  encounter DiagnosticCenterEncounter?
 
   @@index([centerId])
   @@index([centerId, source, date])
@@ -4068,6 +4077,98 @@ model DiagnosticBooking {
   @@map("diagnostic_bookings")
 }
 
+/// Independent diagnostic-centre case created from PUBLIC_ONLINE or WALK_IN bookings.
+/// It deliberately has no Clinic, Patient or Doctor relation.
+model DiagnosticCenterEncounter {
+  id                   String   @id @default(uuid())
+  bookingId            String   @unique @map("booking_id")
+  centerId             String   @map("center_id")
+  branchId             String?  @map("branch_id")
+  studyId              String?  @map("study_id")
+  operatorUserId       String?  @map("operator_user_id")
+  radiologistUserId    String?  @map("radiologist_user_id")
+  modalityId           String?  @map("modality_id")
+  source               String
+  patientNameSnapshot  String   @map("patient_name_snapshot")
+  patientPhoneSnapshot String?  @map("patient_phone_snapshot")
+  studyNameSnapshot    String   @map("study_name_snapshot")
+  priceMinorSnapshot   BigInt?  @map("price_minor_snapshot")
+  status               String   @default("ACCEPTED")
+  acceptedAt           DateTime @default(now()) @map("accepted_at")
+  scheduledAt          DateTime? @map("scheduled_at")
+  arrivedAt            DateTime? @map("arrived_at")
+  startedAt            DateTime? @map("started_at")
+  completedAt          DateTime? @map("completed_at")
+  deliveredAt          DateTime? @map("delivered_at")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  booking     DiagnosticBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  center      DiagnosticCenter  @relation(fields: [centerId], references: [id], onDelete: Cascade)
+  branch      Branch?           @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  study       DiagnosticStudy?  @relation(fields: [studyId], references: [id], onDelete: SetNull)
+  operator    User?             @relation("DiagnosticCenterEncounterOperator", fields: [operatorUserId], references: [id], onDelete: SetNull)
+  radiologist User?             @relation("DiagnosticCenterEncounterRadiologist", fields: [radiologistUserId], references: [id], onDelete: SetNull)
+  modality    DiagnosticModality? @relation(fields: [modalityId], references: [id], onDelete: SetNull)
+  result      DiagnosticCenterEncounterResult?
+  events      DiagnosticCenterEncounterEvent[]
+
+  @@index([centerId, branchId, status, createdAt])
+  @@index([centerId, radiologistUserId, status])
+  @@index([operatorUserId, status])
+  @@map("diagnostic_center_encounters")
+}
+
+model DiagnosticCenterEncounterResult {
+  id             String   @id @default(uuid())
+  encounterId    String   @unique @map("encounter_id")
+  reportText     String   @map("report_text")
+  conclusion     String
+  signedByUserId String   @map("signed_by_user_id")
+  signedAt       DateTime @map("signed_at")
+  version        Int      @default(1)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  encounter DiagnosticCenterEncounter @relation(fields: [encounterId], references: [id], onDelete: Cascade)
+  signer    User                        @relation("DiagnosticCenterEncounterResultSigner", fields: [signedByUserId], references: [id])
+  versions  DiagnosticCenterEncounterResultVersion[]
+
+  @@index([signedByUserId, signedAt])
+  @@map("diagnostic_center_encounter_results")
+}
+
+model DiagnosticCenterEncounterResultVersion {
+  id             String   @id @default(uuid())
+  resultId       String   @map("result_id")
+  version        Int
+  reportText     String   @map("report_text")
+  conclusion     String
+  signedByUserId String   @map("signed_by_user_id")
+  signedAt       DateTime @map("signed_at")
+  changeReason   String?  @map("change_reason")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  result DiagnosticCenterEncounterResult @relation(fields: [resultId], references: [id], onDelete: Cascade)
+  @@unique([resultId, version])
+  @@index([signedByUserId, signedAt])
+  @@map("diagnostic_center_encounter_result_versions")
+}
+
+model DiagnosticCenterEncounterEvent {
+  id          String   @id @default(uuid())
+  encounterId String   @map("encounter_id")
+  actorUserId String?  @map("actor_user_id")
+  action      String
+  details     Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  encounter DiagnosticCenterEncounter @relation(fields: [encounterId], references: [id], onDelete: Cascade)
+  actor     User? @relation("DiagnosticCenterEncounterEventActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  @@index([encounterId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@map("diagnostic_center_encounter_events")
+}
 model RegistrationRequest {
   id         String   @id @default(uuid())
   type       String // "center" | "laboratory"
