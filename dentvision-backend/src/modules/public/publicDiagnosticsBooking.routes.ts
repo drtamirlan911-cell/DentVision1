@@ -186,7 +186,8 @@ publicDiagnosticsBookingRouter.post('/diagnostics/order', limiter, async (req, r
         centerName: center.name,
         studyId,
         studyName: study.name,
-        price: study.price,
+        price: Number(row.priceMinorSnapshot || 0) / 100,
+        priceMinorSnapshot: row.priceMinorSnapshot?.toString() ?? null,
         patientName: row.patientName,
         patientPhone: row.patientPhone,
         date,
@@ -230,7 +231,11 @@ publicDiagnosticsBookingRouter.get('/diagnostics/order/:id', trackingLimiter, as
         source: booking.source,
         notes: booking.notes,
         center: booking.center,
-        study: booking.study,
+        study: booking.study ? {
+          ...booking.study,
+          price: booking.priceMinorSnapshot == null ? booking.study.price : Number(booking.priceMinorSnapshot) / 100,
+        } : null,
+        priceMinorSnapshot: booking.priceMinorSnapshot?.toString() ?? null,
         createdAt: booking.createdAt,
         updatedAt: booking.updatedAt,
       },
@@ -365,7 +370,8 @@ publicDiagnosticsBookingRouter.post('/diagnostics/center/:centerId/bookings/walk
         centerName: center.name,
         studyId,
         studyName: study.name,
-        price: study.price,
+        price: Number(row.priceMinorSnapshot || 0) / 100,
+        priceMinorSnapshot: row.priceMinorSnapshot?.toString() ?? null,
         patientName: row.patientName,
         patientPhone: row.patientPhone,
         date,
@@ -440,10 +446,12 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
         status: payment.status,
         amountMinor: payment.amount.toString(),
         qr: typeof meta.qr === 'string' ? meta.qr : null,
+        meta: { qr: typeof meta.qr === 'string' ? meta.qr : null },
       });
     }
     const bookingsWithPayment = bookings.map((booking: any) => ({
       ...booking,
+      priceMinorSnapshot: booking.priceMinorSnapshot == null ? null : booking.priceMinorSnapshot.toString(),
       payment: latestPaymentByBooking.get(booking.id) || null,
     }));
     const canManageBilling = Boolean(access.superAdmin) || access.roleKeys.some((key) => {
