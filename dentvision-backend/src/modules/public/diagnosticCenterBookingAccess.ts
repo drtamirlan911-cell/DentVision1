@@ -15,6 +15,12 @@ const BRANCH_BOOKING_ROLES = new Set(['DIAGNOSTIC_MANAGER', 'DIAGNOSTIC_OPERATOR
 export function resolveCenterBookingRoleScope(roleKeys: readonly string[]): 'organization' | 'branch' | null {
   const normalized = roleKeys.map((key) => String(key || '').trim().toUpperCase());
   if (normalized.some((key) => ORGANIZATION_BOOKING_ROLES.has(key) && Boolean(PARTNER_ROLE_BY_KEY[key]?.permissions.includes('diagnostics.write')))) return 'organization';
+  // Finance is allowed to read the direct-booking payment queue at organization
+  // scope, but the route sanitizes patient identity and suppresses operations.
+  if (normalized.some((key) => {
+    const definition = PARTNER_ROLE_BY_KEY[key];
+    return definition?.family === 'DIAGNOSTIC_CENTER' && definition.permissions.includes('billing.manage');
+  })) return 'organization';
   if (normalized.some((key) => BRANCH_BOOKING_ROLES.has(key) && Boolean(PARTNER_ROLE_BY_KEY[key]?.permissions.includes('diagnostics.write')))) return 'branch';
   return null;
 }
