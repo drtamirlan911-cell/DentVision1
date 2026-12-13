@@ -21,7 +21,7 @@ import { canLabManageFinance, canLabManageShipment, canLabMemberChangeStatus, ca
 import { isLabCoordinatorRole, isLabTechnicianRole, dentalLabInquiryBranchScope } from './labPlatform.authorization.js';
 import { isDentalLabInquiryTransitionAllowed, isPublishedDentalLabSettings } from './dentalLabPublicIntake.js';
 import { calculateMaterialCostMinor, materialConsumptionFingerprint, parseDentalLabMaterialDraft, parseMaterialQuantityMilli } from './dentalLabMaterials.js';
-import { allowedDentalLabDirectOrderTransitions, canChangeDentalLabDirectOrderStatus, resolveDentalLabDirectOrderReadScope, isDentalLabDirectOrderTransitionAllowed } from './dentalLabDirectOrders.js';
+import { allowedDentalLabDirectOrderTransitions, canChangeDentalLabDirectOrderStatus, canViewDentalLabDirectOrderCommercials, resolveDentalLabDirectOrderReadScope, isDentalLabDirectOrderTransitionAllowed } from './dentalLabDirectOrders.js';
 
 export const labPlatformRouter = Router();
 labPlatformRouter.use(authenticate);
@@ -1147,7 +1147,8 @@ labPlatformRouter.get('/direct-orders', async (req: AuthRequest, res) => {
       orderBy: { createdAt: 'desc' },
       take: 200,
     });
-    const limitedContact = isLabTechnicianRole(membership.role) || isLabLogisticsRole(membership.role);
+    const canViewCommercials = canViewDentalLabDirectOrderCommercials(membership.role);
+    const limitedContact = !canViewCommercials;
     return res.json({
       ok: true,
       data: rows.map((order) => ({
@@ -1158,18 +1159,19 @@ labPlatformRouter.get('/direct-orders', async (req: AuthRequest, res) => {
         contactName: limitedContact ? null : order.contactNameSnapshot,
         contactPhone: limitedContact ? null : order.contactPhoneSnapshot,
         contactEmail: limitedContact ? null : order.contactEmailSnapshot,
-        doctorName: order.doctorNameSnapshot,
+        doctorName: limitedContact ? null : order.doctorNameSnapshot,
         serviceId: order.serviceId,
         serviceName: order.serviceNameSnapshot || order.service?.name || null,
         requestedMaterial: order.requestedMaterial,
         quantity: order.quantity,
         requestedDueDate: order.requestedDueDate,
         specification: order.specification,
-        acceptedAmountMinor: order.acceptedAmountMinor.toString(),
+        acceptedAmountMinor: canViewCommercials ? order.acceptedAmountMinor.toString() : null,
+        canViewCommercials,
         quotedTurnaroundDays: order.quotedTurnaroundDays,
-        quoteNote: order.quoteNoteSnapshot,
+        quoteNote: canViewCommercials ? order.quoteNoteSnapshot : null,
         status: order.status,
-        paymentStatus: order.paymentStatus,
+        paymentStatus: canViewCommercials ? order.paymentStatus : null,
         branchId: order.branchId,
         branchName: order.branch?.name || null,
         assignedTechnicianId: order.assignedTechnicianId,
