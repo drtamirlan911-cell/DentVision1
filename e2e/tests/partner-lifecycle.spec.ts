@@ -353,9 +353,15 @@ test.describe('Partner operational lifecycle', () => {
     expect(dentalLabClaims.role).toBe('DENTAL_LAB_OWNER');
     expect(dentalLabClaims.organizationType).toBe('LABORATORY');
     expect(dentalLabClaims.organizationId).toBeTruthy();
+    // Synthetic E2E database only: mirror the canonical approved state after
+    // owner and platform signatures. Production approval remains enforced by
+    // the organization verification endpoint and its published legal documents.
     const approveDentalPartner = async (organizationId: string) => {
       const org = await prisma.organization.findUnique({ where: { id: organizationId }, select: { settings: true } });
       const settings = org?.settings && typeof org.settings === 'object' ? org.settings as Record<string, unknown> : {};
+      const existingLegal = settings.legal && typeof settings.legal === 'object'
+        ? settings.legal as Record<string, unknown>
+        : {};
       await prisma.organization.update({
         where: { id: organizationId },
         data: {
@@ -363,12 +369,15 @@ test.describe('Partner operational lifecycle', () => {
             ...settings,
             laboratoryType: 'DENTAL_LAB',
             selfServiceType: 'dental_lab',
-            lifecycle: 'ACTIVE',
-            verification: 'VERIFIED',
+            lifecycle: 'ACTIVE_VERIFIED',
+            verification: 'APPROVED',
             ecosystemVisible: true,
             legal: {
-              ...((settings.legal && typeof settings.legal === 'object') ? settings.legal as Record<string, unknown> : {}),
-              status: 'READY',
+              ...existingLegal,
+              status: 'DOCUMENTS_READY',
+              ownerSigned: true,
+              platformSigned: true,
+              platformSignedAt: new Date().toISOString(),
             },
           },
         },
