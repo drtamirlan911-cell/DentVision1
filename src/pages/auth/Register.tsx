@@ -1,5 +1,5 @@
 ﻿import React, { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import { apiRequest, setTokens } from '@/utils/api';
 import { getRegistrationOrganizationHome, resolveRegistrationOrganizationType } from '@/lib/registrationIntent';
 import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
@@ -44,6 +44,8 @@ export default function Register({ onBack }: RegisterProps) {
   const [loading, setLoading] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const set = (k: keyof RegisterForm, v: string) => setForm(f => ({ ...f, [k]: v }));
+
+  if (role === 'admin') return <Navigate to="/onboarding?mode=join" replace />;
 
   const validateOrganization = () => {
     if (role === 'laboratory' && !laboratoryProfile) { setLocalError('Выберите профиль: медицинская или зуботехническая лаборатория'); return false; }

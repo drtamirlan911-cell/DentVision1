@@ -137,4 +137,17 @@ test.describe('Welcome real-click and self-service organization onboarding', () 
     await expect(page.locator('body')).not.toContainText('404');
   });
 
+  test('WELCOME-009: clinic employees are sent to invitation acceptance, not organization registration', async ({ page }) => {
+    await page.goto(BASE + '/login?role=admin');
+    await page.getByRole('button', { name: 'Присоединиться по приглашению' }).click();
+    await expect(page).toHaveURL(/\/login\?/);
+    expect(new URL(page.url()).searchParams.get('returnUrl')).toBe('/onboarding?mode=join');
+  });
+
+  test('WELCOME-010: unauthenticated invitation onboarding preserves the join mode through login', async ({ page }) => {
+    await page.goto(BASE + '/onboarding?mode=join');
+    await expect(page).toHaveURL(/\/login\?/);
+    expect(new URL(page.url()).searchParams.get('returnUrl')).toBe('/onboarding?mode=join');
+  });
+
 });

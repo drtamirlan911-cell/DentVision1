@@ -46,7 +46,10 @@ export default function Onboarding() {
   const selected = useMemo(() => TYPES.find(t => t.id === kind) || null, [kind])
 
   if (authLoading) return <div className="min-h-screen bg-surface-0 flex items-center justify-center text-sm text-txt-muted">Загружаем рабочую среду…</div>
-  if (!isAuthenticated) return <Navigate to="/login?returnUrl=%2Fonboarding" replace />
+  if (!isAuthenticated) {
+    const requestedPath = `${window.location.pathname}${window.location.search}`;
+    return <Navigate to={`/login?returnUrl=${encodeURIComponent(requestedPath)}`} replace />;
+  }
 
   const create = async () => {
     if (!kind || !selected) return
