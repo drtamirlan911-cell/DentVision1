@@ -1190,3 +1190,15 @@ PR #364 extends the walk-in enquiry path into a controlled partner-owned laborat
 - Previous #364 candidate run: frontend lint, backend lint, TypeScript/build/project-map checks and the full unit-test step succeeded; Quality Gate and RB-034 succeeded; Vercel status was successful. The E2E gates did not pass, and Role/Context, Visual Agent and owner journeys were not certified.
 - New checks are mandatory on the latest #364 HEAD. RB-029, RB-031, RB-033, RB-035, approved staging/backup-restore, Kazakhstan legal/EDS, live payment-provider acceptance, complete refund/settlement, DICOM/PACS/LIS, physical Android and operator sign-off remain open or unverified.
 - **Release remains NOT READY.** No direct `main` write, PR merge, production/staging database change, PHI operation, live payment, legal signature or production deployment was performed in this checkpoint.
+
+
+
+## 2026-12-13 — Google Identity Services visibility and environment boundary
+
+- The CI failure screenshot from the 2026-12-13 browser run visibly showed only email/password login; the official Google sign-in button and its “или” divider were absent.
+- Source root cause: `GoogleSignInButton` returns `null` when `VITE_GOOGLE_CLIENT_ID` is empty. Both `Login.tsx` (signin_with) and `Register.tsx` (signup_with) use this shared component; the Google registration callback calls `/api/auth/google` and then the canonical organization self-service flow where applicable.
+- The E2E CI job built Vite without defining `VITE_GOOGLE_CLIENT_ID`. Consequently, the screenshot is a confirmed missing-configuration symptom in that CI build, not proof that the Google component was deleted.
+- Corrected `.github/workflows/ci.yml` to read the public client ID from the GitHub Actions repository variable `VITE_GOOGLE_CLIENT_ID` and fail fast with a clear configuration error rather than silently build browser evidence without the Google option. Commit: `9d883159155d5e47ffa5ead55989231ffb5e8bf0`.
+- The Render `dentvision-api` service has both `GOOGLE_CLIENT_ID` and `VITE_GOOGLE_CLIENT_ID` keys, but the Vite client ID must also be present in the Vercel frontend project's build environment (Production and Preview as required) and in the GitHub repository variable for CI. A variable on the Render backend does not inject a value into a separate Vercel frontend build.
+- Exact client-ID values are public OAuth identifiers, but no value was copied or invented. The Vercel frontend environment was not readable in this session, so production Vercel configuration is not yet confirmed. After connecting Vercel, verify the key's presence and apply the exact same Web OAuth client ID that the backend verifies as `GOOGLE_CLIENT_ID`; do not expose or invent a client secret for the ID-token flow.
+- Re-run browser UI/visual gates and inspect the deployed login and registration pages after the variable is configured. Google signin and Google signup must both render the official Google Identity Services button. A screenshot without it is not accepted as complete.
