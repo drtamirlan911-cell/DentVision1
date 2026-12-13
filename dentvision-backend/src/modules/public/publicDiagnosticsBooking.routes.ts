@@ -3,6 +3,7 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import prisma from '../../lib/prisma.js';
 import { uid } from '../../lib/helpers.js';
+import { tengeToMinor } from '../../lib/money.js';
 import { authenticate } from '../../middleware/auth.js';
 import { emit } from '../../lib/events.js';
 import { getCenter, listLaboratories } from '../diagnostics/diagnostics.service.js';
@@ -156,6 +157,7 @@ publicDiagnosticsBookingRouter.post('/diagnostics/order', limiter, async (req, r
         status: 'pending',
         source: 'PUBLIC_ONLINE',
         branchId: branchResolution.branchId,
+        priceMinorSnapshot: tengeToMinor(Number(study.price ?? 0)),
         privacyNoticeAcceptedAt: new Date(),
       },
     });
@@ -334,6 +336,7 @@ publicDiagnosticsBookingRouter.post('/diagnostics/center/:centerId/bookings/walk
         status: 'confirmed',
         source: 'WALK_IN',
         branchId: branchResolution.branchId,
+        priceMinorSnapshot: tengeToMinor(Number(study.price ?? 0)),
         createdByUserId: req.user!.id,
         privacyNoticeAcceptedAt: new Date(),
       },
@@ -408,6 +411,7 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
         status: true,
         source: true,
         branchId: true,
+        priceMinorSnapshot: true,
         createdAt: true,
         updatedAt: true,
         study: { select: { id: true, name: true, category: true, price: true, durationMin: true } },
@@ -416,11 +420,37 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
       take: limit,
     });
 
+    const paymentRows = bookings.length
+      ? await prisma.payment.findMany({
+          where: { refType: 'diagnostic_booking', refId: { in: bookings.map((booking: any) => booking.id) } },
+          select: { id: true, refId: true, status: true, amount: true, meta: true },
+          orderBy: { createdAt: 'desc' },
+        })
+      : [];
+    const latestPaymentByBooking = new Map<string, any>();
+    for (const payment of paymentRows) {
+      const bookingId = String(payment.refId || '');
+      if (!bookingId || latestPaymentByBooking.has(bookingId)) continue;
+      const meta = payment.meta && typeof payment.meta === 'object' && !Array.isArray(payment.meta)
+        ? payment.meta as Record<string, unknown>
+        : {};
+      latestPaymentByBooking.set(bookingId, {
+        id: payment.id,
+        status: payment.status,
+        amountMinor: payment.amount.toString(),
+        qr: typeof meta.qr === 'string' ? meta.qr : null,
+      });
+    }
+    const bookingsWithPayment = bookings.map((booking: any) => ({
+      ...booking,
+      payment: latestPaymentByBooking.get(booking.id) || null,
+    }));
+
     const counts = await Promise.all(
       [...allowedStatuses].map(async (value) => [value, await (prisma as any).diagnosticBooking.count({ where: { ...bookingScope, status: value } })] as const),
     );
 
-    return res.json({ ok: true, data: { bookings, counts: Object.fromEntries(counts), branchScope: access.scope === 'branch' ? access.branchId : null } });
+    return res.json({ ok: true, data: { bookings: bookingsWithPayment, counts: Object.fromEntries(counts), branchScope: access.scope === 'branch' ? access.branchId : null } });
   } catch (error) {
     console.error('[Diagnostics] center booking inbox', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось загрузить заявки' });
