@@ -5,7 +5,6 @@ import {
   isLabManagerRole,
   isLabQualityRole,
   isLabTechnicianRole,
-  isLabManagerRole,
 } from './labPlatform.authorization.js';
 
 export type DentalLabDirectOrderStatus = 'accepted' | 'in_progress' | 'qc' | 'ready' | 'remake' | 'delayed' | 'cancelled' | 'completed';
