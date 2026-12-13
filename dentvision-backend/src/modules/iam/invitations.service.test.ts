@@ -517,3 +517,14 @@ describe('acceptInvitation', () => {
     expect(grantDiagnosticsAccess).not.toHaveBeenCalled();
   });
 });
+
+
+describe('isOrganizationMemberRoleAllowed — employer', () => {
+  it('allows only recruiter and viewer roles, never owner or platform roles', () => {
+    expect(isOrganizationMemberRoleAllowed({ type: 'EMPLOYER' }, 'employer_recruiter')).toBe(true);
+    expect(isOrganizationMemberRoleAllowed({ type: 'EMPLOYER' }, 'employer_viewer')).toBe(true);
+    expect(isOrganizationMemberRoleAllowed({ type: 'EMPLOYER' }, 'employer_owner')).toBe(false);
+    expect(isOrganizationMemberRoleAllowed({ type: 'EMPLOYER' }, 'SUPERADMIN')).toBe(false);
+    expect(isOrganizationMemberRoleAllowed({ type: 'DIAGNOSTIC_CENTER' }, 'employer_recruiter')).toBe(false);
+  });
+});
