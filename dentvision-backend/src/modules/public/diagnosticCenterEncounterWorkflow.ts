@@ -64,3 +64,22 @@ export function validateDiagnosticCenterReport(reportText: unknown, conclusion: 
   if (conclusion.trim().length > 5_000) return { ok: false, code: 'CONCLUSION_TOO_LONG' };
   return { ok: true, reportText: reportText.trim(), conclusion: conclusion.trim() };
 }
+
+export type DiagnosticResultDeliveryMethod = 'IN_PERSON' | 'PRINTED';
+
+export function validateDiagnosticResultDelivery(
+  method: unknown,
+  recipient: unknown,
+  confirmed: unknown,
+):
+  | { ok: true; method: DiagnosticResultDeliveryMethod; recipient: string }
+  | { ok: false; code: 'DELIVERY_METHOD_INVALID' | 'DELIVERY_RECIPIENT_REQUIRED' | 'DELIVERY_CONFIRMATION_REQUIRED' } {
+  if (method !== 'IN_PERSON' && method !== 'PRINTED') {
+    return { ok: false, code: 'DELIVERY_METHOD_INVALID' };
+  }
+  if (typeof recipient !== 'string' || recipient.trim().length < 2 || recipient.trim().length > 180) {
+    return { ok: false, code: 'DELIVERY_RECIPIENT_REQUIRED' };
+  }
+  if (confirmed !== true) return { ok: false, code: 'DELIVERY_CONFIRMATION_REQUIRED' };
+  return { ok: true, method, recipient: recipient.trim() };
+}
