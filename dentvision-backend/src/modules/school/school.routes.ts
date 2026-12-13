@@ -1105,6 +1105,8 @@ schoolRouter.patch('/enrollments/managed/:id/access', authenticate, requireAcade
       const changed = await tx.schoolEnrollment.updateMany({
         where: {
           id: enrollment.id,
+          courseId: enrollment.courseId,
+          userId: enrollment.userId,
           accessStatus: enrollment.accessStatus,
           accessExpiresAt: enrollment.accessExpiresAt,
         },
