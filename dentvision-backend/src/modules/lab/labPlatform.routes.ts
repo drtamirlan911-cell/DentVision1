@@ -21,7 +21,7 @@ import { canLabManageFinance, canLabManageShipment, canLabMemberChangeStatus, ca
 import { isLabCoordinatorRole, isLabTechnicianRole, dentalLabInquiryBranchScope } from './labPlatform.authorization.js';
 import { isDentalLabInquiryTransitionAllowed, isPublishedDentalLabSettings } from './dentalLabPublicIntake.js';
 import { calculateMaterialCostMinor, materialConsumptionFingerprint, parseDentalLabMaterialDraft, parseMaterialQuantityMilli } from './dentalLabMaterials.js';
-import { allowedDentalLabDirectOrderTransitions, canChangeDentalLabDirectOrderStatus, projectDentalLabDirectOrderCommercialFields, resolveDentalLabDirectOrderReadScope, isDentalLabDirectOrderTransitionAllowed } from './dentalLabDirectOrders.js';
+import { allowedDentalLabDirectOrderTransitions, canChangeDentalLabDirectOrderStatus, projectDentalLabDirectOrderCommercialFields, projectDentalLabDirectOrderEventNote, resolveDentalLabDirectOrderReadScope, isDentalLabDirectOrderTransitionAllowed } from './dentalLabDirectOrders.js';
 
 export const labPlatformRouter = Router();
 labPlatformRouter.use(authenticate);
@@ -1177,7 +1177,7 @@ labPlatformRouter.get('/direct-orders', async (req: AuthRequest, res) => {
         }),
         events: order.events.map((event) => ({
           id: event.id, fromStatus: event.fromStatus, toStatus: event.toStatus,
-          actorType: event.actorType, note: event.note, createdAt: event.createdAt,
+          actorType: event.actorType, note: projectDentalLabDirectOrderEventNote(event.note, membership.role), createdAt: event.createdAt,
         })),
       })),
     } satisfies ApiResponse);
