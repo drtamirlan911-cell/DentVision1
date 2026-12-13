@@ -895,6 +895,7 @@ export async function googleSignIn(idToken: string): Promise<any> { return apiRe
 export async function linkPatientToClinic(data: { clinicId: string; phone?: string }): Promise<any> { return apiRequest('/api/patient-portal/link', { method: 'POST', body: JSON.stringify(data) }); }
 export async function lookupOrganizationInvite(code: string): Promise<any> { return apiRequest(`/api/iam/invitations/lookup?code=${encodeURIComponent(code)}`); }
 export async function getOrganizationMemberAccess(userId: string): Promise<any> { return apiRequest(`/api/iam/members/${encodeURIComponent(userId)}/access`); }
+export async function getEmployerOrganizationMembers(): Promise<any> { return apiRequest('/api/iam/members'); }
 export async function saveOrganizationMemberAccess(userId: string, overrides: Array<{ permissionKey: string; effect: 'ALLOW' | 'DENY'; reason?: string | null; expiresAt?: string | null }>): Promise<any> {
   return apiRequest(`/api/iam/members/${encodeURIComponent(userId)}/access`, { method: 'PUT', body: JSON.stringify({ overrides }) });
 }
