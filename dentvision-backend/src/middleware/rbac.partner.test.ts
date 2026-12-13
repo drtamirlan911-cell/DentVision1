@@ -16,7 +16,7 @@ function makeResponse() {
 
 describe('partner permission baseline isolation', () => {
   it('does not pass the global OWNER/ASSISTANT role as a baseline for partner scopes', async () => {
-    resolveUserPermissionPolicy.mockResolvedValueOnce({ permissions: ['supplier.manage'], denied: [] });
+    resolveUserPermissionPolicy.mockResolvedValueOnce({ permissions: ['shop.manage'], denied: [] });
 
     const req = {
       user: {
