@@ -208,12 +208,12 @@ export default function EmployerTeamTab({ organizationId }: { organizationId: st
                 </div>
                 <Badge variant={owner ? 'success' : 'outline'}>{ROLE_LABEL[member.role] || member.roleName || member.role}</Badge>
                 {!owner && <>
-                  <label className="sr-only" htmlFor={\`employer-role-\${member.userId}\`}>Роль сотрудника {name}</label>
-                  <select id={\`employer-role-\${member.userId}\`} value={member.role} disabled={Boolean(busyId)} onChange={(event) => void changeRole(member, event.target.value as EmployerRole)} className="min-h-10 rounded-lg border border-bdr-subtle bg-surface-1 px-2 text-xs text-txt-primary">
+                  <label className="sr-only" htmlFor={`employer-role-${member.userId}`}>Роль сотрудника {name}</label>
+                  <select id={`employer-role-${member.userId}`} value={member.role} disabled={Boolean(busyId)} onChange={(event) => void changeRole(member, event.target.value as EmployerRole)} className="min-h-10 rounded-lg border border-bdr-subtle bg-surface-1 px-2 text-xs text-txt-primary">
                     <option value="employer_recruiter">Рекрутер</option><option value="employer_viewer">Наблюдатель</option>
                   </select>
-                  <Button size="xs" variant="secondary" className="min-h-10" onClick={() => setAccessMember(member)} aria-label={\`Настроить персональные права: \${name}\`}><ShieldCheck size={14} /> Права</Button>
-                  <Button size="xs" variant="danger" className="min-h-10" disabled={Boolean(busyId)} loading={busyId === member.userId} onClick={() => setRemoveTarget(member)} aria-label={\`Удалить сотрудника: \${name}\`}><Trash2 size={14} /> Убрать</Button>
+                  <Button size="xs" variant="secondary" className="min-h-10" onClick={() => setAccessMember(member)} aria-label={`Настроить персональные права: ${name}`}><ShieldCheck size={14} /> Права</Button>
+                  <Button size="xs" variant="danger" className="min-h-10" disabled={Boolean(busyId)} loading={busyId === member.userId} onClick={() => setRemoveTarget(member)} aria-label={`Удалить сотрудника: ${name}`}><Trash2 size={14} /> Убрать</Button>
                 </>}
               </li>;
             })}
@@ -227,7 +227,7 @@ export default function EmployerTeamTab({ organizationId }: { organizationId: st
           {loading ? <ListSkeleton count={2} /> : invitations.length === 0 ? <p className="rounded-xl bg-surface-1 px-4 py-6 text-center text-sm text-txt-muted">Нет активных приглашений</p> : (
             <ul className="divide-y divide-bdr-subtle">{invitations.map((invitation) => <li key={invitation.id} className="flex flex-wrap items-center gap-3 py-3">
               <div className="min-w-0 flex-1"><code className="rounded-md bg-surface-2 px-2 py-1 font-mono text-sm tracking-wider text-txt-primary">{invitation.code}</code>
-                <p className="mt-2 text-xs text-txt-muted">{invitation.email || 'Доступно по коду'} · {ROLE_LABEL[invitation.role] || invitation.role} · {invitation.expiresAt ? \`до \${new Date(invitation.expiresAt).toLocaleDateString('ru-RU')}\` : 'без срока'}</p>
+                <p className="mt-2 text-xs text-txt-muted">{invitation.email || 'Доступно по коду'} · {ROLE_LABEL[invitation.role] || invitation.role} · {invitation.expiresAt ? `до ${new Date(invitation.expiresAt).toLocaleDateString('ru-RU')}` : 'без срока'}</p>
               </div>
               <Button size="xs" variant="secondary" className="min-h-10" onClick={() => void copyCode(invitation.code)}>{copiedCode === invitation.code ? <Check size={14} /> : <Copy size={14} />}{copiedCode === invitation.code ? 'Скопировано' : 'Копировать'}</Button>
               <Button size="xs" variant="ghost" className="min-h-10" loading={busyId === invitation.id} disabled={Boolean(busyId)} onClick={() => void revokeInvite(invitation)} aria-label="Отозвать приглашение"><X size={14} /> Отозвать</Button>
@@ -236,7 +236,7 @@ export default function EmployerTeamTab({ organizationId }: { organizationId: st
         </CardContent>
       </Card>
       <MemberAccessDialog open={Boolean(accessMember)} onClose={() => setAccessMember(null)} userId={accessMember?.userId || null} memberName={accessMember?.fullName || accessMember?.email || 'Сотрудник'} />
-      <ConfirmModal open={Boolean(removeTarget)} onClose={() => setRemoveTarget(null)} onConfirm={() => void removeMember()} title="Убрать сотрудника из команды?" message={\`\${removeTarget?.fullName || removeTarget?.email || 'Сотрудник'} потеряет доступ к кабинету работодателя. Его профиль и исторические записи сохранятся.\`} confirmLabel="Да, убрать сотрудника" variant="danger" />
+      <ConfirmModal open={Boolean(removeTarget)} onClose={() => setRemoveTarget(null)} onConfirm={() => void removeMember()} title="Убрать сотрудника из команды?" message={`${removeTarget?.fullName || removeTarget?.email || 'Сотрудник'} потеряет доступ к кабинету работодателя. Его профиль и исторические записи сохранятся.`} confirmLabel="Да, убрать сотрудника" variant="danger" />
     </div>
   );
 }
