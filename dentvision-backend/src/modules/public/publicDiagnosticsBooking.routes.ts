@@ -964,6 +964,18 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/encounters/:
     const requestedStatus = String(req.body?.status || '').trim().toUpperCase();
     const roles = normalizeDiagnosticEncounterRoleKeys(access);
     const isAssignedRadiologist = current.radiologistUserId === req.user!.id;
+    let deliveryProof: { method: 'IN_PERSON' | 'PRINTED'; recipient: string } | null = null;
+    if (requestedStatus === 'DELIVERED') {
+      const method = String(req.body?.deliveryMethod || '').trim().toUpperCase();
+      const recipient = typeof req.body?.deliveryRecipient === 'string' ? req.body.deliveryRecipient.trim() : '';
+      if ((method !== 'IN_PERSON' && method !== 'PRINTED') || recipient.length < 2 || recipient.length > 180 || req.body?.deliveryConfirmed !== true) {
+        return res.status(400).json({
+          ok: false, code: 'DIAGNOSTIC_RESULT_HANDOFF_PROOF_REQUIRED',
+          error: 'Подтвердите фактическую передачу: способ, имя получателя и отметка сотрудника обязательны.',
+        });
+      }
+      deliveryProof = { method, recipient };
+    }
     let nextStatus: DiagnosticCenterEncounterStatus;
 
     if (requestedStatus === 'CANCELLED') {
@@ -980,12 +992,35 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/encounters/:
       nextStatus = decision.nextStatus;
     }
 
+    if (nextStatus === 'IN_PROGRESS' && !current.radiologistUserId) {
+      return res.status(409).json({
+        ok: false, code: 'DIAGNOSTIC_RADIOLOGIST_ASSIGNMENT_REQUIRED',
+        error: 'Перед началом исследования назначьте ответственного рентгенолога.',
+      });
+    }
+    if (nextStatus === 'DELIVERED' && !deliveryProof) {
+      return res.status(400).json({ ok: false, code: 'DIAGNOSTIC_RESULT_HANDOFF_PROOF_REQUIRED', error: 'Не подтверждена передача результата.' });
+    }
+
     const now = new Date();
-    const timestampData: { scheduledAt?: Date; arrivedAt?: Date; startedAt?: Date; deliveredAt?: Date } = {};
-    if (nextStatus === 'SCHEDULED') timestampData.scheduledAt = now;
+    const timestampData: {
+      scheduledAt?: Date;
+      arrivedAt?: Date;
+      startedAt?: Date;
+      deliveredAt?: Date;
+      deliveryMethod?: string;
+      deliveryRecipientSnapshot?: string;
+      deliveryConfirmedAt?: Date;
+    } = {};
+    if (nextStatus === 'SCHEDULED' && !current.scheduledAt) timestampData.scheduledAt = now;
     if (nextStatus === 'PATIENT_ARRIVED') timestampData.arrivedAt = now;
     if (nextStatus === 'IN_PROGRESS') timestampData.startedAt = now;
-    if (nextStatus === 'DELIVERED') timestampData.deliveredAt = now;
+    if (nextStatus === 'DELIVERED') {
+      timestampData.deliveredAt = now;
+      timestampData.deliveryMethod = deliveryProof!.method;
+      timestampData.deliveryRecipientSnapshot = deliveryProof!.recipient;
+      timestampData.deliveryConfirmedAt = now;
+    }
 
     const saved = await prisma.$transaction(async (tx) => {
       const changed = await tx.diagnosticCenterEncounter.updateMany({
@@ -998,16 +1033,25 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/encounters/:
         data: { status: diagnosticEncounterBookingStatus(nextStatus) },
       });
       const row = await tx.diagnosticCenterEncounter.findUniqueOrThrow({
-        where: { id }, select: { id: true, status: true, updatedAt: true, completedAt: true, deliveredAt: true },
+        where: { id }, select: {
+          id: true, status: true, updatedAt: true, completedAt: true, deliveredAt: true,
+          deliveryMethod: true, deliveryRecipientSnapshot: true, deliveryConfirmedAt: true,
+        },
       });
       await tx.diagnosticCenterEncounterEvent.create({
         data: { id: uid(), encounterId: id, actorUserId: req.user!.id, action: 'STATUS_CHANGED',
-          details: { previousStatus: current.status, status: nextStatus } },
+          details: {
+            previousStatus: current.status, status: nextStatus,
+            ...(deliveryProof ? { deliveryMethod: deliveryProof.method, deliveryRecipient: deliveryProof.recipient, deliveryConfirmed: true } : {}),
+          } },
       });
       await writeAuditLog({
         userId: req.user!.id, action: 'DIAGNOSTIC_DIRECT_ENCOUNTER_STATUS_CHANGED',
         entity: 'diagnostic_center_encounter', entityId: id,
-        details: { centerId, previousStatus: current.status, status: nextStatus, bookingId: current.bookingId },
+        details: {
+          centerId, previousStatus: current.status, status: nextStatus, bookingId: current.bookingId,
+          ...(deliveryProof ? { deliveryMethod: deliveryProof.method, deliveryRecipient: deliveryProof.recipient, deliveryConfirmed: true } : {}),
+        },
         ip: req.ip || req.socket?.remoteAddress,
       }, tx);
       return row;
