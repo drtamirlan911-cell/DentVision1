@@ -314,20 +314,6 @@ publicDiagnosticsBookingRouter.get('/diagnostics/order/:id', trackingLimiter, as
             result: { select: { id: true, conclusion: true, signedAt: true, version: true } },
           },
         },
-        encounter: {
-          select: {
-            id: true, status: true, operatorUserId: true, radiologistUserId: true, modalityId: true,
-            scheduledAt: true, arrivedAt: true, startedAt: true, completedAt: true, deliveredAt: true,
-            result: { select: { id: true, conclusion: true, signedAt: true, version: true } },
-          },
-        },
-        encounter: {
-          select: {
-            id: true, status: true, operatorUserId: true, radiologistUserId: true, modalityId: true,
-            scheduledAt: true, arrivedAt: true, startedAt: true, completedAt: true, deliveredAt: true,
-            result: { select: { id: true, conclusion: true, signedAt: true, version: true } },
-          },
-        },
       },
     });
     if (!booking) return res.status(404).json({ ok: false, error: 'Заявка не найдена' });
@@ -991,7 +977,7 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/encounters/:
         currentStatus: current.status, nextStatus: requestedStatus, roleKeys: roles,
         resultSignedAt: current.result?.signedAt || null, isAssignedRadiologist,
       });
-      if (!decision.allowed) return res.status(decision.status).json({ ok: false, error: decision.reason, code: decision.code });
+      if (decision.allowed === false) return res.status(decision.status).json({ ok: false, error: decision.reason, code: decision.code });
       nextStatus = decision.nextStatus;
     }
 
@@ -1084,7 +1070,7 @@ publicDiagnosticsBookingRouter.post('/diagnostics/center/:centerId/encounters/:i
       return res.status(403).json({ ok: false, error: 'Подписывать заключение может только рентгенолог с правом diagnostics.write' });
     }
     const validated = validateDiagnosticCenterReport(req.body?.reportText, req.body?.conclusion);
-    if (!validated.ok) return res.status(400).json({ ok: false, code: validated.code, error: 'Заполните заключение: описание не менее 30 символов, вывод не менее 5 символов' });
+    if (validated.ok === false) return res.status(400).json({ ok: false, code: validated.code, error: 'Заполните заключение: описание не менее 30 символов, вывод не менее 5 символов' });
 
     const encounter = await prisma.diagnosticCenterEncounter.findFirst({
       where: { id, centerId },
