@@ -563,7 +563,7 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
     const paymentRows = bookings.length
       ? await prisma.payment.findMany({
           where: { refType: 'diagnostic_booking', refId: { in: bookings.map((booking: any) => booking.id) } },
-          select: { id: true, refId: true, status: true, amount: true, meta: true },
+          select: { id: true, refId: true, status: true, amount: true, meta: true, externalId: true, createdAt: true },
           orderBy: { createdAt: 'desc' },
         })
       : [];
@@ -579,7 +579,17 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
         status: payment.status,
         amountMinor: payment.amount.toString(),
         qr: typeof meta.qr === 'string' ? meta.qr : null,
-        meta: { qr: typeof meta.qr === 'string' ? meta.qr : null },
+        externalId: payment.externalId,
+        createdAt: payment.createdAt,
+        providerProvisioning: meta.providerProvisioning && typeof meta.providerProvisioning === 'object'
+          ? meta.providerProvisioning
+          : null,
+        meta: {
+          qr: typeof meta.qr === 'string' ? meta.qr : null,
+          providerProvisioning: meta.providerProvisioning && typeof meta.providerProvisioning === 'object'
+            ? meta.providerProvisioning
+            : null,
+        },
       });
     }
     const canReadClinicalResult = Boolean(access.superAdmin) || access.permissions.includes('medical.read');
