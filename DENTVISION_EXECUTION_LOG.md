@@ -3589,3 +3589,14 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - Render's `dentvision-api` environment key list contains `GOOGLE_CLIENT_ID` and `VITE_GOOGLE_CLIENT_ID`. This does not verify the Vercel frontend build configuration. Vercel project environment still needs inspection; do not infer that backend env is inherited by Vercel.
 - No dummy or fabricated OAuth client ID was added. The real public Web OAuth client ID must be configured in Vercel and GitHub Actions; backend verification must continue to use the matching `GOOGLE_CLIENT_ID`. A real Google account login was not exercised.
 - After configuration, re-run exact-head CI, Quality Gate, RB-034 and Vercel Preview; visually check both /login and registration for signin_with/signup_with.
+
+
+## 2026-12-14 — Direct diagnostic-center correction and handoff completion slice
+
+- On the sole PR #364 branch, added a server-side correction path for center-owned direct encounters. Only the assigned active radiologist with the effective `radiologist` role and `diagnostics.write` may amend an already signed case in `COMPLETED` or `DELIVERED`.
+- An amendment requires a validated replacement report/conclusion and a 10–1000 character reason. It updates the current signed-result projection by compare-and-set, appends a new immutable `DiagnosticCenterEncounterResultVersion`, writes encounter and compliance audit events, and increments the version. A concurrent amendment fails with 409 instead of overwriting.
+- A correction of an already delivered report clears its previous delivery method/recipient/confirmation and reopens the handoff state as `COMPLETED`; the partner must record a new delivery proof. The queue UI now exposes this action only to the radiologist whose signed-result capability is returned by the server.
+- Corrected the direct booking list retention rule: a paid visit no longer disappears while its clinical result is still unsigned or awaiting handoff. A completed direct visit leaves the active queue only when delivery and payment are both closed (or the case is cancelled).
+- Added policy, route-contract and helper tests; reconciled generated route totals in `docs/SYSTEM_MAP.md`. CI, Quality Gate and RB-034 must be checked again on the final exact PR SHA after the accompanying documentation updates.
+- Diagnostic-center code-level direct encounter/result/payment initiation is more complete, but real DICOM/PACS acquisition, customer history/portal, receipts/fiscal documents, refunds/chargebacks, independent financial reconciliation and customer analytics remain OPEN. The partner vertical remains **PARTIAL** and product release remains **NOT READY**.
+- No production/staging database, PHI, secrets, live payment provider, legal signature, deployment or `main` write was used or changed. #355 and its recovery reference remain preserved; #363/#365 remain closed; no new branch or PR was created.
