@@ -139,6 +139,14 @@ jobs:
       - run: npm ci
       - run: npm ci
         working-directory: dentvision-backend
+      - name: Disable unavailable Microsoft apt feed on ephemeral runner
+        run: |
+          while IFS= read -r -d '' source; do
+            if sudo grep -q 'packages.microsoft.com' "$source"; then
+              sudo mv "$source" "${source}.disabled-for-playwright"
+              echo "Temporarily disabled unavailable apt source: $source"
+            fi
+          done < <(sudo find /etc/apt -type f \\( -name '*.list' -o -name '*.sources' \\) -print0)
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium webkit
       - run: npx prisma generate
