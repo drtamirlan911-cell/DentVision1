@@ -46,6 +46,7 @@ export function MemberAccessDialog({ open, onClose, userId, memberName }: Member
   const [access, setAccess] = useState<MemberAccessData | null>(null);
   const [effects, setEffects] = useState<Record<string, Effect>>({});
   const [expiries, setExpiries] = useState<Record<string, string>>({});
+  const [reasons, setReasons] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -57,6 +58,7 @@ export function MemberAccessDialog({ open, onClose, userId, memberName }: Member
       setAccess(null);
       setEffects({});
       setExpiries({});
+      setReasons({});
       setError('');
       return () => { active = false; };
     }
@@ -71,6 +73,8 @@ export function MemberAccessDialog({ open, onClose, userId, memberName }: Member
         const activeOverrides = (payload.overrides || [])
           .filter((item) => !item.expiresAt || new Date(item.expiresAt).getTime() > now);
         setEffects(Object.fromEntries(activeOverrides.map((item) => [item.permissionKey, item.effect])));
+      setReasons(Object.fromEntries(activeOverrides.map((item) => [item.permissionKey, item.reason || ''])));
+        setReasons(Object.fromEntries(activeOverrides.map((item) => [item.permissionKey, item.reason || ''])));
         setExpiries(Object.fromEntries(activeOverrides
           .filter((item) => item.expiresAt)
           .map((item) => [item.permissionKey, toLocalDateTime(item.expiresAt)])));
@@ -110,7 +114,7 @@ export function MemberAccessDialog({ open, onClose, userId, memberName }: Member
           return {
             permissionKey,
             effect: effect as 'ALLOW' | 'DENY',
-            reason: previous?.reason || null,
+            reason: (reasons[permissionKey] || '').trim() || previous?.reason || null,
             expiresAt: expiries[permissionKey] ? new Date(expiries[permissionKey]).toISOString() : null,
           };
         });
@@ -184,6 +188,21 @@ export function MemberAccessDialog({ open, onClose, userId, memberName }: Member
                               <option value="ALLOW" disabled={!permission.canGrant && effect !== 'ALLOW'}>Разрешить отдельно</option>
                               <option value="DENY">Запретить отдельно</option>
                             </select>
+                            {effect !== 'INHERIT' && (
+                              <label className="flex w-full flex-col gap-1 text-[11px] text-txt-muted sm:w-56">
+                                Причина / комментарий
+                                <textarea
+                                  value={reasons[permission.key] || ''}
+                                  maxLength={300}
+                                  rows={2}
+                                  disabled={locked}
+                                  onChange={(event) => setReasons((current) => ({ ...current, [permission.key]: event.target.value }))}
+                                  placeholder="Зачем сотруднику выдано или ограничено это право?"
+                                  className="min-h-11 rounded-lg border border-bdr-subtle bg-surface-1 px-2 py-2 text-xs text-txt-primary disabled:opacity-50"
+                                />
+                                <span>До 300 символов; комментарий попадёт в журнал доступа.</span>
+                              </label>
+                            )}
                             {effect !== 'INHERIT' && (
                               <label className="flex w-full flex-col gap-1 text-[11px] text-txt-muted sm:w-48">
                                 Действует до
