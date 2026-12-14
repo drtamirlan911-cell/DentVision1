@@ -79,6 +79,24 @@ export function medicalLabCapabilitiesForRoles(roleKeys: readonly string[]): Med
   return MEDICAL_LAB_CAPABILITIES.filter((capability) => medicalLabRoleAllows(roleKeys, capability));
 }
 
+/** Apply per-member financial overrides after role defaults; explicit DENY wins. */
+export function medicalLabEffectiveCapabilities(
+  roleKeys: readonly string[],
+  policy: { permissions: readonly string[]; denied: readonly string[] },
+): MedicalLabCapability[] {
+  const effective = new Set<MedicalLabCapability>(medicalLabCapabilitiesForRoles(roleKeys));
+  for (const capability of ['finance.read', 'finance.manage'] as const) {
+    if (policy.denied.includes(capability)) effective.delete(capability);
+    else if (policy.permissions.includes(capability)) effective.add(capability);
+  }
+  // Finance operators need to see the finance workspace in order to use their
+  // manage capability. A specific finance.read DENY still takes precedence.
+  if (effective.has('finance.manage') && !policy.denied.includes('finance.read')) {
+    effective.add('finance.read');
+  }
+  return MEDICAL_LAB_CAPABILITIES.filter((capability) => effective.has(capability));
+}
+
 /** Legacy fallback may be used only when exactly one laboratory membership exists. */
 export function selectUniqueMedicalLabMembershipId(
   memberships: readonly { labId?: string | null }[],
