@@ -15,7 +15,7 @@ test.describe('DentVision entry and browser contract', () => {
     await expect(page.getByText('Ваша стоматология.', { exact: false }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Я врач' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Я владелец клиники' })).toBeVisible();
-    await expect(page.locator('input[autocomplete="username"]')).toHaveCount(0);
+    await expect(page.locator('input[type="email"]')).toHaveCount(0);
   });
 
   test('E2E-002: doctor intent carries role context into login', async ({ page }) => {
@@ -25,7 +25,7 @@ test.describe('DentVision entry and browser contract', () => {
     await expect(page).toHaveURL(/\/login\?role=doctor/);
     await expect(page.getByRole('heading', { name: 'Продолжить как врач' })).toBeVisible({ timeout: 10000 });
     await expect(page.getByText('Режим: doctor', { exact: true })).toBeVisible();
-    await expect(page.locator('input[autocomplete="username"]')).toBeVisible();
+    await expect(page.locator('input[type="email"]')).toBeVisible();
     await expect(page.locator('input[autocomplete="current-password"]')).toBeVisible();
   });
 
@@ -50,7 +50,7 @@ test.describe('DentVision entry and browser contract', () => {
     await page.waitForLoadState('networkidle');
 
     await expect(page).toHaveURL(/\/login/);
-    await expect(page.locator('input[autocomplete="username"]')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('input[type="email"]')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('input[autocomplete="current-password"]')).toBeVisible();
   });
 
@@ -86,7 +86,7 @@ test.describe('DentVision entry and browser contract', () => {
 
     test('E2E-008: valid login enters AI Workspace', async ({ page }) => {
       await page.goto(`${BASE_URL}/login?role=doctor`);
-      await page.locator('input[autocomplete="username"]').fill(TEST_LOGIN);
+      await page.locator('input[type="email"]').fill(TEST_LOGIN);
       await page.locator('input[autocomplete="current-password"]').fill(TEST_PASSWORD);
       await page.getByRole('button', { name: 'Войти в DentVision' }).click();
 
