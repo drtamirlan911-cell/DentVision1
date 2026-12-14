@@ -739,7 +739,7 @@ describe('payment creation server-side pricing and metadata protection', () => {
       id: 'org-center-1', type: 'DIAGNOSTIC_CENTER', originalType: 'DiagnosticCenter', originalId: 'center-1',
     });
     m.personRoleFindMany.mockResolvedValue([{ role: { key: 'DIAGNOSTIC_ADMIN' } }]);
-    m.resolveUserPermissionPolicy.mockResolvedValueOnce({ permissions: ['billing.manage'], denied: [] });
+    m.resolveUserPermissionPolicy.mockResolvedValue({ permissions: ['billing.manage'], denied: [] });
     m.queryRawUnsafe
       .mockResolvedValueOnce([{ centerId: 'center-1', branchId: 'branch-1', source: 'PUBLIC_ONLINE', status: 'confirmed', priceMinor: 125000n }])
       .mockResolvedValueOnce([{ id: 'branch-1' }])
@@ -747,11 +747,11 @@ describe('payment creation server-side pricing and metadata protection', () => {
       .mockResolvedValueOnce([{ centerId: 'center-1', branchId: 'branch-1', source: 'PUBLIC_ONLINE', status: 'confirmed', priceMinor: 125000n }])
       .mockResolvedValueOnce([{ id: 'branch-1' }]);
 
-    const { response } = await postPayment({
+    const { response, body } = await postPayment({
       amountMinor: '125000', refType: 'diagnostic_booking', refId: 'booking-override-allow', meta: {},
     });
 
-    expect(response.status).toBe(201);
+    expect(response.status, JSON.stringify({ body, queryCalls: m.queryRawUnsafe.mock.calls })).toBe(201);
     expect(m.resolveUserPermissionPolicy).toHaveBeenCalledWith('center-admin-user', 'org-center-1');
     expect(m.providerCreate).toHaveBeenCalled();
   });
@@ -765,16 +765,16 @@ describe('payment creation server-side pricing and metadata protection', () => {
       id: 'org-center-1', type: 'DIAGNOSTIC_CENTER', originalType: 'DiagnosticCenter', originalId: 'center-1',
     });
     m.personRoleFindMany.mockResolvedValue([{ role: { key: 'DIAGNOSTIC_FINANCE' } }]);
-    m.resolveUserPermissionPolicy.mockResolvedValueOnce({ permissions: [], denied: ['billing.manage'] });
+    m.resolveUserPermissionPolicy.mockResolvedValue({ permissions: [], denied: ['billing.manage'] });
     m.queryRawUnsafe.mockResolvedValueOnce([{
       centerId: 'center-1', branchId: 'branch-1', source: 'PUBLIC_ONLINE', status: 'confirmed', priceMinor: 125000n,
     }]);
 
-    const { response } = await postPayment({
+    const { response, body } = await postPayment({
       amountMinor: '125000', refType: 'diagnostic_booking', refId: 'booking-override-deny', meta: {},
     });
 
-    expect(response.status).toBe(403);
+    expect(response.status, JSON.stringify({ body, queryCalls: m.queryRawUnsafe.mock.calls })).toBe(403);
     expect(m.providerCreate).not.toHaveBeenCalled();
     expect(m.paymentCreate).not.toHaveBeenCalled();
   });
@@ -807,7 +807,7 @@ describe('payment creation server-side pricing and metadata protection', () => {
       meta: {},
     });
 
-    expect(response.status).toBe(409);
+    expect(response.status, JSON.stringify({ body, queryCalls: m.queryRawUnsafe.mock.calls })).toBe(409);
     expect(body.ok).toBe(false);
     expect(m.providerCreate).not.toHaveBeenCalled();
     expect(m.paymentCreate).not.toHaveBeenCalled();
@@ -844,7 +844,7 @@ describe('payment creation server-side pricing and metadata protection', () => {
       refId: 'medical-order-direct', meta: { branchId: 'attacker-branch' },
     });
 
-    expect(response.status).toBe(201);
+    expect(response.status, JSON.stringify({ body, queryCalls: m.queryRawUnsafe.mock.calls })).toBe(201);
     expect(body.ok).toBe(true);
     expect(m.providerCreate).toHaveBeenCalledWith({ amountMinor: 10000n, refId: 'medical-order-direct' });
     expect(m.paymentCreate).toHaveBeenCalled();
@@ -880,7 +880,7 @@ describe('payment creation server-side pricing and metadata protection', () => {
       refId: 'medical-order-cancelled', meta: {},
     });
 
-    expect(response.status).toBe(409);
+    expect(response.status, JSON.stringify({ body, queryCalls: m.queryRawUnsafe.mock.calls })).toBe(409);
     expect(body.ok).toBe(false);
     expect(m.providerCreate).not.toHaveBeenCalled();
     expect(m.paymentCreate).not.toHaveBeenCalled();
@@ -908,7 +908,7 @@ describe('payment creation server-side pricing and metadata protection', () => {
       meta: { userId: 'attacker', branchId: 'branch-attacker' },
     });
 
-    expect(response.status).toBe(201);
+    expect(response.status, JSON.stringify({ body, queryCalls: m.queryRawUnsafe.mock.calls })).toBe(201);
     expect(body.ok).toBe(true);
     expect(m.providerCreate).toHaveBeenCalledWith({ amountMinor: 10000n, refId: 'medical-order-active' });
     expect(m.paymentCreate.mock.calls[0][0].data.meta.userId).toBe('authenticated-user');
