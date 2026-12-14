@@ -104,3 +104,12 @@ export function canAmendDiagnosticCenterResult(input: {
     && input.isAssignedRadiologist
     && (input.status === 'COMPLETED' || input.status === 'DELIVERED');
 }
+
+/** A signed or completed RIS case is immutable to cancellation; finance/refund is a separate decision. */
+export function canCancelDiagnosticCenterEncounter(input: {
+  status: DiagnosticCenterEncounterStatus;
+  hasSignedResult: boolean;
+}): boolean {
+  return !input.hasSignedResult
+    && ['ACCEPTED', 'SCHEDULED', 'PATIENT_ARRIVED', 'IN_PROGRESS'].includes(input.status);
+}
