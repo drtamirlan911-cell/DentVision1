@@ -108,6 +108,8 @@ test.describe('Independent diagnostic-centre encounters', () => {
     expect(accepted.status(), acceptedText).toBe(200);
     const acceptedBody = JSON.parse(acceptedText).data;
     expect(acceptedBody.encounter).toMatchObject({ status: 'ACCEPTED' });
+    // BigInt money snapshots must be serialized as decimal strings in JSON responses.
+    expect(acceptedBody.priceMinorSnapshot).toMatch(/^\\d+$/);
 
     const encounter = await prisma.diagnosticCenterEncounter.findUniqueOrThrow({
       where: { bookingId },
