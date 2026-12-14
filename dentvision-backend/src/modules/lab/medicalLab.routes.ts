@@ -1326,6 +1326,7 @@ medicalLabLifecycleRouter.get('/orders/:id', async (req: AuthRequest, res) => {
           qr: typeof paymentMeta.qr === 'string' ? paymentMeta.qr : null,
           externalId: currentPayment.externalId,
           createdAt: currentPayment.createdAt,
+          providerProvisioning: paymentMeta.providerProvisioning || null,
         } : null,
         isLaboratoryWorkspace: String(req.user?.organizationType || '').toUpperCase() === 'LABORATORY',
       },
