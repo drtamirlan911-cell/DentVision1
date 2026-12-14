@@ -36,7 +36,7 @@ interface OpsBranchContext {
   organizationWide: boolean;
   branchId: string | null;
   branchIds: string[];
-  /** null means unrestricted organization context; [] means no visible patients. */
+  /** null means the patient allow-list was not needed; [] means no visible patients. */
   patientIds: string[] | null;
 }
 
