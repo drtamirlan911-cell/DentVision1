@@ -24,6 +24,8 @@ import {
 import { authorizeDiagnosticCenterStatusTransition, canReadDiagnosticCenterClinicalDetail } from '../diagnostics/diagnosticCenterWorkflow.js';
 import {
   canManageDiagnosticEncounterAssignments,
+  canAmendDiagnosticCenterResult,
+  validateDiagnosticResultAmendmentReason,
   diagnosticEncounterBookingStatus,
   normalizeEncounterAssignmentId,
   validateDiagnosticCenterReport,
