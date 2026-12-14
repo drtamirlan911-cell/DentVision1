@@ -1266,9 +1266,10 @@ iamRouter.put('/members/:userId/access', async (req: AuthRequest, res) => {
         details: {
           organizationId: organization.id,
           targetUserId,
-          overrides: validation.overrides.map(({ permissionKey, effect, expiresAt }) => ({
+          overrides: validation.overrides.map(({ permissionKey, effect, reason, expiresAt }) => ({
             permissionKey,
             effect,
+            reason,
             expiresAt: expiresAt?.toISOString() || null,
           })),
         },
