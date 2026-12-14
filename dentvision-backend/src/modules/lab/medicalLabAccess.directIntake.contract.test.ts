@@ -13,6 +13,9 @@ const STATUS_END_INDEX = ROUTES.indexOf("\nmedicalLabLifecycleRouter.", STATUS_S
 const STATUS_ROUTE = ROUTES.slice(STATUS_START, STATUS_END_INDEX === -1 ? ROUTES.length : STATUS_END_INDEX);
 const INTAKE_ROUTES = ROUTES.slice(START, CONVERSION_START) + "\n" + STATUS_ROUTE;
 const DIRECT_ORDER_ROUTE = ROUTES.slice(CONVERSION_START, CONVERSION_END);
+const ORDER_STATUS_START = ROUTES.indexOf("medicalLabLifecycleRouter.post('/orders/:id/status'");
+const ORDER_STATUS_END = ROUTES.indexOf('\nmedicalLabLifecycleRouter.', ORDER_STATUS_START + 1);
+const ORDER_STATUS_ROUTE = ROUTES.slice(ORDER_STATUS_START, ORDER_STATUS_END === -1 ? ROUTES.length : ORDER_STATUS_END);
 
 describe('medical laboratory direct-intake route contract', () => {
   it('requires the scoped intake capability and active laboratory organization', () => {
@@ -63,6 +66,15 @@ describe('medical laboratory direct-intake route contract', () => {
     expect(PAYMENT_ROUTES).toContain('if (order.isDirect && (!rows.length || rows.some((row) => row.priceMinor === null))) return null;');
     expect(PAYMENT_ROUTES).toContain('!medicalLabOrderAcceptsPayment(order.status)');
     expect(PAYMENT_ROUTES).toContain('!medicalLabOrderAcceptsPayment(currentOrder.status)');
+  });
+
+  it('serializes QR creation with cancellation and blocks cancellation while payment is pending', () => {
+    expect(PAYMENT_ROUTES).toContain('FROM "medical_lab_orders" WHERE "id" = $1 FOR UPDATE');
+    expect(ORDER_STATUS_ROUTE).toContain('FROM "medical_lab_orders" WHERE "id"=$1 FOR UPDATE');
+    expect(ORDER_STATUS_ROUTE).toContain("if (next === 'cancelled')");
+    expect(ORDER_STATUS_ROUTE).toContain('tx.payment.findFirst');
+    expect(ORDER_STATUS_ROUTE).toContain("status: 'pending'");
+    expect(ORDER_STATUS_ROUTE).toContain('MEDICAL_LAB_PAYMENT_PENDING_CANCELLATION_BLOCKED');
   });
 
   it('preserves the actual direct-intake origin in order metadata and audit', () => {
