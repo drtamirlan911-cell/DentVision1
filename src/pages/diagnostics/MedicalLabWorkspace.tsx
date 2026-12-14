@@ -17,7 +17,7 @@ import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
 import { createPayment, confirmPayment } from '@/utils/api';
 import { buildMedicalLabWorkspaceCacheScope, filterMedicalLabOrdersByQueue, isMedicalLabWorkspaceScope, resolveMedicalLabDefaultQueue, resolveMedicalLabQueueSelection, resolveMedicalLabQueueViews, resolveMedicalLabRoleGuide } from '@/lib/medicalLabWorkspaceRole';
-import { assignMedicalLabOrder, createMedicalLabAliquot, createMedicalLabOrder, createMedicalLabSpecimen, createMedicalLabWalkInIntake, convertMedicalLabDirectIntake, configureMedicalLabDirectOrderingPolicy, getMedicalLabCapabilities, getMedicalLabDirectIntakeCatalog, getMedicalLabFinance, getMedicalLabOrder, listMedicalLabAssignmentCandidates, listMedicalLabDirectIntakes, listMedicalLabOrders, performMedicalLabQualityControl, requestMedicalLabPayout, revokeMedicalLabOrderAssignment, saveMedicalLabInterpretation, saveMedicalLabResults, scanMedicalLabSpecimen, updateMedicalLabDirectIntakeStatus, updateMedicalLabStatus, verifyMedicalLabOrder, type MedicalLabAssignmentRole, type MedicalLabDirectIntakeStatus, type MedicalLabOrder, type MedicalLabStatus } from '@/utils/medicalLabApi';
+import { assignMedicalLabOrder, createMedicalLabAliquot, createMedicalLabOrder, createMedicalLabSpecimen, createMedicalLabWalkInIntake, convertMedicalLabDirectIntake, configureMedicalLabDirectOrderingPolicy, getMedicalLabCapabilities, getMedicalLabDirectIntakeCatalog, getMedicalLabFinance, getMedicalLabOrder, listMedicalLabAssignmentCandidates, listMedicalLabDirectIntakes, listMedicalLabOrders, performMedicalLabQualityControl, requestMedicalLabPayout, revokeMedicalLabOrderAssignment, saveMedicalLabInterpretation, saveMedicalLabResults, scanMedicalLabSpecimen, updateMedicalLabDirectIntakeStatus, updateMedicalLabStatus, verifyMedicalLabOrder, type MedicalLabAssignmentRole, type MedicalLabDirectIntakeStatus, type MedicalLabOrder, type MedicalLabPayment, type MedicalLabStatus } from '@/utils/medicalLabApi';
 
 const STAGES: Array<{ id: MedicalLabStatus; label: string }> = [
   { id: 'ordered', label: 'Направлено' }, { id: 'sample_collected', label: 'Материал взят' }, { id: 'received', label: 'Принято' }, { id: 'processing', label: 'Исследование' }, { id: 'result_ready', label: 'Результат' }, { id: 'verified', label: 'Проверено' },
@@ -135,7 +135,7 @@ export default function MedicalLabWorkspace() {
   const [conversionSpecimenType, setConversionSpecimenType] = useState('');
   const [conversionIdentityVerified, setConversionIdentityVerified] = useState(false);
   const [conversionPreparationConfirmed, setConversionPreparationConfirmed] = useState(false);
-  const [createdDirectPayment, setCreatedDirectPayment] = useState<any>(null);
+  const [createdDirectPayment, setCreatedDirectPayment] = useState<MedicalLabPayment | null>(null);
   useEffect(() => {
     setSelectedId(null);
     setValidatorCandidateId('');
@@ -301,6 +301,7 @@ export default function MedicalLabWorkspace() {
       setConversionSpecimenType('');
       setConversionIdentityVerified(false);
       setConversionPreparationConfirmed(false);
+      setCreatedDirectPayment(null);
       setSelectedId(order.id);
       refreshDirectIntakes();
       refresh();
@@ -546,7 +547,7 @@ export default function MedicalLabWorkspace() {
                             <span className="text-xs text-txt-muted">Самостоятельный заказ закрыт: требуется назначение врача или настройка владельца лаборатории.</span>
                           )}
                           {intake.status === 'converted' && intake.convertedOrderId && (
-                            <Button size="sm" variant="outline" onClick={() => setSelectedId(intake.convertedOrderId!)}>Открыть заказ</Button>
+                            <Button size="sm" variant="outline" onClick={() => { setCreatedDirectPayment(null); setSelectedId(intake.convertedOrderId!); }}>Открыть заказ</Button>
                           )}
                         </div>
                         {isConverting && directEligible && (
@@ -631,7 +632,7 @@ export default function MedicalLabWorkspace() {
                 className="py-10"
               />
             )}
-            {visibleOrders.map((order) => <button key={order.id} type="button" onClick={() => { setSelectedId(order.id); setValidatorCandidateId(''); setDoctorCandidateId(''); }} className={`w-full px-5 py-4 text-left transition hover:bg-surface-2 ${selectedId === order.id ? 'bg-surface-2' : ''}`}><div className="flex items-start justify-between gap-4"><div className="min-w-0"><div className="truncate text-sm font-medium text-txt-primary">{order.specimenType || 'Биоматериал не указан'}</div><div className="mt-1 text-xs text-txt-muted">{order.patientId ? `Пациент ${order.patientId.slice(0, 8)}` : 'Без пациента'}{order.treatmentCaseId ? ` · Кейс ${order.treatmentCaseId.slice(0, 8)}` : ''}</div></div><Badge>{statusLabel[order.status] || order.status}</Badge></div><div className="mt-3 flex gap-1">{STAGES.map((stage) => <span key={stage.id} className={`h-1.5 flex-1 rounded-full ${STAGES.findIndex((s) => s.id === order.status) >= STAGES.findIndex((s) => s.id === stage.id) ? 'bg-dv-gold' : 'bg-surface-3'}`} />)}</div></button>)}
+            {visibleOrders.map((order) => <button key={order.id} type="button" onClick={() => { setCreatedDirectPayment(null); setSelectedId(order.id); setValidatorCandidateId(''); setDoctorCandidateId(''); }} className={`w-full px-5 py-4 text-left transition hover:bg-surface-2 ${selectedId === order.id ? 'bg-surface-2' : ''}`}><div className="flex items-start justify-between gap-4"><div className="min-w-0"><div className="truncate text-sm font-medium text-txt-primary">{order.specimenType || 'Биоматериал не указан'}</div><div className="mt-1 text-xs text-txt-muted">{order.patientId ? `Пациент ${order.patientId.slice(0, 8)}` : 'Без пациента'}{order.treatmentCaseId ? ` · Кейс ${order.treatmentCaseId.slice(0, 8)}` : ''}</div></div><Badge>{statusLabel[order.status] || order.status}</Badge></div><div className="mt-3 flex gap-1">{STAGES.map((stage) => <span key={stage.id} className={`h-1.5 flex-1 rounded-full ${STAGES.findIndex((s) => s.id === order.status) >= STAGES.findIndex((s) => s.id === stage.id) ? 'bg-dv-gold' : 'bg-surface-3'}`} />)}</div></button>)}
           </div>
         </Card>
         <div className="space-y-4">
@@ -666,8 +667,7 @@ export default function MedicalLabWorkspace() {
                         amount={Number(displayedDirectPayment.amountMinor || directOrderAmountMinor || 0) / 100}
                         busy={confirmDirectOrderPaymentMutation.isPending}
                         onConfirm={() => confirmDirectOrderPaymentMutation.mutate()}
-                        onCancel={() => setCreatedDirectPayment(null)}
-                        hint="После подтверждения сумма будет отражена в финансовом учёте медицинской лаборатории."
+                                                hint="После подтверждения сумма будет отражена в финансовом учёте медицинской лаборатории."
                       />
                     </div>
                   )}
