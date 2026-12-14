@@ -113,6 +113,9 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
   const [assignmentDrafts, setAssignmentDrafts] = useState<Record<string, { operatorUserId: string; radiologistUserId: string; modalityId: string }>>({})
   const [reportDrafts, setReportDrafts] = useState<Record<string, string>>({})
   const [conclusionDrafts, setConclusionDrafts] = useState<Record<string, string>>({})
+  const [amendmentReportDrafts, setAmendmentReportDrafts] = useState<Record<string, string>>({})
+  const [amendmentConclusionDrafts, setAmendmentConclusionDrafts] = useState<Record<string, string>>({})
+  const [amendmentReasonDrafts, setAmendmentReasonDrafts] = useState<Record<string, string>>({})
   const [deliveryDrafts, setDeliveryDrafts] = useState<Record<string, { method: 'IN_PERSON' | 'PRINTED'; recipient: string }>>({})
   const queryKey = ['diagnostics', 'online-bookings', centerId]
 
@@ -245,6 +248,22 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
     },
   })
 
+  const amendmentMutation = useMutation({
+    mutationFn: ({ encounterId, reportText, conclusion, changeReason }: {
+      encounterId: string; reportText: string; conclusion: string; changeReason: string;
+    }) => apiRequest(`/api/public/diagnostics/center/${encodeURIComponent(centerId)}/encounters/${encodeURIComponent(encounterId)}/result/amend`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reportText, conclusion, changeReason }),
+    }),
+    onSuccess: (_result, variables) => {
+      setAmendmentReportDrafts((current) => ({ ...current, [variables.encounterId]: '' }))
+      setAmendmentConclusionDrafts((current) => ({ ...current, [variables.encounterId]: '' }))
+      setAmendmentReasonDrafts((current) => ({ ...current, [variables.encounterId]: '' }))
+      queryClient.invalidateQueries({ queryKey })
+    },
+  })
+
   const bookings: OnlineBooking[] = query.data?.bookings || query.data?.data?.bookings || []
   const counts = query.data?.counts || query.data?.data?.counts || {}
   const pendingCount = Number(counts.pending || 0)
@@ -259,7 +278,13 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
       && ['WALK_IN', 'PUBLIC_ONLINE'].includes(String(booking.source || ''))
       && booking.priceMinorSnapshot != null
       && Number(booking.priceMinorSnapshot) > 0
-      && booking.payment?.status !== 'paid'
+      && (
+        // Keep a completed direct case until both clinical handoff and payment
+        // obligations are closed. Payment alone must not hide an unsigned or
+        // not-yet-delivered result from the radiologist/reception queue.
+        (booking.encounter?.status !== 'DELIVERED' && booking.encounter?.status !== 'CANCELLED')
+        || booking.payment?.status !== 'paid'
+      )
   }), [bookings])
   const walkInStudies = catalogQuery.data?.data?.studies || catalogQuery.data?.studies || []
 
@@ -309,6 +334,7 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
       {assignmentMutation.isError && <p className="text-sm text-red-500">{assignmentMutation.error instanceof Error ? assignmentMutation.error.message : 'Не удалось сохранить назначения'}</p>}
       {encounterStatusMutation.isError && <p className="text-sm text-red-500">{encounterStatusMutation.error instanceof Error ? encounterStatusMutation.error.message : 'Не удалось изменить этап исследования'}</p>}
       {reportMutation.isError && <p className="text-sm text-red-500">{reportMutation.error instanceof Error ? reportMutation.error.message : 'Не удалось подписать заключение'}</p>}
+      {amendmentMutation.isError && <p className="text-sm text-red-500">{amendmentMutation.error instanceof Error ? amendmentMutation.error.message : 'Не удалось исправить заключение'}</p>}
 
       {canManageBookings && walkInOpen && (
         <Card padding="lg">
@@ -490,6 +516,64 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
                     {booking.encounter.result?.conclusion && (
                       <p className="mt-3 rounded-lg bg-surface-1 p-3 text-sm text-txt-secondary">{booking.encounter.result.conclusion}</p>
                     )}
+                    {booking.encounter.result?.id
+                      && booking.encounter.canSignResult
+                      && ['COMPLETED', 'DELIVERED'].includes(booking.encounter.status) && (
+                        <div className="mt-4 space-y-2 rounded-lg border border-bdr-subtle bg-surface-1 p-3">
+                          <div>
+                            <p className="text-sm font-semibold text-txt-primary">Исправление подписанного заключения</p>
+                            <p className="mt-1 text-xs text-txt-muted">Предыдущая версия останется в истории. После повторной подписи результат потребуется выдать повторно.</p>
+                          </div>
+                          <label className="block space-y-1 text-xs text-txt-muted">Новое описание исследования
+                            <textarea
+                              value={amendmentReportDrafts[booking.encounter!.id] || ''}
+                              onChange={(event) => setAmendmentReportDrafts((current) => ({ ...current, [booking.encounter!.id]: event.target.value }))}
+                              rows={4}
+                              maxLength={20000}
+                              className="w-full rounded-lg border border-bdr-subtle bg-surface-raised p-3 text-sm text-txt-primary"
+                              placeholder="Введите исправленное описание целиком…"
+                            />
+                          </label>
+                          <label className="block space-y-1 text-xs text-txt-muted">Новое заключение
+                            <textarea
+                              value={amendmentConclusionDrafts[booking.encounter!.id] || ''}
+                              onChange={(event) => setAmendmentConclusionDrafts((current) => ({ ...current, [booking.encounter!.id]: event.target.value }))}
+                              rows={2}
+                              maxLength={5000}
+                              className="w-full rounded-lg border border-bdr-subtle bg-surface-raised p-3 text-sm text-txt-primary"
+                              placeholder="Введите исправленный клинический вывод…"
+                            />
+                          </label>
+                          <label className="block space-y-1 text-xs text-txt-muted">Причина исправления
+                            <textarea
+                              value={amendmentReasonDrafts[booking.encounter!.id] || ''}
+                              onChange={(event) => setAmendmentReasonDrafts((current) => ({ ...current, [booking.encounter!.id]: event.target.value }))}
+                              rows={2}
+                              maxLength={1000}
+                              className="w-full rounded-lg border border-bdr-subtle bg-surface-raised p-3 text-sm text-txt-primary"
+                              placeholder="Укажите причину изменения (не менее 10 символов)…"
+                            />
+                          </label>
+                          <div className="flex justify-end">
+                            <Button
+                              size="sm"
+                              disabled={amendmentMutation.isPending
+                                || (amendmentReportDrafts[booking.encounter!.id] || '').trim().length < 30
+                                || (amendmentConclusionDrafts[booking.encounter!.id] || '').trim().length < 5
+                                || (amendmentReasonDrafts[booking.encounter!.id] || '').trim().length < 10}
+                              onClick={() => amendmentMutation.mutate({
+                                encounterId: booking.encounter!.id,
+                                reportText: amendmentReportDrafts[booking.encounter!.id] || '',
+                                conclusion: amendmentConclusionDrafts[booking.encounter!.id] || '',
+                                changeReason: amendmentReasonDrafts[booking.encounter!.id] || '',
+                              })}
+                            >
+                              {amendmentMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                              Подписать исправленную версию
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                     {booking.encounter.status === 'COMPLETED' && (canManageAssignments || booking.encounter.canSignResult) && (
                       <div className="mt-4 space-y-2 rounded-lg border border-bdr-subtle bg-surface-1 p-3">
                         <p className="text-sm font-semibold text-txt-primary">Подтверждение выдачи заключения</p>
