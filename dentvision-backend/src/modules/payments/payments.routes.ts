@@ -31,7 +31,7 @@ import { canTransitionOrder } from '../../lib/orderStatus.js';
 import { resolveShopOrderSettlementAllocations } from '../shop/shopOrderSettlement.js';
 import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js';
 import { hasAcceptedLatestDentalLabDelivery } from '../lab/dentalLabAcceptance.js';
-import { medicalLabCanManageFinance, medicalLabRolesForWorkspace } from '../lab/medicalLabAccess.js';
+import { medicalLabCanManageFinance, medicalLabOrderAcceptsPayment, medicalLabRolesForWorkspace } from '../lab/medicalLabAccess.js';
 import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
 import { auditFromReq, writeAuditLog } from '../compliance/audit.service.js';
 import { reserveIdempotencyKey, completeIdempotencyKey, deleteIdempotencyKey } from '../../lib/idempotency.js';
@@ -59,6 +59,7 @@ type MedicalLabOrderContext = {
   clinicId: string | null;
   labId: string;
   branchId: string | null;
+  status: string;
   isDirect: boolean;
 };
 
@@ -71,8 +72,9 @@ async function medicalLabOrderContext(
     labId: string | null;
     branchId: string | null;
     source: string;
+    status: string;
   }>>(
-    `SELECT o."clinicId", o."labId", o."source",
+    `SELECT o."clinicId", o."labId", o."source", o."status",
        CASE WHEN o."clinicId" IS NULL THEN o."laboratoryBranchId"
          ELSE (
            SELECT p."branchId" FROM "patients" p
@@ -89,7 +91,7 @@ async function medicalLabOrderContext(
   // A clinic referral whose clinic was deleted is not a direct sale. Direct
   // orders must carry their own laboratory branch; missing ownership fails closed.
   if ((!order.clinicId && !isDirect) || (isDirect && !order.branchId)) return null;
-  return { clinicId: order.clinicId, labId: order.labId, branchId: order.branchId, isDirect };
+  return { clinicId: order.clinicId, labId: order.labId, branchId: order.branchId, status: order.status, isDirect };
 }
 
 async function canManageDirectMedicalLabOrder(
@@ -475,7 +477,7 @@ async function settleMedicalLabOrderPayment(
 ): Promise<boolean> {
   if (!payment.refId) return false;
   const order = await medicalLabOrderAmountMinor(payment.refId, db);
-  if (!order || order.amountMinor <= 0n) return false;
+  if (!order || !medicalLabOrderAcceptsPayment(order.status) || order.amountMinor <= 0n) return false;
   if (payment.amount !== order.amountMinor) {
     throw new Error(`Сумма оплаты медицинского анализа не совпадает с заказом: ожидалось ${order.amountMinor}, получено ${payment.amount}`);
   }
@@ -1737,6 +1739,7 @@ paymentsRouter.post('/', authenticate, async (req: AuthRequest, res) => {
           );
           const currentOrder = await medicalLabOrderContext(medicalLabOrderId, tx);
           if (!currentOrder
+            || !medicalLabOrderAcceptsPayment(currentOrder.status)
             || currentOrder.labId !== trustedSellerId
             || currentOrder.isDirect !== Boolean(medicalLabOrderId && !trustedMeta.clinicId)) {
             throw new MedicalLabPaymentStateError('Заказ изменился или больше не доступен для оплаты');
