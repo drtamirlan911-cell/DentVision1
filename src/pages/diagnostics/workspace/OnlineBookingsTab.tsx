@@ -289,21 +289,26 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
   const canManageBookings = Boolean(query.data?.capabilities?.canManageBookings ?? query.data?.data?.capabilities?.canManageBookings)
 
   const visible = useMemo(() => bookings.filter((booking) => {
+    const directBooking = ['WALK_IN', 'PUBLIC_ONLINE'].includes(String(booking.source || ''))
     if (['pending', 'confirmed', 'in_progress'].includes(booking.status)) return true
-    // Keep completed direct visits visible until paid so the center can still
-    // collect an overdue balance without reopening or rewriting the visit.
-    return booking.status === 'completed'
-      && ['WALK_IN', 'PUBLIC_ONLINE'].includes(String(booking.source || ''))
-      && booking.priceMinorSnapshot != null
+
+    // A cancelled direct visit with captured money must remain visible to
+    // finance staff until its refund has been reconciled.
+    if (booking.status === 'cancelled') {
+      return directBooking && canManageBilling && booking.payment?.status === 'paid'
+    }
+
+    if (booking.status !== 'completed' || !directBooking) return false
+    const clinicalHandoffOpen = booking.encounter?.status !== 'DELIVERED'
+      && booking.encounter?.status !== 'CANCELLED'
+    const balanceOpen = booking.priceMinorSnapshot != null
       && Number(booking.priceMinorSnapshot) > 0
-      && (
-        // Keep a completed direct case until both clinical handoff and payment
-        // obligations are closed. Payment alone must not hide an unsigned or
-        // not-yet-delivered result from the radiologist/reception queue.
-        (booking.encounter?.status !== 'DELIVERED' && booking.encounter?.status !== 'CANCELLED')
-        || !['paid', 'refunded'].includes(String(booking.payment?.status || ''))
-      )
-  }), [bookings])
+      && !['paid', 'refunded'].includes(String(booking.payment?.status || ''))
+
+    // Clinical handoff is independent of price. A free study still needs its
+    // signed result delivered; an unpaid paid study remains for finance.
+    return clinicalHandoffOpen || balanceOpen
+  }), [bookings, canManageBilling])
   const walkInStudies = catalogQuery.data?.data?.studies || catalogQuery.data?.studies || []
 
   if (query.isLoading) {
