@@ -339,34 +339,24 @@ publicDiagnosticsBookingRouter.post('/diagnostics/order', limiter, async (req, r
   }
 });
 
-/** Public status lookup requires both booking ID and the phone used for the order. */
-publicDiagnosticsBookingRouter.get('/diagnostics/order/:id', trackingLimiter, async (req, res) => {
+/** Public booking status is read-only. Phone stays in the POST body and the response is data-minimized. */
+publicDiagnosticsBookingRouter.post('/diagnostics/order/:id/status', trackingLimiter, async (req, res) => {
   try {
     const id = String(req.params.id || '').trim();
-    const phone = normalizePhone(req.query.phone);
+    const phone = normalizePhone(req.body?.phone);
     if (!id || phone.length < 10 || phone.length > 15) {
       return res.status(400).json({ ok: false, error: 'Укажите номер заявки и телефон' });
     }
 
     const booking = await prisma.diagnosticBooking.findFirst({
       where: { id, patientPhone: phone },
-      include: {
-        center: { select: { id: true, name: true, city: true, address: true, phone: true } },
-        study: { select: { id: true, name: true, category: true, price: true, durationMin: true } },
-        encounter: {
-          select: {
-            id: true,
-            status: true,
-            scheduledAt: true,
-            arrivedAt: true,
-            startedAt: true,
-            completedAt: true,
-            deliveredAt: true,
-            deliveryMethod: true,
-            deliveryConfirmedAt: true,
-            result: { select: { signedAt: true, version: true } },
-          },
-        },
+      select: {
+        id: true,
+        date: true,
+        time: true,
+        status: true,
+        center: { select: { name: true, city: true } },
+        study: { select: { id: true, name: true, category: true, durationMin: true } },
       },
     });
     if (!booking) return res.status(404).json({ ok: false, error: 'Заявка не найдена' });
@@ -375,21 +365,11 @@ publicDiagnosticsBookingRouter.get('/diagnostics/order/:id', trackingLimiter, as
       ok: true,
       data: {
         id: booking.id,
-        patientName: booking.patientName,
-        patientPhone: booking.patientPhone,
         date: booking.date.toISOString().slice(0, 10),
         time: booking.time,
         status: booking.status,
-        source: booking.source,
-        notes: booking.notes,
         center: booking.center,
-        study: booking.study ? {
-          ...booking.study,
-          price: booking.priceMinorSnapshot == null ? booking.study.price : Number(booking.priceMinorSnapshot) / 100,
-        } : null,
-        priceMinorSnapshot: booking.priceMinorSnapshot?.toString() ?? null,
-        createdAt: booking.createdAt,
-        updatedAt: booking.updatedAt,
+        study: booking.study,
       },
     });
   } catch (error) {
