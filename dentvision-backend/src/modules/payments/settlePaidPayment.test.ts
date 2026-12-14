@@ -355,7 +355,7 @@ describe('claimPaymentForSettlement — double-confirm race guard', () => {
       partnerId: 'lab-1',
       grossMinor: 1_500_000n,
       operationId: 'lab-order-1',
-      branchId: undefined,
+      branchId: 'branch-1',
       paymentId: 'pay-med-1',
     }, fakeTx);
   });
@@ -398,7 +398,7 @@ describe('claimPaymentForSettlement — double-confirm race guard', () => {
       partnerId: 'lab-1',
       grossMinor: 1_500_000n,
       operationId: 'lab-order-race',
-      branchId: undefined,
+      branchId: 'branch-1',
       paymentId: 'pay-integrated-race',
     }, db);
   });
