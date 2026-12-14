@@ -8,6 +8,7 @@ const SUPERADMIN = { email: 'superadmin@test.com', password: 'Test1234!' };
 let api: APIRequestContext;
 let superadminToken = '';
 let centerId = '';
+let centerOrganizationId = '';
 let studyId = '';
 let bookingId = '';
 
@@ -42,6 +43,21 @@ test.describe('Independent diagnostic-centre encounters', () => {
     centerId = centerBody.entity?.id || centerBody.id;
     expect(centerId).toBeTruthy();
 
+    const centerOrganization = await prisma.organization.findFirst({
+      where: { type: 'DIAGNOSTIC_CENTER', originalType: 'DiagnosticCenter', originalId: centerId },
+      select: { id: true, settings: true },
+    });
+    expect(centerOrganization).toBeTruthy();
+    centerOrganizationId = centerOrganization!.id;
+    const existingSettings = centerOrganization!.settings && typeof centerOrganization!.settings === 'object'
+      && !Array.isArray(centerOrganization!.settings)
+      ? centerOrganization!.settings as Record<string, unknown>
+      : {};
+    await prisma.organization.update({
+      where: { id: centerOrganizationId },
+      data: { settings: { ...existingSettings, ecosystemVisible: true } },
+    });
+
     const study = await prisma.diagnosticStudy.create({
       data: {
         centerId,
@@ -56,7 +72,11 @@ test.describe('Independent diagnostic-centre encounters', () => {
 
   test.afterAll(async () => {
     if (centerId) {
+      await prisma.$executeRawUnsafe('DELETE FROM "center_subscriptions" WHERE center_id::text = $1', centerId).catch(() => {});
       await prisma.diagnosticCenter.delete({ where: { id: centerId } }).catch(() => {});
+    }
+    if (centerOrganizationId) {
+      await prisma.organization.delete({ where: { id: centerOrganizationId } }).catch(() => {});
     }
     await api.dispose();
   });
