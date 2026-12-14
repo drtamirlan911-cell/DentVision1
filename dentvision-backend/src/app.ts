@@ -128,9 +128,12 @@ app.use(cors({
 app.use(cookieParser());
 app.use(express.json({
   limit: '10mb',
+  // Inbound requests are not compressed by supported browser/mobile/webhook clients.
+  // Reject Content-Encoding before body-parser's vulnerable decompression path.
+  inflate: false,
   verify: (req: any, _res, buf) => { req.rawBody = buf },
 }));
-app.use(express.urlencoded({ extended: false }));
+app.use(express.urlencoded({ extended: false, inflate: false }));
 app.use(csrfProtection);
 
 function limitFromEnv(name: string, fallback: number): number {
