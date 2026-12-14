@@ -1127,6 +1127,153 @@ publicDiagnosticsBookingRouter.post('/diagnostics/center/:centerId/encounters/:i
 
 
 
+
+/**
+ * Append a correction to an independently acquired diagnostic result.
+ * The previous signed version remains immutable in the version table and a
+ * delivered result returns to COMPLETED so a fresh handoff proof is required.
+ */
+publicDiagnosticsBookingRouter.post('/diagnostics/center/:centerId/encounters/:id/result/amend', authenticate, async (req: AuthRequest, res: any) => {
+  try {
+    const centerId = String(req.params.centerId || '').trim();
+    const id = String(req.params.id || '').trim();
+    const access = await resolveCenterBookingAccess(req.user, centerId);
+    if (!access) return res.status(403).json({ ok: false, error: 'Нет доступа к диагностическому центру' });
+
+    const roles = normalizeDiagnosticEncounterRoleKeys(access);
+    if (!roles.includes('radiologist') || access.permissions.includes('diagnostics.write') !== true) {
+      return res.status(403).json({ ok: false, error: 'Исправлять подписанное заключение может только рентгенолог с правом diagnostics.write' });
+    }
+
+    const validated = validateDiagnosticCenterReport(req.body?.reportText, req.body?.conclusion);
+    if (validated.ok === false) {
+      return res.status(400).json({ ok: false, code: validated.code, error: 'Проверьте описание и заключение перед повторной подписью' });
+    }
+    const reason = validateDiagnosticResultAmendmentReason(req.body?.changeReason);
+    if (reason.ok === false) {
+      return res.status(400).json({
+        ok: false, code: reason.code,
+        error: 'Укажите причину исправления длиной от 10 до 1000 символов',
+      });
+    }
+
+    const scope = diagnosticEncounterScopeWhere(centerId, access);
+    const encounter = await prisma.diagnosticCenterEncounter.findFirst({
+      where: { id, ...scope },
+      select: {
+        id: true, centerId: true, bookingId: true, branchId: true, status: true, radiologistUserId: true,
+        result: { select: { id: true, reportText: true, conclusion: true, signedByUserId: true, signedAt: true, version: true } },
+      },
+    });
+    const isAssignedRadiologist = encounter?.radiologistUserId === req.user!.id;
+    if (!encounter || !canAmendDiagnosticCenterResult({
+      status: encounter.status as DiagnosticCenterEncounterStatus,
+      hasSignedResult: Boolean(encounter.result?.id),
+      isAssignedRadiologist,
+    })) {
+      return res.status(409).json({
+        ok: false, code: 'DIAGNOSTIC_RESULT_AMENDMENT_NOT_ALLOWED',
+        error: 'Исправить можно только своё ранее подписанное заключение завершённого исследования',
+      });
+    }
+
+    const radiologist = await prisma.radiologist.findFirst({
+      where: { centerId, userId: req.user!.id, active: true },
+      select: { id: true },
+    });
+    if (!radiologist) return res.status(403).json({ ok: false, error: 'Активный профиль рентгенолога этого центра не найден' });
+
+    const signedAt = new Date();
+    const previousVersion = encounter.result!.version;
+    const nextVersion = previousVersion + 1;
+    const saved = await prisma.$transaction(async (tx) => {
+      const changed = await tx.diagnosticCenterEncounterResult.updateMany({
+        where: { id: encounter.result!.id, encounterId: id, version: previousVersion },
+        data: {
+          reportText: validated.reportText,
+          conclusion: validated.conclusion,
+          signedByUserId: req.user!.id,
+          signedAt,
+          version: nextVersion,
+        },
+      });
+      if (changed.count !== 1) {
+        throw Object.assign(new Error('Заключение уже исправлено другим запросом. Обновите карточку случая.'), {
+          status: 409, code: 'DIAGNOSTIC_RESULT_VERSION_CONFLICT',
+        });
+      }
+
+      await tx.diagnosticCenterEncounterResultVersion.create({
+        data: {
+          id: uid(),
+          resultId: encounter.result!.id,
+          version: nextVersion,
+          reportText: validated.reportText,
+          conclusion: validated.conclusion,
+          signedByUserId: req.user!.id,
+          signedAt,
+          changeReason: reason.reason,
+        },
+      });
+
+      const encounterChanged = await tx.diagnosticCenterEncounter.updateMany({
+        where: {
+          id, ...scope, status: encounter.status, radiologistUserId: req.user!.id,
+        },
+        data: {
+          status: 'COMPLETED',
+          completedAt: signedAt,
+          deliveredAt: null,
+          deliveryMethod: null,
+          deliveryRecipientSnapshot: null,
+          deliveryConfirmedAt: null,
+        },
+      });
+      if (encounterChanged.count !== 1) {
+        throw Object.assign(new Error('Состояние случая изменилось. Обновите рабочую очередь.'), {
+          status: 409, code: 'DIAGNOSTIC_ENCOUNTER_AMENDMENT_CONFLICT',
+        });
+      }
+
+      await tx.diagnosticBooking.updateMany({
+        where: { id: encounter.bookingId, centerId },
+        data: { status: 'completed' },
+      });
+      await tx.diagnosticCenterEncounterEvent.create({
+        data: {
+          id: uid(), encounterId: id, actorUserId: req.user!.id, action: 'RESULT_AMENDED',
+          details: { resultId: encounter.result!.id, previousVersion, version: nextVersion, changeReason: reason.reason },
+        },
+      });
+      await writeAuditLog({
+        userId: req.user!.id, action: 'DIAGNOSTIC_DIRECT_RESULT_AMENDED',
+        entity: 'diagnostic_center_encounter_result', entityId: encounter.result!.id,
+        details: { centerId, encounterId: id, bookingId: encounter.bookingId, previousVersion, version: nextVersion, changeReason: reason.reason },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+      return tx.diagnosticCenterEncounterResult.findUniqueOrThrow({
+        where: { id: encounter.result!.id },
+        select: { id: true, encounterId: true, conclusion: true, signedAt: true, version: true, signedByUserId: true },
+      });
+    });
+
+    await emit('diagnostics.encounter.result_amended', {
+      centerId, encounterId: id, bookingId: encounter.bookingId, resultId: saved.id,
+      previousVersion, version: saved.version, userId: req.user!.id, branchId: encounter.branchId || undefined,
+    });
+    return res.json({ ok: true, data: { ...saved, redeliveryRequired: true } });
+  } catch (error) {
+    const status = Number((error as { status?: number })?.status);
+    if (status === 409) {
+      return res.status(409).json({
+        ok: false, error: (error as Error).message, code: (error as { code?: string }).code,
+      });
+    }
+    console.error('[Diagnostics] direct encounter result amendment', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось зарегистрировать исправленное заключение' });
+  }
+});
+
 /**
  * Public medical-laboratory catalogue.
  * Only ecosystem-visible labs, active branches, and explicitly approved self-order tests are shown.
