@@ -16,7 +16,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export type MedicalLabStatus = 'draft' | 'ordered' | 'sample_collected' | 'received' | 'processing' | 'result_ready' | 'verified' | 'cancelled';
 export interface MedicalLabOrder { id: string; clinicId?: string | null; patientId?: string | null; treatmentCaseId?: string | null; labId?: string | null; laboratoryBranchId?: string | null; accessionRequired?: boolean; source?: 'CLINIC_REFERRAL' | 'WALK_IN' | 'PUBLIC_ONLINE'; directCustomerName?: string | null; directCustomerPhone?: string | null; privacyNoticeAcceptedAt?: string | null; identityVerifiedAt?: string | null; identityVerifiedByUserId?: string | null; sourceIntakeId?: string | null; orderedByUserId: string; status: MedicalLabStatus; priority: string; notes?: string | null; specimenType?: string | null; collectedAt?: string | null; receivedAt?: string | null; resultReadyAt?: string | null; verifiedAt?: string | null; interpretation?: string | null; metadata?: unknown; createdAt: string; updatedAt?: string | null; }
-export interface MedicalLabTest { id: string; orderId: string; testId?: string | null; name: string; analyteCode?: string | null; result?: string | null; unit?: string | null; referenceRange?: string | null; flag?: string | null; resultText?: string | null; metadata?: unknown; verifiedAt?: string | null; verifiedByUserId?: string | null; }
+export interface MedicalLabTest { id: string; orderId: string; testId?: string | null; name: string; priceMinor?: string | number | null; analyteCode?: string | null; result?: string | null; unit?: string | null; referenceRange?: string | null; flag?: string | null; resultText?: string | null; metadata?: unknown; verifiedAt?: string | null; verifiedByUserId?: string | null; }
 export interface MedicalLabEvent { id: string; orderId: string; clinicId?: string | null; fromStatus?: string | null; toStatus: string; note?: string | null; actorUserId: string; createdAt: string; }
 export interface MedicalLabSpecimen { id: string; orderId: string; labId: string; accessionNumber: string; parentSpecimenId?: string | null; specimenType: string; containerType?: string | null; volume?: string | number | null; volumeUnit?: string | null; status: string; location?: string | null; collectedAt: string; receivedAt?: string | null; createdByUserId: string; receivedByUserId?: string | null; createdAt: string; }
 export interface MedicalLabSpecimenEvent { id: string; specimenId: string; orderId: string; labId: string; eventType: string; fromStatus?: string | null; toStatus?: string | null; location?: string | null; note?: string | null; actorUserId: string; createdAt: string; metadata?: unknown; }
@@ -38,8 +38,18 @@ export interface MedicalLabAssignmentCandidate {
   role: MedicalLabAssignmentRole;
 }
 
+export interface MedicalLabPayment {
+  id: string;
+  status: 'pending' | 'paid' | 'expired' | 'failed' | 'refunded' | string;
+  amountMinor: string;
+  qr?: string | null;
+  externalId?: string | null;
+  createdAt?: string;
+}
+
 export interface MedicalLabDetail {
   order: MedicalLabOrder;
+  payment?: MedicalLabPayment | null;
   assignments?: MedicalLabOrderAssignment[];
   tests: MedicalLabTest[];
   events: MedicalLabEvent[];
