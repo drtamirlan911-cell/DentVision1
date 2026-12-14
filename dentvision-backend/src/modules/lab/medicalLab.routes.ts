@@ -11,12 +11,14 @@ import { getOrCreateWallet } from '../finance/finance.service.js';
 import { availableBalanceMinor, requestPayout, PayoutError } from '../finance/payout.service.js';
 import { getPartnerEconomicsTransparency } from '../finance/partner-economics.service.js';
 import { assertClinicOrgAccess } from '../../lib/orgContext.js';
+import { resolveUserPermissionPolicy } from '../../lib/resolvePermissions.js';
 import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js';
 import { resolveClinicAccess as resolveClinicSubscriptionAccess } from '../billing/planEntitlements.js';
 import { publish } from '../../lib/events.js';
 import {
   isMedicalLabAssignmentRole,
   medicalLabCapabilitiesForRoles,
+  medicalLabEffectiveCapabilities,
   medicalLabRoleAllows,
   medicalLabRolesForWorkspace,
   resolveMedicalLabDirectIntakeScope,
@@ -245,9 +247,12 @@ medicalLabLifecycleRouter.get('/capabilities', async (req: AuthRequest, res) => 
     const labId = await resolveLaboratoryScopeId(req.user);
     if (!labId) return res.status(403).json({ ok: false, error: 'Нет активного контекста медицинской лаборатории' } satisfies ApiResponse);
     const roles = await resolveMedicalLabRoleKeys(req.user);
+    const policy = req.user?.organizationId
+      ? await resolveUserPermissionPolicy(req.user.id, req.user.organizationId)
+      : { permissions: [], denied: [] };
     return res.json({
       ok: true,
-      data: { laboratoryId: labId, roles, capabilities: medicalLabCapabilitiesForRoles(roles) },
+      data: { laboratoryId: labId, roles, capabilities: medicalLabEffectiveCapabilities(roles, policy) },
     } satisfies ApiResponse);
   } catch (error) {
     console.error('[medical-lab] capabilities read failed', safeErrorKind(error));
@@ -1269,8 +1274,24 @@ medicalLabLifecycleRouter.get('/orders/:id', async (req: AuthRequest, res) => {
       prisma.$queryRawUnsafe(`SELECT * FROM "medical_lab_specimen_events" WHERE "orderId"=$1 ORDER BY "createdAt" ASC`, order.id),
       resolveMedicalLabRoleKeys(req.user),
     ]);
-    const capabilities = medicalLabCapabilitiesForRoles(roleKeys);
+    const permissionPolicy = req.user?.organizationId
+      ? await resolveUserPermissionPolicy(req.user.id, req.user.organizationId)
+      : { permissions: [], denied: [] };
+    const capabilities = medicalLabEffectiveCapabilities(roleKeys, permissionPolicy);
     const canManageAssignments = capabilities.includes('order.assign');
+    const isDirectLabOrder = !order.clinicId
+      && order.source !== 'CLINIC_REFERRAL'
+      && String(req.user?.organizationType || '').toUpperCase() === 'LABORATORY';
+    const currentPayment = isDirectLabOrder && capabilities.includes('finance.manage')
+      ? await prisma.payment.findFirst({
+        where: { refType: 'medical_lab_order', refId: order.id, status: { in: ['pending', 'paid'] } },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, status: true, amount: true, meta: true, externalId: true, createdAt: true },
+      })
+      : null;
+    const paymentMeta = currentPayment?.meta && typeof currentPayment.meta === 'object' && !Array.isArray(currentPayment.meta)
+      ? currentPayment.meta as Record<string, unknown>
+      : {};
     const assignments = order.labId && String(req.user?.organizationType || '').toUpperCase() === 'LABORATORY'
       ? await prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(
         `SELECT assignment."id", assignment."assignmentRole", assignment."assigneeUserId",
@@ -1286,7 +1307,27 @@ medicalLabLifecycleRouter.get('/orders/:id', async (req: AuthRequest, res) => {
         order.id, order.labId, canManageAssignments, req.user!.id,
       )
       : [];
-    return res.json({ ok: true, data: { order, tests, events, specimens, specimenEvents, assignments, capabilities, isLaboratoryWorkspace: String(req.user?.organizationType || '').toUpperCase() === 'LABORATORY' } } satisfies ApiResponse);
+    return res.json({
+      ok: true,
+      data: {
+        order,
+        tests: serializeBigInt(tests),
+        events,
+        specimens,
+        specimenEvents,
+        assignments,
+        capabilities,
+        payment: currentPayment ? {
+          id: currentPayment.id,
+          status: currentPayment.status,
+          amountMinor: currentPayment.amount.toString(),
+          qr: typeof paymentMeta.qr === 'string' ? paymentMeta.qr : null,
+          externalId: currentPayment.externalId,
+          createdAt: currentPayment.createdAt,
+        } : null,
+        isLaboratoryWorkspace: String(req.user?.organizationType || '').toUpperCase() === 'LABORATORY',
+      },
+    } satisfies ApiResponse);
   } catch (e: any) { return res.status(500).json({ ok: false, error: e.message || 'Ошибка направления' } satisfies ApiResponse); }
 });
 
