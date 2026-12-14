@@ -1833,7 +1833,42 @@ paymentsRouter.post('/', authenticate, async (req: AuthRequest, res) => {
         data: { externalId: created.externalId, meta: readyMeta },
       });
       if (persisted.count !== 1) {
-        throw new Error('Платёж создан у провайдера, но локальная запись не обновилась; требуется сверка');
+        const unknownMeta = {
+          ...placeholderMeta,
+          providerProvisioning: {
+            state: 'UNKNOWN',
+            startedAt: placeholderMeta.providerProvisioning.startedAt,
+            lastErrorKind: 'LOCAL_PAYMENT_PERSIST_FAILED',
+            reconciledAt: null,
+          },
+        };
+        // The provider intent exists, but its local READY transition failed.
+        // Persist the known external id where possible and keep the payment
+        // pending for manual reconciliation instead of freeing the idempotency key.
+        await prisma.payment.updateMany({
+          where: { id: placeholder.id, externalId: null },
+          data: { externalId: created.externalId, meta: unknownMeta },
+        });
+        await completeIdempotencyKey(idempotencyKey, placeholder.id);
+        keyCompleted = true;
+        await auditFromReq(req, {
+          action: 'payment.provider_provisioning_unknown',
+          entity: 'payment',
+          entityId: placeholder.id,
+          details: {
+            refType: placeholderData.refType,
+            refId: placeholderData.refId,
+            errorKind: 'LOCAL_PAYMENT_PERSIST_FAILED',
+            providerExternalIdKnown: true,
+          },
+        });
+        return res.status(502).json({
+          ok: false,
+          code: 'PAYMENT_PROVIDER_PROVISIONING_UNKNOWN',
+          error: 'Провайдер создал платёж, но его QR не удалось сохранить. Повторное выставление заблокировано; требуется сверка.',
+          paymentId: placeholder.id,
+          reconciliationRequired: true,
+        } satisfies ApiResponse);
       }
       const payment = { ...placeholder, externalId: created.externalId, meta: readyMeta };
       await completeIdempotencyKey(idempotencyKey, payment.id);
