@@ -62,7 +62,7 @@ Identity -> Active Workspace -> Organization -> Branch -> Role -> Permission -> 
 | /api/lab-orders | labRouter | 6 | 0 |
 | /api/community | communityRouter | 12 | 0 |
 | /api/public | publicRouter | 11 | 6 |
-| /api/public | publicDiagnosticsBookingRouter | 10 | 6 |
+| /api/public | publicDiagnosticsBookingRouter | 14 | 6 |
 | /api/public | publicDentalLabRouter | 4 | 0 |
 | /api/public | diagnosticBookingReferralRouter | 2 | 2 |
 | /api/profile | profileRouter | 13 | 1 |
