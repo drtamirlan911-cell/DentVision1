@@ -107,7 +107,7 @@ DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'diagnostic_center_encounter_events_actor_user_id_fkey') THEN
     ALTER TABLE "diagnostic_center_encounter_events" ADD CONSTRAINT "diagnostic_center_encounter_events_actor_user_id_fkey" FOREIGN KEY ("actor_user_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
   END IF;
-END $;
+END $$;
 
 ALTER TABLE "diagnostic_center_encounters"
   ADD COLUMN IF NOT EXISTS "delivery_method" TEXT,
