@@ -123,7 +123,7 @@ describe('diagnostic center direct encounter workflow', () => {
     expect(routeStart).toBeGreaterThanOrEqual(0);
     expect(route).toContain("roles.includes('radiologist')");
     expect(route).toContain("access.permissions.includes('diagnostics.write')");
-    expect(route).toContain("encounter.radiologistUserId === req.user!.id");
+    expect(route).toContain("const isAssignedRadiologist = encounter?.radiologistUserId === req.user!.id;");
     expect(route).toContain("version: previousVersion");
     expect(route).toContain("diagnosticCenterEncounterResultVersion.create");
     expect(route).toContain("changeReason: reason.reason");
