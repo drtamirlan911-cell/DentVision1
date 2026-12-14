@@ -498,6 +498,7 @@ describe('payment creation server-side pricing and metadata protection', () => {
       labId: 'lab-1',
       branchId: 'lab-branch-1',
       source: 'PUBLIC_ONLINE',
+      status: 'ordered',
     };
     m.queryRawUnsafe
       .mockResolvedValueOnce([directOrder])
@@ -534,6 +535,7 @@ describe('payment creation server-side pricing and metadata protection', () => {
       labId: 'lab-1',
       branchId: 'lab-branch-1',
       source: 'WALK_IN',
+      status: 'ordered',
     }]);
 
     const { response, body } = await postPayment({
@@ -740,12 +742,48 @@ describe('payment creation server-side pricing and metadata protection', () => {
     expect(m.paymentCreate).not.toHaveBeenCalled();
   });
 
+  it('blocks direct medical-lab QR creation after the order is cancelled', async () => {
+    m.user = {
+      id: 'lab-finance-user', role: 'STUDENT', organizationId: 'org-lab-1',
+      organizationOriginalId: 'lab-1', organizationType: 'LABORATORY',
+      branchId: 'lab-branch-1', assignedBranchId: 'lab-branch-1',
+    } as any;
+    m.organizationFindFirst.mockResolvedValue({
+      id: 'org-lab-1', type: 'LABORATORY', originalId: 'lab-1',
+    });
+    m.personFindFirst.mockResolvedValue({
+      personRoles: [{ role: { key: 'medical_lab_finance' } }],
+    });
+    const activeOrder = {
+      clinicId: null, labId: 'lab-1', branchId: 'lab-branch-1',
+      source: 'PUBLIC_ONLINE', status: 'ordered',
+    };
+    const cancelledOrder = { ...activeOrder, status: 'cancelled' };
+    m.queryRawUnsafe
+      .mockResolvedValueOnce([activeOrder])
+      .mockResolvedValueOnce([{ id: 'lab-branch-1' }])
+      .mockResolvedValueOnce([{ priceMinor: 10000n, price: null }])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([cancelledOrder]);
+
+    const { response, body } = await postPayment({
+      amountMinor: '10000', refType: 'medical_lab_order',
+      refId: 'medical-order-cancelled', meta: {},
+    });
+
+    expect(response.status).toBe(409);
+    expect(body.ok).toBe(false);
+    expect(m.providerCreate).not.toHaveBeenCalled();
+    expect(m.paymentCreate).not.toHaveBeenCalled();
+  });
+
   it('allows a medical-lab payment only for the active branch and immutable server price', async () => {
     const clinicOrder = {
       clinicId: 'clinic-owned',
       labId: 'lab-1',
       branchId: 'branch-1',
       source: 'CLINIC_REFERRAL',
+      status: 'ordered',
     };
     m.queryRawUnsafe
       .mockResolvedValueOnce([clinicOrder])
