@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const directRoutes = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/public/publicDiagnosticsBooking.routes.ts'), 'utf8');
 
 import {
   canManageDiagnosticEncounterAssignments,
@@ -88,6 +92,23 @@ describe('diagnostic center direct encounter workflow', () => {
     expect(canAmendDiagnosticCenterResult({
       status: 'CANCELLED', hasSignedResult: true, isAssignedRadiologist: true,
     })).toBe(false);
+  });
+
+  it('exposes append-only corrections only to the assigned centre radiologist and requires redelivery', () => {
+    const routeStart = directRoutes.indexOf("post('/diagnostics/center/:centerId/encounters/:id/result/amend'");
+    const routeEnd = directRoutes.indexOf("Public medical-laboratory catalogue", routeStart);
+    const route = directRoutes.slice(routeStart, routeEnd);
+    expect(routeStart).toBeGreaterThanOrEqual(0);
+    expect(route).toContain("roles.includes('radiologist')");
+    expect(route).toContain("access.permissions.includes('diagnostics.write')");
+    expect(route).toContain("encounter.radiologistUserId === req.user!.id");
+    expect(route).toContain("version: previousVersion");
+    expect(route).toContain("diagnosticCenterEncounterResultVersion.create");
+    expect(route).toContain("changeReason: reason.reason");
+    expect(route).toContain("status: 'COMPLETED'");
+    expect(route).toContain("deliveredAt: null");
+    expect(route).toContain("deliveryConfirmedAt: null");
+    expect(route).toContain("redeliveryRequired: true");
   });
 
 });
