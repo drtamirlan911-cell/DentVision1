@@ -11,6 +11,7 @@ let centerId = '';
 let centerOrganizationId = '';
 let studyId = '';
 let bookingId = '';
+const PATIENT_PHONE = `+77${'0'.repeat(6)}123`;
 
 async function login() {
   const response = await api.post(`${BASE_URL}/api/auth/login`, {
@@ -83,13 +84,12 @@ test.describe('Independent diagnostic-centre encounters', () => {
 
   test('DIRECT-DIAG-001: public booking confirmation creates an independent centre encounter', async () => {
     const date = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
-    const patientPhone = `+77${'0'.repeat(6)}123`;
     const created = await api.post(`${BASE_URL}/api/public/diagnostics/order`, {
       data: {
         centerId,
         studyId,
         patientName: 'E2E Direct Patient',
-        patientPhone,
+        patientPhone: PATIENT_PHONE,
         date,
         time: '11:30',
         privacyNoticeAccepted: true,
@@ -133,7 +133,7 @@ test.describe('Independent diagnostic-centre encounters', () => {
       source: 'PUBLIC_ONLINE',
       status: 'ACCEPTED',
       patientNameSnapshot: 'E2E Direct Patient',
-      patientPhoneSnapshot: patientPhone.replace(/\D/g, ''),
+      patientPhoneSnapshot: PATIENT_PHONE.replace(/\D/g, ''),
       operatorUserId: null,
       radiologistUserId: null,
     });
@@ -161,7 +161,7 @@ test.describe('Independent diagnostic-centre encounters', () => {
   test('DIRECT-DIAG-002: public tracking never returns a signed report or internal staff identifiers', async () => {
     test.skip(!bookingId, 'DIRECT-DIAG-001 must create the booking first');
     const response = await api.get(
-      `${BASE_URL}/api/public/diagnostics/order/${bookingId}?phone=${encodeURIComponent(patientPhone)}`,
+      `${BASE_URL}/api/public/diagnostics/order/${bookingId}?phone=${encodeURIComponent(PATIENT_PHONE)}`,
     );
     const responseText = await response.text();
     expect(response.status(), responseText).toBe(200);
