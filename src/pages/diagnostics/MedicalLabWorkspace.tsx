@@ -206,6 +206,13 @@ export default function MedicalLabWorkspace() {
       setCreatedDirectPayment(payment);
       queryClient.invalidateQueries({ queryKey: ['medical-lab-order', workspaceCacheScope, variables.orderId] });
     },
+    onError: () => {
+      // A provider timeout returns a reserved payment id. Refetch the order
+      // before enabling another invoice; the server deliberately keeps the
+      // intent pending for operator reconciliation.
+      queryClient.invalidateQueries({ queryKey: ['medical-lab-order', workspaceCacheScope, selectedId] });
+      queryClient.invalidateQueries({ queryKey: ['medical-lab-orders', workspaceCacheScope] });
+    },
   });
   const confirmDirectOrderPaymentMutation = useMutation({
     mutationFn: async () => {
@@ -234,6 +241,7 @@ export default function MedicalLabWorkspace() {
           externalId: payment.externalId || null,
           createdAt: payment.createdAt,
           providerStatus: payment.providerStatus || null,
+          providerProvisioning: payment.providerProvisioning || payment.meta?.providerProvisioning || null,
         });
       }
       refresh();
@@ -697,7 +705,9 @@ export default function MedicalLabWorkspace() {
                       {directOrderAmountMinor !== null ? formatMinor(directOrderAmountMinor) : 'Цена не сохранена'}
                     </strong>
                   </div>
-                  {displayedDirectPayment?.status === 'pending' && selected.order.status !== 'cancelled' && (
+                  {displayedDirectPayment?.status === 'pending'
+                    && selected.order.status !== 'cancelled'
+                    && Boolean(displayedDirectPayment.qr) && (
                     <div className="mt-4">
                       <PaymentQrPanel
                         payment={displayedDirectPayment}
@@ -713,13 +723,22 @@ export default function MedicalLabWorkspace() {
                     <p className="mt-3 text-sm text-emerald-600">Платёж подтверждён и связан с этим прямым заказом.</p>
                   )}
 
-                  {displayedDirectPayment?.status === 'pending' && selected.order.status !== 'cancelled' && (
+                  {displayedDirectPayment?.status === 'pending' && (
                     <div className="mt-2 flex justify-end">
                       <Button size="sm" variant="outline" disabled={refreshDirectOrderPaymentMutation.isPending}
                         onClick={() => refreshDirectOrderPaymentMutation.mutate(displayedDirectPayment.id)}>
                         {refreshDirectOrderPaymentMutation.isPending ? 'Проверяем…' : 'Обновить статус платежа'}
                       </Button>
                     </div>
+                  )}
+                  {displayedDirectPayment?.status === 'pending'
+                    && !displayedDirectPayment.qr
+                    && (
+                    <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700">
+                      {displayedDirectPayment.providerProvisioning?.state === 'UNKNOWN'
+                        ? 'Провайдер не подтвердил создание QR. Платёж зарезервирован; не создавайте новый счёт. Используйте «Обновить статус» и передайте платёж оператору на сверку.'
+                        : 'Счёт зарезервирован. Ожидается ответ платёжного провайдера; не создавайте повторный QR.'}
+                    </p>
                   )}
                   {selected.order.status === 'cancelled' && displayedDirectPayment?.status === 'pending' && (
                     <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700">
