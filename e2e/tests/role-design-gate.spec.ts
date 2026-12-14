@@ -28,11 +28,41 @@ type RequestLedger = {
   byIdentity: Map<string, number[]>
   documentUrl: string | null
   lastActivityAt: number
+  navigationPending: boolean
 }
 
 // Keep request drains scoped to the active main document. Late lifecycle events
 // from a previous page must not be attributed to the route loaded after goto().
 const pendingCriticalRequestsByPage = new WeakMap<Page, RequestLedger>();
+
+// A full document navigation can reuse the same URL (for example, switching
+// into a partner workspace and reopening its deep link). Requests emitted by
+// the page being replaced may arrive after the new document request event and
+// otherwise look as though they belong to the new document. Establish an
+// explicit boundary before page.goto() and ignore requests until the new main
+// frame has committed. The route UI and its post-commit requests are still
+// audited normally.
+async function navigateWithDocumentBoundary(
+  page: Page,
+  url: string,
+  options?: Parameters<Page['goto']>[1],
+) {
+  const ledger = pendingCriticalRequestsByPage.get(page);
+  if (ledger) {
+    ledger.epoch += 1;
+    ledger.documentUrl = new URL(url, BASE_URL).href;
+    ledger.lastActivityAt = Date.now();
+    ledger.pending.clear();
+    ledger.byIdentity.clear();
+    ledger.navigationPending = true;
+  }
+
+  try {
+    return await page.goto(url, options);
+  } finally {
+    if (ledger) ledger.navigationPending = false;
+  }
+}
 
 const PUBLIC_ROUTES = ['/', '/login', '/register', '/forgot-password', '/booking', '/demo', '/pricing', '/terms', '/privacy', '/jobs', '/help', '/community', '/shop', '/school'];
 
@@ -148,7 +178,7 @@ test.describe('Supplier delivery-zone management access', () => {
       await activatePartnerWorkspace(page, role!);
 
       const deliveryPath = '/supplier?tab=delivery';
-      await page.goto(BASE_URL + deliveryPath, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await navigateWithDocumentBoundary(page, BASE_URL + deliveryPath, { waitUntil: 'domcontentloaded', timeout: 30000 });
       await waitForRouteReady(page, role!, deliveryPath);
       await waitForRouteActivity(page, roleId, deliveryPath);
       await expect(
@@ -162,7 +192,7 @@ test.describe('Supplier delivery-zone management access', () => {
     await login(page, seller!.email);
     await activatePartnerWorkspace(page, seller!);
     const deniedPath = '/supplier?tab=delivery';
-    await page.goto(BASE_URL + deniedPath, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await navigateWithDocumentBoundary(page, BASE_URL + deniedPath, { waitUntil: 'domcontentloaded', timeout: 30000 });
     await waitForRouteReady(page, seller!, deniedPath);
     await waitForRouteActivity(page, 'supplier-seller', deniedPath);
 
@@ -182,7 +212,7 @@ test('request drain resets when the active SPA route changes', async ({ page }, 
   test.skip(info.project.name !== 'role-1280', 'Request-ledger regression runs once per CI pipeline.');
 
   collectors(page);
-  await page.goto(BASE_URL + '/pricing', { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await navigateWithDocumentBoundary(page, BASE_URL + '/pricing', { waitUntil: 'domcontentloaded', timeout: 30000 });
   await waitForRouteActivity(page, 'request-ledger', '/pricing');
 
   let releasePendingRequest: (() => void) | null = null;
@@ -390,7 +420,7 @@ async function login(page: Page, email: string) {
     if (url.pathname === '/api/guest/session') guestSessionRequests.push(request.method() + ' ' + url.pathname);
   };
   page.on('request', captureGuestSession);
-  await page.goto(BASE_URL + '/login?role=owner', {waitUntil:'domcontentloaded',timeout:30000});
+  await navigateWithDocumentBoundary(page, BASE_URL + '/login?role=owner', {waitUntil:'domcontentloaded',timeout:30000});
   await page.locator('input[type="email"]').fill(email);
   await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
   await page.getByRole('button',{name:'Войти в DentVision'}).click();
@@ -521,6 +551,7 @@ function collectors(page: Page) {
     byIdentity: new Map(),
     documentUrl: null,
     lastActivityAt: Date.now(),
+    navigationPending: false,
   };
   pendingCriticalRequestsByPage.set(page, ledger);
   const identity = (request: any) => request.method() + ' ' + request.url();
@@ -601,6 +632,14 @@ function collectors(page: Page) {
 
     if (mainDocumentNavigation) advanceDocumentEpoch(request.url());
 
+    // While a full reload is in flight, late requests from the outgoing
+    // document must not be attributed to the incoming document—even when both
+    // documents have the same pathname and query string.
+    if (ledger.navigationPending && !mainDocumentNavigation) {
+      try { ledger.requestEpochs.set(request, Math.max(0, ledger.epoch - 1)); } catch { /* request wrapper unavailable */ }
+      return;
+    }
+
     // Browser lifecycle events from a document being replaced may be delivered
     // after the next document has already navigated. This applies to API fetches
     // as well as lazy chunks: API Referer headers are sometimes origin-only, but
@@ -677,6 +716,7 @@ function collectors(page: Page) {
         // Cross-document navigations are already advanced by the request event;
         // the URL comparison prevents double-counting that same navigation.
         advanceDocumentEpoch(frame.url());
+        ledger.navigationPending = false;
       }
     } catch { /* detached frames do not affect main-document readiness */ }
   });
@@ -947,7 +987,7 @@ async function auditRoute(page: Page, role: Role, route: string, shouldBeAllowed
     }
   };
   if (restrictedPatientDeepLink) page.on('request', captureRestrictedPatientRead);
-  await page.goto(BASE_URL + route, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await navigateWithDocumentBoundary(page, BASE_URL + route, { waitUntil: 'domcontentloaded', timeout: 30000 });
   let current = new URL(page.url());
 
   if (!shouldBeAllowed) {
@@ -976,7 +1016,7 @@ async function auditRoute(page: Page, role: Role, route: string, shouldBeAllowed
 
   if (current.pathname === '/login') {
     await login(page, role.email);
-    await page.goto(BASE_URL + route, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await navigateWithDocumentBoundary(page, BASE_URL + route, { waitUntil: 'domcontentloaded', timeout: 30000 });
     await waitForRouteReady(page, role, route);
     current = new URL(page.url());
   }
@@ -1158,7 +1198,7 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
           if (!routePageId && !explicitlyPublicPortal) continue;
           if (routePageId && !role.pages.includes(routePageId)) continue;
 
-          await page.goto(BASE_URL + route, { waitUntil: 'domcontentloaded', timeout: 30000 });
+          await navigateWithDocumentBoundary(page, BASE_URL + route, { waitUntil: 'domcontentloaded', timeout: 30000 });
           await expect.poll(() => page.locator('body').innerText().catch(() => ''), {
             timeout: 10000,
             message: role.id + ' ' + route + ': responsive critical screen did not render',
@@ -1232,7 +1272,7 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
           // Viewport projects retain their independent screenshot and runtime evidence.
         }
 
-        await page.goto(BASE_URL + '/', { waitUntil: 'domcontentloaded', timeout: 30000 });
+        await navigateWithDocumentBoundary(page, BASE_URL + '/', { waitUntil: 'domcontentloaded', timeout: 30000 });
         await waitForRouteActivity(page, role.id, '/');
         const storage = await page.evaluate(() => ({ localStorage: Object.keys(localStorage), sessionStorage: Object.keys(sessionStorage) }));
         expect(JSON.stringify(storage)).not.toMatch(/password/i);
@@ -1262,7 +1302,7 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
 
       // Full route authorization/DOM audits remain exhaustive; history integrity is viewport-independent.
       const historyRoute = '/profile';
-      await page.goto(BASE_URL + historyRoute, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await navigateWithDocumentBoundary(page, BASE_URL + historyRoute, { waitUntil: 'domcontentloaded', timeout: 30000 });
       await waitForRouteActivity(page, role.id, historyRoute);
       await expect.poll(() => page.locator('body').innerText().catch(() => ''), {
         timeout: 10000, message: role.id + ': profile did not render for browser-history check',
@@ -1279,7 +1319,7 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
       await waitForRouteActivity(page, role.id, historyRoute + ' history-forward');
       await shellAudit(page, role, historyRoute);
 
-      await page.goto(BASE_URL+'/',{waitUntil:'domcontentloaded',timeout:30000});
+      await navigateWithDocumentBoundary(page, BASE_URL+'/',{waitUntil:'domcontentloaded',timeout:30000});
       await waitForRouteActivity(page, role.id, '/');
       const storage=await page.evaluate(()=>({localStorage:Object.keys(localStorage),sessionStorage:Object.keys(sessionStorage)}));
       expect(JSON.stringify(storage)).not.toMatch(/password/i);
@@ -1313,7 +1353,7 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
       message: 'Clinic A workspace identity did not hydrate after login',
     }).toContain('E2E Clinic A');
     for(const route of ['/crm/patients','/crm/schedule','/crm/finance','/crm/inventory']){
-      await page.goto(BASE_URL+route,{waitUntil:'domcontentloaded',timeout:30000});
+      await navigateWithDocumentBoundary(page, BASE_URL+route,{waitUntil:'domcontentloaded',timeout:30000});
       await waitForRouteActivity(page, 'owner', route);
       expect(await page.locator('body').innerText()).not.toContain('E2E Clinic B');
     }
@@ -1337,7 +1377,7 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
         expect(course.fileUrl ?? null).toBeNull();
       }
     }
-    await page.goto(BASE_URL + '/school/course/e2e', { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await navigateWithDocumentBoundary(page, BASE_URL + '/school/course/e2e', { waitUntil: 'domcontentloaded', timeout: 30000 });
     await expect.poll(() => page.locator('body').innerText().catch(() => ''), {
       timeout: 10000, message: 'Public Academy course preview did not render',
     }).toMatch(/.{20,}/s);
@@ -1346,7 +1386,7 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
 
   test('anonymous can browse public Community feed', async ({ page }, info) => {
     test.skip(info.project.name !== 'role-1280', 'Public route policy is verified once per CI run');
-    await page.goto(BASE_URL + '/community', { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await navigateWithDocumentBoundary(page, BASE_URL + '/community', { waitUntil: 'domcontentloaded', timeout: 30000 });
     await expect.poll(() => page.locator('body').innerText().catch(() => ''), {
       timeout: 10000, message: 'Public Community feed did not render for a guest',
     }).toMatch(/.{20,}/s);
@@ -1357,7 +1397,7 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
     await page.context().clearCookies();
     const protectedResponse = await page.request.get(API_BASE_URL + '/api/patients');
     expect([401, 403], 'guest context must not access clinical patient records').toContain(protectedResponse.status());
-    await page.goto(BASE_URL + '/ai', { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await navigateWithDocumentBoundary(page, BASE_URL + '/ai', { waitUntil: 'domcontentloaded', timeout: 30000 });
     await expect.poll(() => page.locator('body').innerText().catch(() => ''), { timeout: 10000 }).toMatch(/.{20,}/s);
     expect(new URL(page.url()).pathname, 'anonymous guest AI landing should remain available').toBe('/ai');
   });
@@ -1380,7 +1420,7 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
       }
     });
     await page.context().clearCookies();
-    await page.goto(BASE_URL + '/login', { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await navigateWithDocumentBoundary(page, BASE_URL + '/login', { waitUntil: 'domcontentloaded', timeout: 30000 });
     await page.evaluate(() => {
       localStorage.clear();
       sessionStorage.clear();
@@ -1392,7 +1432,7 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
     });
     for (const route of ROUTES.filter((r) => !isAnonymousPublicRoute(r) && r !== '/ai')) {
       await page.context().clearCookies();
-      await page.goto(BASE_URL + route, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await navigateWithDocumentBoundary(page, BASE_URL + route, { waitUntil: 'domcontentloaded', timeout: 30000 });
 
       // The patient portal has a deliberate public entry: unauthenticated
       // visitors can sign in/register, but must not receive patient data.
@@ -1453,7 +1493,7 @@ test.describe('Specialist partner workspace role acceptance', () => {
         .toContainText(role.label);
       expect(role.entry.test(page.url()), role.id + ': wrong post-switch cabinet ' + page.url()).toBeTruthy();
 
-      await page.goto(BASE_URL + role.home, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await navigateWithDocumentBoundary(page, BASE_URL + role.home, { waitUntil: 'domcontentloaded', timeout: 30000 });
       await waitForRouteReady(page, role, role.home);
       await waitForRouteActivity(page, role.id, role.home);
       await shellAudit(page, role, role.home);
@@ -1484,7 +1524,7 @@ test.describe('Specialist partner workspace role acceptance', () => {
         // Return from a different section through the real pinned active-workspace
         // shortcut. This is the mobile path used when the user cannot see the
         // desktop sidebar after switching between ecosystem tabs.
-        await page.goto(BASE_URL + '/profile', { waitUntil: 'domcontentloaded', timeout: 30000 });
+        await navigateWithDocumentBoundary(page, BASE_URL + '/profile', { waitUntil: 'domcontentloaded', timeout: 30000 });
         await waitForRouteActivity(page, role.id, '/profile');
         const reopenMenu = page.getByRole('button', { name: 'Открыть меню' });
         await expect(reopenMenu, role.id + ': mobile menu opener missing on profile').toBeVisible();
@@ -1515,14 +1555,14 @@ test.describe('Specialist partner workspace role acceptance', () => {
       }
 
       if (role.teamPath) {
-        await page.goto(BASE_URL + role.teamPath, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        await navigateWithDocumentBoundary(page, BASE_URL + role.teamPath, { waitUntil: 'domcontentloaded', timeout: 30000 });
         await waitForRouteReady(page, role, role.teamPath);
         await waitForRouteActivity(page, role.id, role.teamPath);
         await expect(page.getByRole('heading', { name: 'Сотрудники лаборатории' }), role.id + ': shared medical-lab team screen missing').toBeVisible();
       }
 
       if (role.deniedTabPath) {
-        await page.goto(BASE_URL + role.deniedTabPath, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        await navigateWithDocumentBoundary(page, BASE_URL + role.deniedTabPath, { waitUntil: 'domcontentloaded', timeout: 30000 });
         await waitForRouteReady(page, role, role.deniedTabPath);
         await waitForRouteActivity(page, role.id, role.deniedTabPath);
         const requestedTab = new URL(role.deniedTabPath, BASE_URL).searchParams.get('tab');
@@ -1533,7 +1573,7 @@ test.describe('Specialist partner workspace role acceptance', () => {
         }).not.toBe(requestedTab);
       }
 
-      await page.goto(BASE_URL + role.home, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await navigateWithDocumentBoundary(page, BASE_URL + role.home, { waitUntil: 'domcontentloaded', timeout: 30000 });
       await waitForRouteReady(page, role, role.home);
       await waitForRouteActivity(page, role.id, role.home);
       const evidenceDir = path.join(VISUAL_EVIDENCE_ROOT, 'partner-specialists', role.id);
