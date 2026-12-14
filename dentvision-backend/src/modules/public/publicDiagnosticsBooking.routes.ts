@@ -1262,6 +1262,7 @@ publicDiagnosticsBookingRouter.post('/diagnostics/center/:centerId/encounters/:i
     await emit('diagnostics.encounter.result_amended', {
       centerId, encounterId: id, bookingId: encounter.bookingId, resultId: saved.id,
       previousVersion, version: saved.version, userId: req.user!.id, branchId: encounter.branchId || undefined,
+      requiresRedelivery: true,
     });
     return res.json({ ok: true, data: { ...saved, redeliveryRequired: true } });
   } catch (error) {
