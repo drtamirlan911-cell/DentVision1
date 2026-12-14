@@ -557,6 +557,7 @@ describe('payment creation server-side pricing and metadata protection', () => {
       clinicId: 'clinic-owned',
       labId: 'lab-1',
       branchId: 'branch-archived',
+      status: 'ordered',
     }]);
 
     const { response, body } = await postPayment({
