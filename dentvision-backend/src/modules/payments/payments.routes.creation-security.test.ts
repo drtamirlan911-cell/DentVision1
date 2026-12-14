@@ -743,6 +743,44 @@ describe('payment creation server-side pricing and metadata protection', () => {
     expect(m.paymentCreate).not.toHaveBeenCalled();
   });
 
+  it('creates a direct medical-lab QR from the saved price snapshot for the owning finance team', async () => {
+    m.user = {
+      id: 'lab-finance-user', role: 'STUDENT', organizationId: 'org-lab-1',
+      organizationOriginalId: 'lab-1', organizationType: 'LABORATORY',
+      branchId: 'lab-branch-1', assignedBranchId: 'lab-branch-1',
+    } as any;
+    m.organizationFindFirst.mockResolvedValue({
+      id: 'org-lab-1', type: 'LABORATORY', originalId: 'lab-1',
+    });
+    m.personFindFirst.mockResolvedValue({
+      personRoles: [{ role: { key: 'medical_lab_finance' } }],
+    });
+    const directOrder = {
+      clinicId: null, labId: 'lab-1', branchId: 'lab-branch-1',
+      source: 'PUBLIC_ONLINE', status: 'ordered',
+    };
+    const savedPrice = [{ priceMinor: 10000n, price: 99999 }];
+    m.queryRawUnsafe
+      .mockResolvedValueOnce([directOrder])
+      .mockResolvedValueOnce([{ id: 'lab-branch-1' }])
+      .mockResolvedValueOnce(savedPrice)
+      .mockResolvedValueOnce([{ id: 'medical-order-direct' }])
+      .mockResolvedValueOnce([directOrder])
+      .mockResolvedValueOnce([{ id: 'lab-branch-1' }])
+      .mockResolvedValueOnce(savedPrice);
+
+    const { response, body } = await postPayment({
+      amountMinor: '10000', refType: 'medical_lab_order',
+      refId: 'medical-order-direct', meta: { branchId: 'attacker-branch' },
+    });
+
+    expect(response.status).toBe(201);
+    expect(body.ok).toBe(true);
+    expect(m.providerCreate).toHaveBeenCalledWith({ amountMinor: 10000n, refId: 'medical-order-direct' });
+    expect(m.paymentCreate).toHaveBeenCalled();
+    expect(m.paymentCreate.mock.calls[0][0].data.meta.branchId).toBe('lab-branch-1');
+  });
+
   it('blocks direct medical-lab QR creation after the order is cancelled', async () => {
     m.user = {
       id: 'lab-finance-user', role: 'STUDENT', organizationId: 'org-lab-1',
@@ -764,7 +802,6 @@ describe('payment creation server-side pricing and metadata protection', () => {
       .mockResolvedValueOnce([activeOrder])
       .mockResolvedValueOnce([{ id: 'lab-branch-1' }])
       .mockResolvedValueOnce([{ priceMinor: 10000n, price: null }])
-      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ id: 'medical-order-cancelled' }])
       .mockResolvedValueOnce([cancelledOrder]);
 
