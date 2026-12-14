@@ -94,14 +94,14 @@ test.describe('DentVision entry and browser contract', () => {
 
     test('E2E-008: valid login enters AI Workspace', async ({ page }) => {
       await loginAsSeededDoctor(page);
-      await expect(page.getByText('DentVision Intelligence OS', { exact: true })).toBeVisible({ timeout: 10000 });
+      await expect(page.getByRole('heading', { name: 'Ваш рабочий день под контролем' })).toBeVisible({ timeout: 10000 });
     });
 
     test('E2E-009: authenticated root enters AI Workspace directly', async ({ page }) => {
       await loginAsSeededDoctor(page);
       await page.goto(BASE_URL);
       await page.waitForURL(/\/ai(?:$|[?#])/, { timeout: 20000 });
-      await expect(page.getByText('DentVision Intelligence OS', { exact: true })).toBeVisible({ timeout: 10000 });
+      await expect(page.getByRole('heading', { name: 'Ваш рабочий день под контролем' })).toBeVisible({ timeout: 10000 });
     });
   });
 });
