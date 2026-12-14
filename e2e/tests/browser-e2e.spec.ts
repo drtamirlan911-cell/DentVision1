@@ -11,7 +11,7 @@ async function loginAsSeededDoctor(page: import('@playwright/test').Page) {
   await page.locator('input[type="email"]').fill(TEST_LOGIN);
   await page.locator('input[autocomplete="current-password"]').fill(TEST_PASSWORD);
   await page.getByRole('button', { name: 'Войти в DentVision' }).click();
-  await page.waitForURL(/\\/ai(?:$|[?#])/, { timeout: 20000 });
+  await page.waitForURL(/\/ai(?:$|[?#])/, { timeout: 20000 });
 }
 
 test.describe('DentVision entry and browser contract', () => {
