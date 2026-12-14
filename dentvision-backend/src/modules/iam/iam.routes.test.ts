@@ -244,6 +244,7 @@ describe('organization member access policy API', () => {
     expect(source).toContain('getMemberAccessOrganization(req, res)');
     expect(source).toContain('scopeKey: `organization:${organization.id}`');
     expect(source).toContain("action: 'member_access.policy_updated'");
+    expect(source).toContain('overrides: validation.overrides.map(({ permissionKey, effect, reason, expiresAt })');
     expect(source).toContain('await prisma.$transaction(async (tx)');
   });
 
