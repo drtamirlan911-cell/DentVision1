@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isMedicalLabAssignmentRole, medicalLabAssignmentRoleForWorkspaceRole, medicalLabRoleAllows, medicalLabCanManageFinance, medicalLabEffectiveCapabilities, medicalLabRolesForWorkspace, resolveMedicalLabDirectIntakeScope, resolveMedicalLabOrderAccessScope, selectUniqueMedicalLabMembershipId } from './medicalLabAccess.js';
+import { isMedicalLabAssignmentRole, medicalLabAssignmentRoleForWorkspaceRole, medicalLabRoleAllows, medicalLabCanManageFinance, medicalLabEffectiveCapabilities, medicalLabOrderAcceptsPayment, medicalLabRolesForWorkspace, resolveMedicalLabDirectIntakeScope, resolveMedicalLabOrderAccessScope, selectUniqueMedicalLabMembershipId } from './medicalLabAccess.js';
 
 describe('medical laboratory scoped role capabilities', () => {
   it('applies individual finance ALLOW and DENY overrides after the role baseline', () => {
@@ -23,6 +23,15 @@ describe('medical laboratory scoped role capabilities', () => {
     expect(medicalLabEffectiveCapabilities(['medical_lab_technician'], {
       permissions: ['finance.manage'], denied: ['finance.read'],
     })).not.toContain('finance.read');
+  });
+
+  it('allows payment only for non-cancelled direct lab order states', () => {
+    for (const status of ['ordered', 'sample_collected', 'received', 'processing', 'result_ready', 'verified']) {
+      expect(medicalLabOrderAcceptsPayment(status)).toBe(true);
+    }
+    expect(medicalLabOrderAcceptsPayment('cancelled')).toBe(false);
+    expect(medicalLabOrderAcceptsPayment('draft')).toBe(false);
+    expect(medicalLabOrderAcceptsPayment('unknown')).toBe(false);
   });
 
   it('allows technicians to record results but not validate or perform quality sign-off', () => {
