@@ -117,6 +117,7 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
   const [amendmentConclusionDrafts, setAmendmentConclusionDrafts] = useState<Record<string, string>>({})
   const [amendmentReasonDrafts, setAmendmentReasonDrafts] = useState<Record<string, string>>({})
   const [deliveryDrafts, setDeliveryDrafts] = useState<Record<string, { method: 'IN_PERSON' | 'PRINTED'; recipient: string }>>({})
+  const [refundDrafts, setRefundDrafts] = useState<Record<string, { reason: string; idempotencyKey: string }>>({})
   const queryKey = ['diagnostics', 'online-bookings', centerId]
 
   const query = useQuery({
@@ -264,6 +265,23 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
     },
   })
 
+  const refundMutation = useMutation({
+    mutationFn: ({ paymentId, reason, idempotencyKey }: { paymentId: string; reason: string; idempotencyKey: string }) =>
+      apiRequest(`/api/payments/${encodeURIComponent(paymentId)}/refund`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
+        body: JSON.stringify({ reason }),
+      }),
+    onSuccess: (_result, variables) => {
+      setRefundDrafts((current) => {
+        const next = { ...current }
+        delete next[variables.paymentId]
+        return next
+      })
+      queryClient.invalidateQueries({ queryKey })
+    },
+  })
+
   const bookings: OnlineBooking[] = query.data?.bookings || query.data?.data?.bookings || []
   const counts = query.data?.counts || query.data?.data?.counts || {}
   const pendingCount = Number(counts.pending || 0)
@@ -283,7 +301,7 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
         // obligations are closed. Payment alone must not hide an unsigned or
         // not-yet-delivered result from the radiologist/reception queue.
         (booking.encounter?.status !== 'DELIVERED' && booking.encounter?.status !== 'CANCELLED')
-        || booking.payment?.status !== 'paid'
+        || !['paid', 'refunded'].includes(String(booking.payment?.status || ''))
       )
   }), [bookings])
   const walkInStudies = catalogQuery.data?.data?.studies || catalogQuery.data?.studies || []
@@ -334,6 +352,7 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
       {assignmentMutation.isError && <p className="text-sm text-red-500">{assignmentMutation.error instanceof Error ? assignmentMutation.error.message : 'Не удалось сохранить назначения'}</p>}
       {encounterStatusMutation.isError && <p className="text-sm text-red-500">{encounterStatusMutation.error instanceof Error ? encounterStatusMutation.error.message : 'Не удалось изменить этап исследования'}</p>}
       {reportMutation.isError && <p className="text-sm text-red-500">{reportMutation.error instanceof Error ? reportMutation.error.message : 'Не удалось подписать заключение'}</p>}
+      {refundMutation.isError && <p className="text-sm text-red-500">{refundMutation.error instanceof Error ? refundMutation.error.message : 'Не удалось выполнить возврат. Проверьте доступный баланс партнёра и состояние платежа.'}</p>}
       {amendmentMutation.isError && <p className="text-sm text-red-500">{amendmentMutation.error instanceof Error ? amendmentMutation.error.message : 'Не удалось исправить заключение'}</p>}
 
       {canManageBookings && walkInOpen && (
@@ -426,6 +445,7 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
                   </div>
                 )}
                 {booking.payment?.status === 'paid' && <Badge variant="success">Оплачено</Badge>}
+                {booking.payment?.status === 'refunded' && <Badge variant="outline">Возвращено</Badge>}
                 {booking.payment?.status === 'pending' && <Badge variant="gold">Ожидает оплаты</Badge>}
                 {booking.notes && <div className="mt-3 rounded-lg bg-surface-2 px-3 py-2 text-sm text-txt-secondary">{booking.notes}</div>}
                 {booking.encounter && (
@@ -623,7 +643,63 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
               </div>
 
               <div className="flex shrink-0 flex-wrap gap-2">
-                {canManageBilling && booking.source && ['WALK_IN', 'PUBLIC_ONLINE'].includes(booking.source) && booking.payment?.status === 'pending' && booking.payment.qr && (
+                {canManageBilling
+                   && booking.source && ['WALK_IN', 'PUBLIC_ONLINE'].includes(booking.source)
+                   && booking.payment?.status === 'paid' && booking.payment.id && (
+                     <div className="w-full max-w-xl space-y-2 rounded-lg border border-bdr-subtle bg-surface-1 p-3">
+                       {(() => {
+                         const draft = refundDrafts[booking.payment!.id]
+                         return draft ? (
+                           <>
+                             <p className="text-sm font-semibold text-txt-primary">Полный возврат платежа</p>
+                             <p className="text-xs text-txt-muted">Возврат проводится через Finance Core. Операция остановится, если средства зарезервированы или уже выплачены партнёру.</p>
+                             <label className="block space-y-1 text-xs text-txt-muted">Причина возврата
+                               <textarea
+                                 value={draft.reason}
+                                 onChange={(event) => setRefundDrafts((current) => ({
+                                   ...current,
+                                   [booking.payment!.id]: { ...draft, reason: event.target.value },
+                                 }))}
+                                 rows={2}
+                                 maxLength={500}
+                                 className="w-full rounded-lg border border-bdr-subtle bg-surface-raised p-3 text-sm text-txt-primary"
+                                 placeholder="Укажите основание полного возврата…"
+                               />
+                             </label>
+                             <div className="flex justify-end gap-2">
+                               <Button size="sm" variant="secondary" disabled={refundMutation.isPending}
+                                 onClick={() => setRefundDrafts((current) => {
+                                   const next = { ...current }
+                                   delete next[booking.payment!.id]
+                                   return next
+                                 })}>
+                                 Отмена
+                               </Button>
+                               <Button size="sm" variant="primary"
+                                 disabled={refundMutation.isPending || draft.reason.trim().length < 10}
+                                 onClick={() => refundMutation.mutate({
+                                   paymentId: booking.payment!.id,
+                                   reason: draft.reason.trim(),
+                                   idempotencyKey: draft.idempotencyKey,
+                                 })}>
+                                 {refundMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                                 Подтвердить возврат
+                               </Button>
+                             </div>
+                           </>
+                         ) : (
+                           <Button size="sm" variant="secondary"
+                             onClick={() => setRefundDrafts((current) => ({
+                               ...current,
+                               [booking.payment!.id]: { reason: '', idempotencyKey: window.crypto.randomUUID() },
+                             }))}>
+                             Полный возврат
+                           </Button>
+                         )
+                       })()}
+                     </div>
+                   )}
+                 {canManageBilling && booking.source && ['WALK_IN', 'PUBLIC_ONLINE'].includes(booking.source) && booking.payment?.status === 'pending' && booking.payment.qr && (
                   <Button
                     variant="secondary"
                     size="sm"
@@ -641,7 +717,7 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
                   && ['confirmed', 'in_progress', 'completed'].includes(booking.status)
                   && booking.priceMinorSnapshot != null
                   && Number(booking.priceMinorSnapshot) > 0
-                  && !['pending', 'paid'].includes(String(booking.payment?.status || ''))
+                  && !['pending', 'paid', 'refunded'].includes(String(booking.payment?.status || ''))
                   && (
                     <Button
                       variant="primary"
