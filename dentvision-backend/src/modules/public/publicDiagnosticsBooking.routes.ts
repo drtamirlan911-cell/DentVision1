@@ -37,6 +37,27 @@ import { writeAuditLog } from '../compliance/audit.service.js';
 
 type AuthRequest = any;
 
+/** Log only Prisma classification metadata; never error messages, SQL values or PHI. */
+function safeDatabaseErrorContext(error: unknown): Record<string, string> {
+  if (!error || typeof error !== 'object') return { name: 'NonError' };
+  const candidate = error as { name?: unknown; code?: unknown; meta?: unknown };
+  const meta = candidate.meta && typeof candidate.meta === 'object'
+    ? candidate.meta as Record<string, unknown>
+    : {};
+  const context: Record<string, string> = {
+    name: typeof candidate.name === 'string' ? candidate.name : 'UnknownError',
+  };
+  if (typeof candidate.code === 'string') context.code = candidate.code;
+  if (typeof meta.modelName === 'string') context.modelName = meta.modelName;
+  if (typeof meta.field_name === 'string') context.field = meta.field_name;
+  if (typeof meta.target === 'string') context.target = meta.target;
+  else if (Array.isArray(meta.target)) {
+    const fields = meta.target.filter((value): value is string => typeof value === 'string');
+    if (fields.length) context.target = fields.join(',');
+  }
+  return context;
+}
+
 const limiter = rateLimit({
   windowMs: 60 * 1000,
   max: 8,
@@ -800,7 +821,7 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/bookings/:id
     if (status === 404 || status === 409) {
       return res.status(status).json({ ok: false, error: (error as Error).message, code: (error as { code?: string }).code });
     }
-    console.error('[Diagnostics] center booking update', safeErrorKind(error));
+    console.error('[Diagnostics] center booking update', safeErrorKind(error), safeDatabaseErrorContext(error));
     return res.status(500).json({ ok: false, error: 'Не удалось изменить заявку' });
   }
 });
