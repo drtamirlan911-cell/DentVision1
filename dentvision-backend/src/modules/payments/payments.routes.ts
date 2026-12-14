@@ -24,7 +24,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
 import { assertClinicOrgAccess, assertOrgAccess, resolveClinicAccess, resolveClinicAccess as resolveClinicMemberAccess, resolveOrganizationIdForClinic } from '../../lib/orgContext.js';
 import { permissionsSatisfy } from '../../lib/permissions.js';
-import { resolveUserPermissions } from '../../lib/resolvePermissions.js';
+import { resolveUserPermissions, resolveUserPermissionPolicy } from '../../lib/resolvePermissions.js';
 import { assertClinicBillingAccess, getClinicSubscriptionAmountMinor, isSaasPlanId } from '../billing/clinicSubscription.service.js';
 import { resolveClinicAccess as resolveClinicSubscriptionAccess } from '../billing/planEntitlements.js';
 import { canTransitionOrder } from '../../lib/orderStatus.js';
@@ -128,7 +128,10 @@ async function canManageDirectMedicalLabOrder(
   const roleKeys = medicalLabRolesForWorkspace(
     person?.personRoles.map((assignment) => assignment.role.key) || [],
   );
-  if (!medicalLabRoleAllows(roleKeys, 'finance.manage')) return false;
+  const permissionPolicy = await resolveUserPermissionPolicy(user.id, organization.id);
+  const hasFinanceManage = medicalLabRoleAllows(roleKeys, 'finance.manage')
+    || permissionPolicy.permissions.includes('finance.manage');
+  if (!hasFinanceManage || permissionPolicy.denied.includes('finance.manage')) return false;
 
   const selectedBranchId = String(user.branchId || user.assignedBranchId || '').trim();
   if (selectedBranchId && selectedBranchId !== order.branchId) return false;
@@ -228,11 +231,14 @@ async function canManageDirectDiagnosticBooking(
     },
     select: { role: { select: { key: true } } },
   });
-  const canManageBilling = assignments.some((assignment) => {
+  const permissionPolicy = await resolveUserPermissionPolicy(user.id, organization.id);
+  const roleAllowsBilling = assignments.some((assignment) => {
     const key = String(assignment.role?.key || '').trim().toUpperCase();
     const definition = PARTNER_ROLE_BY_KEY[key];
     return definition?.family === 'DIAGNOSTIC_CENTER' && definition.permissions.includes('billing.manage');
   });
+  const canManageBilling = (roleAllowsBilling || permissionPolicy.permissions.includes('billing.manage'))
+    && !permissionPolicy.denied.includes('billing.manage');
   if (!canManageBilling) return false;
 
   const selectedBranchId = String(user.branchId || user.assignedBranchId || '').trim();
