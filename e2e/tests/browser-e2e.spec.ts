@@ -1,10 +1,18 @@
 import { test, expect } from '@playwright/test';
 
-const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:80';
+const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || process.env.PLAYWRIGHT_UI_URL || 'http://localhost:3000';
 const TEST_LOGIN = process.env.TEST_USER_LOGIN || process.env.TEST_USER_EMAIL || '';
 const TEST_PASSWORD = process.env.TEST_USER_PASSWORD || '';
 
 const hasAuthFixture = Boolean(TEST_LOGIN && TEST_PASSWORD);
+
+async function loginAsSeededDoctor(page: import('@playwright/test').Page) {
+  await page.goto(`${BASE_URL}/login?role=doctor`);
+  await page.locator('input[type="email"]').fill(TEST_LOGIN);
+  await page.locator('input[autocomplete="current-password"]').fill(TEST_PASSWORD);
+  await page.getByRole('button', { name: 'Войти в DentVision' }).click();
+  await page.waitForURL(/\\/ai(?:$|[?#])/, { timeout: 20000 });
+}
 
 test.describe('DentVision entry and browser contract', () => {
   test('E2E-001: anonymous root renders public Welcome, not login', async ({ page }) => {
@@ -12,7 +20,7 @@ test.describe('DentVision entry and browser contract', () => {
     await page.waitForLoadState('networkidle');
 
     await expect(page.getByText('DentVision', { exact: true }).first()).toBeVisible({ timeout: 10000 });
-    await expect(page.getByText('Ваша стоматология.', { exact: false }).first()).toBeVisible();
+    await expect(page.getByText('Вся стоматология.', { exact: false }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Я врач' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Я владелец клиники' })).toBeVisible();
     await expect(page.locator('input[type="email"]')).toHaveCount(0);
@@ -69,7 +77,7 @@ test.describe('DentVision entry and browser contract', () => {
     await page.goto(BASE_URL);
     await page.waitForLoadState('networkidle');
 
-    await expect(page.getByRole('button', { name: 'Спросить DentVision AI' })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('button', { name: 'Попробовать DentVision AI' })).toBeVisible({ timeout: 10000 });
     await expect(page.getByRole('button', { name: 'Я врач' })).toBeVisible();
 
     const metrics = await page.evaluate(() => ({
@@ -85,16 +93,12 @@ test.describe('DentVision entry and browser contract', () => {
     test.skip(!hasAuthFixture, 'Set TEST_USER_LOGIN/TEST_USER_PASSWORD for authenticated E2E checks');
 
     test('E2E-008: valid login enters AI Workspace', async ({ page }) => {
-      await page.goto(`${BASE_URL}/login?role=doctor`);
-      await page.locator('input[type="email"]').fill(TEST_LOGIN);
-      await page.locator('input[autocomplete="current-password"]').fill(TEST_PASSWORD);
-      await page.getByRole('button', { name: 'Войти в DentVision' }).click();
-
-      await page.waitForURL(/\/ai(?:$|[?#])/, { timeout: 20000 });
+      await loginAsSeededDoctor(page);
       await expect(page.getByText('DentVision Intelligence OS', { exact: true })).toBeVisible({ timeout: 10000 });
     });
 
     test('E2E-009: authenticated root enters AI Workspace directly', async ({ page }) => {
+      await loginAsSeededDoctor(page);
       await page.goto(BASE_URL);
       await page.waitForURL(/\/ai(?:$|[?#])/, { timeout: 20000 });
       await expect(page.getByText('DentVision Intelligence OS', { exact: true })).toBeVisible({ timeout: 10000 });
