@@ -214,9 +214,14 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
     onSuccess: (result: any) => {
       const payment = result?.data?.payment || result?.data || result?.payment || result
       if (payment?.id) {
-        setPaymentView((current) => current?.payment?.id === payment.id
-          ? { ...current, payment: { ...current.payment, ...payment } }
-          : current)
+        setPaymentView((current) => {
+          if (!current || current.payment?.id !== payment.id) return current
+          return {
+            payment: { ...current.payment, ...payment },
+            title: current.title,
+            amount: current.amount,
+          }
+        })
       }
       queryClient.invalidateQueries({ queryKey })
     },
