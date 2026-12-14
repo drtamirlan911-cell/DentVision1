@@ -630,6 +630,69 @@ describe('payment creation server-side pricing and metadata protection', () => {
     expect(created.meta.clinicId).toBeUndefined();
   });
 
+  it('keeps a direct diagnostic payment reserved for reconciliation after a provider timeout', async () => {
+    m.user = {
+      id: 'center-finance-user',
+      role: 'STUDENT',
+      organizationId: 'org-center-1',
+      organizationOriginalId: 'center-1',
+      organizationType: 'DIAGNOSTIC_CENTER',
+      branchId: 'branch-1',
+      assignedBranchId: 'branch-1',
+    } as any;
+    m.organizationFindFirst.mockResolvedValue({
+      id: 'org-center-1',
+      type: 'DIAGNOSTIC_CENTER',
+      originalType: 'DiagnosticCenter',
+      originalId: 'center-1',
+    });
+    m.personRoleFindMany.mockResolvedValue([{ role: { key: 'DIAGNOSTIC_FINANCE' } }]);
+    const booking = {
+      centerId: 'center-1',
+      branchId: 'branch-1',
+      source: 'WALK_IN',
+      status: 'confirmed',
+      priceMinor: 125000n,
+    };
+    m.queryRawUnsafe
+      .mockResolvedValueOnce([booking]) // preflight snapshot
+      .mockResolvedValueOnce([{ id: 'branch-1' }]) // active branch
+      .mockResolvedValueOnce([]) // booking row lock
+      .mockResolvedValueOnce([booking]) // locked booking re-read
+      .mockResolvedValueOnce([{ id: 'branch-1' }]); // locked branch re-check
+    m.providerCreate.mockRejectedValueOnce(new Error('simulated provider timeout'));
+
+    const { response, body } = await postPayment({
+      amountMinor: '125000',
+      refType: 'diagnostic_booking',
+      refId: 'booking-provider-timeout',
+      meta: {},
+    });
+
+    expect(response.status).toBe(502);
+    expect(body).toMatchObject({
+      ok: false,
+      code: 'PAYMENT_PROVIDER_PROVISIONING_UNKNOWN',
+      paymentId: 'payment-created-1',
+      reconciliationRequired: true,
+    });
+    expect(m.providerCreate).toHaveBeenCalledTimes(1);
+    expect(m.paymentCreate).toHaveBeenCalledTimes(1);
+    expect(m.paymentUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'payment-created-1', status: 'pending', externalId: null },
+      data: {
+        meta: expect.objectContaining({
+          providerProvisioning: expect.objectContaining({
+            state: 'UNKNOWN',
+            reconciledAt: null,
+          }),
+        }),
+      },
+    }));
+    expect(m.completeIdempotencyKey).toHaveBeenCalled();
+    expect(m.deleteIdempotencyKey).not.toHaveBeenCalled();
+  });
+
   it('denies a direct diagnostic booking payment to roles without billing.manage', async () => {
     m.user = {
       id: 'center-admin-user',
