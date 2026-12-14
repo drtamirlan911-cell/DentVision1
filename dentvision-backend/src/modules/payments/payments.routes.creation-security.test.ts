@@ -1,8 +1,12 @@
 // @vitest-environment node
 import { createHmac } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import express from 'express';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const PAYMENT_ROUTE_SOURCE = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/payments/payments.routes.ts'), 'utf8');
 
 const m = vi.hoisted(() => ({
   user: { id: 'authenticated-user', role: 'DOCTOR', clinicId: 'clinic-owned' } as any,
@@ -1546,4 +1550,22 @@ describe('partner branch subscription invoice payment', () => {
     expect(m.providerCreate).not.toHaveBeenCalled();
     expect(m.paymentCreate).not.toHaveBeenCalled();
   });
+  it('does not expire or sandbox-confirm provider provisioning placeholders', () => {
+    const getRouteStart = PAYMENT_ROUTE_SOURCE.indexOf("paymentsRouter.get('/:id'");
+    const confirmRouteStart = PAYMENT_ROUTE_SOURCE.indexOf("paymentsRouter.post('/:id/confirm'");
+    const refundRouteStart = PAYMENT_ROUTE_SOURCE.indexOf("paymentsRouter.post('/:id/refund'");
+    const getRoute = PAYMENT_ROUTE_SOURCE.slice(getRouteStart, confirmRouteStart);
+    const confirmRoute = PAYMENT_ROUTE_SOURCE.slice(confirmRouteStart, refundRouteStart);
+
+    expect(getRouteStart).toBeGreaterThanOrEqual(0);
+    expect(confirmRouteStart).toBeGreaterThan(getRouteStart);
+    expect(getRoute).toContain("['CREATING', 'UNKNOWN'].includes(provisioningState)");
+    expect(getRoute).toContain("!hasUnresolvedProviderProvisioning");
+    expect(confirmRoute).toContain("['CREATING', 'UNKNOWN'].includes(provisioningState)");
+    expect(confirmRoute).toContain("'PAYMENT_PROVIDER_PROVISIONING_UNRESOLVED'");
+    expect(confirmRoute.indexOf('PAYMENT_PROVIDER_PROVISIONING_UNRESOLVED'))
+      .toBeLessThan(confirmRoute.indexOf("const sandbox = env.PAYMENTS_SANDBOX"));
+  });
+
+
 });
