@@ -2224,6 +2224,13 @@ paymentsRouter.post('/:id/confirm', authenticate, async (req: AuthRequest, res) 
       },
     } satisfies ApiResponse);
   } catch (error) {
+    if (error instanceof MedicalLabPaymentStateError) {
+      return res.status(409).json({
+        ok: false,
+        error: error.message,
+        code: error.code,
+      } satisfies ApiResponse);
+    }
     console.error('Confirm payment error:', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Ошибка подтверждения оплаты' } satisfies ApiResponse);
   }
