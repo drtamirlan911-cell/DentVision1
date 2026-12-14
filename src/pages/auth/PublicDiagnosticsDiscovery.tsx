@@ -100,8 +100,11 @@ export default function PublicDiagnosticsDiscovery() {
   const checkStatus = async () => {
     setTracking(null); setTrackError('');
     try {
-      const p = new URLSearchParams({ phone: trackPhone });
-      const response = await fetch(`${API_URL}/api/public/diagnostics/order/${encodeURIComponent(trackId)}?${p}`);
+      const response = await fetch(`${API_URL}/api/public/diagnostics/order/${encodeURIComponent(trackId)}/status`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: trackPhone }),
+      });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload?.error || 'Заявка не найдена');
       setTracking(payload.data);
