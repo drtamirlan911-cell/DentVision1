@@ -1737,3 +1737,14 @@ Recognition is an outcome of independently verifiable product quality and adopti
 3. Ensure the Google Cloud OAuth client lists the production and preview frontend origins as authorized JavaScript origins. Validate origin alignment before accepting the deployment.
 4. Deploy the frontend build with the configured variable; verify the official Google button and divider appear on both login and registration screens. Exercise sign-in and new-account signup in an authorized test account, checking the returned scoped workspace and partner-registration flow.
 5. Retain the CI fail-fast check so a future build cannot silently omit Google sign-in. Do not add a fake OAuth ID or weaken backend ID-token verification.
+
+
+## 2026-12-14 — Current exact implementation checkpoint
+
+Continue on `drtamirlan911-cell/DentVision1`, branch `feat/supplier-delivery-zone-mainline-20261212`, PR #364 only. Do not create another branch/PR, write directly to `main`, or merge until exact-head gates and all release acceptance criteria pass.
+
+- Direct diagnostic-center intake now creates a center-owned encounter/worklist; staff/modality assignment, branch scope, status progression, signed result versioning, append-only corrections with a required reason, renewed delivery proof after correction and server-priced payment initiation exist in code.
+- The active work queue must retain direct visits until both the result handoff and payment obligations are closed; payment alone is not a clinical completion criterion.
+- Next diagnostic-center slice: close refund/cancellation/chargeback and receipt/fiscal document paths; deliver controlled patient result/history access; connect validated DICOM/PACS acquisition rather than treating modality assignment as image acquisition; add synthetic end-to-end tests for correction races, renewed handoff, payment and branch isolation.
+- Then continue the medical-lab public-to-order-to-specimen/QC/validation/customer-result/payment/refund cycle; dental-lab practice history/files/dispatch/invoice/refund/settlement; supplier mixed-seller returns/refunds/settlements; Academy enrollment/refund/certificate/payout; and employer vacancy-to-hire/employee-management lifecycle.
+- On every new commit, rerun/read CI (including full unit and browser gates), Quality Gate, RB-034, Vercel Preview and System Map on the exact HEAD. Older SHA results are history, not certification. Keep RB-029/031/033/035 and legal/provider/integration/operator/staging evidence open until separately proven.
