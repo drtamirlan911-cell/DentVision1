@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isMedicalLabAssignmentRole, medicalLabAssignmentRoleForWorkspaceRole, medicalLabRoleAllows, medicalLabCanManageFinance, medicalLabRolesForWorkspace, resolveMedicalLabDirectIntakeScope, resolveMedicalLabOrderAccessScope, selectUniqueMedicalLabMembershipId } from './medicalLabAccess.js';
+import { isMedicalLabAssignmentRole, medicalLabAssignmentRoleForWorkspaceRole, medicalLabRoleAllows, medicalLabCanManageFinance, medicalLabEffectiveCapabilities, medicalLabRolesForWorkspace, resolveMedicalLabDirectIntakeScope, resolveMedicalLabOrderAccessScope, selectUniqueMedicalLabMembershipId } from './medicalLabAccess.js';
 
 describe('medical laboratory scoped role capabilities', () => {
   it('applies individual finance ALLOW and DENY overrides after the role baseline', () => {
@@ -10,6 +10,20 @@ describe('medical laboratory scoped role capabilities', () => {
     expect(medicalLabCanManageFinance(['medical_lab_technician'], { permissions: [], denied: [] })).toBe(false);
   });
 
+
+  it('exposes effective finance capabilities to the workspace with DENY taking precedence', () => {
+    expect(medicalLabEffectiveCapabilities(['medical_lab_manager'], {
+      permissions: ['finance.manage'], denied: [],
+    })).toEqual(expect.arrayContaining(['finance.manage', 'finance.read']));
+
+    expect(medicalLabEffectiveCapabilities(['medical_lab_owner'], {
+      permissions: [], denied: ['finance.manage'],
+    })).not.toContain('finance.manage');
+
+    expect(medicalLabEffectiveCapabilities(['medical_lab_technician'], {
+      permissions: ['finance.manage'], denied: ['finance.read'],
+    })).not.toContain('finance.read');
+  });
 
   it('allows technicians to record results but not validate or perform quality sign-off', () => {
     const roles = ['medical_lab_technician'];
