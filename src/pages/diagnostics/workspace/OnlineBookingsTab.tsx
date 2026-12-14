@@ -6,7 +6,7 @@ import { Card } from '@/components/ui/ds/Card'
 import { Badge } from '@/components/ui/ds/Badge'
 import { Button } from '@/components/ui/ds/Button'
 import { QueryError } from '@/components/ui/ds/QueryError'
-import { apiRequest, createPayment, confirmPayment } from '@/utils/api'
+import { apiRequest, createPayment, confirmPayment, getPayment } from '@/utils/api'
 import { PaymentQrPanel } from '@/components/payments/PaymentQrPanel'
 
 type OnlineBooking = {
@@ -23,7 +23,7 @@ type OnlineBooking = {
   createdAt: string
   updatedAt?: string | null
   priceMinorSnapshot?: string | number | null
-  payment?: { id: string; status: string; amountMinor: string; qr?: string | null } | null
+  payment?: { id: string; status: string; amountMinor: string; qr?: string | null; externalId?: string | null; providerProvisioning?: { state?: string; lastErrorKind?: string } | null } | null
   study?: { id: string; name: string; category?: string | null; price?: number | null; durationMin?: number | null }
   encounter?: {
     id: string
@@ -196,6 +196,19 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
       const payment = result?.data?.payment || result?.data || result?.payment || result
       if (payment?.settled || payment?.status === 'paid') setPaymentView(null)
       else if (payment?.id) setPaymentView((current) => current ? { ...current, payment: { ...current.payment, ...payment } } : current)
+      queryClient.invalidateQueries({ queryKey })
+    },
+  })
+
+  const refreshPaymentMutation = useMutation({
+    mutationFn: (paymentId: string) => getPayment(paymentId),
+    onSuccess: (result: any) => {
+      const payment = result?.data?.payment || result?.data || result?.payment || result
+      if (payment?.id) {
+        setPaymentView((current) => current?.payment?.id === payment.id
+          ? { ...current, payment: { ...current.payment, ...payment } }
+          : current)
+      }
       queryClient.invalidateQueries({ queryKey })
     },
   })
@@ -452,6 +465,22 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
                 {booking.payment?.status === 'paid' && <Badge variant="success">Оплачено</Badge>}
                 {booking.payment?.status === 'refunded' && <Badge variant="outline">Возвращено</Badge>}
                 {booking.payment?.status === 'pending' && <Badge variant="gold">Ожидает оплаты</Badge>}
+                {canManageBilling && booking.source && ['WALK_IN', 'PUBLIC_ONLINE'].includes(booking.source)
+                  && booking.payment?.status === 'pending' && !booking.payment.qr && (
+                    <div className="mt-2 w-full rounded-lg border border-amber-500/30 bg-amber-500/10 p-3">
+                      <p className="text-xs text-amber-700">
+                        {booking.payment.providerProvisioning?.state === 'UNKNOWN'
+                          ? 'Провайдер не подтвердил создание QR. Платёж сохранён для сверки; не выставляйте повторный счёт.'
+                          : 'Платёж зарезервирован. Ожидается подтверждение платёжного провайдера.'}
+                      </p>
+                      <Button size="sm" variant="secondary" className="mt-2"
+                        disabled={refreshPaymentMutation.isPending}
+                        onClick={() => refreshPaymentMutation.mutate(booking.payment!.id)}>
+                        {refreshPaymentMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <Clock3 size={14} />}
+                        Обновить статус платежа
+                      </Button>
+                    </div>
+                  )}
                 {booking.notes && <div className="mt-3 rounded-lg bg-surface-2 px-3 py-2 text-sm text-txt-secondary">{booking.notes}</div>}
                 {booking.encounter && (
                   <div className="mt-3 rounded-xl border border-bdr-subtle bg-surface-2 p-3">
