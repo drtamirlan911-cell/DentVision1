@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const ROUTES = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/lab/medicalLab.routes.ts'), 'utf8');
+const PAYMENT_ROUTES = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/payments/payments.routes.ts'), 'utf8');
 const MIGRATION = readFileSync(resolve(process.cwd(), 'dentvision-backend/prisma/migrations/20261212210000_medical_lab_direct_intake/migration.sql'), 'utf8');
 const START = ROUTES.indexOf("medicalLabLifecycleRouter.get('/direct-intakes/catalog'");
 const CONVERSION_START = ROUTES.indexOf("medicalLabLifecycleRouter.post('/direct-intakes/:id/convert-to-order'", START);
@@ -59,7 +60,9 @@ describe('medical laboratory direct-intake route contract', () => {
     expect(detailRoute).toContain('amountMinor: currentPayment.amount.toString()');
     expect(detailRoute).toContain("typeof paymentMeta.qr === 'string'");
     expect(detailRoute).toContain('tests: serializeBigInt(tests)');
-    expect(ROUTES).toContain('if (order.isDirect && (!rows.length || rows.some((row) => row.priceMinor === null))) return null;');
+    expect(PAYMENT_ROUTES).toContain('if (order.isDirect && (!rows.length || rows.some((row) => row.priceMinor === null))) return null;');
+    expect(PAYMENT_ROUTES).toContain('!medicalLabOrderAcceptsPayment(order.status)');
+    expect(PAYMENT_ROUTES).toContain('!medicalLabOrderAcceptsPayment(currentOrder.status)');
   });
 
   it('preserves the actual direct-intake origin in order metadata and audit', () => {
