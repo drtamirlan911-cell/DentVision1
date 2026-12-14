@@ -2030,10 +2030,17 @@ paymentsRouter.get('/:id', authenticate, async (req: AuthRequest, res) => {
       }
       // Provider-pending, provider-paid and unknown payments keep their hold.
       // Provider-paid remains confirmable through the existing atomic /confirm route.
-    } else {
+    } else if (
+      !payment.externalId
+      || ['failed', 'expired', 'cancelled'].includes(String(providerStatus || '').trim().toLowerCase())
+    ) {
+      // Never expire a provider-backed payment merely because it is old.
+      // A provider may have captured the funds while its callback is delayed;
+      // only conclusive provider failure/expiry (or no provider intent) is terminal.
+      const terminalStatus = String(providerStatus || '').trim().toLowerCase() === 'failed' ? 'failed' : 'expired';
       payment = await prisma.payment.update({
-        where: { id: payment.id },
-        data: { status: 'expired' },
+        where: { id: payment.id, status: 'pending' },
+        data: { status: terminalStatus },
       });
     }
   }
