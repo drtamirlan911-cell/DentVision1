@@ -283,6 +283,11 @@ jobs:
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/core
           E2E_GATE_LOG_PATH: e2e-core.log
         run: bash quality-scripts/run-e2e-gate.sh e2e-core npx playwright test $(ls e2e/tests/*.spec.ts | grep -v browser-e2e | grep -v ux-coverage | grep -v business-owner-journeys | grep -v organization-owner-lifecycle | grep -v mobile-design-gate | grep -v role-design-gate | grep -v visual-agent)
+      - name: Preserve backend log for core E2E diagnosis
+        if: ${{ always() && steps.e2e_core.outcome == 'failure' }}
+        run: |
+          mkdir -p e2e/test-results/core/backend-diagnostics
+          cp /tmp/backend.log e2e/test-results/core/backend-diagnostics/backend.log 2>/dev/null || true
       - name: Checkpoint upload — core failure diagnostics
         if: ${{ always() && steps.e2e_core.outcome == 'failure' }}
         uses: actions/upload-artifact@v4
@@ -292,6 +297,7 @@ jobs:
             e2e-core.log
             e2e/test-results/core/**/error-context.md
             e2e/test-results/core/**/test-failed-*.txt
+            e2e/test-results/core/backend-diagnostics/backend.log
           if-no-files-found: warn
           retention-days: 3
           compression-level: 9
