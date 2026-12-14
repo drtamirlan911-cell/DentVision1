@@ -855,7 +855,12 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/bookings/:id
     failureStage = 'send-response';
     return res.json({
       ok: true,
-      data: { ...result.booking, encounter: result.encounter ? { id: result.encounter.id, status: result.encounter.status } : null },
+      data: {
+        ...result.booking,
+        // Prisma returns BigInt for the money snapshot; JSON.stringify cannot serialize it.
+        priceMinorSnapshot: result.booking.priceMinorSnapshot == null ? null : result.booking.priceMinorSnapshot.toString(),
+        encounter: result.encounter ? { id: result.encounter.id, status: result.encounter.status } : null,
+      },
     });
   } catch (error) {
     const status = Number((error as { status?: number })?.status);
