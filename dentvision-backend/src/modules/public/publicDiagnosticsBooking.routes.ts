@@ -278,6 +278,7 @@ publicDiagnosticsBookingRouter.post('/diagnostics/order', limiter, async (req, r
         date,
         time,
         status: row.status,
+        source: row.source,
       },
     });
   } catch (error) {
