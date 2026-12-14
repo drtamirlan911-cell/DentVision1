@@ -40,7 +40,7 @@ type AuthRequest = any;
 /** Log only Prisma classification metadata; never error messages, SQL values or PHI. */
 function safeDatabaseErrorContext(error: unknown): Record<string, string> {
   if (!error || typeof error !== 'object') return { name: 'NonError' };
-  const candidate = error as { name?: unknown; code?: unknown; meta?: unknown };
+  const candidate = error as { name?: unknown; code?: unknown; meta?: unknown; message?: unknown; stack?: unknown };
   const meta = candidate.meta && typeof candidate.meta === 'object'
     ? candidate.meta as Record<string, unknown>
     : {};
@@ -54,6 +54,36 @@ function safeDatabaseErrorContext(error: unknown): Record<string, string> {
   else if (Array.isArray(meta.target)) {
     const fields = meta.target.filter((value): value is string => typeof value === 'string');
     if (fields.length) context.target = fields.join(',');
+  }
+
+  // Convert only fixed-shape TypeError messages to safe symbolic hints.
+  if (typeof candidate.message === 'string') {
+    const readPrefixes = ["Cannot read properties of undefined (reading '", "Cannot read properties of null (reading '"];
+    const readSuffix = "')";
+    const readPrefix = readPrefixes.find((prefix) => candidate.message!.startsWith(prefix));
+    if (readPrefix && candidate.message.endsWith(readSuffix)) {
+      const property = candidate.message.slice(readPrefix.length, -readSuffix.length);
+      if (/^[A-Za-z_$][\w$]*$/.test(property)) {
+        context.typeError = `read-${readPrefix.includes('undefined') ? 'undefined' : 'null'}-${property}`;
+      }
+    } else if (candidate.message.endsWith(' is not a function')) {
+      const target = candidate.message.slice(0, -' is not a function'.length);
+      if (/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(target)) context.typeError = `not-callable-${target}`;
+    }
+  }
+
+  // Retain only known source-file frames: no exception text, SQL values, URLs, or PHI.
+  if (typeof candidate.stack === 'string') {
+    const allowedFiles = [
+      'src/modules/public/publicDiagnosticsBooking.routes.ts',
+      'src/modules/diagnostics/diagnosticCenterEncounterWorkflow.ts',
+      'src/modules/compliance/audit.service.ts',
+    ];
+    const frames = candidate.stack.split('\n').slice(1, 6)
+      .map((frame) => frame.trim().replace(/^at /, ''))
+      .filter((frame) => allowedFiles.some((file) => frame.includes(file)))
+      .slice(0, 3);
+    if (frames.length) context.frames = frames.join(' <- ');
   }
   return context;
 }
@@ -371,6 +401,7 @@ publicDiagnosticsBookingRouter.get('/diagnostics/order/:id', trackingLimiter, as
 publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings/catalog', authenticate, async (req: AuthRequest, res: any) => {
   try {
     const centerId = String(req.params.centerId || '').trim();
+    failureStage = 'resolve-center-access';
     const access = await resolveCenterBookingAccess(req.user, centerId);
     if (!centerId || !access) {
       return res.status(403).json({ ok: false, error: 'Нет доступа к рабочей очереди этого диагностического центра' });
@@ -666,6 +697,7 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
 });
 
 publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/bookings/:id', authenticate, async (req: AuthRequest, res: any) => {
+  let failureStage = 'validate-request';
   try {
     const centerId = String(req.params.centerId || '').trim();
     const id = String(req.params.id || '').trim();
@@ -682,6 +714,7 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/bookings/:id
     const bookingScope = centerBookingScopeWhere(centerId, access);
     const requestedStatus = String(req.body?.status || '').trim();
 
+    failureStage = 'load-booking';
     const current = await prisma.diagnosticBooking.findFirst({
       where: { id, ...bookingScope },
       select: {
@@ -721,6 +754,7 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/bookings/:id
       return res.status(409).json({ ok: false, error: `Переход ${current.status} → ${requestedStatus} недоступен` });
     }
 
+    failureStage = 'claim-booking';
     const result = await prisma.$transaction(async (tx) => {
       const claimed = await tx.diagnosticBooking.updateMany({
         where: { id, ...bookingScope, status: current.status },
@@ -734,6 +768,7 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/bookings/:id
 
       let encounter: any = null;
       if (directBooking && requestedStatus === 'confirmed') {
+        failureStage = 'create-direct-encounter';
         encounter = await ensureDirectDiagnosticEncounter(tx, current, req.user?.id || null);
       } else if (directBooking && requestedStatus === 'cancelled') {
         encounter = await tx.diagnosticCenterEncounter.findUnique({
@@ -769,6 +804,7 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/bookings/:id
         }
       }
 
+      failureStage = 'reload-booking';
       const saved = await tx.diagnosticBooking.findFirst({
         where: { id, ...bookingScope },
         select: {
@@ -779,6 +815,7 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/bookings/:id
       });
       if (!saved) throw Object.assign(new Error('Заявка не найдена'), { status: 404 });
       if (directBooking) {
+        failureStage = 'write-booking-audit';
         await writeAuditLog({
           userId: req.user!.id,
           action: requestedStatus === 'confirmed' ? 'DIAGNOSTIC_DIRECT_BOOKING_ACCEPTED'
@@ -794,6 +831,7 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/bookings/:id
       return { booking: saved, encounter };
     });
 
+    failureStage = 'publish-status-event';
     await emit('diagnostics.booking.status_changed', {
       centerId,
       bookingId: result.booking.id,
@@ -805,6 +843,7 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/bookings/:id
     });
 
     if (requestedStatus === 'confirmed' || requestedStatus === 'declined') {
+      failureStage = 'notify-center-staff';
       await notifyCenterStaff(
         centerId,
         requestedStatus === 'confirmed' ? 'Заявка на диагностику подтверждена' : 'Заявка на диагностику отклонена',
@@ -812,6 +851,7 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/bookings/:id
       );
     }
 
+    failureStage = 'send-response';
     return res.json({
       ok: true,
       data: { ...result.booking, encounter: result.encounter ? { id: result.encounter.id, status: result.encounter.status } : null },
@@ -821,7 +861,7 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/bookings/:id
     if (status === 404 || status === 409) {
       return res.status(status).json({ ok: false, error: (error as Error).message, code: (error as { code?: string }).code });
     }
-    console.error('[Diagnostics] center booking update', safeErrorKind(error), safeDatabaseErrorContext(error));
+    console.error('[Diagnostics] center booking update', safeErrorKind(error), { stage: failureStage, ...safeDatabaseErrorContext(error) });
     return res.status(500).json({ ok: false, error: 'Не удалось изменить заявку' });
   }
 });
