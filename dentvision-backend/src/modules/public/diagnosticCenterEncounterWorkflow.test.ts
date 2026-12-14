@@ -6,6 +6,7 @@ const directRoutes = readFileSync(resolve(process.cwd(), 'dentvision-backend/src
 
 import {
   canManageDiagnosticEncounterAssignments,
+  canCancelDiagnosticCenterEncounter,
   canAmendDiagnosticCenterResult,
   validateDiagnosticResultAmendmentReason,
   diagnosticEncounterBookingStatus,
@@ -66,6 +67,27 @@ describe('diagnostic center direct encounter workflow', () => {
     });
   });
   
+  it('blocks cancellation of signed or completed encounters across all booking entry points', () => {
+    expect(canCancelDiagnosticCenterEncounter({ status: 'ACCEPTED', hasSignedResult: false })).toBe(true);
+    expect(canCancelDiagnosticCenterEncounter({ status: 'SCHEDULED', hasSignedResult: false })).toBe(true);
+    expect(canCancelDiagnosticCenterEncounter({ status: 'PATIENT_ARRIVED', hasSignedResult: false })).toBe(true);
+    expect(canCancelDiagnosticCenterEncounter({ status: 'IN_PROGRESS', hasSignedResult: false })).toBe(true);
+    expect(canCancelDiagnosticCenterEncounter({ status: 'IN_PROGRESS', hasSignedResult: true })).toBe(false);
+    expect(canCancelDiagnosticCenterEncounter({ status: 'COMPLETED', hasSignedResult: true })).toBe(false);
+    expect(canCancelDiagnosticCenterEncounter({ status: 'DELIVERED', hasSignedResult: true })).toBe(false);
+    expect(canCancelDiagnosticCenterEncounter({ status: 'CANCELLED', hasSignedResult: false })).toBe(false);
+  });
+
+  it('applies the signed-result cancellation guard to the legacy direct-booking status route', () => {
+    const routeStart = directRoutes.indexOf("else if (directBooking && requestedStatus === 'cancelled')");
+    const routeEnd = directRoutes.indexOf("const saved = await tx.diagnosticBooking.findFirst", routeStart);
+    const route = directRoutes.slice(routeStart, routeEnd);
+    expect(routeStart).toBeGreaterThanOrEqual(0);
+    expect(route).toContain('canCancelDiagnosticCenterEncounter');
+    expect(route).toContain("include: { result: { select: { signedAt: true } } }");
+    expect(route).toContain("code: 'DIAGNOSTIC_SIGNED_ENCOUNTER_CANCELLATION_BLOCKED'");
+  });
+
   it('requires a meaningful reason and preserves signed-result correction boundaries', () => {
     expect(validateDiagnosticResultAmendmentReason('too short')).toEqual({
       ok: false, code: 'AMENDMENT_REASON_REQUIRED',
