@@ -206,11 +206,11 @@ export default function MedicalLabWorkspace() {
       setCreatedDirectPayment(payment);
       queryClient.invalidateQueries({ queryKey: ['medical-lab-order', workspaceCacheScope, variables.orderId] });
     },
-    onError: () => {
-      // A provider timeout returns a reserved payment id. Refetch the order
-      // before enabling another invoice; the server deliberately keeps the
-      // intent pending for operator reconciliation.
-      queryClient.invalidateQueries({ queryKey: ['medical-lab-order', workspaceCacheScope, selectedId] });
+    onError: (_error, variables) => {
+      // A provider timeout returns a reserved payment id. Refetch the exact
+      // order before enabling another invoice; the server deliberately keeps
+      // the intent pending for operator reconciliation.
+      queryClient.invalidateQueries({ queryKey: ['medical-lab-order', workspaceCacheScope, variables.orderId] });
       queryClient.invalidateQueries({ queryKey: ['medical-lab-orders', workspaceCacheScope] });
     },
   });
