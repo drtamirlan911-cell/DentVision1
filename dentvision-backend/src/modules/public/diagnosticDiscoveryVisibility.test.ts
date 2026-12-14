@@ -35,11 +35,25 @@ describe('public diagnostic acquisition route contracts', () => {
 
   it('rechecks center publication and subscription before accepting a direct booking', () => {
     const start = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/order'");
-    const end = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.get('/diagnostics/order/:id'", start);
+    const end = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/order/:id/status'", start);
     const route = BOOKING_ROUTES.slice(start, end);
     expect(route).toContain('const center = await getCenter(centerId)');
     expect(route).toContain('center.studies.find((candidate) => candidate.id === studyId)');
     expect(route).not.toContain('prisma.diagnosticCenter.findFirst');
+  });
+
+  it('keeps public diagnostic status lookup data-minimized and sends the phone only in the POST body', () => {
+    const start = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/order/:id/status'");
+    const end = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings/catalog'", start);
+    const route = BOOKING_ROUTES.slice(start, end);
+    expect(route).toContain('normalizePhone(req.body?.phone)');
+    expect(route).toContain('where: { id, patientPhone: phone }');
+    expect(route).toContain('center: { select: { name: true, city: true } }');
+    expect(route).toContain('study: { select: { id: true, name: true, category: true, durationMin: true } }');
+    for (const privateField of ['patientName: booking.patientName', 'patientPhone: booking.patientPhone', 'notes: booking.notes', 'reportText:', 'conclusion:', 'deliveryRecipientSnapshot:']) {
+      expect(route).not.toContain(privateField);
+    }
+    expect(BOOKING_ROUTES).not.toContain("publicDiagnosticsBookingRouter.get('/diagnostics/order/:id'");
   });
 
   it('mounts the public booking and center-side referral routers in the real app', () => {
@@ -51,7 +65,7 @@ describe('public diagnostic acquisition route contracts', () => {
 describe('center-owned direct and walk-in acquisition contracts', () => {
   it('records direct public bookings with source and a resolved branch, without a clinic context', () => {
     const start = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/order'");
-    const end = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.get('/diagnostics/order/:id'", start);
+    const end = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/order/:id/status'", start);
     const route = BOOKING_ROUTES.slice(start, end);
     expect(route).toContain("source: 'PUBLIC_ONLINE'");
     expect(route).toContain('body.privacyNoticeAccepted === true');
