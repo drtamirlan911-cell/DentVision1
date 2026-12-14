@@ -15,7 +15,7 @@ import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail'
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
-import { createPayment, confirmPayment } from '@/utils/api';
+import { apiRequest, createPayment, confirmPayment, getPayment } from '@/utils/api';
 import { buildMedicalLabWorkspaceCacheScope, filterMedicalLabOrdersByQueue, isMedicalLabWorkspaceScope, resolveMedicalLabDefaultQueue, resolveMedicalLabQueueSelection, resolveMedicalLabQueueViews, resolveMedicalLabRoleGuide } from '@/lib/medicalLabWorkspaceRole';
 import { assignMedicalLabOrder, createMedicalLabAliquot, createMedicalLabOrder, createMedicalLabSpecimen, createMedicalLabWalkInIntake, convertMedicalLabDirectIntake, configureMedicalLabDirectOrderingPolicy, getMedicalLabCapabilities, getMedicalLabDirectIntakeCatalog, getMedicalLabFinance, getMedicalLabOrder, listMedicalLabAssignmentCandidates, listMedicalLabDirectIntakes, listMedicalLabOrders, performMedicalLabQualityControl, requestMedicalLabPayout, revokeMedicalLabOrderAssignment, saveMedicalLabInterpretation, saveMedicalLabResults, scanMedicalLabSpecimen, updateMedicalLabDirectIntakeStatus, updateMedicalLabStatus, verifyMedicalLabOrder, type MedicalLabAssignmentRole, type MedicalLabDirectIntakeStatus, type MedicalLabOrder, type MedicalLabPayment, type MedicalLabStatus } from '@/utils/medicalLabApi';
 
@@ -136,6 +136,7 @@ export default function MedicalLabWorkspace() {
   const [conversionIdentityVerified, setConversionIdentityVerified] = useState(false);
   const [conversionPreparationConfirmed, setConversionPreparationConfirmed] = useState(false);
   const [createdDirectPayment, setCreatedDirectPayment] = useState<MedicalLabPayment | null>(null);
+  const [directRefundDrafts, setDirectRefundDrafts] = useState<Record<string, { reason: string; idempotencyKey: string }>>({});
   useEffect(() => {
     setSelectedId(null);
     setValidatorCandidateId('');
@@ -216,6 +217,43 @@ export default function MedicalLabWorkspace() {
       const payment = result?.data?.payment || result?.data || result?.payment || result;
       if (payment?.settled || payment?.status === 'paid') setCreatedDirectPayment(null);
       else if (payment?.id) setCreatedDirectPayment((current: any) => ({ ...(current || {}), ...payment }));
+      refresh();
+    },
+  });
+
+  const refreshDirectOrderPaymentMutation = useMutation({
+    mutationFn: (paymentId: string) => getPayment(paymentId),
+    onSuccess: (result: any) => {
+      const payment = result?.data?.payment || result?.data || result?.payment || result;
+      if (payment?.id) {
+        setCreatedDirectPayment({
+          id: String(payment.id),
+          status: String(payment.status || 'pending'),
+          amountMinor: String(payment.amountMinor ?? payment.amount ?? ''),
+          qr: typeof payment.qr === 'string' ? payment.qr : payment.meta?.qr || null,
+          externalId: payment.externalId || null,
+          createdAt: payment.createdAt,
+          providerStatus: payment.providerStatus || null,
+        });
+      }
+      refresh();
+    },
+  });
+  const refundDirectOrderPaymentMutation = useMutation({
+    mutationFn: ({ paymentId, reason, idempotencyKey }: {
+      paymentId: string; reason: string; idempotencyKey: string;
+    }) => apiRequest(`/api/payments/${encodeURIComponent(paymentId)}/refund`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
+      body: JSON.stringify({ reason }),
+    }),
+    onSuccess: (_result, variables) => {
+      setDirectRefundDrafts((current) => {
+        const next = { ...current };
+        delete next[variables.paymentId];
+        return next;
+      });
+      setCreatedDirectPayment(null);
       refresh();
     },
   });
@@ -642,7 +680,7 @@ export default function MedicalLabWorkspace() {
               {selected.order.status === 'result_ready' && qualityControl?.decision === 'failed' && hasCapability('order.process') && <Button className="mt-2 w-full" variant="outline" disabled={statusMutation.isPending} onClick={() => statusMutation.mutate({ id: selected.order.id, status: 'processing' })}>Вернуть на повторное исследование</Button>}
               {selected.order.status === 'result_ready' && qualityControl?.decision === 'passed' && hasCapability('result.verify') && hasActiveAssignment('validator') && <Button className="mt-2 w-full" variant="outline" disabled={verifyMutation.isPending} onClick={() => verifyMutation.mutate(selected.order.id)}><CheckCircle2 className="mr-2 h-4 w-4" />Независимо выпустить результат</Button>}
 
-              {directOrder && canManageFinance && selected.order.status !== 'cancelled' && (
+              {directOrder && canManageFinance && (
                 <Card className="border-bdr-subtle bg-surface-1 p-5">
                   <div className="flex items-center justify-between gap-3">
                     <div>
@@ -650,7 +688,7 @@ export default function MedicalLabWorkspace() {
                       <p className="mt-1 text-xs text-txt-muted">Сумма берётся из сохранённых цен заказа; клиент и лаборатория не могут изменить её в платёжном запросе.</p>
                     </div>
                     <Badge variant={displayedDirectPayment?.status === 'paid' ? 'success' : 'outline'}>
-                      {displayedDirectPayment?.status === 'paid' ? 'Оплачено' : displayedDirectPayment?.status === 'pending' ? 'Ожидает оплаты' : 'Не выставлено'}
+                      {displayedDirectPayment?.status === 'paid' ? 'Оплачено' : displayedDirectPayment?.status === 'pending' ? 'Ожидает оплаты' : displayedDirectPayment?.status === 'refunded' ? 'Возвращено' : displayedDirectPayment?.status === 'expired' ? 'Истёк срок' : displayedDirectPayment?.status === 'failed' ? 'Ошибка платежа' : selected.order.status === 'cancelled' ? 'Заказ отменён' : 'Не выставлено'}
                     </Badge>
                   </div>
                   <div className="mt-3 flex items-center justify-between gap-3 text-sm">
@@ -659,7 +697,7 @@ export default function MedicalLabWorkspace() {
                       {directOrderAmountMinor !== null ? formatMinor(directOrderAmountMinor) : 'Цена не сохранена'}
                     </strong>
                   </div>
-                  {displayedDirectPayment?.status === 'pending' && (
+                  {displayedDirectPayment?.status === 'pending' && selected.order.status !== 'cancelled' && (
                     <div className="mt-4">
                       <PaymentQrPanel
                         payment={displayedDirectPayment}
@@ -674,7 +712,75 @@ export default function MedicalLabWorkspace() {
                   {displayedDirectPayment?.status === 'paid' && (
                     <p className="mt-3 text-sm text-emerald-600">Платёж подтверждён и связан с этим прямым заказом.</p>
                   )}
-                  {!displayedDirectPayment && directOrderAmountMinor !== null && BigInt(directOrderAmountMinor) > 0n && (
+
+                  {displayedDirectPayment?.status === 'pending' && selected.order.status !== 'cancelled' && (
+                    <div className="mt-2 flex justify-end">
+                      <Button size="sm" variant="outline" disabled={refreshDirectOrderPaymentMutation.isPending}
+                        onClick={() => refreshDirectOrderPaymentMutation.mutate(displayedDirectPayment.id)}>
+                        {refreshDirectOrderPaymentMutation.isPending ? 'Проверяем…' : 'Обновить статус платежа'}
+                      </Button>
+                    </div>
+                  )}
+                  {selected.order.status === 'cancelled' && displayedDirectPayment?.status === 'pending' && (
+                    <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700">
+                      Заказ отменён, но платёж ещё ожидает ответа провайдера. Не создавайте новый счёт. Проверьте статус платежа и выполните сверку.
+                    </p>
+                  )}
+                  {displayedDirectPayment?.status === 'paid' && selected.order.status === 'cancelled' && (
+                    <div className="mt-3 space-y-3 rounded-lg border border-bdr-subtle bg-surface-2 p-3">
+                      <p className="text-sm text-txt-secondary">Заказ отменён, платёж получен. Полный возврат разрешён только после проверки, что услуга не была оказана.</p>
+                      {(() => {
+                        const draft = directRefundDrafts[displayedDirectPayment.id];
+                        return draft ? (
+                          <>
+                            <label className="block space-y-1 text-xs text-txt-muted">
+                              Причина возврата
+                              <textarea
+                                value={draft.reason}
+                                onChange={(event) => setDirectRefundDrafts((current) => ({
+                                  ...current,
+                                  [displayedDirectPayment.id]: { ...draft, reason: event.target.value },
+                                }))}
+                                rows={2}
+                                maxLength={500}
+                                className="w-full rounded-lg border border-bdr-subtle bg-surface-1 p-3 text-sm text-txt-primary"
+                                placeholder="Укажите основание полного возврата…"
+                              />
+                            </label>
+                            <div className="flex justify-end gap-2">
+                              <Button size="sm" variant="secondary" disabled={refundDirectOrderPaymentMutation.isPending}
+                                onClick={() => setDirectRefundDrafts((current) => {
+                                  const next = { ...current };
+                                  delete next[displayedDirectPayment.id];
+                                  return next;
+                                })}>Отмена</Button>
+                              <Button size="sm" disabled={refundDirectOrderPaymentMutation.isPending || draft.reason.trim().length < 10}
+                                onClick={() => refundDirectOrderPaymentMutation.mutate({
+                                  paymentId: displayedDirectPayment.id,
+                                  reason: draft.reason.trim(),
+                                  idempotencyKey: draft.idempotencyKey,
+                                })}>
+                                {refundDirectOrderPaymentMutation.isPending ? 'Возвращаем…' : 'Подтвердить полный возврат'}
+                              </Button>
+                            </div>
+                          </>
+                        ) : (
+                          <Button size="sm" variant="outline"
+                            onClick={() => setDirectRefundDrafts((current) => ({
+                              ...current,
+                              [displayedDirectPayment.id]: {
+                                reason: '',
+                                idempotencyKey: window.crypto.randomUUID(),
+                              },
+                            }))}>Оформить полный возврат</Button>
+                        );
+                      })()}
+                    </div>
+                  )}
+                  {displayedDirectPayment?.status === 'refunded' && (
+                    <p className="mt-3 text-sm text-txt-secondary">Полный возврат подтверждён и отражён в платёжном реестре.</p>
+                  )}
+                  {(!displayedDirectPayment || ['expired', 'failed'].includes(displayedDirectPayment.status)) && selected.order.status !== 'cancelled' && directOrderAmountMinor !== null && BigInt(directOrderAmountMinor) > 0n && (
                     <Button
                       className="mt-4 w-full"
                       disabled={createDirectOrderPaymentMutation.isPending}
@@ -690,10 +796,10 @@ export default function MedicalLabWorkspace() {
                   {directOrderAmountMinor === null && (
                     <p className="mt-3 text-xs text-amber-600">Не удалось прочитать сохранённую цену каждой позиции. Выставление счёта заблокировано до проверки снимка заказа.</p>
                   )}
-                  {(createDirectOrderPaymentMutation.isError || confirmDirectOrderPaymentMutation.isError) && (
+                  {(createDirectOrderPaymentMutation.isError || confirmDirectOrderPaymentMutation.isError || refundDirectOrderPaymentMutation.isError || refreshDirectOrderPaymentMutation.isError) && (
                     <p className="mt-3 text-sm text-red-500">
-                      {(createDirectOrderPaymentMutation.error || confirmDirectOrderPaymentMutation.error) instanceof Error
-                        ? (createDirectOrderPaymentMutation.error || confirmDirectOrderPaymentMutation.error)?.message
+                      {(createDirectOrderPaymentMutation.error || confirmDirectOrderPaymentMutation.error || refundDirectOrderPaymentMutation.error || refreshDirectOrderPaymentMutation.error) instanceof Error
+                        ? (createDirectOrderPaymentMutation.error || confirmDirectOrderPaymentMutation.error || refundDirectOrderPaymentMutation.error || refreshDirectOrderPaymentMutation.error)?.message
                         : 'Не удалось обработать оплату прямого заказа'}
                     </p>
                   )}
