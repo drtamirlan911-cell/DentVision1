@@ -3616,3 +3616,9 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - An organization-scoped `ALLOW` may grant `billing.manage` / `finance.manage` when the base role does not carry it. An explicit personal `DENY` is applied after the role baseline and always blocks the payment/refund action. The existing authenticated organization mapping, direct-order ownership, active branch and exact branch-match checks remain mandatory; an override does not grant another organization or branch access.
 - Extracted medical-laboratory finance authorization into `medicalLabCanManageFinance()` and added tests for owner baseline, scoped ALLOW, DENY-over-role, and technician denial. Payment-route contract tests cover direct diagnostic billing ALLOW and DENY, in addition to existing role/price/branch tests. `resolvePermissions` unit tests already cover scoped overrides and DENY precedence.
 - This changes authorization only; no actual payment or refund was executed, and no production database was accessed. Exact-head CI, Quality Gate and RB-034 are running again after these commits.
+
+
+## 2026-12-14 — Employee permission editor auditability
+
+- Extended the shared organization member-access dialog with a per-permission reason/comment field (300-character limit) for every active `ALLOW` or `DENY` override. Existing comments are loaded and retained; clearing a comment is an explicit change rather than silently restoring the previous value.
+- The editor continues to expose role inheritance, effective access, time-bound expiry and read-only protection for owners/self. The server remains authoritative for grantability, reserved permissions, tenant scope and audit-log persistence.
