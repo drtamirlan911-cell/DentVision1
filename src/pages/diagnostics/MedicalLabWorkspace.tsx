@@ -8,12 +8,14 @@ import { Badge } from '@/components/ui/ds/Badge';
 import { Button } from '@/components/ui/ds/Button';
 import { PageHeader } from '@/components/ui/ds/StatCard';
 import { QueryError } from '@/components/ui/ds/QueryError';
+import { PaymentQrPanel } from '@/components/payments/PaymentQrPanel';
 import { useEcosystemUrlContext } from '@/hooks/useEcosystemUrlContext';
 import { useAuth } from '@/store/auth.store';
 import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail';
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
+import { createPayment, confirmPayment } from '@/utils/api';
 import { buildMedicalLabWorkspaceCacheScope, filterMedicalLabOrdersByQueue, isMedicalLabWorkspaceScope, resolveMedicalLabDefaultQueue, resolveMedicalLabQueueSelection, resolveMedicalLabQueueViews, resolveMedicalLabRoleGuide } from '@/lib/medicalLabWorkspaceRole';
 import { assignMedicalLabOrder, createMedicalLabAliquot, createMedicalLabOrder, createMedicalLabSpecimen, createMedicalLabWalkInIntake, convertMedicalLabDirectIntake, configureMedicalLabDirectOrderingPolicy, getMedicalLabCapabilities, getMedicalLabDirectIntakeCatalog, getMedicalLabFinance, getMedicalLabOrder, listMedicalLabAssignmentCandidates, listMedicalLabDirectIntakes, listMedicalLabOrders, performMedicalLabQualityControl, requestMedicalLabPayout, revokeMedicalLabOrderAssignment, saveMedicalLabInterpretation, saveMedicalLabResults, scanMedicalLabSpecimen, updateMedicalLabDirectIntakeStatus, updateMedicalLabStatus, verifyMedicalLabOrder, type MedicalLabAssignmentRole, type MedicalLabDirectIntakeStatus, type MedicalLabOrder, type MedicalLabStatus } from '@/utils/medicalLabApi';
 
@@ -133,6 +135,7 @@ export default function MedicalLabWorkspace() {
   const [conversionSpecimenType, setConversionSpecimenType] = useState('');
   const [conversionIdentityVerified, setConversionIdentityVerified] = useState(false);
   const [conversionPreparationConfirmed, setConversionPreparationConfirmed] = useState(false);
+  const [createdDirectPayment, setCreatedDirectPayment] = useState<any>(null);
   useEffect(() => {
     setSelectedId(null);
     setValidatorCandidateId('');
@@ -153,6 +156,7 @@ export default function MedicalLabWorkspace() {
     setConversionSpecimenType('');
     setConversionIdentityVerified(false);
     setConversionPreparationConfirmed(false);
+    setCreatedDirectPayment(null);
   }, [workspaceCacheScope]);
   const [creating, setCreating] = useState(false);
   const listQuery = useQuery({ queryKey: ['medical-lab-orders', workspaceCacheScope, context.patientId, context.caseId], queryFn: () => listMedicalLabOrders({ patientId: context.patientId || undefined, caseId: context.caseId || undefined }), enabled: isLaboratoryWorkspace && canReadOperations });
@@ -187,6 +191,34 @@ export default function MedicalLabWorkspace() {
     enabled: isLaboratoryWorkspace && canAssignOrders && !!selectedId && detailQuery.data?.order.status === 'verified' && !detailQuery.data?.order.interpretation?.trim(),
   });
   const refresh = () => { queryClient.invalidateQueries({ queryKey: ['medical-lab-orders', workspaceCacheScope] }); if (selectedId) queryClient.invalidateQueries({ queryKey: ['medical-lab-order', workspaceCacheScope, selectedId] }); };
+
+  const createDirectOrderPaymentMutation = useMutation({
+    mutationFn: ({ orderId, amountMinor, title }: { orderId: string; amountMinor: string; title: string }) =>
+      createPayment({
+        amountMinor,
+        refType: 'medical_lab_order',
+        refId: orderId,
+        meta: { title },
+      }),
+    onSuccess: (result: any, variables) => {
+      const payment = result?.data?.payment || result?.data || result?.payment || result;
+      setCreatedDirectPayment(payment);
+      queryClient.invalidateQueries({ queryKey: ['medical-lab-order', workspaceCacheScope, variables.orderId] });
+    },
+  });
+  const confirmDirectOrderPaymentMutation = useMutation({
+    mutationFn: async () => {
+      const paymentId = String(createdDirectPayment?.id || selected?.payment?.id || '');
+      if (!paymentId) throw new Error('Не найден идентификатор платежа');
+      return confirmPayment(paymentId);
+    },
+    onSuccess: (result: any) => {
+      const payment = result?.data?.payment || result?.data || result?.payment || result;
+      if (payment?.settled || payment?.status === 'paid') setCreatedDirectPayment(null);
+      else if (payment?.id) setCreatedDirectPayment((current: any) => ({ ...(current || {}), ...payment }));
+      refresh();
+    },
+  });
   const assignmentMutation = useMutation({
     mutationFn: ({ id, role, assigneeUserId }: { id: string; role: MedicalLabAssignmentRole; assigneeUserId: string }) =>
       assignMedicalLabOrder(id, role, assigneeUserId),
@@ -284,6 +316,19 @@ export default function MedicalLabWorkspace() {
       assignment.assignmentRole === role && assignment.assigneeUserId === user?.id,
     );
   const activeLabScope = selected?.isLaboratoryWorkspace ?? isLaboratoryWorkspace;
+
+  const directOrder = Boolean(selected?.order && !selected.order.clinicId
+    && selected.order.source && selected.order.source !== 'CLINIC_REFERRAL' && activeLabScope);
+  const directOrderAmountMinor = useMemo(() => {
+    if (!selected?.tests?.length || selected.tests.some((test) => test.priceMinor === null || test.priceMinor === undefined)) return null;
+    try {
+      return selected.tests.reduce((sum, test) => sum + BigInt(String(test.priceMinor)), 0n).toString();
+    } catch {
+      return null;
+    }
+  }, [selected?.tests]);
+  const directOrderTitle = selected?.tests?.map((test) => test.name).filter(Boolean).join(', ') || 'Лабораторное исследование';
+  const displayedDirectPayment = createdDirectPayment || selected?.payment || null;
   const qualityControl = selected?.order?.metadata && typeof selected.order.metadata === 'object'
     ? (selected.order.metadata as Record<string, any>).qualityControl
     : null;
@@ -595,6 +640,66 @@ export default function MedicalLabWorkspace() {
               {selected.order.status === 'result_ready' && hasCapability('quality.perform') && !qualityControl?.performedAt && <div className="mt-3 space-y-2"><textarea value={qualityNote} onChange={(e) => setQualityNote(e.target.value)} placeholder="Комментарий по контролю качества (обязателен при отклонении)" className="min-h-16 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 py-2 text-sm text-txt-primary" /><div className="grid grid-cols-2 gap-2"><Button className="w-full" disabled={qualityMutation.isPending} onClick={() => qualityMutation.mutate({ id: selected.order.id, decision: 'passed', note: qualityNote.trim() || undefined })}><ShieldCheck className="mr-2 h-4 w-4" />Проверка качества пройдена</Button><Button className="w-full" variant="outline" disabled={qualityMutation.isPending || !qualityNote.trim()} onClick={() => qualityMutation.mutate({ id: selected.order.id, decision: 'failed', note: qualityNote.trim() })}><XCircle className="mr-2 h-4 w-4" />Отклонить проверку качества</Button></div></div>}
               {selected.order.status === 'result_ready' && qualityControl?.decision === 'failed' && hasCapability('order.process') && <Button className="mt-2 w-full" variant="outline" disabled={statusMutation.isPending} onClick={() => statusMutation.mutate({ id: selected.order.id, status: 'processing' })}>Вернуть на повторное исследование</Button>}
               {selected.order.status === 'result_ready' && qualityControl?.decision === 'passed' && hasCapability('result.verify') && hasActiveAssignment('validator') && <Button className="mt-2 w-full" variant="outline" disabled={verifyMutation.isPending} onClick={() => verifyMutation.mutate(selected.order.id)}><CheckCircle2 className="mr-2 h-4 w-4" />Независимо выпустить результат</Button>}
+
+              {directOrder && canManageFinance && selected.order.status !== 'cancelled' && (
+                <Card className="border-bdr-subtle bg-surface-1 p-5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-sm font-semibold text-txt-primary">Оплата прямого заказа</div>
+                      <p className="mt-1 text-xs text-txt-muted">Сумма берётся из сохранённых цен заказа; клиент и лаборатория не могут изменить её в платёжном запросе.</p>
+                    </div>
+                    <Badge variant={displayedDirectPayment?.status === 'paid' ? 'success' : 'outline'}>
+                      {displayedDirectPayment?.status === 'paid' ? 'Оплачено' : displayedDirectPayment?.status === 'pending' ? 'Ожидает оплаты' : 'Не выставлено'}
+                    </Badge>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-3 text-sm">
+                    <span className="text-txt-secondary">{directOrderTitle}</span>
+                    <strong className="tabular-nums text-txt-primary">
+                      {directOrderAmountMinor !== null ? formatMinor(directOrderAmountMinor) : 'Цена не сохранена'}
+                    </strong>
+                  </div>
+                  {displayedDirectPayment?.status === 'pending' && (
+                    <div className="mt-4">
+                      <PaymentQrPanel
+                        payment={displayedDirectPayment}
+                        title={`Оплата лабораторного исследования · ${directOrderTitle}`}
+                        amount={Number(displayedDirectPayment.amountMinor || directOrderAmountMinor || 0) / 100}
+                        busy={confirmDirectOrderPaymentMutation.isPending}
+                        onConfirm={() => confirmDirectOrderPaymentMutation.mutate()}
+                        onCancel={() => setCreatedDirectPayment(null)}
+                        hint="После подтверждения сумма будет отражена в финансовом учёте медицинской лаборатории."
+                      />
+                    </div>
+                  )}
+                  {displayedDirectPayment?.status === 'paid' && (
+                    <p className="mt-3 text-sm text-emerald-600">Платёж подтверждён и связан с этим прямым заказом.</p>
+                  )}
+                  {!displayedDirectPayment && directOrderAmountMinor !== null && BigInt(directOrderAmountMinor) > 0n && (
+                    <Button
+                      className="mt-4 w-full"
+                      disabled={createDirectOrderPaymentMutation.isPending}
+                      onClick={() => createDirectOrderPaymentMutation.mutate({
+                        orderId: selected.order.id,
+                        amountMinor: directOrderAmountMinor,
+                        title: `Оплата лабораторного исследования · ${directOrderTitle}`,
+                      })}
+                    >
+                      {createDirectOrderPaymentMutation.isPending ? 'Создаём счёт…' : 'Выставить QR на оплату'}
+                    </Button>
+                  )}
+                  {directOrderAmountMinor === null && (
+                    <p className="mt-3 text-xs text-amber-600">Не удалось прочитать сохранённую цену каждой позиции. Выставление счёта заблокировано до проверки снимка заказа.</p>
+                  )}
+                  {(createDirectOrderPaymentMutation.isError || confirmDirectOrderPaymentMutation.isError) && (
+                    <p className="mt-3 text-sm text-red-500">
+                      {(createDirectOrderPaymentMutation.error || confirmDirectOrderPaymentMutation.error) instanceof Error
+                        ? (createDirectOrderPaymentMutation.error || confirmDirectOrderPaymentMutation.error)?.message
+                        : 'Не удалось обработать оплату прямого заказа'}
+                    </p>
+                  )}
+                </Card>
+              )}
+
               </Card>
 
             {activeLabScope && hasCapability('order.assign') && (
