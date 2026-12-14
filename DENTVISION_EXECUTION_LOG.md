@@ -3600,3 +3600,11 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - Added policy, route-contract and helper tests; reconciled generated route totals in `docs/SYSTEM_MAP.md`. CI, Quality Gate and RB-034 must be checked again on the final exact PR SHA after the accompanying documentation updates.
 - Diagnostic-center code-level direct encounter/result/payment initiation is more complete, but real DICOM/PACS acquisition, customer history/portal, receipts/fiscal documents, refunds/chargebacks, independent financial reconciliation and customer analytics remain OPEN. The partner vertical remains **PARTIAL** and product release remains **NOT READY**.
 - No production/staging database, PHI, secrets, live payment provider, legal signature, deployment or `main` write was used or changed. #355 and its recovery reference remain preserved; #363/#365 remain closed; no new branch or PR was created.
+
+
+## 2026-12-14 — Diagnostic finance refund control
+
+- Connected the diagnostic-centre finance workspace to the existing server refund contract for direct `diagnostic_booking` payments. A finance user can start an explicit full-refund flow with a mandatory reason; the idempotency key is created once when the draft is opened and remains stable across request retries until success/cancel.
+- The UI does not collect an arbitrary refund amount. The server defaults to the remaining refundable balance and revalidates payment ownership, payment status, the exact `DIAGNOSTIC_3D` partner-economics transaction, double-entry balance, partner wallet availability and payout holds. Failed wallet preflight leaves the financial operation untouched.
+- After a full refund, the queue marks the payment as returned, prevents accidental QR re-issuance and keeps the case visible until the clinical handoff is also complete. Refund and payment states are not treated as substitutes for clinical status.
+- Automated rescheduling/cancellation after work begins, customer-initiated payment/refund, receipts/fiscal documents and partial-refund UI remain open. No financial action was executed against a live payment; this is code-only.
