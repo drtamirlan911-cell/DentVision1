@@ -34,7 +34,7 @@ test.describe('DentVision entry and browser contract', () => {
     await expect(page.getByRole('heading', { name: 'Войти в клинику как владелец' })).toBeVisible({ timeout: 10000 });
 
     await page.goto(`${BASE_URL}/login?role=admin`);
-    await expect(page.getByRole('heading', { name: 'Продолжить как администратор' })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('heading', { name: 'Продолжить как сотрудник клиники' })).toBeVisible({ timeout: 10000 });
   });
 
   test('E2E-004: registration preserves selected role context', async ({ page }) => {
