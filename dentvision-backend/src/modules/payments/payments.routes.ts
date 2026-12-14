@@ -2146,7 +2146,15 @@ paymentsRouter.get('/:id', authenticate, async (req: AuthRequest, res) => {
     return res.status(403).json({ ok: false, error: 'Нет доступа к платежу' } satisfies ApiResponse);
   }
 
-  const meta = (payment.meta || {}) as { qr?: string; clinicId?: string; merchantScope?: string };
+  const meta = (payment.meta || {}) as {
+    qr?: string;
+    clinicId?: string;
+    merchantScope?: string;
+    providerProvisioning?: { state?: string; startedAt?: string; lastErrorKind?: string; reconciledAt?: string | null };
+  };
+  const provisioningState = String(meta.providerProvisioning?.state || '').toUpperCase();
+  const hasUnresolvedProviderProvisioning = !payment.externalId
+    && ['CREATING', 'UNKNOWN'].includes(provisioningState);
   let providerStatus: string | null = null;
   if (payment.externalId) {
     // Payment scope is determined by the server-controlled provider, never
@@ -2185,7 +2193,7 @@ paymentsRouter.get('/:id', authenticate, async (req: AuthRequest, res) => {
       // Provider-pending, provider-paid and unknown payments keep their hold.
       // Provider-paid remains confirmable through the existing atomic /confirm route.
     } else if (
-      !payment.externalId
+      (!payment.externalId && !hasUnresolvedProviderProvisioning)
       || ['failed', 'expired', 'cancelled'].includes(String(providerStatus || '').trim().toLowerCase())
     ) {
       // Never expire a provider-backed payment merely because it is old.
