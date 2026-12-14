@@ -2238,7 +2238,22 @@ paymentsRouter.post('/:id/confirm', authenticate, async (req: AuthRequest, res) 
       } satisfies ApiResponse);
     }
 
-    const meta = (payment.meta || {}) as { clinicId?: string };
+    const meta = (payment.meta || {}) as {
+      clinicId?: string;
+      providerProvisioning?: { state?: string };
+    };
+    const provisioningState = String(meta.providerProvisioning?.state || '').toUpperCase();
+    if (
+      (payment.refType === 'diagnostic_booking' || payment.refType === 'medical_lab_order')
+      && ['CREATING', 'UNKNOWN'].includes(provisioningState)
+    ) {
+      return res.status(409).json({
+        ok: false,
+        error: 'Провайдер ещё не подтвердил создание QR. Подтверждение оплаты заблокировано до сверки платежа.',
+        code: 'PAYMENT_PROVIDER_PROVISIONING_UNRESOLVED',
+        data: { paymentStatus: payment.status, providerProvisioning: provisioningState },
+      } satisfies ApiResponse);
+    }
     const isClinic = payment.provider === 'clinic_kaspi';
     let clinicPayMode: 'static' | 'api' | 'unconfigured' = 'unconfigured';
     if (isClinic) {
