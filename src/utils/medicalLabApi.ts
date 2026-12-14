@@ -45,6 +45,7 @@ export interface MedicalLabPayment {
   qr?: string | null;
   externalId?: string | null;
   createdAt?: string;
+  providerStatus?: string | null;
 }
 
 export interface MedicalLabDetail {
