@@ -5,10 +5,10 @@
 ## Summary
 
 - Mounted routers: **72**
-- Unique route handlers: **801**
-- Registered HTTP routes after mount: **731**
+- Unique route handlers: **805**
+- Registered HTTP routes after mount: **735**
 - Routes without detected web/mobile consumer: **113**
-- Prisma models: **180**
+- Prisma models: **184**
 - Background jobs: **13**
 - Permission roles: **11**
 
