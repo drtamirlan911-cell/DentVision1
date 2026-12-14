@@ -195,7 +195,16 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
     onSuccess: (result: any) => {
       const payment = result?.data?.payment || result?.data || result?.payment || result
       if (payment?.settled || payment?.status === 'paid') setPaymentView(null)
-      else if (payment?.id) setPaymentView((current) => current ? { ...current, payment: { ...current.payment, ...payment } } : current)
+      else if (payment?.id) {
+        setPaymentView((current) => {
+          if (!current) return null
+          return {
+            payment: { ...current.payment, ...payment },
+            title: current.title,
+            amount: current.amount,
+          }
+        })
+      }
       queryClient.invalidateQueries({ queryKey })
     },
   })
