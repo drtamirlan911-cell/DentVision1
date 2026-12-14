@@ -85,7 +85,7 @@ describe('center-owned direct and walk-in acquisition contracts', () => {
     expect(ACCESS_SOURCE).toContain('resolveActiveBranch(organization.id, selectedBranchId)');
     expect(ACCESS_SOURCE).toContain("import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js'");
     expect(ACCESS_SOURCE).toContain("definition?.family === 'DIAGNOSTIC_CENTER'");
-    expect(ACCESS_SOURCE).toContain("definition.permissions.includes('diagnostics.write')");
+    expect(ACCESS_SOURCE).toContain("PARTNER_ROLE_BY_KEY[key]?.permissions.includes('diagnostics.write')");
     expect(ROLE_REGISTRY_SOURCE).toContain("'DIAGNOSTIC_OWNER'");
     expect(ROLE_REGISTRY_SOURCE).toContain("'DIAGNOSTIC_ADMIN'");
     expect(ROLE_REGISTRY_SOURCE).toContain("'DIAGNOSTIC_MANAGER'");
