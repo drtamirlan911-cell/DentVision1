@@ -1816,7 +1816,7 @@ paymentsRouter.post('/', authenticate, async (req: AuthRequest, res) => {
           error: 'Платёж зарезервирован, но ответ провайдера не получен. Не создавайте повторный счёт; требуется сверка платежа.',
           paymentId: placeholder.id,
           reconciliationRequired: true,
-        } satisfies ApiResponse);
+        } satisfies ApiResponse & { paymentId: string; reconciliationRequired: true });
       }
 
       const readyMeta = {
@@ -1868,7 +1868,7 @@ paymentsRouter.post('/', authenticate, async (req: AuthRequest, res) => {
           error: 'Провайдер создал платёж, но его QR не удалось сохранить. Повторное выставление заблокировано; требуется сверка.',
           paymentId: placeholder.id,
           reconciliationRequired: true,
-        } satisfies ApiResponse);
+        } satisfies ApiResponse & { paymentId: string; reconciliationRequired: true });
       }
       const payment = { ...placeholder, externalId: created.externalId, meta: readyMeta };
       await completeIdempotencyKey(idempotencyKey, payment.id);
