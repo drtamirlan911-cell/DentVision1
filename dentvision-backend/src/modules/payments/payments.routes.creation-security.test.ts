@@ -503,7 +503,7 @@ describe('payment creation server-side pricing and metadata protection', () => {
     m.queryRawUnsafe
       .mockResolvedValueOnce([directOrder])
       .mockResolvedValueOnce([{ id: 'lab-branch-1' }])
-      .mockResolvedValueOnce([{ priceMinor: 10000n, price: null }])
+      .mockResolvedValueOnce([{ priceMinor: 10000n, price: 99999 }])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([directOrder])
       .mockResolvedValueOnce([{ id: 'lab-branch-1' }])
