@@ -83,3 +83,24 @@ export function validateDiagnosticResultDelivery(
   if (confirmed !== true) return { ok: false, code: 'DELIVERY_CONFIRMATION_REQUIRED' };
   return { ok: true, method, recipient: recipient.trim() };
 }
+export function validateDiagnosticResultAmendmentReason(value: unknown):
+  | { ok: true; reason: string }
+  | { ok: false; code: 'AMENDMENT_REASON_REQUIRED' | 'AMENDMENT_REASON_TOO_LONG' } {
+  if (typeof value !== 'string' || value.trim().length < 10) {
+    return { ok: false, code: 'AMENDMENT_REASON_REQUIRED' };
+  }
+  if (value.trim().length > 1000) {
+    return { ok: false, code: 'AMENDMENT_REASON_TOO_LONG' };
+  }
+  return { ok: true, reason: value.trim() };
+}
+
+export function canAmendDiagnosticCenterResult(input: {
+  status: DiagnosticCenterEncounterStatus;
+  hasSignedResult: boolean;
+  isAssignedRadiologist: boolean;
+}): boolean {
+  return input.hasSignedResult
+    && input.isAssignedRadiologist
+    && (input.status === 'COMPLETED' || input.status === 'DELIVERED');
+}
