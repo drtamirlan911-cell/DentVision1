@@ -287,6 +287,29 @@ jobs:
           if-no-files-found: warn
           retention-days: 3
           compression-level: 9
+      - name: Run browser entry and authentication contract
+        id: browser_entry_auth
+        if: ${{ !cancelled() && steps.browser_gates_ready.outcome == 'success' }}
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
+          TEST_USER_LOGIN: doctor-a@test.com
+          TEST_USER_PASSWORD: Test1234!
+          PLAYWRIGHT_OUTPUT_DIR: e2e/test-results/browser-entry-auth
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/browser-entry-auth
+          E2E_GATE_LOG_PATH: browser-entry-auth.log
+        run: bash quality-scripts/run-e2e-gate.sh browser-entry-auth npx playwright test e2e/tests/browser-e2e.spec.ts --project=e2e-core
+      - name: Checkpoint upload — browser entry/auth failure diagnostics
+        if: ${{ always() && steps.browser_entry_auth.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-checkpoint-browser-entry-auth-${{ github.run_id }}
+          path: |
+            browser-entry-auth.log
+            e2e/test-results/browser-entry-auth/**/error-context.md
+            e2e/test-results/browser-entry-auth/**/test-failed-*.txt
+          if-no-files-found: warn
+          retention-days: 3
+          compression-level: 9
       - name: Run browser UX coverage
         id: browser_ux
         # Continue after failed tests, but never run a new suite after workflow cancellation.
