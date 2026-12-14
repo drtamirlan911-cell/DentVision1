@@ -1752,3 +1752,11 @@ Continue on `drtamirlan911-cell/DentVision1`, branch `feat/supplier-delivery-zon
 - Next diagnostic-center slice: close refund/cancellation/chargeback and receipt/fiscal document paths; deliver controlled patient result/history access; connect validated DICOM/PACS acquisition rather than treating modality assignment as image acquisition; add synthetic end-to-end tests for correction races, renewed handoff, payment and branch isolation.
 - Then continue the medical-lab public-to-order-to-specimen/QC/validation/customer-result/payment/refund cycle; dental-lab practice history/files/dispatch/invoice/refund/settlement; supplier mixed-seller returns/refunds/settlements; Academy enrollment/refund/certificate/payout; and employer vacancy-to-hire/employee-management lifecycle.
 - On every new commit, rerun/read CI (including full unit and browser gates), Quality Gate, RB-034, Vercel Preview and System Map on the exact HEAD. Older SHA results are history, not certification. Keep RB-029/031/033/035 and legal/provider/integration/operator/staging evidence open until separately proven.
+
+
+## 2026-12-14 — Payment provider uncertainty safety checkpoint
+
+- Direct partner payment workflows must reserve the local payment under the same order/booking row lock used by cancellation before creating the provider intent. No provider call may precede the authoritative order status, branch, price and permission recheck.
+- Treat provider timeout or local persistence failure after remote creation as `UNKNOWN`, not as failed/expired. Preserve the idempotency key and pending row, suppress duplicate QR issuance, block confirmation in both production and sandbox until provider reconciliation, and expose a visible operator/customer-facing reconciliation state.
+- Never lazily expire unresolved `CREATING`/`UNKNOWN` provider intents because absence of a locally stored provider ID does not prove the provider did not capture funds. Provider reconciliation and webhook replay remain a release blocker.
+- For direct medical-lab orders, payable status and every per-test immutable price snapshot are revalidated inside the same row-lock transaction; cancellation is blocked while a pending QR intent exists.
