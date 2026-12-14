@@ -2,6 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { isMedicalLabAssignmentRole, medicalLabAssignmentRoleForWorkspaceRole, medicalLabRoleAllows, medicalLabRolesForWorkspace, resolveMedicalLabDirectIntakeScope, resolveMedicalLabOrderAccessScope, selectUniqueMedicalLabMembershipId } from './medicalLabAccess.js';
 
 describe('medical laboratory scoped role capabilities', () => {
+  it('applies individual finance ALLOW and DENY overrides after the role baseline', () => {
+    expect(medicalLabCanManageFinance(['medical_lab_owner'], { permissions: [], denied: [] })).toBe(true);
+    expect(medicalLabCanManageFinance(['medical_lab_manager'], { permissions: ['finance.manage'], denied: [] })).toBe(true);
+    expect(medicalLabCanManageFinance(['medical_lab_manager'], { permissions: ['finance.manage'], denied: ['finance.manage'] })).toBe(false);
+    expect(medicalLabCanManageFinance(['medical_lab_finance'], { permissions: [], denied: ['finance.manage'] })).toBe(false);
+    expect(medicalLabCanManageFinance(['medical_lab_technician'], { permissions: [], denied: [] })).toBe(false);
+  });
+
+
   it('allows technicians to record results but not validate or perform quality sign-off', () => {
     const roles = ['medical_lab_technician'];
     expect(medicalLabRoleAllows(roles, 'result.write')).toBe(true);
