@@ -3608,3 +3608,11 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - The UI does not collect an arbitrary refund amount. The server defaults to the remaining refundable balance and revalidates payment ownership, payment status, the exact `DIAGNOSTIC_3D` partner-economics transaction, double-entry balance, partner wallet availability and payout holds. Failed wallet preflight leaves the financial operation untouched.
 - After a full refund, the queue marks the payment as returned, prevents accidental QR re-issuance and keeps the case visible until the clinical handoff is also complete. Refund and payment states are not treated as substitutes for clinical status.
 - Automated rescheduling/cancellation after work begins, customer-initiated payment/refund, receipts/fiscal documents and partial-refund UI remain open. No financial action was executed against a live payment; this is code-only.
+
+
+## 2026-12-14 — Effective employee billing overrides across partner payments
+
+- Closed a role-policy mismatch on direct diagnostic-booking and medical-laboratory payment/refund authorization. These payment ownership checks now resolve `resolveUserPermissionPolicy(user.id, activeOrganizationId)` instead of relying only on the static role-key capability list.
+- An organization-scoped `ALLOW` may grant `billing.manage` / `finance.manage` when the base role does not carry it. An explicit personal `DENY` is applied after the role baseline and always blocks the payment/refund action. The existing authenticated organization mapping, direct-order ownership, active branch and exact branch-match checks remain mandatory; an override does not grant another organization or branch access.
+- Extracted medical-laboratory finance authorization into `medicalLabCanManageFinance()` and added tests for owner baseline, scoped ALLOW, DENY-over-role, and technician denial. Payment-route contract tests cover direct diagnostic billing ALLOW and DENY, in addition to existing role/price/branch tests. `resolvePermissions` unit tests already cover scoped overrides and DENY precedence.
+- This changes authorization only; no actual payment or refund was executed, and no production database was accessed. Exact-head CI, Quality Gate and RB-034 are running again after these commits.
