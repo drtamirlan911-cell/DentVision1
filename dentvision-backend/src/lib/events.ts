@@ -35,6 +35,7 @@ export interface DomainEventMap {
   'diagnostics.booking.status_changed': { centerId: string; bookingId: string; status: string; previousStatus?: string; source?: string; branchId?: string; userId?: string };
   'diagnostics.encounter.status_changed': { centerId: string; encounterId: string; bookingId: string; status: string; previousStatus: string; userId: string; branchId?: string };
   'diagnostics.encounter.result_signed': { centerId: string; encounterId: string; bookingId: string; resultId: string; userId: string; branchId?: string };
+  'diagnostics.encounter.result_amended': { centerId: string; encounterId: string; bookingId: string; resultId: string; previousVersion: number; version: number; userId: string; branchId?: string; requiresRedelivery: true };
   'labOrder.created': { clinicId: string; labOrderId: string; patientId?: string; doctorId?: string; treatmentCaseId?: string; userId?: string };
   'labOrder.status_changed': { clinicId: string; labOrderId: string; patientId?: string; doctorId?: string; treatmentCaseId?: string; status: string; previousStatus?: string; userId?: string };
   'labOrder.assigned': { clinicId: string; labOrderId: string; laboratoryId: string; laboratoryName: string; patientId?: string; doctorId?: string; treatmentCaseId?: string; userId?: string };
