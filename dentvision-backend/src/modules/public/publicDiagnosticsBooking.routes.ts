@@ -24,6 +24,7 @@ import {
 import { authorizeDiagnosticCenterStatusTransition, canReadDiagnosticCenterClinicalDetail } from '../diagnostics/diagnosticCenterWorkflow.js';
 import {
   canManageDiagnosticEncounterAssignments,
+  canCancelDiagnosticCenterEncounter,
   canAmendDiagnosticCenterResult,
   validateDiagnosticResultAmendmentReason,
   diagnosticEncounterBookingStatus,
@@ -703,8 +704,19 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/bookings/:id
       if (directBooking && requestedStatus === 'confirmed') {
         encounter = await ensureDirectDiagnosticEncounter(tx, current, req.user?.id || null);
       } else if (directBooking && requestedStatus === 'cancelled') {
-        encounter = await tx.diagnosticCenterEncounter.findUnique({ where: { bookingId: id } });
-        if (encounter && !['DELIVERED', 'CANCELLED'].includes(encounter.status)) {
+        encounter = await tx.diagnosticCenterEncounter.findUnique({
+          where: { bookingId: id },
+          include: { result: { select: { signedAt: true } } },
+        });
+        if (encounter && encounter.status !== 'CANCELLED') {
+          if (!canCancelDiagnosticCenterEncounter({
+            status: encounter.status as DiagnosticCenterEncounterStatus,
+            hasSignedResult: Boolean(encounter.result?.signedAt),
+          })) {
+            throw Object.assign(new Error('Подписанное или завершённое исследование нельзя отменить из карточки записи. Используйте отдельный финансовый возврат при необходимости.'), {
+              status: 409, code: 'DIAGNOSTIC_SIGNED_ENCOUNTER_CANCELLATION_BLOCKED',
+            });
+          }
           const cancelled = await tx.diagnosticCenterEncounter.updateMany({
             where: { id: encounter.id, centerId, status: encounter.status },
             data: { status: 'CANCELLED' },
