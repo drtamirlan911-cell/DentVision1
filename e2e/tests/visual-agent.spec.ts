@@ -195,7 +195,7 @@ async function writeEvidence(page: Page, role: AgentRole, viewportId: string, ch
 
 async function login(page: Page, role: AgentRole) {
   await page.goto(BASE_URL + '/login', { waitUntil: 'domcontentloaded', timeout: 30000 });
-  await page.locator('input[autocomplete="username"]').fill(role.email);
+  await page.locator('input[type="email"]').fill(role.email);
   await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
   await page.getByRole('button', { name: 'Войти в DentVision' }).click();
 
