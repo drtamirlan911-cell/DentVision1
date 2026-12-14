@@ -46,6 +46,7 @@ export interface MedicalLabPayment {
   externalId?: string | null;
   createdAt?: string;
   providerStatus?: string | null;
+  providerProvisioning?: { state?: 'CREATING' | 'UNKNOWN' | 'READY' | string; startedAt?: string; completedAt?: string; lastErrorKind?: string; reconciledAt?: string | null } | null;
 }
 
 export interface MedicalLabDetail {
