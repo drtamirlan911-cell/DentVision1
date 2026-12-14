@@ -479,9 +479,19 @@ async function settleMedicalLabOrderPayment(
   payment: { id: string; refId: string | null; amount: bigint },
   db: Prisma.TransactionClient,
 ): Promise<boolean> {
-  if (!payment.refId) return false;
+  if (!payment.refId) {
+    throw new MedicalLabPaymentStateError('У платежа медицинской лаборатории отсутствует заказ');
+  }
   const order = await medicalLabOrderAmountMinor(payment.refId, db);
-  if (!order || !medicalLabOrderAcceptsPayment(order.status) || order.amountMinor <= 0n) return false;
+  if (!order) {
+    throw new MedicalLabPaymentStateError('Заказ лаборатории не найден или не имеет полного снимка цены');
+  }
+  if (!medicalLabOrderAcceptsPayment(order.status)) {
+    throw new MedicalLabPaymentStateError('Заказ отменён или больше не принимает оплату; подтверждение платежа отклонено');
+  }
+  if (order.amountMinor <= 0n) {
+    throw new MedicalLabPaymentStateError('Нулевая сумма заказа не может быть подтверждена как платёж');
+  }
   if (payment.amount !== order.amountMinor) {
     throw new Error(`Сумма оплаты медицинского анализа не совпадает с заказом: ожидалось ${order.amountMinor}, получено ${payment.amount}`);
   }
