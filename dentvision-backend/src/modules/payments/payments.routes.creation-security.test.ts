@@ -675,6 +675,9 @@ describe('payment creation server-side pricing and metadata protection', () => {
     m.resolveUserPermissionPolicy.mockResolvedValueOnce({ permissions: ['billing.manage'], denied: [] });
     m.queryRawUnsafe
       .mockResolvedValueOnce([{ centerId: 'center-1', branchId: 'branch-1', source: 'PUBLIC_ONLINE', status: 'confirmed', priceMinor: 125000n }])
+      .mockResolvedValueOnce([{ id: 'branch-1' }])
+      .mockResolvedValueOnce([{ id: 'booking-override-allow' }])
+      .mockResolvedValueOnce([{ centerId: 'center-1', branchId: 'branch-1', source: 'PUBLIC_ONLINE', status: 'confirmed', priceMinor: 125000n }])
       .mockResolvedValueOnce([{ id: 'branch-1' }]);
 
     const { response } = await postPayment({
