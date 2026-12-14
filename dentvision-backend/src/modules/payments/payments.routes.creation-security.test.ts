@@ -1616,9 +1616,9 @@ describe('partner branch subscription invoice payment', () => {
   it('does not expire or sandbox-confirm provider provisioning placeholders', () => {
     const getRouteStart = PAYMENT_ROUTE_SOURCE.indexOf("paymentsRouter.get('/:id'");
     const confirmRouteStart = PAYMENT_ROUTE_SOURCE.indexOf("paymentsRouter.post('/:id/confirm'");
-    const refundRouteStart = PAYMENT_ROUTE_SOURCE.indexOf("paymentsRouter.post('/:id/refund'");
+    const callbacksRouteStart = PAYMENT_ROUTE_SOURCE.indexOf("paymentsRouter.post('/callbacks/kaspi'");
     const getRoute = PAYMENT_ROUTE_SOURCE.slice(getRouteStart, confirmRouteStart);
-    const confirmRoute = PAYMENT_ROUTE_SOURCE.slice(confirmRouteStart, refundRouteStart);
+    const confirmRoute = PAYMENT_ROUTE_SOURCE.slice(confirmRouteStart, callbacksRouteStart);
 
     expect(getRouteStart).toBeGreaterThanOrEqual(0);
     expect(confirmRouteStart).toBeGreaterThan(getRouteStart);
