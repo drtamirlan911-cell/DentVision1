@@ -286,6 +286,10 @@ async function medicalLabOrderAmountMinor(
     `SELECT ot."priceMinor" AS "priceMinor", lt."price" AS "price" FROM "medical_lab_order_tests" ot LEFT JOIN "laboratory_tests" lt ON lt."id"=ot."testId" WHERE ot."orderId"=$1`,
     orderId,
   );
+  // Direct-to-consumer orders must use their immutable conversion-time price
+  // snapshots. Never fall back to today's catalogue price for a public or
+  // walk-in sale, because it may have changed after the customer accepted the quote.
+  if (order.isDirect && (!rows.length || rows.some((row) => row.priceMinor === null))) return null;
   let amountMinor = 0n;
   for (const row of rows) amountMinor += row.priceMinor != null ? BigInt(row.priceMinor) : tengeToMinor(Number(row.price ?? 0) || 0);
   return { ...order, amountMinor };
