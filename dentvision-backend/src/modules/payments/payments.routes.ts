@@ -31,7 +31,7 @@ import { canTransitionOrder } from '../../lib/orderStatus.js';
 import { resolveShopOrderSettlementAllocations } from '../shop/shopOrderSettlement.js';
 import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js';
 import { hasAcceptedLatestDentalLabDelivery } from '../lab/dentalLabAcceptance.js';
-import { medicalLabRoleAllows, medicalLabRolesForWorkspace } from '../lab/medicalLabAccess.js';
+import { medicalLabCanManageFinance, medicalLabRolesForWorkspace } from '../lab/medicalLabAccess.js';
 import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
 import { auditFromReq, writeAuditLog } from '../compliance/audit.service.js';
 import { reserveIdempotencyKey, completeIdempotencyKey, deleteIdempotencyKey } from '../../lib/idempotency.js';
@@ -129,9 +129,7 @@ async function canManageDirectMedicalLabOrder(
     person?.personRoles.map((assignment) => assignment.role.key) || [],
   );
   const permissionPolicy = await resolveUserPermissionPolicy(user.id, organization.id);
-  const hasFinanceManage = medicalLabRoleAllows(roleKeys, 'finance.manage')
-    || permissionPolicy.permissions.includes('finance.manage');
-  if (!hasFinanceManage || permissionPolicy.denied.includes('finance.manage')) return false;
+  if (!medicalLabCanManageFinance(roleKeys, permissionPolicy)) return false;
 
   const selectedBranchId = String(user.branchId || user.assignedBranchId || '').trim();
   if (selectedBranchId && selectedBranchId !== order.branchId) return false;
