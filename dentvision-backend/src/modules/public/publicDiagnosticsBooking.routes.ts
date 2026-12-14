@@ -58,16 +58,17 @@ function safeDatabaseErrorContext(error: unknown): Record<string, string> {
 
   // Convert only fixed-shape TypeError messages to safe symbolic hints.
   if (typeof candidate.message === 'string') {
+    const message = candidate.message;
     const readPrefixes = ["Cannot read properties of undefined (reading '", "Cannot read properties of null (reading '"];
     const readSuffix = "')";
-    const readPrefix = readPrefixes.find((prefix) => candidate.message!.startsWith(prefix));
-    if (readPrefix && candidate.message.endsWith(readSuffix)) {
-      const property = candidate.message.slice(readPrefix.length, -readSuffix.length);
+    const readPrefix = readPrefixes.find((prefix) => message.startsWith(prefix));
+    if (readPrefix && message.endsWith(readSuffix)) {
+      const property = message.slice(readPrefix.length, -readSuffix.length);
       if (/^[A-Za-z_$][\w$]*$/.test(property)) {
         context.typeError = `read-${readPrefix.includes('undefined') ? 'undefined' : 'null'}-${property}`;
       }
-    } else if (candidate.message.endsWith(' is not a function')) {
-      const target = candidate.message.slice(0, -' is not a function'.length);
+    } else if (message.endsWith(' is not a function')) {
+      const target = message.slice(0, -' is not a function'.length);
       if (/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(target)) context.typeError = `not-callable-${target}`;
     }
   }
@@ -401,7 +402,6 @@ publicDiagnosticsBookingRouter.get('/diagnostics/order/:id', trackingLimiter, as
 publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings/catalog', authenticate, async (req: AuthRequest, res: any) => {
   try {
     const centerId = String(req.params.centerId || '').trim();
-    failureStage = 'resolve-center-access';
     const access = await resolveCenterBookingAccess(req.user, centerId);
     if (!centerId || !access) {
       return res.status(403).json({ ok: false, error: 'Нет доступа к рабочей очереди этого диагностического центра' });
@@ -702,6 +702,7 @@ publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/bookings/:id
     const centerId = String(req.params.centerId || '').trim();
     const id = String(req.params.id || '').trim();
     if (!centerId || !id) return res.status(400).json({ ok: false, error: 'centerId и booking id обязательны' });
+    failureStage = 'resolve-center-access';
     const access = await resolveCenterBookingAccess(req.user, centerId);
     if (!access) {
       return res.status(403).json({ ok: false, error: 'Нет доступа к рабочей очереди этого диагностического центра' });
