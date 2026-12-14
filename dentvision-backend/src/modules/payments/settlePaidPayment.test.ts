@@ -85,7 +85,7 @@ const fakeTx = {
   },
   dentalLabInvoice: { update: vi.fn(async ({ data }: any) => ({ id: 'invoice-1', ...data })) },
   $queryRawUnsafe: vi.fn(async (sql: string) => {
-    if (sql.includes('FROM "medical_lab_orders"')) return [{ clinicId: 'clinic-1', labId: 'lab-1' }];
+    if (sql.includes('FROM "medical_lab_orders"')) return [{ clinicId: 'clinic-1', labId: 'lab-1', branchId: 'branch-1', source: 'CLINIC_REFERRAL', status: 'verified' }];
     if (sql.includes('FROM "medical_lab_order_tests"')) return [{ price: '12000' }, { price: '3000' }];
     return [];
   }),
@@ -399,6 +399,57 @@ describe('claimPaymentForSettlement — double-confirm race guard', () => {
       operationId: 'lab-order-race',
       paymentId: 'pay-integrated-race',
     }, db);
+  });
+
+  it('direct medical lab branch: credits the saved snapshot, not the current catalogue price', async () => {
+    fakeTx.$queryRawUnsafe
+      .mockResolvedValueOnce([{
+        clinicId: null, labId: 'lab-1', branchId: 'branch-1',
+        source: 'PUBLIC_ONLINE', status: 'verified',
+      }])
+      .mockResolvedValueOnce([{ priceMinor: 1_500_000n, price: '99999' }]);
+
+    await settlePaidPayment(
+      { id: 'pay-med-direct-1', refType: 'medical_lab_order', refId: 'direct-lab-order-1', domain: 'medical', sellerType: null, sellerId: null, amount: 1_500_000n, meta: null },
+      fakeTx,
+    );
+
+    expect(recordPartnerEconomics).toHaveBeenCalledWith({
+      vertical: 'MEDICAL_ANALYSIS',
+      partnerId: 'lab-1',
+      grossMinor: 1_500_000n,
+      operationId: 'direct-lab-order-1',
+      branchId: 'branch-1',
+      paymentId: 'pay-med-direct-1',
+    }, fakeTx);
+  });
+
+  it('direct medical lab branch: refuses settlement of cancelled orders', async () => {
+    fakeTx.$queryRawUnsafe.mockResolvedValueOnce([{
+      clinicId: null, labId: 'lab-1', branchId: 'branch-1',
+      source: 'WALK_IN', status: 'cancelled',
+    }]);
+
+    await expect(settlePaidPayment(
+      { id: 'pay-med-cancelled', refType: 'medical_lab_order', refId: 'cancelled-order', domain: 'medical', sellerType: null, sellerId: null, amount: 1_500_000n, meta: null },
+      fakeTx,
+    )).rejects.toThrow('Заказ отменён или больше не принимает оплату');
+    expect(recordPartnerEconomics).not.toHaveBeenCalled();
+  });
+
+  it('direct medical lab branch: refuses settlement without a saved price for every test', async () => {
+    fakeTx.$queryRawUnsafe
+      .mockResolvedValueOnce([{
+        clinicId: null, labId: 'lab-1', branchId: 'branch-1',
+        source: 'WALK_IN', status: 'verified',
+      }])
+      .mockResolvedValueOnce([{ priceMinor: null, price: '15000' }]);
+
+    await expect(settlePaidPayment(
+      { id: 'pay-med-no-snapshot', refType: 'medical_lab_order', refId: 'no-snapshot-order', domain: 'medical', sellerType: null, sellerId: null, amount: 1_500_000n, meta: null },
+      fakeTx,
+    )).rejects.toThrow('Заказ лаборатории не найден или не имеет полного снимка цены');
+    expect(recordPartnerEconomics).not.toHaveBeenCalled();
   });
 
   it('medical lab branch: rejects a payment amount that differs from the priced tests', async () => {
