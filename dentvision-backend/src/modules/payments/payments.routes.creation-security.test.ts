@@ -42,6 +42,7 @@ const m = vi.hoisted(() => ({
   deleteIdempotencyKey: vi.fn(),
   auditFromReq: vi.fn(),
   writeAuditLog: vi.fn(),
+  resolveUserPermissionPolicy: vi.fn(async () => ({ permissions: [], denied: [] })),
 }));
 
 vi.mock('../../lib/prisma.js', () => ({
@@ -103,6 +104,7 @@ vi.mock('../../lib/orgContext.js', () => ({
 }));
 vi.mock('../../lib/resolvePermissions.js', () => ({
   resolveUserPermissions: vi.fn(async () => ['billing.manage']),
+  resolveUserPermissionPolicy: m.resolveUserPermissionPolicy,
 }));
 vi.mock('../billing/planEntitlements.js', () => ({
   resolveClinicAccess: m.resolveClinicSubscriptionAccess,
@@ -174,6 +176,7 @@ beforeEach(() => {
     id: 'org-center-1', type: 'DIAGNOSTIC_CENTER', originalType: 'DiagnosticCenter',
   });
   m.personRoleFindMany.mockResolvedValue([]);
+  m.resolveUserPermissionPolicy.mockResolvedValue({ permissions: [], denied: [] });
   m.personFindFirst.mockResolvedValue({ personRoles: [] });
   m.partnerBranchInvoiceFindFirst.mockResolvedValue(null);
   m.partnerBranchInvoiceFindUnique.mockResolvedValue(null);
@@ -653,6 +656,52 @@ describe('payment creation server-side pricing and metadata protection', () => {
 
     expect(response.status).toBe(403);
     expect(body.ok).toBe(false);
+    expect(m.providerCreate).not.toHaveBeenCalled();
+    expect(m.paymentCreate).not.toHaveBeenCalled();
+  });
+
+  it('honors a scoped ALLOW override for direct diagnostic billing without widening its branch', async () => {
+    m.user = {
+      id: 'center-admin-user', role: 'STUDENT', organizationId: 'org-center-1',
+      organizationOriginalId: 'center-1', organizationType: 'DIAGNOSTIC_CENTER', branchId: 'branch-1',
+    } as any;
+    m.organizationFindFirst.mockResolvedValue({
+      id: 'org-center-1', type: 'DIAGNOSTIC_CENTER', originalType: 'DiagnosticCenter', originalId: 'center-1',
+    });
+    m.personRoleFindMany.mockResolvedValue([{ role: { key: 'DIAGNOSTIC_ADMIN' } }]);
+    m.resolveUserPermissionPolicy.mockResolvedValueOnce({ permissions: ['billing.manage'], denied: [] });
+    m.queryRawUnsafe
+      .mockResolvedValueOnce([{ centerId: 'center-1', branchId: 'branch-1', source: 'PUBLIC_ONLINE', status: 'confirmed', priceMinor: 125000n }])
+      .mockResolvedValueOnce([{ id: 'branch-1' }]);
+
+    const { response } = await postPayment({
+      amountMinor: '125000', refType: 'diagnostic_booking', refId: 'booking-override-allow', meta: {},
+    });
+
+    expect(response.status).toBe(201);
+    expect(m.resolveUserPermissionPolicy).toHaveBeenCalledWith('center-admin-user', 'org-center-1');
+    expect(m.providerCreate).toHaveBeenCalled();
+  });
+
+  it('lets an explicit DENY override stop inherited diagnostic-finance role permissions', async () => {
+    m.user = {
+      id: 'center-finance-user', role: 'STUDENT', organizationId: 'org-center-1',
+      organizationOriginalId: 'center-1', organizationType: 'DIAGNOSTIC_CENTER', branchId: 'branch-1',
+    } as any;
+    m.organizationFindFirst.mockResolvedValue({
+      id: 'org-center-1', type: 'DIAGNOSTIC_CENTER', originalType: 'DiagnosticCenter', originalId: 'center-1',
+    });
+    m.personRoleFindMany.mockResolvedValue([{ role: { key: 'DIAGNOSTIC_FINANCE' } }]);
+    m.resolveUserPermissionPolicy.mockResolvedValueOnce({ permissions: [], denied: ['billing.manage'] });
+    m.queryRawUnsafe.mockResolvedValueOnce([{
+      centerId: 'center-1', branchId: 'branch-1', source: 'PUBLIC_ONLINE', status: 'confirmed', priceMinor: 125000n,
+    }]);
+
+    const { response } = await postPayment({
+      amountMinor: '125000', refType: 'diagnostic_booking', refId: 'booking-override-deny', meta: {},
+    });
+
+    expect(response.status).toBe(403);
     expect(m.providerCreate).not.toHaveBeenCalled();
     expect(m.paymentCreate).not.toHaveBeenCalled();
   });
