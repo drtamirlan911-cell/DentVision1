@@ -114,7 +114,9 @@ export function MemberAccessDialog({ open, onClose, userId, memberName }: Member
           return {
             permissionKey,
             effect: effect as 'ALLOW' | 'DENY',
-            reason: (reasons[permissionKey] || '').trim() || previous?.reason || null,
+            reason: Object.prototype.hasOwnProperty.call(reasons, permissionKey)
+              ? (reasons[permissionKey].trim() || null)
+              : (previous?.reason || null),
             expiresAt: expiries[permissionKey] ? new Date(expiries[permissionKey]).toISOString() : null,
           };
         });
