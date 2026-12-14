@@ -41,6 +41,15 @@ export function medicalLabRoleAllows(
   return roleKeys.some((key) => (ROLE_CAPABILITIES[String(key || '').trim().toLowerCase()] || []).includes(capability));
 }
 
+/** Effective organization finance authority: a personal DENY always wins. */
+export function medicalLabCanManageFinance(
+  roleKeys: readonly string[],
+  policy: { permissions: readonly string[]; denied: readonly string[] },
+): boolean {
+  return !policy.denied.includes('finance.manage')
+    && (medicalLabRoleAllows(roleKeys, 'finance.manage') || policy.permissions.includes('finance.manage'));
+}
+
 export function medicalLabRolesForWorkspace(roleKeys: readonly string[]): string[] {
   return Array.from(new Set(roleKeys.map((key) => String(key || '').trim().toLowerCase())
     .filter((key) => Object.prototype.hasOwnProperty.call(ROLE_CAPABILITIES, key)))).sort();
