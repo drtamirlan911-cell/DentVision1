@@ -158,17 +158,29 @@ test.describe('Independent diagnostic-centre encounters', () => {
     expect(unchanged.status).toBe('ACCEPTED');
   });
 
-  test('DIRECT-DIAG-002: public tracking never returns a signed report or internal staff identifiers', async () => {
+  test('DIRECT-DIAG-002: public status keeps phone out of URLs and returns no patient or clinical data', async () => {
     test.skip(!bookingId, 'DIRECT-DIAG-001 must create the booking first');
-    const response = await api.get(
-      `${BASE_URL}/api/public/diagnostics/order/${bookingId}?phone=${encodeURIComponent(PATIENT_PHONE)}`,
+    const response = await api.post(
+      `${BASE_URL}/api/public/diagnostics/order/${bookingId}/status`,
+      { data: { phone: PATIENT_PHONE } },
     );
     const responseText = await response.text();
     expect(response.status(), responseText).toBe(200);
-    const serialized = JSON.stringify(JSON.parse(responseText));
-    expect(serialized).not.toContain('operatorUserId');
-    expect(serialized).not.toContain('radiologistUserId');
-    expect(serialized).not.toContain('conclusion');
-    expect(serialized).not.toContain('deliveryRecipientSnapshot');
+    const body = JSON.parse(responseText);
+    expect(body.data).toMatchObject({
+      id: bookingId,
+      center: { name: expect.any(String) },
+      study: { name: 'E2E independent CBCT study' },
+    });
+    const serialized = JSON.stringify(body.data);
+    for (const field of ['patientName', 'patientPhone', 'notes', 'reportText', 'conclusion', 'operatorUserId', 'radiologistUserId', 'deliveryRecipientSnapshot']) {
+      expect(serialized, field + ' must not be exposed by public status lookup').not.toContain(field);
+    }
+
+    const denied = await api.post(
+      `${BASE_URL}/api/public/diagnostics/order/${bookingId}/status`,
+      { data: { phone: '+77000000000' } },
+    );
+    expect(denied.status()).toBe(404);
   });
 });
