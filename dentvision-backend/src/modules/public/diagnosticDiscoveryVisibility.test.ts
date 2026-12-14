@@ -8,6 +8,7 @@ const BOOKING_ROUTES = readFileSync(resolve(process.cwd(), 'dentvision-backend/s
 const REFERRAL_ROUTES = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/public/diagnosticBookingReferral.routes.ts'), 'utf8');
 const APP_SOURCE = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/app.ts'), 'utf8');
 const ACCESS_SOURCE = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/public/diagnosticCenterBookingAccess.ts'), 'utf8');
+const ROLE_REGISTRY_SOURCE = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/lib/roleAccessRegistry.ts'), 'utf8');
 const PUBLIC_UI_SOURCE = readFileSync(resolve(process.cwd(), 'src/pages/auth/PublicDiagnosticsDiscovery.tsx'), 'utf8');
 
 describe('public diagnostic discovery visibility', () => {
@@ -82,8 +83,15 @@ describe('center-owned direct and walk-in acquisition contracts', () => {
     expect(ACCESS_SOURCE).toContain("organizationType || '').toUpperCase()");
     expect(ACCESS_SOURCE).toContain('user.branchIds');
     expect(ACCESS_SOURCE).toContain('resolveActiveBranch(organization.id, selectedBranchId)');
-    expect(ACCESS_SOURCE).toContain("ORGANIZATION_BOOKING_ROLES = new Set(['DIAGNOSTIC_OWNER', 'DIAGNOSTIC_ADMIN'])");
-    expect(ACCESS_SOURCE).toContain("BRANCH_BOOKING_ROLES = new Set(['DIAGNOSTIC_MANAGER', 'DIAGNOSTIC_OPERATOR', 'DIAGNOSTIC_RECEPTION'])");
+    expect(ACCESS_SOURCE).toContain("import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js'");
+    expect(ACCESS_SOURCE).toContain("definition?.family === 'DIAGNOSTIC_CENTER'");
+    expect(ACCESS_SOURCE).toContain("definition.permissions.includes('diagnostics.write')");
+    expect(ROLE_REGISTRY_SOURCE).toContain("'DIAGNOSTIC_OWNER'");
+    expect(ROLE_REGISTRY_SOURCE).toContain("'DIAGNOSTIC_ADMIN'");
+    expect(ROLE_REGISTRY_SOURCE).toContain("'DIAGNOSTIC_MANAGER'");
+    expect(ROLE_REGISTRY_SOURCE).toContain("'DIAGNOSTIC_OPERATOR'");
+    expect(ROLE_REGISTRY_SOURCE).toContain("'DIAGNOSTIC_RECEPTION'");
+    expect(ROLE_REGISTRY_SOURCE).toContain("'RADIOLOGY_TECHNICIAN'");
     expect(BOOKING_ROUTES).not.toContain('canAccessCenter');
     expect(BOOKING_ROUTES).not.toContain('canCreateCenterWalkIn');
   });
