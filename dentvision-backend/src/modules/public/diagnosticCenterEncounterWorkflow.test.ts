@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   canManageDiagnosticEncounterAssignments,
+  canAmendDiagnosticCenterResult,
+  validateDiagnosticResultAmendmentReason,
   diagnosticEncounterBookingStatus,
   normalizeEncounterAssignmentId,
   validateDiagnosticCenterReport,
@@ -59,4 +61,33 @@ describe('diagnostic center direct encounter workflow', () => {
       conclusion: 'Normal findings',
     });
   });
+  
+  it('requires a meaningful reason and preserves signed-result correction boundaries', () => {
+    expect(validateDiagnosticResultAmendmentReason('too short')).toEqual({
+      ok: false, code: 'AMENDMENT_REASON_REQUIRED',
+    });
+    expect(validateDiagnosticResultAmendmentReason('x'.repeat(1001))).toEqual({
+      ok: false, code: 'AMENDMENT_REASON_TOO_LONG',
+    });
+    expect(validateDiagnosticResultAmendmentReason('  Исправлена ошибка в описании исследования  ')).toEqual({
+      ok: true, reason: 'Исправлена ошибка в описании исследования',
+    });
+
+    expect(canAmendDiagnosticCenterResult({
+      status: 'COMPLETED', hasSignedResult: true, isAssignedRadiologist: true,
+    })).toBe(true);
+    expect(canAmendDiagnosticCenterResult({
+      status: 'DELIVERED', hasSignedResult: true, isAssignedRadiologist: true,
+    })).toBe(true);
+    expect(canAmendDiagnosticCenterResult({
+      status: 'IN_PROGRESS', hasSignedResult: false, isAssignedRadiologist: true,
+    })).toBe(false);
+    expect(canAmendDiagnosticCenterResult({
+      status: 'DELIVERED', hasSignedResult: true, isAssignedRadiologist: false,
+    })).toBe(false);
+    expect(canAmendDiagnosticCenterResult({
+      status: 'CANCELLED', hasSignedResult: true, isAssignedRadiologist: true,
+    })).toBe(false);
+  });
+
 });
