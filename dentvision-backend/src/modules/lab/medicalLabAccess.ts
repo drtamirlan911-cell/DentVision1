@@ -42,6 +42,13 @@ export function medicalLabRoleAllows(
 }
 
 /** Effective organization finance authority: a personal DENY always wins. */
+/** Direct medical-lab sales cannot be billed after the order is cancelled. */
+export function medicalLabOrderAcceptsPayment(status: string): boolean {
+  return ['ordered', 'sample_collected', 'received', 'processing', 'result_ready', 'verified'].includes(
+    String(status || '').trim().toLowerCase(),
+  );
+}
+
 export function medicalLabCanManageFinance(
   roleKeys: readonly string[],
   policy: { permissions: readonly string[]; denied: readonly string[] },
