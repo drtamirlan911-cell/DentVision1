@@ -765,6 +765,7 @@ describe('payment creation server-side pricing and metadata protection', () => {
       .mockResolvedValueOnce([{ id: 'lab-branch-1' }])
       .mockResolvedValueOnce([{ priceMinor: 10000n, price: null }])
       .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: 'medical-order-cancelled' }])
       .mockResolvedValueOnce([cancelledOrder]);
 
     const { response, body } = await postPayment({
