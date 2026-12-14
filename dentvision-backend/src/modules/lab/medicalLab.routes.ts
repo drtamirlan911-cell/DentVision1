@@ -35,6 +35,8 @@ export const medicalLabLifecycleRouter = Router();
 medicalLabLifecycleRouter.use(authenticate);
 
 const STATUSES = ['draft', 'ordered', 'sample_collected', 'received', 'processing', 'result_ready', 'verified', 'cancelled'] as const;
+
+class MedicalLabPendingPaymentCancellationError extends Error {}
 const TRANSITIONS: Record<string, readonly string[]> = {
   draft: ['ordered', 'cancelled'],
   ordered: ['sample_collected', 'cancelled'],
@@ -1580,6 +1582,17 @@ medicalLabLifecycleRouter.post('/orders/:id/status', async (req: AuthRequest, re
       if (!locked[0] || locked[0].status !== order.status) {
         throw new Error('Medical laboratory order changed. Refresh and retry.');
       }
+      if (next === 'cancelled') {
+        const pendingPayment = await tx.payment.findFirst({
+          where: { refType: 'medical_lab_order', refId: order.id, status: 'pending' },
+          select: { id: true },
+        });
+        if (pendingPayment) {
+          throw new MedicalLabPendingPaymentCancellationError(
+            'Сначала проверьте состояние QR-платежа. Отмена заказа заблокирована, пока платёж остаётся ожидающим.',
+          );
+        }
+      }
 
       let changed: number;
       if (next === 'sample_collected') {
@@ -1696,7 +1709,16 @@ medicalLabLifecycleRouter.post('/orders/:id/status', async (req: AuthRequest, re
       publish('medicalLabOrder.assignment_revoked', { orderId: order.id, labId: order.labId, assignmentId: assignment.id, userId: req.user!.id });
     }
     return res.json({ ok: true, data: await getOrder(order.id) } satisfies ApiResponse);
-  } catch (e: any) { return res.status(400).json({ ok: false, error: e.message || 'Не удалось изменить статус' } satisfies ApiResponse); }
+  } catch (e: any) {
+    if (e instanceof MedicalLabPendingPaymentCancellationError) {
+      return res.status(409).json({
+        ok: false,
+        error: e.message,
+        code: 'MEDICAL_LAB_PAYMENT_PENDING_CANCELLATION_BLOCKED',
+      } satisfies ApiResponse);
+    }
+    return res.status(400).json({ ok: false, error: e.message || 'Не удалось изменить статус' } satisfies ApiResponse);
+  }
 });
 
 medicalLabLifecycleRouter.post('/orders/:id/results', async (req: AuthRequest, res) => {
