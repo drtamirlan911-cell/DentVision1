@@ -146,7 +146,7 @@ jobs:
               sudo mv "$source" "${source}.disabled-for-playwright"
               echo "Temporarily disabled unavailable apt source: $source"
             fi
-          done < <(sudo find /etc/apt -type f \\( -name '*.list' -o -name '*.sources' \\) -print0)
+          done < <(sudo find /etc/apt -type f \( -name '*.list' -o -name '*.sources' \) -print0)
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium webkit
       - run: npx prisma generate
