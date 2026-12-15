@@ -2,7 +2,7 @@ import { Router } from 'express';
 import prisma from '../../lib/prisma.js';
 import { authenticate } from '../../middleware/auth.js';
 import { requirePermission } from '../../middleware/rbac.js';
-import { uid } from '../../lib/helpers.js';
+import { writeAuditLog } from '../compliance/audit.service.js';
 import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js';
 import type { AuthRequest } from '../../types/index.js';
 import type { ApiResponse } from '../../types/index.js';
@@ -313,24 +313,24 @@ auditRouter.post('/backup', requirePermission('backup.read'), async (req: AuthRe
       ],
     };
 
-    await prisma.auditLog.create({
-      data: {
-        id: uid(),
-        userId: req.user!.id,
-        clinicId,
-        action: 'BACKUP_CREATED',
-        entity: 'clinic',
-        entityId: clinicId,
-        details: {
-          recordCounts: Object.fromEntries(
-            Object.entries(backup).filter(([key]) => !['metadata', 'exportedAt', 'clinicId', 'clinic', 'warnings'].includes(key))
-              .map(([key, value]) => [key, Array.isArray(value) ? value.length : 1]),
-          ),
-          scope: backup.metadata.scope,
-          branchCount: allowedBranchIds?.length ?? null,
-          excludedPatientRecords: backup.metadata.excludedPatientRecords,
-          excludedRecords: backup.metadata.excludedRecords,
-        },
+    await writeAuditLog({
+      userId: req.user!.id,
+      role: req.user!.role,
+      clinicId,
+      organizationId: req.user!.organizationId,
+      action: 'BACKUP_CREATED',
+      entity: 'clinic',
+      entityId: clinicId,
+      ip: req.ip || req.socket?.remoteAddress,
+      details: {
+        recordCounts: Object.fromEntries(
+          Object.entries(backup).filter(([key]) => !['metadata', 'exportedAt', 'clinicId', 'clinic', 'warnings'].includes(key))
+            .map(([key, value]) => [key, Array.isArray(value) ? value.length : 1]),
+        ),
+        scope: backup.metadata.scope,
+        branchCount: allowedBranchIds?.length ?? null,
+        excludedPatientRecords: backup.metadata.excludedPatientRecords,
+        excludedRecords: backup.metadata.excludedRecords,
       },
     });
 
