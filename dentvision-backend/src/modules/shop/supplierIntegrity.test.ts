@@ -14,6 +14,10 @@ const shopRoutes = readFileSync(
   resolve(process.cwd(), 'dentvision-backend/src/modules/shop/shop.routes.ts'),
   'utf8',
 );
+const productionCatalogBootstrap = readFileSync(
+  resolve(process.cwd(), 'dentvision-backend/prisma/bootstrap-production-catalog.ts'),
+  'utf8',
+);
 
 function routeBlock(start: string, end: string): string {
   const startAt = shopRoutes.indexOf(start);
@@ -35,18 +39,25 @@ describe('shop supplier catalogue integrity', () => {
   });
 
   it('keeps platform-curated products and hides supplier-owned products with a missing or ineligible supplier', () => {
-    expect(isMarketplaceProductVisible({ supplierId: null })).toBe(true);
+    expect(isMarketplaceProductVisible({ supplierId: null })).toBe(false);
+    expect(isMarketplaceProductVisible({ supplierId: null, ownBrand: true })).toBe(true);
     expect(isMarketplaceProductVisible({ supplierId: 'supplier-1', supplier: null })).toBe(false);
     expect(isMarketplaceProductVisible({ supplierId: 'supplier-1', supplier: { status: 'pending', isActive: true } })).toBe(false);
     expect(isMarketplaceProductVisible({ supplierId: 'supplier-1', supplier: { status: 'verified', isActive: false } })).toBe(false);
     expect(isMarketplaceProductVisible({ supplierId: 'supplier-1', supplier: { status: 'verified', isActive: true } })).toBe(true);
   });
 
+  it('requires explicit platform ownership for supplierless catalogue items', () => {
+    expect(isMarketplaceProductVisible({ supplierId: null, ownBrand: false })).toBe(false);
+    expect(isMarketplaceProductVisible({ supplierId: null, ownBrand: true })).toBe(true);
+    expect(productionCatalogBootstrap).toContain('ownBrand: true');
+  });
+
   it('builds a fail-closed supplier relation filter without hiding the platform-owned catalogue', () => {
     expect(verifiedSupplierRelationWhere()).toEqual({ isActive: true, status: { in: ['verified', 'official_partner'] } });
     expect(marketplaceSupplierVisibilityWhere()).toEqual({
       OR: [
-        { supplierId: null },
+        { supplierId: null, ownBrand: true },
         { supplier: { is: { isActive: true, status: { in: ['verified', 'official_partner'] } } } },
       ],
     });
