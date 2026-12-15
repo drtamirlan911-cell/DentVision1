@@ -158,6 +158,29 @@ describe('resolveAiToolAccess — identity', () => {
     expect(access.clinicId).toBe(CLINIC_ID);
     expect(resolveClinicAccess).not.toHaveBeenCalled();
   });
+
+  it('gives PLATFORM_OWNER global observability identity without AI execution tools', async () => {
+    userFindUnique.mockResolvedValue({ role: 'PLATFORM_OWNER' });
+
+    const access = await resolveAiToolAccess({ userId: USER_ID });
+
+    expect(access.role).toBe('PLATFORM_OWNER');
+    expect(access.clinicId).toBeNull();
+    expect(access.organizationId).toBeNull();
+    expect(access.allowed.size).toBe(0);
+    expect(resolveClinicAccess).not.toHaveBeenCalled();
+  });
+
+  it('still resolves a PLATFORM_OWNER through verified scoped membership in an active clinic', async () => {
+    arrange('PLATFORM_OWNER', 'OWNER', PERMS.OWNER);
+
+    const access = await resolveAiToolAccess({ userId: USER_ID, clinicId: CLINIC_ID });
+
+    expect(access.role).toBe('OWNER');
+    expect(access.clinicId).toBe(CLINIC_ID);
+    expect(access.allowed.has('getPatientCard')).toBe(true);
+    expect(resolveClinicAccess).toHaveBeenCalledWith(USER_ID, CLINIC_ID);
+  });
 });
 
 describe('resolveAiToolAccess — organization workspaces', () => {
