@@ -3658,3 +3658,10 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - This is an interim fail-closed control, not a completed return/refund workflow. The public return request stores line and quantity snapshots and suppliers can submit evidence, but platform adjudication → exact supplier allocation → financial reversal remains OPEN. Agreement-specific shipping treatment, commission clawback, payout holds, chargebacks, fiscal documents and webhook reconciliation are required before re-enabling refunds.
 - Delivery zone prices remain `PREVIEW_ONLY`; Marketplace DentCash redemption remains paused. No live payment, wallet, production/staging database, PHI, secret, legal signature or deployment was changed.
 - Parent source HEAD: `89d8ba7f654cb08bf26dc1a47021c905ef06251d`. Exact-head CI/QG/RB-034/Preview must pass on the new candidate before acceptance.
+
+
+## 2026-12-15 — Marketplace refund guard idempotency follow-up
+
+- Refined the fail-closed Marketplace refund guard to preserve retries of an already committed refund using the exact original `Idempotency-Key`. The API checks for the existing refund key before denying a new order refund; the refund service performs the authoritative duplicate check under its payment advisory lock before the Marketplace deny.
+- New Marketplace refunds with a new key remain blocked until the platform approves concrete return line/quantity allocations. This avoids duplicate processing while retaining the seller-ledger protection. The route and service unit tests cover the no-new-refund boundary and replay semantics.
+- This is still not the full return adjudication/settlement workflow. New line-based refund requests, seller recovery, commission reversal, chargebacks and payout/fiscal reconciliation remain open.

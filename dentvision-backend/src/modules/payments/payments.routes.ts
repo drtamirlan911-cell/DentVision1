@@ -2108,16 +2108,31 @@ paymentsRouter.post('/:id/refund', authenticate, async (req: AuthRequest, res) =
     if (!(await assertPaymentOwner(req, payment))) {
       return res.status(403).json({ ok: false, error: 'Нет доступа к платежу' } satisfies ApiResponse);
     }
-    // Marketplace refunds must be tied to a platform-adjudicated return with
-    // canonical order-line and supplier allocations. A buyer return request is
-    // evidence only; this generic amount-based endpoint must not debit an
-    // arbitrary seller ledger in a multi-seller order.
+
+    const idempotencyKey = String(req.headers['idempotency-key'] || '').trim();
+    if (!idempotencyKey) {
+      return res.status(400).json({ ok: false, error: 'Idempotency-Key обязателен для возврата' } satisfies ApiResponse);
+    }
     if (payment.refType === 'order' || payment.refType === 'shop_order') {
-      return res.status(409).json({
-        ok: false,
-        error: 'Возврат Marketplace-заказа доступен после проверки и утверждения возврата по конкретным позициям платформой.',
-        code: 'SHOP_REFUND_REQUIRES_RETURN_ADJUDICATION',
-      } satisfies ApiResponse);
+      // Allow a retry only when this exact key already committed a refund.
+      // New Marketplace refunds require an approved line/supplier allocation.
+      const previousRefunds = await prisma.transaction.findMany({
+        where: { type: 'refund', refType: 'payment', refId: payment.id },
+        select: { meta: true },
+      });
+      const alreadyProcessed = previousRefunds.some((row) => {
+        const meta = row.meta && typeof row.meta === 'object' && !Array.isArray(row.meta)
+          ? row.meta as Record<string, unknown>
+          : {};
+        return meta.refundKey === idempotencyKey;
+      });
+      if (!alreadyProcessed) {
+        return res.status(409).json({
+          ok: false,
+          error: 'Возврат Marketplace-заказа доступен после проверки и утверждения возврата по конкретным позициям платформой.',
+          code: 'SHOP_REFUND_REQUIRES_RETURN_ADJUDICATION',
+        } satisfies ApiResponse);
+      }
     }
     if (payment.refType === 'partner_branch_subscription_invoice') {
       return res.status(409).json({
@@ -2128,11 +2143,6 @@ paymentsRouter.post('/:id/refund', authenticate, async (req: AuthRequest, res) =
     }
     const clinicId = clinicPaymentScope(payment);
     if (clinicId && !(await requireClinicPaymentWritable(req, res, clinicId))) return;
-
-    const idempotencyKey = String(req.headers['idempotency-key'] || '').trim();
-    if (!idempotencyKey) {
-      return res.status(400).json({ ok: false, error: 'Idempotency-Key обязателен для возврата' } satisfies ApiResponse);
-    }
 
     let amountMinor: bigint | null = null;
     if (req.body?.amountMinor !== undefined && req.body?.amountMinor !== null) {

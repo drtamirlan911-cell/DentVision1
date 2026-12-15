@@ -45,16 +45,6 @@ export async function refundPayment(
       throw new PaymentRefundError('NOT_REFUNDABLE', 'Возврат возможен только для оплаченного платежа');
     }
 
-    // Marketplace seller rows can be reversed only from an approved return
-    // allocated to concrete order lines and suppliers. An arbitrary amount
-    // cannot safely select ledger rows in a mixed-seller order.
-    if (payment.refType === 'order' || payment.refType === 'shop_order') {
-      throw new PaymentRefundError(
-        'NOT_REFUNDABLE',
-        'Возврат Marketplace-заказа требует утверждённого построчного решения платформы',
-      );
-    }
-
     const previous = await tx.transaction.findMany({
       where: { type: 'refund', refType: 'payment', refId: paymentId },
       select: { id: true, amount: true, meta: true },
@@ -64,6 +54,16 @@ export async function refundPayment(
     if (duplicate) {
       const updated = await tx.payment.findUniqueOrThrow({ where: { id: paymentId } });
       return { payment: updated, refund: duplicate, alreadyProcessed: true };
+    }
+
+    // Preserve exact retries of previously committed refunds. Any new key
+    // for a Marketplace order still fails closed until platform adjudication
+    // supplies concrete returned-line and supplier allocations.
+    if (payment.refType === 'order' || payment.refType === 'shop_order') {
+      throw new PaymentRefundError(
+        'NOT_REFUNDABLE',
+        'Возврат Marketplace-заказа требует утверждённого построчного решения платформы',
+      );
     }
 
     const refunded = previous.reduce((sum, row) => sum + row.amount, 0n);

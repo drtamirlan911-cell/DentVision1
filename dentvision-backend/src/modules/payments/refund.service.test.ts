@@ -487,10 +487,50 @@ describe('refundPayment', () => {
       meta: { userId: 'buyer-1' },
     });
 
+    tx.transaction.findMany.mockReset().mockResolvedValueOnce([]);
+
     await expect(refundPayment('shop-payment-1', 5_000n, 'shop-partial', 'return request'))
       .rejects.toMatchObject({ code: 'NOT_REFUNDABLE' });
 
-    expect(tx.transaction.findMany).not.toHaveBeenCalled();
+    expect(tx.transaction.findMany).toHaveBeenCalledTimes(1);
+    expect(tx.transaction.findMany).toHaveBeenCalledWith({
+      where: { type: 'refund', refType: 'payment', refId: 'shop-payment-1' },
+      select: { id: true, amount: true, meta: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(tx.transaction.create).not.toHaveBeenCalled();
+    expect(tx.wallet.update).not.toHaveBeenCalled();
+    expect(tx.wallet.updateMany).not.toHaveBeenCalled();
+    expect(tx.payment.update).not.toHaveBeenCalled();
+  });
+
+  it('replays an already committed Marketplace refund key without opening a new refund', async () => {
+    tx.payment.findUnique.mockResolvedValueOnce({
+      id: 'shop-payment-1',
+      amount: 10_000n,
+      currency: 'KZT',
+      status: 'paid',
+      refType: 'order',
+      refId: 'shop-order-1',
+      meta: { userId: 'buyer-1' },
+    });
+    tx.payment.findUniqueOrThrow.mockResolvedValueOnce({
+      id: 'shop-payment-1',
+      amount: 10_000n,
+      currency: 'KZT',
+      status: 'paid',
+      refType: 'order',
+      refId: 'shop-order-1',
+    });
+    tx.transaction.findMany.mockReset().mockResolvedValueOnce([
+      { id: 'shop-refund-1', amount: 5_000n, meta: { refundKey: 'shop-existing-key' } },
+    ]);
+
+    const result = await refundPayment('shop-payment-1', 5_000n, 'shop-existing-key', 'retry');
+
+    expect(result.alreadyProcessed).toBe(true);
+    expect(result.refund.id).toBe('shop-refund-1');
+    expect(tx.transaction.findMany).toHaveBeenCalledTimes(1);
     expect(tx.transaction.create).not.toHaveBeenCalled();
     expect(tx.wallet.update).not.toHaveBeenCalled();
     expect(tx.wallet.updateMany).not.toHaveBeenCalled();

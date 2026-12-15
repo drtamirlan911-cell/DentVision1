@@ -23,6 +23,7 @@ const m = vi.hoisted(() => ({
   partnerBranchInvoiceFindUnique: vi.fn(),
   partnerBranchInvoiceUpdate: vi.fn(),
   paymentFindFirst: vi.fn(),
+  transactionFindMany: vi.fn(),
   transaction: vi.fn(),
   queryRawUnsafe: vi.fn(),
   orderFindUnique: vi.fn(),
@@ -52,6 +53,7 @@ const m = vi.hoisted(() => ({
 vi.mock('../../lib/prisma.js', () => ({
   default: {
     payment: { create: m.paymentCreate, findUnique: m.paymentFindUnique, updateMany: m.paymentUpdateMany },
+    transaction: { findMany: m.transactionFindMany },
     order: { findUnique: m.orderFindUnique },
     labOrder: { findUnique: m.labOrderFindUnique, update: m.labOrderUpdate },
     course: { findUnique: m.courseFindUnique },
@@ -1441,6 +1443,7 @@ describe('legacy platform payment ownership', () => {
       meta: { userId: 'untrusted-legacy-user' },
     });
     m.orderFindUnique.mockResolvedValueOnce({ userId: 'authenticated-user' });
+    m.transactionFindMany.mockResolvedValueOnce([]);
 
     const { response, body } = await postRefund('shop-payment-1');
 
@@ -1452,6 +1455,10 @@ describe('legacy platform payment ownership', () => {
     expect(m.orderFindUnique).toHaveBeenCalledWith({
       where: { id: 'shop-order-1' },
       select: { userId: true },
+    });
+    expect(m.transactionFindMany).toHaveBeenCalledWith({
+      where: { type: 'refund', refType: 'payment', refId: 'shop-payment-1' },
+      select: { meta: true },
     });
     expect(m.transaction).not.toHaveBeenCalled();
     expect(m.paymentUpdateMany).not.toHaveBeenCalled();
