@@ -15,7 +15,7 @@ describe('auth and diagnostics endpoint security contracts', () => {
     expect(authMe).not.toContain('const activeMembership = memberships[0] || null;');
   });
   it('rotates only the current session on clinic switch and clears platform-owner context safely', () => {
-    expect((auth.match(/authRouter\\.post\\('\\/switch-clinic'/g) || [])).toHaveLength(1);
+    expect((auth.match(/authRouter\.post\('\/switch-clinic'/g) || [])).toHaveLength(1);
     expect(auth).toContain("authRouter.post('/switch-clinic', authenticate");
     expect(auth).toContain('const rawClinicId = req.body?.clinicId');
     expect(auth).toContain("const clinicId = typeof rawClinicId === 'string' && rawClinicId.trim() ? rawClinicId.trim() : null;");
