@@ -709,6 +709,7 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
                          const refundedRaw = String(payment.refundedMinor ?? '0')
                          const refundedMinor = /^\\d+$/.test(refundedRaw) ? refundedRaw : '0'
                          const draft = refundDrafts[payment.id]
+                         const parsedAmountMinor = draft ? parseTengeAmountToMinor(draft.amountTenge) : null
                          if (!remainingIsValid || remainingMinor <= 0n) {
                            return <p className="text-xs text-txt-muted">Нет доступного остатка для возврата. Сверьте платёж и возвратные операции.</p>
                          }
@@ -763,15 +764,14 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
                                </Button>
                                <Button size="sm" variant="primary"
                                  disabled={refundMutation.isPending
-                                   || amountMinor === null
-                                   || BigInt(amountMinor || '0') > remainingMinor
+                                   || parsedAmountMinor === null
+                                   || BigInt(parsedAmountMinor || '0') > remainingMinor
                                    || draft.reason.trim().length < 10}
                                  onClick={() => {
-                                   const amountMinor = parseTengeAmountToMinor(draft.amountTenge)
-                                   if (!amountMinor || BigInt(amountMinor) > remainingMinor) return
+                                   if (!parsedAmountMinor || BigInt(parsedAmountMinor) > remainingMinor) return
                                    refundMutation.mutate({
                                      paymentId: payment.id,
-                                     amountMinor,
+                                     amountMinor: parsedAmountMinor,
                                      reason: draft.reason.trim(),
                                      idempotencyKey: draft.idempotencyKey,
                                    })
