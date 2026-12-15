@@ -445,8 +445,19 @@ authRouter.post('/login', async (req, res) => {
     const isPasswordValid = await comparePassword(password, user.password);
     if (!isPasswordValid) { await recordFailedAttempt(email, ip); const { remainingAttempts: remaining } = await checkLoginAttempts(email, ip); return res.status(401).json({ ok: false, error: 'Неверный email или пароль', remainingAttempts: remaining }); }
     await resetAttempts(email, ip);
-    const response: ApiResponse = { ok: true, data: await buildSignInPayload(user, req, res) };
-    await writeAuditLog({ userId: user.id, role: user.role, action: 'auth.login', entity: 'user', entityId: user.id, ip: String(ip) }); res.json(response);
+    const signInData = await buildSignInPayload(user, req, res);
+    const response: ApiResponse = { ok: true, data: signInData };
+    await writeAuditLog({
+      userId: user.id,
+      role: signInData.effectiveRole,
+      clinicId: signInData.user.clinicId,
+      organizationId: signInData.user.organizationId,
+      action: 'auth.login',
+      entity: 'user',
+      entityId: user.id,
+      ip: String(ip),
+    });
+    res.json(response);
   } catch (error) { clearAuthCookies(res); res.status(500).json({ ok: false, error: 'Ошибка при входе' }); }
 });
 
@@ -470,8 +481,18 @@ authRouter.post('/google', async (req, res) => {
     }
     if (!user) return res.status(500).json({ ok: false, error: 'Не удалось создать аккаунт' });
     if (!user.isActive) return res.status(403).json({ ok: false, error: 'Учётная запись отключена. Обратитесь к владельцу платформы.', code: 'ACCOUNT_DISABLED' });
-    await writeAuditLog({ userId: user.id, role: user.role, action: isNewAccount ? 'auth.google_signup' : 'auth.google_login', entity: 'user', entityId: user.id, ip: req.ip || req.socket?.remoteAddress });
-    return res.json({ ok: true, data: await buildSignInPayload(user, req, res) });
+    const signInData = await buildSignInPayload(user, req, res);
+    await writeAuditLog({
+      userId: user.id,
+      role: signInData.effectiveRole,
+      clinicId: signInData.user.clinicId,
+      organizationId: signInData.user.organizationId,
+      action: isNewAccount ? 'auth.google_signup' : 'auth.google_login',
+      entity: 'user',
+      entityId: user.id,
+      ip: req.ip || req.socket?.remoteAddress,
+    });
+    return res.json({ ok: true, data: signInData });
   } catch (error) { clearAuthCookies(res); const status = (error as GoogleAuthError)?.status; if (status) return res.status(status).json({ ok: false, error: (error as Error).message }); console.error('[auth/google]', error); return res.status(500).json({ ok: false, error: 'Ошибка входа через Google' }); }
 });
 
