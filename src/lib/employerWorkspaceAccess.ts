@@ -27,6 +27,6 @@ export function resolveEmployerWorkspaceAccess(
 export function isEmployerOwnerWorkspaceRole(role?: string | null): boolean {
   return String(role || '')
     .toLowerCase()
-    .split(/[\\s,]+/)
+    .split(/[\s,]+/)
     .some((token) => token === 'employer_owner' || token === 'employer.owner')
 }
