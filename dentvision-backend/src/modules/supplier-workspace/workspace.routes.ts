@@ -857,7 +857,7 @@ supplierWorkspaceRouter.patch('/orders/:id/status', requireSupplierWrite, async 
           details: { supplierId: req.user!.supplierId, refundPending: false },
           userId: req.user!.id,
         }).catch(() => {});
-        return res.json({ ok: true, data: updatedOrder, refundPending: false } satisfies ApiResponse);
+        return res.json({ ok: true, data: updatedOrder, refundPending: false } satisfies ApiResponse & { refundPending: boolean });
       } catch (refundError) {
         console.error('[supplier order cancellation DentCash refund]', safeErrorKind(refundError));
         await prisma.order.update({
@@ -880,7 +880,7 @@ supplierWorkspaceRouter.patch('/orders/:id/status', requireSupplierWrite, async 
           details: { supplierId: req.user!.supplierId, refundPending: true },
           userId: req.user!.id,
         }).catch(() => {});
-        return res.status(202).json({ ok: true, data: order, refundPending: true, code: 'SUPPLIER_CANCELLATION_REFUND_PENDING' } satisfies ApiResponse);
+        return res.status(202).json({ ok: true, data: order, refundPending: true, code: 'SUPPLIER_CANCELLATION_REFUND_PENDING' } satisfies ApiResponse & { refundPending: boolean; code: string });
       }
     }
 
@@ -1036,7 +1036,7 @@ supplierWorkspaceRouter.get('/products', async (req: AuthRequest, res) => {
 
 supplierWorkspaceRouter.post('/products', requireSupplierWrite, async (req: AuthRequest, res) => {
   const parsed = parseSupplierProductInput(req.body, 'create');
-  if (!parsed.ok) {
+  if (parsed.ok === false) {
     return res.status(400).json({ ok: false, error: parsed.error, code: 'SUPPLIER_PRODUCT_INVALID' } satisfies ApiResponse);
   }
 
@@ -1045,7 +1045,7 @@ supplierWorkspaceRouter.post('/products', requireSupplierWrite, async (req: Auth
       data: {
         id: uid(),
         ...parsed.data,
-        supplierId: req.user!.supplierId,
+        supplier: { connect: { id: req.user!.supplierId! } },
       },
     });
     return res.status(201).json({ ok: true, data: product } satisfies ApiResponse);
@@ -1065,7 +1065,7 @@ supplierWorkspaceRouter.patch('/products/:id', requireSupplierWrite, async (req:
     }
 
     const parsed = parseSupplierProductInput(req.body, 'update');
-    if (!parsed.ok) {
+    if (parsed.ok === false) {
       return res.status(400).json({ ok: false, error: parsed.error, code: 'SUPPLIER_PRODUCT_INVALID' } satisfies ApiResponse);
     }
 

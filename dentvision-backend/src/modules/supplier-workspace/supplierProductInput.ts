@@ -12,8 +12,14 @@ export type SupplierProductWriteData = {
   ownBrand?: boolean;
 };
 
-export type SupplierProductParseResult =
-  | { ok: true; data: SupplierProductWriteData }
+export type SupplierProductCreateData = SupplierProductWriteData & {
+  name: string;
+  price: number;
+  stock: number;
+};
+
+export type SupplierProductParseResult<T extends SupplierProductWriteData = SupplierProductWriteData> =
+  | { ok: true; data: T }
   | { ok: false; error: string };
 
 const MAX_PRISMA_INT = 2_147_483_647;
@@ -63,10 +69,12 @@ function readOptionalText(
  * to Prisma Int values; price must be positive so a supplier cannot reduce
  * the checkout total with a negative catalogue price.
  */
+export function parseSupplierProductInput(value: unknown, mode: 'create'): SupplierProductParseResult<SupplierProductCreateData>;
+export function parseSupplierProductInput(value: unknown, mode: 'update'): SupplierProductParseResult<SupplierProductWriteData>;
 export function parseSupplierProductInput(
   value: unknown,
   mode: 'create' | 'update',
-): SupplierProductParseResult {
+): SupplierProductParseResult<SupplierProductCreateData | SupplierProductWriteData> {
   if (!isRecord(value)) return { ok: false, error: 'Переданы некорректные данные товара' };
 
   const data: SupplierProductWriteData = {};
@@ -125,5 +133,9 @@ export function parseSupplierProductInput(
     return { ok: false, error: 'Укажите хотя бы одно поле для изменения' };
   }
 
+  if (mode === 'create') {
+    // The create branch requires name/price above and always materializes stock.
+    return { ok: true, data: data as SupplierProductCreateData };
+  }
   return { ok: true, data };
 }
