@@ -174,3 +174,35 @@ describe('diagnostic partner team visibility by role', () => {
     }
   })
 })
+
+
+describe('partner workspace navigation uniqueness', () => {
+  it.each([
+    ['DIAGNOSTIC_CENTER', 'diagnostic_owner'],
+    ['DIAGNOSTIC_CENTER', 'diagnostic_admin'],
+    ['DIAGNOSTIC_CENTER', 'diagnostic_manager'],
+    ['DIAGNOSTIC_CENTER', 'diagnostic.cashier'],
+    ['DIAGNOSTIC_CENTER', 'cashier'],
+    ['DIAGNOSTIC_CENTER', 'diagnostic_reception'],
+    ['DIAGNOSTIC_CENTER', 'diagnostic_operator'],
+    ['LABORATORY', 'medical_lab.owner'],
+    ['LABORATORY', 'medical_lab.finance'],
+    ['LABORATORY', 'dental_lab.owner'],
+    ['LABORATORY', 'dental_lab.technician'],
+    ['SUPPLIER', 'supplier.owner'],
+    ['SUPPLIER', 'supplier.manager'],
+    ['SUPPLIER_COMPANY', 'supplier.seller'],
+    ['EMPLOYER', 'employer.owner'],
+    ['EMPLOYER', 'employer.recruiter'],
+    ['EMPLOYER', 'employer.viewer'],
+    ['LECTURER', 'lecturer'],
+    ['ACADEMY', 'academy_owner'],
+    ['PARTNER', 'partner'],
+  ])('has unique visible section IDs and destinations for %s / %s', (scope, role) => {
+    const items = getWorkspaceNavigationGroups(scope, role).flatMap((group) => group.items)
+    const ids = items.map((item) => item.id)
+    const destinations = items.map((item) => item.path)
+    expect(new Set(ids).size, 'duplicate section IDs').toBe(ids.length)
+    expect(new Set(destinations).size, 'duplicate navigation destinations').toBe(destinations.length)
+  })
+})

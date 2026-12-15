@@ -391,7 +391,6 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
   }
 
   return getPartnerWorkspaceNavigationGroups(scope, role)
-  return []
 }
 
 /** True when the role menu already contains the exact destination used by its workspace shortcut. */
