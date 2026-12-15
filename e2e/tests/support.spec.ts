@@ -12,9 +12,9 @@ function auth(token: string) {
   return { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
 }
 
-async function login(context: APIRequestContext, email: string): Promise<string> {
+async function login(context: APIRequestContext, email: string, password = PASSWORD): Promise<string> {
   const response = await context.post('/api/auth/login', {
-    data: { email, password: PASSWORD },
+    data: { email, password },
   });
   expect(response.ok(), `login failed for ${email}: ${response.status()}`).toBeTruthy();
 
@@ -49,9 +49,11 @@ test.describe('Ecosystem support API', () => {
   let ownerA!: AuthenticatedUser;
   let ownerB!: AuthenticatedUser;
   let support!: AuthenticatedUser;
+  let superAdmin!: AuthenticatedUser;
   let ownerAContext: APIRequestContext | undefined;
   let ownerBContext: APIRequestContext | undefined;
   let supportContext: APIRequestContext | undefined;
+  let superAdminContext: APIRequestContext | undefined;
   let anonymous: APIRequestContext | undefined;
 
   test.beforeAll(async () => {
@@ -60,17 +62,20 @@ test.describe('Ecosystem support API', () => {
     ownerAContext = await apiRequest.newContext({ baseURL: BASE_URL });
     ownerBContext = await apiRequest.newContext({ baseURL: BASE_URL });
     supportContext = await apiRequest.newContext({ baseURL: BASE_URL });
+    superAdminContext = await apiRequest.newContext({ baseURL: BASE_URL });
     anonymous = await apiRequest.newContext({ baseURL: BASE_URL });
 
-    const [ownerAToken, ownerBToken, supportToken] = await Promise.all([
+    const [ownerAToken, ownerBToken, supportToken, superAdminToken] = await Promise.all([
       login(ownerAContext, 'owner-a@test.com'),
       login(ownerBContext, 'owner-b@test.com'),
       login(supportContext, 'support@test.com'),
+      login(superAdminContext, 'superadmin@test.com'),
     ]);
 
     ownerA = { context: ownerAContext, token: ownerAToken };
     ownerB = { context: ownerBContext, token: ownerBToken };
     support = { context: supportContext, token: supportToken };
+    superAdmin = { context: superAdminContext, token: superAdminToken };
   });
 
   test.afterAll(async () => {
@@ -78,6 +83,7 @@ test.describe('Ecosystem support API', () => {
       ownerAContext?.dispose(),
       ownerBContext?.dispose(),
       supportContext?.dispose(),
+      superAdminContext?.dispose(),
       anonymous?.dispose(),
     ]);
   });
@@ -172,5 +178,86 @@ test.describe('Ecosystem support API', () => {
 
     const queueResponse = await anonymous.get('/api/support/queue');
     expect(queueResponse.status()).toBe(401);
+  });
+  test('SUPPORT-E2E-006: assigned cases are visible only to the owner and Super Admin', async () => {
+    const ticket = await createTicket(ownerA);
+    const email = 'support-assignment-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '@test.invalid';
+    const createResponse = await superAdmin.context.post('/api/admin/support', {
+      headers: auth(superAdmin.token),
+      data: { name: 'Support Assignment E2E', email },
+    });
+    expect(createResponse.status(), await createResponse.text()).toBe(201);
+    const createBody = await createResponse.json();
+    const createdUser = createBody.data ?? createBody;
+    expect(typeof createdUser.id).toBe('string');
+    expect(typeof createdUser.tempPassword).toBe('string');
+
+    const secondSupportContext = await apiRequest.newContext({ baseURL: BASE_URL });
+    try {
+      const secondSupportToken = await login(secondSupportContext, email, createdUser.tempPassword as string);
+      const secondSupport: AuthenticatedUser = { context: secondSupportContext, token: secondSupportToken };
+
+      const assignResponse = await support.context.patch('/api/support/tickets/' + ticket.id, {
+        headers: auth(support.token),
+        data: { assigneeUserId: createdUser.id },
+      });
+      expect(assignResponse.status()).toBe(200);
+
+      const firstStaffQueueResponse = await support.context.get('/api/support/queue?page=1&limit=100', {
+        headers: auth(support.token),
+      });
+      expect(firstStaffQueueResponse.status()).toBe(200);
+      const firstStaffQueueBody = await firstStaffQueueResponse.json();
+      const firstStaffQueue = firstStaffQueueBody.data ?? firstStaffQueueBody;
+      expect(firstStaffQueue.tickets.some((item: { id: string }) => item.id === ticket.id)).toBe(false);
+
+      const forbiddenDetail = await support.context.get('/api/support/tickets/' + ticket.id, {
+        headers: auth(support.token),
+      });
+      expect(forbiddenDetail.status()).toBe(403);
+      const forbiddenReply = await support.context.post('/api/support/tickets/' + ticket.id + '/messages', {
+        headers: auth(support.token),
+        data: { body: 'Attempt to reply to another assigned support ticket' },
+      });
+      expect(forbiddenReply.status()).toBe(403);
+      const forbiddenUpdate = await support.context.patch('/api/support/tickets/' + ticket.id, {
+        headers: auth(support.token),
+        data: { priority: 'HIGH' },
+      });
+      expect(forbiddenUpdate.status()).toBe(403);
+
+      const ownerQueueResponse = await secondSupport.context.get('/api/support/queue?page=1&limit=100', {
+        headers: auth(secondSupport.token),
+      });
+      expect(ownerQueueResponse.status()).toBe(200);
+      const ownerQueueBody = await ownerQueueResponse.json();
+      const ownerQueue = ownerQueueBody.data ?? ownerQueueBody;
+      expect(ownerQueue.tickets.some((item: { id: string }) => item.id === ticket.id)).toBe(true);
+
+      const ownerDetail = await secondSupport.context.get('/api/support/tickets/' + ticket.id, {
+        headers: auth(secondSupport.token),
+      });
+      expect(ownerDetail.status()).toBe(200);
+      const rootDetail = await superAdmin.context.get('/api/support/tickets/' + ticket.id, {
+        headers: auth(superAdmin.token),
+      });
+      expect(rootDetail.status()).toBe(200);
+
+      const closeAndReturn = await superAdmin.context.patch('/api/support/tickets/' + ticket.id, {
+        headers: auth(superAdmin.token),
+        data: { status: 'CLOSED', assigneeUserId: support.token ? (await support.context.get('/api/auth/me', { headers: auth(support.token) })).json().then((body: any) => (body.data ?? body).user?.id ?? (body.data ?? body).id) : null },
+      });
+      expect(closeAndReturn.status()).toBe(200);
+      const secondaryAfterHandoff = await secondSupport.context.get('/api/support/tickets/' + ticket.id, {
+        headers: auth(secondSupport.token),
+      });
+      expect(secondaryAfterHandoff.status()).toBe(403);
+      const deleteResponse = await superAdmin.context.delete('/api/admin/support/' + createdUser.id, {
+        headers: auth(superAdmin.token),
+      });
+      expect(deleteResponse.status()).toBe(200);
+    } finally {
+      await secondSupportContext.dispose();
+    }
   });
 });
