@@ -893,6 +893,7 @@ export async function resetPlatformAdminPassword(id: string): Promise<{ tempPass
   return apiRequest(`/api/admin/platform-admins/${id}/reset-password`, { method: 'POST', body: '{}' });
 }
 export async function expireAdminSupportSessions(id: string): Promise<{ sessionsRevoked: number }> { return apiRequest(`/api/admin/support/${id}/sessions/expire-all`, { method: 'POST', body: '{}' }); }
+export async function resetAdminSupportPassword(id: string): Promise<{ id: string; name: string; tempPassword: string; sessionsRevoked: number }> { return apiRequest(`/api/admin/support/${id}/reset-password`, { method: 'POST', body: '{}' }); }
 export async function getComplianceDashboard(): Promise<any> { return apiRequest('/api/compliance/dashboard'); }
 export async function getSessions(): Promise<any> { return apiRequest('/api/compliance/sessions'); }
 export async function expireSession(id: string): Promise<any> { return apiRequest(`/api/compliance/sessions/${id}/expire`, { method: 'POST', body: '{}' }); }
