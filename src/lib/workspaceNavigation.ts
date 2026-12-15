@@ -235,10 +235,10 @@ export function getWorkspaceHomeTarget(source: WorkspaceHomeSource): WorkspaceHo
     case 'SUPPLIER_COMPANY':
       return { scopeType: 'SUPPLIER', path: '/supplier', label: 'Кабинет поставщика' }
     case 'LECTURER':
-      return { scopeType, path: '/school/workspace', label: 'Кабинет преподавателя' }
+      return { scopeType, path: '/school/workspace?tab=courses', label: 'Кабинет преподавателя' }
     case 'ACADEMY':
       return isAcademyOwnerRole(roleKey)
-        ? { scopeType, path: '/academy/workspace', label: 'Кабинет академии' }
+        ? { scopeType, path: '/academy/workspace?tab=courses', label: 'Кабинет академии' }
         : null
     case 'EMPLOYER':
       return { scopeType, path: '/employer', label: 'Кабинет работодателя' }

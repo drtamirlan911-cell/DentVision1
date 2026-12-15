@@ -748,11 +748,21 @@ describe('partner workspace navigation clarity', () => {
     ['LABORATORY', 'dental_technician'],
     ['EMPLOYER', 'employer_owner'],
     ['PARTNER', 'partner'],
+    ['LECTURER', 'lecturer'],
+    ['ACADEMY', 'academy_owner'],
   ])('does not add a separate home shortcut when %s / %s already has that destination in the role menu', (scope, role) => {
     const home = getWorkspaceHomeTarget({ scopeType: scope, roleKey: role })
     const groups = getWorkspaceNavigationGroups(scope, role)
     expect(home).not.toBeNull()
     expect(hasExactWorkspaceNavigationTarget(groups, home!.path)).toBe(true)
+  })
+
+  it('does not keep a separate overview link for lecturer or Academy when courses is the default screen', () => {
+    for (const [scope, role] of [['LECTURER', 'lecturer'], ['ACADEMY', 'academy_owner']]) {
+      const home = getWorkspaceHomeTarget({ scopeType: scope, roleKey: role })
+      const groups = getWorkspaceNavigationGroups(scope, role)
+      expect(hasExactWorkspaceNavigationTarget(groups, home!.path)).toBe(true)
+    }
   })
 
   it('keeps the supplier overview shortcut because it is not the same as the sales tab', () => {
