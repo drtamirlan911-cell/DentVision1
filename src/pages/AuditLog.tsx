@@ -57,6 +57,8 @@ export default function AuditLog() {
   useEffect(() => {
     if (!canLoadAudit) {
       setLogs([]);
+      setPageCount(0);
+      setTotalRecords(0);
       setLoading(false);
       return;
     }
@@ -129,7 +131,7 @@ export default function AuditLog() {
               Обновить
             </Button>
             <Button className="min-h-11" variant="primary" icon={<Download size={14} />} onClick={exportLogs}>
-              Экспорт CSV
+              Экспорт страницы CSV
             </Button>
           </div>
         }
