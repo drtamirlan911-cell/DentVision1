@@ -1,4 +1,5 @@
 import prisma from '../../lib/prisma.js';
+import { buildSupplierOrderCandidatesQuery } from './supplierOrderLookup.js';
 import { getOrCreateWallet } from '../finance/finance.service.js';
 import { availableBalanceMinor } from '../finance/payout.service.js';
 import { projectSupplierFulfillmentDelivery } from './supplierOrderDeliveryProjection.js';
@@ -71,14 +72,20 @@ export async function getSupplierOrders(supplierId: string) {
   const productIds = new Set(products.map((p) => p.id));
   const nameById = Object.fromEntries(products.map((p) => [p.id, p.name]));
 
-  const orders = await prisma.order.findMany({
-    orderBy: { createdAt: 'desc' },
-    take: 200,
-    include: {
-      clinic: { select: { id: true, name: true, city: true } },
-      user: { select: { id: true, firstName: true, lastName: true } },
-    },
-  });
+  const orderCandidates = await prisma.$queryRaw<Array<{ id: string }>>(
+    buildSupplierOrderCandidatesQuery(supplierId, [...productIds]),
+  );
+  const candidateOrderIds = orderCandidates.map((candidate) => candidate.id);
+  const orders = candidateOrderIds.length > 0
+    ? await prisma.order.findMany({
+        where: { id: { in: candidateOrderIds } },
+        orderBy: { createdAt: 'desc' },
+        include: {
+          clinic: { select: { id: true, name: true, city: true } },
+          user: { select: { id: true, firstName: true, lastName: true } },
+        },
+      })
+    : [];
 
   const shipments = orders.length > 0
     ? await prisma.supplierShipment.findMany({

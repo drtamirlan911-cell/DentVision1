@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { buildSupplierOrderCandidatesQuery } from './supplierOrderLookup.js';
+
+describe('supplier order candidate lookup', () => {
+  it('applies the 200-order limit after matching the seller line snapshot', () => {
+    const query = buildSupplierOrderCandidatesQuery('supplier-a', ['product-a', 'product-b']);
+
+    expect(query.sql).toContain('FROM "orders" AS o');
+    expect(query.sql).toContain('jsonb_array_elements');
+    expect(query.sql).toContain('line.value->>\'supplier_id\'');
+    expect(query.sql).toContain('line.value->>\'supplierId\'');
+    expect(query.sql).toContain('ORDER BY o."createdAt" DESC');
+    expect(query.sql).toContain('LIMIT 200');
+    expect(query.values).toContain('supplier-a');
+    expect(query.values).toContain('product-a');
+    expect(query.values).toContain('product-b');
+    expect(query.sql.indexOf('WHERE EXISTS')).toBeLessThan(query.sql.indexOf('LIMIT 200'));
+  });
+
+  it('preserves legacy seller ownership without overriding explicit line snapshots', () => {
+    const query = buildSupplierOrderCandidatesQuery('supplier-a', ['legacy-product']);
+
+    expect(query.sql).toContain('NULLIF(BTRIM(o."supplierId"), \'\') =');
+    expect(query.sql).toContain('NULLIF(BTRIM(o."supplierId"), \'\') IS NULL');
+    expect(query.sql).toContain('line.value->>\'productId\'');
+    expect(query.values).toContain('legacy-product');
+  });
+
+  it('keeps seller and product identifiers parameterized', () => {
+    const unsafe = "sku-a'); DELETE FROM orders; --";
+    const query = buildSupplierOrderCandidatesQuery("seller'); --", [unsafe]);
+
+    expect(query.sql).not.toContain(unsafe);
+    expect(query.sql).not.toContain("seller'); --");
+    expect(query.values).toContain(unsafe);
+    expect(query.values).toContain("seller'); --");
+  });
+
+  it('does not emit an empty IN clause when a supplier has no current products', () => {
+    const query = buildSupplierOrderCandidatesQuery('supplier-a', []);
+
+    expect(query.sql).not.toContain('IN ()');
+    expect(query.values).toContain('supplier-a');
+  });
+
+  it('wires the supplier dashboard to the seller-scoped candidate query', () => {
+    const dashboard = readFileSync(
+      resolve(process.cwd(), 'dentvision-backend/src/modules/supplier-workspace/supplierDashboard.ts'),
+      'utf8',
+    );
+
+    expect(dashboard).toContain('buildSupplierOrderCandidatesQuery(supplierId, [...productIds])');
+    expect(dashboard).toContain('where: { id: { in: candidateOrderIds } }');
+    expect(dashboard).not.toContain('take: 200');
+  });
+});
