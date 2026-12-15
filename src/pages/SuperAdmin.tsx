@@ -120,7 +120,7 @@ export default function SuperAdmin() {
   const [userForm, setUserForm] = useState({ login: '', name: '', email: '', role: 'doctor', clinicId: '', password: '' });
   const [newUserPw, setNewUserPw] = useState<string | null>(null);
   const [supportModal, setSupportModal] = useState(false);
-  const [supportForm, setSupportForm] = useState({ login: '', name: '', email: '', password: '' });
+  const [supportForm, setSupportForm] = useState({ name: '', email: '' });
   const [newSupportPw, setNewSupportPw] = useState<string | null>(null);
 
   const createClinic = useMutation({
@@ -451,10 +451,10 @@ export default function SuperAdmin() {
       case 'support': return (
         <>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-txt-muted">Управление аккаунтами сотрудников поддержки. Очередь обращений пользователей — отдельно.</p>
+            <p className="text-sm text-txt-muted">Управление учётными записями команды поддержки. Сами обращения, назначения и эскалации находятся в очереди поддержки.</p>
             <div className="flex flex-wrap gap-2">
               <a href="/help?view=queue" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-dv-gold/30 px-4 text-sm font-semibold text-dv-gold hover:bg-dv-gold/5">Очередь обращений <ArrowRight size={15} /></a>
-              <Button icon={<Headphones size={16} />} className="min-h-11" onClick={() => { setSupportForm({ login: '', name: '', email: '', password: '' }); setNewSupportPw(null); setSupportModal(true); }}>Ассистент</Button>
+              <Button icon={<Headphones size={16} />} className="min-h-11" onClick={() => { setSupportForm({ name: '', email: '' }); setNewSupportPw(null); setSupportModal(true); }}>Добавить сотрудника</Button>
             </div>
           </div>
           <Card padding="none">
@@ -462,7 +462,7 @@ export default function SuperAdmin() {
               <table className="w-full border-collapse">
                 <thead>
                   <tr className="border-b border-bdr-subtle">
-                    {['Ассистент', 'Логин', 'Email', 'Создан', 'Действия'].map(h => (
+                    {['Сотрудник', 'Email / логин', 'Роль', 'Создан', 'Действия'].map(h => (
                       <th key={h} className="px-4 py-3 text-left text-xs font-bold text-txt-muted uppercase tracking-wider">{h}</th>
                     ))}
                   </tr>
@@ -476,8 +476,8 @@ export default function SuperAdmin() {
                           <div><div className="text-sm font-semibold text-txt-primary">{u.name}</div><Badge size="xs" className="mt-0.5">{u.platformRole || u.role}</Badge></div>
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-sm font-mono text-txt-secondary">{u.login}</td>
-                      <td className="px-4 py-3 text-sm text-txt-muted">{u.email || '—'}</td>
+                      <td className="px-4 py-3 text-sm font-mono text-txt-secondary">{u.email || u.login || '—'}</td>
+                      <td className="px-4 py-3"><Badge size="xs">Доступ к обращениям</Badge></td>
                       <td className="px-4 py-3 text-xs text-txt-muted">{u.createdAt ? fd(u.createdAt) : '—'}</td>
                       <td className="px-4 py-3">
                         <Button aria-label="Delete assistant" size="icon-sm" variant="danger" className="min-h-11" title="Delete assistant" onClick={() => setToDeleteSupport(u)}><Trash2 size={14} /></Button>
@@ -485,7 +485,7 @@ export default function SuperAdmin() {
                     </tr>
                   ))}
                   {supportList.length === 0 && (
-                    <tr><td colSpan={5} className="px-4 py-8 text-center text-txt-muted text-sm">Нет ассистентов. Нажмите "Ассистент" чтобы добавить.</td></tr>
+                    <tr><td colSpan={5} className="px-4 py-8 text-center text-txt-muted text-sm">Нет сотрудников поддержки. Добавьте сотрудника, которому нужны доступы к очереди обращений.</td></tr>
                   )}
                 </tbody>
               </table>
@@ -612,24 +612,26 @@ export default function SuperAdmin() {
           <div className="space-y-4 max-w-full overflow-x-hidden">
             <div className="bg-success/10 border border-success/20 rounded-lg p-4 text-center">
               <Headphones size={24} className="mx-auto text-success mb-2" />
-              <p className="text-sm text-txt-primary font-medium">Ассистент создан!</p>
+              <p className="text-sm text-txt-primary font-medium">Учётная запись сотрудника поддержки создана</p>
               <div className="mt-2 flex items-center justify-center gap-2">
                 <code className="text-lg font-mono text-dv-gold bg-surface-2 px-3 py-1 rounded">{newSupportPw}</code>
                 <Button aria-label="Copy password" size="icon-sm" variant="ghost" title="Copy password" onClick={() => copyToClip(newSupportPw)}><Copy size={14} /></Button>
               </div>
             </div>
+            <div className="rounded-lg border border-warning/30 bg-warning/5 p-3 text-xs text-txt-secondary">Пароль показывается только сейчас. Передайте его сотруднику по отдельному защищённому каналу. Не отправляйте пароль в тикет, email-рассылку или общий чат.</div>
             <Button className="w-full min-h-11" onClick={() => setNewSupportPw(null)}>Готово</Button>
           </div>
         ) : (
-          <form onSubmit={e => { e.preventDefault(); if (!supportForm.login.trim() || !supportForm.name.trim()) { showToast('Логин и имя обязательны', 'warning'); return; } createSupport.mutate(supportForm); }} className="space-y-4 max-w-full overflow-x-hidden">
-            <Input label="Логин *" value={supportForm.login} onChange={e => setSupportForm({ ...supportForm, login: e.target.value })} required />
-            <Input label="Имя *" value={supportForm.name} onChange={e => setSupportForm({ ...supportForm, name: e.target.value })} required />
-            <Input label="Email" value={supportForm.email} onChange={e => setSupportForm({ ...supportForm, email: e.target.value })} type="email" />
-            <div className="bg-dv-gold/5 border border-dv-gold/20 rounded-lg p-3 text-xs text-txt-secondary">
-              Ассистент получит роль <strong>support</strong> — доступ к аналитике, настройкам и управлению платформой.
+          <form onSubmit={e => { e.preventDefault(); if (!supportForm.name.trim() || !supportForm.email.trim()) { showToast('Имя и рабочий email обязательны', 'warning'); return; } createSupport.mutate(supportForm); }} className="space-y-4 max-w-full overflow-x-hidden">
+            <Input label="Имя сотрудника *" value={supportForm.name} onChange={e => setSupportForm({ ...supportForm, name: e.target.value })} required />
+            <Input label="Рабочий email *" value={supportForm.email} onChange={e => setSupportForm({ ...supportForm, email: e.target.value })} type="email" required />
+            <div className="rounded-lg border border-dv-gold/20 bg-dv-gold/5 p-3 text-xs text-txt-secondary space-y-2">
+              <p>Будет создана роль <strong>SUPPORT</strong>: работа только с очередью обращений, ответами и статусами.</p>
+              <p>Нет доступа к карточкам пациентов, клиническим данным, финансам, BI, настройкам платформы или созданию других администраторов.</p>
+              <p>Super Admin остаётся отдельной привилегированной учётной записью и не назначается обычным помощникам.</p>
             </div>
             <div className="flex flex-wrap gap-2 pt-2">
-              <Button type="submit" className="min-h-11" loading={createSupport.isPending}>Создать</Button>
+              <Button type="submit" className="min-h-11" loading={createSupport.isPending}>Создать сотрудника</Button>
               <Button type="button" variant="ghost" className="min-h-11" onClick={() => setSupportModal(false)}>Отмена</Button>
             </div>
           </form>
@@ -637,10 +639,10 @@ export default function SuperAdmin() {
       </Modal>
 
       <Modal open={!!pwModal} onClose={() => { setPwModal(null); setPw(''); }} title={`Сброс пароля: ${pwModal?.name || ''}`}>
-        <form onSubmit={e => { e.preventDefault(); if (!pw || pw.length < 6) { showToast('Минимум 6 символов', 'warning'); return; } resetPw.mutate({ id: pwModal.id, password: pw }); }} className="space-y-4 max-w-full overflow-x-hidden">
+        <form onSubmit={e => { e.preventDefault(); if (pw.length < 8 || !/[A-Za-zА-Яа-я]/.test(pw) || !/\\d/.test(pw)) { showToast('Минимум 8 символов: нужны буквы и цифры', 'warning'); return; } resetPw.mutate({ id: pwModal.id, password: pw }); }} className="space-y-4 max-w-full overflow-x-hidden">
           <div className="text-sm text-txt-secondary">Логин: <strong className="text-txt-primary font-mono">{pwModal?.login}</strong></div>
           <div className="relative">
-            <Input label="Новый пароль *" type={showPw ? 'text' : 'password'} value={pw} onChange={e => setPw(e.target.value)} placeholder="Минимум 6 символов" required />
+            <Input label="Новый пароль *" type={showPw ? 'text' : 'password'} value={pw} onChange={e => setPw(e.target.value)} placeholder="Минимум 8 символов, буквы и цифры" required />
             <button type="button" onClick={() => setShowPw(!showPw)} className="absolute right-3 top-9 text-txt-muted hover:text-txt-primary">
               {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
             </button>
