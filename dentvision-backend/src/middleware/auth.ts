@@ -9,6 +9,7 @@ import type { UserRole } from '@prisma/client';
 
 const ROLE_KEY_MAP: Record<string, UserRole> = {
   SUPERADMIN: 'SUPERADMIN', superadmin: 'SUPERADMIN',
+  PLATFORM_OWNER: 'PLATFORM_OWNER', platform_owner: 'PLATFORM_OWNER',
   OWNER: 'OWNER', owner: 'OWNER', org_owner: 'OWNER', DIRECTOR: 'OWNER', director: 'OWNER',
   ADMIN: 'ADMIN', admin: 'ADMIN', org_admin: 'ADMIN',
   MANAGER: 'MANAGER', manager: 'MANAGER',
