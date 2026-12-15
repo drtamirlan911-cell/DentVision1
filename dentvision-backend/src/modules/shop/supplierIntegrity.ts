@@ -12,18 +12,18 @@ export function isSupplierEligibleForPublicCatalog(
 }
 
 /** Platform-curated rows have no supplierId; all supplier-owned rows need an eligible supplier. */
+export function verifiedSupplierRelationWhere() {
+  return {
+    isActive: true,
+    status: { in: [...MARKETPLACE_VISIBLE_SUPPLIER_STATUSES] },
+  };
+}
+
 export function marketplaceSupplierVisibilityWhere() {
   return {
     OR: [
       { supplierId: null },
-      {
-        supplier: {
-          is: {
-            isActive: true,
-            status: { in: [...MARKETPLACE_VISIBLE_SUPPLIER_STATUSES] },
-          },
-        },
-      },
+      { supplier: { is: verifiedSupplierRelationWhere() } },
     ],
   };
 }
@@ -38,8 +38,11 @@ export function isMarketplaceProductVisible(product: {
 }
 
 /** Verified and official suppliers may sell through the Shop. */
-export function isSupplierEligibleForCheckout(status: SupplierStatus | string | null | undefined): boolean {
-  return (MARKETPLACE_VISIBLE_SUPPLIER_STATUSES as readonly string[]).includes(String(status || ''));
+export function isSupplierEligibleForCheckout(
+  status: SupplierStatus | string | null | undefined,
+  isActive = true,
+): boolean {
+  return isSupplierEligibleForPublicCatalog(status, isActive);
 }
 
 /** A missing supplier is valid only for explicitly platform-owned checkout items. */
@@ -51,7 +54,7 @@ export function assertCheckoutSupplierEligibility(
 ): void {
   if (!supplierId && allowPlatformOwned) return;
   if (!supplierId) throw new Error('CHECKOUT_SUPPLIER_REQUIRED');
-  if (!isSupplierEligibleForPublicCatalog(supplierStatus, supplierIsActive)) {
+  if (!isSupplierEligibleForCheckout(supplierStatus, supplierIsActive)) {
     throw new Error('CHECKOUT_SUPPLIER_NOT_ELIGIBLE');
   }
 }
