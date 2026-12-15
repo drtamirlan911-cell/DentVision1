@@ -598,10 +598,13 @@ export default function SuperAdmin() {
       {/* Сводка платформы читает `stats.data`, а списки клиник, пользователей
           и обращений — `|| []`. На упавшем запросе это давало пустую, но
           совершенно правдоподобную платформу. */}
-      {(stats.isError || clinics.isError || users.isError || support.isError) && (
+      {(stats.isError || (!isPlatformOwner && (clinics.isError || users.isError || support.isError))) && (
         <QueryError
           what="данные платформы"
-          onRetry={() => { stats.refetch(); clinics.refetch(); users.refetch(); support.refetch(); }}
+          onRetry={() => {
+            stats.refetch();
+            if (!isPlatformOwner) { clinics.refetch(); users.refetch(); support.refetch(); }
+          }}
         />
       )}
 
@@ -609,6 +612,7 @@ export default function SuperAdmin() {
         const visibleGroups = TAB_GROUPS
           .map((group) => ({
             ...group,
+            label: isPlatformOwner && group.id === 'finance' ? 'Аналитика' : group.label,
             tabs: group.tabs.filter((id) => (!isPlatformOwner || PLATFORM_OWNER_TABS.has(id))
               && (id !== 'platform-admins' || isPlatformOwner)),
           }))
