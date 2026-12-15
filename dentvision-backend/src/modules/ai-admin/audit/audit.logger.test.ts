@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { create } = vi.hoisted(() => ({ create: vi.fn() }));
-vi.mock('../../../lib/prisma.js', () => ({
-  default: { auditLog: { create } },
+const { writeAuditLog } = vi.hoisted(() => ({ writeAuditLog: vi.fn() }));
+vi.mock('../../compliance/audit.service.js', () => ({
+  writeAuditLog,
 }));
 
 import { logAudit } from './audit.logger.js';
 
 beforeEach(() => {
   vi.clearAllMocks();
-  create.mockResolvedValue({});
+  writeAuditLog.mockResolvedValue(undefined);
 });
 
 describe('AI Admin audit minimization', () => {
@@ -28,7 +28,10 @@ describe('AI Admin audit minimization', () => {
       escalated: false,
     });
 
-    const details = create.mock.calls[0][0].data.details;
+    const audit = writeAuditLog.mock.calls[0][0];
+    const details = audit.details;
+    expect(audit.clinicId).toBe('clinic-1');
+    expect(audit.entity).toBe('ai_admin_session');
     expect(details.userMessagePresent).toBe(true);
     expect(details.assistantResponsePresent).toBe(true);
     expect(details.toolsCalled).toEqual(['get_patient']);
@@ -39,7 +42,7 @@ describe('AI Admin audit minimization', () => {
 
   it('does not emit raw ORM error details into operational logs', async () => {
     const sensitiveDetail = 'patient=Test Person diagnosis=private marker';
-    create.mockRejectedValueOnce(new Error(sensitiveDetail));
+    writeAuditLog.mockRejectedValueOnce(new Error(sensitiveDetail));
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       await logAudit({
