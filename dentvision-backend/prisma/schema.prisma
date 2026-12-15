@@ -19,6 +19,7 @@ enum UserRole {
   MANAGER
   STUDENT
   SUPERADMIN
+  PLATFORM_OWNER
   SUPPORT
   PATIENT
 }
@@ -173,6 +174,8 @@ model User {
   spec        String?
   profileMeta Json?
   role        UserRole @default(DOCTOR)
+  /// Disabled platform/organization account. Authentication middleware checks this on every request.
+  isActive    Boolean  @default(true)
 
   createdAt DateTime  @default(now())
   updatedAt DateTime? @updatedAt
