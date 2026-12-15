@@ -208,36 +208,44 @@ supportRouter.patch('/tickets/:id', async (req: AuthRequest,res) => {
   if(pv!==undefined&&(typeof pv!=='string'||!PRIORITIES.has(pv))) return res.status(400).json({ok:false,error:'Некорректный приоритет'} satisfies ApiResponse);
   if(av!==undefined&&av!==null&&typeof av!=='string') return res.status(400).json({ok:false,error:'Некорректный исполнитель'} satisfies ApiResponse);
   try {
-    if(typeof av==='string') {
-      const assigned=await prisma.user.findFirst({where:{id:av,role:SUPPORT_ROLE},select:{id:true}});
-      if(!assigned) return res.status(400).json({ok:false,error:'Исполнитель должен быть сотрудником поддержки'} satisfies ApiResponse);
-    }
     const updated=await prisma.$transaction(async tx=>{
       const old=await tx.supportTicket.findUnique({where:{id:req.params.id}});
       if(!old) throw new SupportRequestError(404,'Обращение не найдено');
       if(!canRead(req,old.requesterUserId,old.assigneeUserId)) {
         throw new SupportRequestError(403,'Это обращение назначено другому сотруднику поддержки');
       }
+      if(typeof av==='string') {
+        const assigned=await tx.user.findFirst({where:{id:av,role:SUPPORT_ROLE},select:{id:true}});
+        if(!assigned) throw new SupportRequestError(400,'Исполнитель должен быть сотрудником поддержки');
+      }
+      const shouldClaim = req.user!.role === SUPPORT_ROLE && old.assigneeUserId === null && av === undefined;
       const next=sv as SupportTicketStatus|undefined;
       if(next&&next!==old.status&&!canTransitionSupportTicket(old.status,next,'SUPPORT')) throw new SupportRequestError(409,'Недопустимый переход статуса');
       const data: Prisma.SupportTicketUpdateManyMutationInput={
         ...(next!==undefined?{status:next}:{}),
         ...(pv!==undefined?{priority:pv as SupportTicketPriority}:{}),
-        ...(av!==undefined?{assigneeUserId:av as string|null}:{}),
+        ...(av!==undefined?{assigneeUserId:av as string|null}:shouldClaim?{assigneeUserId:req.user!.id}:{}),
         ...(next===SupportTicketStatus.RESOLVED?{resolvedAt:new Date(),closedAt:null}:{}),
         ...(next===SupportTicketStatus.CLOSED?{closedAt:new Date()}:{}),
         ...(next===SupportTicketStatus.IN_PROGRESS?{resolvedAt:null,closedAt:null}:{}),
       };
-      const changed=await tx.supportTicket.updateMany({where:{id:old.id,status:old.status},data});
-      if(changed.count!==1) throw new SupportRequestError(409,'Обращение уже изменено другим сотрудником');
+      const changed=await tx.supportTicket.updateMany({
+        where:{id:old.id,status:old.status,assigneeUserId:old.assigneeUserId},
+        data,
+      });
+      if(changed.count!==1) throw new SupportRequestError(409,'Обращение уже назначено или изменено другим сотрудником. Обновите очередь.');
       const after=await tx.supportTicket.findUnique({where:{id:old.id},include:summaryInclude});
       if(!after) throw new SupportRequestError(404,'Обращение не найдено после обновления');
       if(next&&next!==old.status) {
         await audit(tx,req,'support.ticket.status_changed',old.id,{from:old.status,to:next,reason:'staff_update'});
         await notifyRequester(tx,old.requesterUserId,req.user!.id,old.id,'Статус обращения обновлён','Статус вашего обращения изменён.');
       }
-      if(pv!==undefined||av!==undefined) {
-        await audit(tx,req,'support.ticket.assignment_or_priority_changed',old.id,{priority:pv===undefined?old.priority:String(pv),assigneeChanged:av===undefined?'false':'true'});
+      if(pv!==undefined||av!==undefined||shouldClaim) {
+        await audit(tx,req,'support.ticket.assignment_or_priority_changed',old.id,{
+          priority:pv===undefined?old.priority:String(pv),
+          assigneeChanged:(av!==undefined||shouldClaim)?'true':'false',
+          ...(shouldClaim?{reason:'first_staff_update_claim'}:{}),
+        });
       }
       if(typeof av === 'string' && av !== req.user!.id && av !== old.assigneeUserId) {
         await tx.notification.create({
