@@ -893,46 +893,99 @@ supplierWorkspaceRouter.patch('/orders/:id/status', requireSupplierWrite, async 
 
 supplierWorkspaceRouter.post('/promotions', requireSupplierWrite, async (req: AuthRequest, res) => {
   try {
-    const { productId, title, discountPercent, cashbackPercent, startsAt, endsAt } = req.body || {};
-    if (!productId) {
-      return res.status(400).json({ ok: false, error: 'productId обязателен' } satisfies ApiResponse);
+    const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+      ? req.body as Record<string, unknown>
+      : {};
+    const productId = String(body.productId || '').trim();
+    const titleInput = typeof body.title === 'string' ? body.title.trim() : '';
+    const discountPercent = Number(body.discountPercent);
+    const cashbackPercent = body.cashbackPercent == null ? 10 : Number(body.cashbackPercent);
+    const startsAt = body.startsAt == null || body.startsAt === '' ? null : new Date(String(body.startsAt));
+    const endsAt = body.endsAt == null || body.endsAt === '' ? null : new Date(String(body.endsAt));
+
+    if (!productId) return res.status(400).json({ ok: false, error: 'productId обязателен' } satisfies ApiResponse);
+    if (!Number.isSafeInteger(discountPercent) || discountPercent < 1 || discountPercent > 90) {
+      return res.status(400).json({ ok: false, error: 'Скидка должна быть целым числом от 1 до 90%' } satisfies ApiResponse);
     }
+    if (!Number.isFinite(cashbackPercent) || cashbackPercent < 0 || cashbackPercent > 15) {
+      return res.status(400).json({ ok: false, error: 'Кэшбэк должен быть от 0 до 15%' } satisfies ApiResponse);
+    }
+    if (titleInput.length > 120) {
+      return res.status(400).json({ ok: false, error: 'Название акции не должно превышать 120 символов' } satisfies ApiResponse);
+    }
+    if ((startsAt && !Number.isFinite(startsAt.getTime()))
+      || (endsAt && !Number.isFinite(endsAt.getTime()))
+      || (startsAt && endsAt && startsAt >= endsAt)) {
+      return res.status(400).json({ ok: false, error: 'Проверьте даты начала и окончания акции' } satisfies ApiResponse);
+    }
+
+    const supplierId = req.user!.supplierId!;
     const product = await prisma.product.findFirst({
-      where: { id: productId, supplierId: req.user!.supplierId },
+      where: { id: productId, supplierId },
+      select: { id: true, name: true },
     });
-    if (!product) {
-      return res.status(404).json({ ok: false, error: 'Товар не найден' } satisfies ApiResponse);
-    }
-    const label = title || `Акция −${Number(discountPercent) || 10}%`;
-    const desc = `${product.description || ''}\n[АКЦИЯ] ${label}`.trim();
-    const updated = await prisma.product.update({
-      where: { id: product.id },
-      data: { description: desc },
+    if (!product) return res.status(404).json({ ok: false, error: 'Товар не найден' } satisfies ApiResponse);
+
+    const label = titleInput || `Акция −${discountPercent}%`;
+    const created = await prisma.$transaction(async (tx) => {
+      const promotion = await tx.shopPromotion.create({
+        data: {
+          id: uid(),
+          title: label,
+          description: `Скидка ${discountPercent}% на товар «${product.name}»`,
+          type: 'discount',
+          discountPercent,
+          productIds: [product.id],
+          categoryIds: [],
+          supplierId,
+          minOrderAmount: null,
+          usageLimit: null,
+          isActive: true,
+          startDate: startsAt,
+          endDate: endsAt,
+        },
+      });
+      const cashbackRateBps = Math.round(cashbackPercent * 100);
+      const cashbackRule = cashbackRateBps > 0
+        ? await tx.cashbackRule.create({
+            data: {
+              id: uid(),
+              ownerType: 'SUPPLIER',
+              ownerId: supplierId,
+              scope: 'PRODUCT',
+              scopeKey: product.id,
+              rateBps: cashbackRateBps,
+              active: true,
+              startsAt,
+              endsAt,
+            },
+          })
+        : null;
+      return { promotion, cashbackRule };
     });
 
-    const cbPct = Number(cashbackPercent ?? discountPercent ?? 10);
-    const rateBps = Math.max(0, Math.min(1500, Math.round(cbPct * 100)));
-    const rule = await prisma.cashbackRule.create({
-      data: {
-        id: uid(),
-        ownerType: 'SUPPLIER',
-        ownerId: req.user!.supplierId!,
-        scope: 'PRODUCT',
-        scopeKey: product.id,
-        rateBps,
-        active: true,
-        startsAt: startsAt ? new Date(startsAt) : null,
-        endsAt: endsAt ? new Date(endsAt) : null,
+    await writeAuditLog({
+      action: 'SUPPLIER_PROMOTION_CREATED',
+      entity: 'shop_promotion',
+      entityId: created.promotion.id,
+      details: {
+        supplierId, productId: product.id, discountPercent, cashbackPercent,
+        startsAt: startsAt?.toISOString() || null,
+        endsAt: endsAt?.toISOString() || null,
       },
-    });
+      userId: req.user!.id,
+    }).catch(() => {});
 
     return res.status(201).json({
       ok: true,
       data: {
-        id: rule.id,
-        productId: updated.id,
+        id: created.promotion.id,
+        promotion: created.promotion,
+        cashbackRule: created.cashbackRule,
+        productId: product.id,
         title: label,
-        cashbackPercent: rateBps / 100,
+        discountPercent,
+        cashbackPercent,
         active: true,
       },
     } satisfies ApiResponse);

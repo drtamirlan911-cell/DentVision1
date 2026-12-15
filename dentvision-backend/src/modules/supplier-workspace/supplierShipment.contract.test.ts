@@ -93,6 +93,19 @@ describe('supplier shipment and proof-of-delivery contract', () => {
     expect(apiSource).toContain('data.refundPending !== undefined');
   });
 
+  it('creates a real supplier-scoped ShopPromotion with optional cashback', () => {
+    const promotionRoute = routes.slice(
+      routes.indexOf("supplierWorkspaceRouter.post('/promotions'"),
+      routes.indexOf("supplierWorkspaceRouter.get('/cashback-rules'"),
+    );
+    expect(promotionRoute).toContain('tx.shopPromotion.create({');
+    expect(promotionRoute).toContain("type: 'discount'");
+    expect(promotionRoute).toContain('productIds: [product.id]');
+    expect(promotionRoute).toContain('supplierId,');
+    expect(promotionRoute).toContain('Number.isSafeInteger(discountPercent)');
+    expect(promotionRoute).not.toContain('[АКЦИЯ]');
+  });
+
   it('validates supplier product price and stock before persisting catalogue changes', () => {
     const productRoutes = routes.slice(
       routes.indexOf("supplierWorkspaceRouter.post('/products'"),

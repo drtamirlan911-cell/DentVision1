@@ -17,6 +17,7 @@ import { canRequestMarketplaceReturn, normalizeMarketplaceReturnItems } from './
 import { assertCheckoutSupplierEligibility } from './supplierIntegrity.js';
 import { parseCheckoutDeliveryZoneSelection, resolveCheckoutDeliveryQuote } from './checkoutDelivery.js';
 import { publicDeliveryFields, publicRatingFields } from './shopPublicFacts.js';
+import { resolveShopPromotionPrice } from './shopPromotionPricing.js';
 import { auditFromReq } from '../compliance/audit.service.js';
 import { audiencesFromProductTags, canExposeCatalogItem, resolveActiveContentContext } from '../../iam/contentCatalogAccess.js';
 
@@ -170,10 +171,21 @@ shopRouter.get('/products', optionalAuth, async (req, res) => {
       prisma.product.count({ where }),
     ]);
 
+    const promotionNow = new Date();
+    const activePromotions = await prisma.shopPromotion.findMany({
+      where: { isActive: true },
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+    });
     const mapped = products.map((p) => {
       const supplierCity = p.supplier ? resolveSupplierCity(p.supplier) : null;
+      const promotion = resolveShopPromotionPrice(p, activePromotions, Number(p.price), promotionNow);
       return {
         ...p,
+        price: promotion?.price ?? p.price,
+        oldPrice: promotion?.originalPrice ?? null,
+        promotionId: promotion?.promotionId ?? null,
+        promotionTitle: promotion?.title ?? null,
         supplier_id: p.supplierId || p.supplier?.id || null,
         supplier_name: p.supplier?.name || null,
         supplier_status: p.supplier?.status || null,
@@ -186,7 +198,7 @@ shopRouter.get('/products', optionalAuth, async (req, res) => {
         ...publicRatingFields(p),
         supplier_count: 1, // will be enriched below
         min_stock: 5,
-        old_price: null,
+        old_price: promotion?.originalPrice ?? null,
         image_url: p.imageUrl || null,
         imageUrl: p.imageUrl || null,
       };
@@ -232,10 +244,21 @@ shopRouter.get('/products/:id', optionalAuth, async (req, res) => {
       return;
     }
 
+    const detailPromotions = await prisma.shopPromotion.findMany({
+      where: { isActive: true },
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+    });
+    const detailPromotion = resolveShopPromotionPrice(product, detailPromotions, Number(product.price));
     res.json({
       ok: true,
       data: {
         ...product,
+        price: detailPromotion?.price ?? product.price,
+        oldPrice: detailPromotion?.originalPrice ?? null,
+        old_price: detailPromotion?.originalPrice ?? null,
+        promotionId: detailPromotion?.promotionId ?? null,
+        promotionTitle: detailPromotion?.title ?? null,
         supplier_id: product.supplierId || product.supplier?.id || null,
         supplier_name: product.supplier?.name || null,
         supplier_status: product.supplier?.status || null,
@@ -343,12 +366,26 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
       name: string;
       category: string | null;
       priceTenge: number;
+      originalPriceTenge: number;
       qty: number;
       supplierId: string | null;
       ownBrand: boolean;
       promo: boolean;
+      promotionId: string | null;
+      promotionTitle: string | null;
+      discountPerUnit: number;
     }> = [];
 
+    const listPriceSubtotal = normalizedItems.reduce((sum, line) => {
+      const product = byId.get(line.productId);
+      return sum + (product ? Number(product.price) * line.quantity : 0);
+    }, 0);
+    const checkoutPromotions = await prisma.shopPromotion.findMany({
+      where: { isActive: true },
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+    });
+    const promotionNow = new Date();
     let goodsTotal = 0;
     for (const line of normalizedItems) {
       const pid = line.productId;
@@ -368,18 +405,23 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
         res.status(409).json({ ok: false, error: code });
         return;
       }
-      const lineTotal = Number(p.price) * qty;
-      goodsTotal += lineTotal;
-      const promo = String(p.description || '').includes('[АКЦИЯ]');
+      const originalPriceTenge = Number(p.price);
+      const appliedPromotion = resolveShopPromotionPrice(p, checkoutPromotions, listPriceSubtotal, promotionNow);
+      const priceTenge = appliedPromotion?.price ?? originalPriceTenge;
+      goodsTotal += priceTenge * qty;
       lines.push({
         productId: p.id,
         name: p.name,
         category: p.category,
-        priceTenge: Number(p.price),
+        priceTenge,
+        originalPriceTenge,
         qty,
         supplierId: p.supplierId,
         ownBrand: !!(p as any).ownBrand,
-        promo,
+        promo: Boolean(appliedPromotion),
+        promotionId: appliedPromotion?.promotionId ?? null,
+        promotionTitle: appliedPromotion?.title ?? null,
+        discountPerUnit: appliedPromotion?.discountPerUnit ?? 0,
       });
     }
 
@@ -438,6 +480,9 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
       payment_method,
       notes,
       goodsTotal,
+      goodsListTotal: listPriceSubtotal,
+      promotionDiscountTotal: listPriceSubtotal - goodsTotal,
+      appliedPromotionIds: [...new Set(lines.map((line) => line.promotionId).filter((id): id is string => Boolean(id)))],
       deliveryCost: 0,
       deliveryQuotedCost,
       deliveryChargeStatus: 'PREVIEW_ONLY',
@@ -508,6 +553,10 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
             name: l.name,
             quantity: l.qty,
             price: l.priceTenge,
+            list_price: l.originalPriceTenge,
+            discount_per_unit: l.discountPerUnit,
+            promotion_id: l.promotionId,
+            promotion_title: l.promotionTitle,
             supplier_id: l.supplierId,
           })),
           total: payableBeforeCash,
@@ -1195,8 +1244,16 @@ shopRouter.get('/banners', async (_req, res) => {
 
 shopRouter.get('/promotions', async (_req, res) => {
   try {
+    const now = new Date();
     const promotions = await prisma.shopPromotion.findMany({
-      where: { isActive: true },
+      where: {
+        isActive: true,
+        AND: [
+          { OR: [{ startDate: null }, { startDate: { lte: now } }] },
+          { OR: [{ endDate: null }, { endDate: { gte: now } }] },
+          { usageLimit: null },
+        ],
+      },
       orderBy: { createdAt: 'desc' },
       take: 10,
     });
@@ -1215,16 +1272,26 @@ shopRouter.get('/recommendations', async (req, res) => {
       take: limit,
       include: { supplier: { select: { id: true, name: true, status: true, city: true } } },
     });
-    const mapped = products.map((p) => ({
+    const promotions = await prisma.shopPromotion.findMany({
+      where: { isActive: true },
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+    });
+    const mapped = products.map((p) => {
+      const promotion = resolveShopPromotionPrice(p, promotions, Number(p.price));
+      return {
       id: p.id,
       name: p.name,
-      price: Number(p.price),
-      oldPrice: null,
+      price: promotion?.price ?? Number(p.price),
+      oldPrice: promotion?.originalPrice ?? null,
+      old_price: promotion?.originalPrice ?? null,
+      promotionId: promotion?.promotionId ?? null,
       imageUrl: p.imageUrl,
       ...publicRatingFields(p),
       supplierName: p.supplier?.name || null,
       category: p.category || 'Прочее',
-    }));
+    };
+    });
     res.json({ ok: true, data: mapped });
   } catch (error) {
     res.status(500).json({ ok: false, error: 'Failed to fetch recommendations' });
