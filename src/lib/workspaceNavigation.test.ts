@@ -859,3 +859,17 @@ describe('dotted diagnostic-center role navigation compatibility', () => {
     }
   })
 })
+
+
+describe('employer workspace section navigation', () => {
+  it('shows the team section in the shared navigation only to the employer owner', () => {
+    const owner = getWorkspaceNavigationGroups('EMPLOYER', 'employer.owner').flatMap((group) => group.items)
+    const canonicalOwner = getWorkspaceNavigationGroups('EMPLOYER', 'employer_owner').flatMap((group) => group.items)
+    const recruiter = getWorkspaceNavigationGroups('EMPLOYER', 'employer.recruiter').flatMap((group) => group.items)
+    const viewer = getWorkspaceNavigationGroups('EMPLOYER', 'employer.viewer').flatMap((group) => group.items)
+    expect(owner.find((item) => item.id === 'team')?.path).toBe('/employer?section=team')
+    expect(canonicalOwner.find((item) => item.id === 'team')?.path).toBe('/employer?section=team')
+    expect(recruiter.some((item) => item.id === 'team')).toBe(false)
+    expect(viewer.some((item) => item.id === 'team')).toBe(false)
+  })
+})

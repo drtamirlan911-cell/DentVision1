@@ -615,6 +615,7 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
   if (scope === 'EMPLOYER') {
     const recruiter = tokens.some((token) => token.includes('recruiter'))
     const viewer = tokens.some((token) => token.includes('viewer'))
+    const owner = tokens.some((token) => token === 'employer_owner' || token === 'employer.owner')
     if (viewer) {
       return [
         group('employer-monitoring', 'Контроль найма', [
@@ -634,6 +635,7 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
       group('employer-management', 'Управление наймом', [
         item('vacancies', 'Вакансии и найм', '/employer', 'employer'),
         item('jobs-market', 'Рынок специалистов', '/employer?section=candidates', 'employer'),
+        ...(owner ? [item('team', 'Команда', '/employer?section=team', 'employer')] : []),
       ]),
     ]
   }

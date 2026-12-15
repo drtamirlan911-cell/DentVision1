@@ -502,11 +502,6 @@ export default function JobsEmployerWorkspace() {
             <Button variant="secondary" className="min-h-11" onClick={() => navigate('/jobs')}>
               <ArrowLeft size={15} /> Рынок вакансий
             </Button>
-            {isEmployerOwner && (
-              <Button variant="secondary" className="min-h-11" onClick={() => employerTeamRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
-                <Users size={15} /> Команда
-              </Button>
-            )}
             {canManageHiring && (
               <Button className="min-h-11" disabled={!canPublishVacancies} onClick={() => { setEditingVacancyId(null); setForm(EMPTY_FORM); setShowForm(true); }}>
                 <Plus size={15} /> Новая вакансия
