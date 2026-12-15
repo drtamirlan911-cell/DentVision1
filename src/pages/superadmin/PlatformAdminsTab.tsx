@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, Plus, Shield, UserCheck, UserX, Copy, RefreshCw } from 'lucide-react';
+import { KeyRound, Plus, Shield, UserCheck, UserX, RefreshCw } from 'lucide-react';
 import * as api from '@/utils/api';
 import type { PlatformAdminAccount } from '@/utils/api';
 import { useAuth } from '@/store/auth.store';
