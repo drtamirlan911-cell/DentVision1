@@ -585,7 +585,7 @@ adminRouter.post('/support', authenticate, requireSuperadmin, async (req: AuthRe
   try {
     const { name, email } = req.body as { name: string; email: string };
     const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-    if (!name?.trim() || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) {
+    if (!name?.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       return res.status(400).json({ ok: false, error: 'Укажите имя сотрудника и действующий рабочий email' } satisfies ApiResponse);
     }
 
