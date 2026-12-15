@@ -107,7 +107,7 @@ export function requirePermission(...keys: (PermissionKey | string)[]) {
         return res.status(401).json({ ok: false, error: 'Требуется авторизация' });
       }
 
-      if (isPlatformPrivilegedRole(req.user.role)) return next();
+      if (req.user.role === 'SUPERADMIN') return next();
 
       const effectiveKeys = requiresClinicalMedicalManage(req, keys)
         ? [...keys.filter((key) => key !== 'patient.write' && key !== 'medical.write'), 'medical.manage']
