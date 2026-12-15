@@ -31,6 +31,18 @@ describe('frontend role permission fallback', () => {
       expect(permissions).not.toContain('academy.manage')
     }
   })
+
+  it('normalizes PLATFORM_OWNER and preserves its governance-only fallback permissions', () => {
+    expect(normalizeBackendRole('platform_owner')).toBe('PLATFORM_OWNER')
+    const permissions = permissionsForRole('platform_owner')
+    expect(permissions).toContain('admin.read')
+    expect(permissions).toContain('platform.manage')
+    expect(permissions).toContain('audit.read')
+    expect(permissions).toContain('security.manage')
+    expect(permissions).toContain('bi.platform')
+    expect(permissions).not.toContain('patient.read')
+    expect(permissions).not.toContain('finance.manage')
+  })
 })
 
 function resolver(pages: string[] | null | undefined, legacyPages: string[] = LEGACY_PAGES) {
