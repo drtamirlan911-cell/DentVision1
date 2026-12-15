@@ -134,7 +134,8 @@ describe('partner navigation hierarchy', () => {
     const diagnosticWorkspace = source('src/pages/diagnostics/workspace/DiagnosticWorkspace.tsx');
     const diagnosticsLayout = source('src/pages/diagnostics/DiagnosticsLayout.tsx');
 
-    expect(sidebar).toContain("label: 'Мой раздел'");
+    expect(sidebar).toContain('label: homeTarget.label');
+    expect(sidebar).not.toContain("label: 'Мой раздел'");
     expect(sidebar).toContain("item.id === 'active-workspace' ? 'Открыть рабочий кабинет' : item.label");
     expect(sidebar).toContain('!contextualPaths.has(item.path)');
 

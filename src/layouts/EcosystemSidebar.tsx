@@ -115,7 +115,7 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
   const contextualWorkspace = partnerWorkspace || clinicWorkspace;
   const partnerHomeItem: Item | null = partnerWorkspace && homeTarget
     && !hasExactWorkspaceNavigationTarget(contextualGroups, homeTarget.path)
-    ? { id: 'active-workspace', label: 'Мой раздел', path: homeTarget.path, icon: <LayoutDashboard /> }
+    ? { id: 'active-workspace', label: homeTarget.label, path: homeTarget.path, icon: <LayoutDashboard /> }
     : null;
   const contextualCoreItems = [
     groups[0].items[0],
