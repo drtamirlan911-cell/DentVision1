@@ -158,6 +158,11 @@ export function requirePermission(...keys: (PermissionKey | string)[]) {
  * SUPERADMIN retains its explicit wildcard access through requirePermission.
  */
 export function requireBiDashboardAccess(req: AuthRequest, res: Response, next: NextFunction) {
+  // A platform owner is not a clinic member. Deny before permission resolution
+  // so legacy grants or a missing tenant context can never widen this boundary.
+  if (req.user?.role === 'PLATFORM_OWNER') {
+    return res.status(403).json({ ok: false, error: 'Платформенный владелец не имеет доступа к клинической BI-панели' });
+  }
   return requirePermission('bi.clinic')(req, res, next);
 }
 /**
