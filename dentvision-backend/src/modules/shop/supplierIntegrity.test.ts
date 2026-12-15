@@ -7,6 +7,7 @@ import {
   isSupplierEligibleForCheckout,
   isSupplierEligibleForPublicCatalog,
   marketplaceSupplierVisibilityWhere,
+  verifiedSupplierRelationWhere,
 } from './supplierIntegrity.js';
 
 const shopRoutes = readFileSync(
@@ -42,6 +43,7 @@ describe('shop supplier catalogue integrity', () => {
   });
 
   it('builds a fail-closed supplier relation filter without hiding the platform-owned catalogue', () => {
+    expect(verifiedSupplierRelationWhere()).toEqual({ isActive: true, status: { in: ['verified', 'official_partner'] } });
     expect(marketplaceSupplierVisibilityWhere()).toEqual({
       OR: [
         { supplierId: null },
@@ -54,6 +56,7 @@ describe('shop supplier catalogue integrity', () => {
     expect(isSupplierEligibleForCheckout('verified')).toBe(true);
     expect(isSupplierEligibleForCheckout('official_partner')).toBe(true);
     expect(isSupplierEligibleForCheckout('pending')).toBe(false);
+    expect(isSupplierEligibleForCheckout('verified', false)).toBe(false);
     expect(() => assertCheckoutSupplierEligibility('verified', 'supplier-1', false, true)).not.toThrow();
     expect(() => assertCheckoutSupplierEligibility('pending', 'supplier-1')).toThrow('CHECKOUT_SUPPLIER_NOT_ELIGIBLE');
     expect(() => assertCheckoutSupplierEligibility('verified', 'supplier-1', false, false)).toThrow('CHECKOUT_SUPPLIER_NOT_ELIGIBLE');
@@ -68,7 +71,12 @@ describe('shop supplier catalogue integrity', () => {
     const offers = routeBlock("shopRouter.get('/products/:id/offers',", "shopRouter.post('/products', authenticate");
     const recommendations = routeBlock("shopRouter.get('/recommendations',", "shopRouter.get('/categories/:slug'");
     const category = routeBlock("shopRouter.get('/categories/:slug',", "shopRouter.get('/spec-templates'");
+    const productCategories = routeBlock("shopRouter.get('/categories',", "shopRouter.get('/suppliers'");
+    const promotions = routeBlock("shopRouter.get('/promotions',", "shopRouter.get('/recommendations'");
+    const deliveryZones = routeBlock("shopRouter.get('/delivery-zones',", "shopRouter.get('/delivery-calc'");
+    const deliveryCalc = routeBlock("shopRouter.get('/delivery-calc',", "shopRouter.get('/delivery-preview'");
     const deliveryPreview = routeBlock("shopRouter.get('/delivery-preview',", "shopRouter.get('/products/:id/offers'");
+    const reviews = routeBlock("shopRouter.get('/products/:productId/reviews'", "shopRouter.post('/product-presets/seed'");
 
     expect(listing).toContain('marketplaceSupplierVisibilityWhere()');
     expect(detail).toContain('isMarketplaceProductVisible(product)');
@@ -76,7 +84,13 @@ describe('shop supplier catalogue integrity', () => {
     expect(offers).toContain('marketplaceSupplierVisibilityWhere()');
     expect(recommendations).toContain('marketplaceSupplierVisibilityWhere()');
     expect(category).toContain('marketplaceSupplierVisibilityWhere()');
+    expect(productCategories).toContain('marketplaceSupplierVisibilityWhere()');
+    expect(promotions).toContain('marketplaceSupplierVisibilityWhere()');
+    expect(deliveryZones).toContain('verifiedSupplierRelationWhere()');
+    expect(deliveryCalc).toContain('verifiedSupplierRelationWhere()');
     expect(deliveryPreview).toContain('marketplaceSupplierVisibilityWhere()');
+    expect(reviews).toContain('isMarketplaceProductVisible(product)');
+    expect(listing).toContain('...(Array.isArray(where.AND) ? where.AND : [])');
   });
 
   it('includes the supplier active state in the canonical checkout boundary', () => {
