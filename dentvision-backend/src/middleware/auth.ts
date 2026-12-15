@@ -63,7 +63,7 @@ const ROLE_KEY_MAP: Record<string, UserRole> = {
 };
 
 const ROLE_PRIORITY: Record<UserRole, number> = {
-  SUPERADMIN: 100, OWNER: 90, ADMIN: 80, MANAGER: 70, DOCTOR: 60,
+  PLATFORM_OWNER: 110, SUPERADMIN: 100, OWNER: 90, ADMIN: 80, MANAGER: 70, DOCTOR: 60,
   LAB: 50, ASSISTANT: 40, CASHIER: 30, STUDENT: 20, PATIENT: 15, SUPPORT: 10,
 };
 
@@ -259,10 +259,10 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
             where: { originalType: 'Clinic', originalId: payload.clinicId, archivedAt: { not: null } },
             select: { id: true },
           });
-          if (archivedClinicOrganization && user.role !== 'SUPERADMIN' && !canRecoverArchivedContext) {
+          if (archivedClinicOrganization && !['SUPERADMIN', 'PLATFORM_OWNER'].includes(user.role) && !canRecoverArchivedContext) {
             return res.status(403).json({ ok: false, error: 'Контекст организации архивирован. Выберите другую организацию.', code: 'ORGANIZATION_ARCHIVED' });
           }
-          if (!archivedClinicOrganization || canRecoverArchivedContext || user.role === 'SUPERADMIN') {
+          if (!archivedClinicOrganization || canRecoverArchivedContext || ['SUPERADMIN', 'PLATFORM_OWNER'].includes(user.role)) {
             effectiveClinicId = payload.clinicId;
             effectiveOrgId = payload.clinicId;
             effectiveOrgType = 'CLINIC';
