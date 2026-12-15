@@ -14,7 +14,7 @@ import { normalizeCheckoutItems } from './checkout.validation.js';
 import { compensateDeterministicCheckoutFailure } from './checkout.compensation.js';
 import { cancelBuyerShopOrder } from './buyerOrderCancellation.js';
 import { canRequestMarketplaceReturn, normalizeMarketplaceReturnItems } from './marketplaceReturnRequest.js';
-import { assertCheckoutSupplierEligibility, isMarketplaceProductVisible, marketplaceSupplierVisibilityWhere, verifiedSupplierRelationWhere } from './supplierIntegrity.js';
+import { assertCheckoutSupplierEligibility, isMarketplaceProductVisible, marketplaceSupplierVisibilityWhere, verifiedSupplierRelationWhere, resolveAdminProductOwnership } from './supplierIntegrity.js';
 import { parseCheckoutDeliveryZoneSelection, resolveCheckoutDeliveryQuote } from './checkoutDelivery.js';
 import { publicDeliveryFields, publicRatingFields } from './shopPublicFacts.js';
 import { resolveShopPromotionPrice } from './shopPromotionPricing.js';
@@ -1710,6 +1710,11 @@ shopRouter.post('/admin/products', authenticate, requireSuperadmin, async (req: 
     if (!b.name || !String(b.name).trim()) {
       return res.status(400).json({ ok: false, error: 'Название обязательно' });
     }
+    const ownership = resolveAdminProductOwnership({
+      mode: 'create',
+      supplierId: b.supplierId ? String(b.supplierId) : null,
+      ownBrand: typeof b.ownBrand === 'boolean' ? b.ownBrand : undefined,
+    });
     const product = await prisma.product.create({
       data: {
         id: uid(),
@@ -1723,14 +1728,14 @@ shopRouter.post('/admin/products', authenticate, requireSuperadmin, async (req: 
         minStock: Number(b.minStock) || 0,
         description: b.description || null,
         imageUrl: b.imageUrl || null,
-        supplierId: b.supplierId || null,
+        supplierId: ownership.supplierId,
         isActive: b.isActive !== false,
         sku: b.sku || null,
         unit: b.unit || null,
         manufacturer: b.manufacturer || null,
         country: b.country || null,
         compatibility: b.compatibility || null,
-        ownBrand: !!b.ownBrand,
+        ownBrand: ownership.ownBrand,
         tags: Array.isArray(b.tags) ? b.tags : undefined,
       },
     });
@@ -1741,6 +1746,18 @@ shopRouter.post('/admin/products', authenticate, requireSuperadmin, async (req: 
 shopRouter.patch('/admin/products/:id', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
   try {
     const b = req.body || {};
+    const existing = await prisma.product.findUnique({
+      where: { id: req.params.id as string },
+      select: { supplierId: true, ownBrand: true },
+    });
+    if (!existing) return res.status(404).json({ ok: false, error: 'Product not found' });
+    const ownership = resolveAdminProductOwnership({
+      mode: 'update',
+      ...(Object.prototype.hasOwnProperty.call(b, 'supplierId') ? { supplierId: b.supplierId ? String(b.supplierId) : null } : {}),
+      ...(typeof b.ownBrand === 'boolean' ? { ownBrand: b.ownBrand } : {}),
+      existingSupplierId: existing.supplierId,
+      existingOwnBrand: existing.ownBrand,
+    });
     const data: Record<string, any> = {};
     const scalar: Array<[string, any]> = [
       ['name', b.name],
@@ -1753,14 +1770,14 @@ shopRouter.patch('/admin/products/:id', authenticate, requireSuperadmin, async (
       ['minStock', b.minStock != null ? Number(b.minStock) : undefined],
       ['description', b.description ?? null],
       ['imageUrl', b.imageUrl ?? null],
-      ['supplierId', b.supplierId ?? null],
+      ['supplierId', ownership.supplierId],
       ['isActive', b.isActive],
       ['sku', b.sku ?? null],
       ['unit', b.unit ?? null],
       ['manufacturer', b.manufacturer ?? null],
       ['country', b.country ?? null],
       ['compatibility', b.compatibility ?? null],
-      ['ownBrand', b.ownBrand],
+      ['ownBrand', ownership.ownBrand],
     ];
     for (const [k, v] of scalar) {
       if (v !== undefined) data[k] = v;
