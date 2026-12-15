@@ -7,6 +7,19 @@ const start = source.indexOf("auditRouter.post('/backup'");
 const end = source.indexOf('\n\nexport { auditRouter };', start);
 const route = source.slice(start, end);
 
+describe('platform owner audit isolation', () => {
+  it('allows the owner to read only platform-scope audit records', () => {
+    expect(source).toContain("const isPlatformOwner = req.user!.role === 'PLATFORM_OWNER';");
+    expect(source).toContain("where.clinicId = null;");
+    expect(source).toContain("if (!req.user!.clinicId && !isSuperAdmin && !isPlatformOwner)");
+  });
+
+  it('keeps cross-tenant clinic audit visibility limited to Super Admin', () => {
+    expect(source).toContain("const isSuperAdmin = req.user!.role === 'SUPERADMIN';");
+    expect(source).toContain("if (req.user!.clinicId) {\n      where.clinicId = req.user!.clinicId;\n    } else if (isPlatformOwner)");
+  });
+});
+
 describe('clinic backup export security boundary', () => {
   it('requires the dedicated backup permission in addition to the audit router boundary', () => {
     expect(source).toContain("auditRouter.use(requirePermission('audit.read'))");
