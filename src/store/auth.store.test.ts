@@ -451,11 +451,11 @@ describe('PLATFORM_ROLES', () => {
     expect(PLATFORM_ROLES.platform_owner.label).toBe('Владелец платформы')
     expect(PLATFORM_ROLES.platform_owner.canSeeSuperAdmin).toBe(true)
     expect(PLATFORM_ROLES.platform_owner.pages).toContain('admin')
-    expect(PLATFORM_ROLES.platform_owner.pages).toContain('platform-finance')
+    expect(PLATFORM_ROLES.platform_owner.pages).toContain('bi')
     expect(PLATFORM_ROLES.platform_owner.canManageClinicSettings).toBe(false)
     expect(PLATFORM_ROLES.platform_owner.canManageFinance).toBe(false)
     expect(PLATFORM_ROLES.platform_owner.canBackup).toBe(false)
-    for (const page of ['patients', 'medical-card', 'visits', 'finance', 'bi', 'backup', 'support']) {
+    for (const page of ['patients', 'medical-card', 'visits', 'finance', 'platform-finance', 'backup', 'support', 'ai-governance', 'diagnostics']) {
       expect(PLATFORM_ROLES.platform_owner.pages).not.toContain(page)
     }
   })
