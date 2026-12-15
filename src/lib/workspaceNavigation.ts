@@ -512,6 +512,14 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
           item('quality', 'Очередь QC', '/diagnostics/lab?workspace=dental-lab&tab=quality', 'diagnostics'),
         ]))
       }
+      if (access.canReadOrders) {
+        groups.push(group('dental-lab-direct-business', 'Внешние практики', [
+          item('direct-orders', 'B2B-заказы', '/diagnostics/lab?workspace=dental-lab&tab=direct_orders', 'diagnostics'),
+          ...(access.canManageQc
+            ? [item('direct-inquiries', 'Прямые запросы', '/diagnostics/lab?workspace=dental-lab&tab=inquiries', 'diagnostics')]
+            : []),
+        ]))
+      }
       if (access.canManageQc) {
         groups.push(group('dental-lab-management', 'Управление лабораторией', [
           item('team', 'Команда и назначения', '/diagnostics/lab?workspace=dental-lab&tab=team', 'diagnostics'),
