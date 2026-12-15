@@ -81,6 +81,12 @@ const TAB_GROUPS: { id: string; label: string; tabs: Tab[] }[] = [
   { id: 'owner', label: 'Владелец', tabs: ['platform-admins'] },
 ];
 
+// The legal Platform Owner has a governance/oversight console. Day-to-day
+// tenant, partner, support and user operations belong to named SUPERADMIN operators.
+const PLATFORM_OWNER_TABS = new Set<Tab>([
+  'dashboard', 'quality', 'platform-finance', 'ai-governance', 'platform-admins',
+]);
+
 const TabLoader = () => (
   <div className="space-y-4">
     {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-24" />)}
@@ -101,10 +107,17 @@ export default function SuperAdmin() {
   const [tab, setTab] = useState<Tab>((searchParams.get('tab') as Tab) || 'dashboard');
   useEffect(() => {
     const t = searchParams.get('tab') as Tab | null;
-    if (t && TABS.some(tab => tab.id === t) && (t !== 'platform-admins' || isPlatformOwner)) setTab(t);
-    else if (t === 'platform-admins' && !isPlatformOwner) { setTab('dashboard'); setSearchParams({}, { replace: true }); }
+    const allowed = (value: Tab) => (!isPlatformOwner || PLATFORM_OWNER_TABS.has(value))
+      && (value !== 'platform-admins' || isPlatformOwner);
+    if (t && TABS.some(tab => tab.id === t) && allowed(t)) setTab(t);
+    else if (t) { setTab('dashboard'); setSearchParams({}, { replace: true }); }
   }, [searchParams, isPlatformOwner]);
-  const handleTabChange = (t: Tab) => { setTab(t); setSearchParams(t === 'dashboard' ? {} : { tab: t }, { replace: true }); }
+  const handleTabChange = (t: Tab) => {
+    if (isPlatformOwner && !PLATFORM_OWNER_TABS.has(t)) return;
+    if (t === 'platform-admins' && !isPlatformOwner) return;
+    setTab(t);
+    setSearchParams(t === 'dashboard' ? {} : { tab: t }, { replace: true });
+  }
   const [search, setSearch] = useState('');
 
   const stats = useQuery({ queryKey: queryKeys.admin.stats, queryFn: api.getAdminStats, staleTime: 30_000 });
@@ -259,9 +272,11 @@ export default function SuperAdmin() {
           .slice(0, 8);
 
         const Stat = ({ label, value, icon, tab }: { label: string; value: string | number; icon: ReactNode; tab: Tab }) => (
-          <button type="button" onClick={() => handleTabChange(tab)} className="text-left transition-transform hover:-translate-y-0.5 focus:outline-none">
-            <StatCard label={label} value={value} icon={icon} />
-          </button>
+          isPlatformOwner && !PLATFORM_OWNER_TABS.has(tab)
+            ? <div><StatCard label={label} value={value} icon={icon} /></div>
+            : <button type="button" onClick={() => handleTabChange(tab)} className="text-left transition-transform hover:-translate-y-0.5 focus:outline-none">
+                <StatCard label={label} value={value} icon={icon} />
+              </button>
         );
 
         return (
@@ -282,7 +297,7 @@ export default function SuperAdmin() {
                 <h3 className="text-sm font-semibold text-txt-primary flex items-center gap-2">
                   <AlertTriangle size={15} className="text-warning" /> Требуют внимания
                 </h3>
-                <button onClick={() => handleTabChange('clinics')} className="text-xs text-dv-gold hover:text-dv-gold-light min-h-11">Все клиники</button>
+                {!isPlatformOwner && <button onClick={() => handleTabChange('clinics')} className="text-xs text-dv-gold hover:text-dv-gold-light min-h-11">Все клиники</button>}
               </div>
               {attention.length === 0 ? (
                 <div className="px-4 py-8 text-center text-sm text-txt-muted">Всё в порядке — нет истекающих или заблокированных клиник.</div>
@@ -297,7 +312,7 @@ export default function SuperAdmin() {
                       <Badge size="sm" variant={blocked ? 'error' : expired ? 'error' : 'warning'} dot>
                         {blocked ? 'Заблокирована' : expired ? 'Истекла' : `Истекает через ${daysLeft} дн.`}
                       </Badge>
-                      <div className="flex gap-1">
+                      {!isPlatformOwner && <div className="flex gap-1">
                         {blocked ? (
                           <Button size="xs" variant="ghost" className="min-h-11" onClick={() => toggleClinic.mutate(c.id)}>Активировать</Button>
                         ) : (
@@ -306,7 +321,7 @@ export default function SuperAdmin() {
                             <Button size="xs" variant="ghost" className="min-h-11" onClick={() => extendSub.mutate({ id: c.id, months: 3 })}>+3 мес</Button>
                           </>
                         )}
-                      </div>
+                      </div>}
                     </div>
                   ))}
                 </div>
@@ -580,9 +595,15 @@ export default function SuperAdmin() {
       )}
 
       {(() => {
-        const visibleGroups = TAB_GROUPS.filter((g) => g.id !== 'owner' || isPlatformOwner);
+        const visibleGroups = TAB_GROUPS
+          .map((group) => ({
+            ...group,
+            tabs: group.tabs.filter((id) => (!isPlatformOwner || PLATFORM_OWNER_TABS.has(id))
+              && (id !== 'platform-admins' || isPlatformOwner)),
+          }))
+          .filter((group) => group.tabs.length > 0);
         const activeGroup = visibleGroups.find((g) => g.tabs.includes(tab)) || visibleGroups[0];
-        const groupTabs = TABS.filter((t) => activeGroup.tabs.includes(t.id) && (t.id !== 'platform-admins' || isPlatformOwner));
+        const groupTabs = TABS.filter((t) => activeGroup.tabs.includes(t.id));
         return (
           <div className="space-y-2">
             <div className="flex gap-1 bg-surface-2 rounded-lg p-1 overflow-x-auto">
