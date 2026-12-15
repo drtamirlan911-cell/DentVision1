@@ -36,15 +36,28 @@ describe('platform owner / tenant role boundary', () => {
     expect(res.status).not.toHaveBeenCalled();
   });
 
-  it('allows PLATFORM_OWNER to read the aggregate BI dashboard through a dedicated exception', () => {
+  it('does not let PLATFORM_OWNER bypass the clinic BI dashboard permission boundary', async () => {
     const req = request('PLATFORM_OWNER');
     const res = response();
     const next = vi.fn();
 
-    requireBiDashboardAccess(req, res, next);
+    await requireBiDashboardAccess(req, res, next);
 
-    expect(next).toHaveBeenCalledTimes(1);
-    expect(res.status).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('preserves clinic OWNER and SUPERADMIN access to the BI dashboard', async () => {
+    for (const role of ['OWNER', 'SUPERADMIN']) {
+      const req = request(role);
+      const res = response();
+      const next = vi.fn();
+
+      await requireBiDashboardAccess(req, res, next);
+
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(res.status).not.toHaveBeenCalled();
+    }
   });
 
   it('allows aggregate platform oversight but denies operational and owner-only boundaries', () => {
