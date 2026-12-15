@@ -14,7 +14,7 @@ async function main() {
     console.log('[PLATFORM_OWNER] Not configured; no platform-owner account was changed.');
     return;
   }
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new Error('[PLATFORM_OWNER] PLATFORM_OWNER_EMAIL must be a valid email address.');
   }
 
