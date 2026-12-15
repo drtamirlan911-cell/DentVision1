@@ -217,6 +217,22 @@ describe('workspace home navigation', () => {
     }
   })
 
+  it('makes direct B2B orders reachable to operational staff and direct inquiries to managers', () => {
+    const ownerItems = getWorkspaceNavigationGroups('DENTAL_LAB', 'dental_lab_owner').flatMap((entry) => entry.items)
+    expect(ownerItems.find((entry) => entry.id === 'direct-orders')?.path)
+      .toBe('/diagnostics/lab?workspace=dental-lab&tab=direct_orders')
+    expect(ownerItems.find((entry) => entry.id === 'direct-inquiries')?.path)
+      .toBe('/diagnostics/lab?workspace=dental-lab&tab=inquiries')
+
+    const technicianItems = getWorkspaceNavigationGroups('DENTAL_LAB', 'dental_lab_technician').flatMap((entry) => entry.items)
+    expect(technicianItems.map((entry) => entry.id)).toContain('direct-orders')
+    expect(technicianItems.map((entry) => entry.id)).not.toContain('direct-inquiries')
+
+    const financeItems = getWorkspaceNavigationGroups('DENTAL_LAB', 'lab_finance').flatMap((entry) => entry.items)
+    expect(financeItems.map((entry) => entry.id)).not.toContain('direct-orders')
+    expect(financeItems.map((entry) => entry.id)).not.toContain('direct-inquiries')
+  })
+
   it('returns a dental-lab home for the legacy mixed technician membership payload', () => {
     expect(getWorkspaceHomeTarget({
       scopeType: 'LABORATORY',
