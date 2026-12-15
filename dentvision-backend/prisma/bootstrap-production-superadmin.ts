@@ -13,10 +13,6 @@ async function main() {
   const email = (process.env.SUPERADMIN_EMAIL || 'superadmin@dentvision.kz').trim().toLowerCase();
   const password = process.env.SUPERADMIN_PASSWORD;
 
-  if (!password || password.length < 12) {
-    throw new Error('[SUPERADMIN] SUPERADMIN_PASSWORD must be set in production and contain at least 12 characters.');
-  }
-
   const existing = await prisma.user.findUnique({
     where: { email },
     select: { id: true, role: true, isActive: true },
@@ -31,6 +27,9 @@ async function main() {
     user = { id: existing.id, email };
     console.log(`[SUPERADMIN] Existing account preserved (active=${existing.isActive}); password/status unchanged.`);
   } else {
+    if (!password || password.length < 12) {
+      throw new Error('[SUPERADMIN] SUPERADMIN_PASSWORD must be set when creating the first operational Super Admin and contain at least 12 characters.');
+    }
     const passwordHash = await bcrypt.hash(password, 12);
     user = await prisma.user.create({
       data: {
