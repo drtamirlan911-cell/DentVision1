@@ -75,6 +75,40 @@ export function getOrderSupplierIds(rawItems: unknown, legacySupplierId?: string
  * order lines has a delivered shipment. A primary Order.supplierId pointer is
  * used only for legacy orders whose line snapshots predate seller ownership.
  */
+
+/**
+ * Resolve every seller represented by a whole order. Unlike a shipment owner
+ * check, cancellation must prove that the requesting seller is the only seller
+ * before it mutates the order-level status or restores inventory.
+ *
+ * Legacy lines use the historical order supplier when present, otherwise the
+ * live product owner map. An incomplete or malformed snapshot fails closed.
+ */
+export function resolveOrderSupplierIds(
+  rawItems: unknown,
+  legacySupplierId?: string | null,
+  legacyProductOwners: ReadonlyMap<string, string | null> = new Map(),
+): string[] | null {
+  if (!Array.isArray(rawItems) || rawItems.length === 0) return null;
+
+  const sellers = new Set<string>();
+  const legacyOwner = String(legacySupplierId || '').trim();
+
+  for (const rawItem of rawItems) {
+    if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) return null;
+    const item = rawItem as SupplierOrderLine;
+    const productId = String(item.product_id ?? item.productId ?? '').trim();
+    if (!productId) return null;
+
+    const snapshotSupplierId = String(item.supplier_id ?? item.supplierId ?? '').trim();
+    const sellerId = snapshotSupplierId || legacyOwner || String(legacyProductOwners.get(productId) || '').trim();
+    if (!sellerId) return null;
+    sellers.add(sellerId);
+  }
+
+  return [...sellers].sort();
+}
+
 export function areAllSupplierShipmentsDelivered(
   rawItems: unknown,
   rawShipments: unknown,

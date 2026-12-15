@@ -3,6 +3,7 @@ import {
   areAllSupplierShipmentsDelivered,
   getOrderSupplierIds,
   orderHasSupplierLine,
+  resolveOrderSupplierIds,
 } from './supplierOrderOwnership.js';
 
 describe('supplier order-line ownership', () => {
@@ -48,6 +49,42 @@ describe('supplier order-line ownership', () => {
     expect(orderHasSupplierLine(null, 'supplier-a', new Set(['product-a']))).toBe(false);
     expect(orderHasSupplierLine(['not-an-object', null], 'supplier-a', new Set(['product-a']))).toBe(false);
     expect(orderHasSupplierLine([{ supplier_id: 'supplier-a' }], '', new Set())).toBe(false);
+  });
+});
+
+
+describe('whole-order cancellation ownership', () => {
+  it('allows a supplier to cancel only a single-seller order', () => {
+    expect(resolveOrderSupplierIds([
+      { product_id: 'product-a', supplier_id: 'supplier-a' },
+      { product_id: 'product-b', supplier_id: 'supplier-a' },
+    ])).toEqual(['supplier-a']);
+  });
+
+  it('detects every seller in a multi-supplier order instead of trusting the primary seller pointer', () => {
+    expect(resolveOrderSupplierIds([
+      { product_id: 'product-a', supplier_id: 'supplier-a' },
+      { product_id: 'product-b', supplier_id: 'supplier-b' },
+    ], 'supplier-a')).toEqual(['supplier-a', 'supplier-b']);
+  });
+
+  it('uses the historical supplier for legacy lines and live product owners only when no legacy supplier exists', () => {
+    const legacy = [{ product_id: 'old-a' }, { product_id: 'old-b' }];
+    expect(resolveOrderSupplierIds(legacy, 'supplier-a', new Map([
+      ['old-a', 'supplier-b'],
+      ['old-b', 'supplier-c'],
+    ]))).toEqual(['supplier-a']);
+    expect(resolveOrderSupplierIds(legacy, null, new Map([
+      ['old-a', 'supplier-a'],
+      ['old-b', 'supplier-b'],
+    ]))).toEqual(['supplier-a', 'supplier-b']);
+  });
+
+  it('fails closed when a legacy line has no provable seller or an order snapshot is malformed', () => {
+    expect(resolveOrderSupplierIds([{ product_id: 'unknown' }])).toBeNull();
+    expect(resolveOrderSupplierIds([{ product_id: 'a', supplier_id: 'supplier-a' }, null])).toBeNull();
+    expect(resolveOrderSupplierIds([])).toBeNull();
+    expect(resolveOrderSupplierIds(null)).toBeNull();
   });
 });
 

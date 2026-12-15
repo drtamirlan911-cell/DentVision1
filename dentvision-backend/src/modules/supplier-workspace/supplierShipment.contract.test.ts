@@ -45,6 +45,24 @@ describe('supplier shipment and proof-of-delivery contract', () => {
     expect(routes).not.toContain('if (locked[0].supplierId && locked[0].supplierId !== supplierId)');
   });
 
+
+  it('blocks supplier-wide cancellation for multi-seller and online-paid orders before status or stock mutation', () => {
+    const cancellation = routes.slice(
+      routes.indexOf("supplierWorkspaceRouter.patch('/orders/:id/status'"),
+      routes.indexOf("supplierWorkspaceRouter.post('/promotions'"),
+    );
+    expect(cancellation).toContain('resolveOrderSupplierIds(current.items, current.supplierId, legacyProductOwners)');
+    expect(cancellation).toContain('SUPPLIER_MULTI_SELLER_CANCELLATION_BLOCKED');
+    expect(cancellation).toContain('SUPPLIER_CANCEL_REQUIRES_PLATFORM_REFUND');
+    expect(cancellation).toContain("current.paymentStatus !== 'pending'");
+    expect(cancellation).toContain("paymentMethod !== 'cash'");
+    expect(cancellation).toContain("status: { in: ['pending', 'paid'] }");
+    expect(cancellation).toContain('FOR UPDATE');
+    expect(cancellation.indexOf('SUPPLIER_MULTI_SELLER_CANCELLATION_BLOCKED')).toBeLessThan(cancellation.indexOf("tx.order.updateMany({"));
+    expect(cancellation.indexOf('SUPPLIER_CANCEL_REQUIRES_PLATFORM_REFUND')).toBeLessThan(cancellation.indexOf("tx.order.updateMany({"));
+    expect(cancellation).toContain('SUPPLIER_CANCEL_INVENTORY_RECONCILIATION_REQUIRED');
+  });
+
   it('keeps shipment and delivery audit events in the same transaction as their state changes', () => {
     const shipmentRoute = routes.slice(
       routes.indexOf("supplierWorkspaceRouter.post('/orders/:id/shipments'"),

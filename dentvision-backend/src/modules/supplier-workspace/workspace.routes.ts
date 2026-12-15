@@ -12,7 +12,7 @@ import { buildSupplierDashboard, buildSupplierInsights, getSupplierOrders, proje
 import { canTransitionOrder } from '../../lib/orderStatus.js';
 import { writeAuditLog } from '../compliance/audit.service.js';
 import { parseSupplierDeliveryZoneInput } from './supplierDeliveryZone.js';
-import { areAllSupplierShipmentsDelivered, orderHasSupplierLine } from './supplierOrderOwnership.js';
+import { areAllSupplierShipmentsDelivered, orderHasSupplierLine, resolveOrderSupplierIds } from './supplierOrderOwnership.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Supplier Workspace (self-service cabinet). All routes operate strictly on the
@@ -547,25 +547,143 @@ supplierWorkspaceRouter.patch('/orders/:id/status', requireSupplierWrite, async 
 
     let order;
     if (status === 'cancelled') {
-      // Claim before restoring stock; concurrent buyer/payment transitions
-      // cannot both win and restore the same reservation.
-      order = await prisma.$transaction(async (tx) => {
-        const claimed = await tx.order.updateMany({
-          where: { id: owned.id, status: owned.status },
-          data: { status, cancelledAt: new Date(), cancelReason: 'supplier_requested' },
-        });
-        if (claimed.count === 0) return null;
-        const items = Array.isArray(owned.items) ? (owned.items as any[]) : [];
-        for (const item of items) {
-          if (item.productId && item.qty) {
-            await tx.product.updateMany({
-              where: { id: item.productId },
-              data: { stock: { increment: item.qty } },
-            });
-          }
+      // Cancellation is order-wide. A supplier may initiate it only when every
+      // line belongs to that supplier and the order is still unpaid cash-on-delivery.
+      // Online payments require platform adjudication and a Finance Core refund;
+      // a seller cannot cancel another seller's fulfilment or restore its stock.
+      const supplierId = req.user!.supplierId!;
+      const outcome = await prisma.$transaction(async (tx) => {
+        const locked = await tx.$queryRaw<Array<{
+          id: string;
+          status: string;
+          paymentStatus: string;
+          paymentMethod: string | null;
+          meta: unknown;
+          items: unknown;
+          supplierId: string | null;
+        }>>`
+          SELECT "id", "status", "paymentStatus", "paymentMethod", "meta", "items", "supplierId"
+          FROM "orders"
+          WHERE "id" = ${owned.id}
+          FOR UPDATE
+        `;
+        if (!locked.length) return { kind: 'not_found' as const };
+        const current = locked[0];
+        if (!canTransitionOrder(current.status, 'cancelled')) return { kind: 'status_conflict' as const };
+
+        const rawLines = Array.isArray(current.items) ? current.items : [];
+        const legacyProductIds = [...new Set(rawLines.flatMap((rawLine) => {
+          if (!rawLine || typeof rawLine !== 'object' || Array.isArray(rawLine)) return [];
+          const line = rawLine as Record<string, unknown>;
+          const lineSupplierId = String(line.supplier_id ?? line.supplierId ?? '').trim();
+          if (lineSupplierId) return [];
+          const productId = String(line.product_id ?? line.productId ?? '').trim();
+          return productId ? [productId] : [];
+        }))];
+        const legacyProducts = !current.supplierId && legacyProductIds.length > 0
+          ? await tx.product.findMany({
+              where: { id: { in: legacyProductIds } },
+              select: { id: true, supplierId: true },
+            })
+          : [];
+        const legacyProductOwners = new Map(legacyProducts.map((product) => [product.id, product.supplierId]));
+        const sellerIds = resolveOrderSupplierIds(current.items, current.supplierId, legacyProductOwners);
+        if (!sellerIds || sellerIds.length !== 1 || sellerIds[0] !== supplierId) {
+          return { kind: 'multi_supplier_or_unresolved' as const };
         }
-        return tx.order.findUnique({ where: { id: owned.id } });
+
+        const meta = current.meta && typeof current.meta === 'object' && !Array.isArray(current.meta)
+          ? current.meta as Record<string, unknown>
+          : {};
+        const paymentMethod = String(current.paymentMethod || meta.payment_method || '').trim().toLowerCase();
+        if (
+          current.paymentStatus !== 'pending'
+          || paymentMethod !== 'cash'
+          || meta.paymentId
+          || meta.paymentExternalId
+          || meta.paymentOutcome
+        ) {
+          return { kind: 'platform_refund_required' as const };
+        }
+        const paymentIntent = await tx.payment.findFirst({
+          where: {
+            refType: { in: ['order', 'shop_order'] },
+            refId: current.id,
+            status: { in: ['pending', 'paid'] },
+          },
+          select: { id: true },
+        });
+        if (paymentIntent) return { kind: 'platform_refund_required' as const };
+
+        const quantities = new Map<string, number>();
+        for (const rawLine of rawLines) {
+          if (!rawLine || typeof rawLine !== 'object' || Array.isArray(rawLine)) {
+            return { kind: 'invalid_order_snapshot' as const };
+          }
+          const line = rawLine as Record<string, unknown>;
+          const productId = String(line.product_id ?? line.productId ?? '').trim();
+          const quantity = Number(line.quantity ?? line.qty ?? 1);
+          if (!productId || !Number.isSafeInteger(quantity) || quantity <= 0) {
+            return { kind: 'invalid_order_snapshot' as const };
+          }
+          quantities.set(productId, (quantities.get(productId) || 0) + quantity);
+        }
+        if (quantities.size === 0) return { kind: 'invalid_order_snapshot' as const };
+
+        const products = await tx.product.findMany({
+          where: { id: { in: [...quantities.keys()] } },
+          select: { id: true },
+        });
+        if (products.length !== quantities.size) return { kind: 'inventory_product_missing' as const };
+
+        // Compare-and-set the canonical row while the order lock is held.
+        const claimed = await tx.order.updateMany({
+          where: { id: current.id, status: current.status, paymentStatus: 'pending' },
+          data: {
+            status: 'cancelled',
+            paymentStatus: 'cancelled',
+            cancelledAt: new Date(),
+            cancelReason: 'supplier_requested',
+          },
+        });
+        if (claimed.count !== 1) return { kind: 'status_conflict' as const };
+
+        for (const [productId, quantity] of quantities) {
+          const restored = await tx.product.updateMany({
+            where: { id: productId },
+            data: { stock: { increment: quantity } },
+          });
+          if (restored.count !== 1) throw new Error('SUPPLIER_ORDER_PRODUCT_MISSING');
+        }
+        return { kind: 'cancelled' as const, order: await tx.order.findUnique({ where: { id: current.id } }) };
       });
+
+      if (outcome.kind === 'not_found') return res.status(404).json({ ok: false, error: 'Заказ не найден' } satisfies ApiResponse);
+      if (outcome.kind === 'multi_supplier_or_unresolved') {
+        return res.status(409).json({
+          ok: false,
+          error: 'Поставщик не может отменить общий заказ с позициями других продавцов или неподтверждённым владельцем. Передайте претензию платформе.',
+          code: 'SUPPLIER_MULTI_SELLER_CANCELLATION_BLOCKED',
+        } satisfies ApiResponse);
+      }
+      if (outcome.kind === 'platform_refund_required') {
+        return res.status(409).json({
+          ok: false,
+          error: 'Отмена оплаченного или онлайн-заказа требует решения платформы и возврата через Finance.',
+          code: 'SUPPLIER_CANCEL_REQUIRES_PLATFORM_REFUND',
+        } satisfies ApiResponse);
+      }
+      if (outcome.kind === 'invalid_order_snapshot' || outcome.kind === 'inventory_product_missing') {
+        return res.status(409).json({
+          ok: false,
+          error: 'Состав заказа или связанные товары не позволяют безопасно восстановить резерв. Нужна проверка платформы.',
+          code: 'SUPPLIER_CANCEL_INVENTORY_RECONCILIATION_REQUIRED',
+        } satisfies ApiResponse);
+      }
+      if (outcome.kind === 'status_conflict') {
+        return res.status(409).json({ ok: false, error: 'Статус заказа уже изменился' } satisfies ApiResponse);
+      }
+      order = outcome.order;
     } else {
       const claimed = await prisma.order.updateMany({
         where: { id: owned.id, status: owned.status },
