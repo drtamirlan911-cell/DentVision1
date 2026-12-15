@@ -190,9 +190,13 @@ export default function SuperAdmin() {
     mutationFn: api.createAdminUser,
     onSuccess: (d) => {
       qc.invalidateQueries({ queryKey: queryKeys.admin.users() });
-      showToast('Пользователь создан', 'success');
-      if (d.tempPassword) setNewUserPw(d.tempPassword);
-      setUserModal(false);
+      if (d.tempPassword) {
+        setNewUserPw(d.tempPassword);
+        showToast('Пользователь создан. Временный пароль доступен один раз.', 'success');
+      } else {
+        showToast('Пользователь создан, но временный пароль не получен.', 'warning');
+        setUserModal(false);
+      }
     },
     onError: (e: Error) => showToast(e.message, 'error'),
   });
@@ -704,7 +708,8 @@ export default function SuperAdmin() {
                 <Button aria-label="Copy password" size="icon-sm" variant="ghost" title="Copy password" onClick={() => copyToClip(newUserPw)}><Copy size={14} /></Button>
               </div>
             </div>
-            <Button className="w-full min-h-11" onClick={() => setNewUserPw(null)}>Готово</Button>
+            <div className="rounded-lg border border-warning/30 bg-warning/5 p-3 text-xs text-txt-secondary">Пароль показывается один раз. Передайте его пользователю по отдельному защищённому каналу, не в тикет или общий чат.</div>
+            <Button className="w-full min-h-11" onClick={() => { setNewUserPw(null); setUserModal(false); setUserForm({ login: '', name: '', email: '', role: 'doctor', clinicId: '', password: '' }); }}>Данные переданы безопасно</Button>
           </div>
         ) : (
           <form onSubmit={e => { e.preventDefault(); if (!userForm.login.trim() || !userForm.name.trim()) { showToast('Логин и имя обязательны', 'warning'); return; } createUser.mutate(userForm); }} className="space-y-4 max-w-full overflow-x-hidden">
