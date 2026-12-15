@@ -154,7 +154,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
     const user = await prisma.user.findUnique({
       where: { id: payload.sub },
       select: {
-        id: true, email: true, firstName: true, lastName: true, role: true, isPlatformOwner: true, isActive: true,
+        id: true, email: true, firstName: true, lastName: true, role: true, isActive: true,
         memberships: { select: { id: true, clinicId: true, role: true, branchId: true, branch: { select: { active: true } } } },
       },
     });
@@ -309,7 +309,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
 
     req.user = {
       id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName,
-      role: effectiveRole, isPlatformOwner: user.isPlatformOwner === true, clinicId: effectiveClinicId,
+      role: effectiveRole, clinicId: effectiveClinicId,
       supplierId: isGuest ? undefined : (payload.supplierId || effectiveSupplierId),
       supplierRole: isGuest ? undefined : payload.supplierRole,
       lecturerId: isGuest ? undefined : payload.lecturerId,
