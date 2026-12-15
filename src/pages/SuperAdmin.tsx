@@ -182,9 +182,14 @@ export default function SuperAdmin() {
     mutationFn: api.createAdminSupport,
     onSuccess: (d) => {
       qc.invalidateQueries({ queryKey: queryKeys.admin.support });
-      showToast('Ассистент создан', 'success');
-      if (d.tempPassword) setNewSupportPw(d.tempPassword);
-      setSupportModal(false);
+      if (d.tempPassword) {
+        // Keep the modal open until the one-time credential has been handed off.
+        setNewSupportPw(d.tempPassword);
+        showToast('Сотрудник поддержки создан', 'success');
+      } else {
+        showToast('Сотрудник создан, но временный пароль не получен', 'warning');
+        setSupportModal(false);
+      }
     },
     onError: (e: Error) => showToast(e.message, 'error'),
   });
@@ -619,7 +624,7 @@ export default function SuperAdmin() {
               </div>
             </div>
             <div className="rounded-lg border border-warning/30 bg-warning/5 p-3 text-xs text-txt-secondary">Пароль показывается только сейчас. Передайте его сотруднику по отдельному защищённому каналу. Не отправляйте пароль в тикет, email-рассылку или общий чат.</div>
-            <Button className="w-full min-h-11" onClick={() => setNewSupportPw(null)}>Готово</Button>
+            <Button className="w-full min-h-11" onClick={() => { setNewSupportPw(null); setSupportModal(false); setSupportForm({ name: '', email: '' }); }}>Готово</Button>
           </div>
         ) : (
           <form onSubmit={e => { e.preventDefault(); if (!supportForm.name.trim() || !supportForm.email.trim()) { showToast('Имя и рабочий email обязательны', 'warning'); return; } createSupport.mutate(supportForm); }} className="space-y-4 max-w-full overflow-x-hidden">
