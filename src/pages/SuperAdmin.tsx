@@ -115,6 +115,7 @@ export default function SuperAdmin() {
   const [clinicModal, setClinicModal] = useState<false | 'create' | 'edit'>(false);
   const [editClinic, setEditClinic] = useState<any>(null);
   const [clinicForm, setClinicForm] = useState({ name: '', city: '', phone: '', address: '', plan: 'starter' });
+  const [clinicCredentials, setClinicCredentials] = useState<{ clinicName: string; directorLogin: string; tempPassword: string } | null>(null);
   const [pwModal, setPwModal] = useState<any>(null);
   /** Пользователь и ассистент, удаление которых ждёт подтверждения. */
   const [toDeleteUser, setToDeleteUser] = useState<any>(null);
@@ -134,7 +135,8 @@ export default function SuperAdmin() {
     onSuccess: (d) => {
       qc.invalidateQueries({ queryKey: queryKeys.admin.clinics });
       qc.invalidateQueries({ queryKey: queryKeys.admin.stats });
-      showToast(`Клиника создана. Директор: ${d.directorLogin}, пароль: ${d.tempPassword}`, 'success');
+      showToast('Клиника создана. Временные данные директора доступны один раз в защищённом окне.', 'success');
+      setClinicCredentials({ clinicName: d.name, directorLogin: d.directorLogin, tempPassword: d.tempPassword });
       setClinicModal(false);
     },
     onError: (e: Error) => showToast(e.message, 'error'),
@@ -271,7 +273,7 @@ export default function SuperAdmin() {
                 <Stat label="Заблокировано" value={s.blockedClinics} icon={<Ban size={18} />} tab="clinics" />
                 <Stat label="Истекают" value={s.expiringSoon} icon={<AlertTriangle size={18} />} tab="clinics" />
                 <Stat label="Пользователей" value={s.totalUsers} icon={<Users size={18} />} tab="users" />
-                <Stat label="MRR" value={tg(s.mrr)} icon={<Banknote size={18} />} tab="platform-finance" />
+                <Stat label="Оценочный MRR клиник" value={tg(s.mrr)} icon={<Banknote size={18} />} tab="platform-finance" />
               </div>
             )}
 
@@ -311,21 +313,26 @@ export default function SuperAdmin() {
               )}
             </Card>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
               <GlassCard padding="md">
-                <h3 className="text-sm font-semibold text-txt-primary mb-2">Активность сегодня</h3>
-                <p className="text-2xl font-bold text-dv-gold">{s?.todayAppointments || 0}</p>
-                <p className="text-xs text-txt-muted mt-1">приёмов</p>
+                <h3 className="text-sm font-semibold text-txt-primary mb-2">Приёмы сегодня</h3>
+                <p className="text-2xl font-bold text-dv-gold">{s?.todayAppointments ?? '—'}</p>
+                <p className="text-xs text-txt-muted mt-1">по календарной дате платформы</p>
               </GlassCard>
               <GlassCard padding="md">
-                <h3 className="text-sm font-semibold text-txt-primary mb-2">Новых клиник</h3>
-                <p className="text-2xl font-bold text-success">{s?.newClinicsThisMonth || 0}</p>
-                <p className="text-xs text-txt-muted mt-1">в этом месяце</p>
+                <h3 className="text-sm font-semibold text-txt-primary mb-2">Новые клиники</h3>
+                <p className="text-2xl font-bold text-success">{s?.newClinicsThisMonth ?? '—'}</p>
+                <p className="text-xs text-txt-muted mt-1">с начала месяца</p>
               </GlassCard>
               <GlassCard padding="md">
-                <h3 className="text-sm font-semibold text-txt-primary mb-2">Поддержка</h3>
-                <p className="text-2xl font-bold text-txt-primary">{s?.supportActive || 0}</p>
-                <p className="text-xs text-txt-muted mt-1">активных ассистентов</p>
+                <h3 className="text-sm font-semibold text-txt-primary mb-2">Сотрудники поддержки</h3>
+                <p className="text-2xl font-bold text-txt-primary">{s?.supportActive ?? '—'}</p>
+                <p className="text-xs text-txt-muted mt-1">активных учётных записей</p>
+              </GlassCard>
+              <GlassCard padding="md">
+                <h3 className="text-sm font-semibold text-txt-primary mb-2">Открытые обращения</h3>
+                <p className="text-2xl font-bold text-txt-primary">{s?.openSupportTickets ?? '—'}</p>
+                <p className="text-xs text-txt-muted mt-1">все статусы кроме закрытых</p>
               </GlassCard>
             </div>
           </div>
@@ -594,6 +601,28 @@ export default function SuperAdmin() {
             <Button type="button" variant="ghost" className="min-h-11" onClick={() => setClinicModal(false)}>Отмена</Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal open={Boolean(clinicCredentials)} onClose={() => setClinicCredentials(null)} title="Данные директора — показать один раз" size="md">
+        {clinicCredentials && (
+          <div className="space-y-4">
+            <p className="text-sm text-txt-secondary">Клиника: <strong className="text-txt-primary">{clinicCredentials.clinicName}</strong></p>
+            <div className="rounded-lg border border-dv-gold/25 bg-dv-gold/5 p-4">
+              <p className="text-xs text-txt-muted">Логин директора</p>
+              <div className="mt-1 flex items-center justify-between gap-2">
+                <code className="break-all text-sm text-txt-primary">{clinicCredentials.directorLogin}</code>
+                <Button size="icon-sm" variant="ghost" aria-label="Скопировать логин директора" onClick={() => copyToClip(clinicCredentials.directorLogin)}><Copy size={14}/></Button>
+              </div>
+              <p className="mt-4 text-xs text-txt-muted">Временный пароль</p>
+              <div className="mt-1 flex items-center justify-between gap-2">
+                <code className="break-all text-base font-mono text-txt-primary">{clinicCredentials.tempPassword}</code>
+                <Button size="icon-sm" variant="ghost" aria-label="Скопировать временный пароль" onClick={() => copyToClip(clinicCredentials.tempPassword)}><Copy size={14}/></Button>
+              </div>
+            </div>
+            <p className="rounded-lg border border-warning/30 bg-warning/5 p-3 text-xs leading-5 text-txt-secondary">Передайте данные директору по отдельному защищённому каналу. Не отправляйте пароль в тикет, общий чат или массовую рассылку. После закрытия окна пароль повторно не появится.</p>
+            <Button className="min-h-11 w-full" onClick={() => setClinicCredentials(null)}>Данные переданы безопасно</Button>
+          </div>
+        )}
       </Modal>
 
       <Modal open={userModal} onClose={() => { setUserModal(false); setNewUserPw(null); }} title="Новый пользователь">
