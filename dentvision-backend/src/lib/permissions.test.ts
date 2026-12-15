@@ -6,11 +6,27 @@ describe('permissionsForRole', () => {
     expect(permissionsForRole('SUPERADMIN')).toEqual(['*']);
   });
 
-  it('PLATFORM_OWNER gets platform-wide authority as a distinct global identity', () => {
-    expect(permissionsForRole('PLATFORM_OWNER')).toEqual(['*']);
+  it('PLATFORM_OWNER gets platform governance but no clinical or patient permissions', () => {
+    const permissions = permissionsForRole('PLATFORM_OWNER');
+    expect(permissions).not.toEqual(['*']);
+    expect(permissions).toContain('admin.read');
+    expect(permissions).toContain('admin.manage');
+    expect(permissions).toContain('platform.manage');
+    expect(permissions).toContain('audit.read');
+    expect(permissions).toContain('backup.read');
+    for (const forbidden of [
+      'patients.read', 'patients.write', 'medical.read', 'medical.write',
+      'medical.manage', 'appointments.read', 'appointments.write',
+      'billing.read', 'billing.manage', 'inventory.read', 'lab.read', 'staff.read',
+    ]) {
+      expect(permissions).not.toContain(forbidden);
+      expect(roleHasPermission('PLATFORM_OWNER', forbidden)).toBe(false);
+    }
     expect(roleHasPermission('PLATFORM_OWNER', 'admin.read')).toBe(true);
-    expect(roleHasPermission('PLATFORM_OWNER', 'anything' as any)).toBe(true);
-    expect(permissionsForRole('OWNER')).not.toEqual(['*']);
+    expect(roleHasPermission('PLATFORM_OWNER', 'platform.manage')).toBe(true);
+    expect(roleHasPermission('PLATFORM_OWNER', 'audit.read')).toBe(true);
+    expect(roleHasPermission('PLATFORM_OWNER', 'anything' as any)).toBe(false);
+    expect(permissionsForRole('SUPERADMIN')).toEqual(['*']);
   });
 
   it('OWNER has full clinic access', () => {
