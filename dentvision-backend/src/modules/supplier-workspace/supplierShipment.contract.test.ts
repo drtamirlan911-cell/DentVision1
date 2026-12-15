@@ -58,8 +58,16 @@ describe('supplier shipment and proof-of-delivery contract', () => {
     expect(cancellation).toContain("paymentMethod !== 'cash'");
     expect(cancellation).toContain("status: { in: ['pending', 'paid'] }");
     expect(cancellation).toContain('FOR UPDATE');
-    expect(cancellation.indexOf('SUPPLIER_MULTI_SELLER_CANCELLATION_BLOCKED')).toBeLessThan(cancellation.indexOf("tx.order.updateMany({"));
-    expect(cancellation.indexOf('SUPPLIER_CANCEL_REQUIRES_PLATFORM_REFUND')).toBeLessThan(cancellation.indexOf("tx.order.updateMany({"));
+    const sellerGuard = cancellation.indexOf('if (!sellerIds || sellerIds.length !== 1 || sellerIds[0] !== supplierId)');
+    const paymentGuard = cancellation.indexOf("current.paymentStatus !== 'pending'");
+    const paymentIntentCheck = cancellation.indexOf('const paymentIntent = await tx.payment.findFirst({');
+    const compareAndSet = cancellation.indexOf('const claimed = await tx.order.updateMany({');
+    const stockRestore = cancellation.indexOf('for (const [productId, quantity] of quantities)');
+    expect(sellerGuard).toBeGreaterThanOrEqual(0);
+    expect(paymentGuard).toBeGreaterThanOrEqual(0);
+    expect(paymentIntentCheck).toBeGreaterThan(paymentGuard);
+    expect(compareAndSet).toBeGreaterThan(paymentIntentCheck);
+    expect(stockRestore).toBeGreaterThan(compareAndSet);
     expect(cancellation).toContain('SUPPLIER_CANCEL_INVENTORY_RECONCILIATION_REQUIRED');
   });
 
