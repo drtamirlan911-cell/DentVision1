@@ -59,3 +59,39 @@ export function assertCheckoutSupplierEligibility(
     throw new Error('CHECKOUT_SUPPLIER_NOT_ELIGIBLE');
   }
 }
+
+
+export interface AdminProductOwnershipInput {
+  supplierId?: string | null;
+  ownBrand?: boolean | null;
+  existingSupplierId?: string | null;
+  existingOwnBrand?: boolean | null;
+  mode: 'create' | 'update';
+}
+
+/**
+ * Superadmin catalogue writes distinguish platform-owned goods from seller
+ * offers. A blank supplier on create is platform-owned by default; detaching
+ * a supplier on update also makes the row platform-owned unless explicitly
+ * overridden. Assigning a supplier clears the platform-owned marker.
+ */
+export function resolveAdminProductOwnership(input: AdminProductOwnershipInput): {
+  supplierId: string | null;
+  ownBrand: boolean;
+} {
+  const hasSupplierUpdate = Object.prototype.hasOwnProperty.call(input, 'supplierId');
+  const supplierId = input.mode === 'create' || hasSupplierUpdate
+    ? String(input.supplierId || '').trim() || null
+    : String(input.existingSupplierId || '').trim() || null;
+
+  if (input.ownBrand !== undefined && input.ownBrand !== null) {
+    return { supplierId, ownBrand: input.ownBrand === true };
+  }
+  if (input.mode === 'create') {
+    return { supplierId, ownBrand: supplierId === null };
+  }
+  if (hasSupplierUpdate) {
+    return { supplierId, ownBrand: supplierId === null };
+  }
+  return { supplierId, ownBrand: input.existingOwnBrand === true };
+}
