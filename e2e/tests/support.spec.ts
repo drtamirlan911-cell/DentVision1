@@ -221,6 +221,37 @@ test.describe('Ecosystem support API', () => {
     });
     expect(ownerPatientAccess.status()).toBe(403);
 
+    const ownerClinicAdminList = await platformOwner.context.get('/api/admin/clinics', {
+      headers: auth(platformOwner.token),
+    });
+    expect(ownerClinicAdminList.status()).toBe(403);
+    const ownerSupportAdminList = await platformOwner.context.get('/api/admin/support', {
+      headers: auth(platformOwner.token),
+    });
+    expect(ownerSupportAdminList.status()).toBe(403);
+    const ownerPlatformStats = await platformOwner.context.get('/api/admin/stats', {
+      headers: auth(platformOwner.token),
+    });
+    expect(ownerPlatformStats.status()).toBe(200);
+
+    const ownerAggregateMrr = await platformOwner.context.get('/api/bi/mrr', {
+      headers: auth(platformOwner.token),
+    });
+    expect(ownerAggregateMrr.status()).toBe(200);
+    const ownerClinicBi = await platformOwner.context.get('/api/bi/dashboard', {
+      headers: auth(platformOwner.token),
+    });
+    expect(ownerClinicBi.status()).toBe(403);
+
+    const ownerClinicFinance = await platformOwner.context.get('/api/finance/transactions?limit=5', {
+      headers: auth(platformOwner.token),
+    });
+    expect(ownerClinicFinance.status()).toBe(403);
+    const ownerQualityScan = await platformOwner.context.post('/api/quality/scan', {
+      headers: auth(platformOwner.token),
+    });
+    expect(ownerQualityScan.status()).toBe(200);
+
     const regularUserMint = await superAdmin.context.post('/api/admin/users', {
       headers: auth(superAdmin.token),
       data: { login: 'platform-owner-forbidden-' + Date.now(), name: 'Forbidden Owner', role: 'PLATFORM_OWNER' },
