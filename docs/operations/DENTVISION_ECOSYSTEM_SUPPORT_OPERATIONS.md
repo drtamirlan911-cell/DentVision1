@@ -205,20 +205,11 @@ This table is not a production security certification. Exact-HEAD CI, route-leve
 - A Super Admin can revoke every active session of an individual Support employee from **Platform administration → Support → End all sessions**. This action is audited and invalidates existing login sessions without deleting the account or its ticket history. It does not disable the account or change its password. For suspected credential compromise, revoke sessions, reset the employee password using the approved flow and escalate to Security.
 - Resetting a normal user's password through the admin API enforces the shared password policy, revokes active sessions and writes an audit event. Support employee deletion is blocked while non-closed tickets remain assigned.
 
-### 16.2 Temporary delegation model — not yet available in product
+### 16.2 Current platform identity model
 
-Do not give every helper the wildcard Super Admin role. The current production-ready helper type is `SUPPORT` only. Wider platform delegation requires new explicit platform-scoped roles and matching server-side permission checks before any UI option is exposed.
+The platform now has two distinct privileged identities: `PLATFORM_OWNER` for business ownership and governance, and named `SUPERADMIN` accounts for day-to-day operations. Their boundaries, bootstrap and governance workflow are documented in section 17 below. The frontline helper role remains `SUPPORT`; never assign the wildcard Super Admin role to a support agent.
 
-| Proposed delegated role | Permitted scope (target design) | Explicit exclusions |
-|---|---|---|
-| Support agent (`SUPPORT`, implemented) | Unassigned triage queue and tickets assigned to that employee; customer replies, status, priority and hand-off | No clinic/patient/clinical/finance/BI/platform-admin data modules; no user/role administration |
-| Platform operations observer (planned) | Read-only service health, queue/job state, deployments, incidents and release evidence | No patient/clinical payloads, no payment/refund mutation, no role grants or production data writes |
-| Partner verification reviewer (planned) | Assigned partner's submitted legal/verification checklist and required evidence | No unrelated organizations, no patient data, no settlement/refund rights, no approval of own submission |
-| Platform finance analyst (planned) | Read-only platform subscription, invoice, reconciliation and payout views | No changing payout destination, initiating/refunding payments or editing financial ledgers |
-| Security responder (planned) | Security incidents, audit events, account/session containment and scoped access investigations | No routine clinical-record access, no payment operation and no unrestricted data export |
-| Super Admin (privileged) | Platform-wide policy, account lifecycle, partner/tenant governance, escalation and controlled break-glass actions | Must not be a shared support identity; high-impact actions should require step-up authentication and a second approver |
-
-**No planned role in this table may be created as a generic SUPPORT account or assigned by a frontend-only toggle.** Delivery requires a canonical platform-role catalog; scope-bound database assignments; deny-by-default server middleware; route-by-route positive and negative tests; audit of grant/revoke/expiry; MFA/step-up authentication; offboarding/session revocation; and evidence that a role cannot switch into another organization's context. A helper must not be able to grant itself, create another helper, or approve its own privilege elevation.
+Future roles such as platform operations observer, partner-verification reviewer, platform-finance analyst and security responder remain planned. They must be introduced only with explicit server-side permissions, resource/tenant scoping, audit of grant/revoke/expiry and positive/negative authorization tests. They must not be simulated by frontend-only tab visibility or by granting a generic SUPPORT account wider access.
 
 ### 16.3 Customer-response templates
 
@@ -229,9 +220,9 @@ The ticket composer offers category-specific response templates for account, acc
 Mandatory MFA/passkeys, step-up authentication for high-impact changes, second-person approval for privilege grants and permanent data erasure, forced first-login password rotation, formal account deactivation, domain-team queue routing and an explicit incident/on-call workflow remain release gaps. Do not describe these as implemented. The current session-revocation control is containment for an active SUPPORT account, not a replacement for MFA or a complete staff identity lifecycle.
 
 
-## 16. Platform Owner and the Super Admin control plane
+## 17. Platform Owner and the Super Admin control plane
 
-### 16.1 Separate identities
+### 17.1 Separate identities
 
 DentVision distinguishes three identities that must not be merged:
 
@@ -243,7 +234,7 @@ DentVision distinguishes three identities that must not be merged:
 
 **Operating recommendation:** the business owner should sign in with a personal `PLATFORM_OWNER` account, not share a Super Admin login. A separate named `SUPERADMIN` account should be used for routine platform operations. Never share either credential. A person who genuinely needs to work inside a clinic must use a separately approved, organization-scoped clinic identity; platform ownership must not silently grant clinical permissions.
 
-### 16.2 Provisioning the first Platform Owner
+### 17.2 Provisioning the first Platform Owner
 
 The first `PLATFORM_OWNER` is created only by the opt-in production bootstrap. It is not available through public registration, Google signup, normal User management or Super Admin onboarding.
 
@@ -257,7 +248,7 @@ The bootstrap creates the owner only when no owner exists. It refuses to promote
 
 **Important:** merging this PR does not itself create the production owner account. Production creation requires the deployment secrets and approved migration/deploy. Do not send the owner's password through a chat or commit it to GitHub.
 
-### 16.3 Owner-only Super Admin governance
+### 17.3 Owner-only Super Admin governance
 
 Inside **Platform administration → Владелец → Управление Super Admin**, only `PLATFORM_OWNER` can:
 
@@ -269,7 +260,7 @@ Inside **Platform administration → Владелец → Управление S
 
 These endpoints are guarded by `requirePlatformOwner`, not merely by frontend tab visibility. The ordinary User APIs exclude both `PLATFORM_OWNER` and `SUPERADMIN`, and cannot assign either role. A Super Admin cannot list, create, deactivate, reactivate or reset another Super Admin through the governance API, and cannot manage the Platform Owner account.
 
-### 16.4 What Platform Owner can and cannot see
+### 17.4 What Platform Owner can and cannot see
 
 The owner has platform-console access through the dedicated platform middleware and receives explicit IAM grants for platform administration, platform governance, security and platform-scope audit. This is not a wildcard clinic role.
 
@@ -284,7 +275,7 @@ The general audit page scopes a Platform Owner to records with `clinicId IS NULL
 
 An owner account should not be added to a clinic's PersonRole/ClinicMember merely to make a menu appear. If clinic-level clinical work is genuinely required, grant a separately reviewed, time-bounded organization/branch role and preserve the platform identity boundary.
 
-### 16.5 Privileged-role controls and remaining work
+### 17.5 Privileged-role controls and remaining work
 
 Implemented in this PR candidate:
 - `PLATFORM_OWNER` is a distinct global database role, separate from clinic `OWNER`.
