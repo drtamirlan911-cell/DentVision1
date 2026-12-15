@@ -10,7 +10,7 @@ import {
   DEMO_PATIENTS,
 } from '../../../prisma/lib/seed-test-users.js';
 import { authenticate } from '../../middleware/auth.js';
-import { requireSuperadmin } from '../../middleware/rbac.js';
+import { requireSuperadmin, requirePlatformOwner } from '../../middleware/rbac.js';
 import { assertPasswordPolicy, hashPassword } from '../../lib/password.js';
 import { writeAuditLog } from '../compliance/audit.service.js';
 import { uid } from '../../lib/helpers.js';
@@ -419,7 +419,7 @@ adminRouter.get('/users', authenticate, requireSuperadmin, async (req: AuthReque
     const { clinicId } = req.query as { clinicId?: string };
     const { take, skip, page, limit } = paginationParams(req.query);
     const where: Prisma.UserWhereInput = {
-      role: { not: 'SUPERADMIN' },
+      role: { notIn: ['SUPERADMIN', 'PLATFORM_OWNER'] },
       ...(clinicId && { memberships: { some: { clinicId } } }),
     };
     const [users, total] = await Promise.all([
@@ -448,7 +448,7 @@ adminRouter.get('/users/:id', authenticate, requireSuperadmin, async (req: AuthR
   try {
     const id = req.params.id as string;
     const user = await prisma.user.findFirst({
-      where: { id, role: { not: 'SUPERADMIN' } },
+      where: { id, role: { notIn: ['SUPERADMIN', 'PLATFORM_OWNER'] } },
       include: { memberships: { select: { clinicId: true }, take: 1 } },
     });
     if (!user) return res.status(404).json({ ok: false, error: 'User not found' } satisfies ApiResponse);
@@ -472,8 +472,8 @@ adminRouter.post('/users', authenticate, requireSuperadmin, async (req: AuthRequ
     if (!Object.values(UserRole).includes(requestedRole as UserRole)) {
       return res.status(400).json({ ok: false, error: `Недопустимая роль: ${requestedRole}` } satisfies ApiResponse);
     }
-    if (requestedRole === 'SUPERADMIN') {
-      return res.status(403).json({ ok: false, error: 'Super Admin создаётся только через защищённую процедуру bootstrap' } satisfies ApiResponse);
+    if (requestedRole === 'SUPERADMIN' || requestedRole === 'PLATFORM_OWNER') {
+      return res.status(403).json({ ok: false, error: 'Привилегированные платформенные роли назначаются только через защищённые процедуры владельца' } satisfies ApiResponse);
     }
     // The product has no separate cashier — `normalizeStaffRole` in
     // clinics.routes.ts already folds it into ADMIN, and this console was the
@@ -525,8 +525,8 @@ adminRouter.patch('/users/:id/password', authenticate, requireSuperadmin, async 
 
     const target = await prisma.user.findUnique({ where: { id }, select: { id: true, role: true } });
     if (!target) return res.status(404).json({ ok: false, error: 'User not found' } satisfies ApiResponse);
-    if (target.role === 'SUPERADMIN') {
-      return res.status(403).json({ ok: false, error: 'Нельзя менять пароль Super Admin через управление обычными пользователями' } satisfies ApiResponse);
+    if (target.role === 'SUPERADMIN' || target.role === 'PLATFORM_OWNER') {
+      return res.status(403).json({ ok: false, error: 'Нельзя менять пароль привилегированного администратора через управление обычными пользователями' } satisfies ApiResponse);
     }
 
     await prisma.$transaction(async (tx) => {
@@ -553,8 +553,8 @@ adminRouter.delete('/users/:id', authenticate, requireSuperadmin, async (req: Au
     const { id } = req.params as { id: string };
     const target = await prisma.user.findUnique({ where: { id }, select: { id: true, role: true } });
     if (!target) return res.status(404).json({ ok: false, error: 'User not found' } satisfies ApiResponse);
-    if (target.role === 'SUPERADMIN' || id === req.user!.id) {
-      return res.status(403).json({ ok: false, error: 'Нельзя удалить текущий или привилегированный Super Admin аккаунт' } satisfies ApiResponse);
+    if (target.role === 'SUPERADMIN' || target.role === 'PLATFORM_OWNER' || id === req.user!.id) {
+      return res.status(403).json({ ok: false, error: 'Нельзя удалить текущий или привилегированный платформенный аккаунт' } satisfies ApiResponse);
     }
     await prisma.$transaction(async (tx) => {
       await tx.user.delete({ where: { id } });
