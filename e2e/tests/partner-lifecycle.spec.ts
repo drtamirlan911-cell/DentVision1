@@ -92,6 +92,9 @@ test.describe('Partner operational lifecycle', () => {
   let medicalLabFinanceToken = '';
   const medicalLabUserIds: string[] = [];
   const medicalLabOrderIds: string[] = [];
+  const medicalLabDirectIntakeIds: string[] = [];
+  const medicalLabPublicTestIds: string[] = [];
+  let medicalLabOriginalEcosystemVisible: boolean | null = null;
   let dentalLabOwnerToken = '';
   let fixtureDentalLabId = '';
   let fixtureAlternativeDentalLabId = '';
@@ -466,6 +469,25 @@ test.describe('Partner operational lifecycle', () => {
         `DELETE FROM "medical_lab_orders" WHERE "id" = ANY($1::text[])`,
         medicalLabOrderIds,
       ).catch(() => {});
+    }
+    if (medicalLabDirectIntakeIds.length) {
+      await prisma.$executeRawUnsafe(
+        `DELETE FROM "medical_lab_direct_intakes" WHERE "id" = ANY($1::text[])`,
+        medicalLabDirectIntakeIds,
+      ).catch(() => {});
+    }
+    if (medicalLabPublicTestIds.length) {
+      await prisma.laboratoryTest.deleteMany({ where: { id: { in: medicalLabPublicTestIds } } }).catch(() => {});
+    }
+    if (medicalLabOriginalEcosystemVisible !== null && fixtureLabOrganizationId) {
+      const currentOrganization = await prisma.organization.findUnique({ where: { id: fixtureLabOrganizationId }, select: { settings: true } }).catch(() => null);
+      const currentSettings = currentOrganization?.settings && typeof currentOrganization.settings === 'object'
+        ? currentOrganization.settings as Record<string, unknown>
+        : {};
+      await prisma.organization.update({
+        where: { id: fixtureLabOrganizationId },
+        data: { settings: { ...currentSettings, ecosystemVisible: medicalLabOriginalEcosystemVisible } },
+      }).catch(() => {});
     }
     for (const userId of medicalLabUserIds) {
       await prisma.laboratoryMember.deleteMany({ where: { userId } }).catch(() => {});
@@ -1758,6 +1780,216 @@ test.describe('Partner operational lifecycle', () => {
     expect((await financePayout.json()).code).toBe('INSUFFICIENT_FUNDS');
   });
 
+  test('PARTNER-002-PUBLIC: independent medical-lab discovery → enquiry → customer result access', async () => {
+    expect(fixtureLabId).toBeTruthy();
+    expect(fixtureLabOrganizationId).toBeTruthy();
+    expect(labOwnerToken).toBeTruthy();
+    expect(medicalLabTechnicianToken).toBeTruthy();
+    expect(medicalLabQualityToken).toBeTruthy();
+    expect(medicalLabValidatorToken).toBeTruthy();
+
+    const organization = await prisma.organization.findUnique({
+      where: { id: fixtureLabOrganizationId },
+      select: { settings: true },
+    });
+    const originalSettings = organization?.settings && typeof organization.settings === 'object'
+      ? organization.settings as Record<string, unknown>
+      : {};
+    medicalLabOriginalEcosystemVisible = originalSettings.ecosystemVisible === true;
+    await prisma.organization.update({
+      where: { id: fixtureLabOrganizationId },
+      data: { settings: { ...originalSettings, ecosystemVisible: true } },
+    });
+
+    const branch = await prisma.branch.findFirst({
+      where: { organizationId: fixtureLabOrganizationId, active: true },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+      select: { id: true },
+    });
+    expect(branch?.id).toBeTruthy();
+
+    const testName = `Public self-order ${Date.now()}`;
+    const catalogTest = await prisma.laboratoryTest.create({
+      data: {
+        labId: fixtureLabId,
+        name: testName,
+        category: 'BLOOD',
+        description: 'Independent public self-order E2E fixture',
+        price: '1250.55',
+        turnaroundHr: 24,
+        active: true,
+        directOrderingEnabled: true,
+        prescriptionRequired: false,
+        preparationInstructions: null,
+      },
+    });
+    medicalLabPublicTestIds.push(catalogTest.id);
+
+    const discovery = await api.get(`${BASE}/api/public/medical-labs/discover?q=${encodeURIComponent(testName)}`);
+    const discoveryBody = await discovery.json();
+    expect(discovery.status(), JSON.stringify(discoveryBody)).toBe(200);
+    const publishedLab = (discoveryBody.data?.labs || []).find((item: any) => item.id === fixtureLabId);
+    expect(publishedLab).toBeTruthy();
+    expect(publishedLab.tests).toEqual(expect.arrayContaining([expect.objectContaining({ id: catalogTest.id, name: testName })]));
+    expect(publishedLab.branches.some((item: any) => item.id === branch!.id)).toBe(true);
+
+    const publicPhone = '+7 701 234 56 78';
+    const publicRequest = await api.post(`${BASE}/api/public/medical-labs/direct-intakes`, {
+      data: {
+        labId: fixtureLabId,
+        testId: catalogTest.id,
+        branchId: branch!.id,
+        customerName: '  Тестовый   Клиент  ',
+        customerPhone: publicPhone,
+        privacyNoticeAccepted: true,
+      },
+    });
+    const publicBody = await publicRequest.json();
+    expect(publicRequest.status(), JSON.stringify(publicBody)).toBe(201);
+    expect(publicRequest.headers()['cache-control']).toContain('no-store');
+    const intakeId = String(publicBody.data?.id || '');
+    const statusAccessToken = String(publicBody.data?.statusAccessToken || '');
+    expect(intakeId).toBeTruthy();
+    expect(statusAccessToken).toMatch(/^[A-Za-z0-9_-]{40,}$/);
+    expect(publicBody.data.price).toBe(1250.55);
+    medicalLabDirectIntakeIds.push(intakeId);
+
+    const storedIntake = await prisma.$queryRawUnsafe<Array<{
+      customerName: string; customerPhone: string; source: string; status: string;
+      priceMinorSnapshot: bigint; statusTokenHash: string | null;
+    }>>(
+      `SELECT "customerName","customerPhone","source","status","priceMinorSnapshot","statusTokenHash"
+         FROM "medical_lab_direct_intakes" WHERE "id"=$1`,
+      intakeId,
+    );
+    expect(storedIntake[0]).toMatchObject({
+      customerName: 'Тестовый Клиент',
+      customerPhone: '77012345678',
+      source: 'PUBLIC_ONLINE',
+      status: 'pending',
+    });
+    expect(storedIntake[0].priceMinorSnapshot).toBe(125055n);
+    expect(storedIntake[0].statusTokenHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(storedIntake[0].statusTokenHash).not.toBe(statusAccessToken);
+
+    const legacyLookup = await api.get(
+      `${BASE}/api/public/medical-labs/direct-intakes/${intakeId}/status?phone=${encodeURIComponent(publicPhone)}`,
+    );
+    expect(legacyLookup.status()).toBe(404);
+    const wrongCredential = await api.post(`${BASE}/api/public/medical-labs/direct-intakes/${intakeId}/status`, {
+      data: { phone: publicPhone, accessToken: `${statusAccessToken}wrong` },
+    });
+    expect(wrongCredential.status()).toBe(404);
+
+    const initialStatus = await api.post(`${BASE}/api/public/medical-labs/direct-intakes/${intakeId}/status`, {
+      data: { phone: publicPhone, accessToken: statusAccessToken },
+    });
+    const initialStatusBody = await initialStatus.json();
+    expect(initialStatus.status(), JSON.stringify(initialStatusBody)).toBe(200);
+    expect(initialStatus.headers()['cache-control']).toContain('no-store');
+    expect(initialStatusBody.data).toMatchObject({ id: intakeId, status: 'pending', resultsAvailable: false });
+    expect(initialStatusBody.data.results).toBeUndefined();
+
+    const contacted = await api.post(`${BASE}/api/lab-orders/medical-laboratory/direct-intakes/${intakeId}/status`, {
+      headers: auth(labOwnerToken),
+      data: { status: 'contacted' },
+    });
+    expect(contacted.status(), await contacted.text()).toBe(200);
+
+    const converted = await api.post(`${BASE}/api/lab-orders/medical-laboratory/direct-intakes/${intakeId}/convert-to-order`, {
+      headers: auth(labOwnerToken),
+      data: { specimenType: 'blood', identityVerified: true, preparationConfirmed: true },
+    });
+    const convertedBody = await converted.json();
+    expect(converted.status(), JSON.stringify(convertedBody)).toBe(201);
+    const order = convertedBody.data;
+    const orderId = String(order?.id || '');
+    expect(orderId).toBeTruthy();
+    medicalLabOrderIds.push(orderId);
+    expect(order).toMatchObject({
+      labId: fixtureLabId,
+      laboratoryBranchId: branch!.id,
+      clinicId: null,
+      patientId: null,
+      source: 'PUBLIC_ONLINE',
+      sourceIntakeId: intakeId,
+      status: 'ordered',
+      accessionRequired: true,
+    });
+
+    const accession = await api.post(`${BASE}/api/lab-orders/medical-laboratory/orders/${orderId}/specimens`, {
+      headers: auth(medicalLabTechnicianToken),
+      data: { specimenType: 'blood', containerType: 'EDTA tube', volume: 5, volumeUnit: 'mL', location: 'Accession desk' },
+    });
+    const accessionBody = await accession.json();
+    expect(accession.status(), JSON.stringify(accessionBody)).toBe(201);
+    const specimen = accessionBody.data;
+    const received = await api.post(`${BASE}/api/lab-orders/medical-laboratory/orders/${orderId}/specimens/scan`, {
+      headers: auth(medicalLabTechnicianToken),
+      data: { barcode: specimen.accessionNumber, action: 'received', location: 'Intake rack A' },
+    });
+    const receivedBody = await received.json();
+    expect(received.status(), JSON.stringify(receivedBody)).toBe(200);
+    expect(receivedBody.data.orderAdvanced).toBe(true);
+    expect(receivedBody.data.order.status).toBe('received');
+
+    const processing = await api.post(`${BASE}/api/lab-orders/medical-laboratory/orders/${orderId}/status`, {
+      headers: auth(medicalLabTechnicianToken),
+      data: { status: 'processing' },
+    });
+    expect(processing.status(), await processing.text()).toBe(200);
+
+    const orderDetailResponse = await api.get(`${BASE}/api/lab-orders/medical-laboratory/orders/${orderId}`, {
+      headers: auth(medicalLabTechnicianToken),
+    });
+    const orderDetailBody = await orderDetailResponse.json();
+    expect(orderDetailResponse.status(), JSON.stringify(orderDetailBody)).toBe(200);
+    const orderTestId = String(orderDetailBody.data?.tests?.[0]?.id || '');
+    expect(orderTestId).toBeTruthy();
+    const submittedResults = await api.post(`${BASE}/api/lab-orders/medical-laboratory/orders/${orderId}/results`, {
+      headers: auth(medicalLabTechnicianToken),
+      data: { results: [{ id: orderTestId, result: '5.4', unit: 'mmol/L', referenceRange: '3.9–6.1', flag: 'normal' }] },
+    });
+    const submittedResultsBody = await submittedResults.json();
+    expect(submittedResults.status(), JSON.stringify(submittedResultsBody)).toBe(200);
+    expect(submittedResultsBody.data.status).toBe('result_ready');
+
+    const qualityControl = await api.post(`${BASE}/api/lab-orders/medical-laboratory/orders/${orderId}/quality-control`, {
+      headers: auth(medicalLabQualityToken),
+      data: { decision: 'passed', note: 'Независимый контроль качества пройден.' },
+    });
+    const qualityControlBody = await qualityControl.json();
+    expect(qualityControl.status(), JSON.stringify(qualityControlBody)).toBe(200);
+    expect(qualityControlBody.data.metadata.qualityControl.decision).toBe('passed');
+
+    const validatorAssignment = await api.post(`${BASE}/api/lab-orders/medical-laboratory/orders/${orderId}/assignments`, {
+      headers: auth(labOwnerToken),
+      data: { role: 'validator', assigneeUserId: medicalLabValidatorId },
+    });
+    expect(validatorAssignment.status(), await validatorAssignment.text()).toBe(201);
+    const verified = await api.post(`${BASE}/api/lab-orders/medical-laboratory/orders/${orderId}/verify`, {
+      headers: auth(medicalLabValidatorToken),
+    });
+    const verifiedBody = await verified.json();
+    expect(verified.status(), JSON.stringify(verifiedBody)).toBe(200);
+    expect(verifiedBody.data.status).toBe('verified');
+
+    const customerResult = await api.post(`${BASE}/api/public/medical-labs/direct-intakes/${intakeId}/status`, {
+      data: { phone: publicPhone, accessToken: statusAccessToken },
+    });
+    const customerResultBody = await customerResult.json();
+    expect(customerResult.status(), JSON.stringify(customerResultBody)).toBe(200);
+    expect(customerResult.headers()['cache-control']).toContain('no-store');
+    expect(customerResultBody.data).toMatchObject({
+      id: intakeId,
+      status: 'converted',
+      orderStatus: 'verified',
+      resultsAvailable: true,
+    });
+    expect(customerResultBody.data.results).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: testName, result: '5.4', unit: 'mmol/L', flag: 'normal' }),
+    ]));
+  });
   test('PARTNER-003: dental lab owner → clinic assignment → technician → production → delivery → tenant isolation', async () => {
     expect(fixtureDentalLabId).toBeTruthy();
     expect(dentalLabOwnerToken).toBeTruthy();

@@ -25,6 +25,10 @@ describe('public medical-laboratory discovery and enquiry contract', () => {
     expect(createRoute).toContain('createMedicalLabPublicStatusCredential');
     expect(createRoute).toContain('"statusTokenHash"');
     expect(createRoute).toContain('statusAccessToken: statusCredential.accessToken');
+    expect(createRoute).toContain('normalizeMedicalLabPublicCustomerName(req.body?.customerName)');
+    expect(createRoute).toContain('parseTengeToMinor(rawQuotedPrice)');
+    expect(createRoute).not.toContain('Math.round(quotedPrice * 100)');
+    expect(createRoute).toContain("res.setHeader('Cache-Control', 'no-store, private')");
   });
 
   it('keeps legacy status-only lookup and requires the one-time credential for results', () => {

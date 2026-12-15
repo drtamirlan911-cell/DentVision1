@@ -11,6 +11,7 @@ import { emit } from '../../lib/events.js';
 import { getCenter, listLaboratories } from '../diagnostics/diagnostics.service.js';
 import {
   isPublicMedicalLabOrderableTest,
+  normalizeMedicalLabPublicCustomerName,
   normalizeMedicalLabPublicPhone,
   resolvePublicMedicalLabBranch,
 } from '../lab/medicalLabPublicIntake.js';
@@ -1488,7 +1489,7 @@ publicDiagnosticsBookingRouter.post('/medical-labs/direct-intakes', limiter, asy
     const labId = String(req.body?.labId || '').trim();
     const testId = String(req.body?.testId || '').trim();
     const requestedBranchId = String(req.body?.branchId || '').trim() || null;
-    const customerName = String(req.body?.customerName || '').trim().replace(/\\s+/g, ' ').slice(0, 160);
+    const customerName = normalizeMedicalLabPublicCustomerName(req.body?.customerName);
     const customerPhone = normalizeMedicalLabPublicPhone(req.body?.customerPhone);
     if (!labId || !testId || customerName.length < 2 || !customerPhone || req.body?.privacyNoticeAccepted !== true) {
       return res.status(400).json({ ok: false, error: 'Укажите лабораторию, анализ, ФИО, корректный телефон и подтвердите уведомление об обработке данных' });
@@ -1533,11 +1534,18 @@ publicDiagnosticsBookingRouter.post('/medical-labs/direct-intakes', limiter, asy
       });
     }
 
-    const quotedPrice = test.price == null ? 0 : Number(test.price);
-    if (!Number.isFinite(quotedPrice) || quotedPrice < 0) {
+    const rawQuotedPrice = test.price == null ? '0' : String(test.price);
+    let priceMinorSnapshot: bigint;
+    try {
+      priceMinorSnapshot = parseTengeToMinor(rawQuotedPrice);
+    } catch {
       return res.status(409).json({ ok: false, error: 'Лаборатория не настроила корректную стоимость анализа' });
     }
-    const priceMinorSnapshot = BigInt(Math.round(quotedPrice * 100));
+    const minorAsNumber = Number(priceMinorSnapshot);
+    if (priceMinorSnapshot < 0n || !Number.isSafeInteger(minorAsNumber)) {
+      return res.status(409).json({ ok: false, error: 'Лаборатория не настроила корректную стоимость анализа' });
+    }
+    const quotedPrice = minorAsNumber / 100;
     const intakeId = uid();
     const acceptedAt = new Date();
     const statusCredential = createMedicalLabPublicStatusCredential();
@@ -1563,6 +1571,7 @@ publicDiagnosticsBookingRouter.post('/medical-labs/direct-intakes', limiter, asy
     await emit('medicalLabDirectIntake.created', {
       intakeId, labId, branchId: branch.branchId, testId: test.id, source: 'PUBLIC_ONLINE',
     });
+    res.setHeader('Cache-Control', 'no-store, private');
     return res.status(201).json({
       ok: true,
       data: {

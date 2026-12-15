@@ -14,6 +14,10 @@ export function isPublicMedicalLabOrderableTest(test: PublicMedicalLabTestPolicy
   return test.active === true && test.directOrderingEnabled === true && test.prescriptionRequired === false;
 }
 
+export function normalizeMedicalLabPublicCustomerName(value: unknown): string {
+  return String(value ?? '').trim().replace(/\s+/g, ' ').slice(0, 160);
+}
+
 export function normalizeMedicalLabPublicPhone(value: unknown): string | null {
   const digits = String(value ?? '').replace(/\D/g, '');
   return /^\d{10,15}$/.test(digits) ? digits : null;

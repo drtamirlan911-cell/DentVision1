@@ -114,6 +114,12 @@ async function waitForVisualReady(page: Page, route: string) {
 }
 
 async function waitForVisualStable(page: Page, route: string) {
+  if (new URL(route, BASE_URL).pathname === '/login') {
+    const loginCard = page.locator('main > section').first();
+    await expect(loginCard).toBeVisible({ timeout: 15000 });
+    await expect(loginCard).toHaveCSS('opacity', '1', { timeout: 15000 });
+    return;
+  }
   const rootSelector = routeReadySelector(route);
   const animationSelector = routeAnimationSelector(route);
   if (rootSelector && animationSelector) {
@@ -212,7 +218,7 @@ async function auditLayout(page: Page, route: string, device: string) {
   const evidenceDir = VISUAL_EVIDENCE_ROOT + '/responsive/' + evidenceBucket;
   await fs.mkdir(evidenceDir, { recursive: true });
   const evidenceBase = evidenceDir + '/' + device + safeRouteEvidence;
-  await page.screenshot({ path: evidenceBase + '.png', fullPage: true });
+  await page.screenshot({ path: evidenceBase + '.png', fullPage: true, animations: 'disabled' });
   await fs.writeFile(evidenceBase + '.json', JSON.stringify(result, null, 2), 'utf8');
   expect(result.visibleContent, `${device} ${route}: no visible page content`).toBeTruthy();
   expect(result.mobileDrawerHidden, `${device} ${route}: closed mobile sidebar remains visible`).toBeTruthy();
