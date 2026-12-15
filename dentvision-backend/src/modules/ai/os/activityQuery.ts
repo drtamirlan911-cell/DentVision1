@@ -33,6 +33,7 @@ export interface ApprovalVisibility {
 
 interface VisibilityTier {
   isPlatform: boolean;
+  isPlatformOwner: boolean;
   resolvedClinicId: string | null;
   organizationId: string | null;
   canReadWide: boolean;
@@ -55,7 +56,14 @@ async function resolveVisibilityTier(userId: string, clinicId: string | null): P
   if (!user) return null;
 
   if (user.role === 'SUPERADMIN') {
-    return { isPlatform: true, resolvedClinicId: null, organizationId: null, canReadWide: true, canReadPhi: true };
+    return { isPlatform: true, isPlatformOwner: false, resolvedClinicId: null, organizationId: null, canReadWide: true, canReadPhi: true };
+  }
+  // Platform owners receive platform-wide AI activity oversight, but never
+  // clinical payloads, result summaries or patient-identifying evidence.
+  // When they explicitly enter a tenant workspace, resolve that workspace's
+  // own membership/permissions below instead of applying the global view.
+  if (user.role === 'PLATFORM_OWNER' && !clinicId) {
+    return { isPlatform: true, isPlatformOwner: true, resolvedClinicId: null, organizationId: null, canReadWide: true, canReadPhi: false };
   }
 
   let role = String(user.role);
@@ -73,6 +81,7 @@ async function resolveVisibilityTier(userId: string, clinicId: string | null): P
   const permissions = new Set(await resolveUserPermissions(userId, organizationId ?? resolvedClinicId, role));
   return {
     isPlatform: false,
+    isPlatformOwner: false,
     resolvedClinicId,
     organizationId,
     canReadWide: permissionsSatisfy(permissions, 'bi.read'),
@@ -108,7 +117,16 @@ export async function buildActivityFilter(userId: string, clinicId: string | nul
 export async function buildApprovalFilter(userId: string, clinicId: string | null): Promise<ApprovalVisibility> {
   const tier = await resolveVisibilityTier(userId, clinicId);
   if (!tier) return { where: DENY_ALL, canReadPhi: false };
-  if (tier.isPlatform) return { where: {}, canReadPhi: true };
+  if (tier.isPlatform && !tier.isPlatformOwner) return { where: {}, canReadPhi: true };
+  // A platform owner may inspect the activity timeline globally, but AI
+  // approval queues can contain patient/clinical context. Keep approvals
+  // limited to the owner's own unscoped records and redact PHI.
+  if (tier.isPlatformOwner) {
+    return {
+      where: { requestedByUserId: userId, clinicId: null, organizationId: null },
+      canReadPhi: false,
+    };
+  }
 
   // A requester's own approval is still tenant data. Keep it inside the
   // verified active clinic/organization before applying the PHI permission.
