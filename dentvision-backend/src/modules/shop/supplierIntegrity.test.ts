@@ -8,6 +8,7 @@ import {
   isSupplierEligibleForPublicCatalog,
   marketplaceSupplierVisibilityWhere,
   verifiedSupplierRelationWhere,
+  resolveAdminProductOwnership,
 } from './supplierIntegrity.js';
 
 const shopRoutes = readFileSync(
@@ -45,6 +46,48 @@ describe('shop supplier catalogue integrity', () => {
     expect(isMarketplaceProductVisible({ supplierId: 'supplier-1', supplier: { status: 'pending', isActive: true } })).toBe(false);
     expect(isMarketplaceProductVisible({ supplierId: 'supplier-1', supplier: { status: 'verified', isActive: false } })).toBe(false);
     expect(isMarketplaceProductVisible({ supplierId: 'supplier-1', supplier: { status: 'verified', isActive: true } })).toBe(true);
+  });
+
+  it('assigns explicit platform ownership to supplierless admin products and preserves ownership on updates', () => {
+    expect(resolveAdminProductOwnership({ mode: 'create' })).toEqual({
+      supplierId: null,
+      ownBrand: true,
+    });
+    expect(resolveAdminProductOwnership({ mode: 'create', supplierId: ' supplier-1 ' })).toEqual({
+      supplierId: 'supplier-1',
+      ownBrand: false,
+    });
+    expect(resolveAdminProductOwnership({ mode: 'create', supplierId: 'supplier-1', ownBrand: true })).toEqual({
+      supplierId: 'supplier-1',
+      ownBrand: true,
+    });
+    expect(resolveAdminProductOwnership({
+      mode: 'update',
+      existingSupplierId: 'supplier-1',
+      existingOwnBrand: false,
+    })).toEqual({ supplierId: 'supplier-1', ownBrand: false });
+    expect(resolveAdminProductOwnership({
+      mode: 'update',
+      existingSupplierId: 'supplier-1',
+      existingOwnBrand: false,
+      supplierId: null,
+    })).toEqual({ supplierId: null, ownBrand: true });
+    expect(resolveAdminProductOwnership({
+      mode: 'update',
+      existingSupplierId: null,
+      existingOwnBrand: true,
+      supplierId: 'supplier-2',
+    })).toEqual({ supplierId: 'supplier-2', ownBrand: false });
+    expect(resolveAdminProductOwnership({
+      mode: 'update',
+      existingSupplierId: null,
+      existingOwnBrand: true,
+    })).toEqual({ supplierId: null, ownBrand: true });
+    expect(resolveAdminProductOwnership({
+      mode: 'update',
+      supplierId: null,
+      ownBrand: false,
+    })).toEqual({ supplierId: null, ownBrand: false });
   });
 
   it('requires explicit platform ownership for supplierless catalogue items', () => {
