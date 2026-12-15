@@ -1,0 +1,33 @@
+name: Root Lockfile Refresh (temporary)
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - .github/workflows/root-lockfile-refresh.yml
+permissions:
+  contents: write
+jobs:
+  refresh-root-lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Use npm 10
+        run: npm install --global npm@10.9.4
+      - name: Regenerate root lockfile with peer-dependency strategy
+        run: rm -f package-lock.json && npm install --package-lock-only --ignore-scripts --no-fund --legacy-peer-deps
+      - name: Commit root lockfile
+        run: |
+          if ! git diff --quiet -- package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package-lock.json
+            git commit -m "fix(test): lock testing-library peer dependency"
+            git push origin "HEAD:$GITHUB_HEAD_REF"
+          fi
