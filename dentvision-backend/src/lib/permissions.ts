@@ -37,9 +37,6 @@ const MATRIX: Record<string, RoleMatrixRow> = {
     admin: ['read', 'manage'],
     platform: ['read', 'manage'],
     audit: ['read'],
-    analytics: ['read'],
-    bi: ['read'],
-    backup: ['read'],
     security: ['read', 'manage'],
   },
 
@@ -407,7 +404,7 @@ function partnerPageFamily(role: string): string | undefined {
   return undefined;
 }
 
-const AI_APPROVAL_ROLES = new Set(['OWNER', 'DIRECTOR', 'ADMIN', 'DOCTOR', 'SUPERADMIN', 'PLATFORM_OWNER']);
+const AI_APPROVAL_ROLES = new Set(['OWNER', 'DIRECTOR', 'ADMIN', 'DOCTOR', 'SUPERADMIN']);
 
 // Low-level read permissions can support embedded lookups; they must not expand
 // the visible workspace beyond the role contract used by the release gate.
@@ -450,8 +447,8 @@ export function pagesForCaller(permissions: readonly string[], role: string | nu
   // It receives platform-wide oversight pages but never patient/medical/CRM pages.
   if (resolvedRole === 'PLATFORM_OWNER') {
     return [
-      'admin', 'audit', 'agent-activity', 'backup', 'analytics', 'security',
-      'quality', 'platform-finance', 'ai-governance', 'support', 'bi',
+      'admin', 'audit', 'agent-activity', 'security',
+      'quality', 'platform-finance', 'ai-governance',
       'profile', 'settings', 'help', 'notifications',
     ];
   }
@@ -537,7 +534,7 @@ export function pagesForCaller(permissions: readonly string[], role: string | nu
 /** Derive visible CRM pages from a role's permission set. */
 export function pagesForRole(role: string): string[] {
   return pagesForPermissions(
-    isPlatformPrivilegedRole(role) ? buildPermissionKeys(MATRIX['SUPERADMIN']) : ROLE_PERMISSIONS[role] || [],
+    String(role).toUpperCase() === 'SUPERADMIN' ? buildPermissionKeys(MATRIX['SUPERADMIN']) : ROLE_PERMISSIONS[String(role).toUpperCase()] || ROLE_PERMISSIONS[role] || [],
   );
 }
 
@@ -582,7 +579,7 @@ export function capabilitiesForPermissions(
     canSeeSalary:            has('staff.read'),
     canAddStaff:             has('staff.write'),
     canSeeAudit:             has('audit.read'),
-    canBackup:               r === 'SUPERADMIN' || r === 'PLATFORM_OWNER' || r === 'OWNER' || r === 'DIRECTOR',
+    canBackup:               r === 'SUPERADMIN' || r === 'OWNER' || r === 'DIRECTOR',
     canSeeReports:           has('analytics.read'),
     canSeeExpenses:          has('billing.manage'),
     canManageClinicSettings: has('settings.manage'),
