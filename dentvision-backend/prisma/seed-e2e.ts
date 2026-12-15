@@ -36,6 +36,7 @@ export const E2E_USERS: E2EUser[] = [
   { email: 'dental-lab-owner@test.com', firstName: 'Зуботехническая', lastName: 'Лаборатория', role: 'STUDENT', clinic: null },
   { email: 'dental-technician@test.com', firstName: 'Зубной', lastName: 'Техник', role: 'STUDENT', clinic: null },
   { email: 'superadmin@test.com', firstName: 'E2E', lastName: 'Superadmin', role: 'SUPERADMIN', clinic: null },
+  { email: 'platform-owner@test.com', firstName: 'E2E', lastName: 'PlatformOwner', role: 'PLATFORM_OWNER', clinic: null },
   { email: 'support@test.com', firstName: 'E2E', lastName: 'Support', role: 'SUPPORT', clinic: null },
   { email: 'cashier-a@test.com', firstName: 'Cashier', lastName: 'ClinicA', role: 'CASHIER', clinic: 'A' },
   // ACCOUNTANT is an organization-scoped PersonRole, not a global UserRole.
@@ -353,8 +354,8 @@ export async function seedE2E() {
   for (const spec of E2E_USERS) {
     const user = await prisma.user.upsert({
       where: { email: spec.email },
-      create: { id: randomUUID(), email: spec.email, password, firstName: spec.firstName, lastName: spec.lastName, role: spec.role },
-      update: { password, role: spec.role },
+      create: { id: randomUUID(), email: spec.email, password, firstName: spec.firstName, lastName: spec.lastName, role: spec.role, isActive: true },
+      update: { password, role: spec.role, isActive: true },
     });
     if (!spec.clinic) continue;
     const clinicId = spec.clinic === 'A' ? clinicA.id : clinicB.id;

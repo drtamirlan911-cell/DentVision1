@@ -4,13 +4,13 @@
 
 ## Summary
 
-- Mounted routers: **69**
-- Unique route handlers: **776**
-- Registered HTTP routes after mount: **711**
-- Routes without detected web/mobile consumer: **104**
-- Prisma models: **175**
+- Mounted routers: **72**
+- Unique route handlers: **812**
+- Registered HTTP routes after mount: **742**
+- Routes without detected web/mobile consumer: **112**
+- Prisma models: **184**
 - Background jobs: **13**
-- Permission roles: **11**
+- Permission roles: **12**
 
 ## Canonical request context
 
@@ -24,23 +24,23 @@ Identity -> Active Workspace -> Organization -> Branch -> Role -> Permission -> 
 |---|---|---:|---:|
 | /api | compatRouter | 0 | 0 |
 | /api/auth | authRouter | 12 | 1 |
-| /api/iam | iamRouter | 14 | 1 |
+| /api/iam | iamRouter | 17 | 1 |
 | /api/clinics | clinicsRouter | 10 | 0 |
 | /api/patients | patientsRouter | 17 | 3 |
 | /api/appointments | appointmentsRouter | 6 | 1 |
 | /api/medical | medicalRouter | 15 | 4 |
 | /api/billing | billingRouter | 12 | 4 |
-| /api/payments | paymentsRouter | 6 | 3 |
+| /api/payments | paymentsRouter | 6 | 2 |
 | /api/subscriptions | subscriptionsRouter | 2 | 1 |
 | /api/clinic-billing | clinicBillingRouter | 5 | 1 |
 | /api/inventory | inventoryRouter | 8 | 0 |
 | /api/stock-rules | stockRulesRouter | 4 | 0 |
 | /api/marketing | marketingRouter | 9 | 0 |
-| /api/shop | shopRouter | 39 | 2 |
+| /api/shop | shopRouter | 39 | 3 |
 | /api/suppliers | suppliersRouter | 10 | 3 |
 | /api/supplier | supplierWorkspaceRouter | 28 | 0 |
 | /api/lecturer | lecturerRouter | 10 | 0 |
-| /api/school | schoolRouter | 33 | 0 |
+| /api/school | schoolRouter | 34 | 0 |
 | /api/dentcash | dentcashRouter | 4 | 1 |
 | /api/academies | academiesRouter | 5 | 0 |
 | /api/lecturers | lecturersRouter | 6 | 2 |
@@ -53,7 +53,7 @@ Identity -> Active Workspace -> Organization -> Branch -> Role -> Permission -> 
 | /api/files | filesRouter | 8 | 1 |
 | /api/documents | filesRouter | 8 | 7 |
 | /api/audit | auditRouter | 2 | 0 |
-| /api/admin | adminRouter | 18 | 2 |
+| /api/admin | adminRouter | 24 | 2 |
 | /api/crm | crmRouter | 13 | 0 |
 | /api/crm | crmOpsRouter | 16 | 0 |
 | /api/crm | remindersRouter | 7 | 4 |
@@ -62,6 +62,9 @@ Identity -> Active Workspace -> Organization -> Branch -> Role -> Permission -> 
 | /api/lab-orders | labRouter | 6 | 0 |
 | /api/community | communityRouter | 12 | 0 |
 | /api/public | publicRouter | 11 | 6 |
+| /api/public | publicDiagnosticsBookingRouter | 15 | 6 |
+| /api/public | publicDentalLabRouter | 4 | 0 |
+| /api/public | diagnosticBookingReferralRouter | 2 | 2 |
 | /api/profile | profileRouter | 13 | 1 |
 | /api/jobs | jobsRouter | 23 | 1 |
 | /api/ops/suppliers | opsSuppliersRouter | 4 | 0 |

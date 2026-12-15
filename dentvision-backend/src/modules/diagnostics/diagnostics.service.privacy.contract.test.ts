@@ -36,7 +36,7 @@ describe('public diagnostic booking event and notification PHI contract', () => 
       /await emit\('diagnostics\.booking\.(?:created|status_changed)',\s*\{([\s\S]*?)\}\);/g,
     )].map((match) => match[1]);
 
-    expect(eventPayloads).toHaveLength(2);
+    expect(eventPayloads).toHaveLength(3);
     for (const payload of eventPayloads) {
       expect(payload).toMatch(/\bbookingId\s*:/);
       expect(payload).not.toMatch(/\b(?:patientName|patientPhone|studyId|date|time|notes)\s*:/);
@@ -48,7 +48,7 @@ describe('public diagnostic booking event and notification PHI contract', () => 
       /await notifyCenterStaff\([\s\S]*?\);/g,
     )].map((match) => match[0]);
 
-    expect(notificationCalls).toHaveLength(2);
+    expect(notificationCalls).toHaveLength(3);
     expect(notificationCalls.join('\n')).not.toMatch(
       /\bpatientName\b|\bpatientPhone\b|\bstudyId\b|\bstudy\.name\b|updated\.date/,
     );
@@ -74,5 +74,23 @@ describe('diagnostics dashboard active branch filter', () => {
       source.indexOf('// ─── Results ───', source.indexOf('export async function getDashboardStats')),
     );
     expect(dashboard).toContain('if (branchIds !== undefined) where.branchId = { in: branchIds }');
+  });
+});
+
+describe('diagnostic booking finance summary access contract', () => {
+  it('aggregates completed refunds only for users with effective billing permission', () => {
+    const inbox = publicBookingSource.slice(
+      publicBookingSource.indexOf('const paymentRows = bookings.length'),
+      publicBookingSource.indexOf('const canReadClinicalResult'),
+    );
+
+    expect(inbox).toMatch(/const refundRows = canManageBilling && paymentRows\.length > 0/);
+    expect(inbox).toContain("type: 'refund'");
+    expect(inbox).toContain("status: 'completed'");
+    expect(inbox).toContain("refType: 'payment'");
+    expect(inbox).toContain('refundedMinor: refundedMinor.toString()');
+    expect(inbox).toContain('remainingMinor: (payment.amount - refundedMinor).toString()');
+    expect(inbox).toContain('...(canManageBilling ?');
+    expect(inbox).toContain(': {}),');
   });
 });

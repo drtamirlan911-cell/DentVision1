@@ -139,6 +139,14 @@ jobs:
       - run: npm ci
       - run: npm ci
         working-directory: dentvision-backend
+      - name: Disable unavailable Microsoft apt feed on ephemeral runner
+        run: |
+          while IFS= read -r -d '' source; do
+            if sudo grep -q 'packages.microsoft.com' "$source"; then
+              sudo mv "$source" "${source}.disabled-for-playwright"
+              echo "Temporarily disabled unavailable apt source: $source"
+            fi
+          done < <(sudo find /etc/apt -type f \( -name '*.list' -o -name '*.sources' \) -print0)
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium webkit
       - run: npx prisma generate
@@ -170,6 +178,9 @@ jobs:
       - name: Apply diagnostic modality inventory and referral assignment
         run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261121140000_diagnostic_modality_registry/migration.sql
         working-directory: dentvision-backend
+      - name: Apply independent diagnostic-centre encounter, result and audit tables
+        run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261213070000_diagnostic_center_direct_encounters/migration.sql
+        working-directory: dentvision-backend
       - name: Seed canonical diagnostic-center clinical IAM roles
         run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261122010000_diagnostic_center_clinical_roles/migration.sql
         working-directory: dentvision-backend
@@ -188,6 +199,9 @@ jobs:
       - name: Apply dental laboratory material lots and case consumption
         run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261125090000_dental_lab_material_lots_and_case_consumption/migration.sql
         working-directory: dentvision-backend
+      - name: Apply standalone dental-lab practice CRM and direct B2B orders
+        run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261213120000_dental_lab_direct_orders/migration.sql
+        working-directory: dentvision-backend
       - name: Apply supplier shipment and proof-of-delivery records
         run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261121200000_supplier_shipment_delivery_evidence/migration.sql
         working-directory: dentvision-backend
@@ -199,6 +213,18 @@ jobs:
         working-directory: dentvision-backend
       - name: Apply medical laboratory price snapshot required by order creation
         run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20260920120000_medical_lab_price_snapshot/migration.sql
+        working-directory: dentvision-backend
+      - name: Apply independent medical laboratory walk-in intake
+        run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261212210000_medical_lab_direct_intake/migration.sql
+        working-directory: dentvision-backend
+      - name: Apply medical laboratory direct-order conversion
+        run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261212220000_medical_lab_direct_order_conversion/migration.sql
+        working-directory: dentvision-backend
+      - name: Apply medical laboratory public intake provenance constraints
+        run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261212230000_medical_lab_public_intake/migration.sql
+        working-directory: dentvision-backend
+      - name: Apply medical laboratory public results access credential
+        run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261213100000_medical_lab_public_results_access/migration.sql
         working-directory: dentvision-backend
       - name: Apply durable AI admin queue table required by backend worker
         run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20260929130000_ai_admin_postgres_queue/migration.sql
@@ -232,6 +258,8 @@ jobs:
           done
           echo "Backend did not become healthy in time" >&2
           exit 1
+      # CI intentionally omits Google OAuth credentials. Browser suites cover
+      # password-based authentication and all other UI behavior independently.
       - name: Build frontend for browser gates
         run: npm run build
       - name: Start frontend
@@ -245,6 +273,9 @@ jobs:
           echo "Frontend did not become ready in time" >&2
           cat /tmp/frontend.log >&2 || true
           exit 1
+      - name: Confirm browser gate prerequisites
+        id: browser_gates_ready
+        run: echo "Playwright browsers, database fixtures, backend and frontend are ready"
       - name: Run E2E suite
         id: e2e_core
         env:
@@ -252,6 +283,11 @@ jobs:
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/core
           E2E_GATE_LOG_PATH: e2e-core.log
         run: bash quality-scripts/run-e2e-gate.sh e2e-core npx playwright test $(ls e2e/tests/*.spec.ts | grep -v browser-e2e | grep -v ux-coverage | grep -v business-owner-journeys | grep -v organization-owner-lifecycle | grep -v mobile-design-gate | grep -v role-design-gate | grep -v visual-agent)
+      - name: Preserve backend log for core E2E diagnosis
+        if: ${{ always() && steps.e2e_core.outcome == 'failure' }}
+        run: |
+          mkdir -p e2e/test-results/core/backend-diagnostics
+          cp /tmp/backend.log e2e/test-results/core/backend-diagnostics/backend.log 2>/dev/null || true
       - name: Checkpoint upload — core failure diagnostics
         if: ${{ always() && steps.e2e_core.outcome == 'failure' }}
         uses: actions/upload-artifact@v4
@@ -261,13 +297,37 @@ jobs:
             e2e-core.log
             e2e/test-results/core/**/error-context.md
             e2e/test-results/core/**/test-failed-*.txt
+            e2e/test-results/core/backend-diagnostics/backend.log
+          if-no-files-found: warn
+          retention-days: 3
+          compression-level: 9
+      - name: Run browser entry and authentication contract
+        id: browser_entry_auth
+        if: ${{ !cancelled() && steps.browser_gates_ready.outcome == 'success' }}
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
+          TEST_USER_LOGIN: doctor-a@test.com
+          TEST_USER_PASSWORD: Test1234!
+          PLAYWRIGHT_OUTPUT_DIR: e2e/test-results/browser-entry-auth
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/browser-entry-auth
+          E2E_GATE_LOG_PATH: browser-entry-auth.log
+        run: bash quality-scripts/run-e2e-gate.sh browser-entry-auth npx playwright test e2e/tests/browser-e2e.spec.ts --project=e2e-core
+      - name: Checkpoint upload — browser entry/auth failure diagnostics
+        if: ${{ always() && steps.browser_entry_auth.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-checkpoint-browser-entry-auth-${{ github.run_id }}
+          path: |
+            browser-entry-auth.log
+            e2e/test-results/browser-entry-auth/**/error-context.md
+            e2e/test-results/browser-entry-auth/**/test-failed-*.txt
           if-no-files-found: warn
           retention-days: 3
           compression-level: 9
       - name: Run browser UX coverage
         id: browser_ux
         # Continue after failed tests, but never run a new suite after workflow cancellation.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.browser_gates_ready.outcome == 'success' }}
         env:
           PLAYWRIGHT_UI_URL: http://127.0.0.1:3000
           PLAYWRIGHT_OUTPUT_DIR: e2e/test-results/ux-coverage
@@ -288,7 +348,7 @@ jobs:
       - name: Run mobile design release gate
         id: mobile_design_gate
         # Continue after failed tests, but never run a new suite after workflow cancellation.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.browser_gates_ready.outcome == 'success' }}
         env:
           PLAYWRIGHT_UI_URL: http://127.0.0.1:3000
           PLAYWRIGHT_OUTPUT_DIR: e2e/test-results/mobile-design-gate
@@ -329,7 +389,7 @@ jobs:
       - name: Run role and context design release gate
         id: role_design_gate
         # Continue after failed tests, but never run a new suite after workflow cancellation.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.browser_gates_ready.outcome == 'success' }}
         env:
           PLAYWRIGHT_UI_URL: http://127.0.0.1:3000
           PLAYWRIGHT_OUTPUT_DIR: e2e/test-results/role-design-gate
@@ -370,7 +430,7 @@ jobs:
       - name: Run Visual Agent eyes/hands across all ecosystem roles
         id: visual_agent
         # Continue after failed tests, but never run a new suite after workflow cancellation.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.browser_gates_ready.outcome == 'success' }}
         env:
           PLAYWRIGHT_UI_URL: http://127.0.0.1:3000
           PLAYWRIGHT_OUTPUT_DIR: e2e/test-results/visual-agent
@@ -401,7 +461,7 @@ jobs:
       - name: Run business owner journeys
         id: business_owner_journeys
         # Continue after failed tests, but never run a new suite after workflow cancellation.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.browser_gates_ready.outcome == 'success' }}
         env:
           PLAYWRIGHT_UI_URL: http://127.0.0.1:3000
           PLAYWRIGHT_OUTPUT_DIR: e2e/test-results/business-owner-journeys
@@ -422,7 +482,7 @@ jobs:
       - name: Run organization owner lifecycle release gate
         id: organization_owner_lifecycle
         # Continue after failed tests, but never run a new suite after workflow cancellation.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.browser_gates_ready.outcome == 'success' }}
         env:
           PLAYWRIGHT_UI_URL: http://127.0.0.1:3000
           PLAYWRIGHT_OUTPUT_DIR: e2e/test-results/organization-owner-lifecycle
@@ -442,21 +502,21 @@ jobs:
           compression-level: 9
       - name: Install official Playwright CLI
         # Continue after failed tests, but never run a new suite after workflow cancellation.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.browser_gates_ready.outcome == 'success' }}
         run: npm install --global @playwright/cli@latest
       - name: Install Playwright agent skills
         # Continue after failed tests, but never run a new suite after workflow cancellation.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.browser_gates_ready.outcome == 'success' }}
         run: playwright-cli install --skills
       - name: Run Playwright CLI browser smoke
         # Continue after failed tests, but never run a new suite after workflow cancellation.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.browser_gates_ready.outcome == 'success' }}
         env:
           PLAYWRIGHT_CLI_SESSION: dentvision-ci-smoke
         run: bash quality-scripts/run-e2e-gate.sh playwright-cli-smoke bash quality-scripts/playwright-cli-smoke.sh
       - name: Validate visual release evidence
         # Continue after failed tests, but never run a new suite after workflow cancellation.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.browser_gates_ready.outcome == 'success' }}
         run: bash quality-scripts/run-e2e-gate.sh visual-release-gate npx tsx quality-scripts/visual-release-gate.ts
 
       - name: Generate bounded E2E artifact manifest
@@ -561,7 +621,7 @@ jobs:
         if: failure()
         run: cat /tmp/backend.log
       - name: Frontend log (on failure)
-        if: failure()
+        if: ${{ failure() }}
         run: cat /tmp/frontend.log
       - name: Upload HTML reports and CLI snapshots on failure
         uses: actions/upload-artifact@v4

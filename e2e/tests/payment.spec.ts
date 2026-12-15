@@ -48,7 +48,8 @@ async function createTestOrder(api: APIRequestContext, token: string): Promise<{
   const res = await api.post(`${BASE_URL}/api/shop/orders`, {
     headers: { ...authHeaders(token), 'Idempotency-Key': `test-order-${Date.now()}-${Math.random().toString(36).slice(2)}` },
     data: {
-      items: [{ product_id: product.id, quantity: 2 }],
+      delivery_method: 'self',
+        items: [{ product_id: product.id, quantity: 2 }],
     },
   });
   expect(res.status()).toBe(201);
@@ -299,102 +300,83 @@ test.describe('Payment API', () => {
     expect(res.status()).toBe(404);
   });
 
-  // ─── PAY-009: Full refund → refunded + durable ledger reversal ──────────
-  test('PAY-009: Full refund → refunded + durable ledger reversal', async () => {
+  // ─── PAY-009: Marketplace full refund requires platform adjudication ─────
+  test('PAY-009: Buyer cannot trigger a full Marketplace refund before return adjudication', async () => {
     const order = await createTestOrder(api, ownerToken);
-
     const payRes = await api.post(`${BASE_URL}/api/payments`, {
-      headers: {
-        ...authHeaders(ownerToken),
-        'Idempotency-Key': `pay-009-${Date.now()}`,
-      },
-      data: {
-        amount: order.total,
-        provider: 'kaspi_qr',
-        refType: 'order',
-        refId: order.id,
-      },
+      headers: { ...authHeaders(ownerToken), 'Idempotency-Key': `pay-009-${Date.now()}` },
+      data: { amount: order.total, provider: 'kaspi_qr', refType: 'order', refId: order.id },
     });
     expect(payRes.status()).toBe(201);
     const paymentId = (await payRes.json()).data.id;
-
-    await api.post(`${BASE_URL}/api/payments/${paymentId}/confirm`, {
+    const confirm = await api.post(`${BASE_URL}/api/payments/${paymentId}/confirm`, {
       headers: authHeaders(ownerToken),
     });
+    expect(confirm.status()).toBe(200);
 
-    const before = await prisma.transaction.findFirst({
+    const originalSale = await prisma.transaction.findFirst({
       where: { type: 'sale', refType: 'order', refId: order.id },
       include: { ledgerEntries: true },
     });
-    expect(before).toBeTruthy();
+    expect(originalSale).toBeTruthy();
 
     const refundRes = await api.post(`${BASE_URL}/api/payments/${paymentId}/refund`, {
       headers: { ...authHeaders(ownerToken), 'Idempotency-Key': `refund-009-${Date.now()}` },
-      data: { reason: 'E2E refund' },
+      data: { reason: 'E2E Marketplace return request' },
     });
-    expect(refundRes.status()).toBe(201);
-    const refundBody = await refundRes.json();
-    expect(refundBody.data.payment.status).toBe('refunded');
-    expect(refundBody.data.refund.amount).toBe(String(order.total * 100));
+    expect(refundRes.status()).toBe(409);
+    expect((await refundRes.json()).code).toBe('SHOP_REFUND_REQUIRES_RETURN_ADJUDICATION');
 
-    const refundTx = await prisma.transaction.findUnique({
-      where: { id: refundBody.data.refund.id },
+    const persistedPayment = await prisma.payment.findUnique({ where: { id: paymentId }, select: { status: true } });
+    expect(persistedPayment?.status).toBe('paid');
+    const refundRows = await prisma.transaction.findMany({
+      where: { type: 'refund', refType: 'payment', refId: paymentId },
+    });
+    expect(refundRows).toHaveLength(0);
+    const saleAfter = await prisma.transaction.findUnique({
+      where: { id: originalSale!.id },
       include: { ledgerEntries: true },
     });
-    expect(refundTx?.type).toBe('refund');
-    expect(refundTx?.refType).toBe('payment');
-    expect(refundTx?.refId).toBe(paymentId);
-    expect(refundTx?.ledgerEntries).toHaveLength(before!.ledgerEntries.length);
-
-    const debit = before!.ledgerEntries.filter((e) => e.direction === 'debit').reduce((s, e) => s + e.amount, 0n);
-    const credit = before!.ledgerEntries.filter((e) => e.direction === 'credit').reduce((s, e) => s + e.amount, 0n);
-    const refundDebit = refundTx!.ledgerEntries.filter((e) => e.direction === 'debit').reduce((s, e) => s + e.amount, 0n);
-    const refundCredit = refundTx!.ledgerEntries.filter((e) => e.direction === 'credit').reduce((s, e) => s + e.amount, 0n);
-    expect(refundDebit).toBe(credit);
-    expect(refundCredit).toBe(debit);
+    expect(saleAfter?.ledgerEntries).toHaveLength(originalSale!.ledgerEntries.length);
   });
 
-  // ─── PAY-010: Partial refund + idempotency + over-refund protection ───────
-  test('PAY-010: Partial refund is durable and idempotent', async () => {
+  // ─── PAY-010: Marketplace partial refund requires line-item allocation ───
+  test('PAY-010: Buyer cannot partially refund Marketplace seller balances by choosing an amount', async () => {
     const order = await createTestOrder(api, ownerToken);
-
     const payRes = await api.post(`${BASE_URL}/api/payments`, {
       headers: { ...authHeaders(ownerToken), 'Idempotency-Key': `pay-010-${Date.now()}` },
       data: { amount: order.total, provider: 'kaspi_qr', refType: 'order', refId: order.id },
     });
     expect(payRes.status()).toBe(201);
     const paymentId = (await payRes.json()).data.id;
-    await api.post(`${BASE_URL}/api/payments/${paymentId}/confirm`, { headers: authHeaders(ownerToken) });
+    const confirm = await api.post(`${BASE_URL}/api/payments/${paymentId}/confirm`, {
+      headers: authHeaders(ownerToken),
+    });
+    expect(confirm.status()).toBe(200);
 
     const totalMinor = BigInt(Math.round(order.total * 100));
     const partialMinor = totalMinor / 2n;
-
+    const refundKey = `refund-010-partial-${Date.now()}`;
     const first = await api.post(`${BASE_URL}/api/payments/${paymentId}/refund`, {
-      headers: { ...authHeaders(ownerToken), 'Idempotency-Key': `refund-010-a-${Date.now()}` },
-      data: { amountMinor: partialMinor.toString(), reason: 'E2E partial refund' },
+      headers: { ...authHeaders(ownerToken), 'Idempotency-Key': refundKey },
+      data: { amountMinor: partialMinor.toString(), reason: 'E2E partial Marketplace return' },
     });
-    expect(first.status()).toBe(201);
-    expect((await first.json()).data.payment.status).toBe('paid');
+    expect(first.status()).toBe(409);
+    expect((await first.json()).code).toBe('SHOP_REFUND_REQUIRES_RETURN_ADJUDICATION');
 
-    const key = `refund-010-idempotent-${Date.now()}`;
-    const idem1 = await api.post(`${BASE_URL}/api/payments/${paymentId}/refund`, {
-      headers: { ...authHeaders(ownerToken), 'Idempotency-Key': key },
-      data: { amountMinor: partialMinor.toString() },
+    const repeated = await api.post(`${BASE_URL}/api/payments/${paymentId}/refund`, {
+      headers: { ...authHeaders(ownerToken), 'Idempotency-Key': refundKey },
+      data: { amountMinor: partialMinor.toString(), reason: 'Retry partial Marketplace return' },
     });
-    expect(idem1.status()).toBe(201);
-    const idem2 = await api.post(`${BASE_URL}/api/payments/${paymentId}/refund`, {
-      headers: { ...authHeaders(ownerToken), 'Idempotency-Key': key },
-      data: { amountMinor: partialMinor.toString() },
-    });
-    expect(idem2.status()).toBe(200);
-    expect((await idem2.json()).data.alreadyProcessed).toBe(true);
-    expect((await idem2.json()).data.payment.status).toBe('refunded');
+    expect(repeated.status()).toBe(409);
+    expect((await repeated.json()).code).toBe('SHOP_REFUND_REQUIRES_RETURN_ADJUDICATION');
 
-    const over = await api.post(`${BASE_URL}/api/payments/${paymentId}/refund`, {
-      headers: { ...authHeaders(ownerToken), 'Idempotency-Key': `refund-010-over-${Date.now()}` },
-      data: { amountMinor: '1' },
+    const persistedPayment = await prisma.payment.findUnique({ where: { id: paymentId }, select: { status: true } });
+    expect(persistedPayment?.status).toBe('paid');
+    const refundRows = await prisma.transaction.findMany({
+      where: { type: 'refund', refType: 'payment', refId: paymentId },
     });
-    expect(over.status()).toBe(409);
+    expect(refundRows).toHaveLength(0);
   });
 
   // ─── PAY-011: Payment count verification after operations → correct count ──

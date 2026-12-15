@@ -1,91 +1,143 @@
 import prisma from './prisma.js';
 import { permissionsForRole } from './permissions.js';
 
+export interface ResolvedPermissionPolicy {
+  permissions: string[];
+  denied: string[];
+}
+
+const ACTIONS_SATISFYING: Record<string, string[]> = {
+  read: ['read', 'write', 'delete', 'manage'],
+  write: ['write', 'delete', 'manage'],
+  delete: ['delete', 'manage'],
+  manage: ['manage'],
+};
+
+function permissionKeysBlockedBy(permissionKey: string): string[] {
+  const [domain, action, extra] = permissionKey.split('.');
+  if (!domain || !action || extra) return [permissionKey];
+  return (ACTIONS_SATISFYING[action] || [action]).map((candidate) => `${domain}.${candidate}`);
+}
+
 /**
- * Effective permissions for a user in a given org scope.
- *
- * Source of truth: the DB Person → PersonRole → Role → Permission graph
- * (backfilled by migrate-unified-schema.ts). The shared role matrix is the
- * baseline for the resolved role; DB grants are additive to it.
- *
- * `fallbackRole` lets a caller that has already resolved the *scoped* role
- * (e.g. via resolveClinicAccess) drive the matrix with it instead of the
- * user's global User.role — a user can be OWNER of one clinic and DOCTOR
- * in another, and the baseline must follow the scoped role.
+ * Resolve one user's permissions in one access context.
+ * The organization role is the baseline; personal ALLOW/DENY exceptions are
+ * overlaid only inside that organization. A DENY removes higher actions which
+ * could otherwise satisfy it through the standard permission ladder.
  */
-export async function resolveUserPermissions(
+export async function resolveUserPermissionPolicy(
   userId: string,
   scopeId?: string | null,
   fallbackRole?: string | null,
-): Promise<string[]> {
-  // An explicitly scoped lookup must preserve the existing PersonRole contract
-  // unless the caller supplies the already-resolved scoped role. Only an
-  // unscoped lookup lacks role context, so it may safely use User.role as its
-  // baseline to avoid sparse PersonRole data narrowing the global contract.
+): Promise<ResolvedPermissionPolicy> {
   let baselineRole = fallbackRole || null;
   if (!baselineRole && !scopeId) {
     try {
-      const user = await prisma.user.findUnique({
-        where: { id: userId },
-        select: { role: true },
-      });
+      const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
       baselineRole = user?.role || null;
     } catch {
-      // Fall through to the DB graph / empty baseline below.
+      // Unscoped compatibility reads may fall back to the database role graph.
     }
   }
+
   const roleBaseline = baselineRole
     ? permissionsForRole(String(baselineRole).toUpperCase())
     : [];
 
+  // Platform support is intentionally ticket-only. Do not merge any legacy
+  // platform PersonRole grants into the SUPPORT account, even if an older seed
+  // left patient/billing/BI permissions attached to its database role.
+  if (!scopeId && String(baselineRole || '').toUpperCase() === 'SUPPORT') {
+    return { permissions: roleBaseline, denied: [] };
+  }
+
+  let person: any = null;
   try {
-    const person = await prisma.person.findFirst({
+    person = await prisma.person.findFirst({
       where: scopeId ? { userId, organizationId: scopeId } : { userId },
       include: {
         personRoles: {
           include: { role: { include: { permissions: { include: { permission: true } } } } },
         },
       },
-      // A user can hold a Person in several organizations, so an unscoped
-      // lookup must not depend on whatever row the database returns first —
-      // pin it to the oldest membership.
       orderBy: { createdAt: 'asc' },
     });
-
-    if (person) {
-      const perms = new Set<string>(roleBaseline);
-      for (const pr of person.personRoles) {
-        // PersonRole is scoped: never leak permissions from another organization
-        // into the active access context. Global/unscoped roles remain applicable;
-        // organization-scoped roles must match the requested organization.
-        if (scopeId) {
-          // An organization workspace consumes only organization-scoped roles for
-          // that exact organization. Platform roles belong to the platform
-          // workspace and must not bleed into a tenant merely because the same
-          // Person also has a platform assignment.
-          if (pr.scopeType !== 'organization' || pr.scopeId !== scopeId) continue;
-        }
-        for (const rp of pr.role.permissions) perms.add(rp.permission.key);
-      }
-      if (perms.size > 0) return Array.from(perms);
-    }
-  } catch {
-    // Fall through to the role matrix.
+  } catch (error) {
+    // A scoped request cannot fall back to a broad role when membership or
+    // personal DENY policy is unavailable.
+    if (scopeId) throw error;
   }
 
-  // For scoped calls without a fallback role, preserve the historical DB-first
-  // behavior; role lookup is only a fallback when no Person grants are usable.
+  if (person) {
+    const permissions = new Set<string>(roleBaseline);
+    for (const personRole of person.personRoles || []) {
+      if (scopeId && (personRole.scopeType !== 'organization' || personRole.scopeId !== scopeId)) continue;
+      for (const rolePermission of personRole.role?.permissions || []) {
+        if (rolePermission.permission?.key) permissions.add(rolePermission.permission.key);
+      }
+    }
+
+    const denied = new Set<string>();
+    if (scopeId) {
+      // A failure to read the override table propagates; silently dropping a
+      // denial would restore broader permissions inherited from the role.
+      const overrides = await prisma.personPermissionOverride.findMany({
+        where: {
+          personId: person.id,
+          scopeType: 'organization',
+          scopeId,
+          scopeKey: `organization:${scopeId}`,
+          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        },
+        include: { permission: { select: { key: true } } },
+      });
+      const allows: string[] = [];
+      const denials: string[] = [];
+      for (const override of overrides || []) {
+        const key = String(override.permission?.key || '');
+        if (!key) continue;
+        if (String(override.effect).toUpperCase() === 'DENY') denials.push(key);
+        else if (String(override.effect).toUpperCase() === 'ALLOW') allows.push(key);
+      }
+      for (const key of allows) permissions.add(key);
+      // Denials are applied last so a narrower DENY wins over any higher ALLOW.
+      for (const key of denials) {
+        for (const blockedKey of permissionKeysBlockedBy(key)) {
+          permissions.delete(blockedKey);
+          denied.add(blockedKey);
+        }
+      }
+    }
+
+    if (permissions.size > 0 || denied.size > 0) {
+      return { permissions: Array.from(permissions), denied: Array.from(denied) };
+    }
+  }
+
+  // Never infer a partner's permissions from the platform-wide/legacy UserRole.
+  // Only a caller that already resolved a clinic role may supply a scoped fallback.
+  if (scopeId) return { permissions: roleBaseline, denied: [] };
+
   if (!baselineRole) {
     try {
-      const user = await prisma.user.findUnique({
-        where: { id: userId },
-        select: { role: true },
-      });
-      return permissionsForRole(user?.role ? String(user.role).toUpperCase() : user?.role);
+      const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+      return {
+        permissions: permissionsForRole(user?.role ? String(user.role).toUpperCase() : user?.role),
+        denied: [],
+      };
     } catch {
-      return roleBaseline;
+      return { permissions: roleBaseline, denied: [] };
     }
   }
 
-  return roleBaseline;
+  return { permissions: roleBaseline, denied: [] };
+}
+
+/** Backward-compatible list API; authorization middleware uses the full policy. */
+export async function resolveUserPermissions(
+  userId: string,
+  scopeId?: string | null,
+  fallbackRole?: string | null,
+): Promise<string[]> {
+  return (await resolveUserPermissionPolicy(userId, scopeId, fallbackRole)).permissions;
 }

@@ -447,8 +447,28 @@ describe('PLATFORM_ROLES', () => {
     expect(PLATFORM_ROLES.verified).toBeDefined()
   })
 
+  it('platform owner has a separate governance identity without clinic or raw-data capabilities', () => {
+    expect(PLATFORM_ROLES.platform_owner.label).toBe('Владелец платформы')
+    expect(PLATFORM_ROLES.platform_owner.canSeeSuperAdmin).toBe(true)
+    expect(PLATFORM_ROLES.platform_owner.pages).toContain('admin')
+    expect(PLATFORM_ROLES.platform_owner.pages).toContain('bi')
+    expect(PLATFORM_ROLES.platform_owner.canManageClinicSettings).toBe(false)
+    expect(PLATFORM_ROLES.platform_owner.canManageFinance).toBe(false)
+    expect(PLATFORM_ROLES.platform_owner.canBackup).toBe(false)
+    for (const page of ['patients', 'medical-card', 'visits', 'finance', 'platform-finance', 'backup', 'support', 'ai-governance', 'diagnostics']) {
+      expect(PLATFORM_ROLES.platform_owner.pages).not.toContain(page)
+    }
+  })
+
   it('superadmin canSeeSuperAdmin', () => {
     expect(PLATFORM_ROLES.superadmin.canSeeSuperAdmin).toBe(true)
+  })
+
+  it('support is limited to personal settings and the help center', () => {
+    expect(PLATFORM_ROLES.support.pages).toEqual(['help', 'settings', 'profile', 'notifications'])
+    for (const page of ['analytics', 'bi', 'admin', 'platform-finance', 'patients', 'finance']) {
+      expect(PLATFORM_ROLES.support.pages).not.toContain(page)
+    }
   })
 })
 

@@ -103,6 +103,25 @@ export function getWorkspaceTypeLabel(scopeType?: string | null, roleKey?: strin
  * The source is the selected IAM context; this helper never selects a
  * membership or organization on behalf of the user.
  */
+/**
+ * The legacy diagnostics settings page edits clinic-owned defaults only.
+ * Partner workspaces must return to their own canonical workspace instead of
+ * rendering a clinic-context dead end on a direct/deep link.
+ */
+export function getDiagnosticsSettingsRedirect(source: WorkspaceHomeSource): string | null {
+  const scopeType = String(source.scopeType || source.organizationType || '').trim().toUpperCase()
+  const partnerScopes = new Set([
+    'DIAGNOSTIC_CENTER',
+    'LABORATORY',
+    'MEDICAL_LAB',
+    'MEDICAL_LABORATORY',
+    'DENTAL_LAB',
+    'DENTAL_LABORATORY',
+  ])
+  if (!partnerScopes.has(scopeType)) return null
+  return getWorkspaceHomeTarget(source)?.path || '/diagnostics/workspace'
+}
+
 export function getWorkspaceHomeTarget(source: WorkspaceHomeSource): WorkspaceHomeTarget | null {
   const roleKey = String(source.roleKey || source.role || '').trim().toLowerCase()
   const tokens = roleTokens(roleKey)
@@ -493,6 +512,14 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
           item('quality', 'Очередь QC', '/diagnostics/lab?workspace=dental-lab&tab=quality', 'diagnostics'),
         ]))
       }
+      if (access.canReadOrders) {
+        groups.push(group('dental-lab-direct-business', 'Внешние практики', [
+          item('direct-orders', 'B2B-заказы', '/diagnostics/lab?workspace=dental-lab&tab=direct_orders', 'diagnostics'),
+          ...(access.canManageQc
+            ? [item('direct-inquiries', 'Прямые запросы', '/diagnostics/lab?workspace=dental-lab&tab=inquiries', 'diagnostics')]
+            : []),
+        ]))
+      }
       if (access.canManageQc) {
         groups.push(group('dental-lab-management', 'Управление лабораторией', [
           item('team', 'Команда и назначения', '/diagnostics/lab?workspace=dental-lab&tab=team', 'diagnostics'),
@@ -531,6 +558,7 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
         item('stock', 'Остатки на складах', '/supplier?tab=stock', 'supplier'),
         item('catalog', 'Каталог товаров', '/supplier?tab=catalog', 'supplier'),
         item('returns', 'Возвраты и претензии', '/supplier?tab=returns', 'supplier'),
+        ...(supplierFinance ? [item('delivery', 'Зоны доставки', '/supplier?tab=delivery', 'supplier')] : []),
       ]),
       group('supplier-growth', 'Развитие компании', [
         item('ads', 'Продвижение', '/supplier?tab=ads', 'supplier'),

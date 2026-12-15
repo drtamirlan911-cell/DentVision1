@@ -20,7 +20,27 @@ describe('checkout route contract', () => {
     assert.ok(checkoutRoute.indexOf(normalizeCall) < checkoutRoute.indexOf('const products = await prisma.product.findMany('));
     assert.doesNotMatch(checkoutRoute, /Math\.max\(1, Number\(raw\.(?:quantity|qty)/);
     assert.match(checkoutRoute, /for \(const line of normalizedItems\)/);
-    assert.match(checkoutRoute, /assertCheckoutSupplierEligibility\(p\.supplier\?\.status, p\.supplierId, !!p\.ownBrand\)/);
+    assert.match(checkoutRoute, /assertCheckoutSupplierEligibility\(p\.supplier\?\.status, p\.supplierId, !!p\.ownBrand, p\.supplier\?\.isActive\)/);
+    assert.match(checkoutRoute, /if \(!p\.isActive\)/);
+    assert.match(checkoutRoute, /CHECKOUT_PRODUCT_NOT_ACTIVE/);
+    assert.match(checkoutRoute, /parseCheckoutDeliveryZoneSelection\(delivery_zone_ids\)/);
+    assert.match(checkoutRoute, /prisma\.deliveryZone\.findMany/);
+    assert.match(checkoutRoute, /resolveCheckoutDeliveryQuote\(/);
+    assert.match(checkoutRoute, /const deliveryPricingSnapshot = JSON\.parse\(JSON\.stringify\(deliveryQuote\.snapshot\)\) as Prisma\.InputJsonObject/);
+    assert.match(checkoutRoute, /const deliveryQuotedCost = deliveryQuote\.quotedDeliveryCostKzt/);
+    assert.match(checkoutRoute, /deliveryCost: 0/);
+    assert.match(checkoutRoute, /deliveryChargeStatus: 'PREVIEW_ONLY'/);
+    assert.match(checkoutRoute, /deliveryPricingSnapshot,/);
+    assert.match(checkoutRoute, /const payableBeforeCash = goodsTotal/);
+    assert.match(checkoutRoute, /if \(spendWanted > 0n\)/);
+    assert.match(checkoutRoute, /DENTCASH_MARKETPLACE_REDEMPTION_PAUSED/);
+    assert.match(checkoutRoute, /delivery_zone_ids: zoneSelection/);
+    assert.match(checkoutRoute, /delivery_method_id && supplierIds\.length === 1/);
+    assert.match(checkoutRoute, /resolveShopPromotionPrice\(/);
+    assert.match(checkoutRoute, /goodsListTotal: listPriceSubtotal/);
+    assert.match(checkoutRoute, /promotionDiscountTotal: listPriceSubtotal - goodsTotal/);
+    assert.match(checkoutRoute, /list_price: l\.originalPriceTenge/);
+    assert.match(checkoutRoute, /promotion_id: l\.promotionId/);
 
     const providerCall = "providers.kaspi_qr.createPayment({ amountMinor, refId: order.id })";
     const providerIndex = checkoutRoute.indexOf(providerCall);

@@ -14,8 +14,10 @@ import { normalizeCheckoutItems } from './checkout.validation.js';
 import { compensateDeterministicCheckoutFailure } from './checkout.compensation.js';
 import { cancelBuyerShopOrder } from './buyerOrderCancellation.js';
 import { canRequestMarketplaceReturn, normalizeMarketplaceReturnItems } from './marketplaceReturnRequest.js';
-import { assertCheckoutSupplierEligibility } from './supplierIntegrity.js';
+import { assertCheckoutSupplierEligibility, isMarketplaceProductVisible, marketplaceSupplierVisibilityWhere, marketplacePromotionVisibilityWhere, verifiedSupplierRelationWhere, resolveAdminProductOwnership } from './supplierIntegrity.js';
+import { parseCheckoutDeliveryZoneSelection, resolveCheckoutDeliveryQuote } from './checkoutDelivery.js';
 import { publicDeliveryFields, publicRatingFields } from './shopPublicFacts.js';
+import { resolveShopPromotionPrice } from './shopPromotionPricing.js';
 import { auditFromReq } from '../compliance/audit.service.js';
 import { audiencesFromProductTags, canExposeCatalogItem, resolveActiveContentContext } from '../../iam/contentCatalogAccess.js';
 
@@ -80,12 +82,20 @@ shopRouter.get('/products', optionalAuth, async (req, res) => {
       };
     }
 
+    // Public, patient and professional catalogues share the same supplier
+    // verification boundary; own platform catalogue rows have no supplierId.
+    where.AND = [
+      ...(Array.isArray(where.AND) ? where.AND : []),
+      marketplaceSupplierVisibilityWhere(),
+    ];
+
     if (isPatientContext(req)) {
       // Patient browsing is allow-listed: products must explicitly declare a
       // patient/public audience. Untagged legacy products remain professional.
       const searchOr = where.OR;
       delete where.OR;
       where.AND = [
+        ...(Array.isArray(where.AND) ? where.AND : []),
         ...(Array.isArray(searchOr) ? [{ OR: searchOr }] : []),
         {
           OR: [
@@ -169,10 +179,21 @@ shopRouter.get('/products', optionalAuth, async (req, res) => {
       prisma.product.count({ where }),
     ]);
 
+    const promotionNow = new Date();
+    const activePromotions = await prisma.shopPromotion.findMany({
+      where: { isActive: true, AND: [marketplacePromotionVisibilityWhere()] },
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+    });
     const mapped = products.map((p) => {
       const supplierCity = p.supplier ? resolveSupplierCity(p.supplier) : null;
+      const promotion = resolveShopPromotionPrice(p, activePromotions, Number(p.price), promotionNow);
       return {
         ...p,
+        price: promotion?.price ?? p.price,
+        oldPrice: promotion?.originalPrice ?? null,
+        promotionId: promotion?.promotionId ?? null,
+        promotionTitle: promotion?.title ?? null,
         supplier_id: p.supplierId || p.supplier?.id || null,
         supplier_name: p.supplier?.name || null,
         supplier_status: p.supplier?.status || null,
@@ -185,7 +206,7 @@ shopRouter.get('/products', optionalAuth, async (req, res) => {
         ...publicRatingFields(p),
         supplier_count: 1, // will be enriched below
         min_stock: 5,
-        old_price: null,
+        old_price: promotion?.originalPrice ?? null,
         image_url: p.imageUrl || null,
         imageUrl: p.imageUrl || null,
       };
@@ -222,19 +243,30 @@ shopRouter.get('/products/:id', optionalAuth, async (req, res) => {
     const product = await prisma.product.findUnique({
       where: { id },
       include: {
-        supplier: { select: { id: true, name: true, status: true } },
+        supplier: { select: { id: true, name: true, status: true, isActive: true } },
       },
     });
 
-    if (!product || !product.isActive || !canExposeCatalogItem('MARKETPLACE', resolveActiveContentContext(req), audiencesFromProductTags(product.tags))) {
+    if (!product || !product.isActive || !isMarketplaceProductVisible(product) || !canExposeCatalogItem('MARKETPLACE', resolveActiveContentContext(req), audiencesFromProductTags(product.tags))) {
       res.status(404).json({ ok: false, error: 'Product not found' });
       return;
     }
 
+    const detailPromotions = await prisma.shopPromotion.findMany({
+      where: { isActive: true, AND: [marketplacePromotionVisibilityWhere()] },
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+    });
+    const detailPromotion = resolveShopPromotionPrice(product, detailPromotions, Number(product.price));
     res.json({
       ok: true,
       data: {
         ...product,
+        price: detailPromotion?.price ?? product.price,
+        oldPrice: detailPromotion?.originalPrice ?? null,
+        old_price: detailPromotion?.originalPrice ?? null,
+        promotionId: detailPromotion?.promotionId ?? null,
+        promotionTitle: detailPromotion?.title ?? null,
         supplier_id: product.supplierId || product.supplier?.id || null,
         supplier_name: product.supplier?.name || null,
         supplier_status: product.supplier?.status || null,
@@ -261,7 +293,7 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
       return;
     }
 
-    const { items, total, dentCashMinor, dentCashTenge, delivery_address, delivery_method, payment_method, notes, clinic_id, clinicId: bodyClinicId } = req.body;
+    const { items, total, dentCashMinor, dentCashTenge, delivery_address, delivery_method, delivery_method_id, delivery_city, delivery_zone_ids, payment_method, notes, clinic_id, clinicId: bodyClinicId } = req.body;
 
     // Resolve clinic: JWT → body (membership-checked) → first membership
     let clinicId = req.user?.clinicId || null;
@@ -333,7 +365,7 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
     const productIds = normalizedItems.map((i) => i.productId);
     const products = await prisma.product.findMany({
       where: { id: { in: productIds } },
-      include: { supplier: { select: { id: true, status: true } } },
+      include: { supplier: { select: { id: true, status: true, isActive: true } } },
     });
     const byId = new Map(products.map((p) => [p.id, p]));
 
@@ -342,12 +374,26 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
       name: string;
       category: string | null;
       priceTenge: number;
+      originalPriceTenge: number;
       qty: number;
       supplierId: string | null;
       ownBrand: boolean;
       promo: boolean;
+      promotionId: string | null;
+      promotionTitle: string | null;
+      discountPerUnit: number;
     }> = [];
 
+    const listPriceSubtotal = normalizedItems.reduce((sum, line) => {
+      const product = byId.get(line.productId);
+      return sum + (product ? Number(product.price) * line.quantity : 0);
+    }, 0);
+    const checkoutPromotions = await prisma.shopPromotion.findMany({
+      where: { isActive: true, AND: [marketplacePromotionVisibilityWhere()] },
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+    });
+    const promotionNow = new Date();
     let goodsTotal = 0;
     for (const line of normalizedItems) {
       const pid = line.productId;
@@ -361,29 +407,103 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
         // Curated platform catalog rows are intentionally supplier-less and
         // marked ownBrand. They are valid platform-owned goods; third-party
         // supplier rows still require verified/official_partner status.
-        assertCheckoutSupplierEligibility(p.supplier?.status, p.supplierId, !!p.ownBrand);
+        if (!p.isActive) {
+          return res.status(409).json({ ok: false, error: 'CHECKOUT_PRODUCT_NOT_ACTIVE' });
+        }
+        assertCheckoutSupplierEligibility(p.supplier?.status, p.supplierId, !!p.ownBrand, p.supplier?.isActive);
       } catch (supplierError) {
         const code = String((supplierError as Error).message || 'CHECKOUT_SUPPLIER_NOT_ELIGIBLE');
         res.status(409).json({ ok: false, error: code });
         return;
       }
-      const lineTotal = Number(p.price) * qty;
-      goodsTotal += lineTotal;
-      const promo = String(p.description || '').includes('[АКЦИЯ]');
+      const originalPriceTenge = Number(p.price);
+      const appliedPromotion = resolveShopPromotionPrice(p, checkoutPromotions, listPriceSubtotal, promotionNow);
+      const priceTenge = appliedPromotion?.price ?? originalPriceTenge;
+      goodsTotal += priceTenge * qty;
       lines.push({
         productId: p.id,
         name: p.name,
         category: p.category,
-        priceTenge: Number(p.price),
+        priceTenge,
+        originalPriceTenge,
         qty,
         supplierId: p.supplierId,
         ownBrand: !!(p as any).ownBrand,
-        promo,
+        promo: Boolean(appliedPromotion),
+        promotionId: appliedPromotion?.promotionId ?? null,
+        promotionTitle: appliedPromotion?.title ?? null,
+        discountPerUnit: appliedPromotion?.discountPerUnit ?? 0,
       });
     }
 
-    const deliveryCost = goodsTotal >= 50000 ? 0 : 2500;
-    const payableBeforeCash = goodsTotal + deliveryCost;
+    const supplierIds = [...new Set(lines.map((line) => line.supplierId).filter((id): id is string => Boolean(id)))].sort();
+    const zoneSelection = parseCheckoutDeliveryZoneSelection(delivery_zone_ids);
+    if (!zoneSelection) {
+      if (idempotencyKey) await deleteIdempotencyKey(idempotencyKey).catch(() => {});
+      return res.status(400).json({ ok: false, code: 'INVALID_DELIVERY_ZONE_SELECTION', error: 'Некорректный выбор зон доставки' });
+    }
+    // Backward compatibility for an older single-supplier checkout client.
+    if (delivery_method_id && supplierIds.length === 1 && !zoneSelection[supplierIds[0]]) {
+      zoneSelection[supplierIds[0]] = String(delivery_method_id).trim();
+    }
+    const selectedZoneIds = [...new Set(Object.values(zoneSelection))];
+    const selectedZones = selectedZoneIds.length > 0
+      ? await prisma.deliveryZone.findMany({
+          where: {
+            id: { in: selectedZoneIds },
+            supplierId: { in: supplierIds },
+            isActive: true,
+          },
+          select: { id: true, supplierId: true, name: true, cities: true, cost: true, freeFrom: true, estimatedDays: true, isActive: true },
+        })
+      : [];
+    const deliveryQuote = resolveCheckoutDeliveryQuote({
+      lines: lines.map((line) => ({
+        productId: line.productId,
+        supplierId: line.supplierId,
+        priceTenge: line.priceTenge,
+        quantity: line.qty,
+      })),
+      method: delivery_method,
+      city: delivery_city,
+      address: delivery_address,
+      zoneIdsBySupplier: zoneSelection,
+      zones: selectedZones,
+    });
+    if (deliveryQuote.ok === false) {
+      if (idempotencyKey) await deleteIdempotencyKey(idempotencyKey).catch(() => {});
+      return res.status(deliveryQuote.httpStatus).json({
+        ok: false,
+        code: deliveryQuote.code,
+        error: deliveryQuote.error,
+      });
+    }
+    const deliveryPricingSnapshot = JSON.parse(JSON.stringify(deliveryQuote.snapshot)) as Prisma.InputJsonObject;
+    const deliveryQuotedCost = deliveryQuote.quotedDeliveryCostKzt;
+    const deliveryMethod = deliveryQuote.snapshot.method;
+    const deliveryAddress = deliveryMethod === 'self' ? null : String(delivery_address || '').trim();
+    const deliveryCity = deliveryQuote.snapshot.city;
+    const orderBaseMeta = {
+      delivery_address: deliveryAddress,
+      delivery_method: deliveryMethod,
+      delivery_city: deliveryCity,
+      delivery_zone_ids: zoneSelection,
+      payment_method,
+      notes,
+      goodsTotal,
+      goodsListTotal: listPriceSubtotal,
+      promotionDiscountTotal: listPriceSubtotal - goodsTotal,
+      appliedPromotionIds: [...new Set(lines.map((line) => line.promotionId).filter((id): id is string => Boolean(id)))],
+      deliveryCost: 0,
+      deliveryQuotedCost,
+      deliveryChargeStatus: 'PREVIEW_ONLY',
+      deliveryPricingSnapshot,
+      dentCashMinor: '0',
+      dentCashTenge: 0,
+    };
+    // Delivery is a non-binding estimate at this stage. Do not collect it
+    // until supplier/platform funding, payout and refund reconciliation are closed.
+    const payableBeforeCash = goodsTotal;
     const { spendDentCash } = await import('../dentcash/spend.service.js');
     const { accrueShopOrderCashback } = await import('../dentcash/cashback.engine.js');
     const { tengeToMinor } = await import('../../lib/money.js');
@@ -392,6 +512,14 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
     let spendWanted = 0n;
     if (dentCashMinor != null) spendWanted = BigInt(dentCashMinor);
     else if (dentCashTenge != null) spendWanted = tengeToMinor(Number(dentCashTenge));
+    if (spendWanted > 0n) {
+      if (idempotencyKey) await deleteIdempotencyKey(idempotencyKey).catch(() => {});
+      return res.status(409).json({
+        ok: false,
+        code: 'DENTCASH_MARKETPLACE_REDEMPTION_PAUSED',
+        error: 'Списание DentCash в магазине временно отключено до завершения расчётов выплат и возвратов поставщикам',
+      });
+    }
 
     // C7: Atomic checkout — order + payment writes in $transaction
     let spent = 0n;
@@ -436,20 +564,15 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
             name: l.name,
             quantity: l.qty,
             price: l.priceTenge,
+            list_price: l.originalPriceTenge,
+            discount_per_unit: l.discountPerUnit,
+            promotion_id: l.promotionId,
+            promotion_title: l.promotionTitle,
             supplier_id: l.supplierId,
           })),
           total: payableBeforeCash,
           status: 'pending',
-          meta: {
-            delivery_address,
-            delivery_method,
-            payment_method,
-            notes,
-            goodsTotal,
-            deliveryCost,
-            dentCashMinor: '0',
-            dentCashTenge: 0,
-          },
+          meta: orderBaseMeta,
         },
       });
       return o;
@@ -491,11 +614,7 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
           data: {
             total: finalTotal,
             status: 'pending',
-            meta: {
-              delivery_address, delivery_method, payment_method, notes,
-              goodsTotal, deliveryCost, dentCashMinor: spent.toString(),
-              dentCashTenge: Number(spent) / 100,
-            },
+            meta: { ...orderBaseMeta, dentCashMinor: spent.toString(), dentCashTenge: Number(spent) / 100 },
           },
         });
       });
@@ -525,8 +644,7 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
           where: { id: orderId, status: 'pending', paymentStatus: 'pending' },
           data: {
             total: finalTotal, status: 'payment_processing',
-            meta: { delivery_address, delivery_method, payment_method, notes, goodsTotal, deliveryCost,
-              dentCashMinor: spent.toString(), dentCashTenge: Number(spent) / 100, paymentId: pay.id },
+            meta: { ...orderBaseMeta, dentCashMinor: spent.toString(), dentCashTenge: Number(spent) / 100, paymentId: pay.id },
           },
         });
         if (claimed.count === 0) throw new Error('SHOP_ORDER_STATE_CONFLICT');
@@ -591,8 +709,7 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
         where: { id: orderId },
         data: {
           total: finalTotal, status: 'pending',
-          meta: { delivery_address, delivery_method, payment_method, notes, goodsTotal, deliveryCost,
-            dentCashMinor: spent.toString(), dentCashTenge: Number(spent) / 100 },
+          meta: { ...orderBaseMeta, dentCashMinor: spent.toString(), dentCashTenge: Number(spent) / 100 },
         },
       });
     }
@@ -787,7 +904,28 @@ shopRouter.post('/orders/:id/returns', authenticate, async (req: AuthRequest, re
         }
       }
 
-      const normalizedItems = normalizeMarketplaceReturnItems(rawItems, order.items, previouslyRequested);
+      const orderLines = Array.isArray(order.items) ? order.items : [];
+      const legacyProductIds = order.supplierId ? [] : [...new Set(orderLines.flatMap((rawLine) => {
+        if (!rawLine || typeof rawLine !== 'object' || Array.isArray(rawLine)) return [];
+        const line = rawLine as Record<string, unknown>;
+        const lineSupplierId = String(line.supplier_id ?? line.supplierId ?? '').trim();
+        const productId = String(line.product_id ?? line.productId ?? '').trim();
+        return !lineSupplierId && productId ? [productId] : [];
+      }))];
+      const legacyProducts = legacyProductIds.length > 0
+        ? await tx.product.findMany({
+            where: { id: { in: legacyProductIds } },
+            select: { id: true, supplierId: true },
+          })
+        : [];
+      const legacyProductOwners = new Map(legacyProducts.map((product) => [product.id, product.supplierId]));
+      const normalizedItems = normalizeMarketplaceReturnItems(
+        rawItems,
+        order.items,
+        previouslyRequested,
+        order.supplierId,
+        legacyProductOwners,
+      );
       if (!normalizedItems) return { kind: 'invalid_items' as const };
       if (!canRequestMarketplaceReturn(order, normalizedItems)) return { kind: 'not_eligible' as const };
 
@@ -962,7 +1100,7 @@ shopRouter.get('/categories', async (_req, res) => {
   try {
     const [shopCats, productCats] = await Promise.all([
       prisma.shopCategory.findMany({ where: { isActive: true }, orderBy: { sortOrder: 'asc' } }),
-      prisma.product.findMany({ where: { category: { not: null } }, select: { category: true }, distinct: ['category'] }),
+      prisma.product.findMany({ where: { category: { not: null }, isActive: true, AND: [marketplaceSupplierVisibilityWhere()] }, select: { category: true }, distinct: ['category'] }),
     ]);
     const catSet = new Set(shopCats.map(c => c.name));
     const extraCats = productCats
@@ -991,6 +1129,11 @@ shopRouter.get('/suppliers', async (req, res) => {
       },
       include: {
         _count: { select: { products: true } },
+        deliveryZones: {
+          where: { isActive: true },
+          orderBy: [{ cost: 'asc' }, { name: 'asc' }],
+          select: { name: true, cities: true, cost: true, freeFrom: true, estimatedDays: true },
+        },
       },
       orderBy: { name: 'asc' },
       take: 100,
@@ -1003,6 +1146,15 @@ shopRouter.get('/suppliers', async (req, res) => {
       product_count: s._count.products,
       city: resolveSupplierCity(s),
       legalAddress: s.legalAddress,
+      delivery_zones: s.deliveryZones.map((zone) => ({
+        name: zone.name,
+        cities: Array.isArray(zone.cities)
+          ? zone.cities.filter((city): city is string => typeof city === 'string')
+          : [],
+        cost: zone.cost,
+        free_from: zone.freeFrom,
+        estimated_days: zone.estimatedDays,
+      })),
     }));
     res.json({ ok: true, data });
   } catch (error) {
@@ -1103,8 +1255,17 @@ shopRouter.get('/banners', async (_req, res) => {
 
 shopRouter.get('/promotions', async (_req, res) => {
   try {
+    const now = new Date();
     const promotions = await prisma.shopPromotion.findMany({
-      where: { isActive: true },
+      where: {
+        isActive: true,
+        AND: [
+          marketplacePromotionVisibilityWhere(),
+          { OR: [{ startDate: null }, { startDate: { lte: now } }] },
+          { OR: [{ endDate: null }, { endDate: { gte: now } }] },
+          { usageLimit: null },
+        ],
+      },
       orderBy: { createdAt: 'desc' },
       take: 10,
     });
@@ -1114,25 +1275,38 @@ shopRouter.get('/promotions', async (_req, res) => {
   }
 });
 
-shopRouter.get('/recommendations', async (req, res) => {
+shopRouter.get('/recommendations', optionalAuth, async (req, res) => {
   try {
     const limit = Math.min(20, Math.max(1, parseInt(req.query.limit as string) || 6));
-    const products = await prisma.product.findMany({
-      where: { isActive: true, rating: { gte: 4 } },
+    const catalogContext = resolveActiveContentContext(req);
+    const products = (await prisma.product.findMany({
+      where: { isActive: true, rating: { gte: 4 }, AND: [marketplaceSupplierVisibilityWhere()] },
       orderBy: { rating: 'desc' },
-      take: limit,
-      include: { supplier: { select: { id: true, name: true, status: true, city: true } } },
+      take: Math.min(100, limit * 5),
+      include: { supplier: { select: { id: true, name: true, status: true, city: true, isActive: true } } },
+    }))
+      .filter((product) => canExposeCatalogItem('MARKETPLACE', catalogContext, audiencesFromProductTags(product.tags)))
+      .slice(0, limit);
+    const promotions = await prisma.shopPromotion.findMany({
+      where: { isActive: true, AND: [marketplacePromotionVisibilityWhere()] },
+      orderBy: { createdAt: 'desc' },
+      take: 500,
     });
-    const mapped = products.map((p) => ({
+    const mapped = products.map((p) => {
+      const promotion = resolveShopPromotionPrice(p, promotions, Number(p.price));
+      return {
       id: p.id,
       name: p.name,
-      price: Number(p.price),
-      oldPrice: null,
+      price: promotion?.price ?? Number(p.price),
+      oldPrice: promotion?.originalPrice ?? null,
+      old_price: promotion?.originalPrice ?? null,
+      promotionId: promotion?.promotionId ?? null,
       imageUrl: p.imageUrl,
       ...publicRatingFields(p),
       supplierName: p.supplier?.name || null,
       category: p.category || 'Прочее',
-    }));
+    };
+    });
     res.json({ ok: true, data: mapped });
   } catch (error) {
     res.status(500).json({ ok: false, error: 'Failed to fetch recommendations' });
@@ -1141,14 +1315,17 @@ shopRouter.get('/recommendations', async (req, res) => {
 
 // ─── Missing routes (added for frontend compatibility) ───
 
-shopRouter.get('/categories/:slug', async (req, res) => {
+shopRouter.get('/categories/:slug', optionalAuth, async (req, res) => {
   try {
     const slug = req.params.slug;
-    const products = await prisma.product.findMany({
-      where: { category: slug, isActive: true },
-      take: 50,
+    const catalogContext = resolveActiveContentContext(req);
+    const products = (await prisma.product.findMany({
+      where: { category: slug, isActive: true, AND: [marketplaceSupplierVisibilityWhere()] },
+      take: 100,
       include: { supplier: { select: { id: true, name: true } } },
-    });
+    }))
+      .filter((product) => canExposeCatalogItem('MARKETPLACE', catalogContext, audiencesFromProductTags(product.tags)))
+      .slice(0, 50);
     res.json({ ok: true, data: { slug, products: products.map(p => ({ id: p.id, name: p.name, price: Number(p.price), imageUrl: p.imageUrl, supplierName: p.supplier?.name })) } });
   } catch (e) { res.status(500).json({ ok: false, error: 'Failed to fetch category' }); }
 });
@@ -1163,13 +1340,16 @@ shopRouter.get('/spec-templates', async (_req, res) => {
 shopRouter.get('/delivery-zones', async (req, res) => {
   try {
     const supplierId = req.query.supplierId as string;
-    const city = req.query.city as string;
-    const where: any = {};
+    const city = typeof req.query.city === 'string' ? req.query.city.trim() : '';
+    const where: any = { isActive: true, supplier: { is: verifiedSupplierRelationWhere() } };
     if (supplierId) where.supplierId = supplierId;
     const zones = await prisma.deliveryZone.findMany({ where, orderBy: { cost: 'asc' } });
-    // Filter by city if specified (cities is JSON array)
+    // An absent city returns active zone configuration; a supplied city is matched exactly after normalization.
+    const normalizedCity = city.toLocaleLowerCase('ru-RU');
     const filtered = city
-      ? zones.filter(z => Array.isArray(z.cities) && (z.cities as string[]).some(c => c.toLowerCase() === city.toLowerCase()))
+      ? zones.filter((zone) => Array.isArray(zone.cities) && (zone.cities as string[]).some((coveredCity) => (
+          coveredCity.trim().toLocaleLowerCase('ru-RU') === normalizedCity
+        )))
       : zones;
     res.json({ ok: true, data: filtered });
   } catch (e) { res.status(500).json({ ok: false, error: 'Failed to load delivery zones' }); }
@@ -1180,11 +1360,14 @@ shopRouter.get('/delivery-calc', async (req, res) => {
   try {
     const { city, cartTotal, supplierId } = req.query;
     if (!city) return res.status(400).json({ ok: false, error: 'city required' });
-    const where: any = {};
+    const where: any = { isActive: true, supplier: { is: verifiedSupplierRelationWhere() } };
     if (supplierId) where.supplierId = String(supplierId);
     const zones = await prisma.deliveryZone.findMany({ where, orderBy: { cost: 'asc' } });
     // Filter zones that cover this city
-    const matching = zones.filter(z => Array.isArray(z.cities) && (z.cities as string[]).some(c => c.toLowerCase() === String(city).toLowerCase()));
+    const normalizedCity = String(city).trim().toLocaleLowerCase('ru-RU');
+    const matching = zones.filter((zone) => Array.isArray(zone.cities) && (zone.cities as string[]).some((coveredCity) => (
+      coveredCity.trim().toLocaleLowerCase('ru-RU') === normalizedCity
+    )));
     const total = parseInt(String(cartTotal || '0'));
     const options = matching.map(z => ({
       zoneId: z.id, name: z.name, cost: z.cost,
@@ -1198,25 +1381,33 @@ shopRouter.get('/delivery-calc', async (req, res) => {
   } catch (e) { res.status(500).json({ ok: false, error: 'Failed to calculate delivery' }); }
 });
 
-// Product-level delivery preview: shows delivery for each product in cart without asking city
-shopRouter.get('/delivery-preview', async (req, res) => {
+// Product-level delivery preview: requires a selected city; unknown tariffs remain unknown.
+shopRouter.get('/delivery-preview', optionalAuth, async (req, res) => {
   try {
     const productIds = (req.query.ids as string || '').split(',').filter(Boolean);
+    const city = String(req.query.city || '').trim();
     if (!productIds.length) return res.json({ ok: true, data: [] });
-    const products = await prisma.product.findMany({
-      where: { id: { in: productIds } },
-      select: { id: true, name: true, supplierId: true, weight: true },
-    });
+    const catalogContext = resolveActiveContentContext(req);
+    const products = (await prisma.product.findMany({
+      where: { id: { in: productIds }, isActive: true, AND: [marketplaceSupplierVisibilityWhere()] },
+      select: { id: true, name: true, supplierId: true, weight: true, tags: true },
+    })).filter((product) => canExposeCatalogItem('MARKETPLACE', catalogContext, audiencesFromProductTags(product.tags)));
     const supplierIds = [...new Set(products.map(p => p.supplierId).filter(Boolean))];
-    const zones = supplierIds.length
+    const zones = supplierIds.length && city
       ? await prisma.deliveryZone.findMany({
-          where: { supplierId: { in: supplierIds as string[] }, isActive: true },
+          where: { supplierId: { in: supplierIds as string[] }, isActive: true, supplier: { is: verifiedSupplierRelationWhere() } },
           orderBy: { cost: 'asc' },
         })
       : [];
-    // Group by supplier: cheapest zone = default delivery
+    // Preview only the cheapest active zone that explicitly covers the selected city.
     const bySupplier: Record<string, { minCost: number; freeFrom: number | null; days: number | null; zoneName: string }> = {};
+    const normalizedCity = city.toLocaleLowerCase('ru-RU');
     for (const z of zones) {
+      const coveredCities = Array.isArray(z.cities) ? z.cities as string[] : [];
+      const coversSelectedCity = coveredCities.some((zoneCity) => (
+        String(zoneCity).trim().toLocaleLowerCase('ru-RU') === normalizedCity
+      ));
+      if (!coversSelectedCity) continue;
       if (!bySupplier[z.supplierId] || z.cost < bySupplier[z.supplierId].minCost) {
         bySupplier[z.supplierId] = { minCost: z.cost, freeFrom: z.freeFrom, days: z.estimatedDays, zoneName: z.name };
       }
@@ -1235,13 +1426,19 @@ shopRouter.get('/delivery-preview', async (req, res) => {
   } catch (e) { res.status(500).json({ ok: false, error: 'Failed to preview delivery' }); }
 });
 
-shopRouter.get('/products/:id/offers', async (req, res) => {
+shopRouter.get('/products/:id/offers', optionalAuth, async (req, res) => {
   try {
     const product = await prisma.product.findUnique({
       where: { id: req.params.id as string },
-      select: { id: true, name: true, sharedProductId: true, supplierId: true },
+      select: {
+        id: true, name: true, sharedProductId: true, supplierId: true, ownBrand: true, isActive: true, tags: true,
+        supplier: { select: { status: true, isActive: true } },
+      },
     });
-    if (!product) return res.status(404).json({ ok: false, error: 'Not found' });
+    if (!product || !product.isActive || !isMarketplaceProductVisible(product)
+      || !canExposeCatalogItem('MARKETPLACE', resolveActiveContentContext(req), audiencesFromProductTags(product.tags))) {
+      return res.status(404).json({ ok: false, error: 'Not found' });
+    }
 
     // Find all supplier offers for the same shared product (same name grouping)
     const sharedId = product.sharedProductId || product.id;
@@ -1252,15 +1449,27 @@ shopRouter.get('/products/:id/offers', async (req, res) => {
           { sharedProductId: sharedId },
         ],
         isActive: true,
+        AND: [marketplaceSupplierVisibilityWhere()],
       },
       select: {
-        id: true, price: true, stock: true, supplierId: true, rating: true,
-        supplier: { select: { id: true, name: true, rating: true, city: true } },
+        id: true, price: true, stock: true, supplierId: true, rating: true, tags: true,
+        supplier: { select: { id: true, name: true, rating: true, city: true, status: true, isActive: true } },
       },
       orderBy: { price: 'asc' },
     });
 
-    res.json({ ok: true, data: { canonicalId: sharedId, offers } });
+    const offerContext = resolveActiveContentContext(req);
+    const visibleOffers = offers
+      .filter((offer) => canExposeCatalogItem('MARKETPLACE', offerContext, audiencesFromProductTags(offer.tags)))
+      .map((offer) => ({
+        id: offer.id,
+        price: offer.price,
+        stock: offer.stock,
+        supplierId: offer.supplierId,
+        rating: offer.rating,
+        supplier: offer.supplier,
+      }));
+    res.json({ ok: true, data: { canonicalId: sharedId, offers: visibleOffers } });
   } catch (e) { res.status(500).json({ ok: false, error: 'Failed to load offers' }); }
 });
 
@@ -1379,8 +1588,22 @@ shopRouter.post('/reviews', authenticate, async (req: AuthRequest, res) => {
   }
 });
 
-shopRouter.get('/products/:productId/reviews', async (req, res) => {
+shopRouter.get('/products/:productId/reviews', optionalAuth, async (req, res) => {
   try {
+    const product = await prisma.product.findUnique({
+      where: { id: req.params.productId },
+      select: {
+        isActive: true,
+        supplierId: true,
+        ownBrand: true,
+        tags: true,
+        supplier: { select: { status: true, isActive: true } },
+      },
+    });
+    if (!product || !product.isActive || !isMarketplaceProductVisible(product)
+      || !canExposeCatalogItem('MARKETPLACE', resolveActiveContentContext(req), audiencesFromProductTags(product.tags))) {
+      return res.status(404).json({ ok: false, error: 'Product not found' });
+    }
     const reviews = await prisma.shopReview.findMany({
       where: { productId: req.params.productId, isApproved: true },
       include: { user: { select: { id: true, firstName: true, lastName: true, avatar: true } } },
@@ -1441,7 +1664,23 @@ shopRouter.post('/suppliers', authenticate, requireSuperadmin, async (req: AuthR
 
 shopRouter.delete('/suppliers/:id', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
   try {
-    await prisma.supplier.delete({ where: { id: req.params.id as string } });
+    const supplierId = String(req.params.id);
+    await prisma.$transaction(async (tx) => {
+      // Product.supplierId uses SetNull on supplier deletion. Retire the
+      // supplier's live catalogue first so own-brand supplier SKUs cannot
+      // become publicly visible as supplierless platform products.
+      await tx.product.updateMany({
+        where: { supplierId },
+        data: { isActive: false },
+      });
+      // Supplier-owned promotions become supplierless on deletion; retire
+      // them first so they cannot reappear as platform-wide promotions.
+      await tx.shopPromotion.updateMany({
+        where: { supplierId },
+        data: { isActive: false },
+      });
+      await tx.supplier.delete({ where: { id: supplierId } });
+    });
     res.json({ ok: true });
   } catch (e: any) { res.status(e.code === 'P2025' ? 404 : 500).json({ ok: false, error: 'Failed to delete supplier' }); }
 });
@@ -1471,6 +1710,11 @@ shopRouter.post('/admin/products', authenticate, requireSuperadmin, async (req: 
     if (!b.name || !String(b.name).trim()) {
       return res.status(400).json({ ok: false, error: 'Название обязательно' });
     }
+    const ownership = resolveAdminProductOwnership({
+      mode: 'create',
+      supplierId: b.supplierId ? String(b.supplierId) : null,
+      ownBrand: typeof b.ownBrand === 'boolean' ? b.ownBrand : undefined,
+    });
     const product = await prisma.product.create({
       data: {
         id: uid(),
@@ -1484,14 +1728,14 @@ shopRouter.post('/admin/products', authenticate, requireSuperadmin, async (req: 
         minStock: Number(b.minStock) || 0,
         description: b.description || null,
         imageUrl: b.imageUrl || null,
-        supplierId: b.supplierId || null,
+        supplierId: ownership.supplierId,
         isActive: b.isActive !== false,
         sku: b.sku || null,
         unit: b.unit || null,
         manufacturer: b.manufacturer || null,
         country: b.country || null,
         compatibility: b.compatibility || null,
-        ownBrand: !!b.ownBrand,
+        ownBrand: ownership.ownBrand,
         tags: Array.isArray(b.tags) ? b.tags : undefined,
       },
     });
@@ -1502,6 +1746,18 @@ shopRouter.post('/admin/products', authenticate, requireSuperadmin, async (req: 
 shopRouter.patch('/admin/products/:id', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
   try {
     const b = req.body || {};
+    const existing = await prisma.product.findUnique({
+      where: { id: req.params.id as string },
+      select: { supplierId: true, ownBrand: true },
+    });
+    if (!existing) return res.status(404).json({ ok: false, error: 'Product not found' });
+    const ownership = resolveAdminProductOwnership({
+      mode: 'update',
+      ...(Object.prototype.hasOwnProperty.call(b, 'supplierId') ? { supplierId: b.supplierId ? String(b.supplierId) : null } : {}),
+      ...(typeof b.ownBrand === 'boolean' ? { ownBrand: b.ownBrand } : {}),
+      existingSupplierId: existing.supplierId,
+      existingOwnBrand: existing.ownBrand,
+    });
     const data: Record<string, any> = {};
     const scalar: Array<[string, any]> = [
       ['name', b.name],
@@ -1514,14 +1770,14 @@ shopRouter.patch('/admin/products/:id', authenticate, requireSuperadmin, async (
       ['minStock', b.minStock != null ? Number(b.minStock) : undefined],
       ['description', b.description ?? null],
       ['imageUrl', b.imageUrl ?? null],
-      ['supplierId', b.supplierId ?? null],
+      ['supplierId', ownership.supplierId],
       ['isActive', b.isActive],
       ['sku', b.sku ?? null],
       ['unit', b.unit ?? null],
       ['manufacturer', b.manufacturer ?? null],
       ['country', b.country ?? null],
       ['compatibility', b.compatibility ?? null],
-      ['ownBrand', b.ownBrand],
+      ['ownBrand', ownership.ownBrand],
     ];
     for (const [k, v] of scalar) {
       if (v !== undefined) data[k] = v;

@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
-  centerFindFirst, labFindFirst, personRoleFindMany, supplierMemberFindFirst, supplierMemberCreate,
+  centerFindFirst, labFindFirst, personRoleFindMany, personRoleFindFirst, supplierMemberFindFirst, supplierMemberCreate,
   invitationFindUnique, invitationUpdateMany, organizationFindUnique, invitationCreate,
   grantDiagnosticsAccess, syncPersonFromSupplierMember, transaction,
 } = vi.hoisted(() => ({
   centerFindFirst: vi.fn(),
   labFindFirst: vi.fn(),
   personRoleFindMany: vi.fn(),
+  personRoleFindFirst: vi.fn(),
   supplierMemberFindFirst: vi.fn(),
   supplierMemberCreate: vi.fn(),
   invitationFindUnique: vi.fn(),
@@ -23,7 +24,7 @@ vi.mock('../../lib/prisma.js', () => ({
   default: {
     diagnosticCenterMember: { findFirst: centerFindFirst },
     laboratoryMember: { findFirst: labFindFirst },
-    personRole: { findMany: personRoleFindMany },
+    personRole: { findMany: personRoleFindMany, findFirst: personRoleFindFirst },
     supplierMember: { findFirst: supplierMemberFindFirst },
     organization: { findUnique: organizationFindUnique },
     organizationInvitation: { findUnique: invitationFindUnique, updateMany: invitationUpdateMany, create: invitationCreate },
@@ -56,6 +57,8 @@ beforeEach(() => {
   labFindFirst.mockReset();
   personRoleFindMany.mockReset();
   personRoleFindMany.mockResolvedValue([]);
+  personRoleFindFirst.mockReset();
+  personRoleFindFirst.mockResolvedValue(null);
   supplierMemberFindFirst.mockReset();
   supplierMemberCreate.mockReset();
   invitationFindUnique.mockReset();
@@ -515,5 +518,46 @@ describe('acceptInvitation', () => {
 
     await expect(acceptInvitation('ABCD1234', { id: 'u1' })).rejects.toMatchObject({ status: 409 });
     expect(grantDiagnosticsAccess).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('isOrganizationMemberRoleAllowed — employer', () => {
+  it('allows only recruiter and viewer roles, never owner or platform roles', () => {
+    expect(isOrganizationMemberRoleAllowed({ type: 'EMPLOYER' }, 'employer_recruiter')).toBe(true);
+    expect(isOrganizationMemberRoleAllowed({ type: 'EMPLOYER' }, 'employer_viewer')).toBe(true);
+    expect(isOrganizationMemberRoleAllowed({ type: 'EMPLOYER' }, 'employer_owner')).toBe(false);
+    expect(isOrganizationMemberRoleAllowed({ type: 'EMPLOYER' }, 'SUPERADMIN')).toBe(false);
+    expect(isOrganizationMemberRoleAllowed({ type: 'DIAGNOSTIC_CENTER' }, 'employer_recruiter')).toBe(false);
+  });
+});
+
+describe('employer owner membership boundary', () => {
+  const employer = { id: 'employer-org-1', type: 'EMPLOYER', originalId: null };
+
+  it('allows only a person linked to this organization with the employer_owner role to manage members', async () => {
+    personRoleFindFirst.mockResolvedValueOnce({ id: 'owner-link' });
+
+    expect(await canManageMembers('employer-owner', employer)).toBe(true);
+    expect(personRoleFindFirst).toHaveBeenCalledWith({
+      where: {
+        scopeType: 'organization',
+        scopeId: 'employer-org-1',
+        person: { userId: 'employer-owner', organizationId: 'employer-org-1' },
+        role: { key: 'employer_owner' },
+      },
+      select: { id: true },
+    });
+
+    personRoleFindFirst.mockResolvedValueOnce(null);
+    expect(await canManageMembers('employer-recruiter', employer)).toBe(false);
+  });
+
+  it('does not allow recruiter or viewer roles to list, create or revoke invitations', async () => {
+    personRoleFindFirst.mockResolvedValueOnce(null);
+    expect(await canManageInvitations('employer-recruiter', employer)).toBe(false);
+
+    personRoleFindFirst.mockResolvedValueOnce(null);
+    expect(await canManageInvitations('employer-viewer', employer)).toBe(false);
   });
 });

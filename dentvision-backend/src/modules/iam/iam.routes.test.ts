@@ -223,11 +223,43 @@ describe('IAM partner context archive and legacy branch protection', () => {
     expect(source).toContain("iamRouter.delete('/members/:userId'");
     expect(source).toContain('getActiveManageablePartnerOrganization');
     expect(source).toContain('isOrganizationMemberRoleAllowed(organization, requestedRole)');
-    expect(source).toContain("String(actor.role).toLowerCase() !== 'owner'");
-    expect(source).toContain("String(target.role).toLowerCase() === 'owner'");
+    expect(source).toContain("const ownerRole = organization.type === 'EMPLOYER' ? 'employer_owner' : 'owner'");
+    expect(source).toContain("String(actor.role).toLowerCase() !== ownerRole");
+    expect(source).toContain("String(target.role).toLowerCase() === ownerRole");
     expect(source).toContain("organization.member_removed");
     expect(source).toContain("organization.member_role_changed");
     expect(source).toContain('await auditFromReq(req, {');
   });
 
+});
+
+
+describe('organization member access policy API', () => {
+  const source = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/iam/iam.routes.ts'), 'utf8');
+  const rbacSource = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/middleware/rbac.ts'), 'utf8');
+
+  it('exposes only active-context scoped member access endpoints and audits writes', () => {
+    expect(source).toContain("iamRouter.get('/members/:userId/access'");
+    expect(source).toContain("iamRouter.put('/members/:userId/access'");
+    expect(source).toContain('getMemberAccessOrganization(req, res)');
+    expect(source).toContain('scopeKey: `organization:${organization.id}`');
+    expect(source).toContain("action: 'member_access.policy_updated'");
+    expect(source).toContain('overrides: validation.overrides.map(({ permissionKey, effect, reason, expiresAt })');
+    expect(source).toContain('await prisma.$transaction(async (tx)');
+  });
+
+  it('protects owners, self-escalation and high privilege role mutations', () => {
+    expect(source).toContain('Персональные ограничения владельца организации защищены');
+    expect(source).toContain('Нельзя изменять собственные разрешения этим способом');
+    expect(source).toContain('Для назначения ролей требуется право staff.manage');
+    expect(source).toContain('Для изменения ролей требуется право staff.manage');
+    expect(source).toContain('existingAllowByKey');
+    expect(source).toContain('existingExpiry !== requestedExpiry');
+  });
+
+  it('enforces explicit DENY before inherited action permissions can satisfy the route', () => {
+    expect(rbacSource).toContain('resolveUserPermissionPolicy');
+    expect(rbacSource).toContain('denied.has(key)');
+    expect(rbacSource).toContain('Доступ ограничен персональными правами');
+  });
 });

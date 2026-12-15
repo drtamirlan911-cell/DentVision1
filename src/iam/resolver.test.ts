@@ -118,3 +118,18 @@ describe('canAccessPage — server page policy is authoritative when present', (
     expect(iam.pages.filter((p) => p === 'shop')).toHaveLength(1)
   })
 })
+
+describe('individual permission action ladder', () => {
+  it('recognizes lower actions from a higher grant without escalating read to write', () => {
+    const iam = createIamResolver({
+      role: 'user',
+      roleInfo: { pages: [] } as never,
+      permissions: ['files.write', 'lab.manage'],
+      pages: ['workspace'],
+    });
+    expect(iam.hasPermission('files.read')).toBe(true);
+    expect(iam.hasPermission('lab.write')).toBe(true);
+    expect(iam.hasPermission('lab.read')).toBe(true);
+    expect(iam.hasPermission('files.manage')).toBe(false);
+  });
+});

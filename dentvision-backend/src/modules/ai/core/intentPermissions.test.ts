@@ -50,12 +50,12 @@ describe('intent gating enforces the action, not just the module', () => {
   });
 
   it('keeps PHI behind medical.read rather than patients.read', () => {
-    // LAB must receive patient context through authorized referral workflows,
-    // not the clinic-wide patient-search intent. SUPPORT keeps its distinct
-    // read-only lookup grant without access to the medical card.
+    // LAB receives patient context only through authorized referral workflows.
+    // SUPPORT has no general patient/clinical permission; its ticket workflow
+    // is handled by explicit support-only endpoints with minimized data.
     expect(roleMayRun('LAB', Intent.SEARCH_PATIENT)).toBe(false);
     expect(roleMayRun('LAB', Intent.OPEN_MEDICAL_CARD)).toBe(false);
-    expect(roleMayRun('SUPPORT', Intent.SEARCH_PATIENT)).toBe(true);
+    expect(roleMayRun('SUPPORT', Intent.SEARCH_PATIENT)).toBe(false);
     expect(roleMayRun('SUPPORT', Intent.OPEN_MEDICAL_CARD)).toBe(false);
     expect(roleMayRun('DOCTOR', Intent.OPEN_MEDICAL_CARD)).toBe(true);
   });

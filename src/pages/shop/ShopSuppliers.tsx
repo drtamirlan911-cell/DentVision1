@@ -17,8 +17,13 @@ interface Supplier {
   website?: string;
   rating?: number | null;
   reviewCount?: number | null;
-  deliveryDays?: number | null;
-  deliveryCost?: number | null;
+  deliveryZones?: Array<{
+    name: string;
+    cities: string[];
+    cost: number | null;
+    freeFrom: number | null;
+    estimatedDays: number | null;
+  }>;
 }
 
 export default function ShopSuppliers() {
@@ -68,7 +73,7 @@ export default function ShopSuppliers() {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-5">
           {suppliers.map((supplier, index) => {
-            const hasDeliveryTerms = supplier.deliveryDays != null || supplier.deliveryCost != null;
+            const deliveryZones = Array.isArray(supplier.deliveryZones) ? supplier.deliveryZones : [];
             return (
               <motion.div key={supplier.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(index * 0.04, 0.4) }}>
                 <Card hover>
@@ -89,12 +94,37 @@ export default function ShopSuppliers() {
                       )}
                       {supplier.phone && <p className="flex items-center gap-1.5"><Phone size={12} /> {supplier.phone}</p>}
                       {supplier.website && <p className="flex items-center gap-1.5 break-all"><Globe size={12} /> {supplier.website}</p>}
-                      <p className="flex items-center gap-1.5">
-                        <Truck size={12} />
-                        {hasDeliveryTerms
-                          ? `Доставка: ${supplier.deliveryDays != null ? `${supplier.deliveryDays} дн.` : 'срок не указан'} · ${supplier.deliveryCost != null ? (supplier.deliveryCost === 0 ? 'бесплатно' : `${supplier.deliveryCost.toLocaleString()} ₸`) : 'стоимость не указана'}`
-                          : 'Тариф и срок доставки поставщиком пока не указаны'}
-                      </p>
+                      <div className="pt-2 border-t border-bdr-subtle">
+                        <p className="mb-2 flex items-center gap-1.5 font-semibold text-txt-primary">
+                          <Truck size={12} /> Условия доставки
+                        </p>
+                        {deliveryZones.length === 0 ? (
+                          <p className="text-xs text-txt-muted">Поставщик пока не настроил зоны доставки.</p>
+                        ) : (
+                          <div className="space-y-2">
+                            {deliveryZones.map((zone, zoneIndex) => (
+                              <div key={`${supplier.id}-delivery-${zoneIndex}`} className="rounded-lg bg-surface-2 p-2.5">
+                                <p className="text-xs font-semibold text-txt-primary">{zone.name}</p>
+                                <p className="mt-1 flex items-start gap-1.5 text-xs text-txt-muted">
+                                  <MapPin size={11} className="mt-0.5 shrink-0" />
+                                  {zone.cities.length ? zone.cities.join(', ') : 'Города не указаны'}
+                                </p>
+                                <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-txt-secondary">
+                                  <span>
+                                    {zone.cost == null
+                                      ? 'Тариф уточняется'
+                                      : zone.cost === 0
+                                        ? 'Бесплатно'
+                                        : `${zone.cost.toLocaleString('ru-RU')} ₸`}
+                                  </span>
+                                  {zone.freeFrom != null && <span>Бесплатно от {zone.freeFrom.toLocaleString('ru-RU')} ₸</span>}
+                                  {zone.estimatedDays != null && <span>{zone.estimatedDays} дн.</span>}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </CardContent>
                 </Card>

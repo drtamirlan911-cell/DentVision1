@@ -22,6 +22,7 @@ import {
   canExposeCatalogItem,
   resolveActiveContentContext,
 } from '../../iam/contentCatalogAccess.js';
+import { transitionAcademyEnrollmentAccess } from './academyEnrollmentAccess.js';
 
 const schoolRouter = Router();
 
@@ -1048,6 +1049,112 @@ schoolRouter.get('/enrollments/managed', authenticate, requireAcademyOwner, asyn
     });
   } catch (error) {
     return res.status(500).json({ ok: false, error: 'Не удалось загрузить учащихся Academy' });
+  }
+});
+
+
+schoolRouter.patch('/enrollments/managed/:id/access', authenticate, requireAcademyOwner, async (req: AuthRequest, res) => {
+  try {
+    const academyScope = await activeAcademyScope(req);
+    if (!academyScope) return res.status(403).json({ ok: false, error: 'Активный контекст Academy не найден' });
+
+    const enrollmentId = String(req.params.id || '').trim();
+    const action = req.body?.action;
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+    if (!enrollmentId) return res.status(400).json({ ok: false, error: 'ID зачисления обязателен' });
+    if (action !== 'suspend' && action !== 'restore') {
+      return res.status(400).json({ ok: false, error: 'Выберите приостановку или восстановление доступа', code: 'ACADEMY_ENROLLMENT_ACCESS_ACTION_INVALID' });
+    }
+    if (reason.length < 8 || reason.length > 400) {
+      return res.status(400).json({ ok: false, error: 'Укажите причину длиной от 8 до 400 символов', code: 'ACADEMY_ENROLLMENT_ACCESS_REASON_INVALID' });
+    }
+
+    // Resolve the enrollment through its course's academy, never by an
+    // organization ID supplied by the browser.
+    const enrollment = await prisma.schoolEnrollment.findFirst({
+      where: {
+        id: enrollmentId,
+        course: { academyId: academyScope.academyId },
+      },
+      select: {
+        id: true,
+        userId: true,
+        courseId: true,
+        accessStatus: true,
+        accessExpiresAt: true,
+        course: { select: { title: true } },
+      },
+    });
+    if (!enrollment) return res.status(404).json({ ok: false, error: 'Зачисление не найдено в этой академии' });
+
+    const transition = transitionAcademyEnrollmentAccess({
+      accessStatus: enrollment.accessStatus,
+      accessExpiresAt: enrollment.accessExpiresAt,
+    }, action);
+    if (transition.ok === false) {
+      return res.status(transition.statusCode).json({
+        ok: false,
+        error: transition.error,
+        code: transition.code,
+      });
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      // Compare the old status inside the transaction so two concurrent
+      // owner actions cannot both claim to have changed the same entitlement.
+      const changed = await tx.schoolEnrollment.updateMany({
+        where: {
+          id: enrollment.id,
+          courseId: enrollment.courseId,
+          userId: enrollment.userId,
+          accessStatus: enrollment.accessStatus,
+          accessExpiresAt: enrollment.accessExpiresAt,
+        },
+        data: { accessStatus: transition.accessStatus },
+      });
+      if (changed.count !== 1) {
+        throw Object.assign(new Error('Состояние доступа уже изменилось. Обновите список учащихся.'), {
+          status: 409,
+          code: 'ACADEMY_ENROLLMENT_ACCESS_CONCURRENT_CHANGE',
+        });
+      }
+
+      const saved = await tx.schoolEnrollment.findUnique({
+        where: { id: enrollment.id },
+        select: { id: true, accessStatus: true, accessExpiresAt: true, updatedAt: true },
+      });
+      if (!saved) throw Object.assign(new Error('Зачисление не найдено'), { status: 404 });
+
+      await writeAuditLog({
+        userId: req.user!.id,
+        action: transition.accessStatus === 'suspended' ? 'ACADEMY_ENROLLMENT_ACCESS_SUSPENDED' : 'ACADEMY_ENROLLMENT_ACCESS_RESTORED',
+        entity: 'school_enrollment',
+        entityId: enrollment.id,
+        details: {
+          academyId: academyScope.academyId,
+          courseId: enrollment.courseId,
+          courseTitle: enrollment.course.title,
+          learnerUserId: enrollment.userId,
+          previousAccessStatus: enrollment.accessStatus,
+          accessStatus: transition.accessStatus,
+          reason,
+          paymentStateChanged: false,
+          learningHistoryChanged: false,
+        },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+      return saved;
+    }, { isolationLevel: 'Serializable' });
+
+    return res.json({ ok: true, data: updated });
+  } catch (error) {
+    const status = Number((error as { status?: number })?.status);
+    if (status === 404) return res.status(404).json({ ok: false, error: (error as Error).message });
+    if (status === 409 || (error as { code?: string })?.code === 'P2034') {
+      return res.status(409).json({ ok: false, error: (error as Error).message || 'Доступ одновременно изменяется. Обновите страницу.' });
+    }
+    console.error('[academy-owner] enrollment access change failed:', error);
+    return res.status(500).json({ ok: false, error: 'Не удалось изменить доступ учащегося' });
   }
 });
 

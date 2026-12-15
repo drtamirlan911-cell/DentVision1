@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, AlertTriangle, ArrowRight, CheckCircle2, Clock3, FlaskConical, History, PackageCheck, RefreshCw, Truck, Users, Wallet, Wrench } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowRight, BriefcaseBusiness, CheckCircle2, Clock3, FlaskConical, History, Inbox, PackageCheck, RefreshCw, ShieldCheck, Truck, Users, Wallet, Wrench } from 'lucide-react';
 import { Card } from '@/components/ui/ds/Card';
 import { Badge } from '@/components/ui/ds/Badge';
 import { Button } from '@/components/ui/ds/Button';
@@ -10,11 +10,14 @@ import { QueryError } from '@/components/ui/ds/QueryError';
 import { getLabPlatformDashboard, getLabPlatformFinance, getLabPlatformOrderLifecycle, getLabPlatformOrders, getLabPlatformTeam, assignLabTechnician, issueLabPlatformInvoice, requestLabPlatformPayout, updateLabPlatformOrderStatus, updateLabPlatformQualityControl, updateLabPlatformRemakeRequest, createLabPlatformShipment, confirmLabPlatformDelivery, type LabPlatformOrder } from '@/utils/labPlatformApi';
 import DentalLabServicesTab from './DentalLabServicesTab';
 import DentalLabMaterialsTab from './DentalLabMaterialsTab';
+import DentalLabInquiriesTab from './DentalLabInquiriesTab';
+import DentalLabDirectOrdersTab from './DentalLabDirectOrdersTab';
 import { useEcosystemUrlContext } from '@/hooks/useEcosystemUrlContext';
 import { useAuth } from '@/store/auth.store';
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling';
 import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
+import { MemberAccessDialog } from '@/components/team/MemberAccessDialog';
 import { hasDentalLabRole, resolveDentalLabRoleCapabilities, resolveDentalLabRoleLabel, shouldLoadDentalLabProductionDashboard } from '@/lib/dentalLabWorkspaceRole';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
 import { DENTAL_LAB_BOARD_STAGES, getVisibleDentalLabBoardStages } from '@/lib/dentalLabBoard';
@@ -297,10 +300,11 @@ function OrderCard({
 export default function DentalLabPlatform() {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
-  const validTab = requestedTab === 'priority' || requestedTab === 'team' || requestedTab === 'services' || requestedTab === 'materials' || requestedTab === 'shipping' || requestedTab === 'finance' || requestedTab === 'quality' ? requestedTab : 'board';
+  const validTab = requestedTab === 'priority' || requestedTab === 'team' || requestedTab === 'services' || requestedTab === 'materials' || requestedTab === 'shipping' || requestedTab === 'finance' || requestedTab === 'quality' || requestedTab === 'direct_orders' || requestedTab === 'inquiries' ? requestedTab : 'board';
   const [tab, setTab] = useState(validTab);
   const [filter, setFilter] = useState<string | undefined>();
   const [expandedStages, setExpandedStages] = useState<Record<string, boolean>>({});
+  const [accessMember, setAccessMember] = useState<{ id: string; role?: string; firstName: string; lastName: string; email: string } | null>(null);
 
   const qc = useQueryClient();
   const context = useEcosystemUrlContext();
@@ -334,8 +338,9 @@ export default function DentalLabPlatform() {
   } = resolveDentalLabRoleCapabilities(memberRole);
   const availableTabIds = [
     ...(canReadProduction ? ['board', 'priority', 'materials'] : []),
+    ...(canReadOrders ? ['direct_orders'] : []),
     ...(canPerformQc ? ['quality'] : []),
-    ...(canManageQc ? ['team', 'services'] : []),
+    ...(canManageQc ? ['team', 'services', 'inquiries'] : []),
     ...(canManageShipping ? ['shipping'] : []),
     ...(canManageFinance ? ['finance'] : []),
   ]
@@ -362,9 +367,10 @@ export default function DentalLabPlatform() {
   const effectiveTab = !canReadProduction && tab === 'board' && canManageFinance ? 'finance'
     : !canReadProduction && tab === 'board' && canManageShipping ? 'shipping'
     : (tab === 'finance' && !canManageFinance)
-      || (['team', 'services'].includes(tab) && !canManageQc)
+      || (['team', 'services', 'inquiries'].includes(tab) && !canManageQc)
       || (tab === 'quality' && !canPerformQc)
       || (tab === 'materials' && !canReadProduction)
+      || (tab === 'direct_orders' && !canReadOrders)
       || (tab === 'shipping' && !canManageShipping)
       || (['board', 'priority'].includes(tab) && !canReadProduction) ? 'board' : tab;
   const orders = useQuery({ queryKey: ['lab-platform', workspaceCacheScope, 'orders', filter], queryFn: () => getLabPlatformOrders(filter), enabled: canReadOrders, refetchInterval: 30_000 });
@@ -440,9 +446,11 @@ export default function DentalLabPlatform() {
       { id: 'priority', label: 'Приоритет', icon: <AlertTriangle size={14} /> },
       { id: 'materials', label: 'Материалы', icon: <PackageCheck size={14} /> },
     ] : []),
+    ...(canReadOrders ? [{ id: 'direct_orders', label: 'B2B-заказы', icon: <BriefcaseBusiness size={14} /> }] : []),
     ...(canManageQc ? [
       { id: 'team', label: 'Команда', icon: <Users size={14} /> },
       { id: 'services', label: 'Услуги и цены', icon: <PackageCheck size={14} /> },
+      { id: 'inquiries', label: 'Прямые запросы', icon: <Inbox size={14} /> },
     ] : []),
     ...(canManageShipping ? [{ id: 'shipping', label: 'Выдача и доставка', icon: <Truck size={14} /> }] : []),
     ...(canManageFinance ? [{ id: 'finance', label: 'Финансы', icon: <Wallet size={14} /> }] : []),
@@ -562,8 +570,38 @@ export default function DentalLabPlatform() {
         {!(orders.data || []).some((order) => order.status === 'ready' || order.status === 'delivered') && <Card padding="lg"><p className="text-sm text-txt-muted">Нет заказов, ожидающих отправки, самовывоза или подтверждения вручения.</p></Card>}
       </div>}
       {effectiveTab === 'services' && <DentalLabServicesTab canManage={canManageQc} cacheScope={workspaceCacheScope} />}
+      {effectiveTab === 'inquiries' && canManageQc && <DentalLabInquiriesTab cacheScope={workspaceCacheScope} />}
+      {effectiveTab === 'direct_orders' && canReadOrders && <DentalLabDirectOrdersTab cacheScope={workspaceCacheScope} canAssignTechnician={canManageQc} canViewCommercials={canManageFinance} />}
       {effectiveTab === 'materials' && <DentalLabMaterialsTab canManage={canManageQc} canConsume={canConsumeMaterials} cacheScope={workspaceCacheScope} />}
-      {effectiveTab === 'team' && <Card padding="md"><div className="divide-y divide-bdr-subtle">{(team.data || []).map((member) => <div key={member.id} className="flex items-center justify-between py-3"><div><p className="text-sm font-medium">{member.firstName} {member.lastName}</p><p className="text-xs text-txt-muted">{member.email}</p></div><Badge variant="outline">{member.role || 'Сотрудник'}</Badge></div>)}{!team.data?.length && <p className="py-6 text-center text-sm text-txt-muted">Команда пока не загружена.</p>}</div></Card>}
+      {effectiveTab === 'team' && <div className="space-y-3">
+        <Card padding="md">
+          <div className="divide-y divide-bdr-subtle">
+            {(team.data || []).map((member) => (
+              <div key={member.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">{member.firstName} {member.lastName}</p>
+                  <p className="text-xs text-txt-muted">{member.email}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant="outline">{member.role || 'Сотрудник'}</Badge>
+                  {String(member.role || '').toLowerCase() !== 'owner' && (
+                    <Button size="xs" variant="secondary" className="min-h-10" onClick={() => setAccessMember(member)}>
+                      <ShieldCheck size={14} /> Права
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ))}
+            {!team.data?.length && <p className="py-6 text-center text-sm text-txt-muted">Команда пока не загружена.</p>}
+          </div>
+        </Card>
+        <MemberAccessDialog
+          open={Boolean(accessMember)}
+          onClose={() => setAccessMember(null)}
+          userId={accessMember?.id || null}
+          memberName={[accessMember?.firstName, accessMember?.lastName].filter(Boolean).join(' ') || accessMember?.email || 'Сотрудник'}
+        />
+      </div>}
       {effectiveTab === 'finance' && (!canManageFinance
         ? <Card padding="lg"><p className="text-sm text-txt-muted">Финансовый раздел доступен владельцу, менеджеру или назначенному сотруднику финслужбы.</p></Card>
         : finance.isLoading

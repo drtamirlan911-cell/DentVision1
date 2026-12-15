@@ -5,8 +5,10 @@
 #
 # Current Render Dashboard (matches this Blueprint):
 #   Build: cd dentvision-backend && npm install && npx prisma generate && npx prisma migrate deploy
-#          && npx tsx prisma/seed-permissions.ts && npx tsx prisma/migrate-unified-schema.ts
-#          && npx tsx prisma/backfill-iin-hash.ts
+#          && npx tsx prisma/seed-permissions.ts
+#          && npx tsx prisma/bootstrap-production-superadmin.ts
+#          && npx tsx prisma/bootstrap-production-platform-owner.ts
+#          && npx tsx prisma/migrate-unified-schema.ts && npx tsx prisma/backfill-iin-hash.ts
 #   Start: cd dentvision-backend && npx tsx src/index.ts
 
 services:
@@ -14,7 +16,7 @@ services:
     name: dentvision-api
     runtime: node
     plan: free
-    buildCommand: cd dentvision-backend && npm install && npx prisma generate && npx prisma migrate deploy && NODE_ENV=production npx tsx prisma/seed-permissions.ts && npx tsx prisma/migrate-unified-schema.ts && npx tsx prisma/backfill-iin-hash.ts
+    buildCommand: cd dentvision-backend && npm install && npx prisma generate && npx prisma migrate deploy && NODE_ENV=production npx tsx prisma/seed-permissions.ts && NODE_ENV=production npx tsx prisma/bootstrap-production-superadmin.ts && NODE_ENV=production npx tsx prisma/bootstrap-production-platform-owner.ts && npx tsx prisma/migrate-unified-schema.ts && npx tsx prisma/backfill-iin-hash.ts
     startCommand: cd dentvision-backend && npx tsx src/index.ts
     healthCheckPath: /api/health
     envVars:
@@ -26,8 +28,24 @@ services:
         generateValue: true
       - key: JWT_REFRESH_SECRET
         generateValue: true
+      # Privileged account bootstrap runs during build. Existing passwords are never
+      # rotated on deploy; values are used only when the respective account is first created.
+      - key: SUPERADMIN_EMAIL
+        value: "superadmin@dentvision.kz"
+      - key: SUPERADMIN_PASSWORD
+        sync: false
+      # Unique personal platform-owner identity. Configure a separate email and a
+      # 16+ character password in Render before first owner provisioning.
+      - key: PLATFORM_OWNER_EMAIL
+        sync: false
+      - key: PLATFORM_OWNER_PASSWORD
+        sync: false
       - key: JWT_EXPIRES_IN
         value: 15m
+      - key: PLATFORM_TIME_ZONE
+        value: "Asia/Almaty"
+      - key: PLATFORM_TIME_ZONE
+        value: "Asia/Almaty"
       - key: PORT
         value: 10000
       - key: CORS_ORIGIN

@@ -85,13 +85,46 @@ const fakeTx = {
   },
   dentalLabInvoice: { update: vi.fn(async ({ data }: any) => ({ id: 'invoice-1', ...data })) },
   $queryRawUnsafe: vi.fn(async (sql: string) => {
-    if (sql.includes('FROM "medical_lab_orders"')) return [{ clinicId: 'clinic-1', labId: 'lab-1' }];
+    if (sql.includes('FROM "medical_lab_orders"')) return [{ clinicId: 'clinic-1', labId: 'lab-1', branchId: 'branch-1', source: 'CLINIC_REFERRAL', status: 'verified' }];
     if (sql.includes('FROM "medical_lab_order_tests"')) return [{ price: '12000' }, { price: '3000' }];
     return [];
   }),
 } as any;
 
 describe('settlePaidPayment — db threading', () => {
+  it('direct diagnostic booking branch: credits the center using the immutable booking price and branch', async () => {
+    fakeTx.$queryRawUnsafe.mockResolvedValueOnce([{
+      centerId: 'center-1',
+      branchId: 'branch-1',
+      source: 'WALK_IN',
+      status: 'confirmed',
+      priceMinor: 125000n,
+    }]);
+
+    await settlePaidPayment(
+      {
+        id: 'pay-diagnostic-1',
+        refType: 'diagnostic_booking',
+        refId: 'booking-direct-1',
+        domain: 'diagnostics',
+        sellerType: 'DIAGNOSTIC_CENTER',
+        sellerId: 'center-1',
+        amount: 125000n,
+        meta: { centerId: 'center-1', branchId: 'branch-1' },
+      },
+      fakeTx,
+    );
+
+    expect(recordPartnerEconomics).toHaveBeenCalledWith({
+      vertical: 'DIAGNOSTIC_3D',
+      partnerId: 'center-1',
+      grossMinor: 125000n,
+      operationId: 'booking-direct-1',
+      branchId: 'branch-1',
+      paymentId: 'pay-diagnostic-1',
+    }, fakeTx);
+  });
+
   it('sale branch: passes db through to recordSaleTx', async () => {
     await settlePaidPayment(
       {
@@ -322,6 +355,7 @@ describe('claimPaymentForSettlement — double-confirm race guard', () => {
       partnerId: 'lab-1',
       grossMinor: 1_500_000n,
       operationId: 'lab-order-1',
+      branchId: 'branch-1',
       paymentId: 'pay-med-1',
     }, fakeTx);
   });
@@ -364,8 +398,60 @@ describe('claimPaymentForSettlement — double-confirm race guard', () => {
       partnerId: 'lab-1',
       grossMinor: 1_500_000n,
       operationId: 'lab-order-race',
+      branchId: 'branch-1',
       paymentId: 'pay-integrated-race',
     }, db);
+  });
+
+  it('direct medical lab branch: credits the saved snapshot, not the current catalogue price', async () => {
+    fakeTx.$queryRawUnsafe
+      .mockResolvedValueOnce([{
+        clinicId: null, labId: 'lab-1', branchId: 'branch-1',
+        source: 'PUBLIC_ONLINE', status: 'verified',
+      }])
+      .mockResolvedValueOnce([{ priceMinor: 1_500_000n, price: '99999' }]);
+
+    await settlePaidPayment(
+      { id: 'pay-med-direct-1', refType: 'medical_lab_order', refId: 'direct-lab-order-1', domain: 'medical', sellerType: null, sellerId: null, amount: 1_500_000n, meta: null },
+      fakeTx,
+    );
+
+    expect(recordPartnerEconomics).toHaveBeenCalledWith({
+      vertical: 'MEDICAL_ANALYSIS',
+      partnerId: 'lab-1',
+      grossMinor: 1_500_000n,
+      operationId: 'direct-lab-order-1',
+      branchId: 'branch-1',
+      paymentId: 'pay-med-direct-1',
+    }, fakeTx);
+  });
+
+  it('direct medical lab branch: refuses settlement of cancelled orders', async () => {
+    fakeTx.$queryRawUnsafe.mockResolvedValueOnce([{
+      clinicId: null, labId: 'lab-1', branchId: 'branch-1',
+      source: 'WALK_IN', status: 'cancelled',
+    }]);
+
+    await expect(settlePaidPayment(
+      { id: 'pay-med-cancelled', refType: 'medical_lab_order', refId: 'cancelled-order', domain: 'medical', sellerType: null, sellerId: null, amount: 1_500_000n, meta: null },
+      fakeTx,
+    )).rejects.toThrow('Заказ отменён или больше не принимает оплату');
+    expect(recordPartnerEconomics).not.toHaveBeenCalled();
+  });
+
+  it('direct medical lab branch: refuses settlement without a saved price for every test', async () => {
+    fakeTx.$queryRawUnsafe
+      .mockResolvedValueOnce([{
+        clinicId: null, labId: 'lab-1', branchId: 'branch-1',
+        source: 'WALK_IN', status: 'verified',
+      }])
+      .mockResolvedValueOnce([{ priceMinor: null, price: '15000' }]);
+
+    await expect(settlePaidPayment(
+      { id: 'pay-med-no-snapshot', refType: 'medical_lab_order', refId: 'no-snapshot-order', domain: 'medical', sellerType: null, sellerId: null, amount: 1_500_000n, meta: null },
+      fakeTx,
+    )).rejects.toThrow('Заказ лаборатории не найден или не имеет полного снимка цены');
+    expect(recordPartnerEconomics).not.toHaveBeenCalled();
   });
 
   it('medical lab branch: rejects a payment amount that differs from the priced tests', async () => {
@@ -431,6 +517,68 @@ describe('Shop order settlement compare-and-set', () => {
     }, db);
     expect(settled).toBe(false);
     expect(db.order.updateMany).not.toHaveBeenCalled();
+    expect(recordSaleTx).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('Shop order seller allocation on preview-only checkout', () => {
+  it('settles each supplier from its own item lines and keeps platform goods separate', async () => {
+    const db = {
+      order: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'order-mixed-sellers',
+          status: 'pending',
+          total: 2_750,
+          items: [
+            { product_id: 'a-1', supplier_id: 'supplier-a', price: 1_000, quantity: 2 },
+            { product_id: 'b-1', supplier_id: 'supplier-b', price: 250, quantity: 1 },
+            { product_id: 'p-1', supplier_id: null, price: 500, quantity: 1 },
+          ],
+          meta: { deliveryChargeStatus: 'PREVIEW_ONLY', deliveryCost: 0, dentCashMinor: '0' },
+        }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      transaction: { findFirst: vi.fn().mockResolvedValue(null) },
+    } as any;
+
+    const settled = await settlePaidPayment({
+      id: 'pay-mixed-sellers', refType: 'order', refId: 'order-mixed-sellers',
+      domain: 'shop', sellerType: null, sellerId: null, amount: 275_000n, meta: null,
+    }, db);
+
+    expect(settled).toBe(true);
+    expect(recordSaleTx).toHaveBeenCalledTimes(3);
+    expect(recordSaleTx).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      sellerType: 'SUPPLIER', sellerId: 'supplier-a', amountMinor: 200_000n,
+    }), db);
+    expect(recordSaleTx).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      sellerType: 'SUPPLIER', sellerId: 'supplier-b', amountMinor: 25_000n,
+    }), db);
+    expect(recordSaleTx).toHaveBeenNthCalledWith(3, expect.objectContaining({
+      sellerType: 'PLATFORM', sellerId: 'system', amountMinor: 50_000n,
+    }), db);
+  });
+
+  it('rejects a gateway payment that does not reconcile to new checkout merchandise', async () => {
+    const db = {
+      order: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'order-mismatch',
+          status: 'pending',
+          total: 2_750,
+          items: [{ product_id: 'a-1', supplier_id: 'supplier-a', price: 1_000, quantity: 2 }],
+          meta: { deliveryChargeStatus: 'PREVIEW_ONLY', deliveryCost: 0, dentCashMinor: '0' },
+        }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      transaction: { findFirst: vi.fn().mockResolvedValue(null) },
+    } as any;
+
+    await expect(settlePaidPayment({
+      id: 'pay-mismatch', refType: 'order', refId: 'order-mismatch',
+      domain: 'shop', sellerType: null, sellerId: null, amount: 200_000n, meta: null,
+    }, db)).rejects.toThrow('Сумма заказа не совпадает с распределением товаров');
     expect(recordSaleTx).not.toHaveBeenCalled();
   });
 });

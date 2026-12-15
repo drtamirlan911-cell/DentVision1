@@ -13,6 +13,7 @@ import { resolveEmployerWorkspaceAccess } from '@/lib/employerWorkspaceAccess';
 import { useToast } from '@/components/ui/ds/Toast';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { getWorkspaceHomeTarget } from '@/lib/workspaceNavigation';
+import EmployerTeamTab from './EmployerTeamTab';
 import {
   createEmployerVacancy,
   updateEmployerVacancy,
@@ -91,6 +92,7 @@ export default function JobsEmployerWorkspace() {
   const [searchParams] = useSearchParams();
   const requestedSection = searchParams.get('section');
   const candidateMarketRef = useRef<HTMLDivElement>(null);
+  const employerTeamRef = useRef<HTMLDivElement>(null);
   const toast = useToast();
   const { isAuthenticated, loading: authLoading, activeWorkspace } = useAuth();
   const iam = useIam();
@@ -145,6 +147,7 @@ export default function JobsEmployerWorkspace() {
   const canInviteCandidates = employerAccess.canInviteCandidates;
 
   const employerRoleKey = String(activeWorkspace?.roleKey || activeWorkspace?.role || '').toLowerCase();
+  const isEmployerOwner = employerRoleKey === 'employer_owner';
   const isRecruiterRole = employerRoleKey.includes('recruiter');
   const isViewerRole = employerRoleKey.includes('viewer');
   const employerRoleGuide = isRecruiterRole
@@ -288,6 +291,11 @@ export default function JobsEmployerWorkspace() {
     if (requestedSection !== 'candidates' || loading) return;
     candidateMarketRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [requestedSection, loading]);
+
+  useEffect(() => {
+    if (requestedSection !== 'team' || loading || !isEmployerOwner) return;
+    employerTeamRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [requestedSection, loading, isEmployerOwner]);
 
   if (authLoading) return <div className="p-8 text-sm text-txt-muted">Загружаем кабинет работодателя…</div>;
   if (!isAuthenticated) return <Navigate to="/login?returnUrl=%2Femployer" replace />;
@@ -494,6 +502,11 @@ export default function JobsEmployerWorkspace() {
             <Button variant="secondary" className="min-h-11" onClick={() => navigate('/jobs')}>
               <ArrowLeft size={15} /> Рынок вакансий
             </Button>
+            {isEmployerOwner && (
+              <Button variant="secondary" className="min-h-11" onClick={() => employerTeamRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+                <Users size={15} /> Команда
+              </Button>
+            )}
             {canManageHiring && (
               <Button className="min-h-11" disabled={!canPublishVacancies} onClick={() => { setEditingVacancyId(null); setForm(EMPTY_FORM); setShowForm(true); }}>
                 <Plus size={15} /> Новая вакансия
@@ -827,6 +840,12 @@ export default function JobsEmployerWorkspace() {
             </Card>
           )}
         </div>
+      )}
+
+      {isEmployerOwner && (
+        <section ref={employerTeamRef} id="employer-team" className="scroll-mt-6">
+          <EmployerTeamTab organizationId={String(activeWorkspace?.organizationId || '')} />
+        </section>
       )}
     </main>
   );

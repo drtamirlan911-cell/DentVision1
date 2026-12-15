@@ -36,7 +36,7 @@ interface OpsBranchContext {
   organizationWide: boolean;
   branchId: string | null;
   branchIds: string[];
-  /** null means unrestricted organization context; [] means no visible patients. */
+  /** null means the patient allow-list was not needed; [] means no visible patients. */
   patientIds: string[] | null;
 }
 
@@ -44,6 +44,7 @@ async function resolveOpsBranchContext(
   req: AuthRequest,
   clinicId: string,
   requestedBranchId?: string | null,
+  options: { includePatientIds?: boolean } = {},
 ): Promise<OpsBranchContext | null> {
   if (String(req.user?.role || '').toUpperCase() === 'SUPERADMIN') {
     return { organizationWide: true, branchId: null, branchIds: [], patientIds: null };
@@ -63,7 +64,11 @@ async function resolveOpsBranchContext(
     organizationWide,
     branchId,
     branchIds,
-    patientIds: organizationWide ? null : await getPatientIdsForBranchScope(clinicId, branchIds),
+    // Only write paths that validate a patient relationship need the full ID
+    // allow-list. Read-only list/report endpoints already scope by branchId.
+    patientIds: organizationWide || !options.includePatientIds
+      ? null
+      : await getPatientIdsForBranchScope(clinicId, branchIds),
   };
 }
 
@@ -165,7 +170,7 @@ crmOpsRouter.post('/waiting-list', requirePermission('patient.write'), async (re
 
     const b = req.body || {};
     const requestedBranchId = b.branchId ? String(b.branchId) : req.user?.branchId || null;
-    const branchContext = await resolveOpsBranchContext(req, clinicId, requestedBranchId);
+    const branchContext = await resolveOpsBranchContext(req, clinicId, requestedBranchId, { includePatientIds: true });
     if (!branchContext) return res.status(403).json({ ok: false, error: 'Нет доступа к филиалу' } satisfies ApiResponse);
     const patientId = b.patientId || b.patient_id || null;
     if (!canManageWaitingListPatient(branchContext, patientId)) {
@@ -212,7 +217,7 @@ crmOpsRouter.patch('/waiting-list/:id', requirePermission('patient.write'), asyn
     if (!initial) return res.status(404).json({ ok: false, error: 'Не найдено' } satisfies ApiResponse);
     const b = req.body || {};
     const requestedBranchId = b.branchId ? String(b.branchId) : req.user?.branchId || initial.branchId || null;
-    const branchContext = await resolveOpsBranchContext(req, clinicId, requestedBranchId);
+    const branchContext = await resolveOpsBranchContext(req, clinicId, requestedBranchId, { includePatientIds: true });
     if (!branchContext) return res.status(403).json({ ok: false, error: 'Нет доступа к филиалу' } satisfies ApiResponse);
     const existing = await prisma.waitingList.findFirst({ where: { id, ...waitingListScopeWhere(branchContext, clinicId) } });
     if (!existing) return res.status(404).json({ ok: false, error: 'Не найдено' } satisfies ApiResponse);

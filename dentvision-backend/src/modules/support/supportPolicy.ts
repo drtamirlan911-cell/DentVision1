@@ -5,11 +5,21 @@ export function isSupportStaffRole(role: unknown): boolean {
 }
 
 /**
- * Ticket visibility policy. Staff access is granted by the server-authenticated
- * platform role; requesters may only see tickets linked to their own user ID.
- * A ticket ID, organization ID, or client-supplied role is not authorization.
+ * Ticket visibility policy.
+ * - SUPERADMIN can read all tickets.
+ * - SUPPORT can read unassigned tickets and tickets assigned to their own user.
+ * - Requesters can read only tickets linked to their own user ID.
+ * A ticket ID, organization ID, or client-supplied role is never authorization.
  */
-export function canReadSupportTicket(actor: SupportActorIdentity, requesterUserId: string | null): boolean {
-  if (isSupportStaffRole(actor?.role)) return true;
+export function canReadSupportTicket(
+  actor: SupportActorIdentity,
+  requesterUserId: string | null,
+  assigneeUserId: string | null,
+): boolean {
+  if (actor?.role === 'SUPERADMIN') return true;
+  if (actor?.role === 'SUPPORT') {
+    return typeof actor.id === 'string' && actor.id.length > 0
+      && (assigneeUserId === null || assigneeUserId === actor.id);
+  }
   return typeof actor?.id === 'string' && actor.id.length > 0 && requesterUserId === actor.id;
 }

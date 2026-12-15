@@ -92,7 +92,6 @@ export default function GuestCRMModal({ open, onClose, autoStartDemo = false }: 
       setPendingAction('demo');
       setStep('auth');
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once when modal opens with autoStartDemo
   }, [open, autoStartDemo]);
 
   const handleAuth = async () => {

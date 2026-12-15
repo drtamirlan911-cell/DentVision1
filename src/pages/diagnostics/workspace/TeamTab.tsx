@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Copy, Mail, UserPlus, Users, Trash2 } from 'lucide-react'
+import { Check, Copy, Mail, UserPlus, Users, Trash2, ShieldCheck } from 'lucide-react'
 
 import { Card } from '@/components/ui/ds/Card'
 import { Button } from '@/components/ui/ds/Button'
@@ -11,6 +11,7 @@ import { useToast } from '@/components/ui/ds/Toast'
 import { ConfirmModal } from '@/components/ui/ds/Modal'
 import { useIam } from '@/iam'
 import * as api from '@/utils/api'
+import { MemberAccessDialog } from '@/components/team/MemberAccessDialog'
 
 import type { TabProps } from './types'
 
@@ -82,6 +83,7 @@ export function TeamTab({ config, orgId }: TabProps) {
   const canManageInvitations = canManageBranches
   const canManageStaffRoles = iam.hasPermission('staff.manage')
   const [role, setRole] = useState('operator')
+  const [accessMember, setAccessMember] = useState<any | null>(null)
   const [email, setEmail] = useState('')
   const [copied, setCopied] = useState<string | null>(null)
   const [branchChoiceByUser, setBranchChoiceByUser] = useState<Record<string, string>>({})
@@ -338,6 +340,15 @@ export function TeamTab({ config, orgId }: TabProps) {
                           </select>
                         </>
                       )}
+                      <Button
+                        size="xs"
+                        variant="secondary"
+                        className="min-h-10"
+                        onClick={() => setAccessMember(member)}
+                        aria-label={`Настроить права сотрудника ${member.firstName} ${member.lastName}`}
+                      >
+                        <ShieldCheck size={14} /> Права
+                      </Button>
                       {(canManageStaffRoles || String(member.role).toLowerCase() !== 'admin') && (
                         <Button
                           size="xs"
@@ -485,6 +496,12 @@ export function TeamTab({ config, orgId }: TabProps) {
         message={`Сотрудник ${memberToRemove ? [memberToRemove.firstName, memberToRemove.lastName].filter(Boolean).join(' ').trim() || memberToRemove.email || '' : ''} потеряет доступ к кабинету. История его работы сохранится.`}
         confirmLabel="Да, удалить сотрудника"
         variant="danger"
+      />
+      <MemberAccessDialog
+        open={Boolean(accessMember)}
+        onClose={() => setAccessMember(null)}
+        userId={accessMember?.userId || null}
+        memberName={[accessMember?.firstName, accessMember?.lastName].filter(Boolean).join(' ') || accessMember?.email || 'Сотрудник'}
       />
     </div>
   )

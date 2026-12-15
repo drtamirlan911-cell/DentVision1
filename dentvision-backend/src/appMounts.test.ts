@@ -95,3 +95,33 @@ describe('every router imported into app.ts is reachable over HTTP', () => {
     expect(unimported).toEqual([]);
   });
 });
+
+describe('diagnostic partner direct-acquisition routers are reachable', () => {
+  it('mounts public booking, partner inbox and referral bridge under /api/public', () => {
+    expect(APP).toContain("app.use('/api/public', publicDiagnosticsBookingRouter)");
+    expect(APP).toContain("app.use('/api/public', diagnosticBookingReferralRouter)");
+    expect(APP).toContain("app.use('/api/public', publicDentalLabRouter)");
+  });
+});
+
+
+describe('request body parser decompression boundary', () => {
+  it('rejects compressed JSON and URL-encoded bodies while preserving raw JSON bytes', () => {
+    const jsonStart = APP.indexOf('app.use(express.json({');
+    const jsonEnd = APP.indexOf('}));', jsonStart);
+    const formStart = APP.indexOf('app.use(express.urlencoded({');
+    const formEnd = APP.indexOf('}));', formStart);
+
+    expect(jsonStart).toBeGreaterThanOrEqual(0);
+    expect(jsonEnd).toBeGreaterThan(jsonStart);
+    expect(formStart).toBeGreaterThan(jsonEnd);
+    expect(formEnd).toBeGreaterThan(formStart);
+
+    const jsonParser = APP.slice(jsonStart, jsonEnd);
+    const formParser = APP.slice(formStart, formEnd);
+
+    expect(jsonParser).toContain('inflate: false');
+    expect(jsonParser).toContain('req.rawBody = buf');
+    expect(formParser).toContain('inflate: false');
+  });
+});

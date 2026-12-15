@@ -24,12 +24,15 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
 import { assertClinicOrgAccess, assertOrgAccess, resolveClinicAccess, resolveClinicAccess as resolveClinicMemberAccess, resolveOrganizationIdForClinic } from '../../lib/orgContext.js';
 import { permissionsSatisfy } from '../../lib/permissions.js';
-import { resolveUserPermissions } from '../../lib/resolvePermissions.js';
+import { resolveUserPermissions, resolveUserPermissionPolicy } from '../../lib/resolvePermissions.js';
 import { assertClinicBillingAccess, getClinicSubscriptionAmountMinor, isSaasPlanId } from '../billing/clinicSubscription.service.js';
 import { resolveClinicAccess as resolveClinicSubscriptionAccess } from '../billing/planEntitlements.js';
 import { canTransitionOrder } from '../../lib/orderStatus.js';
+import { resolveShopOrderSettlementAllocations } from '../shop/shopOrderSettlement.js';
 import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js';
 import { hasAcceptedLatestDentalLabDelivery } from '../lab/dentalLabAcceptance.js';
+import { medicalLabCanManageFinance, medicalLabOrderAcceptsPayment, medicalLabRolesForWorkspace } from '../lab/medicalLabAccess.js';
+import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
 import { auditFromReq, writeAuditLog } from '../compliance/audit.service.js';
 import { reserveIdempotencyKey, completeIdempotencyKey, deleteIdempotencyKey } from '../../lib/idempotency.js';
 import { hasPartnerBranchBillingPermission, releasePartnerBranchSubscriptionInvoicePayment, settlePartnerBranchSubscriptionInvoicePayment, PartnerBranchBillingError } from '../billing/partnerBranchBilling.service.js';
@@ -39,7 +42,7 @@ export const paymentsRouter = Router();
 
 const SERVER_OWNED_PAYMENT_META_KEYS = new Set([
   'userid', 'clinicid', 'merchantscope', 'clinicpaymode', 'qr', 'laboratoryid', 'laborderid', 'branchid',
-  'partnerbranchsubscriptioninvoiceid', 'organizationid', 'organizationoriginalid', 'ownerid', 'vertical', 'policyversion',
+  'partnerbranchsubscriptioninvoiceid', 'organizationid', 'organizationoriginalid', 'ownerid', 'vertical', 'policyversion', 'centerid', 'diagnosticbookingid',
 ]);
 
 function clientSafePaymentMeta(value: unknown): Record<string, unknown> {
@@ -53,26 +56,223 @@ function clientSafePaymentMeta(value: unknown): Record<string, unknown> {
 }
 
 type MedicalLabOrderContext = {
-  clinicId: string;
+  clinicId: string | null;
   labId: string;
   branchId: string | null;
+  status: string;
+  isDirect: boolean;
 };
 
 async function medicalLabOrderContext(
   orderId: string,
   db: Prisma.TransactionClient | typeof prisma = prisma,
 ): Promise<MedicalLabOrderContext | null> {
-  const orders = await db.$queryRawUnsafe<Array<{ clinicId: string; labId: string | null; branchId: string | null }>>(
-    `SELECT "clinicId", "labId", (
-       SELECT p."branchId" FROM "patients" p
-       WHERE p."id"=o."patientId" AND p."clinicId"=o."clinicId" AND p."deletedAt" IS NULL
-     ) AS "branchId"
+  const orders = await db.$queryRawUnsafe<Array<{
+    clinicId: string | null;
+    labId: string | null;
+    branchId: string | null;
+    source: string;
+    status: string;
+  }>>(
+    `SELECT o."clinicId", o."labId", o."source", o."status",
+       CASE WHEN o."clinicId" IS NULL THEN o."laboratoryBranchId"
+         ELSE (
+           SELECT p."branchId" FROM "patients" p
+           WHERE p."id"=o."patientId" AND p."clinicId"=o."clinicId" AND p."deletedAt" IS NULL
+         )
+       END AS "branchId"
      FROM "medical_lab_orders" o WHERE o."id"=$1 LIMIT 1`,
     orderId,
   );
   const order = orders[0];
-  if (!order?.clinicId || !order.labId) return null;
-  return { clinicId: order.clinicId, labId: order.labId, branchId: order.branchId };
+  if (!order?.labId) return null;
+  const isDirect = order.clinicId === null
+    && (order.source === 'WALK_IN' || order.source === 'PUBLIC_ONLINE');
+  // A clinic referral whose clinic was deleted is not a direct sale. Direct
+  // orders must carry their own laboratory branch; missing ownership fails closed.
+  if ((!order.clinicId && !isDirect) || (isDirect && !order.branchId)) return null;
+  return { clinicId: order.clinicId, labId: order.labId, branchId: order.branchId, status: order.status, isDirect };
+}
+
+async function canManageDirectMedicalLabOrder(
+  user: AuthRequest['user'],
+  order: MedicalLabOrderContext,
+  db: Prisma.TransactionClient | typeof prisma = prisma,
+): Promise<boolean> {
+  if (!order.isDirect || !order.branchId || !user?.id) return false;
+  if (user.role === 'SUPERADMIN') return true;
+
+  const organizationId = String(user.organizationId || '').trim();
+  if (String(user.organizationType || '').toUpperCase() !== 'LABORATORY' || !organizationId) return false;
+  const tokenLabId = String(user.organizationOriginalId || '').trim();
+  if (tokenLabId && tokenLabId !== order.labId) return false;
+
+  const organization = await db.organization.findFirst({
+    where: {
+      id: organizationId,
+      type: 'LABORATORY',
+      originalId: order.labId,
+      archivedAt: null,
+    },
+    select: { id: true },
+  });
+  if (!organization) return false;
+
+  const person = await db.person.findFirst({
+    where: { userId: user.id, organizationId: organization.id },
+    select: {
+      personRoles: {
+        where: { scopeType: 'organization', scopeId: organization.id },
+        select: { role: { select: { key: true } } },
+      },
+    },
+  });
+  const roleKeys = medicalLabRolesForWorkspace(
+    person?.personRoles.map((assignment) => assignment.role.key) || [],
+  );
+  const permissionPolicy = await resolveUserPermissionPolicy(user.id, organization.id);
+  if (!medicalLabCanManageFinance(roleKeys, permissionPolicy)) return false;
+
+  const selectedBranchId = String(user.branchId || user.assignedBranchId || '').trim();
+  if (selectedBranchId && selectedBranchId !== order.branchId) return false;
+  const activeBranches = await db.$queryRawUnsafe<Array<{ id: string }>>(
+    `SELECT branch."id"
+       FROM "branches" AS branch
+       JOIN "organizations" AS organization ON organization."id" = branch."organization_id"
+      WHERE branch."id" = $1
+        AND branch."active" = true
+        AND organization."id" = $2
+        AND organization."type" = 'LABORATORY'
+        AND organization."originalId" = $3
+        AND organization."archivedAt" IS NULL
+      LIMIT 1`,
+    order.branchId,
+    organization.id,
+    order.labId,
+  );
+  return activeBranches.length === 1;
+}
+
+class MedicalLabPaymentStateError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MedicalLabPaymentStateError';
+    this.code = 'MEDICAL_LAB_PAYMENT_STATE_CHANGED';
+  }
+  code: string;
+}
+
+type DiagnosticBookingPaymentContext = {
+  centerId: string;
+  branchId: string | null;
+  source: string;
+  status: string;
+  priceMinor: bigint;
+};
+
+async function diagnosticBookingPaymentContext(
+  bookingId: string,
+  db: Prisma.TransactionClient | typeof prisma = prisma,
+): Promise<DiagnosticBookingPaymentContext | null> {
+  const rows = await db.$queryRawUnsafe<Array<{
+    centerId: string | null;
+    branchId: string | null;
+    source: string;
+    status: string;
+    priceMinor: bigint | string | number | null;
+  }>>(
+    `SELECT booking."centerId", booking."branch_id" AS "branchId", booking."source",
+            booking."status", booking."price_minor_snapshot" AS "priceMinor"
+       FROM "diagnostic_bookings" AS booking
+      WHERE booking."id" = $1
+      LIMIT 1`,
+    bookingId,
+  );
+  const row = rows[0];
+  if (!row?.centerId || !['WALK_IN', 'PUBLIC_ONLINE'].includes(row.source) || row.priceMinor == null) return null;
+  return {
+    centerId: row.centerId,
+    branchId: row.branchId,
+    source: row.source,
+    status: row.status,
+    priceMinor: BigInt(row.priceMinor),
+  };
+}
+
+async function canManageDirectDiagnosticBooking(
+  user: AuthRequest['user'],
+  booking: DiagnosticBookingPaymentContext,
+  db: Prisma.TransactionClient | typeof prisma = prisma,
+): Promise<boolean> {
+  if (!user?.id || !booking.centerId) return false;
+  if (String(user.role || '').toUpperCase() === 'SUPERADMIN') return true;
+  const organizationId = String(user.organizationId || '').trim();
+  if (!organizationId || String(user.organizationType || '').toUpperCase() !== 'DIAGNOSTIC_CENTER') return false;
+  const tokenCenterId = String(user.organizationOriginalId || '').trim();
+  if (tokenCenterId && tokenCenterId !== booking.centerId) return false;
+
+  const organization = await db.organization.findFirst({
+    where: {
+      id: organizationId,
+      type: 'DIAGNOSTIC_CENTER',
+      originalType: 'DiagnosticCenter',
+      originalId: booking.centerId,
+      archivedAt: null,
+    },
+    select: { id: true },
+  });
+  if (!organization) return false;
+
+  const assignments = await db.personRole.findMany({
+    where: {
+      scopeType: 'organization',
+      scopeId: organization.id,
+      person: { userId: user.id, organizationId: organization.id },
+    },
+    select: { role: { select: { key: true } } },
+  });
+  const permissionPolicy = await resolveUserPermissionPolicy(user.id, organization.id);
+  const roleAllowsBilling = assignments.some((assignment) => {
+    const key = String(assignment.role?.key || '').trim().toUpperCase();
+    const definition = PARTNER_ROLE_BY_KEY[key];
+    return definition?.family === 'DIAGNOSTIC_CENTER' && definition.permissions.includes('billing.manage');
+  });
+  const canManageBilling = (roleAllowsBilling || permissionPolicy.permissions.includes('billing.manage'))
+    && !permissionPolicy.denied.includes('billing.manage');
+  if (!canManageBilling) return false;
+
+  const selectedBranchId = String(user.branchId || user.assignedBranchId || '').trim();
+  if (selectedBranchId && booking.branchId && selectedBranchId !== booking.branchId) return false;
+  if (booking.branchId) {
+    const branchRows = await db.$queryRawUnsafe<Array<{ id: string }>>(
+      `SELECT branch."id"
+         FROM "branches" AS branch
+         JOIN "organizations" AS organization ON organization."id" = branch."organization_id"
+        WHERE branch."id" = $1
+          AND branch."active" = true
+          AND organization."id" = $2
+          AND organization."type" = 'DIAGNOSTIC_CENTER'
+          AND organization."originalType" = 'DiagnosticCenter'
+          AND organization."originalId" = $3
+          AND organization."archivedAt" IS NULL
+        LIMIT 1`,
+      booking.branchId,
+      organization.id,
+      booking.centerId,
+    );
+    if (branchRows.length !== 1) return false;
+  }
+  if (selectedBranchId && !booking.branchId) return false;
+  return true;
+}
+
+class DiagnosticBookingPaymentStateError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'DiagnosticBookingPaymentStateError';
+    this.code = 'DIAGNOSTIC_BOOKING_PAYMENT_STATE_CHANGED';
+  }
+  code: string;
 }
 
 async function medicalLabOrderAmountMinor(
@@ -86,6 +286,10 @@ async function medicalLabOrderAmountMinor(
     `SELECT ot."priceMinor" AS "priceMinor", lt."price" AS "price" FROM "medical_lab_order_tests" ot LEFT JOIN "laboratory_tests" lt ON lt."id"=ot."testId" WHERE ot."orderId"=$1`,
     orderId,
   );
+  // Direct-to-consumer orders must use their immutable conversion-time price
+  // snapshots. Never fall back to today's catalogue price for a public or
+  // walk-in sale, because it may have changed after the customer accepted the quote.
+  if (order.isDirect && (!rows.length || rows.some((row) => row.priceMinor === null))) return null;
   let amountMinor = 0n;
   for (const row of rows) amountMinor += row.priceMinor != null ? BigInt(row.priceMinor) : tengeToMinor(Number(row.price ?? 0) || 0);
   return { ...order, amountMinor };
@@ -275,9 +479,19 @@ async function settleMedicalLabOrderPayment(
   payment: { id: string; refId: string | null; amount: bigint },
   db: Prisma.TransactionClient,
 ): Promise<boolean> {
-  if (!payment.refId) return false;
+  if (!payment.refId) {
+    throw new MedicalLabPaymentStateError('У платежа медицинской лаборатории отсутствует заказ');
+  }
   const order = await medicalLabOrderAmountMinor(payment.refId, db);
-  if (!order || order.amountMinor <= 0n) return false;
+  if (!order) {
+    throw new MedicalLabPaymentStateError('Заказ лаборатории не найден или не имеет полного снимка цены');
+  }
+  if (!medicalLabOrderAcceptsPayment(order.status)) {
+    throw new MedicalLabPaymentStateError('Заказ отменён или больше не принимает оплату; подтверждение платежа отклонено');
+  }
+  if (order.amountMinor <= 0n) {
+    throw new MedicalLabPaymentStateError('Нулевая сумма заказа не может быть подтверждена как платёж');
+  }
   if (payment.amount !== order.amountMinor) {
     throw new Error(`Сумма оплаты медицинского анализа не совпадает с заказом: ожидалось ${order.amountMinor}, получено ${payment.amount}`);
   }
@@ -288,6 +502,28 @@ async function settleMedicalLabOrderPayment(
     grossMinor: order.amountMinor,
     operationId: payment.refId,
     branchId: order.branchId,
+    paymentId: payment.id,
+  }, db);
+  return true;
+}
+
+async function settleDiagnosticBookingPayment(
+  payment: { id: string; refId: string | null; amount: bigint },
+  db: Prisma.TransactionClient,
+): Promise<boolean> {
+  if (!payment.refId) return false;
+  const booking = await diagnosticBookingPaymentContext(payment.refId, db);
+  if (!booking || !['confirmed', 'in_progress', 'completed'].includes(booking.status) || booking.priceMinor <= 0n) return false;
+  if (payment.amount !== booking.priceMinor) {
+    throw new Error(`Сумма оплаты диагностической записи не совпадает со снимком цены: ожидалось ${booking.priceMinor}, получено ${payment.amount}`);
+  }
+  const { recordPartnerEconomics } = await import('../finance/partner-economics.service.js');
+  await recordPartnerEconomics({
+    vertical: 'DIAGNOSTIC_3D',
+    partnerId: booking.centerId,
+    grossMinor: booking.priceMinor,
+    operationId: payment.refId,
+    branchId: booking.branchId,
     paymentId: payment.id,
   }, db);
   return true;
@@ -319,60 +555,81 @@ async function settleOrderPayment(
   });
   if (transitioned.count === 0) return false;
 
-  const items = Array.isArray(order.items) ? (order.items as any[]) : [];
-  const bySupplier = new Map<string, number>();
-  for (const line of items) {
-    const supplierId = String(line.supplier_id || line.supplierId || '');
-    if (!supplierId) continue;
-    const lineTotal = Number(line.price || 0) * Number(line.quantity || line.qty || 1);
-    bySupplier.set(supplierId, (bySupplier.get(supplierId) || 0) + lineTotal);
+  const isPreviewOnlyDeliveryOrder = prevMeta.deliveryChargeStatus === 'PREVIEW_ONLY';
+  const expectedOrderAmountMinor = tengeToMinor(Number(order.total || 0));
+  const sellerAllocations = isPreviewOnlyDeliveryOrder
+    ? resolveShopOrderSettlementAllocations(order.items, expectedOrderAmountMinor)
+    : null;
+  if (isPreviewOnlyDeliveryOrder && (
+    sellerAllocations === null
+    || payment.amount !== expectedOrderAmountMinor
+  )) {
+    throw new Error('Сумма заказа не совпадает с распределением товаров между поставщиками и платформой');
   }
 
   const alreadySold = await db.transaction.findFirst({
     where: { refType: 'order', refId: order.id, type: 'sale' },
   });
 
-  // The payment itself is the financial source of truth. Allocate the paid
-  // amount across supplier lines proportionally, then keep any residual on
-  // the platform wallet. This also guarantees every paid order has a durable
-  // sale transaction even when a product has no supplierId.
   if (!alreadySold && payment.amount > 0n) {
-    const supplierTotalMinor = Array.from(bySupplier.values()).reduce(
-      (sum, tenge) => sum + tengeToMinor(tenge),
-      0n,
-    );
-    let allocated = 0n;
-    if (supplierTotalMinor > 0n) {
-      const entries = Array.from(bySupplier.entries());
-      for (const [index, [supplierId, tenge]] of entries.entries()) {
-        const raw = tengeToMinor(tenge);
-        const share =
-          index === entries.length - 1
+    if (sellerAllocations) {
+      for (const allocation of sellerAllocations) {
+        await recordSaleTx({
+          domain: 'shop',
+          sellerType: allocation.sellerType,
+          sellerId: allocation.sellerId,
+          amountMinor: allocation.amountMinor,
+          refType: 'order',
+          refId: order.id,
+        }, db);
+      }
+    } else {
+      // Backward-compatible settlement for legacy orders created before the
+      // immutable PREVIEW_ONLY checkout snapshot and DentCash redemption gate.
+      const items = Array.isArray(order.items) ? (order.items as any[]) : [];
+      const bySupplier = new Map<string, number>();
+      for (const line of items) {
+        const supplierId = String(line.supplier_id || line.supplierId || '');
+        if (!supplierId) continue;
+        const lineTotal = Number(line.price || 0) * Number(line.quantity || line.qty || 1);
+        bySupplier.set(supplierId, (bySupplier.get(supplierId) || 0) + lineTotal);
+      }
+      const supplierTotalMinor = Array.from(bySupplier.values()).reduce(
+        (sum, tenge) => sum + tengeToMinor(tenge),
+        0n,
+      );
+      let allocated = 0n;
+      if (supplierTotalMinor > 0n) {
+        const entries = Array.from(bySupplier.entries());
+        for (const [index, [supplierId, tenge]] of entries.entries()) {
+          const raw = tengeToMinor(tenge);
+          const share = index === entries.length - 1
             ? payment.amount - allocated
             : (payment.amount * raw) / supplierTotalMinor;
-        if (share > 0n) {
-          allocated += share;
-          await recordSaleTx({
-            domain: 'shop',
-            sellerType: 'SUPPLIER',
-            sellerId: supplierId,
-            amountMinor: share,
-            refType: 'order',
-            refId: order.id,
-          }, db);
+          if (share > 0n) {
+            allocated += share;
+            await recordSaleTx({
+              domain: 'shop',
+              sellerType: 'SUPPLIER',
+              sellerId: supplierId,
+              amountMinor: share,
+              refType: 'order',
+              refId: order.id,
+            }, db);
+          }
         }
       }
-    }
-    const residual = payment.amount - allocated;
-    if (residual > 0n) {
-      await recordSaleTx({
-        domain: 'shop',
-        sellerType: 'PLATFORM',
-        sellerId: 'system',
-        amountMinor: residual,
-        refType: 'order',
-        refId: order.id,
-      }, db);
+      const residual = payment.amount - allocated;
+      if (residual > 0n) {
+        await recordSaleTx({
+          domain: 'shop',
+          sellerType: 'PLATFORM',
+          sellerId: 'system',
+          amountMinor: residual,
+          refType: 'order',
+          refId: order.id,
+        }, db);
+      }
     }
   }
 
@@ -626,6 +883,10 @@ async function settlePaidPayment(
     settled = (await settleMedicalLabOrderPayment(payment, db)) || settled;
   }
 
+  if (payment.refType === 'diagnostic_booking') {
+    settled = (await settleDiagnosticBookingPayment(payment, db)) || settled;
+  }
+
   if (payment.refType === 'dental_lab_order') {
     settled = (await settleDentalLabOrderPayment(payment, db)) || settled;
   }
@@ -819,13 +1080,25 @@ async function assertPaymentOwner(
   if (payment.refType === 'medical_lab_order') {
     if (!payment.refId || !req.user) return false;
     if (req.user.role === 'SUPERADMIN') return true;
-    if (!meta.userId || meta.userId !== req.user.id) return false;
     try {
       const order = await medicalLabOrderContext(payment.refId);
+      if (!order) return false;
+      if (order.isDirect) return canManageDirectMedicalLabOrder(req.user, order);
+      if (!meta.userId || meta.userId !== req.user.id || !order.clinicId) return false;
+      return order.clinicId === req.user.clinicId
+        && await canAccessClinicBranch(req.user, order.clinicId, order.branchId);
+    } catch {
+      return false;
+    }
+  }
+
+  if (payment.refType === 'diagnostic_booking') {
+    if (!payment.refId || !req.user) return false;
+    try {
+      const booking = await diagnosticBookingPaymentContext(payment.refId);
       return Boolean(
-        order
-        && order.clinicId === req.user.clinicId
-        && await canAccessClinicBranch(req.user, order.clinicId, order.branchId),
+        booking
+        && await canManageDirectDiagnosticBooking(req.user, booking),
       );
     } catch {
       return false;
@@ -999,6 +1272,8 @@ paymentsRouter.post('/', authenticate, async (req: AuthRequest, res) => {
     let dentalLabInvoiceId: string | null = null;
     let partnerBranchInvoiceId: string | null = null;
     let dentalLabExpectedAmountMinor: bigint | null = null;
+    let medicalLabOrderId: string | null = null;
+    let diagnosticBookingId: string | null = null;
 
     // P1-1 fix: never trust the client-submitted amount. For order/shop refTypes
     // we recompute the expected total server-side and reconcile with what the
@@ -1021,14 +1296,11 @@ paymentsRouter.post('/', authenticate, async (req: AuthRequest, res) => {
         } satisfies ApiResponse);
       }
       // Reconcile against `order.total`, not a sum of `order.items` prices.
-      // `shop.routes.ts` sets `total` to goods + delivery, minus any DentCash
-      // spent — `items` only ever held the product lines. Comparing to a
-      // from-items recomputation ignored delivery and DentCash on every order,
-      // so any order under the free-delivery threshold (or with cashback
-      // applied) could never be paid: this check rejected it as tampered every
-      // time. `order.total` is itself server-computed at order creation — the
-      // client never supplied it — so it's exactly the source of truth the
-      // comment above already says this check exists to trust.
+      // Shop checkout currently treats delivery as PREVIEW_ONLY and does
+      // not include it in the payable total. DentCash redemption is also
+      // paused for new marketplace orders until seller funding/refund flows
+      // are reconciled. The server-computed order.total is therefore the
+      // merchandise payable and remains the canonical comparison value.
       const expectedMinor = tengeToMinor(ref.total);
       if (expectedMinor !== minor) {
         return res.status(409).json({
@@ -1082,20 +1354,70 @@ paymentsRouter.post('/', authenticate, async (req: AuthRequest, res) => {
       trustedDomain = 'dental_lab';
     }
 
-    if (refType === 'medical_lab_order' && refId) {
+    if (refType === 'medical_lab_order') {
+      if (!refId) return res.status(400).json({ ok: false, error: 'orderId обязателен для оплаты медицинского лабораторного заказа' } satisfies ApiResponse);
       const medicalOrderContext = await medicalLabOrderContext(refId);
       if (!medicalOrderContext) return res.status(404).json({ ok: false, error: 'Медицинский лабораторный заказ не найден или не назначен лаборатории' } satisfies ApiResponse);
-      if (!(await assertClinicOrgAccess(req.user!, medicalOrderContext.clinicId))) return res.status(403).json({ ok: false, error: 'Нет доступа к этому медицинскому заказу' } satisfies ApiResponse);
-      if (!(await canAccessClinicBranch(req.user, medicalOrderContext.clinicId, medicalOrderContext.branchId))) {
-        return res.status(403).json({ ok: false, error: 'Нет доступа к активному филиалу медицинского заказа' } satisfies ApiResponse);
+
+      if (medicalOrderContext.isDirect) {
+        if (!(await canManageDirectMedicalLabOrder(req.user, medicalOrderContext))) {
+          return res.status(403).json({ ok: false, error: 'Создавать оплату прямого заказа может только уполномоченный финансовый сотрудник этой лаборатории и филиала' } satisfies ApiResponse);
+        }
+      } else {
+        if (!medicalOrderContext.clinicId
+          || !(await assertClinicOrgAccess(req.user!, medicalOrderContext.clinicId))) {
+          return res.status(403).json({ ok: false, error: 'Нет доступа к этому медицинскому заказу' } satisfies ApiResponse);
+        }
+        if (!(await canAccessClinicBranch(req.user, medicalOrderContext.clinicId, medicalOrderContext.branchId))) {
+          return res.status(403).json({ ok: false, error: 'Нет доступа к активному филиалу медицинского заказа' } satisfies ApiResponse);
+        }
       }
-      // Load immutable test pricing only after the clinic and active branch checks pass.
+
+      // Price is derived from the order's immutable test-price snapshots only
+      // after the owning clinic or laboratory context has been authorized.
       const medicalOrder = await medicalLabOrderAmountMinor(refId, prisma, medicalOrderContext);
       if (!medicalOrder) return res.status(404).json({ ok: false, error: 'Медицинский лабораторный заказ не найден или не назначен лаборатории' } satisfies ApiResponse);
       if (medicalOrder.amountMinor <= 0n) return res.status(400).json({ ok: false, error: 'В медицинском заказе отсутствуют оплачиваемые анализы' } satisfies ApiResponse);
       if (medicalOrder.amountMinor !== minor) return res.status(409).json({ ok: false, error: `Сумма не совпадает с медицинским заказом: ожидалось ${medicalOrder.amountMinor}, получено ${minor}` } satisfies ApiResponse);
+
+      medicalLabOrderId = refId;
+      trustedSellerType = 'LABORATORY';
+      trustedSellerId = medicalOrderContext.labId;
+      trustedDomain = 'medical_lab';
+      trustedMeta = {
+        ...trustedMeta,
+        laboratoryId: medicalOrderContext.labId,
+        branchId: medicalOrderContext.branchId,
+        ...(medicalOrderContext.clinicId ? { clinicId: medicalOrderContext.clinicId } : {}),
+      };
     }
 
+
+    if (refType === 'diagnostic_booking') {
+      if (!refId) return res.status(400).json({ ok: false, error: 'bookingId обязателен для оплаты самостоятельной записи' } satisfies ApiResponse);
+      const booking = await diagnosticBookingPaymentContext(String(refId));
+      if (!booking) return res.status(404).json({ ok: false, error: 'Самостоятельная запись не найдена или не имеет закреплённой цены' } satisfies ApiResponse);
+      if (!(await canManageDirectDiagnosticBooking(req.user, booking))) {
+        return res.status(403).json({ ok: false, error: 'Выставлять оплату может только финансовая роль этого диагностического центра' } satisfies ApiResponse);
+      }
+      if (!['confirmed', 'in_progress', 'completed'].includes(booking.status)) {
+        return res.status(409).json({ ok: false, error: 'Оплата доступна после подтверждения записи центром' } satisfies ApiResponse);
+      }
+      if (booking.priceMinor <= 0n) return res.status(400).json({ ok: false, error: 'У записи отсутствует платная услуга' } satisfies ApiResponse);
+      if (booking.priceMinor !== minor) {
+        return res.status(409).json({ ok: false, error: `Сумма не совпадает с зафиксированной при записи ценой: ожидалось ${booking.priceMinor}, получено ${minor}` } satisfies ApiResponse);
+      }
+      diagnosticBookingId = String(refId);
+      trustedSellerType = 'DIAGNOSTIC_CENTER';
+      trustedSellerId = booking.centerId;
+      trustedDomain = 'diagnostics';
+      trustedMeta = {
+        ...trustedMeta,
+        centerId: booking.centerId,
+        branchId: booking.branchId,
+        diagnosticBookingId,
+      };
+    }
 
     if (refType === 'partner_branch_subscription_invoice') {
       if (!refId) return res.status(400).json({ ok: false, error: 'invoiceId обязателен для филиальной подписки' } satisfies ApiResponse);
@@ -1374,6 +1696,195 @@ paymentsRouter.post('/', authenticate, async (req: AuthRequest, res) => {
 
     if (!(await reserveForPayment())) return;
 
+    // Partner direct-sale QR intents are first reserved in our database under
+    // the same order/booking row lock used by cancellation. The provider is
+    // called only after that lock-protected pending payment exists, so a QR
+    // cannot be created remotely for a case that was concurrently cancelled.
+    if (diagnosticBookingId || medicalLabOrderId) {
+      const placeholderMeta = {
+        ...trustedMeta,
+        userId: req.user!.id,
+        merchantScope: 'platform',
+        providerProvisioning: { state: 'CREATING', startedAt: new Date().toISOString() },
+      };
+      const placeholderData = {
+        provider,
+        externalId: null,
+        amount: minor,
+        status: 'pending' as const,
+        refType: diagnosticBookingId ? 'diagnostic_booking' : 'medical_lab_order',
+        refId: diagnosticBookingId || medicalLabOrderId,
+        domain: trustedDomain || null,
+        sellerType: trustedSellerType || null,
+        sellerId: trustedSellerId || null,
+        meta: placeholderMeta,
+      };
+
+      const placeholder = diagnosticBookingId
+        ? await prisma.$transaction(async (tx) => {
+            await tx.$queryRawUnsafe<Array<{ id: string }>>(
+              'SELECT "id" FROM "diagnostic_bookings" WHERE "id" = $1 FOR UPDATE',
+              diagnosticBookingId,
+            );
+            const currentBooking = await diagnosticBookingPaymentContext(diagnosticBookingId, tx);
+            if (!currentBooking
+              || currentBooking.centerId !== trustedSellerId
+              || currentBooking.branchId !== (trustedMeta.branchId ?? null)
+              || !['WALK_IN', 'PUBLIC_ONLINE'].includes(currentBooking.source)
+              || !['confirmed', 'in_progress', 'completed'].includes(currentBooking.status)
+              || currentBooking.priceMinor !== minor) {
+              throw new DiagnosticBookingPaymentStateError('Запись, филиал или зафиксированная цена изменились до создания оплаты');
+            }
+            if (!(await canManageDirectDiagnosticBooking(req.user, currentBooking, tx))) {
+              throw new DiagnosticBookingPaymentStateError('Изменился доступ к диагностическому центру или филиалу');
+            }
+            const existingPayment = await tx.payment.findFirst({
+              where: { refType: 'diagnostic_booking', refId: diagnosticBookingId, status: { in: ['pending', 'paid'] } },
+              select: { id: true },
+            });
+            if (existingPayment) {
+              throw new DiagnosticBookingPaymentStateError('Для этой записи уже существует активный или оплаченный платёж');
+            }
+            return tx.payment.create({ data: placeholderData });
+          })
+        : await prisma.$transaction(async (tx) => {
+            await tx.$queryRawUnsafe<Array<{ id: string }>>(
+              'SELECT "id" FROM "medical_lab_orders" WHERE "id" = $1 FOR UPDATE',
+              medicalLabOrderId!,
+            );
+            const currentOrder = await medicalLabOrderContext(medicalLabOrderId!, tx);
+            if (!currentOrder
+              || !medicalLabOrderAcceptsPayment(currentOrder.status)
+              || currentOrder.labId !== trustedSellerId
+              || currentOrder.isDirect !== Boolean(medicalLabOrderId && !trustedMeta.clinicId)) {
+              throw new MedicalLabPaymentStateError('Заказ изменился или больше не доступен для оплаты');
+            }
+            if (currentOrder.isDirect) {
+              if (!(await canManageDirectMedicalLabOrder(req.user, currentOrder, tx))) {
+                throw new MedicalLabPaymentStateError('Изменился доступ к лаборатории или филиалу заказа');
+              }
+            } else if (!currentOrder.clinicId
+              || !(await assertClinicOrgAccess(req.user!, currentOrder.clinicId))
+              || !(await canAccessClinicBranch(req.user, currentOrder.clinicId, currentOrder.branchId))) {
+              throw new MedicalLabPaymentStateError('Изменился доступ к клинике или филиалу заказа');
+            }
+            const currentAmount = await medicalLabOrderAmountMinor(medicalLabOrderId!, tx, currentOrder);
+            if (!currentAmount || currentAmount.amountMinor !== minor) {
+              throw new MedicalLabPaymentStateError('Цена заказа изменилась до создания платежа');
+            }
+            const existingPayment = await tx.payment.findFirst({
+              where: { refType: 'medical_lab_order', refId: medicalLabOrderId, status: { in: ['pending', 'paid'] } },
+              select: { id: true },
+            });
+            if (existingPayment) {
+              throw new MedicalLabPaymentStateError('Для этого заказа уже существует платёж; повторное выставление QR запрещено');
+            }
+            return tx.payment.create({ data: placeholderData });
+          });
+
+      let created: Awaited<ReturnType<typeof gateway.createPayment>>;
+      try {
+        created = await gateway.createPayment({ amountMinor: minor, refId });
+      } catch (providerError) {
+        // A timeout may mean the provider accepted the intent but its response
+        // was lost. Keep the local intent pending and idempotency key completed;
+        // never auto-create a second provider intent for the same sale.
+        const unknownMeta = {
+          ...placeholderMeta,
+          providerProvisioning: {
+            state: 'UNKNOWN',
+            startedAt: placeholderMeta.providerProvisioning.startedAt,
+            lastErrorKind: safeErrorKind(providerError),
+            reconciledAt: null,
+          },
+        };
+        await prisma.payment.updateMany({
+          where: { id: placeholder.id, status: 'pending', externalId: null },
+          data: { meta: unknownMeta },
+        });
+        await completeIdempotencyKey(idempotencyKey, placeholder.id);
+        keyCompleted = true;
+        await auditFromReq(req, {
+          action: 'payment.provider_provisioning_unknown',
+          entity: 'payment',
+          entityId: placeholder.id,
+          details: { refType: placeholderData.refType, refId: placeholderData.refId, errorKind: safeErrorKind(providerError) },
+        });
+        return res.status(502).json({
+          ok: false,
+          code: 'PAYMENT_PROVIDER_PROVISIONING_UNKNOWN',
+          error: 'Платёж зарезервирован, но ответ провайдера не получен. Не создавайте повторный счёт; требуется сверка платежа.',
+          paymentId: placeholder.id,
+          reconciliationRequired: true,
+        } satisfies ApiResponse & { paymentId: string; reconciliationRequired: true });
+      }
+
+      const readyMeta = {
+        ...placeholderMeta,
+        qr: created.qr,
+        providerProvisioning: {
+          state: 'READY',
+          startedAt: placeholderMeta.providerProvisioning.startedAt,
+          completedAt: new Date().toISOString(),
+        },
+      };
+      const persisted = await prisma.payment.updateMany({
+        where: { id: placeholder.id, status: 'pending', externalId: null },
+        data: { externalId: created.externalId, meta: readyMeta },
+      });
+      if (persisted.count !== 1) {
+        const unknownMeta = {
+          ...placeholderMeta,
+          providerProvisioning: {
+            state: 'UNKNOWN',
+            startedAt: placeholderMeta.providerProvisioning.startedAt,
+            lastErrorKind: 'LOCAL_PAYMENT_PERSIST_FAILED',
+            reconciledAt: null,
+          },
+        };
+        // The provider intent exists, but its local READY transition failed.
+        // Persist the known external id where possible and keep the payment
+        // pending for manual reconciliation instead of freeing the idempotency key.
+        await prisma.payment.updateMany({
+          where: { id: placeholder.id, externalId: null },
+          data: { externalId: created.externalId, meta: unknownMeta },
+        });
+        await completeIdempotencyKey(idempotencyKey, placeholder.id);
+        keyCompleted = true;
+        await auditFromReq(req, {
+          action: 'payment.provider_provisioning_unknown',
+          entity: 'payment',
+          entityId: placeholder.id,
+          details: {
+            refType: placeholderData.refType,
+            refId: placeholderData.refId,
+            errorKind: 'LOCAL_PAYMENT_PERSIST_FAILED',
+            providerExternalIdKnown: true,
+          },
+        });
+        return res.status(502).json({
+          ok: false,
+          code: 'PAYMENT_PROVIDER_PROVISIONING_UNKNOWN',
+          error: 'Провайдер создал платёж, но его QR не удалось сохранить. Повторное выставление заблокировано; требуется сверка.',
+          paymentId: placeholder.id,
+          reconciliationRequired: true,
+        } satisfies ApiResponse & { paymentId: string; reconciliationRequired: true });
+      }
+      const payment = { ...placeholder, externalId: created.externalId, meta: readyMeta };
+      await completeIdempotencyKey(idempotencyKey, payment.id);
+      keyCompleted = true;
+      await auditFromReq(req, {
+        action: 'payment.created',
+        entity: 'payment',
+        entityId: payment.id,
+        details: { refType: placeholderData.refType, refId: placeholderData.refId, amountMinor: String(minor) },
+      });
+      return res.status(201).json({
+        ok: true,
+        data: withPaymentQr(serializeBigInt(payment) as Record<string, unknown>, created.qr),
+      } satisfies ApiResponse);
+    }
+
     const created = await gateway.createPayment({ amountMinor: minor, refId });
     const paymentData = {
       provider,
@@ -1393,8 +1904,73 @@ paymentsRouter.post('/', authenticate, async (req: AuthRequest, res) => {
         merchantScope: 'platform',
       },
     };
-    const payment = refType === 'dental_lab_order' && refId
+    const payment = diagnosticBookingId
       ? await prisma.$transaction(async (tx) => {
+          await tx.$queryRawUnsafe<Array<{ id: string }>>(
+            'SELECT "id" FROM "diagnostic_bookings" WHERE "id" = $1 FOR UPDATE',
+            diagnosticBookingId,
+          );
+          const currentBooking = await diagnosticBookingPaymentContext(diagnosticBookingId, tx);
+          if (!currentBooking
+            || currentBooking.centerId !== trustedSellerId
+            || currentBooking.branchId !== (trustedMeta.branchId ?? null)
+            || currentBooking.source !== 'WALK_IN' && currentBooking.source !== 'PUBLIC_ONLINE'
+            || !['confirmed', 'in_progress', 'completed'].includes(currentBooking.status)
+            || currentBooking.priceMinor !== minor) {
+            throw new DiagnosticBookingPaymentStateError('Запись, филиал или зафиксированная цена изменились до создания оплаты');
+          }
+          if (!(await canManageDirectDiagnosticBooking(req.user, currentBooking, tx))) {
+            throw new DiagnosticBookingPaymentStateError('Изменился доступ к диагностическому центру или филиалу');
+          }
+          const existingPayment = await tx.payment.findFirst({
+            where: { refType: 'diagnostic_booking', refId: diagnosticBookingId, status: { in: ['pending', 'paid'] } },
+            select: { id: true },
+          });
+          if (existingPayment) {
+            throw new DiagnosticBookingPaymentStateError('Для этой записи уже существует активный или оплаченный платёж');
+          }
+          return tx.payment.create({ data: paymentData });
+        })
+      : medicalLabOrderId
+        ? await prisma.$transaction(async (tx) => {
+          // A direct lab order has no clinic/patient foreign key. Lock the
+          // order itself, re-check its owner/branch and price snapshot, and
+          // prevent multiple active payment intents for the same sale.
+          await tx.$queryRawUnsafe<Array<{ id: string }>>(
+            'SELECT "id" FROM "medical_lab_orders" WHERE "id" = $1 FOR UPDATE',
+            medicalLabOrderId,
+          );
+          const currentOrder = await medicalLabOrderContext(medicalLabOrderId, tx);
+          if (!currentOrder
+            || !medicalLabOrderAcceptsPayment(currentOrder.status)
+            || currentOrder.labId !== trustedSellerId
+            || currentOrder.isDirect !== Boolean(medicalLabOrderId && !trustedMeta.clinicId)) {
+            throw new MedicalLabPaymentStateError('Заказ изменился или больше не доступен для оплаты');
+          }
+          if (currentOrder.isDirect) {
+            if (!(await canManageDirectMedicalLabOrder(req.user, currentOrder, tx))) {
+              throw new MedicalLabPaymentStateError('Изменился доступ к лаборатории или филиалу заказа');
+            }
+          } else if (!currentOrder.clinicId
+            || !(await assertClinicOrgAccess(req.user!, currentOrder.clinicId))
+            || !(await canAccessClinicBranch(req.user, currentOrder.clinicId, currentOrder.branchId))) {
+            throw new MedicalLabPaymentStateError('Изменился доступ к клинике или филиалу заказа');
+          }
+          const currentAmount = await medicalLabOrderAmountMinor(medicalLabOrderId, tx, currentOrder);
+          if (!currentAmount || currentAmount.amountMinor !== minor) {
+            throw new MedicalLabPaymentStateError('Цена заказа изменилась до создания платежа');
+          }
+          const existingPayment = await tx.payment.findFirst({
+            where: { refType: 'medical_lab_order', refId: medicalLabOrderId, status: { in: ['pending', 'paid'] } },
+            select: { id: true },
+          });
+          if (existingPayment) {
+            throw new MedicalLabPaymentStateError('Для этого заказа уже существует платёж; повторное выставление QR запрещено');
+          }
+          return tx.payment.create({ data: paymentData });
+        })
+      : refType === 'dental_lab_order' && refId
+        ? await prisma.$transaction(async (tx) => {
           // The same row lock is used by the clinic remake-request flow. Only
           // one of these workflows may win: a pending QR must not race a new
           // remake dispute, and a dispute must not race a newly-created QR.
@@ -1507,7 +2083,7 @@ paymentsRouter.post('/', authenticate, async (req: AuthRequest, res) => {
     if (idempotencyKey && keyReserved && !keyCompleted) {
       await deleteIdempotencyKey(idempotencyKey);
     }
-    if (error instanceof DentalLabPaymentStateError) {
+    if (error instanceof MedicalLabPaymentStateError || error instanceof DiagnosticBookingPaymentStateError || error instanceof DentalLabPaymentStateError) {
       return res.status(409).json({ ok: false, error: error.message, code: error.code } satisfies ApiResponse);
     }
     if (error instanceof PartnerBranchBillingError) {
@@ -1532,6 +2108,32 @@ paymentsRouter.post('/:id/refund', authenticate, async (req: AuthRequest, res) =
     if (!(await assertPaymentOwner(req, payment))) {
       return res.status(403).json({ ok: false, error: 'Нет доступа к платежу' } satisfies ApiResponse);
     }
+
+    const idempotencyKey = String(req.headers['idempotency-key'] || '').trim();
+    if (!idempotencyKey) {
+      return res.status(400).json({ ok: false, error: 'Idempotency-Key обязателен для возврата' } satisfies ApiResponse);
+    }
+    if (payment.refType === 'order' || payment.refType === 'shop_order') {
+      // Allow a retry only when this exact key already committed a refund.
+      // New Marketplace refunds require an approved line/supplier allocation.
+      const previousRefunds = await prisma.transaction.findMany({
+        where: { type: 'refund', refType: 'payment', refId: payment.id },
+        select: { meta: true },
+      });
+      const alreadyProcessed = previousRefunds.some((row) => {
+        const meta = row.meta && typeof row.meta === 'object' && !Array.isArray(row.meta)
+          ? row.meta as Record<string, unknown>
+          : {};
+        return meta.refundKey === idempotencyKey;
+      });
+      if (!alreadyProcessed) {
+        return res.status(409).json({
+          ok: false,
+          error: 'Возврат Marketplace-заказа доступен после проверки и утверждения возврата по конкретным позициям платформой.',
+          code: 'SHOP_REFUND_REQUIRES_RETURN_ADJUDICATION',
+        } satisfies ApiResponse);
+      }
+    }
     if (payment.refType === 'partner_branch_subscription_invoice') {
       return res.status(409).json({
         ok: false,
@@ -1541,11 +2143,6 @@ paymentsRouter.post('/:id/refund', authenticate, async (req: AuthRequest, res) =
     }
     const clinicId = clinicPaymentScope(payment);
     if (clinicId && !(await requireClinicPaymentWritable(req, res, clinicId))) return;
-
-    const idempotencyKey = String(req.headers['idempotency-key'] || '').trim();
-    if (!idempotencyKey) {
-      return res.status(400).json({ ok: false, error: 'Idempotency-Key обязателен для возврата' } satisfies ApiResponse);
-    }
 
     let amountMinor: bigint | null = null;
     if (req.body?.amountMinor !== undefined && req.body?.amountMinor !== null) {
@@ -1605,7 +2202,15 @@ paymentsRouter.get('/:id', authenticate, async (req: AuthRequest, res) => {
     return res.status(403).json({ ok: false, error: 'Нет доступа к платежу' } satisfies ApiResponse);
   }
 
-  const meta = (payment.meta || {}) as { qr?: string; clinicId?: string; merchantScope?: string };
+  const meta = (payment.meta || {}) as {
+    qr?: string;
+    clinicId?: string;
+    merchantScope?: string;
+    providerProvisioning?: { state?: string; startedAt?: string; lastErrorKind?: string; reconciledAt?: string | null };
+  };
+  const provisioningState = String(meta.providerProvisioning?.state || '').toUpperCase();
+  const hasUnresolvedProviderProvisioning = !payment.externalId
+    && ['CREATING', 'UNKNOWN'].includes(provisioningState);
   let providerStatus: string | null = null;
   if (payment.externalId) {
     // Payment scope is determined by the server-controlled provider, never
@@ -1643,10 +2248,17 @@ paymentsRouter.get('/:id', authenticate, async (req: AuthRequest, res) => {
       }
       // Provider-pending, provider-paid and unknown payments keep their hold.
       // Provider-paid remains confirmable through the existing atomic /confirm route.
-    } else {
+    } else if (
+      (!payment.externalId && !hasUnresolvedProviderProvisioning)
+      || ['failed', 'expired', 'cancelled'].includes(String(providerStatus || '').trim().toLowerCase())
+    ) {
+      // Never expire a provider-backed payment merely because it is old.
+      // A provider may have captured the funds while its callback is delayed;
+      // only conclusive provider failure/expiry (or no provider intent) is terminal.
+      const terminalStatus = String(providerStatus || '').trim().toLowerCase() === 'failed' ? 'failed' : 'expired';
       payment = await prisma.payment.update({
-        where: { id: payment.id },
-        data: { status: 'expired' },
+        where: { id: payment.id, status: 'pending' },
+        data: { status: terminalStatus },
       });
     }
   }
@@ -1682,7 +2294,22 @@ paymentsRouter.post('/:id/confirm', authenticate, async (req: AuthRequest, res) 
       } satisfies ApiResponse);
     }
 
-    const meta = (payment.meta || {}) as { clinicId?: string };
+    const meta = (payment.meta || {}) as {
+      clinicId?: string;
+      providerProvisioning?: { state?: string };
+    };
+    const provisioningState = String(meta.providerProvisioning?.state || '').toUpperCase();
+    if (
+      (payment.refType === 'diagnostic_booking' || payment.refType === 'medical_lab_order')
+      && ['CREATING', 'UNKNOWN'].includes(provisioningState)
+    ) {
+      return res.status(409).json({
+        ok: false,
+        error: 'Провайдер ещё не подтвердил создание QR. Подтверждение оплаты заблокировано до сверки платежа.',
+        code: 'PAYMENT_PROVIDER_PROVISIONING_UNRESOLVED',
+        data: { paymentStatus: payment.status, providerProvisioning: provisioningState },
+      } satisfies ApiResponse);
+    }
     const isClinic = payment.provider === 'clinic_kaspi';
     let clinicPayMode: 'static' | 'api' | 'unconfigured' = 'unconfigured';
     if (isClinic) {
@@ -1837,6 +2464,13 @@ paymentsRouter.post('/:id/confirm', authenticate, async (req: AuthRequest, res) 
       },
     } satisfies ApiResponse);
   } catch (error) {
+    if (error instanceof MedicalLabPaymentStateError) {
+      return res.status(409).json({
+        ok: false,
+        error: error.message,
+        code: error.code,
+      } satisfies ApiResponse);
+    }
     console.error('Confirm payment error:', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Ошибка подтверждения оплаты' } satisfies ApiResponse);
   }

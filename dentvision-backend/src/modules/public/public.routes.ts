@@ -11,6 +11,7 @@ import { buildTimeSlots, filterAvailableSlots, isWorkingDay, splitPatientName } 
 import { getDocumentForSigning, signDocument } from '../files/documentSign.service.js';
 import { resolveClinicAccess } from '../billing/planEntitlements.js';
 import { hasPublicDiagnosticStudies } from './diagnosticDiscoveryVisibility.js';
+import { listCenters } from '../diagnostics/diagnostics.service.js';
 import { PARTNER_ECONOMICS_POLICY_EFFECTIVE_DATE, PARTNER_ECONOMICS_POLICY_VERSION } from '../billing/partnerEconomics.js';
 
 const publicBookingLimiter = rateLimit({ windowMs: 60 * 1000, max: 8, standardHeaders: true, legacyHeaders: false, message: { ok: false, error: 'Слишком много заявок. Подождите минуту.' } });
@@ -65,12 +66,18 @@ publicRouter.get('/diagnostics/discover', discoveryLimiter, async (req, res) => 
     const category = String(req.query.category || '').trim().toLowerCase();
     const limit = Math.min(Math.max(Number(req.query.limit) || 12, 1), 20);
 
-    const centers = await prisma.diagnosticCenter.findMany({
-      where: { active: true },
-      select: { id: true, name: true, city: true, address: true, phone: true, rating: true, studies: { where: { active: true }, select: { id: true, name: true, category: true, price: true }, orderBy: { name: 'asc' }, take: 100 } },
-      orderBy: { rating: 'desc' },
-      take: 200,
-    });
+    // Reuse the canonical public partner-catalog policy: active center,
+    // ecosystemVisible and subscription eligibility are all required.
+    const listedCenters = await listCenters(undefined, city || undefined);
+    const visibleCenterIds = listedCenters.map((center) => center.id);
+    const centers = visibleCenterIds.length > 0
+      ? await prisma.diagnosticCenter.findMany({
+          where: { id: { in: visibleCenterIds }, active: true },
+          select: { id: true, name: true, city: true, address: true, phone: true, rating: true, studies: { where: { active: true }, select: { id: true, name: true, category: true, price: true }, orderBy: { name: 'asc' }, take: 100 } },
+          orderBy: { rating: 'desc' },
+          take: 200,
+        })
+      : [];
 
     const data = centers
       .filter((center) => !city || String(center.city || '').toLowerCase().includes(city))

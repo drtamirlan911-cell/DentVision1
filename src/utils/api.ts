@@ -262,8 +262,8 @@ export async function switchContext(scopeType: string, scopeId?: string, branchI
   return result;
 }
 export async function getOrganizationPersons(organizationId: string): Promise<any[]> { const res = await getPersons({ organizationId, limit: 200 }); return Array.isArray(res?.data) ? res.data : []; }
-async function supplierFetch(path: string, token: string, options: RequestInit = {}): Promise<any> { const res = await fetch(`${API_URL}${path}`, { ...options, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(options.headers as Record<string, string>) } }); const data = await res.json(); if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`); return data.data !== undefined ? data.data : data; }
-export const supplierWs = { me: (t: string) => supplierFetch('/api/supplier/me', t), updateMe: (t: string, b: Record<string, unknown>) => supplierFetch('/api/supplier/me', t, { method: 'PATCH', body: JSON.stringify(b) }), addDocument: (t: string, b: Record<string, unknown>) => supplierFetch('/api/supplier/documents', t, { method: 'POST', body: JSON.stringify(b) }), products: (t: string) => supplierFetch('/api/supplier/products', t), createProduct: (t: string, b: Record<string, unknown>) => supplierFetch('/api/supplier/products', t, { method: 'POST', body: JSON.stringify(b) }), updateProduct: (t: string, id: string, b: Record<string, unknown>) => supplierFetch(`/api/supplier/products/${id}`, t, { method: 'PATCH', body: JSON.stringify(b) }), deleteProduct: (t: string, id: string) => supplierFetch(`/api/supplier/products/${id}`, t, { method: 'DELETE' }), wallet: (t: string) => supplierFetch('/api/supplier/wallet', t), analytics: (t: string) => supplierFetch('/api/supplier/analytics', t), dashboard: (t: string) => supplierFetch('/api/supplier/dashboard', t), insights: (t: string) => supplierFetch('/api/supplier/insights', t), orders: (t: string) => supplierFetch('/api/supplier/orders', t), updateOrderStatus: (t: string, id: string, status: string) => supplierFetch(`/api/supplier/orders/${id}/status`, t, { method: 'PATCH', body: JSON.stringify({ status }) }), createPromotion: (t: string, b: Record<string, unknown>) => supplierFetch('/api/supplier/promotions', t, { method: 'POST', body: JSON.stringify(b) }), cashbackRules: (t: string) => supplierFetch('/api/supplier/cashback-rules', t), upsertCashbackRule: (t: string, b: Record<string, unknown>) => supplierFetch('/api/supplier/cashback-rules', t, { method: 'PUT', body: JSON.stringify(b) }), deleteCashbackRule: (t: string, id: string) => supplierFetch(`/api/supplier/cashback-rules/${id}`, t, { method: 'DELETE' }), requestPayout: (t: string, b: Record<string, unknown>) => supplierFetch('/api/supplier/payouts', t, { method: 'POST', body: JSON.stringify(b) }), createShipment: (t: string, id: string, b: Record<string, unknown>) => supplierFetch(`/api/supplier/orders/${id}/shipments`, t, { method: 'POST', body: JSON.stringify(b) }), confirmDelivery: (t: string, id: string, b: Record<string, unknown>) => supplierFetch(`/api/supplier/orders/${id}/delivery-confirmation`, t, { method: 'POST', body: JSON.stringify(b) }), orderFulfillment: (t: string, id: string) => supplierFetch(`/api/supplier/orders/${id}/fulfillment`, t), respondToReturn: (t: string, id: string, b: Record<string, unknown>) => supplierFetch(`/api/supplier/returns/${id}/respond`, t, { method: 'POST', body: JSON.stringify(b) }), team: (t: string) => supplierFetch('/api/supplier/team', t), removeMember: (t: string, id: string) => supplierFetch(`/api/supplier/team/${encodeURIComponent(id)}`, t, { method: 'DELETE' }) };
+async function supplierFetch(path: string, token: string, options: RequestInit = {}): Promise<any> { const res = await fetch(`${API_URL}${path}`, { ...options, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(options.headers as Record<string, string>) } }); const data = await res.json(); if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`); const payload = data.data !== undefined ? data.data : data; if (Array.isArray(payload) || !payload || typeof payload !== 'object') return payload; return { ...payload, ...(data.refundPending !== undefined ? { refundPending: data.refundPending } : {}), ...(data.code ? { responseCode: data.code } : {}) }; }
+export const supplierWs = { me: (t: string) => supplierFetch('/api/supplier/me', t), updateMe: (t: string, b: Record<string, unknown>) => supplierFetch('/api/supplier/me', t, { method: 'PATCH', body: JSON.stringify(b) }), addDocument: (t: string, b: Record<string, unknown>) => supplierFetch('/api/supplier/documents', t, { method: 'POST', body: JSON.stringify(b) }), products: (t: string) => supplierFetch('/api/supplier/products', t), createProduct: (t: string, b: Record<string, unknown>) => supplierFetch('/api/supplier/products', t, { method: 'POST', body: JSON.stringify(b) }), updateProduct: (t: string, id: string, b: Record<string, unknown>) => supplierFetch(`/api/supplier/products/${id}`, t, { method: 'PATCH', body: JSON.stringify(b) }), deleteProduct: (t: string, id: string) => supplierFetch(`/api/supplier/products/${id}`, t, { method: 'DELETE' }), wallet: (t: string) => supplierFetch('/api/supplier/wallet', t), analytics: (t: string) => supplierFetch('/api/supplier/analytics', t), dashboard: (t: string) => supplierFetch('/api/supplier/dashboard', t), insights: (t: string) => supplierFetch('/api/supplier/insights', t), orders: (t: string) => supplierFetch('/api/supplier/orders', t), updateOrderStatus: (t: string, id: string, status: string) => supplierFetch(`/api/supplier/orders/${id}/status`, t, { method: 'PATCH', body: JSON.stringify({ status }) }), createPromotion: (t: string, b: Record<string, unknown>) => supplierFetch('/api/supplier/promotions', t, { method: 'POST', body: JSON.stringify(b) }), cashbackRules: (t: string) => supplierFetch('/api/supplier/cashback-rules', t), upsertCashbackRule: (t: string, b: Record<string, unknown>) => supplierFetch('/api/supplier/cashback-rules', t, { method: 'PUT', body: JSON.stringify(b) }), deleteCashbackRule: (t: string, id: string) => supplierFetch(`/api/supplier/cashback-rules/${id}`, t, { method: 'DELETE' }), requestPayout: (t: string, b: Record<string, unknown>) => supplierFetch('/api/supplier/payouts', t, { method: 'POST', body: JSON.stringify(b) }), createShipment: (t: string, id: string, b: Record<string, unknown>) => supplierFetch(`/api/supplier/orders/${id}/shipments`, t, { method: 'POST', body: JSON.stringify(b) }), confirmDelivery: (t: string, id: string, b: Record<string, unknown>) => supplierFetch(`/api/supplier/orders/${id}/delivery-confirmation`, t, { method: 'POST', body: JSON.stringify(b) }), deliveryZones: (t: string) => supplierFetch('/api/supplier/delivery-zones', t), createDeliveryZone: (t: string, b: Record<string, unknown>) => supplierFetch('/api/supplier/delivery-zones', t, { method: 'POST', body: JSON.stringify(b) }), updateDeliveryZone: (t: string, id: string, b: Record<string, unknown>) => supplierFetch(`/api/supplier/delivery-zones/${encodeURIComponent(id)}`, t, { method: 'PUT', body: JSON.stringify(b) }), deactivateDeliveryZone: (t: string, id: string) => supplierFetch(`/api/supplier/delivery-zones/${encodeURIComponent(id)}`, t, { method: 'DELETE' }), orderFulfillment: (t: string, id: string) => supplierFetch(`/api/supplier/orders/${id}/fulfillment`, t), respondToReturn: (t: string, id: string, b: Record<string, unknown>) => supplierFetch(`/api/supplier/returns/${id}/respond`, t, { method: 'POST', body: JSON.stringify(b) }), team: (t: string) => supplierFetch('/api/supplier/team', t), removeMember: (t: string, id: string) => supplierFetch(`/api/supplier/team/${encodeURIComponent(id)}`, t, { method: 'DELETE' }) };
 async function lecturerFetch(path: string, token: string, options: RequestInit = {}): Promise<any> { const res = await fetch(`${API_URL}${path}`, { ...options, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(options.headers as Record<string, string>) } }); const data = await res.json(); if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`); return data.data !== undefined ? data.data : data; }
 export const lecturerWs = { register: (b: Record<string, unknown> = {}) => apiRequest('/api/lecturer/register', { method: 'POST', body: JSON.stringify(b) }), me: (t: string) => lecturerFetch('/api/lecturer/me', t), updateMe: (t: string, b: Record<string, unknown>) => lecturerFetch('/api/lecturer/me', t, { method: 'PATCH', body: JSON.stringify(b) }), courses: (t: string) => lecturerFetch('/api/lecturer/courses', t), createCourse: (t: string, b: Record<string, unknown>) => lecturerFetch('/api/lecturer/courses', t, { method: 'POST', body: JSON.stringify(b) }), updateCourse: (t: string, id: string, b: Record<string, unknown>) => lecturerFetch(`/api/lecturer/courses/${id}`, t, { method: 'PATCH', body: JSON.stringify(b) }), deleteCourse: (t: string, id: string) => lecturerFetch(`/api/lecturer/courses/${id}`, t, { method: 'DELETE' }), wallet: (t: string) => lecturerFetch('/api/lecturer/wallet', t), analytics: (t: string) => lecturerFetch('/api/lecturer/analytics', t), requestPayout: (t: string, b: Record<string, unknown>) => lecturerFetch('/api/lecturer/payouts', t, { method: 'POST', body: JSON.stringify(b) }) };
 export async function saveClinicSettings(clinicId: string, settings: import('../types').ClinicSettings): Promise<any> { return apiRequest(`/api/clinics/${clinicId}/settings`, { method: 'PUT', body: JSON.stringify(settings) }); }
@@ -500,6 +500,19 @@ export async function getShopSuppliers(params: Record<string, string> = {}): Pro
     reviewCount: optionalNumber(supplier.review_count ?? supplier.reviewCount),
     deliveryDays: optionalNumber(supplier.delivery_days ?? supplier.deliveryDays),
     deliveryCost: optionalNumber(supplier.delivery_cost ?? supplier.deliveryCost),
+    deliveryZones: (Array.isArray(supplier.delivery_zones)
+      ? supplier.delivery_zones
+      : Array.isArray(supplier.deliveryZones)
+        ? supplier.deliveryZones
+        : []).map((zone: any) => ({
+          name: typeof zone?.name === 'string' ? zone.name : '',
+          cities: Array.isArray(zone?.cities)
+            ? zone.cities.filter((city: unknown): city is string => typeof city === 'string' && city.trim().length > 0)
+            : [],
+          cost: optionalNumber(zone?.cost),
+          freeFrom: optionalNumber(zone?.free_from ?? zone?.freeFrom),
+          estimatedDays: optionalNumber(zone?.estimated_days ?? zone?.estimatedDays),
+        })).filter((zone: any) => zone.name.length > 0),
     status: supplier.status,
     productCount: supplier.product_count ?? supplier._count?.products ?? 0,
   }));
@@ -549,7 +562,17 @@ export async function createShopReview(data: any): Promise<any> { return apiRequ
 export async function getShopReviews(productId: string): Promise<any> { try { const raw = await apiRequest(`/api/shop/products/${productId}/reviews`); return Array.isArray(raw) ? raw : (raw?.data ?? []); } catch { return []; } }
 export async function toggleShopFavorite(data: any): Promise<any> { return apiRequest('/api/shop/favorites', { method: 'POST', body: JSON.stringify(data) }); }
 export async function getShopFavorites(clinicId: string): Promise<any> { return apiRequest('/api/shop/favorites'); }
-export async function getDeliveryZones(supplierId?: string): Promise<any> { try { const q = supplierId ? `?supplierId=${supplierId}` : ''; const raw = await apiRequest(`/api/shop/delivery-zones${q}`); return Array.isArray(raw) ? raw : (raw?.data ?? []); } catch { return []; } }
+export async function getDeliveryZones(supplierId?: string, city?: string): Promise<any> {
+  try {
+    const q = new URLSearchParams();
+    if (supplierId) q.set('supplierId', supplierId);
+    if (city?.trim()) q.set('city', city.trim());
+    const raw = await apiRequest(`/api/shop/delivery-zones${q.toString() ? `?${q.toString()}` : ''}`);
+    return Array.isArray(raw) ? raw : (raw?.data ?? []);
+  } catch {
+    return [];
+  }
+}
 export async function getShopRecommendations(params: Record<string, string> = {}): Promise<any> { try { const q = new URLSearchParams(); Object.entries(params).forEach(([k, v]) => { if (v) q.set(k, v); }); const raw = await apiRequest(`/api/shop/recommendations?${q}`); const rows = Array.isArray(raw) ? raw : (raw?.data ?? []); return Array.isArray(rows) ? rows.map(mapShopProduct) : []; } catch { return []; } }
 export async function getDentCashWallet(): Promise<any> { return apiRequest('/api/dentcash/wallet'); }
 export async function getDentCashTransactions(limit = 50): Promise<any> { return apiRequest(`/api/dentcash/transactions?limit=${limit}`); }
@@ -559,6 +582,12 @@ export async function getAcademyHub(): Promise<any> { return apiRequest('/api/sc
 export async function getSchoolCourses(params: Record<string, string> = {}): Promise<any> { const q = new URLSearchParams(); Object.entries(params).forEach(([k, v]) => { if (v) q.set(k, v); }); const qs = q.toString(); return collection(await apiRequest(`/api/school/courses${qs ? `?${qs}` : ''}`)); }
 export async function getManagedSchoolCourses(): Promise<any> { return collection(await apiRequest('/api/school/courses/managed')); }
 export async function getManagedSchoolEnrollments(): Promise<any> { return collection(await apiRequest('/api/school/enrollments/managed')); }
+export async function updateManagedSchoolEnrollmentAccess(id: string, action: 'suspend' | 'restore', reason: string): Promise<any> {
+  return apiRequest(`/api/school/enrollments/managed/${encodeURIComponent(id)}/access`, {
+    method: 'PATCH',
+    body: JSON.stringify({ action, reason }),
+  });
+}
 export async function getManagedSchoolLecturers(): Promise<any> { return collection(await apiRequest('/api/school/lecturers/managed')); }
 export async function removeManagedSchoolLecturer(id: string): Promise<any> { return apiRequest(`/api/school/lecturers/managed/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
 export async function updateSchoolCoursePublication(id: string, publicationStatus: 'draft' | 'published' | 'archived'): Promise<any> {
@@ -648,7 +677,7 @@ export async function adminDeleteProduct(id: string): Promise<any> { return apiR
 export async function adminGetReviews(approved?: boolean): Promise<any> { const q = approved !== undefined ? `?approved=${approved}` : ''; return apiRequest(`/api/shop/admin/reviews${q}`); }
 export async function adminUpdateReview(id: string, isApproved: boolean): Promise<any> { return apiRequest(`/api/shop/admin/reviews/${id}`, { method: 'PATCH', body: JSON.stringify({ isApproved }) }); }
 export async function getShopAdminStats(): Promise<any> { return apiRequest('/api/shop/admin/stats'); }
-export async function getShopDeliveryPreview(productIds: string): Promise<any> { return apiRequest(`/api/shop/delivery-preview?ids=${productIds}`); }
+export async function getShopDeliveryPreview(productIds: string, city?: string): Promise<any> { const params = new URLSearchParams({ ids: productIds }); if (city?.trim()) params.set('city', city.trim()); return apiRequest(`/api/shop/delivery-preview?${params.toString()}`); }
 export async function getSupplierDeliveryZones(): Promise<any> { return apiRequest('/api/supplier/delivery-zones'); }
 export async function createSupplierDeliveryZone(data: { name: string; cities?: string[]; cost?: number; freeFrom?: number; estimatedDays?: number }): Promise<any> { return apiRequest('/api/supplier/delivery-zones', { method: 'POST', body: JSON.stringify(data) }); }
 export async function updateSupplierDeliveryZone(id: string, data: any): Promise<any> { return apiRequest(`/api/supplier/delivery-zones/${id}`, { method: 'PUT', body: JSON.stringify(data) }); }
@@ -847,6 +876,24 @@ export async function deleteAdminUser(id: string): Promise<any> { return apiRequ
 export async function getAdminSupport(): Promise<any> { return apiRequest('/api/admin/support'); }
 export async function createAdminSupport(data: any): Promise<any> { return apiRequest('/api/admin/support', { method: 'POST', body: JSON.stringify(data) }); }
 export async function deleteAdminSupport(id: string): Promise<any> { return apiRequest(`/api/admin/support/${id}`, { method: 'DELETE' }); }
+export interface PlatformAdminAccount {
+  id: string; email: string; firstName: string; lastName: string;
+  role: 'SUPERADMIN'; isActive: boolean; createdAt: string;
+}
+export async function getPlatformAdmins(): Promise<PlatformAdminAccount[]> {
+  return apiRequest('/api/admin/platform-admins');
+}
+export async function createPlatformAdmin(data: { name: string; email: string }): Promise<PlatformAdminAccount & { tempPassword: string }> {
+  return apiRequest('/api/admin/platform-admins', { method: 'POST', body: JSON.stringify(data) });
+}
+export async function updatePlatformAdminStatus(id: string, isActive: boolean): Promise<{ updated: PlatformAdminAccount; sessionsRevoked: number }> {
+  return apiRequest(`/api/admin/platform-admins/${id}/status`, { method: 'PATCH', body: JSON.stringify({ isActive }) });
+}
+export async function resetPlatformAdminPassword(id: string): Promise<{ tempPassword: string; sessionsRevoked: number }> {
+  return apiRequest(`/api/admin/platform-admins/${id}/reset-password`, { method: 'POST', body: '{}' });
+}
+export async function expireAdminSupportSessions(id: string): Promise<{ sessionsRevoked: number }> { return apiRequest(`/api/admin/support/${id}/sessions/expire-all`, { method: 'POST', body: '{}' }); }
+export async function resetAdminSupportPassword(id: string): Promise<{ id: string; name: string; tempPassword: string; sessionsRevoked: number }> { return apiRequest(`/api/admin/support/${id}/reset-password`, { method: 'POST', body: '{}' }); }
 export async function getComplianceDashboard(): Promise<any> { return apiRequest('/api/compliance/dashboard'); }
 export async function getSessions(): Promise<any> { return apiRequest('/api/compliance/sessions'); }
 export async function expireSession(id: string): Promise<any> { return apiRequest(`/api/compliance/sessions/${id}/expire`, { method: 'POST', body: '{}' }); }
@@ -871,6 +918,11 @@ export async function joinOrganizationByInvite(code: string): Promise<any> { ret
 export async function googleSignIn(idToken: string): Promise<any> { return apiRequest('/api/auth/google', { method: 'POST', body: JSON.stringify({ idToken }) }); }
 export async function linkPatientToClinic(data: { clinicId: string; phone?: string }): Promise<any> { return apiRequest('/api/patient-portal/link', { method: 'POST', body: JSON.stringify(data) }); }
 export async function lookupOrganizationInvite(code: string): Promise<any> { return apiRequest(`/api/iam/invitations/lookup?code=${encodeURIComponent(code)}`); }
+export async function getOrganizationMemberAccess(userId: string): Promise<any> { return apiRequest(`/api/iam/members/${encodeURIComponent(userId)}/access`); }
+export async function getEmployerOrganizationMembers(): Promise<any> { return apiRequest('/api/iam/members'); }
+export async function saveOrganizationMemberAccess(userId: string, overrides: Array<{ permissionKey: string; effect: 'ALLOW' | 'DENY'; reason?: string | null; expiresAt?: string | null }>): Promise<any> {
+  return apiRequest(`/api/iam/members/${encodeURIComponent(userId)}/access`, { method: 'PUT', body: JSON.stringify({ overrides }) });
+}
 export async function getOrganizationInvitations(organizationId: string): Promise<any> { return apiRequest(`/api/iam/invitations?organizationId=${encodeURIComponent(organizationId)}`); }
 export async function createOrganizationInvitation(data: { organizationId: string; role?: string; email?: string; expiresInDays?: number }): Promise<any> { return apiRequest('/api/iam/invitations', { method: 'POST', body: JSON.stringify(data) }); }
 export async function revokeOrganizationInvitation(id: string): Promise<any> { return apiRequest(`/api/iam/invitations/${encodeURIComponent(id)}/revoke`, { method: 'POST' }); }
@@ -1163,11 +1215,15 @@ export interface SupportTicketUpdateInput {
 export async function getMySupportTickets(): Promise<SupportTicket[]> {
   return apiRequest('/api/support/mine');
 }
-export async function getSupportQueue(options: { status?: SupportTicketStatus | 'ALL' } = {}): Promise<SupportTicketQueue> {
-  const status = options.status && options.status !== 'ALL'
-    ? `?status=${encodeURIComponent(options.status)}`
-    : '';
-  return apiRequest(`/api/support/queue${status}`);
+export async function getSupportQueue(options: { status?: SupportTicketStatus | 'ALL'; q?: string } = {}): Promise<SupportTicketQueue> {
+  const params = new URLSearchParams();
+  if (options.status && options.status !== 'ALL') params.set('status', options.status);
+  if (options.q?.trim()) params.set('q', options.q.trim().slice(0, 100));
+  const query = params.toString();
+  return apiRequest(`/api/support/queue${query ? `?${query}` : ''}`);
+}
+export async function getSupportStaff(): Promise<SupportTicketUserSummary[]> {
+  return apiRequest('/api/support/staff');
 }
 export async function getSupportTicket(ticketId: string): Promise<SupportTicket> {
   return apiRequest(`/api/support/tickets/${encodeURIComponent(ticketId)}`);

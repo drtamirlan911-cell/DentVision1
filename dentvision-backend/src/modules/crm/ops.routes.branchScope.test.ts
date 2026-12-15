@@ -38,6 +38,37 @@ describe('CRM operations selected-branch authorization contract', () => {
     expect(source).toContain('branchId: branchContext.branchId');
   });
 
+  it('does not load every patient ID for read-only waiting-list and expense requests', () => {
+    const resolverStart = source.indexOf('async function resolveOpsBranchContext(');
+    const resolverEnd = source.indexOf('\n}\n', resolverStart);
+    const resolver = source.slice(resolverStart, resolverEnd + 3);
+    expect(resolver).toContain('options: { includePatientIds?: boolean } = {}');
+    expect(resolver).toContain('organizationWide || !options.includePatientIds');
+    expect(resolver).toContain('await getPatientIdsForBranchScope(clinicId, branchIds)');
+
+    const waitingListRead = source.slice(
+      source.indexOf("crmOpsRouter.get('/waiting-list'"),
+      source.indexOf("crmOpsRouter.post('/waiting-list'"),
+    );
+    const waitingListCreate = source.slice(
+      source.indexOf("crmOpsRouter.post('/waiting-list'"),
+      source.indexOf("crmOpsRouter.patch('/waiting-list/:id'"),
+    );
+    const waitingListUpdate = source.slice(
+      source.indexOf("crmOpsRouter.patch('/waiting-list/:id'"),
+      source.indexOf("crmOpsRouter.delete('/waiting-list/:id'"),
+    );
+    const expenseRead = source.slice(
+      source.indexOf("crmOpsRouter.get('/expenses'"),
+      source.indexOf("crmOpsRouter.post('/expenses'"),
+    );
+
+    expect(waitingListRead).not.toContain('includePatientIds: true');
+    expect(expenseRead).not.toContain('includePatientIds: true');
+    expect(waitingListCreate).toContain('includePatientIds: true');
+    expect(waitingListUpdate).toContain('includePatientIds: true');
+  });
+
   it('does not delete globally owned idempotency keys on cross-scope replay conflicts', () => {
     const replayStart = source.indexOf("if (reserved.status === 'exists')");
     const createStart = source.indexOf('const id = b.id || uid();', replayStart);

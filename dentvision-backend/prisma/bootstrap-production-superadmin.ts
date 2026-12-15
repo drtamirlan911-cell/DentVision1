@@ -13,30 +13,37 @@ async function main() {
   const email = (process.env.SUPERADMIN_EMAIL || 'superadmin@dentvision.kz').trim().toLowerCase();
   const password = process.env.SUPERADMIN_PASSWORD;
 
-  if (!password || password.length < 12) {
-    throw new Error('[SUPERADMIN] SUPERADMIN_PASSWORD must be set in production and contain at least 12 characters.');
-  }
-
-  const passwordHash = await bcrypt.hash(password, 12);
-
-  const user = await prisma.user.upsert({
+  const existing = await prisma.user.findUnique({
     where: { email },
-    update: {
-      password: passwordHash,
-      firstName: 'DentVision',
-      lastName: 'SuperAdmin',
-      role: 'SUPERADMIN',
-    },
-    create: {
-      id: randomUUID(),
-      email,
-      password: passwordHash,
-      firstName: 'DentVision',
-      lastName: 'SuperAdmin',
-      role: 'SUPERADMIN',
-    },
-    select: { id: true, email: true },
+    select: { id: true, role: true, isActive: true },
   });
+  let user: { id: string; email: string };
+  if (existing) {
+    if (existing.role !== 'SUPERADMIN') {
+      throw new Error('[SUPERADMIN] Configured email already belongs to another role; bootstrap will not promote or replace it.');
+    }
+    // Deployment must never rotate a privileged password or silently reactivate
+    // a deliberately disabled account.
+    user = { id: existing.id, email };
+    console.log(`[SUPERADMIN] Existing account preserved (active=${existing.isActive}); password/status unchanged.`);
+  } else {
+    if (!password || password.length < 12) {
+      throw new Error('[SUPERADMIN] SUPERADMIN_PASSWORD must be set when creating the first operational Super Admin and contain at least 12 characters.');
+    }
+    const passwordHash = await bcrypt.hash(password, 12);
+    user = await prisma.user.create({
+      data: {
+        id: randomUUID(),
+        email,
+        password: passwordHash,
+        firstName: 'DentVision',
+        lastName: 'SuperAdmin',
+        role: 'SUPERADMIN',
+        isActive: true,
+      },
+      select: { id: true, email: true },
+    });
+  }
 
   const role = await prisma.role.upsert({
     where: { key: 'superadmin' },

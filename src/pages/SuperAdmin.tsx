@@ -5,7 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Building2, CheckCircle, Ban, AlertTriangle, Users, Banknote, Pencil, ArrowRight,
   KeyRound, Trash2, Plus, Shield, UserPlus, Eye, EyeOff, Copy, RefreshCw,
-  Search, LifeBuoy, Headphones, UserCheck, Activity, ShoppingCart, GraduationCap,
+  Search, LifeBuoy, Headphones, UserCheck, Activity, ShoppingCart, GraduationCap, LogOut,
   Brain, DollarSign, Microscope, BarChart3, Accessibility, Handshake, Gauge,
 } from 'lucide-react';
 import { useToast } from '@/components/ui/ds/Toast';
@@ -31,15 +31,17 @@ const FinanceTab = lazy(() => import('./superadmin/FinanceTab'));
 const BITab = lazy(() => import('./superadmin/BITab'));
 const OpsTab = lazy(() => import('./superadmin/OpsTab'));
 const QualityCenterTab = lazy(() => import('./superadmin/QualityCenterTab'));
+const PlatformAdminsTab = lazy(() => import('./superadmin/PlatformAdminsTab'));
 const PartnersTab = lazy(() => import('./superadmin/PartnersTab'));
 const DataIntelligenceTab = lazy(() => import('./superadmin/DataIntelligenceTab'));
 import OrganizationsPage from './admin/OrganizationsPage';
 import PersonsPage from './admin/PersonsPage';
 
 const PLANS: Record<string, { name: string; price: string }> = {
-  starter: { name: 'Starter', price: '0 ₸' },
-  professional: { name: 'Professional', price: '49 900 ₸' },
-  enterprise: { name: 'Enterprise', price: '149 900 ₸' },
+  // Keep aligned with dentvision-backend/src/modules/billing/clinicSubscription.service.ts.
+  starter: { name: 'Starter', price: '19 900 ₸ / мес.' },
+  professional: { name: 'Professional', price: '39 900 ₸ / мес.' },
+  enterprise: { name: 'Enterprise', price: '79 900 ₸ / мес.' },
 };
 
 const PLAN_BADGE: Record<string, string> = {
@@ -48,7 +50,7 @@ const PLAN_BADGE: Record<string, string> = {
   enterprise: 'bg-[#9b5de5]/10 text-[#9b5de5] border-[#9b5de5]/20',
 };
 
-type Tab = 'dashboard' | 'clinics' | 'users' | 'diagnostics' | 'marketplace' | 'academy' | 'ai-governance' | 'platform-finance' | 'bi' | 'data-intelligence' | 'ops' | 'support' | 'quality' | 'organizations' | 'persons' | 'partners';
+type Tab = 'dashboard' | 'clinics' | 'users' | 'diagnostics' | 'marketplace' | 'academy' | 'ai-governance' | 'platform-finance' | 'bi' | 'data-intelligence' | 'ops' | 'support' | 'quality' | 'organizations' | 'persons' | 'partners' | 'platform-admins';
 
 const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: <Activity size={16} /> },
@@ -67,6 +69,7 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: 'quality', label: 'Quality', icon: <Accessibility size={16} /> },
   { id: 'organizations', label: 'Организации', icon: <Building2 size={16} /> },
   { id: 'persons', label: 'Персоны', icon: <Users size={16} /> },
+  { id: 'platform-admins', label: 'Управление Super Admin', icon: <Shield size={16} /> },
 ];
 
 // Logical grouping of the tabs so the platform admin isn't a 14-tab flat bar.
@@ -76,7 +79,14 @@ const TAB_GROUPS: { id: string; label: string; tabs: Tab[] }[] = [
   { id: 'ecosystem', label: 'Экосистема', tabs: ['marketplace', 'academy', 'diagnostics', 'partners'] },
   { id: 'finance', label: 'Финансы и BI', tabs: ['platform-finance', 'bi', 'data-intelligence'] },
   { id: 'control', label: 'Контроль', tabs: ['ai-governance', 'ops', 'quality'] },
+  { id: 'owner', label: 'Владелец', tabs: ['platform-admins'] },
 ];
+
+// The legal Platform Owner has a governance/oversight console. Day-to-day
+// tenant, partner, support and user operations belong to named SUPERADMIN operators.
+const PLATFORM_OWNER_TABS = new Set<Tab>([
+  'dashboard', 'quality', 'bi', 'platform-admins',
+]);
 
 const TabLoader = () => (
   <div className="space-y-4">
@@ -91,36 +101,55 @@ export default function SuperAdmin() {
   const { user } = useAuth();
   const platformRole = (user as { platformRole?: string } | null)?.platformRole;
   const userRole = user?.role;
+  const isPlatformOwner = String(platformRole || userRole || '').toLowerCase() === 'platform_owner';
+  const canOpenPlatformConsole = isPlatformOwner || String(platformRole || userRole || '').toLowerCase() === 'superadmin';
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const [tab, setTab] = useState<Tab>((searchParams.get('tab') as Tab) || 'dashboard');
+  const requestedTab = searchParams.get('tab') as Tab | null;
+  const [tab, setTab] = useState<Tab>(() => {
+    if (!requestedTab || !TABS.some((item) => item.id === requestedTab)) return 'dashboard';
+    if (isPlatformOwner && !PLATFORM_OWNER_TABS.has(requestedTab)) return 'dashboard';
+    if (requestedTab === 'platform-admins' && !isPlatformOwner) return 'dashboard';
+    return requestedTab;
+  });
   useEffect(() => {
     const t = searchParams.get('tab') as Tab | null;
-    if (t && TABS.some(tab => tab.id === t)) setTab(t);
-  }, [searchParams]);
-  const handleTabChange = (t: Tab) => { setTab(t); setSearchParams(t === 'dashboard' ? {} : { tab: t }, { replace: true }); }
+    const allowed = (value: Tab) => (!isPlatformOwner || PLATFORM_OWNER_TABS.has(value))
+      && (value !== 'platform-admins' || isPlatformOwner);
+    if (t && TABS.some(tab => tab.id === t) && allowed(t)) setTab(t);
+    else if (t) { setTab('dashboard'); setSearchParams({}, { replace: true }); }
+  }, [searchParams, isPlatformOwner]);
+  const handleTabChange = (t: Tab) => {
+    if (isPlatformOwner && !PLATFORM_OWNER_TABS.has(t)) return;
+    if (t === 'platform-admins' && !isPlatformOwner) return;
+    setTab(t);
+    setSearchParams(t === 'dashboard' ? {} : { tab: t }, { replace: true });
+  }
   const [search, setSearch] = useState('');
 
   const stats = useQuery({ queryKey: queryKeys.admin.stats, queryFn: api.getAdminStats, staleTime: 30_000 });
-  const clinics = useQuery({ queryKey: queryKeys.admin.clinics, queryFn: api.getAdminClinics, staleTime: 30_000 });
-  const users = useQuery({ queryKey: queryKeys.admin.users(), queryFn: () => api.getAdminUsers(), staleTime: 30_000 });
-  const support = useQuery({ queryKey: queryKeys.admin.support, queryFn: api.getAdminSupport, staleTime: 30_000 });
+  const clinics = useQuery({ queryKey: queryKeys.admin.clinics, queryFn: api.getAdminClinics, enabled: !isPlatformOwner, staleTime: 30_000 });
+  const users = useQuery({ queryKey: queryKeys.admin.users(), queryFn: () => api.getAdminUsers(), enabled: !isPlatformOwner, staleTime: 30_000 });
+  const support = useQuery({ queryKey: queryKeys.admin.support, queryFn: api.getAdminSupport, enabled: !isPlatformOwner, staleTime: 30_000 });
 
   const [clinicModal, setClinicModal] = useState<false | 'create' | 'edit'>(false);
   const [editClinic, setEditClinic] = useState<any>(null);
   const [clinicForm, setClinicForm] = useState({ name: '', city: '', phone: '', address: '', plan: 'starter' });
-  const [deleteModal, setDeleteModal] = useState<any>(null);
+  const [clinicCredentials, setClinicCredentials] = useState<{ clinicName: string; directorLogin: string; tempPassword: string } | null>(null);
   const [pwModal, setPwModal] = useState<any>(null);
   /** Пользователь и ассистент, удаление которых ждёт подтверждения. */
   const [toDeleteUser, setToDeleteUser] = useState<any>(null);
   const [toDeleteSupport, setToDeleteSupport] = useState<any>(null);
+  const [toExpireSupport, setToExpireSupport] = useState<any>(null);
+  const [toResetSupport, setToResetSupport] = useState<any>(null);
+  const [supportResetCredential, setSupportResetCredential] = useState<{ name: string; email: string; tempPassword: string; sessionsRevoked: number } | null>(null);
   const [pw, setPw] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [userModal, setUserModal] = useState(false);
   const [userForm, setUserForm] = useState({ login: '', name: '', email: '', role: 'doctor', clinicId: '', password: '' });
   const [newUserPw, setNewUserPw] = useState<string | null>(null);
   const [supportModal, setSupportModal] = useState(false);
-  const [supportForm, setSupportForm] = useState({ login: '', name: '', email: '', password: '' });
+  const [supportForm, setSupportForm] = useState({ name: '', email: '' });
   const [newSupportPw, setNewSupportPw] = useState<string | null>(null);
 
   const createClinic = useMutation({
@@ -128,7 +157,8 @@ export default function SuperAdmin() {
     onSuccess: (d) => {
       qc.invalidateQueries({ queryKey: queryKeys.admin.clinics });
       qc.invalidateQueries({ queryKey: queryKeys.admin.stats });
-      showToast(`Клиника создана. Директор: ${d.directorLogin}, пароль: ${d.tempPassword}`, 'success');
+      showToast('Клиника создана. Временные данные директора доступны один раз в защищённом окне.', 'success');
+      setClinicCredentials({ clinicName: d.name, directorLogin: d.directorLogin, tempPassword: d.tempPassword });
       setClinicModal(false);
     },
     onError: (e: Error) => showToast(e.message, 'error'),
@@ -153,11 +183,6 @@ export default function SuperAdmin() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: queryKeys.admin.clinics }); showToast('Подписка продлена', 'success'); },
     onError: (e: Error) => showToast(e.message, 'error'),
   });
-  const deleteClinic = useMutation({
-    mutationFn: api.deleteAdminClinic,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: queryKeys.admin.clinics }); qc.invalidateQueries({ queryKey: queryKeys.admin.stats }); showToast('Клиника удалена', 'success'); setDeleteModal(null); },
-    onError: (e: Error) => showToast(e.message, 'error'),
-  });
   const resetPw = useMutation({
     mutationFn: ({ id, password }: any) => api.resetAdminUserPassword(id, password),
     onSuccess: () => { showToast('Пароль сброшен', 'success'); setPwModal(null); setPw(''); },
@@ -167,9 +192,13 @@ export default function SuperAdmin() {
     mutationFn: api.createAdminUser,
     onSuccess: (d) => {
       qc.invalidateQueries({ queryKey: queryKeys.admin.users() });
-      showToast('Пользователь создан', 'success');
-      if (d.tempPassword) setNewUserPw(d.tempPassword);
-      setUserModal(false);
+      if (d.tempPassword) {
+        setNewUserPw(d.tempPassword);
+        showToast('Пользователь создан. Временный пароль доступен один раз.', 'success');
+      } else {
+        showToast('Пользователь создан, но временный пароль не получен.', 'warning');
+        setUserModal(false);
+      }
     },
     onError: (e: Error) => showToast(e.message, 'error'),
   });
@@ -182,9 +211,14 @@ export default function SuperAdmin() {
     mutationFn: api.createAdminSupport,
     onSuccess: (d) => {
       qc.invalidateQueries({ queryKey: queryKeys.admin.support });
-      showToast('Ассистент создан', 'success');
-      if (d.tempPassword) setNewSupportPw(d.tempPassword);
-      setSupportModal(false);
+      if (d.tempPassword) {
+        // Keep the modal open until the one-time credential has been handed off.
+        setNewSupportPw(d.tempPassword);
+        showToast('Сотрудник поддержки создан', 'success');
+      } else {
+        showToast('Сотрудник создан, но временный пароль не получен', 'warning');
+        setSupportModal(false);
+      }
     },
     onError: (e: Error) => showToast(e.message, 'error'),
   });
@@ -193,8 +227,31 @@ export default function SuperAdmin() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: queryKeys.admin.support }); showToast('Ассистент удалён', 'success'); },
     onError: (e: Error) => showToast(e.message, 'error'),
   });
+  const expireSupportSessions = useMutation({
+    mutationFn: api.expireAdminSupportSessions,
+    onSuccess: (result) => {
+      showToast(`Отозвано активных сессий: ${result.sessionsRevoked}`, 'success');
+      setToExpireSupport(null);
+    },
+    onError: (e: Error) => showToast(e.message, 'error'),
+  });
+  const resetSupportPassword = useMutation({
+    mutationFn: (target: any) => api.resetAdminSupportPassword(target.id),
+    onSuccess: (result) => {
+      setToResetSupport(null);
+      setSupportResetCredential({
+        name: result.name,
+        email: toResetSupport?.email || '',
+        tempPassword: result.tempPassword,
+        sessionsRevoked: result.sessionsRevoked,
+      });
+      qc.invalidateQueries({ queryKey: queryKeys.admin.support });
+      showToast('Пароль поддержки заменён, старые сессии отозваны.', 'success');
+    },
+    onError: (e: Error) => showToast(e.message, 'error'),
+  });
 
-  if (platformRole !== 'superadmin' && userRole !== 'superadmin') {
+  if (!canOpenPlatformConsole) {
     return <Navigate to="/" replace />;
   }
 
@@ -220,6 +277,7 @@ export default function SuperAdmin() {
       case 'data-intelligence': return <Suspense fallback={<TabLoader />}><DataIntelligenceTab /></Suspense>;
       case 'ops': return <Suspense fallback={<TabLoader />}><OpsTab /></Suspense>;
       case 'quality': return <Suspense fallback={<TabLoader />}><QualityCenterTab /></Suspense>;
+      case 'platform-admins': return isPlatformOwner ? <Suspense fallback={<TabLoader />}><PlatformAdminsTab /></Suspense> : null;
       case 'organizations': return <OrganizationsPage />;
       case 'persons': return <PersonsPage />;
       case 'dashboard': {
@@ -242,9 +300,11 @@ export default function SuperAdmin() {
           .slice(0, 8);
 
         const Stat = ({ label, value, icon, tab }: { label: string; value: string | number; icon: ReactNode; tab: Tab }) => (
-          <button type="button" onClick={() => handleTabChange(tab)} className="text-left transition-transform hover:-translate-y-0.5 focus:outline-none">
-            <StatCard label={label} value={value} icon={icon} />
-          </button>
+          isPlatformOwner && !PLATFORM_OWNER_TABS.has(tab)
+            ? <div><StatCard label={label} value={value} icon={icon} /></div>
+            : <button type="button" onClick={() => handleTabChange(tab)} className="text-left transition-transform hover:-translate-y-0.5 focus:outline-none">
+                <StatCard label={label} value={value} icon={icon} />
+              </button>
         );
 
         return (
@@ -256,7 +316,7 @@ export default function SuperAdmin() {
                 <Stat label="Заблокировано" value={s.blockedClinics} icon={<Ban size={18} />} tab="clinics" />
                 <Stat label="Истекают" value={s.expiringSoon} icon={<AlertTriangle size={18} />} tab="clinics" />
                 <Stat label="Пользователей" value={s.totalUsers} icon={<Users size={18} />} tab="users" />
-                <Stat label="MRR" value={tg(s.mrr)} icon={<Banknote size={18} />} tab="platform-finance" />
+                <Stat label="Оценочный MRR клиник" value={tg(s.mrr)} icon={<Banknote size={18} />} tab="platform-finance" />
               </div>
             )}
 
@@ -265,10 +325,10 @@ export default function SuperAdmin() {
                 <h3 className="text-sm font-semibold text-txt-primary flex items-center gap-2">
                   <AlertTriangle size={15} className="text-warning" /> Требуют внимания
                 </h3>
-                <button onClick={() => handleTabChange('clinics')} className="text-xs text-dv-gold hover:text-dv-gold-light min-h-11">Все клиники</button>
+                {!isPlatformOwner && <button onClick={() => handleTabChange('clinics')} className="text-xs text-dv-gold hover:text-dv-gold-light min-h-11">Все клиники</button>}
               </div>
               {attention.length === 0 ? (
-                <div className="px-4 py-8 text-center text-sm text-txt-muted">Всё в порядке — нет истекающих или заблокированных клиник.</div>
+                <div className="px-4 py-8 text-center text-sm text-txt-muted">{isPlatformOwner ? 'Детальные списки клиник и действия с подписками доступны Super Admin операторам.' : 'Всё в порядке — нет истекающих или заблокированных клиник.'}</div>
               ) : (
                 <div className="divide-y divide-bdr-subtle/60">
                   {attention.map(({ c, daysLeft, blocked, expired }) => (
@@ -280,7 +340,7 @@ export default function SuperAdmin() {
                       <Badge size="sm" variant={blocked ? 'error' : expired ? 'error' : 'warning'} dot>
                         {blocked ? 'Заблокирована' : expired ? 'Истекла' : `Истекает через ${daysLeft} дн.`}
                       </Badge>
-                      <div className="flex gap-1">
+                      {!isPlatformOwner && <div className="flex gap-1">
                         {blocked ? (
                           <Button size="xs" variant="ghost" className="min-h-11" onClick={() => toggleClinic.mutate(c.id)}>Активировать</Button>
                         ) : (
@@ -289,30 +349,74 @@ export default function SuperAdmin() {
                             <Button size="xs" variant="ghost" className="min-h-11" onClick={() => extendSub.mutate({ id: c.id, months: 3 })}>+3 мес</Button>
                           </>
                         )}
-                      </div>
+                      </div>}
                     </div>
                   ))}
                 </div>
               )}
             </Card>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
               <GlassCard padding="md">
-                <h3 className="text-sm font-semibold text-txt-primary mb-2">Активность сегодня</h3>
-                <p className="text-2xl font-bold text-dv-gold">{s?.todayAppointments || 0}</p>
-                <p className="text-xs text-txt-muted mt-1">приёмов</p>
+                <h3 className="text-sm font-semibold text-txt-primary mb-2">Записи сегодня</h3>
+                <p className="text-2xl font-bold text-dv-gold">{s?.todayAppointments ?? '—'}</p>
+                <p className="text-xs text-txt-muted mt-1">по календарной дате платформы</p>
               </GlassCard>
               <GlassCard padding="md">
-                <h3 className="text-sm font-semibold text-txt-primary mb-2">Новых клиник</h3>
-                <p className="text-2xl font-bold text-success">{s?.newClinicsThisMonth || 0}</p>
-                <p className="text-xs text-txt-muted mt-1">в этом месяце</p>
+                <h3 className="text-sm font-semibold text-txt-primary mb-2">Новые клиники</h3>
+                <p className="text-2xl font-bold text-success">{s?.newClinicsThisMonth ?? '—'}</p>
+                <p className="text-xs text-txt-muted mt-1">с начала месяца</p>
               </GlassCard>
               <GlassCard padding="md">
-                <h3 className="text-sm font-semibold text-txt-primary mb-2">Поддержка</h3>
-                <p className="text-2xl font-bold text-txt-primary">{s?.supportActive || 0}</p>
-                <p className="text-xs text-txt-muted mt-1">активных ассистентов</p>
+                <h3 className="text-sm font-semibold text-txt-primary mb-2">Сотрудники поддержки</h3>
+                <p className="text-2xl font-bold text-txt-primary">{s?.supportActive ?? '—'}</p>
+                <p className="text-xs text-txt-muted mt-1">активных учётных записей</p>
+              </GlassCard>
+              <GlassCard padding="md">
+                <h3 className="text-sm font-semibold text-txt-primary mb-2">Открытые обращения</h3>
+                <p className="text-2xl font-bold text-txt-primary">{s?.openSupportTickets ?? '—'}</p>
+                <p className="text-xs text-txt-muted mt-1">все статусы кроме закрытых</p>
               </GlassCard>
             </div>
+            <div>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-txt-primary">Состояние экосистемы</h3>
+                <span className="text-xs text-txt-muted">Часовой пояс метрик: {s?.platformTimeZone || 'Asia/Almaty'}</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                <GlassCard padding="md">
+                  <h3 className="text-sm font-semibold text-txt-primary mb-2">Активные организации</h3>
+                  <p className="text-2xl font-bold text-txt-primary">{s?.activeOrganizations ?? '—'}</p>
+                  <p className="text-xs text-txt-muted mt-1">не архивированы</p>
+                </GlassCard>
+                <GlassCard padding="md">
+                  <h3 className="text-sm font-semibold text-txt-primary mb-2">Диагностические центры</h3>
+                  <p className="text-2xl font-bold text-txt-primary">{s?.activeDiagnosticCenters ?? '—'}</p>
+                  <p className="text-xs text-txt-muted mt-1">активные</p>
+                </GlassCard>
+                <GlassCard padding="md">
+                  <h3 className="text-sm font-semibold text-txt-primary mb-2">Медицинские лаборатории</h3>
+                  <p className="text-2xl font-bold text-txt-primary">{s?.activeMedicalLabs ?? '—'}</p>
+                  <p className="text-xs text-txt-muted mt-1">активные</p>
+                </GlassCard>
+                <GlassCard padding="md">
+                  <h3 className="text-sm font-semibold text-txt-primary mb-2">Поставщики</h3>
+                  <p className="text-2xl font-bold text-txt-primary">{s?.activeSuppliers ?? '—'}</p>
+                  <p className="text-xs text-txt-muted mt-1">проверены и допущены к работе</p>
+                </GlassCard>
+                <GlassCard padding="md">
+                  <h3 className="text-sm font-semibold text-txt-primary mb-2">Академии</h3>
+                  <p className="text-2xl font-bold text-txt-primary">{s?.academies ?? '—'}</p>
+                  <p className="text-xs text-txt-muted mt-1">зарегистрированные</p>
+                </GlassCard>
+                <GlassCard padding="md">
+                  <h3 className="text-sm font-semibold text-txt-primary mb-2">Super Admin операторы</h3>
+                  <p className="text-2xl font-bold text-txt-primary">{s?.activeSuperAdmins ?? '—'} / {s?.totalSuperAdmins ?? '—'}</p>
+                  <p className="text-xs text-txt-muted mt-1">активные / всего</p>
+                </GlassCard>
+              </div>
+            </div>
+            <p className="text-xs leading-5 text-txt-muted">Оценочный MRR рассчитывается по текущим активным тарифам клиник и прайс-листу платформы. Это не сумма фактически полученных платежей и не бухгалтерская выручка.</p>
           </div>
         );
       }
@@ -383,7 +487,6 @@ export default function SuperAdmin() {
                             <div className="flex gap-1">
                               <Button size="icon-sm" variant="ghost" className="min-h-11" aria-label="Редактировать" onClick={() => { setEditClinic(c); setClinicForm({ name: c.name, city: c.city || '', phone: c.phone || '', address: c.address || '', plan: c.plan || 'starter' }); setClinicModal('edit'); }}><Pencil size={14} /></Button>
                               <Button size="icon-sm" variant="ghost" className="min-h-11" aria-label={c.active ? 'Заблокировать' : 'Активировать'} onClick={() => toggleClinic.mutate(c.id)}>{c.active ? <Ban size={14} /> : <CheckCircle size={14} />}</Button>
-                              <Button size="icon-sm" variant="danger" className="min-h-11" aria-label="Удалить" onClick={() => setDeleteModal(c)}><Trash2 size={14} /></Button>
                             </div>
                           </td>
                         </motion.tr>
@@ -451,10 +554,10 @@ export default function SuperAdmin() {
       case 'support': return (
         <>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-txt-muted">Управление аккаунтами сотрудников поддержки. Очередь обращений пользователей — отдельно.</p>
+            <p className="text-sm text-txt-muted">Управление учётными записями команды поддержки. Сами обращения, назначения и эскалации находятся в очереди поддержки.</p>
             <div className="flex flex-wrap gap-2">
               <a href="/help?view=queue" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-dv-gold/30 px-4 text-sm font-semibold text-dv-gold hover:bg-dv-gold/5">Очередь обращений <ArrowRight size={15} /></a>
-              <Button icon={<Headphones size={16} />} className="min-h-11" onClick={() => { setSupportForm({ login: '', name: '', email: '', password: '' }); setNewSupportPw(null); setSupportModal(true); }}>Ассистент</Button>
+              <Button icon={<Headphones size={16} />} className="min-h-11" onClick={() => { setSupportForm({ name: '', email: '' }); setNewSupportPw(null); setSupportModal(true); }}>Добавить сотрудника</Button>
             </div>
           </div>
           <Card padding="none">
@@ -462,7 +565,7 @@ export default function SuperAdmin() {
               <table className="w-full border-collapse">
                 <thead>
                   <tr className="border-b border-bdr-subtle">
-                    {['Ассистент', 'Логин', 'Email', 'Создан', 'Действия'].map(h => (
+                    {['Сотрудник', 'Email / логин', 'Роль', 'Создан', 'Действия'].map(h => (
                       <th key={h} className="px-4 py-3 text-left text-xs font-bold text-txt-muted uppercase tracking-wider">{h}</th>
                     ))}
                   </tr>
@@ -476,16 +579,20 @@ export default function SuperAdmin() {
                           <div><div className="text-sm font-semibold text-txt-primary">{u.name}</div><Badge size="xs" className="mt-0.5">{u.platformRole || u.role}</Badge></div>
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-sm font-mono text-txt-secondary">{u.login}</td>
-                      <td className="px-4 py-3 text-sm text-txt-muted">{u.email || '—'}</td>
+                      <td className="px-4 py-3 text-sm font-mono text-txt-secondary">{u.email || u.login || '—'}</td>
+                      <td className="px-4 py-3"><Badge size="xs">Доступ к обращениям</Badge></td>
                       <td className="px-4 py-3 text-xs text-txt-muted">{u.createdAt ? fd(u.createdAt) : '—'}</td>
                       <td className="px-4 py-3">
-                        <Button aria-label="Delete assistant" size="icon-sm" variant="danger" className="min-h-11" title="Delete assistant" onClick={() => setToDeleteSupport(u)}><Trash2 size={14} /></Button>
+                        <div className="flex items-center gap-1">
+                          <Button aria-label="Сбросить пароль поддержки" size="icon-sm" variant="ghost" className="min-h-11" title="Сбросить пароль и отозвать сессии" onClick={() => setToResetSupport(u)}><KeyRound size={14} /></Button>
+                          <Button aria-label="Завершить все сессии" size="icon-sm" variant="ghost" className="min-h-11" title="Завершить все сессии" onClick={() => setToExpireSupport(u)}><LogOut size={14} /></Button>
+                          <Button aria-label="Delete assistant" size="icon-sm" variant="danger" className="min-h-11" title="Delete assistant" onClick={() => setToDeleteSupport(u)}><Trash2 size={14} /></Button>
+                        </div>
                       </td>
                     </tr>
                   ))}
                   {supportList.length === 0 && (
-                    <tr><td colSpan={5} className="px-4 py-8 text-center text-txt-muted text-sm">Нет ассистентов. Нажмите "Ассистент" чтобы добавить.</td></tr>
+                    <tr><td colSpan={5} className="px-4 py-8 text-center text-txt-muted text-sm">Нет сотрудников поддержки. Добавьте сотрудника, которому нужны доступы к очереди обращений.</td></tr>
                   )}
                 </tbody>
               </table>
@@ -500,8 +607,8 @@ export default function SuperAdmin() {
   return (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="p-4 sm:p-6 space-y-6 max-w-full overflow-x-hidden">
       <PageHeader
-        title="Управление платформой"
-        subtitle="DentVision Platform Admin"
+        title={isPlatformOwner ? 'Управление DentVision' : 'Управление платформой'}
+        subtitle={isPlatformOwner ? 'PLATFORM_OWNER · Владелец платформы' : 'SUPERADMIN · Операционное администрирование'}
         icon={<Shield size={20} />}
                 actions={<Button icon={<RefreshCw size={16} />} variant="ghost" className="min-h-11" onClick={() => qc.invalidateQueries()}>Обновить</Button>}
       />
@@ -509,20 +616,31 @@ export default function SuperAdmin() {
       {/* Сводка платформы читает `stats.data`, а списки клиник, пользователей
           и обращений — `|| []`. На упавшем запросе это давало пустую, но
           совершенно правдоподобную платформу. */}
-      {(stats.isError || clinics.isError || users.isError || support.isError) && (
+      {(stats.isError || (!isPlatformOwner && (clinics.isError || users.isError || support.isError))) && (
         <QueryError
           what="данные платформы"
-          onRetry={() => { stats.refetch(); clinics.refetch(); users.refetch(); support.refetch(); }}
+          onRetry={() => {
+            stats.refetch();
+            if (!isPlatformOwner) { clinics.refetch(); users.refetch(); support.refetch(); }
+          }}
         />
       )}
 
       {(() => {
-        const activeGroup = TAB_GROUPS.find((g) => g.tabs.includes(tab)) || TAB_GROUPS[0];
+        const visibleGroups = TAB_GROUPS
+          .map((group) => ({
+            ...group,
+            label: isPlatformOwner && group.id === 'finance' ? 'Аналитика' : group.label,
+            tabs: group.tabs.filter((id) => (!isPlatformOwner || PLATFORM_OWNER_TABS.has(id))
+              && (id !== 'platform-admins' || isPlatformOwner)),
+          }))
+          .filter((group) => group.tabs.length > 0);
+        const activeGroup = visibleGroups.find((g) => g.tabs.includes(tab)) || visibleGroups[0];
         const groupTabs = TABS.filter((t) => activeGroup.tabs.includes(t.id));
         return (
           <div className="space-y-2">
             <div className="flex gap-1 bg-surface-2 rounded-lg p-1 overflow-x-auto">
-              {TAB_GROUPS.map((g) => {
+              {visibleGroups.map((g) => {
                 const active = g.id === activeGroup.id;
                 return (
                   <button
@@ -578,6 +696,28 @@ export default function SuperAdmin() {
         </form>
       </Modal>
 
+      <Modal open={Boolean(clinicCredentials)} onClose={() => setClinicCredentials(null)} title="Данные директора — показать один раз" size="md">
+        {clinicCredentials && (
+          <div className="space-y-4">
+            <p className="text-sm text-txt-secondary">Клиника: <strong className="text-txt-primary">{clinicCredentials.clinicName}</strong></p>
+            <div className="rounded-lg border border-dv-gold/25 bg-dv-gold/5 p-4">
+              <p className="text-xs text-txt-muted">Логин директора</p>
+              <div className="mt-1 flex items-center justify-between gap-2">
+                <code className="break-all text-sm text-txt-primary">{clinicCredentials.directorLogin}</code>
+                <Button size="icon-sm" variant="ghost" aria-label="Скопировать логин директора" onClick={() => copyToClip(clinicCredentials.directorLogin)}><Copy size={14}/></Button>
+              </div>
+              <p className="mt-4 text-xs text-txt-muted">Временный пароль</p>
+              <div className="mt-1 flex items-center justify-between gap-2">
+                <code className="break-all text-base font-mono text-txt-primary">{clinicCredentials.tempPassword}</code>
+                <Button size="icon-sm" variant="ghost" aria-label="Скопировать временный пароль" onClick={() => copyToClip(clinicCredentials.tempPassword)}><Copy size={14}/></Button>
+              </div>
+            </div>
+            <p className="rounded-lg border border-warning/30 bg-warning/5 p-3 text-xs leading-5 text-txt-secondary">Передайте данные директору по отдельному защищённому каналу. Не отправляйте пароль в тикет, общий чат или массовую рассылку. После закрытия окна пароль повторно не появится.</p>
+            <Button className="min-h-11 w-full" onClick={() => setClinicCredentials(null)}>Данные переданы безопасно</Button>
+          </div>
+        )}
+      </Modal>
+
       <Modal open={userModal} onClose={() => { setUserModal(false); setNewUserPw(null); }} title="Новый пользователь">
         {newUserPw ? (
           <div className="space-y-4 max-w-full overflow-x-hidden">
@@ -590,7 +730,8 @@ export default function SuperAdmin() {
                 <Button aria-label="Copy password" size="icon-sm" variant="ghost" title="Copy password" onClick={() => copyToClip(newUserPw)}><Copy size={14} /></Button>
               </div>
             </div>
-            <Button className="w-full min-h-11" onClick={() => setNewUserPw(null)}>Готово</Button>
+            <div className="rounded-lg border border-warning/30 bg-warning/5 p-3 text-xs text-txt-secondary">Пароль показывается один раз. Передайте его пользователю по отдельному защищённому каналу, не в тикет или общий чат.</div>
+            <Button className="w-full min-h-11" onClick={() => { setNewUserPw(null); setUserModal(false); setUserForm({ login: '', name: '', email: '', role: 'doctor', clinicId: '', password: '' }); }}>Данные переданы безопасно</Button>
           </div>
         ) : (
           <form onSubmit={e => { e.preventDefault(); if (!userForm.login.trim() || !userForm.name.trim()) { showToast('Логин и имя обязательны', 'warning'); return; } createUser.mutate(userForm); }} className="space-y-4 max-w-full overflow-x-hidden">
@@ -607,29 +748,31 @@ export default function SuperAdmin() {
         )}
       </Modal>
 
-      <Modal open={supportModal} onClose={() => { setSupportModal(false); setNewSupportPw(null); }} title="Новый ассистент поддержки">
+      <Modal open={supportModal} onClose={() => { setSupportModal(false); setNewSupportPw(null); }} title="Новый сотрудник поддержки">
         {newSupportPw ? (
           <div className="space-y-4 max-w-full overflow-x-hidden">
             <div className="bg-success/10 border border-success/20 rounded-lg p-4 text-center">
               <Headphones size={24} className="mx-auto text-success mb-2" />
-              <p className="text-sm text-txt-primary font-medium">Ассистент создан!</p>
+              <p className="text-sm text-txt-primary font-medium">Учётная запись сотрудника поддержки создана</p>
               <div className="mt-2 flex items-center justify-center gap-2">
                 <code className="text-lg font-mono text-dv-gold bg-surface-2 px-3 py-1 rounded">{newSupportPw}</code>
                 <Button aria-label="Copy password" size="icon-sm" variant="ghost" title="Copy password" onClick={() => copyToClip(newSupportPw)}><Copy size={14} /></Button>
               </div>
             </div>
-            <Button className="w-full min-h-11" onClick={() => setNewSupportPw(null)}>Готово</Button>
+            <div className="rounded-lg border border-warning/30 bg-warning/5 p-3 text-xs text-txt-secondary">Пароль показывается только сейчас. Передайте его сотруднику по отдельному защищённому каналу. Не отправляйте пароль в тикет, email-рассылку или общий чат.</div>
+            <Button className="w-full min-h-11" onClick={() => { setNewSupportPw(null); setSupportModal(false); setSupportForm({ name: '', email: '' }); }}>Готово</Button>
           </div>
         ) : (
-          <form onSubmit={e => { e.preventDefault(); if (!supportForm.login.trim() || !supportForm.name.trim()) { showToast('Логин и имя обязательны', 'warning'); return; } createSupport.mutate(supportForm); }} className="space-y-4 max-w-full overflow-x-hidden">
-            <Input label="Логин *" value={supportForm.login} onChange={e => setSupportForm({ ...supportForm, login: e.target.value })} required />
-            <Input label="Имя *" value={supportForm.name} onChange={e => setSupportForm({ ...supportForm, name: e.target.value })} required />
-            <Input label="Email" value={supportForm.email} onChange={e => setSupportForm({ ...supportForm, email: e.target.value })} type="email" />
-            <div className="bg-dv-gold/5 border border-dv-gold/20 rounded-lg p-3 text-xs text-txt-secondary">
-              Ассистент получит роль <strong>support</strong> — доступ к аналитике, настройкам и управлению платформой.
+          <form onSubmit={e => { e.preventDefault(); if (!supportForm.name.trim() || !supportForm.email.trim()) { showToast('Имя и рабочий email обязательны', 'warning'); return; } createSupport.mutate(supportForm); }} className="space-y-4 max-w-full overflow-x-hidden">
+            <Input label="Имя сотрудника *" value={supportForm.name} onChange={e => setSupportForm({ ...supportForm, name: e.target.value })} required />
+            <Input label="Рабочий email *" value={supportForm.email} onChange={e => setSupportForm({ ...supportForm, email: e.target.value })} type="email" required />
+            <div className="rounded-lg border border-dv-gold/20 bg-dv-gold/5 p-3 text-xs text-txt-secondary space-y-2">
+              <p>Будет создана роль <strong>SUPPORT</strong>: работа только с очередью обращений, ответами и статусами.</p>
+              <p>Нет доступа к карточкам пациентов, клиническим данным, финансам, BI, настройкам платформы или созданию других администраторов.</p>
+              <p>Super Admin остаётся отдельной привилегированной учётной записью и не назначается обычным помощникам.</p>
             </div>
             <div className="flex flex-wrap gap-2 pt-2">
-              <Button type="submit" className="min-h-11" loading={createSupport.isPending}>Создать</Button>
+              <Button type="submit" className="min-h-11" loading={createSupport.isPending}>Создать сотрудника</Button>
               <Button type="button" variant="ghost" className="min-h-11" onClick={() => setSupportModal(false)}>Отмена</Button>
             </div>
           </form>
@@ -637,10 +780,10 @@ export default function SuperAdmin() {
       </Modal>
 
       <Modal open={!!pwModal} onClose={() => { setPwModal(null); setPw(''); }} title={`Сброс пароля: ${pwModal?.name || ''}`}>
-        <form onSubmit={e => { e.preventDefault(); if (!pw || pw.length < 6) { showToast('Минимум 6 символов', 'warning'); return; } resetPw.mutate({ id: pwModal.id, password: pw }); }} className="space-y-4 max-w-full overflow-x-hidden">
+        <form onSubmit={e => { e.preventDefault(); if (pw.length < 8 || !/[A-Za-zА-Яа-я]/.test(pw) || !/\d/.test(pw)) { showToast('Минимум 8 символов: нужны буквы и цифры', 'warning'); return; } resetPw.mutate({ id: pwModal.id, password: pw }); }} className="space-y-4 max-w-full overflow-x-hidden">
           <div className="text-sm text-txt-secondary">Логин: <strong className="text-txt-primary font-mono">{pwModal?.login}</strong></div>
           <div className="relative">
-            <Input label="Новый пароль *" type={showPw ? 'text' : 'password'} value={pw} onChange={e => setPw(e.target.value)} placeholder="Минимум 6 символов" required />
+            <Input label="Новый пароль *" type={showPw ? 'text' : 'password'} value={pw} onChange={e => setPw(e.target.value)} placeholder="Минимум 8 символов, буквы и цифры" required />
             <button type="button" onClick={() => setShowPw(!showPw)} className="absolute right-3 top-9 text-txt-muted hover:text-txt-primary">
               {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
             </button>
@@ -650,20 +793,6 @@ export default function SuperAdmin() {
             <Button type="button" variant="ghost" className="min-h-11" onClick={() => { setPwModal(null); setPw(''); }}>Отмена</Button>
           </div>
         </form>
-      </Modal>
-
-      <Modal open={!!deleteModal} onClose={() => setDeleteModal(null)} title="Удаление клиники" size="sm">
-        <div className="max-w-full overflow-x-hidden">
-          <AlertTriangle size={20} className="text-warning mb-3" />
-          <div className="text-sm text-txt-secondary mb-6">
-            Удалить клинику <strong className="text-txt-primary">{deleteModal?.name}</strong>?<br /><br />
-            Это действие необратимо. Все данные будут удалены.
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="danger" className="flex-1 min-h-11" loading={deleteClinic.isPending} onClick={() => deleteClinic.mutate(deleteModal.id)}>Удалить</Button>
-            <Button variant="ghost" className="min-h-11" onClick={() => setDeleteModal(null)}>Отмена</Button>
-          </div>
-        </div>
       </Modal>
 
       <ConfirmModal
@@ -683,6 +812,38 @@ export default function SuperAdmin() {
         message={toDeleteSupport ? `«${toDeleteSupport.name}» потеряет доступ к панели поддержки. Действие необратимо.` : ''}
         confirmLabel="Удалить"
       />
+      <ConfirmModal
+        open={!!toExpireSupport}
+        onClose={() => setToExpireSupport(null)}
+        onConfirm={() => { if (toExpireSupport) expireSupportSessions.mutate(toExpireSupport.id); }}
+        title="Завершить все сессии сотрудника?"
+        message={toExpireSupport ? `Все активные устройства сотрудника «${toExpireSupport.name}» будут отключены. Учётная запись и история обращений сохранятся; сотрудник сможет войти снова.` : ''}
+        confirmLabel="Завершить сессии"
+      />
+      <ConfirmModal
+        open={!!toResetSupport}
+        onClose={() => setToResetSupport(null)}
+        onConfirm={() => { if (toResetSupport) resetSupportPassword.mutate(toResetSupport); }}
+        title="Сбросить пароль сотрудника поддержки?"
+        message={toResetSupport ? `Для «${toResetSupport.name}» будет создан новый одноразовый пароль. Все активные сессии завершатся, старый пароль перестанет работать.` : ''}
+        confirmLabel="Сбросить пароль и завершить сессии"
+      />
+      <Modal open={!!supportResetCredential} onClose={() => setSupportResetCredential(null)} title="Новый пароль поддержки — показать один раз" size="md">
+        {supportResetCredential && (
+          <div className="space-y-4">
+            <p className="text-sm text-txt-secondary">Сотрудник: <strong className="text-txt-primary">{supportResetCredential.name}</strong> · {supportResetCredential.email}</p>
+            <div className="rounded-lg border border-dv-gold/25 bg-dv-gold/5 p-4">
+              <p className="text-xs text-txt-muted">Временный пароль</p>
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <code className="break-all text-base font-mono text-txt-primary">{supportResetCredential.tempPassword}</code>
+                <Button size="icon-sm" variant="ghost" aria-label="Скопировать новый пароль поддержки" onClick={() => copyToClip(supportResetCredential.tempPassword)}><Copy size={14}/></Button>
+              </div>
+            </div>
+            <p className="rounded-lg border border-warning/30 bg-warning/5 p-3 text-xs leading-5 text-txt-secondary">Отозвано активных сессий: {supportResetCredential.sessionsRevoked}. Передайте пароль только по отдельному защищённому каналу. Обязательная смена при первом входе ещё не реализована.</p>
+            <Button className="min-h-11 w-full" onClick={() => setSupportResetCredential(null)}>Пароль передан безопасно</Button>
+          </div>
+        )}
+      </Modal>
     </motion.div>
   );
 }

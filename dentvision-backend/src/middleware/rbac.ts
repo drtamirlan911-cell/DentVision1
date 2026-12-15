@@ -2,8 +2,8 @@ import type { Response, NextFunction } from 'express';
 import prisma from '../lib/prisma.js';
 import type { AuthRequest } from '../types/index.js';
 import type { UserRole } from '@prisma/client';
-import { permissionsSatisfy, roleHasPermission, LEGACY_KEY_MAP, type PermissionKey } from '../lib/permissions.js';
-import { resolveUserPermissions } from '../lib/resolvePermissions.js';
+import { isPlatformPrivilegedRole, permissionsSatisfy, roleHasPermission, LEGACY_KEY_MAP, type PermissionKey } from '../lib/permissions.js';
+import { resolveUserPermissionPolicy } from '../lib/resolvePermissions.js';
 
 const ROLE_HIERARCHY: Record<string, number> = {
   SUPERADMIN: 5,
@@ -32,6 +32,15 @@ export function requireMinRole(minRole: UserRole) {
   return (req: AuthRequest, res: Response, next: NextFunction) => {
     if (!req.user) {
       return res.status(401).json({ ok: false, error: 'Требуется авторизация' });
+    }
+    // Platform ownership must never inherit clinic-owner/doctor/manager access
+    // merely by ranking above those roles. Platform and tenant authorities are
+    // separate; PLATFORM_OWNER uses requirePlatformOwner/requireSuperadmin.
+    if (req.user.role === 'PLATFORM_OWNER') {
+      if (minRole !== 'PLATFORM_OWNER') {
+        return res.status(403).json({ ok: false, error: 'Платформенная роль не заменяет роль в организации' });
+      }
+      return next();
     }
     const userLevel = ROLE_HIERARCHY[req.user.role] || 0;
     const requiredLevel = ROLE_HIERARCHY[minRole] || 0;
@@ -108,21 +117,26 @@ export function requirePermission(...keys: (PermissionKey | string)[]) {
       const isCanonicalClinicScope =
         !req.user.organizationId ||
         String((req.user as any).organizationType || '').toUpperCase() === 'CLINIC';
-      const permissions = await resolveUserPermissions(
+      const policy = await resolveUserPermissionPolicy(
         req.user.id,
         scopeId,
         isCanonicalClinicScope ? req.user.role : undefined,
       );
+      const permissions = policy.permissions;
+      const denied = new Set(policy.denied);
       const granted = new Set(permissions);
       const resolved = effectiveKeys.map((key) => (LEGACY_KEY_MAP as Record<string, string>)[key] || key);
 
+      if (resolved.some((key) => denied.has(key))) {
+        return res.status(403).json({ ok: false, error: 'Доступ ограничен персональными правами' });
+      }
       if (resolved.every((key) => permissionsSatisfy(granted, key))) return next();
 
       // Legacy role fallback is only safe for canonical clinic scopes.
       // Partner workspaces must fail closed when their scoped policy is empty;
       // their JWT role is a compatibility enum value (e.g. OWNER/ASSISTANT),
       // not a tenant-wide clinic authorization grant.
-      if (permissions.length === 0 && isCanonicalClinicScope) {
+      if (permissions.length === 0 && policy.denied.length === 0 && isCanonicalClinicScope) {
         const allowed = effectiveKeys.every((key) => roleHasPermission(req.user!.role, key));
         if (allowed) return next();
       }
@@ -135,9 +149,44 @@ export function requirePermission(...keys: (PermissionKey | string)[]) {
   };
 }
 
+/**
+ * Platform operations entry point. Both platform owner and Super Admin can
+ * operate the platform console; clinic OWNER is intentionally not included.
+ */
 export function requireSuperadmin(req: AuthRequest, res: Response, next: NextFunction) {
   if (!req.user || req.user.role !== 'SUPERADMIN') {
-    return res.status(403).json({ ok: false, error: 'Требуются права суперадмина' });
+    return res.status(403).json({ ok: false, error: 'Требуются права операционного Super Admin' });
+  }
+  next();
+}
+
+/**
+ * Read-only platform-level overview entry point. Only explicit aggregate
+ * endpoints should use this guard; it must not authorize tenant lists/mutations.
+ */
+export function requirePlatformAdmin(req: AuthRequest, res: Response, next: NextFunction) {
+  if (!req.user || !isPlatformPrivilegedRole(req.user.role)) {
+    return res.status(403).json({ ok: false, error: 'Требуются права платформенного администратора' });
+  }
+  next();
+}
+
+/**
+ * Day-to-day platform operations operator. PLATFORM_OWNER is intentionally
+ * excluded: the owner receives aggregate oversight and privileged-account
+ * governance, not operational lists or clinic/user/support mutations.
+ */
+export function requireSuperAdminOperator(req: AuthRequest, res: Response, next: NextFunction) {
+  if (!req.user || req.user.role !== 'SUPERADMIN') {
+    return res.status(403).json({ ok: false, error: 'Требуется учётная запись Super Admin оператора' });
+  }
+  next();
+}
+
+/** Governance-only operations: create, revoke or reset Super Admin accounts. */
+export function requirePlatformOwner(req: AuthRequest, res: Response, next: NextFunction) {
+  if (!req.user || req.user.role !== 'PLATFORM_OWNER') {
+    return res.status(403).json({ ok: false, error: 'Эта операция доступна только владельцу платформы' });
   }
   next();
 }

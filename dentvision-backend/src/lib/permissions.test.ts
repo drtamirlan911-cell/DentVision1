@@ -6,6 +6,29 @@ describe('permissionsForRole', () => {
     expect(permissionsForRole('SUPERADMIN')).toEqual(['*']);
   });
 
+  it('PLATFORM_OWNER gets platform governance but no clinical or patient permissions', () => {
+    const permissions = permissionsForRole('PLATFORM_OWNER');
+    expect(permissions).not.toEqual(['*']);
+    expect(permissions).toContain('admin.read');
+    expect(permissions).toContain('admin.manage');
+    expect(permissions).toContain('platform.manage');
+    expect(permissions).toContain('audit.read');
+    expect(permissions).not.toContain('backup.read');
+    for (const forbidden of [
+      'patients.read', 'patients.write', 'medical.read', 'medical.write',
+      'medical.manage', 'appointments.read', 'appointments.write',
+      'billing.read', 'billing.manage', 'inventory.read', 'lab.read', 'staff.read',
+    ]) {
+      expect(permissions).not.toContain(forbidden);
+      expect(roleHasPermission('PLATFORM_OWNER', forbidden)).toBe(false);
+    }
+    expect(roleHasPermission('PLATFORM_OWNER', 'admin.read')).toBe(true);
+    expect(roleHasPermission('PLATFORM_OWNER', 'platform.manage')).toBe(true);
+    expect(roleHasPermission('PLATFORM_OWNER', 'audit.read')).toBe(true);
+    expect(roleHasPermission('PLATFORM_OWNER', 'anything' as any)).toBe(false);
+    expect(permissionsForRole('SUPERADMIN')).toEqual(['*']);
+  });
+
   it('OWNER has full clinic access', () => {
     const p = permissionsForRole('OWNER');
     expect(p).toContain('patients.read');
@@ -69,12 +92,13 @@ describe('permissionsForRole', () => {
     expect([...p].sort()).not.toEqual([...permissionsForRole('ADMIN')].sort());
   });
 
-  it('SUPPORT is read-mostly', () => {
+  it('SUPPORT is restricted to the ticket center and has no platform data permissions', () => {
     const p = permissionsForRole('SUPPORT');
-    expect(p).toContain('patients.read');
-    expect(p).toContain('bi.read');
-    expect(p).not.toContain('patients.write');
-    expect(p).not.toContain('billing.manage');
+    expect(p).toEqual([]);
+    for (const key of [
+      'patients.read', 'appointments.read', 'medical.read', 'billing.read',
+      'bi.read', 'analytics.read', 'shop.read', 'admin.read', 'backup.read',
+    ]) expect(p).not.toContain(key);
   });
 
   it('MANAGER has operational permissions without clinical-chart or clinic-settings grants', () => {
@@ -159,9 +183,10 @@ describe('roleHasPermission', () => {
   it('SUPERADMIN bypasses everything', () => {
     expect(roleHasPermission('SUPERADMIN', 'anything' as any)).toBe(true);
     expect(roleHasPermission('SUPERADMIN', 'admin.read')).toBe(true);
+    expect(roleHasPermission('PLATFORM_OWNER', 'admin.read')).toBe(true);
   });
 
-  it('admin.* keys are SUPERADMIN-only', () => {
+  it('admin.* keys are restricted to platform-level privileged identities', () => {
     expect(roleHasPermission('OWNER', 'admin.read')).toBe(false);
     expect(roleHasPermission('SUPERADMIN', 'admin.read')).toBe(true);
   });
@@ -176,8 +201,9 @@ describe('roleHasPermission', () => {
     expect(roleHasPermission('DOCTOR', 'appointments.write')).toBe(true);
   });
 
-  it('SUPPORT has read access', () => {
-    expect(roleHasPermission('SUPPORT', 'patients.read')).toBe(true);
+  it('SUPPORT is denied platform data permissions', () => {
+    expect(roleHasPermission('SUPPORT', 'patients.read')).toBe(false);
+    expect(roleHasPermission('SUPPORT', 'analytics.read')).toBe(false);
     expect(roleHasPermission('SUPPORT', 'billing.manage')).toBe(false);
   });
 });

@@ -140,13 +140,28 @@ describe('pagesForPermissions', () => {
     }
   });
 
-  it('keeps support out of clinic BI and operational workspaces', () => {
+  it('gives PLATFORM_OWNER governance and aggregate BI without operational or clinical workspaces', () => {
+    const pages = pagesForCaller(permissionsForRole('PLATFORM_OWNER'), 'PLATFORM_OWNER');
+    expect(pages).toContain('admin');
+    expect(pages).toContain('bi');
+    expect(pages).toContain('quality');
+    expect(pages).toContain('audit');
+    expect(pages).not.toContain('platform-finance');
+    for (const page of [
+      'schedule', 'patients', 'medical-card', 'visits', 'dental-chart', 'treatment-plans',
+      'inventory', 'lab', 'finance', 'cashier', 'clinic-settings', 'staff', 'workflow',
+      'analytics', 'backup', 'support', 'diagnostics', 'ai-governance', 'marketplace', 'academy',
+    ]) {
+      expect(pages).not.toContain(page);
+    }
+  });
+
+  it('keeps support inside the ticket center and personal account surfaces', () => {
     const pages = pagesForCaller(permissionsForRole('SUPPORT'), 'SUPPORT');
-    expect(pages).not.toContain('admin');
-    expect(pages).toContain('analytics');
-    expect(pages).not.toContain('bi');
-    expect(pages).not.toContain('schedule');
-    expect(pages).not.toContain('patients');
+    expect(pages).toEqual(['profile', 'settings', 'help', 'notifications']);
+    for (const page of ['admin', 'analytics', 'bi', 'schedule', 'patients', 'finance', 'cashier', 'inventory', 'lab', 'clinic-settings']) {
+      expect(pages).not.toContain(page);
+    }
   });
 
   it('keeps partner referral queues distinct from clinic referral creation', () => {

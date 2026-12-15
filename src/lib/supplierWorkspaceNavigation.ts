@@ -6,6 +6,7 @@ export type SupplierWorkspaceTab =
   | 'ads'
   | 'analytics'
   | 'finance'
+  | 'delivery'
   | 'catalog'
   | 'team'
   | 'profile';
@@ -30,7 +31,7 @@ export function canAccessSupplierWorkspaceTab(
   const normalizedRole = String(role || '').trim().toLowerCase();
 
   if (BASE_TABS.has(value as SupplierWorkspaceTab)) return true;
-  if (value === 'finance') return normalizedRole === 'owner' || normalizedRole === 'manager';
+  if (value === 'finance' || value === 'delivery') return normalizedRole === 'owner' || normalizedRole === 'manager';
   if (value === 'team') return normalizedRole === 'owner';
   return false;
 }

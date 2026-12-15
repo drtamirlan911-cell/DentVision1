@@ -115,6 +115,7 @@ test.describe('Marketplace (Shop) API', () => {
     const res = await api.post(`${BASE_URL}/api/shop/orders`, {
       headers: orderHeaders(ownerToken),
       data: {
+        delivery_method: 'self',
         items: [{ product_id: product.id, quantity: 1 }],
       },
     });
@@ -133,6 +134,7 @@ test.describe('Marketplace (Shop) API', () => {
     const createRes = await api.post(`${BASE_URL}/api/shop/orders`, {
       headers: orderHeaders(ownerToken),
       data: {
+        delivery_method: 'self',
         items: [{ product_id: product.id, quantity: 2 }],
       },
     });
@@ -165,12 +167,12 @@ test.describe('Marketplace (Shop) API', () => {
     const res = await api.post(`${BASE_URL}/api/shop/orders`, {
       headers: orderHeaders(ownerToken),
       data: {
+        delivery_method: 'self',
         items: [{ product_id: product.id, quantity: 0 }],
       },
     });
-    // quantity=0 is normalized to 1 by Math.max(1, ...) in backend, so the
-    // order goes through. If backend rejects 0 explicitly, status would be 400.
-    expect([200, 201, 400]).toContain(res.status());
+    // Checkout rejects zero quantity before delivery or inventory side effects.
+    expect(res.status()).toBe(400);
   });
 
   // ─── SHOP-007: Order with quantity > stock → 400/409 ──────────────────────
@@ -180,6 +182,7 @@ test.describe('Marketplace (Shop) API', () => {
     const res = await api.post(`${BASE_URL}/api/shop/orders`, {
       headers: orderHeaders(ownerToken),
       data: {
+        delivery_method: 'self',
         items: [{ product_id: product.id, quantity: excessiveQty }],
       },
     });
@@ -191,6 +194,7 @@ test.describe('Marketplace (Shop) API', () => {
     const product = await findExistingProduct(api);
     const payload = {
       items: [{ product_id: product.id, quantity: 1 }],
+      delivery_method: 'self',
     };
 
     const res1 = await api.post(`${BASE_URL}/api/shop/orders`, {
@@ -231,6 +235,7 @@ test.describe('Marketplace (Shop) API', () => {
     const res = await api.post(`${BASE_URL}/api/shop/orders`, {
       headers: orderHeaders(ownerToken),
       data: {
+        delivery_method: 'self',
         items: [{ product_id: product.id, quantity: 1, price: fakePrice }],
       },
     });
@@ -264,6 +269,7 @@ test.describe('Marketplace (Shop) API', () => {
     const res = await api.post(`${BASE_URL}/api/shop/orders`, {
       headers: orderHeaders(ownerToken),
       data: {
+        delivery_method: 'self',
         items: [{ product_id: product.id, quantity: 1, price: -500 }],
       },
     });
@@ -286,6 +292,7 @@ test.describe('Marketplace (Shop) API', () => {
     const res = await api.post(`${BASE_URL}/api/shop/orders`, {
       headers: orderHeaders(ownerToken),
       data: {
+        delivery_method: 'self',
         items: [{ product_id: product.id, quantity: qty }],
       },
     });
@@ -298,11 +305,11 @@ test.describe('Marketplace (Shop) API', () => {
       0,
     );
 
-    // Total should be itemsSum + deliveryCost (2500 if under 50000 tenge)
+    // Delivery is a PREVIEW_ONLY quote. Self-pickup has no delivery charge,
+    // so the payable total must equal the immutable merchandise line total.
     const orderTotal = Number(body.data.total);
     const expectedTotal = product.price * qty;
-    // Order total includes delivery, so it should be >= items sum
-    expect(orderTotal).toBeGreaterThanOrEqual(expectedTotal);
+    expect(orderTotal).toBe(expectedTotal);
   });
 
   // ─── SHOP-013: Buyer cancels an unpaid cash order → 200 + stock restored ─
@@ -310,7 +317,8 @@ test.describe('Marketplace (Shop) API', () => {
     const product = await findExistingProduct(api);
     const createRes = await api.post(`${BASE_URL}/api/shop/orders`, {
       headers: orderHeaders(ownerToken),
-      data: { items: [{ product_id: product.id, quantity: 1 }], payment_method: 'cash' },
+      data: { delivery_method: 'self',
+        items: [{ product_id: product.id, quantity: 1 }], payment_method: 'cash' },
     });
     expect(createRes.status()).toBe(201);
     const created = await createRes.json();

@@ -51,7 +51,7 @@ export const IAM_PERMISSIONS = {
   JOBS_MANAGE: 'jobs.manage',
 } as const
 
-export type IamPermission = (typeof IAM_PERMISSIONS)[keyof typeof IAM_PERMISSIONS]
+export type IamPermission = (typeof IAM_PERMISSIONS)[keyof typeof IAM_PERMISSIONS] | (string & {})
 
 /**
  * Backend UserRole enum values (Prisma). The frontend resolves to these via
@@ -59,6 +59,7 @@ export type IamPermission = (typeof IAM_PERMISSIONS)[keyof typeof IAM_PERMISSION
  */
 export const BACKEND_ROLES = [
   'SUPERADMIN',
+  'PLATFORM_OWNER',
   'OWNER',
   'DIRECTOR',
   'ADMIN',

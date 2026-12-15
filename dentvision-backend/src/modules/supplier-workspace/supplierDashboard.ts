@@ -1,6 +1,8 @@
 import prisma from '../../lib/prisma.js';
+import { buildSupplierOrderCandidatesQuery } from './supplierOrderLookup.js';
 import { getOrCreateWallet } from '../finance/finance.service.js';
 import { availableBalanceMinor } from '../finance/payout.service.js';
+import { projectSupplierFulfillmentDelivery } from './supplierOrderDeliveryProjection.js';
 
 /**
  * Supplier finance is an owner/manager capability. Operational supplier staff
@@ -53,7 +55,7 @@ export interface SupplierInsight {
   metric?: number;
 }
 
-function parseOrderItems(raw: unknown): Array<{ productId?: string; product_id?: string; name?: string; qty?: number; price?: number; quantity?: number }> {
+function parseOrderItems(raw: unknown): Array<{ productId?: string; product_id?: string; supplierId?: string; supplier_id?: string; name?: string; qty?: number; price?: number; quantity?: number }> {
   if (!Array.isArray(raw)) return [];
   return raw as any[];
 }
@@ -70,14 +72,20 @@ export async function getSupplierOrders(supplierId: string) {
   const productIds = new Set(products.map((p) => p.id));
   const nameById = Object.fromEntries(products.map((p) => [p.id, p.name]));
 
-  const orders = await prisma.order.findMany({
-    orderBy: { createdAt: 'desc' },
-    take: 200,
-    include: {
-      clinic: { select: { id: true, name: true, city: true } },
-      user: { select: { id: true, firstName: true, lastName: true } },
-    },
-  });
+  const orderCandidates = await prisma.$queryRaw<Array<{ id: string }>>(
+    buildSupplierOrderCandidatesQuery(supplierId, [...productIds]),
+  );
+  const candidateOrderIds = orderCandidates.map((candidate) => candidate.id);
+  const orders = candidateOrderIds.length > 0
+    ? await prisma.order.findMany({
+        where: { id: { in: candidateOrderIds } },
+        orderBy: { createdAt: 'desc' },
+        include: {
+          clinic: { select: { id: true, name: true, city: true } },
+          user: { select: { id: true, firstName: true, lastName: true } },
+        },
+      })
+    : [];
 
   const shipments = orders.length > 0
     ? await prisma.supplierShipment.findMany({
@@ -108,7 +116,11 @@ export async function getSupplierOrders(supplierId: string) {
       const items = parseOrderItems(order.items)
         .filter((it) => {
           const pid = itemProductId(it);
-          return pid && productIds.has(pid);
+          if (!pid) return false;
+          const lineSupplierId = String(it.supplier_id ?? it.supplierId ?? '').trim();
+          // Persisted seller identity remains authoritative after catalogue ownership changes.
+          // Older order snapshots without it use the live product owner as a legacy fallback.
+          return lineSupplierId ? lineSupplierId === supplierId : (order.supplierId ? order.supplierId === supplierId : productIds.has(pid));
         })
         .map((it) => {
           const pid = itemProductId(it)!;
@@ -126,9 +138,19 @@ export async function getSupplierOrders(supplierId: string) {
       if (items.length === 0) return null;
 
       const subtotal = items.reduce((s, i) => s + i.total, 0);
+      const orderMeta = order.meta && typeof order.meta === 'object' && !Array.isArray(order.meta)
+        ? order.meta as Record<string, unknown>
+        : {};
+      const delivery = projectSupplierFulfillmentDelivery({ supplierId, orderMeta });
+      const cancellationMeta = orderMeta.cancellation && typeof orderMeta.cancellation === 'object' && !Array.isArray(orderMeta.cancellation)
+        ? orderMeta.cancellation as Record<string, unknown>
+        : {};
       return {
         id: order.id,
         status: order.status,
+        cancellationRefundPending: order.status === 'cancelled'
+          && cancellationMeta.requestedBy === 'supplier'
+          && cancellationMeta.refundPending === true,
         supplierShipment: (() => {
           const shipment = shipmentByOrder.get(order.id);
           return shipment ? { ...shipment, events: eventsByShipment.get(shipment.id) || [] } : null;
@@ -140,7 +162,9 @@ export async function getSupplierOrders(supplierId: string) {
         buyerName: order.user ? `${order.user.firstName} ${order.user.lastName}`.trim() : 'Покупатель',
         items,
         subtotal,
-        total: order.total,
+        // Never expose the full multi-seller order total or other sellers'
+        // delivery terms in this supplier-scoped projection.
+        delivery,
       };
     })
     .filter(Boolean);
@@ -370,7 +394,16 @@ export async function buildSupplierDashboard(supplierId: string) {
     }),
   ]);
   const returns = await prisma.dispute.findMany({
-    where: { returnItems: { some: { supplierId } } },
+    where: {
+      returnItems: {
+        some: {
+          OR: [
+            { supplierId },
+            { supplierId: null, order: { is: { supplierId } } },
+          ],
+        },
+      },
+    },
     orderBy: { createdAt: 'desc' },
     take: 200,
     include: {
@@ -380,7 +413,12 @@ export async function buildSupplierDashboard(supplierId: string) {
         take: 1,
       },
       returnItems: {
-        where: { supplierId },
+        where: {
+          OR: [
+            { supplierId },
+            { supplierId: null, order: { is: { supplierId } } },
+          ],
+        },
         select: { id: true, lineIndex: true, productId: true, productName: true, quantity: true, unitPrice: true, reasonCode: true, note: true },
         orderBy: { lineIndex: 'asc' },
       },

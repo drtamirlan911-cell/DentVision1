@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   getPersonalWorkspaceHomeTarget,
   getWorkspaceHomeTarget,
+  getDiagnosticsSettingsRedirect,
   getWorkspaceNavigationGroups,
   getWorkspaceTypeLabel,
   isAcademyOwnerRole,
@@ -143,6 +144,27 @@ describe('receptionist workspace navigation', () => {
   })
 })
 
+describe('diagnostics settings deep-link routing', () => {
+  it('returns diagnostic-centre owners to their own operational workspace', () => {
+    expect(getDiagnosticsSettingsRedirect({ scopeType: 'DIAGNOSTIC_CENTER', roleKey: 'diagnostic_owner' }))
+      .toBe('/diagnostics/center?tab=worklist')
+  })
+
+  it('preserves the distinct medical and dental laboratory workspace context', () => {
+    expect(getDiagnosticsSettingsRedirect({ scopeType: 'LABORATORY', roleKey: 'medical_lab_owner' }))
+      .toBe('/diagnostics/lab?workspace=medical-lab')
+    expect(getDiagnosticsSettingsRedirect({ scopeType: 'LABORATORY', roleKey: 'dental_lab_owner' }))
+      .toBe('/diagnostics/lab?workspace=dental-lab')
+    expect(getDiagnosticsSettingsRedirect({ scopeType: 'LABORATORY', roleKey: 'laboratory_owner' }))
+      .toBe('/diagnostics/lab')
+  })
+
+  it('keeps clinic settings on the clinic-owned route', () => {
+    expect(getDiagnosticsSettingsRedirect({ scopeType: 'CLINIC', roleKey: 'clinic.owner' })).toBeNull()
+    expect(getDiagnosticsSettingsRedirect({ scopeType: null })).toBeNull()
+  })
+})
+
 describe('workspace home navigation', () => {
   it.each([
     ['CLINIC', 'doctor', '/crm/schedule'],
@@ -156,6 +178,16 @@ describe('workspace home navigation', () => {
   ])('returns the home route for %s / %s', (scopeType, roleKey, path) => {
     expect(getWorkspaceHomeTarget({ scopeType, roleKey })?.path).toBe(path)
   })
+
+  it('shows delivery-zone management to supplier owners and managers only', () => {
+    for (const role of ['owner', 'manager']) {
+      const items = getWorkspaceNavigationGroups('SUPPLIER', role).flatMap((entry) => entry.items);
+      expect(items.find((entry) => entry.id === 'delivery')?.path).toBe('/supplier?tab=delivery');
+    }
+
+    const sellerItems = getWorkspaceNavigationGroups('SUPPLIER', 'seller').flatMap((entry) => entry.items);
+    expect(sellerItems.map((entry) => entry.id)).not.toContain('delivery');
+  });
 
   it('shows lecturer finance as a separate workspace route from analytics', () => {
     const items = getWorkspaceNavigationGroups('LECTURER', 'lecturer').flatMap((entry) => entry.items)
@@ -183,6 +215,22 @@ describe('workspace home navigation', () => {
       expect(getWorkspaceNavigationGroups('LABORATORY', roleKey)).toEqual([])
       expect(getWorkspaceTypeLabel('LABORATORY', roleKey)).toBe('Лаборатория')
     }
+  })
+
+  it('makes direct B2B orders reachable to operational staff and direct inquiries to managers', () => {
+    const ownerItems = getWorkspaceNavigationGroups('DENTAL_LAB', 'dental_lab_owner').flatMap((entry) => entry.items)
+    expect(ownerItems.find((entry) => entry.id === 'direct-orders')?.path)
+      .toBe('/diagnostics/lab?workspace=dental-lab&tab=direct_orders')
+    expect(ownerItems.find((entry) => entry.id === 'direct-inquiries')?.path)
+      .toBe('/diagnostics/lab?workspace=dental-lab&tab=inquiries')
+
+    const technicianItems = getWorkspaceNavigationGroups('DENTAL_LAB', 'dental_lab_technician').flatMap((entry) => entry.items)
+    expect(technicianItems.map((entry) => entry.id)).toContain('direct-orders')
+    expect(technicianItems.map((entry) => entry.id)).not.toContain('direct-inquiries')
+
+    const financeItems = getWorkspaceNavigationGroups('DENTAL_LAB', 'lab_finance').flatMap((entry) => entry.items)
+    expect(financeItems.map((entry) => entry.id)).not.toContain('direct-orders')
+    expect(financeItems.map((entry) => entry.id)).not.toContain('direct-inquiries')
   })
 
   it('returns a dental-lab home for the legacy mixed technician membership payload', () => {
@@ -457,14 +505,18 @@ describe('role-aware workspace navigation', () => {
 
   it('keeps dental technicians in assigned production work without exposing management or finance tabs', () => {
     const items = getWorkspaceNavigationGroups('LABORATORY', 'dental_technician').flatMap((entry) => entry.items)
-    expect(items.map((entry) => entry.id)).toEqual(['board', 'priority', 'materials'])
+    expect(items.map((entry) => entry.id)).toEqual(['board', 'priority', 'materials', 'direct-orders'])
     expect(items.find((entry) => entry.id === 'board')?.path).toBe('/diagnostics/lab?workspace=dental-lab')
-    expect(items.some((entry) => entry.id === 'team' || entry.id === 'finance')).toBe(false)
+    expect(items.find((entry) => entry.id === 'direct-orders')?.path)
+      .toBe('/diagnostics/lab?workspace=dental-lab&tab=direct_orders')
+    expect(items.some((entry) => ['team', 'services', 'direct-inquiries', 'finance', 'shipping'].includes(entry.id))).toBe(false)
   })
 
   it('gives a dental-lab QC specialist a dedicated QC queue without management tabs', () => {
     const items = getWorkspaceNavigationGroups('LABORATORY', 'qc_specialist').flatMap((entry) => entry.items)
-    expect(items.map((entry) => entry.id)).toEqual(['board', 'priority', 'materials', 'quality'])
+    expect(items.map((entry) => entry.id)).toEqual(['board', 'priority', 'materials', 'quality', 'direct-orders'])
+    expect(items.find((entry) => entry.id === 'direct-orders')?.path)
+      .toBe('/diagnostics/lab?workspace=dental-lab&tab=direct_orders')
     expect(items.find((entry) => entry.id === 'board')?.path).toBe('/diagnostics/lab?workspace=dental-lab')
     expect(items.find((entry) => entry.id === 'quality')?.path)
       .toBe('/diagnostics/lab?workspace=dental-lab&tab=quality')

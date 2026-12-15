@@ -4,6 +4,7 @@ const LAB_LOGISTICS_ROLES = new Set(['courier', 'logistics', 'delivery_operator'
 const LAB_FINANCE_ROLES = new Set(['lab_finance', 'finance', 'accountant']);
 const LAB_COORDINATOR_ROLES = new Set(['lab_coordinator']);
 const LAB_QUALITY_ROLES = new Set(['qc_specialist']);
+const LAB_ORGANIZATION_WIDE_ROLES = new Set(['owner', 'admin', 'director', 'lab_manager']);
 const COORDINATOR_STATUS_SET = new Set(['in_progress', 'delayed']);
 const TECHNICIAN_PROGRESS_STATUSES = new Set(['in_progress', 'try_in', 'adjustment', 'qc', 'delayed']);
 export const LAB_QC_CHECK_KEYS = ['fit', 'margins', 'shade', 'occlusion', 'surface', 'documentation'] as const;
@@ -49,6 +50,15 @@ export function canLabManageFinance(role: unknown): boolean {
 }
 
 /** Managers read the organization queue; production roles read assigned work only. */
+export function dentalLabInquiryBranchScope(input: { role: unknown; branchIds?: readonly string[] }): { branchId?: { in: string[] } } | null {
+  const role = String(input.role || '').trim().toLowerCase();
+  if (!LAB_MANAGER_ROLES.has(role)) return null;
+  if (LAB_ORGANIZATION_WIDE_ROLES.has(role)) return {};
+  const branchIds = (input.branchIds || []).filter(Boolean);
+  return branchIds.length > 0 ? { branchId: { in: [...branchIds] } } : null;
+}
+
+/** Managers read commercial enquiries; production, QC, logistics and finance roles do not. */
 export function canLabMemberReadOrders(role: unknown): boolean {
   return isLabManagerRole(role)
     || isLabCoordinatorRole(role)

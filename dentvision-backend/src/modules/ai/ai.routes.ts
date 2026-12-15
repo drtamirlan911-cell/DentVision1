@@ -81,17 +81,29 @@ async function canUseClinicWideAiData(req: AuthRequest): Promise<boolean> {
       lecturerId: req.user.lecturerId,
       isGuest: req.user.isGuest,
     });
+
+    // Only organization-wide OWNER/ADMIN can use these clinic-wide shortcuts.
+    // Do not hydrate the full AI workspace inventory for roles that are denied
+    // regardless of branch state; doing so issued six extra membership queries
+    // on every page load (including cashier, lab and other staff workspaces).
+    const role = String(access.role || '').toUpperCase();
+    if (!['OWNER', 'ADMIN'].includes(role)) return false;
+
+    const requestedBranchId = req.user.branchId || req.user.assignedBranchId || null;
+    if (requestedBranchId) return false;
+
+    // An automatically resolved branch can exist even when the JWT has no
+    // branch hint, so verify that final case with the same server-side context.
     const context = await buildAiContext(req, {}).catch(() => null);
     return canUseClinicWideAiShortcuts(
       access.role,
-      req.user.branchId || req.user.assignedBranchId || null,
+      requestedBranchId,
       context?.branch?.id || null,
     );
   } catch {
     return false;
   }
 }
-
 const querySchema = z.object({
   body: z.object({
     text: z.string().min(1),

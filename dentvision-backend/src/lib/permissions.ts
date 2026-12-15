@@ -23,8 +23,22 @@ type Action = 'read' | 'write' | 'delete' | 'manage';
 // ─── Role → Module permissions ───
 type RoleMatrixRow = Partial<Record<Module, Action[]>> & { '*'?: ['*'] };
 
+const PLATFORM_PRIVILEGED_ROLES = new Set(['SUPERADMIN', 'PLATFORM_OWNER']);
+export function isPlatformPrivilegedRole(role: string | null | undefined): boolean {
+  return PLATFORM_PRIVILEGED_ROLES.has(String(role || '').toUpperCase());
+}
+
 const MATRIX: Record<string, RoleMatrixRow> = {
   SUPERADMIN: { '*': ['*'] },
+  // Platform ownership is governance, not clinical authority. It can govern
+  // accounts, tenants, financial oversight, audits and platform operations;
+  // patient/medical/appointment/clinic-finance permissions are intentionally absent.
+  PLATFORM_OWNER: {
+    admin: ['read', 'manage'],
+    platform: ['read', 'manage'],
+    audit: ['read'],
+    security: ['read', 'manage'],
+  },
 
   OWNER: {
     patients:     ['read', 'write', 'delete'],
@@ -151,14 +165,10 @@ const MATRIX: Record<string, RoleMatrixRow> = {
     academy:      ['read'],
   },
 
-  SUPPORT: {
-    patients:     ['read'],
-    appointments: ['read'],
-    billing:      ['read'],
-    bi:           ['read'],
-    shop:         ['read'],
-    analytics:    ['read'],
-  },
+  // Platform support operates through the ticket API only. It receives no
+  // clinic, patient, billing, BI, marketplace, or analytics permissions.
+  // Ticket access is enforced separately by the support module policy.
+  SUPPORT: {},
 };
 
 // ─── Generate PermissionKey[] from the matrix ───
@@ -178,7 +188,7 @@ function buildPermissionKeys(row: RoleMatrixRow): PermissionKey[] {
 
 export const ROLE_PERMISSIONS: Record<string, PermissionKey[]> = {};
 for (const [role, row] of Object.entries(MATRIX)) {
-  if (role === 'SUPERADMIN') continue; // handled by roleHasPermission
+  if (role === 'SUPERADMIN') continue; // wildcard is handled by roleHasPermission; PLATFORM_OWNER is compiled normally
   ROLE_PERMISSIONS[role] = buildPermissionKeys(row);
 }
 
@@ -241,10 +251,10 @@ export function permissionsSatisfy(granted: Set<string>, required: string): bool
 
 export function roleHasPermission(role: string | undefined | null, key: PermissionKey | string): boolean {
   if (!role) return false;
-  if (role === 'SUPERADMIN') return true;
+  if (String(role).toUpperCase() === 'SUPERADMIN') return true;
   // Map legacy singular keys (patient.read → patients.read) to new plural form.
   const resolved = (LEGACY_KEY_MAP as Record<string, string>)[key] || key;
-  if (resolved.startsWith('admin.') && role !== 'SUPERADMIN') return false;
+  if (resolved.startsWith('admin.') && !isPlatformPrivilegedRole(role)) return false;
   return (ROLE_PERMISSIONS[role] || []).includes(resolved as PermissionKey);
 }
 
@@ -272,8 +282,8 @@ export const LEGACY_KEY_MAP: Record<string, string> = {
 /** Return ALL permissions granted to a role (wildcard for SUPERADMIN). */
 export function permissionsForRole(role: string | null | undefined): PermissionKey[] {
   if (!role) return [];
-  if (role === 'SUPERADMIN') return ['*'];
-  return ROLE_PERMISSIONS[role] || [];
+  if (String(role).toUpperCase() === 'SUPERADMIN') return ['*'];
+  return ROLE_PERMISSIONS[String(role).toUpperCase()] || ROLE_PERMISSIONS[role] || [];
 }
 
 // ─── Module → canonical CRM page IDs (used by frontend sidebar/navigation) ───
@@ -424,8 +434,7 @@ export function pagesForCaller(permissions: readonly string[], role: string | nu
     return ['shop', 'school', 'profile', 'help', 'notifications'];
   }
 
-  // Platform identities do not inherit clinic workflows from the permission
-  // wildcard. Shared catalogue and diagnostic-directory pages remain available.
+  // Super Admin is the operational platform identity.
   if (resolvedRole === 'SUPERADMIN') {
     return Array.from(new Set([
       ...BASE_PAGES,
@@ -434,11 +443,22 @@ export function pagesForCaller(permissions: readonly string[], role: string | nu
     ]));
   }
 
-  // Support can open its support/admin and analytics surfaces, but its
-  // read-oriented API grants must not make clinic BI, schedule, lab, or inventory
-  // workspaces visible.
+  // Platform Owner is a governance identity, not a clinical or clinic operator.
+  // It receives platform-wide oversight pages but never patient/medical/CRM pages.
+  if (resolvedRole === 'PLATFORM_OWNER') {
+    // Read-only platform aggregates and governance only. Raw partner/clinic
+    // finance, clinical AI, diagnostics, support tickets and backups stay with
+    // named operational Super Admins and domain specialists.
+    return [
+      'admin', 'audit', 'agent-activity', 'security', 'quality', 'bi',
+      'profile', 'settings', 'help', 'notifications',
+    ];
+  }
+
+  // Support staff use the dedicated ticket center. They do not need the
+  // global analytics page or any clinic operational workspace to assist users.
   if (resolvedRole === 'SUPPORT') {
-    return ['profile', 'settings', 'help', 'notifications', 'analytics'];
+    return ['profile', 'settings', 'help', 'notifications'];
   }
 
   const partnerFamily = partnerPageFamily(resolvedRole);
@@ -516,7 +536,7 @@ export function pagesForCaller(permissions: readonly string[], role: string | nu
 /** Derive visible CRM pages from a role's permission set. */
 export function pagesForRole(role: string): string[] {
   return pagesForPermissions(
-    role === 'SUPERADMIN' ? buildPermissionKeys(MATRIX['SUPERADMIN']) : ROLE_PERMISSIONS[role] || [],
+    String(role).toUpperCase() === 'SUPERADMIN' ? buildPermissionKeys(MATRIX['SUPERADMIN']) : ROLE_PERMISSIONS[String(role).toUpperCase()] || ROLE_PERMISSIONS[role] || [],
   );
 }
 
@@ -578,7 +598,7 @@ export function capabilitiesForRole(role: string): RoleCapabilities {
 // ─── Role-to-module quick check ───
 
 export function roleCanAccessModule(role: string, mod: Module): boolean {
-  if (role === 'SUPERADMIN') return true;
-  const perms = ROLE_PERMISSIONS[role] || [];
+  if (String(role).toUpperCase() === 'SUPERADMIN') return true;
+  const perms = ROLE_PERMISSIONS[String(role).toUpperCase()] || ROLE_PERMISSIONS[role] || [];
   return perms.some((p) => p.startsWith(`${mod}.`));
 }

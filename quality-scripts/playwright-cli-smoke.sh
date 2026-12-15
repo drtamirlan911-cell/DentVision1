@@ -3,7 +3,7 @@ set -euo pipefail
 mkdir -p .playwright-cli
 playwright-cli --version
 playwright-cli open 'http://localhost:3000/login?role=owner'
-playwright-cli fill 'input[autocomplete="username"]' 'owner-a@test.com'
+playwright-cli fill 'input[type="email"]' 'owner-a@test.com'
 playwright-cli fill 'input[autocomplete="current-password"]' 'Test1234!'
 playwright-cli click "getByRole('button', { name: 'Войти в DentVision' })"
 playwright-cli snapshot --filename=.playwright-cli/ci-authenticated.yml

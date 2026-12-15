@@ -12,9 +12,15 @@ const CONTEXTS: Record<string, { title: string; description: string; register: s
   doctor: { title: 'Продолжить как врач', description: 'AI Workspace, пациенты, CRM и клинический рабочий процесс.', register: 'Создать аккаунт врача' },
   patient: { title: 'Продолжить как пациент / покупатель', description: 'Врачи, клиники, диагностика, покупки и личный кабинет.', register: 'Создать аккаунт пациента' },
   owner: { title: 'Войти в клинику как владелец', description: 'Команда, финансы, аналитика и управление клиникой.', register: 'Создать аккаунт владельца' },
-  admin: { title: 'Продолжить как администратор', description: 'Записи, коммуникации и операционные задачи клиники.', register: 'Создать аккаунт администратора' },
-  lab: { title: 'Войти в лабораторию', description: 'Заказы клиник, производство, сроки, команда и контроль готовности.', register: 'Создать аккаунт лаборатории' },
-  laboratory: { title: 'Войти в лабораторию', description: 'Заказы клиник, производство, сроки, команда и контроль готовности.', register: 'Создать аккаунт лаборатории' },
+  admin: { title: 'Продолжить как сотрудник клиники', description: 'Войдите в существующую клинику по приглашению владельца или уполномоченного администратора.', register: 'Присоединиться по приглашению' },
+  lab: { title: 'Войти в зуботехническую лабораторию', description: 'Внешние заказы, производство, контроль качества и доставка.', register: 'Создать аккаунт лаборатории' },
+  dental_lab: { title: 'Войти в зуботехническую лабораторию', description: 'Внешние заказы, производство, контроль качества и доставка.', register: 'Создать аккаунт лаборатории' },
+  medical_lab: { title: 'Войти в медицинскую лабораторию', description: 'Самостоятельные обращения, анализы, образцы и результаты.', register: 'Создать аккаунт лаборатории' },
+  diagnostic_center: { title: 'Войти в диагностический центр', description: 'Собственные записи, исследования, заключения и финансы.', register: 'Создать аккаунт диагностического центра' },
+  laboratory: { title: 'Войти в лабораторию', description: 'Выберите медицинский или зуботехнический профиль после входа.', register: 'Создать аккаунт лаборатории' },
+  supplier: { title: 'Войти в кабинет поставщика', description: 'Каталог, склад, продажи, заказы, доставка и выплаты.', register: 'Создать аккаунт поставщика' },
+  academy: { title: 'Войти в академию', description: 'Курсы, слушатели, преподаватели и управление обучением.', register: 'Создать аккаунт академии' },
+  employer: { title: 'Войти в кабинет работодателя', description: 'Вакансии, кандидаты, собеседования и найм.', register: 'Создать аккаунт работодателя' },
 }
 
 export default function Login() {
@@ -54,7 +60,7 @@ export default function Login() {
     if (partnerRole.startsWith('medical_lab_')) { navigate('/diagnostics/lab?workspace=medical-lab', { replace: true }); return }
     if (partnerRole.startsWith('dental_lab_') || ['lab_coordinator', 'dental_technician', 'cad_designer', 'ceramist', 'orthodontic_technician', 'qc_specialist', 'lab_finance'].includes(partnerRole)) { navigate('/diagnostics/lab', { replace: true }); return }
     const platformRoles = [partnerRole, baseRole, String((user as any).platformRole || '').toLowerCase()]
-    if (platformRoles.some(value => ['superadmin', 'developer'].includes(value))) { navigate('/admin', { replace: true }); return }
+    if (platformRoles.some(value => ['platform_owner', 'superadmin', 'developer'].includes(value))) { navigate('/admin', { replace: true }); return }
     if (platformRoles.some(value => value === 'support')) { navigate('/help', { replace: true }); return }
     const target = returnUrl && !returnUrl.includes('/login') && returnUrl !== '/' ? returnUrl : '/ai'
     navigate(target, { replace: true })
@@ -64,9 +70,9 @@ export default function Login() {
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault(); setLocalError('')
-    if (!loginStr.trim() || loginStr.trim().length < 3) { setLocalError('Введите логин (минимум 3 символа)'); return }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(loginStr.trim())) { setLocalError('Введите корректный email'); return }
     if (!password || password.length < 4) { setLocalError('Введите пароль (минимум 4 символа)'); return }
-    await login(loginStr.trim(), password)
+    await login(loginStr.trim().toLowerCase(), password)
   }
   const displayError = error || localError
 
@@ -77,9 +83,9 @@ export default function Login() {
         <button type="button" onClick={() => navigate('/')} className="mb-5 flex min-h-11 items-center gap-2 rounded-xl px-2 text-xs text-txt-muted hover:text-txt-primary"><ArrowLeft size={14} /> Вернуться в DentVision</button>
         <div className="text-center"><Logo variant="full" height={50} responsive={false} title="DentVision" /><div className="mt-4 inline-flex items-center gap-2 rounded-full border border-dv-gold/20 bg-dv-gold/5 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[.12em] text-dv-gold"><LogIn size={12} /> {role ? `Режим: ${role}` : 'Авторизация'}</div><h1 className="mt-4 text-2xl font-semibold tracking-tight">{context.title}</h1><p className="mt-2 text-xs leading-5 text-txt-muted">{context.description}</p></div>
         {displayError && <div className="mt-5 flex gap-2 rounded-xl border border-error/25 bg-error/10 px-3 py-2.5 text-xs text-error"><AlertTriangle size={15} className="mt-0.5 shrink-0" />{displayError}</div>}
-        <form onSubmit={submit} className="mt-6 space-y-4"><Input label="Логин" value={loginStr} onChange={e => setLoginStr(e.target.value)} placeholder={role === 'doctor' ? 'doctor_ivan' : 'Введите логин'} autoComplete="username" className="min-h-11" /><Input label="Пароль" type={showPassword ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} placeholder="Введите пароль" autoComplete="current-password" suffix={<button type="button" className="flex min-h-11 min-w-11 items-center justify-center" onClick={() => setShowPassword(v => !v)} aria-label={showPassword ? 'Скрыть пароль' : 'Показать пароль'}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button>} /><Button type="submit" loading={loading} disabled={loading} variant="primary" size="lg" className="w-full min-h-11">{loading ? 'Входим…' : 'Войти в DentVision'}</Button></form>
+        <form onSubmit={submit} className="mt-6 space-y-4"><Input label="Email" type="email" value={loginStr} onChange={e => setLoginStr(e.target.value)} placeholder="name@example.com" autoComplete="email" className="min-h-11" /><Input label="Пароль" type={showPassword ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} placeholder="Введите пароль" autoComplete="current-password" suffix={<button type="button" className="flex min-h-11 min-w-11 items-center justify-center" onClick={() => setShowPassword(v => !v)} aria-label={showPassword ? 'Скрыть пароль' : 'Показать пароль'}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button>} /><Button type="submit" loading={loading} disabled={loading} variant="primary" size="lg" className="w-full min-h-11">{loading ? 'Входим…' : 'Войти в DentVision'}</Button></form>
         <div className="mt-4"><GoogleSignInButton text="signin_with" onCredential={idToken => void loginWithGoogle(idToken)} /></div><button type="button" onClick={() => navigate('/forgot-password')} className="mt-3 flex min-h-11 w-full items-center justify-center rounded-xl text-[11px] text-txt-muted hover:text-dv-gold">Забыли пароль?</button>
-        <div className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-bdr-subtle bg-surface-0 p-3"><div><div className="text-xs font-semibold">Новый пользователь?</div><div className="mt-0.5 text-[10px] text-txt-muted">Регистрация откроет доступ к экосистеме.</div></div><button type="button" onClick={() => setShowRegister(true)} className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-dv-gold/30 px-3 text-[11px] font-semibold text-dv-gold hover:bg-dv-gold/10"><UserPlus size={14} /> {context.register}</button></div>
+        <div className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-bdr-subtle bg-surface-0 p-3"><div><div className="text-xs font-semibold">{role === 'admin' ? 'Уже есть приглашение?' : 'Новый пользователь?'}</div><div className="mt-0.5 text-[10px] text-txt-muted">{role === 'admin' ? 'Сотрудник подключается к существующей организации, а не создаёт новую.' : 'Регистрация откроет доступ к экосистеме.'}</div></div><button type="button" onClick={() => role === 'admin' ? navigate('/onboarding?mode=join') : setShowRegister(true)} className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-dv-gold/30 px-3 text-[11px] font-semibold text-dv-gold hover:bg-dv-gold/10"><UserPlus size={14} /> {context.register}</button></div>
       </motion.section>
     </main>
   )

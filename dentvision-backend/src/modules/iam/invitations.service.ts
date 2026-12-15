@@ -145,6 +145,9 @@ export function isOrganizationMemberRoleAllowed(
       : MEDICAL_LAB_INVITE_ROLES;
     return (allowed as readonly string[]).includes(wanted);
   }
+  if (organization.type === 'EMPLOYER') {
+    return (EMPLOYER_INVITE_ROLES as readonly string[]).includes(wanted);
+  }
   return false;
 }
 
@@ -205,7 +208,7 @@ export async function canManageMembers(
       where: {
         scopeType: 'organization',
         scopeId: org.id,
-        person: { userId },
+        person: { userId, organizationId: org.id },
         role: { key: 'employer_owner' },
       },
       select: { id: true },
@@ -279,7 +282,7 @@ export async function isAlreadyMember(
   }
   if (org.type === 'EMPLOYER') {
     return !!(await prisma.personRole.findFirst({
-      where: { scopeType: 'organization', scopeId: org.id, person: { userId } },
+      where: { scopeType: 'organization', scopeId: org.id, person: { userId, organizationId: org.id } },
       select: { id: true },
     }));
   }

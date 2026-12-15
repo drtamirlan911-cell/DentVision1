@@ -3,8 +3,12 @@ import prisma from '../../lib/prisma.js';
 import { getOrCreateWallet } from '../finance/finance.service.js';
 import { serializeBigInt } from '../../lib/money.js';
 
-export async function getOrCreateUserDentWallet(userId: string, currency = 'KZT') {
-  return getOrCreateWallet('USER', userId, currency);
+export async function getOrCreateUserDentWallet(
+  userId: string,
+  currency = 'KZT',
+  db: Prisma.TransactionClient | typeof prisma = prisma,
+) {
+  return getOrCreateWallet('USER', userId, currency, db);
 }
 
 export async function getWalletSummary(userId: string) {

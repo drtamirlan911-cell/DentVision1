@@ -1,8 +1,7 @@
 import { Router } from 'express';
 import prisma from '../../lib/prisma.js';
 import { authenticate } from '../../middleware/auth.js';
-import { requirePermission } from '../../middleware/rbac.js';
-import { getOrCreateWallet } from '../finance/finance.service.js';
+import { requirePlatformAdmin } from '../../middleware/rbac.js';
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
 
 // Ecosystem analytics (Phase 7, §7.3). Platform-wide aggregates across all
@@ -11,7 +10,8 @@ export const ecosystemRouter = Router();
 
 ecosystemRouter.use(authenticate);
 
-ecosystemRouter.get('/ecosystem', requirePermission('platform.analytics'), async (_req: AuthRequest, res) => {
+ecosystemRouter.get('/ecosystem', requirePlatformAdmin, async (_req: AuthRequest, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
   try {
     const [
       clinics, users, patients, suppliers, verifiedSuppliers, academies, lecturers, courses, products,
@@ -29,7 +29,9 @@ ecosystemRouter.get('/ecosystem', requirePermission('platform.analytics'), async
       prisma.transaction.aggregate({ where: { type: 'sale' }, _sum: { amount: true }, _count: true }),
     ]);
 
-    const platformWallet = await getOrCreateWallet('PLATFORM', 'system');
+    const platformWallet = await prisma.wallet.findUnique({
+      where: { ownerType_ownerId_currency: { ownerType: 'PLATFORM', ownerId: 'system', currency: 'KZT' } },
+    });
 
     return res.json({
       ok: true,
@@ -45,7 +47,7 @@ ecosystemRouter.get('/ecosystem', requirePermission('platform.analytics'), async
         products,
         salesCount: saleAgg._count,
         gmvMinor: (saleAgg._sum.amount ?? 0n).toString(),
-        platformRevenueMinor: platformWallet.balance.toString(),
+        platformRevenueMinor: (platformWallet?.balance ?? 0n).toString(),
         currency: 'KZT',
       },
     } satisfies ApiResponse);

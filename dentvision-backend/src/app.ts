@@ -66,6 +66,9 @@ import { complianceRouter } from './modules/compliance/compliance.routes.js';
 import { qualityRouter } from './modules/quality/quality.routes.js';
 import { supportRouter } from './modules/support/support.routes.js';
 import { publicRouter } from './modules/public/public.routes.js';
+import { publicDiagnosticsBookingRouter } from './modules/public/publicDiagnosticsBooking.routes.js';
+import { publicDentalLabRouter } from './modules/public/publicDentalLab.routes.js';
+import { diagnosticBookingReferralRouter } from './modules/public/diagnosticBookingReferral.routes.js';
 import { dentcashRouter } from './modules/dentcash/dentcash.routes.js';
 import { biRouter } from './modules/bi/bi.routes.js';
 import { diagnosticsRouter } from './modules/diagnostics/diagnostics.routes.js';
@@ -125,9 +128,12 @@ app.use(cors({
 app.use(cookieParser());
 app.use(express.json({
   limit: '10mb',
+  // Inbound requests are not compressed by supported browser/mobile/webhook clients.
+  // Reject Content-Encoding before body-parser's vulnerable decompression path.
+  inflate: false,
   verify: (req: any, _res, buf) => { req.rawBody = buf },
 }));
-app.use(express.urlencoded({ extended: false }));
+app.use(express.urlencoded({ extended: false, inflate: false }));
 app.use(csrfProtection);
 
 function limitFromEnv(name: string, fallback: number): number {
@@ -268,8 +274,8 @@ app.use('/api/academies', academiesRouter);
 app.use('/api/lecturers', lecturersRouter);
 app.use('/api/ai', aiRouter);
 app.use('/api/guest', guestRouter);
-app.use('/api/analytics', analyticsRouter);
 app.use('/api/analytics', ecosystemRouter);
+app.use('/api/analytics', analyticsRouter);
 app.use('/api/compliance', complianceRouter);
 app.use('/api/notifications', notificationsRouter);
 app.use('/api/files', filesRouter);
@@ -284,6 +290,9 @@ app.use('/api/crm', chairsRouter);
 app.use('/api/lab-orders', labRouter);
 app.use('/api/community', communityRouter);
 app.use('/api/public', publicRouter);
+app.use('/api/public', publicDiagnosticsBookingRouter);
+app.use('/api/public', publicDentalLabRouter);
+app.use('/api/public', diagnosticBookingReferralRouter);
 app.use('/api/profile', profileRouter);
 app.use('/api/jobs', jobsRouter);
 app.use('/api/ops/suppliers', opsSuppliersRouter);

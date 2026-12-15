@@ -16,7 +16,7 @@ async function login(page: Page, role = 'owner') {
   });
   await page.reload();
   await page.goto(`${BASE}/login?role=${role}`);
-  await page.locator('input[autocomplete="username"]').fill(OWNER_EMAIL);
+  await page.locator('input[type="email"]').fill(OWNER_EMAIL);
   await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
   await page.getByRole('button', { name: 'Войти в DentVision' }).click();
   await page.waitForURL(/\/ai(?:$|[?#])/, { timeout: 20000 });

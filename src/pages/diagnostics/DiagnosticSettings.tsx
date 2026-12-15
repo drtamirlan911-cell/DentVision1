@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Navigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Settings, Save } from 'lucide-react';
@@ -10,6 +11,7 @@ import { useToast } from '@/components/ui/ds/Toast';
 import { QueryError } from '@/components/ui/ds/QueryError';
 import { useAuth } from '@/store/auth.store';
 import * as api from '@/utils/api';
+import { getDiagnosticsSettingsRedirect } from '@/lib/workspaceNavigation';
 
 const DEFAULT_FORM = {
   defaultCategory: '3D' as '3D' | 'LABORATORY',
@@ -19,14 +21,19 @@ const DEFAULT_FORM = {
 };
 
 export default function DiagnosticSettings() {
-  const { clinic } = useAuth();
+  const { clinic, activeWorkspace } = useAuth();
   const toast = useToast();
   const [form, setForm] = useState(DEFAULT_FORM);
+  const settingsRedirect = getDiagnosticsSettingsRedirect({
+    scopeType: activeWorkspace?.scopeType,
+    roleKey: activeWorkspace?.roleKey,
+    role: activeWorkspace?.role,
+  });
 
   const settingsQuery = useQuery({
     queryKey: ['clinic-settings', clinic?.id],
     queryFn: () => api.getClinicSettings(clinic!.id),
-    enabled: !!clinic?.id,
+    enabled: !!clinic?.id && !settingsRedirect,
   });
   const { data, isLoading } = settingsQuery;
 
@@ -39,6 +46,8 @@ export default function DiagnosticSettings() {
     onSuccess: () => toast.success('Настройки сохранены'),
     onError: (e: Error) => toast.error(e.message),
   });
+
+  if (settingsRedirect) return <Navigate to={settingsRedirect} replace />;
 
   // Сохранение подмешивает диагностику в остальные настройки клиники:
   // `{ ...(data?.settings || {}), diagnostics: form }`. Если запрос не дошёл,

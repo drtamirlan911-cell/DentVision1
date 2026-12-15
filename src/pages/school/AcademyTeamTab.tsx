@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Check, Copy, GraduationCap, Mail, Trash2, UserPlus, Users, X } from 'lucide-react'
+import { Check, Copy, GraduationCap, Mail, Trash2, UserPlus, Users, X, ShieldCheck } from 'lucide-react'
 
 import * as api from '@/utils/api'
 import { Badge } from '@/components/ui/ds/Badge'
@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/ds/Input'
 import { ListSkeleton } from '@/components/ui/ds/Skeleton'
 import { useToast } from '@/components/ui/ds/Toast'
 import { ConfirmModal } from '@/components/ui/ds/Modal'
+import { MemberAccessDialog } from '@/components/team/MemberAccessDialog'
 
 interface AcademyLecturer {
   id: string
@@ -60,6 +61,7 @@ export default function AcademyTeamTab({ organizationId }: { organizationId: str
   const [busyId, setBusyId] = useState<string | null>(null)
   const [copiedCode, setCopiedCode] = useState<string | null>(null)
   const [lecturerToRemove, setLecturerToRemove] = useState<AcademyLecturer | null>(null)
+  const [accessLecturer, setAccessLecturer] = useState<AcademyLecturer | null>(null)
   const generation = useRef(0)
 
   const load = useCallback(async () => {
@@ -230,6 +232,15 @@ export default function AcademyTeamTab({ organizationId }: { organizationId: str
                     <Badge variant={lecturer.level === 'new' ? 'warning' : 'outline'}>{lecturerLevelLabel(lecturer.level)}</Badge>
                     <Button
                       size="xs"
+                      variant="secondary"
+                      className="min-h-10"
+                      onClick={() => setAccessLecturer(lecturer)}
+                      aria-label={`Настроить права преподавателя ${name}`}
+                    >
+                      <ShieldCheck size={14} /> Права
+                    </Button>
+                    <Button
+                      size="xs"
                       variant="danger"
                       className="min-h-10"
                       loading={busyId === lecturer.id}
@@ -289,6 +300,12 @@ export default function AcademyTeamTab({ organizationId }: { organizationId: str
           )}
         </CardContent>
       </Card>
+      <MemberAccessDialog
+        open={Boolean(accessLecturer)}
+        onClose={() => setAccessLecturer(null)}
+        userId={accessLecturer?.userId || null}
+        memberName={[accessLecturer?.firstName, accessLecturer?.lastName].filter(Boolean).join(' ') || accessLecturer?.email || 'Преподаватель'}
+      />
       <ConfirmModal
         open={Boolean(lecturerToRemove)}
         onClose={() => setLecturerToRemove(null)}

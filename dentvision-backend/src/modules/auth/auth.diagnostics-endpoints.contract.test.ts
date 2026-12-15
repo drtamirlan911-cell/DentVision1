@@ -14,13 +14,26 @@ describe('auth and diagnostics endpoint security contracts', () => {
     : null;`);
     expect(authMe).not.toContain('const activeMembership = memberships[0] || null;');
   });
-  it('rotates only the current session on clinic switch and supports explicit context clearing', () => {
+  it('rotates only the current session on clinic switch and clears platform-owner context safely', () => {
     expect((auth.match(/authRouter\.post\('\/switch-clinic'/g) || [])).toHaveLength(1);
     expect(auth).toContain("authRouter.post('/switch-clinic', authenticate");
-    expect(auth).toContain('requestedClinicId === undefined ? user.memberships[0]?.clinicId : requestedClinicId');
+    expect(auth).toContain('const rawClinicId = req.body?.clinicId');
+    expect(auth).toContain("const clinicId = typeof rawClinicId === 'string' && rawClinicId.trim() ? rawClinicId.trim() : null;");
+    expect(auth).toContain('const sessionId = req.user?.sessionId');
+    expect(auth).toContain('if (!sessionId) return res.status(401)');
+    expect(auth).toContain('const data = await buildSignInPayload(user, req, res, clinicId, sessionId)');
+    expect(auth).toContain('const clearContext = requestedClinicId === null');
+    expect(auth).toContain("['SUPERADMIN', 'PLATFORM_OWNER'].includes(user.role)");
+    expect(auth).toContain('const contextClinicId = requestedClinicId === undefined');
+    expect(auth).toContain("['SUPERADMIN', 'PLATFORM_OWNER'].includes(user.role) ? undefined : user.memberships[0]?.clinicId");
+    expect(auth).toContain('const authContext = clearContext');
+    expect(auth).toContain('await resolveAuthContext(user.id, { clearContext: true })');
     expect(auth).toContain('contextClinicId === undefined');
     expect(auth).toContain('await resolveAuthContext(user.id)');
     expect(auth).toContain('await resolveAuthContext(user.id, { clinicId: contextClinicId })');
+    expect(auth).toContain('const session = rotateSessionId');
+    expect(auth).toContain('await prisma.$transaction(async (tx) => {');
+    expect(auth).toContain("await createSession(user.id, req.ip, req.headers['user-agent'], tx)");
     expect(auth).toContain('expireSession(rotateSessionId, user.id, tx)');
     expect(auth).toContain('await auditFromReq(req, {');
     expect(auth).toContain('previousClinicId: req.user?.clinicId ?? null');

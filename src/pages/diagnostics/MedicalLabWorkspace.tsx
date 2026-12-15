@@ -8,14 +8,16 @@ import { Badge } from '@/components/ui/ds/Badge';
 import { Button } from '@/components/ui/ds/Button';
 import { PageHeader } from '@/components/ui/ds/StatCard';
 import { QueryError } from '@/components/ui/ds/QueryError';
+import { PaymentQrPanel } from '@/components/payments/PaymentQrPanel';
 import { useEcosystemUrlContext } from '@/hooks/useEcosystemUrlContext';
 import { useAuth } from '@/store/auth.store';
 import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail';
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
+import { apiRequest, createPayment, confirmPayment, getPayment } from '@/utils/api';
 import { buildMedicalLabWorkspaceCacheScope, filterMedicalLabOrdersByQueue, isMedicalLabWorkspaceScope, resolveMedicalLabDefaultQueue, resolveMedicalLabQueueSelection, resolveMedicalLabQueueViews, resolveMedicalLabRoleGuide } from '@/lib/medicalLabWorkspaceRole';
-import { assignMedicalLabOrder, createMedicalLabAliquot, createMedicalLabOrder, createMedicalLabSpecimen, getMedicalLabCapabilities, getMedicalLabFinance, getMedicalLabOrder, listMedicalLabAssignmentCandidates, listMedicalLabOrders, performMedicalLabQualityControl, requestMedicalLabPayout, revokeMedicalLabOrderAssignment, saveMedicalLabInterpretation, saveMedicalLabResults, scanMedicalLabSpecimen, updateMedicalLabStatus, verifyMedicalLabOrder, type MedicalLabAssignmentRole, type MedicalLabOrder, type MedicalLabStatus } from '@/utils/medicalLabApi';
+import { assignMedicalLabOrder, createMedicalLabAliquot, createMedicalLabOrder, createMedicalLabSpecimen, createMedicalLabWalkInIntake, convertMedicalLabDirectIntake, configureMedicalLabDirectOrderingPolicy, getMedicalLabCapabilities, getMedicalLabDirectIntakeCatalog, getMedicalLabFinance, getMedicalLabOrder, listMedicalLabAssignmentCandidates, listMedicalLabDirectIntakes, listMedicalLabOrders, performMedicalLabQualityControl, requestMedicalLabPayout, revokeMedicalLabOrderAssignment, saveMedicalLabInterpretation, saveMedicalLabResults, scanMedicalLabSpecimen, updateMedicalLabDirectIntakeStatus, updateMedicalLabStatus, verifyMedicalLabOrder, type MedicalLabAssignmentRole, type MedicalLabDirectIntakeStatus, type MedicalLabOrder, type MedicalLabPayment, type MedicalLabStatus } from '@/utils/medicalLabApi';
 
 const STAGES: Array<{ id: MedicalLabStatus; label: string }> = [
   { id: 'ordered', label: 'Направлено' }, { id: 'sample_collected', label: 'Материал взят' }, { id: 'received', label: 'Принято' }, { id: 'processing', label: 'Исследование' }, { id: 'result_ready', label: 'Результат' }, { id: 'verified', label: 'Проверено' },
@@ -62,6 +64,8 @@ export default function MedicalLabWorkspace() {
   });
   const medicalLabCapabilities = capabilitiesQuery.data?.capabilities ?? [];
   const canReadFinance = medicalLabCapabilities.includes('finance.read');
+  const canReadDirectIntakes = medicalLabCapabilities.includes('intake.read');
+  const canManageDirectIntakes = medicalLabCapabilities.includes('intake.manage');
   const canManageFinance = medicalLabCapabilities.includes('finance.manage');
   const canReadOperations = medicalLabCapabilities.some((capability) =>
     ['specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'result.write', 'result.verify', 'result.interpret', 'quality.perform'].includes(capability),
@@ -121,6 +125,18 @@ export default function MedicalLabWorkspace() {
   const [barcodeScan, setBarcodeScan] = useState('');
   const [scanNote, setScanNote] = useState('');
   const [resultDrafts, setResultDrafts] = useState<Record<string, string>>({});
+  const [intakeCustomerName, setIntakeCustomerName] = useState('');
+  const [intakeCustomerPhone, setIntakeCustomerPhone] = useState('');
+  const [intakeTestId, setIntakeTestId] = useState('');
+  const [intakeBranchId, setIntakeBranchId] = useState('');
+  const [intakePrivacyAccepted, setIntakePrivacyAccepted] = useState(false);
+  const [directPolicyDrafts, setDirectPolicyDrafts] = useState<Record<string, { directOrderingEnabled: boolean; prescriptionRequired: boolean; preparationInstructions: string }>>({});
+  const [conversionIntakeId, setConversionIntakeId] = useState<string | null>(null);
+  const [conversionSpecimenType, setConversionSpecimenType] = useState('');
+  const [conversionIdentityVerified, setConversionIdentityVerified] = useState(false);
+  const [conversionPreparationConfirmed, setConversionPreparationConfirmed] = useState(false);
+  const [createdDirectPayment, setCreatedDirectPayment] = useState<MedicalLabPayment | null>(null);
+  const [directRefundDrafts, setDirectRefundDrafts] = useState<Record<string, { reason: string; idempotencyKey: string }>>({});
   useEffect(() => {
     setSelectedId(null);
     setValidatorCandidateId('');
@@ -131,10 +147,39 @@ export default function MedicalLabWorkspace() {
     setBarcodeScan('');
     setScanNote('');
     setPayoutAmount('');
+    setIntakeCustomerName('');
+    setIntakeCustomerPhone('');
+    setIntakeTestId('');
+    setIntakeBranchId('');
+    setIntakePrivacyAccepted(false);
+    setDirectPolicyDrafts({});
+    setConversionIntakeId(null);
+    setConversionSpecimenType('');
+    setConversionIdentityVerified(false);
+    setConversionPreparationConfirmed(false);
+    setCreatedDirectPayment(null);
   }, [workspaceCacheScope]);
   const [creating, setCreating] = useState(false);
   const listQuery = useQuery({ queryKey: ['medical-lab-orders', workspaceCacheScope, context.patientId, context.caseId], queryFn: () => listMedicalLabOrders({ patientId: context.patientId || undefined, caseId: context.caseId || undefined }), enabled: isLaboratoryWorkspace && canReadOperations });
   const detailQuery = useQuery({ queryKey: ['medical-lab-order', workspaceCacheScope, selectedId], queryFn: () => getMedicalLabOrder(selectedId!), enabled: isLaboratoryWorkspace && canReadOperations && !!selectedId });
+  const directIntakeCatalogQuery = useQuery({ queryKey: ['medical-lab-direct-intake-catalog', workspaceCacheScope], queryFn: getMedicalLabDirectIntakeCatalog, enabled: isLaboratoryWorkspace && canReadDirectIntakes });
+  const directIntakesQuery = useQuery({ queryKey: ['medical-lab-direct-intakes', workspaceCacheScope], queryFn: listMedicalLabDirectIntakes, enabled: isLaboratoryWorkspace && canReadDirectIntakes });
+  const canConfigureDirectOrders = medicalLabCapabilities.includes('intake.configure');
+  useEffect(() => {
+    const tests = directIntakeCatalogQuery.data?.tests || [];
+    if (!tests.length) return;
+    setDirectPolicyDrafts((current) => {
+      const next = { ...current };
+      tests.forEach((test) => {
+        if (!next[test.id]) next[test.id] = {
+          directOrderingEnabled: test.directOrderingEnabled,
+          prescriptionRequired: test.prescriptionRequired,
+          preparationInstructions: test.preparationInstructions || '',
+        };
+      });
+      return next;
+    });
+  }, [directIntakeCatalogQuery.data?.tests, workspaceCacheScope]);
   const canAssignOrders = medicalLabCapabilities.includes('order.assign');
   const validatorCandidatesQuery = useQuery({
     queryKey: ['medical-lab-assignment-candidates', workspaceCacheScope, 'validator'],
@@ -147,6 +192,79 @@ export default function MedicalLabWorkspace() {
     enabled: isLaboratoryWorkspace && canAssignOrders && !!selectedId && detailQuery.data?.order.status === 'verified' && !detailQuery.data?.order.interpretation?.trim(),
   });
   const refresh = () => { queryClient.invalidateQueries({ queryKey: ['medical-lab-orders', workspaceCacheScope] }); if (selectedId) queryClient.invalidateQueries({ queryKey: ['medical-lab-order', workspaceCacheScope, selectedId] }); };
+
+  const createDirectOrderPaymentMutation = useMutation({
+    mutationFn: ({ orderId, amountMinor, title }: { orderId: string; amountMinor: string; title: string }) =>
+      createPayment({
+        amountMinor,
+        refType: 'medical_lab_order',
+        refId: orderId,
+        meta: { title },
+      }),
+    onSuccess: (result: any, variables) => {
+      const payment = result?.data?.payment || result?.data || result?.payment || result;
+      setCreatedDirectPayment(payment);
+      queryClient.invalidateQueries({ queryKey: ['medical-lab-order', workspaceCacheScope, variables.orderId] });
+    },
+    onError: (_error, variables) => {
+      // A provider timeout returns a reserved payment id. Refetch the exact
+      // order before enabling another invoice; the server deliberately keeps
+      // the intent pending for operator reconciliation.
+      queryClient.invalidateQueries({ queryKey: ['medical-lab-order', workspaceCacheScope, variables.orderId] });
+      queryClient.invalidateQueries({ queryKey: ['medical-lab-orders', workspaceCacheScope] });
+    },
+  });
+  const confirmDirectOrderPaymentMutation = useMutation({
+    mutationFn: async () => {
+      const paymentId = String(createdDirectPayment?.id || selected?.payment?.id || '');
+      if (!paymentId) throw new Error('Не найден идентификатор платежа');
+      return confirmPayment(paymentId);
+    },
+    onSuccess: (result: any) => {
+      const payment = result?.data?.payment || result?.data || result?.payment || result;
+      if (payment?.settled || payment?.status === 'paid') setCreatedDirectPayment(null);
+      else if (payment?.id) setCreatedDirectPayment((current: any) => ({ ...(current || {}), ...payment }));
+      refresh();
+    },
+  });
+
+  const refreshDirectOrderPaymentMutation = useMutation({
+    mutationFn: (paymentId: string) => getPayment(paymentId),
+    onSuccess: (result: any) => {
+      const payment = result?.data?.payment || result?.data || result?.payment || result;
+      if (payment?.id) {
+        setCreatedDirectPayment({
+          id: String(payment.id),
+          status: String(payment.status || 'pending'),
+          amountMinor: String(payment.amountMinor ?? payment.amount ?? ''),
+          qr: typeof payment.qr === 'string' ? payment.qr : payment.meta?.qr || null,
+          externalId: payment.externalId || null,
+          createdAt: payment.createdAt,
+          providerStatus: payment.providerStatus || null,
+          providerProvisioning: payment.providerProvisioning || payment.meta?.providerProvisioning || null,
+        });
+      }
+      refresh();
+    },
+  });
+  const refundDirectOrderPaymentMutation = useMutation({
+    mutationFn: ({ paymentId, reason, idempotencyKey }: {
+      paymentId: string; reason: string; idempotencyKey: string;
+    }) => apiRequest(`/api/payments/${encodeURIComponent(paymentId)}/refund`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
+      body: JSON.stringify({ reason }),
+    }),
+    onSuccess: (_result, variables) => {
+      setDirectRefundDrafts((current) => {
+        const next = { ...current };
+        delete next[variables.paymentId];
+        return next;
+      });
+      setCreatedDirectPayment(null);
+      refresh();
+    },
+  });
   const assignmentMutation = useMutation({
     mutationFn: ({ id, role, assigneeUserId }: { id: string; role: MedicalLabAssignmentRole; assigneeUserId: string }) =>
       assignMedicalLabOrder(id, role, assigneeUserId),
@@ -187,6 +305,54 @@ export default function MedicalLabWorkspace() {
       createMedicalLabAliquot(id, specimenId, { containerType: 'Пробирка аликвоты', location: specimenLocation }),
     onSuccess: refresh,
   });
+  const refreshDirectIntakes = () => queryClient.invalidateQueries({ queryKey: ['medical-lab-direct-intakes', workspaceCacheScope] });
+  const walkInIntakeMutation = useMutation({
+    mutationFn: () => createMedicalLabWalkInIntake({
+      customerName: intakeCustomerName.trim(),
+      customerPhone: intakeCustomerPhone.trim(),
+      testId: intakeTestId,
+      branchId: intakeBranchId || directIntakeCatalogQuery.data?.defaultBranchId || undefined,
+      privacyNoticeAccepted: true,
+    }),
+    onSuccess: () => {
+      setIntakeCustomerName('');
+      setIntakeCustomerPhone('');
+      setIntakeTestId('');
+      setIntakePrivacyAccepted(false);
+      refreshDirectIntakes();
+    },
+  });
+  const directIntakeStatusMutation = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: Exclude<MedicalLabDirectIntakeStatus, 'pending' | 'converted'> }) =>
+      updateMedicalLabDirectIntakeStatus(id, status),
+    onSuccess: refreshDirectIntakes,
+  });
+  const directPolicyMutation = useMutation({
+    mutationFn: ({ testId, policy }: { testId: string; policy: { directOrderingEnabled: boolean; prescriptionRequired: boolean; preparationInstructions: string } }) =>
+      configureMedicalLabDirectOrderingPolicy(testId, policy),
+    onSuccess: (saved) => {
+      setDirectPolicyDrafts((current) => ({ ...current, [saved.id]: {
+        directOrderingEnabled: saved.directOrderingEnabled,
+        prescriptionRequired: saved.prescriptionRequired,
+        preparationInstructions: saved.preparationInstructions || '',
+      } }));
+      queryClient.invalidateQueries({ queryKey: ['medical-lab-direct-intake-catalog', workspaceCacheScope] });
+    },
+  });
+  const directOrderConversionMutation = useMutation({
+    mutationFn: ({ intakeId, specimenType, identityVerified, preparationConfirmed }: { intakeId: string; specimenType: string; identityVerified: true; preparationConfirmed: boolean }) =>
+      convertMedicalLabDirectIntake(intakeId, { specimenType, identityVerified, preparationConfirmed }),
+    onSuccess: (order) => {
+      setConversionIntakeId(null);
+      setConversionSpecimenType('');
+      setConversionIdentityVerified(false);
+      setConversionPreparationConfirmed(false);
+      setCreatedDirectPayment(null);
+      setSelectedId(order.id);
+      refreshDirectIntakes();
+      refresh();
+    },
+  });
   const createMutation = useMutation({ mutationFn: () => createMedicalLabOrder({ patientId: context.patientId || undefined, treatmentCaseId: context.caseId || undefined, specimenType: specimenType || undefined, tests: [{ name: testName.trim() }] }), onSuccess: (order) => { setSelectedId(order.id); setTestName(''); setSpecimenType(''); setCreating(false); refresh(); } });
   const orders = listQuery.data ?? EMPTY_ORDERS;
   const selected = detailQuery.data;
@@ -197,6 +363,19 @@ export default function MedicalLabWorkspace() {
       assignment.assignmentRole === role && assignment.assigneeUserId === user?.id,
     );
   const activeLabScope = selected?.isLaboratoryWorkspace ?? isLaboratoryWorkspace;
+
+  const directOrder = Boolean(selected?.order && !selected.order.clinicId
+    && selected.order.source && selected.order.source !== 'CLINIC_REFERRAL' && activeLabScope);
+  const directOrderAmountMinor = useMemo(() => {
+    if (!selected?.tests?.length || selected.tests.some((test) => test.priceMinor === null || test.priceMinor === undefined)) return null;
+    try {
+      return selected.tests.reduce((sum, test) => sum + BigInt(String(test.priceMinor)), 0n).toString();
+    } catch {
+      return null;
+    }
+  }, [selected?.tests]);
+  const directOrderTitle = selected?.tests?.map((test) => test.name).filter(Boolean).join(', ') || 'Лабораторное исследование';
+  const displayedDirectPayment = createdDirectPayment || selected?.payment || null;
   const qualityControl = selected?.order?.metadata && typeof selected.order.metadata === 'object'
     ? (selected.order.metadata as Record<string, any>).qualityControl
     : null;
@@ -268,6 +447,194 @@ export default function MedicalLabWorkspace() {
           steps={roleGuide.steps}
         />
       )}
+      {isLaboratoryWorkspace && activeSection === 'operations' && canReadDirectIntakes && (
+        <section id="medical-lab-direct-intake" aria-label="Прямой приём лаборатории" className="space-y-3">
+          <Card className="border-bdr-subtle bg-surface-1 p-5 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div className="text-sm font-semibold text-txt-primary">Прямые обращения клиентов</div>
+                <p className="mt-1 text-xs text-txt-muted">Отдельная очередь лаборатории для клиентов без направления из клиники. Канал: приём на стойке (WALK_IN).</p>
+              </div>
+              <Badge>{(directIntakesQuery.data || []).length} обращений</Badge>
+            </div>
+            <div className="rounded-lg border border-bdr-subtle bg-surface-2 p-3 text-xs text-txt-secondary">
+              Регистрация обращения не создаёт медицинское направление и не разрешает проведение анализа. Перед оформлением заказа сотрудник обязан проверить требования к назначению врача, подготовке и клинической допустимости выбранного теста.
+            </div>
+            {canManageDirectIntakes && (
+              <div className="grid gap-3 md:grid-cols-2">
+                <label className="space-y-1 text-xs text-txt-secondary">
+                  <span>ФИО клиента</span>
+                  <input value={intakeCustomerName} onChange={(event) => setIntakeCustomerName(event.target.value)} maxLength={120} autoComplete="name" className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" placeholder="Имя и фамилия" />
+                </label>
+                <label className="space-y-1 text-xs text-txt-secondary">
+                  <span>Телефон для связи</span>
+                  <input value={intakeCustomerPhone} onChange={(event) => setIntakeCustomerPhone(event.target.value)} maxLength={24} type="tel" autoComplete="tel" className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" placeholder="+7 7xx xxx xx xx" />
+                </label>
+                <label className="space-y-1 text-xs text-txt-secondary">
+                  <span>Тест из активного каталога</span>
+                  <select value={intakeTestId} onChange={(event) => setIntakeTestId(event.target.value)} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary">
+                    <option value="">Выберите анализ</option>
+                    {(directIntakeCatalogQuery.data?.tests || []).map((test) => (
+                      <option key={test.id} value={test.id}>{test.name} · {formatMinor(test.priceMinor)}</option>
+                    ))}
+                  </select>
+                </label>
+                {(directIntakeCatalogQuery.data?.branches || []).length > 1 && (
+                  <label className="space-y-1 text-xs text-txt-secondary">
+                    <span>Филиал</span>
+                    <select value={intakeBranchId || directIntakeCatalogQuery.data?.defaultBranchId || ''} onChange={(event) => setIntakeBranchId(event.target.value)} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary">
+                      <option value="">Выберите филиал</option>
+                      {(directIntakeCatalogQuery.data?.branches || []).map((branch) => (
+                        <option key={branch.id} value={branch.id}>{branch.name}{branch.isDefault ? ' · основной' : ''}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {(directIntakeCatalogQuery.data?.branches || []).length === 0 && !directIntakeCatalogQuery.isPending && (
+                  <p className="text-xs text-error">Нет активного филиала. Создайте филиал в настройках организации перед регистрацией обращений.</p>
+                )}
+                <label className="flex min-h-11 items-center gap-3 text-xs text-txt-secondary md:col-span-2">
+                  <input type="checkbox" checked={intakePrivacyAccepted} onChange={(event) => setIntakePrivacyAccepted(event.target.checked)} className="h-9 w-9 min-h-9 min-w-9 shrink-0" />
+                  <span className="min-w-0 leading-6">Клиент уведомлён об обработке контактных данных. <a href="/privacy" className="inline-flex min-h-9 min-w-9 items-center justify-center rounded px-1 underline">Политика конфиденциальности</a>.</span>
+                </label>
+                <div className="md:col-span-2">
+                  <Button
+                    disabled={!intakeCustomerName.trim() || !intakeCustomerPhone.trim() || !intakeTestId || !intakePrivacyAccepted
+                      || walkInIntakeMutation.isPending
+                      || !(intakeBranchId || directIntakeCatalogQuery.data?.defaultBranchId)}
+                    onClick={() => walkInIntakeMutation.mutate()}
+                  >
+                    {walkInIntakeMutation.isPending ? 'Регистрируем…' : 'Зарегистрировать прямое обращение'}
+                  </Button>
+                  {walkInIntakeMutation.isError && <p role="alert" className="mt-2 text-xs text-error">{walkInIntakeMutation.error instanceof Error ? walkInIntakeMutation.error.message : 'Не удалось зарегистрировать обращение.'}</p>}
+                  {directIntakeCatalogQuery.isError && <p role="alert" className="mt-2 text-xs text-error">Не удалось загрузить каталог услуг и филиалы лаборатории.</p>}
+                </div>
+              </div>
+            )}
+            {canConfigureDirectOrders && (
+              <div className="border-t border-bdr-subtle pt-3 space-y-3">
+                <div>
+                  <div className="text-xs font-semibold text-txt-secondary">Правила самостоятельного заказа по анализам</div>
+                  <p className="mt-1 text-xs text-txt-muted">По умолчанию самостоятельный заказ запрещён. Включайте его только для анализов, для которых не требуется назначение врача и это подтверждено правилами лаборатории.</p>
+                </div>
+                {(directIntakeCatalogQuery.data?.tests || []).map((test) => {
+                  const draft = directPolicyDrafts[test.id] || {
+                    directOrderingEnabled: test.directOrderingEnabled,
+                    prescriptionRequired: test.prescriptionRequired,
+                    preparationInstructions: test.preparationInstructions || '',
+                  };
+                  return (
+                    <div key={test.id} className="rounded-lg border border-bdr-subtle p-3 space-y-2">
+                      <div className="text-sm font-medium text-txt-primary">{test.name}</div>
+                      <div className="flex flex-wrap gap-4 text-xs text-txt-secondary">
+                        <label className="flex items-center gap-2">
+                          <input type="checkbox" checked={draft.prescriptionRequired} onChange={(event) => setDirectPolicyDrafts((current) => ({ ...current, [test.id]: { ...draft, prescriptionRequired: event.target.checked } }))} />
+                          Требуется назначение врача
+                        </label>
+                        <label className="flex items-center gap-2">
+                          <input type="checkbox" checked={draft.directOrderingEnabled} onChange={(event) => setDirectPolicyDrafts((current) => ({ ...current, [test.id]: { ...draft, directOrderingEnabled: event.target.checked } }))} />
+                          Разрешить самостоятельный заказ
+                        </label>
+                      </div>
+                      <label className="block space-y-1 text-xs text-txt-secondary">
+                        <span>Инструкция по подготовке клиента</span>
+                        <textarea value={draft.preparationInstructions} maxLength={1500} onChange={(event) => setDirectPolicyDrafts((current) => ({ ...current, [test.id]: { ...draft, preparationInstructions: event.target.value } }))} className="min-h-16 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 py-2 text-sm text-txt-primary" placeholder="Например, натощак 8 часов. Оставьте пустым, если подготовка не нужна." />
+                      </label>
+                      <Button size="sm" disabled={directPolicyMutation.isPending || (draft.directOrderingEnabled && draft.prescriptionRequired)} onClick={() => directPolicyMutation.mutate({ testId: test.id, policy: draft })}>Сохранить правила анализа</Button>
+                      {draft.directOrderingEnabled && draft.prescriptionRequired && <p className="text-xs text-error">Нельзя разрешить самостоятельный заказ, пока требуется назначение врача.</p>}
+                    </div>
+                  );
+                })}
+                {directPolicyMutation.isError && <p role="alert" className="text-xs text-error">{directPolicyMutation.error instanceof Error ? directPolicyMutation.error.message : 'Не удалось сохранить политику анализа.'}</p>}
+              </div>
+            )}
+            <div className="border-t border-bdr-subtle pt-3">
+              <div className="mb-2 text-xs font-semibold text-txt-secondary">Очередь обращений</div>
+              {directIntakesQuery.isPending ? (
+                <p className="text-xs text-txt-muted">Загружаем обращения…</p>
+              ) : directIntakesQuery.isError ? (
+                <p role="alert" className="text-xs text-error">Не удалось загрузить очередь прямых обращений.</p>
+              ) : (directIntakesQuery.data || []).length === 0 ? (
+                <p className="text-xs text-txt-muted">Пока нет обращений, зарегистрированных напрямую в лаборатории.</p>
+              ) : (
+                <div className="space-y-2">
+                  {(directIntakesQuery.data || []).map((intake) => {
+                    const directEligible = intake.directOrderingEnabled === true && intake.prescriptionRequired === false;
+                    const preparationRequired = Boolean(intake.preparationInstructions?.trim());
+                    const isConverting = conversionIntakeId === intake.id;
+                    return (
+                      <div key={intake.id} className="rounded-xl border border-bdr-subtle p-3 space-y-3">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-medium text-txt-primary">{intake.customerName}</span>
+                              <Badge variant={intake.status === 'contacted' || intake.status === 'converted' ? 'success' : intake.status === 'pending' ? 'warning' : 'error'}>
+                                {intake.status === 'pending' ? 'Новое' : intake.status === 'contacted' ? 'Связались' : intake.status === 'converted' ? 'Заказ оформлен' : intake.status === 'rejected' ? 'Отклонено' : 'Отменено'}
+                              </Badge>
+                            </div>
+                            <div className="mt-1 text-xs text-txt-muted">{intake.customerPhone} · {intake.testNameSnapshot}</div>
+                            <div className="mt-1 text-xs text-txt-muted">{intake.branchName || 'Филиал'} · {formatMinor(intake.priceMinorSnapshot || '0')} · {new Date(intake.createdAt).toLocaleString('ru-RU')}</div>
+                          </div>
+                          {canManageDirectIntakes && intake.status === 'pending' && (
+                            <div className="flex shrink-0 flex-wrap gap-2">
+                              <Button size="sm" disabled={directIntakeStatusMutation.isPending} onClick={() => directIntakeStatusMutation.mutate({ id: intake.id, status: 'contacted' })}>Связались</Button>
+                              <Button size="sm" variant="outline" disabled={directIntakeStatusMutation.isPending} onClick={() => directIntakeStatusMutation.mutate({ id: intake.id, status: 'rejected' })}>Отклонить</Button>
+                            </div>
+                          )}
+                          {canManageDirectIntakes && intake.status === 'contacted' && directEligible && (
+                            <Button size="sm" onClick={() => {
+                              setConversionIntakeId(isConverting ? null : intake.id);
+                              setConversionSpecimenType('');
+                              setConversionIdentityVerified(false);
+                              setConversionPreparationConfirmed(false);
+                            }}>Оформить заказ</Button>
+                          )}
+                          {canManageDirectIntakes && intake.status === 'contacted' && !directEligible && (
+                            <span className="text-xs text-txt-muted">Самостоятельный заказ закрыт: требуется назначение врача или настройка владельца лаборатории.</span>
+                          )}
+                          {intake.status === 'converted' && intake.convertedOrderId && (
+                            <Button size="sm" variant="outline" onClick={() => { setCreatedDirectPayment(null); setSelectedId(intake.convertedOrderId!); }}>Открыть заказ</Button>
+                          )}
+                        </div>
+                        {isConverting && directEligible && (
+                          <div className="rounded-lg bg-surface-2 p-3 space-y-3">
+                            {preparationRequired && (
+                              <div className="text-xs text-txt-secondary">
+                                <div className="font-semibold">Подготовка</div>
+                                <p className="mt-1">{intake.preparationInstructions}</p>
+                              </div>
+                            )}
+                            <label className="block space-y-1 text-xs text-txt-secondary">
+                              <span>Тип биоматериала</span>
+                              <input value={conversionSpecimenType} maxLength={120} onChange={(event) => setConversionSpecimenType(event.target.value)} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" placeholder="Например, венозная кровь" />
+                            </label>
+                            <label className="flex items-start gap-2 text-xs text-txt-secondary">
+                              <input type="checkbox" checked={conversionIdentityVerified} onChange={(event) => setConversionIdentityVerified(event.target.checked)} className="mt-0.5 h-4 w-4" />
+                              Личность клиента сверена сотрудником с документом. Реквизиты документа в приложении не сохраняются.
+                            </label>
+                            {preparationRequired && (
+                              <label className="flex items-start gap-2 text-xs text-txt-secondary">
+                                <input type="checkbox" checked={conversionPreparationConfirmed} onChange={(event) => setConversionPreparationConfirmed(event.target.checked)} className="mt-0.5 h-4 w-4" />
+                                Клиент ознакомлен с требованиями подготовки.
+                              </label>
+                            )}
+                            <Button size="sm" disabled={!conversionSpecimenType.trim() || !conversionIdentityVerified || (preparationRequired && !conversionPreparationConfirmed) || directOrderConversionMutation.isPending} onClick={() => directOrderConversionMutation.mutate({
+                              intakeId: intake.id, specimenType: conversionSpecimenType.trim(),
+                              identityVerified: true, preparationConfirmed: conversionPreparationConfirmed,
+                            })}>{directOrderConversionMutation.isPending ? 'Оформляем…' : 'Подтвердить и создать заказ'}</Button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              {directIntakeStatusMutation.isError && <p role="alert" className="mt-2 text-xs text-error">{directIntakeStatusMutation.error instanceof Error ? directIntakeStatusMutation.error.message : 'Не удалось изменить статус обращения.'}</p>}
+              {directOrderConversionMutation.isError && <p role="alert" className="mt-2 text-xs text-error">{directOrderConversionMutation.error instanceof Error ? directOrderConversionMutation.error.message : 'Не удалось оформить заказ.'}</p>}
+            </div>
+          </Card>
+        </section>
+      )}
       {isLaboratoryWorkspace && canReadOperations && activeSection === 'operations' && queueViews.length > 0 && (
         <div role="group" aria-label="Рабочие очереди медицинской лаборатории" className="flex flex-wrap gap-2">
           {queueViews.map((view) => {
@@ -311,15 +678,153 @@ export default function MedicalLabWorkspace() {
                 className="py-10"
               />
             )}
-            {visibleOrders.map((order) => <button key={order.id} type="button" onClick={() => { setSelectedId(order.id); setValidatorCandidateId(''); setDoctorCandidateId(''); }} className={`w-full px-5 py-4 text-left transition hover:bg-surface-2 ${selectedId === order.id ? 'bg-surface-2' : ''}`}><div className="flex items-start justify-between gap-4"><div className="min-w-0"><div className="truncate text-sm font-medium text-txt-primary">{order.specimenType || 'Биоматериал не указан'}</div><div className="mt-1 text-xs text-txt-muted">{order.patientId ? `Пациент ${order.patientId.slice(0, 8)}` : 'Без пациента'}{order.treatmentCaseId ? ` · Кейс ${order.treatmentCaseId.slice(0, 8)}` : ''}</div></div><Badge>{statusLabel[order.status] || order.status}</Badge></div><div className="mt-3 flex gap-1">{STAGES.map((stage) => <span key={stage.id} className={`h-1.5 flex-1 rounded-full ${STAGES.findIndex((s) => s.id === order.status) >= STAGES.findIndex((s) => s.id === stage.id) ? 'bg-dv-gold' : 'bg-surface-3'}`} />)}</div></button>)}
+            {visibleOrders.map((order) => <button key={order.id} type="button" onClick={() => { setCreatedDirectPayment(null); setSelectedId(order.id); setValidatorCandidateId(''); setDoctorCandidateId(''); }} className={`w-full px-5 py-4 text-left transition hover:bg-surface-2 ${selectedId === order.id ? 'bg-surface-2' : ''}`}><div className="flex items-start justify-between gap-4"><div className="min-w-0"><div className="truncate text-sm font-medium text-txt-primary">{order.specimenType || 'Биоматериал не указан'}</div><div className="mt-1 text-xs text-txt-muted">{order.patientId ? `Пациент ${order.patientId.slice(0, 8)}` : 'Без пациента'}{order.treatmentCaseId ? ` · Кейс ${order.treatmentCaseId.slice(0, 8)}` : ''}</div></div><Badge>{statusLabel[order.status] || order.status}</Badge></div><div className="mt-3 flex gap-1">{STAGES.map((stage) => <span key={stage.id} className={`h-1.5 flex-1 rounded-full ${STAGES.findIndex((s) => s.id === order.status) >= STAGES.findIndex((s) => s.id === stage.id) ? 'bg-dv-gold' : 'bg-surface-3'}`} />)}</div></button>)}
           </div>
         </Card>
         <div className="space-y-4">
           {selected ? <>
-            <Card className="border-bdr-subtle bg-surface-1 p-5"><div className="flex items-start justify-between gap-3"><div><div className="text-xs text-txt-muted">Направление</div><div className="mt-1 font-semibold text-txt-primary">{selected.order.id}</div></div><Badge>{statusLabel[selected.order.status]}</Badge></div><div className="mt-5 grid grid-cols-2 gap-3 text-xs"><div><div className="text-txt-muted">Пациент</div><div className="mt-1 text-txt-primary">{selected.order.patientId || '—'}</div></div><div><div className="text-txt-muted">Case</div><div className="mt-1 text-txt-primary">{selected.order.treatmentCaseId || '—'}</div></div></div>{canAdvanceCurrentStage && currentNext && <Button className="mt-5 w-full" disabled={statusMutation.isPending} onClick={() => statusMutation.mutate({ id: selected.order.id, status: currentNext })}>{statusLabel[currentNext]} <span className="ml-auto">→</span></Button>}{selected.order.status === 'result_ready' && qualityControl?.decision && <div className="mt-3 rounded-lg border border-bdr-subtle bg-surface-2 p-3 text-xs text-txt-secondary">Контроль качества: <strong>{qualityControl.decision === 'passed' ? 'Пройден' : 'Отклонён'}</strong>{qualityControl.note ? ` · ${qualityControl.note}` : ''}</div>}
+            <Card className="border-bdr-subtle bg-surface-1 p-5"><div className="flex items-start justify-between gap-3"><div><div className="text-xs text-txt-muted">Направление</div><div className="mt-1 font-semibold text-txt-primary">{selected.order.id}</div></div><Badge>{statusLabel[selected.order.status]}</Badge></div><div className="mt-5 grid grid-cols-2 gap-3 text-xs"><div><div className="text-txt-muted">{selected.order.source && selected.order.source !== 'CLINIC_REFERRAL' ? 'Клиент (прямой заказ)' : 'Пациент'}</div><div className="mt-1 text-txt-primary">{selected.order.source && selected.order.source !== 'CLINIC_REFERRAL' ? [selected.order.directCustomerName, selected.order.directCustomerPhone].filter(Boolean).join(' · ') : (selected.order.patientId || '—')}</div></div><div><div className="text-txt-muted">Case</div><div className="mt-1 text-txt-primary">{selected.order.treatmentCaseId || '—'}</div></div></div>{canAdvanceCurrentStage && currentNext && <Button className="mt-5 w-full" disabled={statusMutation.isPending} onClick={() => statusMutation.mutate({ id: selected.order.id, status: currentNext })}>{statusLabel[currentNext]} <span className="ml-auto">→</span></Button>}{selected.order.status === 'result_ready' && qualityControl?.decision && <div className="mt-3 rounded-lg border border-bdr-subtle bg-surface-2 p-3 text-xs text-txt-secondary">Контроль качества: <strong>{qualityControl.decision === 'passed' ? 'Пройден' : 'Отклонён'}</strong>{qualityControl.note ? ` · ${qualityControl.note}` : ''}</div>}
               {selected.order.status === 'result_ready' && hasCapability('quality.perform') && !qualityControl?.performedAt && <div className="mt-3 space-y-2"><textarea value={qualityNote} onChange={(e) => setQualityNote(e.target.value)} placeholder="Комментарий по контролю качества (обязателен при отклонении)" className="min-h-16 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 py-2 text-sm text-txt-primary" /><div className="grid grid-cols-2 gap-2"><Button className="w-full" disabled={qualityMutation.isPending} onClick={() => qualityMutation.mutate({ id: selected.order.id, decision: 'passed', note: qualityNote.trim() || undefined })}><ShieldCheck className="mr-2 h-4 w-4" />Проверка качества пройдена</Button><Button className="w-full" variant="outline" disabled={qualityMutation.isPending || !qualityNote.trim()} onClick={() => qualityMutation.mutate({ id: selected.order.id, decision: 'failed', note: qualityNote.trim() })}><XCircle className="mr-2 h-4 w-4" />Отклонить проверку качества</Button></div></div>}
               {selected.order.status === 'result_ready' && qualityControl?.decision === 'failed' && hasCapability('order.process') && <Button className="mt-2 w-full" variant="outline" disabled={statusMutation.isPending} onClick={() => statusMutation.mutate({ id: selected.order.id, status: 'processing' })}>Вернуть на повторное исследование</Button>}
               {selected.order.status === 'result_ready' && qualityControl?.decision === 'passed' && hasCapability('result.verify') && hasActiveAssignment('validator') && <Button className="mt-2 w-full" variant="outline" disabled={verifyMutation.isPending} onClick={() => verifyMutation.mutate(selected.order.id)}><CheckCircle2 className="mr-2 h-4 w-4" />Независимо выпустить результат</Button>}
+
+              {directOrder && canManageFinance && (
+                <Card className="border-bdr-subtle bg-surface-1 p-5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-sm font-semibold text-txt-primary">Оплата прямого заказа</div>
+                      <p className="mt-1 text-xs text-txt-muted">Сумма берётся из сохранённых цен заказа; клиент и лаборатория не могут изменить её в платёжном запросе.</p>
+                    </div>
+                    <Badge variant={displayedDirectPayment?.status === 'paid' ? 'success' : 'outline'}>
+                      {displayedDirectPayment?.status === 'paid' ? 'Оплачено' : displayedDirectPayment?.status === 'pending' ? 'Ожидает оплаты' : displayedDirectPayment?.status === 'refunded' ? 'Возвращено' : displayedDirectPayment?.status === 'expired' ? 'Истёк срок' : displayedDirectPayment?.status === 'failed' ? 'Ошибка платежа' : selected.order.status === 'cancelled' ? 'Заказ отменён' : 'Не выставлено'}
+                    </Badge>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-3 text-sm">
+                    <span className="text-txt-secondary">{directOrderTitle}</span>
+                    <strong className="tabular-nums text-txt-primary">
+                      {directOrderAmountMinor !== null ? formatMinor(directOrderAmountMinor) : 'Цена не сохранена'}
+                    </strong>
+                  </div>
+                  {displayedDirectPayment?.status === 'pending'
+                    && selected.order.status !== 'cancelled'
+                    && Boolean(displayedDirectPayment.qr) && (
+                    <div className="mt-4">
+                      <PaymentQrPanel
+                        payment={displayedDirectPayment}
+                        title={`Оплата лабораторного исследования · ${directOrderTitle}`}
+                        amount={Number(displayedDirectPayment.amountMinor || directOrderAmountMinor || 0) / 100}
+                        busy={confirmDirectOrderPaymentMutation.isPending}
+                        onConfirm={() => confirmDirectOrderPaymentMutation.mutate()}
+                                                hint="После подтверждения сумма будет отражена в финансовом учёте медицинской лаборатории."
+                      />
+                    </div>
+                  )}
+                  {displayedDirectPayment?.status === 'paid' && (
+                    <p className="mt-3 text-sm text-emerald-600">Платёж подтверждён и связан с этим прямым заказом.</p>
+                  )}
+
+                  {displayedDirectPayment?.status === 'pending' && (
+                    <div className="mt-2 flex justify-end">
+                      <Button size="sm" variant="outline" disabled={refreshDirectOrderPaymentMutation.isPending}
+                        onClick={() => refreshDirectOrderPaymentMutation.mutate(displayedDirectPayment.id)}>
+                        {refreshDirectOrderPaymentMutation.isPending ? 'Проверяем…' : 'Обновить статус платежа'}
+                      </Button>
+                    </div>
+                  )}
+                  {displayedDirectPayment?.status === 'pending'
+                    && !displayedDirectPayment.qr
+                    && (
+                    <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700">
+                      {displayedDirectPayment.providerProvisioning?.state === 'UNKNOWN'
+                        ? 'Провайдер не подтвердил создание QR. Платёж зарезервирован; не создавайте новый счёт. Используйте «Обновить статус» и передайте платёж оператору на сверку.'
+                        : 'Счёт зарезервирован. Ожидается ответ платёжного провайдера; не создавайте повторный QR.'}
+                    </p>
+                  )}
+                  {selected.order.status === 'cancelled' && displayedDirectPayment?.status === 'pending' && (
+                    <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700">
+                      Заказ отменён, но платёж ещё ожидает ответа провайдера. Не создавайте новый счёт. Проверьте статус платежа и выполните сверку.
+                    </p>
+                  )}
+                  {displayedDirectPayment?.status === 'paid' && selected.order.status === 'cancelled' && (
+                    <div className="mt-3 space-y-3 rounded-lg border border-bdr-subtle bg-surface-2 p-3">
+                      <p className="text-sm text-txt-secondary">Заказ отменён, платёж получен. Полный возврат разрешён только после проверки, что услуга не была оказана.</p>
+                      {(() => {
+                        const draft = directRefundDrafts[displayedDirectPayment.id];
+                        return draft ? (
+                          <>
+                            <label className="block space-y-1 text-xs text-txt-muted">
+                              Причина возврата
+                              <textarea
+                                value={draft.reason}
+                                onChange={(event) => setDirectRefundDrafts((current) => ({
+                                  ...current,
+                                  [displayedDirectPayment.id]: { ...draft, reason: event.target.value },
+                                }))}
+                                rows={2}
+                                maxLength={500}
+                                className="w-full rounded-lg border border-bdr-subtle bg-surface-1 p-3 text-sm text-txt-primary"
+                                placeholder="Укажите основание полного возврата…"
+                              />
+                            </label>
+                            <div className="flex justify-end gap-2">
+                              <Button size="sm" variant="secondary" disabled={refundDirectOrderPaymentMutation.isPending}
+                                onClick={() => setDirectRefundDrafts((current) => {
+                                  const next = { ...current };
+                                  delete next[displayedDirectPayment.id];
+                                  return next;
+                                })}>Отмена</Button>
+                              <Button size="sm" disabled={refundDirectOrderPaymentMutation.isPending || draft.reason.trim().length < 10}
+                                onClick={() => refundDirectOrderPaymentMutation.mutate({
+                                  paymentId: displayedDirectPayment.id,
+                                  reason: draft.reason.trim(),
+                                  idempotencyKey: draft.idempotencyKey,
+                                })}>
+                                {refundDirectOrderPaymentMutation.isPending ? 'Возвращаем…' : 'Подтвердить полный возврат'}
+                              </Button>
+                            </div>
+                          </>
+                        ) : (
+                          <Button size="sm" variant="outline"
+                            onClick={() => setDirectRefundDrafts((current) => ({
+                              ...current,
+                              [displayedDirectPayment.id]: {
+                                reason: '',
+                                idempotencyKey: window.crypto.randomUUID(),
+                              },
+                            }))}>Оформить полный возврат</Button>
+                        );
+                      })()}
+                    </div>
+                  )}
+                  {displayedDirectPayment?.status === 'refunded' && (
+                    <p className="mt-3 text-sm text-txt-secondary">Полный возврат подтверждён и отражён в платёжном реестре.</p>
+                  )}
+                  {(!displayedDirectPayment || ['expired', 'failed'].includes(displayedDirectPayment.status)) && selected.order.status !== 'cancelled' && directOrderAmountMinor !== null && BigInt(directOrderAmountMinor) > 0n && (
+                    <Button
+                      className="mt-4 w-full"
+                      disabled={createDirectOrderPaymentMutation.isPending}
+                      onClick={() => createDirectOrderPaymentMutation.mutate({
+                        orderId: selected.order.id,
+                        amountMinor: directOrderAmountMinor,
+                        title: `Оплата лабораторного исследования · ${directOrderTitle}`,
+                      })}
+                    >
+                      {createDirectOrderPaymentMutation.isPending ? 'Создаём счёт…' : 'Выставить QR на оплату'}
+                    </Button>
+                  )}
+                  {directOrderAmountMinor === null && (
+                    <p className="mt-3 text-xs text-amber-600">Не удалось прочитать сохранённую цену каждой позиции. Выставление счёта заблокировано до проверки снимка заказа.</p>
+                  )}
+                  {(createDirectOrderPaymentMutation.isError || confirmDirectOrderPaymentMutation.isError || refundDirectOrderPaymentMutation.isError || refreshDirectOrderPaymentMutation.isError) && (
+                    <p className="mt-3 text-sm text-red-500">
+                      {(createDirectOrderPaymentMutation.error || confirmDirectOrderPaymentMutation.error || refundDirectOrderPaymentMutation.error || refreshDirectOrderPaymentMutation.error) instanceof Error
+                        ? (createDirectOrderPaymentMutation.error || confirmDirectOrderPaymentMutation.error || refundDirectOrderPaymentMutation.error || refreshDirectOrderPaymentMutation.error)?.message
+                        : 'Не удалось обработать оплату прямого заказа'}
+                    </p>
+                  )}
+                </Card>
+              )}
+
               </Card>
 
             {activeLabScope && hasCapability('order.assign') && (
