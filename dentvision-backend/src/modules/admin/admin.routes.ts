@@ -544,11 +544,13 @@ adminRouter.delete('/users/:id', authenticate, requireSuperadmin, async (req: Au
     if (target.role === 'SUPERADMIN' || id === req.user!.id) {
       return res.status(403).json({ ok: false, error: 'Нельзя удалить текущий или привилегированный Super Admin аккаунт' } satisfies ApiResponse);
     }
-    await writeAuditLog({
-      userId: req.user!.id, action: 'admin.user.deleted', entity: 'user', entityId: id,
-      details: { targetRole: target.role }, ip: req.ip || req.socket?.remoteAddress,
+    await prisma.$transaction(async (tx) => {
+      await tx.user.delete({ where: { id } });
+      await writeAuditLog({
+        userId: req.user!.id, action: 'admin.user.deleted', entity: 'user', entityId: id,
+        details: { targetRole: target.role }, ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
     });
-    await prisma.user.delete({ where: { id } });
     res.json({ ok: true, data: { deleted: true, sessionsRevoked: true } } satisfies ApiResponse);
   } catch (error) {
     console.error('[admin/users delete]', error);
@@ -627,19 +629,24 @@ adminRouter.delete('/support/:id', authenticate, requireSuperadmin, async (req: 
     if (!user || user.role !== 'SUPPORT') {
       return res.status(404).json({ ok: false, error: 'Support user not found' } satisfies ApiResponse);
     }
-    const assignedOpenTickets = await prisma.supportTicket.count({
-      where: { assigneeUserId: id, status: { not: 'CLOSED' } },
+    await prisma.$transaction(async (tx) => {
+      const assignedOpenTickets = await tx.supportTicket.count({
+        where: { assigneeUserId: id, status: { not: 'CLOSED' } },
+      });
+      if (assignedOpenTickets > 0) {
+        throw new Error('SUPPORT_HAS_OPEN_TICKETS');
+      }
+      await tx.user.delete({ where: { id } });
+      await writeAuditLog({
+        userId: req.user!.id, action: 'admin.support.deleted', entity: 'user', entityId: id,
+        details: { role: 'SUPPORT' }, ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
     });
-    if (assignedOpenTickets > 0) {
+    res.json({ ok: true, data: { deleted: true, sessionsRevoked: true } } satisfies ApiResponse);
+  } catch (error) {
+    if ((error as Error)?.message === 'SUPPORT_HAS_OPEN_TICKETS') {
       return res.status(409).json({ ok: false, error: 'Сначала переназначьте все открытые обращения сотрудника поддержки' } satisfies ApiResponse);
     }
-    await writeAuditLog({
-      userId: req.user!.id, action: 'admin.support.deleted', entity: 'user', entityId: id,
-      details: { role: 'SUPPORT' }, ip: req.ip || req.socket?.remoteAddress,
-    });
-    await prisma.user.delete({ where: { id } });
-    res.json({ ok: true, data: { deleted: true } } satisfies ApiResponse);
-  } catch (error) {
     console.error('[admin/support delete]', error);
     res.status(500).json({ ok: false, error: 'Failed to delete support user' });
   }
