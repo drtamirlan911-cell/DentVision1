@@ -140,12 +140,13 @@ describe('pagesForPermissions', () => {
     }
   });
 
-  it('gives PLATFORM_OWNER the platform console without inheriting clinic CRM workspaces', () => {
+  it('gives PLATFORM_OWNER governance screens without any patient or clinical workspace', () => {
     const pages = pagesForCaller(permissionsForRole('PLATFORM_OWNER'), 'PLATFORM_OWNER');
     expect(pages).toContain('admin');
     expect(pages).toContain('platform-finance');
     expect(pages).toContain('support');
-    for (const page of ['schedule', 'patients', 'inventory', 'lab', 'finance', 'cashier', 'clinic-settings', 'staff', 'workflow']) {
+    expect(pages).toContain('audit');
+    for (const page of ['schedule', 'patients', 'medical-card', 'visits', 'dental-chart', 'treatment-plans', 'inventory', 'lab', 'finance', 'cashier', 'clinic-settings', 'staff', 'workflow']) {
       expect(pages).not.toContain(page);
     }
   });
