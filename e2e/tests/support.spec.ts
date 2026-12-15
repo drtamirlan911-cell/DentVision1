@@ -216,6 +216,11 @@ test.describe('Ecosystem support API', () => {
     });
     expect(deniedMint.status()).toBe(403);
 
+    const ownerPatientAccess = await platformOwner.context.get('/api/patients', {
+      headers: auth(platformOwner.token),
+    });
+    expect(ownerPatientAccess.status()).toBe(403);
+
     const regularUserMint = await superAdmin.context.post('/api/admin/users', {
       headers: auth(superAdmin.token),
       data: { login: 'platform-owner-forbidden-' + Date.now(), name: 'Forbidden Owner', role: 'PLATFORM_OWNER' },
