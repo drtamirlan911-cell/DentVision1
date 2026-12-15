@@ -42,6 +42,22 @@ test.describe('Platform Owner governance boundary', () => {
   });
 
   test('PLATFORM-OWNER-E2E-001: only the owner can manage separate Super Admin accounts', async () => {
+    for (const endpoint of ['/api/admin/clinics', '/api/admin/users', '/api/admin/support']) {
+      const ownerRawList = await owner.context.get(endpoint, { headers: auth(owner.token) });
+      expect(ownerRawList.status(), `PLATFORM_OWNER must not receive raw operational records from ${endpoint}`).toBe(403);
+      const operatorRawList = await superAdmin.context.get(endpoint, { headers: auth(superAdmin.token) });
+      expect(operatorRawList.status(), `SUPERADMIN operator should retain operational access to ${endpoint}`).toBe(200);
+    }
+
+    const ownerOverview = await owner.context.get('/api/admin/stats', {
+      headers: auth(owner.token),
+    });
+    expect(ownerOverview.status()).toBe(200);
+    const overviewBody = await ownerOverview.json();
+    const overview = overviewBody.data ?? overviewBody;
+    expect(typeof overview.activeOrganizations).toBe('number');
+    expect(typeof overview.activeSuperAdmins).toBe('number');
+
     const ownerList = await owner.context.get('/api/admin/platform-admins', {
       headers: auth(owner.token),
     });
