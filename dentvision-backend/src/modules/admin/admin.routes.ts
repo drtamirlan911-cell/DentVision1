@@ -16,6 +16,7 @@ import { writeAuditLog } from '../compliance/audit.service.js';
 import { uid } from '../../lib/helpers.js';
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
 import { onboardPartner } from '../legal/legal.service.js';
+import { CLINIC_SAAS_PLANS } from '../billing/clinicSubscription.service.js';
 import { startOfZonedDay, startOfNextZonedDay, startOfZonedMonth } from './platformCalendar.js';
 import { syncPersonFromClinicMember, syncPersonFromSupportUser } from '../../lib/syncMembership.js';
 import { UserRole, type ClinicPlan, type Prisma } from '@prisma/client';
@@ -155,8 +156,10 @@ adminRouter.get('/stats', authenticate, requireSuperadmin, async (_req: AuthRequ
       prisma.user.count({ where: { role: 'SUPERADMIN' } }),
       prisma.user.count({ where: { role: 'SUPERADMIN', isActive: true } }),
     ]);
-    const PRICE: Record<string, number> = { free: 0, starter: 15000, professional: 35000, enterprise: 150000 };
-    const mrr = activeSubs.reduce((s, x) => s + (PRICE[x.plan] || 0), 0);
+    const monthlyPriceByPlan = new Map<string, number>(
+      CLINIC_SAAS_PLANS.map((plan) => [plan.id, plan.priceTenge]),
+    );
+    const mrr = activeSubs.reduce((sum, subscription) => sum + (monthlyPriceByPlan.get(subscription.plan) || 0), 0);
 
     res.json({
       ok: true,
@@ -179,7 +182,7 @@ adminRouter.get('/stats', authenticate, requireSuperadmin, async (_req: AuthRequ
         totalSuperAdmins,
         activeSuperAdmins,
         platformTimeZone,
-        mrrBasis: 'active_clinic_subscriptions_by_current_plan_price',
+        mrrBasis: 'active_clinic_subscriptions_by_canonical_clinic_saas_plan_catalog',
       },
     } satisfies ApiResponse);
   } catch (error) {
