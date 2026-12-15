@@ -21,15 +21,22 @@ auditRouter.get('/', async (req: AuthRequest, res) => {
     const actionFilter = req.query.action as string | undefined;
     const entityFilter = req.query.entity as string | undefined;
 
-    // Fail-closed: a caller must be scoped to a clinic (or be SUPERADMIN) to
-    // read the audit log. Never fall through to an unscoped, all-tenant read.
-    if (!req.user!.clinicId && req.user!.role !== 'SUPERADMIN') {
+    // Fail-closed tenant policy:
+    // - clinic-scoped users see only their active clinic audit;
+    // - SUPERADMIN can investigate across tenants;
+    // - PLATFORM_OWNER sees only platform-scope events (clinicId IS NULL), not
+    //   clinical/tenant audit entries or PHI-bearing clinic operations.
+    const isSuperAdmin = req.user!.role === 'SUPERADMIN';
+    const isPlatformOwner = req.user!.role === 'PLATFORM_OWNER';
+    if (!req.user!.clinicId && !isSuperAdmin && !isPlatformOwner) {
       return res.status(403).json({ ok: false, error: 'Клиника не определена' });
     }
 
     const where: Record<string, unknown> = {};
     if (req.user!.clinicId) {
       where.clinicId = req.user!.clinicId;
+    } else if (isPlatformOwner) {
+      where.clinicId = null;
     }
     if (actionFilter) {
       where.action = { contains: actionFilter, mode: 'insensitive' };
