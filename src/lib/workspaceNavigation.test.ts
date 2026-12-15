@@ -873,3 +873,22 @@ describe('employer workspace section navigation', () => {
     expect(viewer.some((item) => item.id === 'team')).toBe(false)
   })
 })
+
+
+describe('explicit medical-lab scope with generic owner roles', () => {
+  it.each(['owner', 'admin', 'manager', 'director'])('exposes medical-lab team navigation to scoped %s roles', (role) => {
+    const groups = getWorkspaceNavigationGroups('MEDICAL_LAB', role)
+    expect(groups.find((group) => group.id === 'medical-lab-management')?.items[0]?.path)
+      .toBe('/diagnostics/workspace?tab=team')
+  })
+
+  it('does not infer a medical-lab team for an ambiguous legacy laboratory owner', () => {
+    const groups = getWorkspaceNavigationGroups('LABORATORY', 'owner')
+    expect(groups.some((group) => group.id === 'medical-lab-management')).toBe(false)
+  })
+
+  it('does not expose medical-lab team navigation to a reception role', () => {
+    const groups = getWorkspaceNavigationGroups('MEDICAL_LAB', 'reception')
+    expect(groups.some((group) => group.id === 'medical-lab-management')).toBe(false)
+  })
+})

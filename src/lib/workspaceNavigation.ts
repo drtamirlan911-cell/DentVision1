@@ -496,6 +496,10 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
       const canReadTeam = tokens.some((token) => {
         const normalized = token.replace(/^medical_lab\./, 'medical_lab_')
         return ['medical_lab_owner', 'medical_lab_admin', 'medical_lab_manager'].includes(normalized)
+          || (
+            ['MEDICAL_LAB', 'MEDICAL_LABORATORY'].includes(scope)
+            && ['owner', 'org_owner', 'admin', 'org_admin', 'manager', 'director'].includes(normalized)
+          )
       })
       if (canReadTeam) {
         groups.push(group('medical-lab-management', 'Команда', [
