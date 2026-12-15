@@ -14,7 +14,7 @@ import { normalizeCheckoutItems } from './checkout.validation.js';
 import { compensateDeterministicCheckoutFailure } from './checkout.compensation.js';
 import { cancelBuyerShopOrder } from './buyerOrderCancellation.js';
 import { canRequestMarketplaceReturn, normalizeMarketplaceReturnItems } from './marketplaceReturnRequest.js';
-import { assertCheckoutSupplierEligibility, isMarketplaceProductVisible, marketplaceSupplierVisibilityWhere } from './supplierIntegrity.js';
+import { assertCheckoutSupplierEligibility, isMarketplaceProductVisible, marketplaceSupplierVisibilityWhere, verifiedSupplierRelationWhere } from './supplierIntegrity.js';
 import { parseCheckoutDeliveryZoneSelection, resolveCheckoutDeliveryQuote } from './checkoutDelivery.js';
 import { publicDeliveryFields, publicRatingFields } from './shopPublicFacts.js';
 import { resolveShopPromotionPrice } from './shopPromotionPricing.js';
@@ -1100,7 +1100,7 @@ shopRouter.get('/categories', async (_req, res) => {
   try {
     const [shopCats, productCats] = await Promise.all([
       prisma.shopCategory.findMany({ where: { isActive: true }, orderBy: { sortOrder: 'asc' } }),
-      prisma.product.findMany({ where: { category: { not: null } }, select: { category: true }, distinct: ['category'] }),
+      prisma.product.findMany({ where: { category: { not: null }, isActive: true, AND: [marketplaceSupplierVisibilityWhere()] }, select: { category: true }, distinct: ['category'] }),
     ]);
     const catSet = new Set(shopCats.map(c => c.name));
     const extraCats = productCats
@@ -1335,7 +1335,7 @@ shopRouter.get('/delivery-zones', async (req, res) => {
   try {
     const supplierId = req.query.supplierId as string;
     const city = typeof req.query.city === 'string' ? req.query.city.trim() : '';
-    const where: any = { isActive: true };
+    const where: any = { isActive: true, supplier: { is: verifiedSupplierRelationWhere() } };
     if (supplierId) where.supplierId = supplierId;
     const zones = await prisma.deliveryZone.findMany({ where, orderBy: { cost: 'asc' } });
     // An absent city returns active zone configuration; a supplied city is matched exactly after normalization.
@@ -1354,7 +1354,7 @@ shopRouter.get('/delivery-calc', async (req, res) => {
   try {
     const { city, cartTotal, supplierId } = req.query;
     if (!city) return res.status(400).json({ ok: false, error: 'city required' });
-    const where: any = { isActive: true };
+    const where: any = { isActive: true, supplier: { is: verifiedSupplierRelationWhere() } };
     if (supplierId) where.supplierId = String(supplierId);
     const zones = await prisma.deliveryZone.findMany({ where, orderBy: { cost: 'asc' } });
     // Filter zones that cover this city
@@ -1388,7 +1388,7 @@ shopRouter.get('/delivery-preview', async (req, res) => {
     const supplierIds = [...new Set(products.map(p => p.supplierId).filter(Boolean))];
     const zones = supplierIds.length && city
       ? await prisma.deliveryZone.findMany({
-          where: { supplierId: { in: supplierIds as string[] }, isActive: true },
+          where: { supplierId: { in: supplierIds as string[] }, isActive: true, supplier: { is: verifiedSupplierRelationWhere() } },
           orderBy: { cost: 'asc' },
         })
       : [];
