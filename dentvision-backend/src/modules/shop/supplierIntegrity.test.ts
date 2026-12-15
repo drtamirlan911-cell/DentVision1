@@ -104,6 +104,7 @@ describe('shop supplier catalogue integrity', () => {
     expect(reviews).toContain('isMarketplaceProductVisible(product)');
     expect(supplierDelete).toContain('tx.product.updateMany');
     expect(supplierDelete).toContain('data: { isActive: false }');
+    expect(supplierDelete).toContain('tx.shopPromotion.updateMany');
     expect(supplierDelete).toContain('tx.supplier.delete');
     expect(listing).toContain('...(Array.isArray(where.AND) ? where.AND : [])');
   });
