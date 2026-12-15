@@ -3673,3 +3673,9 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - Reusing a committed key with a changed amount or reason returns `409 IDEMPOTENCY_CONFLICT`; no ledger or wallet mutation occurs. Exact replay remains a no-op and returns the original refund.
 - Added service tests for exact replay, changed amount and changed reason. The Marketplace line-item adjudication gate remains unchanged; new generic Marketplace refunds are still blocked.
 
+## 2026-12-15 — Supplier order history scope and CI regression test
+
+- Fixed supplier dashboard order lookup so the 200-order cap is applied after matching seller-owned order lines, rather than before filtering a platform-wide page. Persisted line-level seller snapshots remain authoritative; legacy rows retain order-level supplier and current-catalogue fallback rules.
+- Added a parameterized PostgreSQL JSONB candidate query and regression coverage for line ownership snapshots, legacy records, empty product lists, and SQL parameterization.
+- The first exact-HEAD unit run exposed an over-broad source assertion: it rejected an unrelated `take: 200` in the same dashboard file. Narrowed the assertion to the supplier-order fetch block; application code was not the cause of that test failure.
+- Validation is being rerun on the updated PR head. No changes were made to `main`; PR #364 remains the single integration line. Release acceptance still depends on the remaining exact-HEAD CI/browser gates and external release blockers.

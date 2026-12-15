@@ -53,6 +53,14 @@ describe('supplier order candidate lookup', () => {
 
     expect(dashboard).toContain('buildSupplierOrderCandidatesQuery(supplierId, [...productIds])');
     expect(dashboard).toContain('where: { id: { in: candidateOrderIds } }');
-    expect(dashboard).not.toContain('take: 200');
+
+    // Other dashboard queries (for example shipment history) may have their
+    // own limits. Assert only that the supplier-scoped order fetch does not
+    // apply a second global 200-row cap after candidate selection.
+    const orderFetchStart = dashboard.indexOf('const orders = candidateOrderIds.length > 0');
+    const orderFetchEnd = dashboard.indexOf('const shipments = orders.length > 0', orderFetchStart);
+    expect(orderFetchStart).toBeGreaterThanOrEqual(0);
+    expect(orderFetchEnd).toBeGreaterThan(orderFetchStart);
+    expect(dashboard.slice(orderFetchStart, orderFetchEnd)).not.toContain('take: 200');
   });
 });
