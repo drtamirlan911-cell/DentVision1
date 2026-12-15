@@ -173,9 +173,9 @@ export async function resolveAuthContext(
   // Explicitly leaving an organization/clinic is different from omitting a
   // preference. Omitted preference selects the default workspace; clearContext
   // must return a global token without falling back to any membership.
+  if (preferred?.clearContext) return {};
   const persistedUser = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
   if (String(persistedUser?.role || '').toUpperCase() === 'PLATFORM_OWNER') return {};
-  if (preferred?.clearContext) return {};
   if (preferred?.supplierId && preferred?.organizationOriginalId
     && preferred.supplierId !== preferred.organizationOriginalId) return {};
 
