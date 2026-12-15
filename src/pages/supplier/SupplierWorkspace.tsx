@@ -627,14 +627,18 @@ export default function SupplierWorkspace() {
     if (!token || !promoForm.productId) { toast.error('Выберите товар'); return }
     setSaving(true)
     try {
-      await api.supplierWs.createPromotion(token, {
+      const discountPercent = promoForm.discountPercent.trim() === '' ? 10 : Number(promoForm.discountPercent)
+      const cashbackPercent = promoForm.cashbackPercent.trim() === '' ? 10 : Number(promoForm.cashbackPercent)
+      const result = await api.supplierWs.createPromotion(token, {
         productId: promoForm.productId,
         title: promoForm.title || undefined,
-        discountPercent: Number(promoForm.discountPercent) || 10,
-        cashbackPercent: Number(promoForm.cashbackPercent) || 10,
+        discountPercent,
+        cashbackPercent,
       })
       if (!isSupplierTokenCurrent(token)) return
-      toast.success('Акция и правило кэшбэка созданы')
+      toast.success(result?.cashbackRule
+        ? 'Скидка и правило кэшбэка созданы'
+        : 'Скидочная акция создана без кэшбэка')
       setPromoOpen(false)
       setPromoForm({ productId: '', title: '', discountPercent: '10', cashbackPercent: '10' })
       await loadAll(token)

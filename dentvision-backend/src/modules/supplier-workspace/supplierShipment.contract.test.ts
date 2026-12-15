@@ -106,6 +106,15 @@ describe('supplier shipment and proof-of-delivery contract', () => {
     expect(promotionRoute).not.toContain('[АКЦИЯ]');
   });
 
+  it('preserves an explicit zero cashback rate in the supplier promotion form', () => {
+    const uiSource = read('src/pages/supplier/SupplierWorkspace.tsx');
+    expect(uiSource).toContain("promoForm.discountPercent.trim() === '' ? 10 : Number(promoForm.discountPercent)");
+    expect(uiSource).toContain("promoForm.cashbackPercent.trim() === '' ? 10 : Number(promoForm.cashbackPercent)");
+    expect(uiSource).toContain('result?.cashbackRule');
+    expect(uiSource).toContain('Скидочная акция создана без кэшбэка');
+    expect(uiSource).not.toContain('Number(promoForm.cashbackPercent) || 10');
+  });
+
   it('validates supplier product price and stock before persisting catalogue changes', () => {
     const productRoutes = routes.slice(
       routes.indexOf("supplierWorkspaceRouter.post('/products'"),
