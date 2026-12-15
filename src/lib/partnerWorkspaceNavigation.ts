@@ -16,9 +16,9 @@ const item = (id: string, label: string, path: string, page: string): WorkspaceN
 })
 
 const roleTokens = (role: string) => role
-  .split(/[\\s,]+/)
+  .split(/[\s,]+/)
   .map((token) => token.trim().toLowerCase())
-  .map((token) => token.replace(/^diagnostic\\./, 'diagnostic_'))
+  .map((token) => token.replace(/^diagnostic\./, 'diagnostic_'))
   .filter(Boolean)
 
 function isAcademyOwnerRole(roleKey?: string | null): boolean {
