@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   getPersonalWorkspaceHomeTarget,
   getWorkspaceHomeTarget,
+  getDiagnosticsSettingsRedirect,
   getWorkspaceNavigationGroups,
   getWorkspaceTypeLabel,
   isAcademyOwnerRole,
@@ -140,6 +141,27 @@ describe('receptionist workspace navigation', () => {
     ]) {
       expect(ids).not.toContain(id)
     }
+  })
+})
+
+describe('diagnostics settings deep-link routing', () => {
+  it('returns diagnostic-centre owners to their own operational workspace', () => {
+    expect(getDiagnosticsSettingsRedirect({ scopeType: 'DIAGNOSTIC_CENTER', roleKey: 'diagnostic_owner' }))
+      .toBe('/diagnostics/center?tab=worklist')
+  })
+
+  it('preserves the distinct medical and dental laboratory workspace context', () => {
+    expect(getDiagnosticsSettingsRedirect({ scopeType: 'LABORATORY', roleKey: 'medical_lab_owner' }))
+      .toBe('/diagnostics/lab?workspace=medical-lab')
+    expect(getDiagnosticsSettingsRedirect({ scopeType: 'LABORATORY', roleKey: 'dental_lab_owner' }))
+      .toBe('/diagnostics/lab?workspace=dental-lab')
+    expect(getDiagnosticsSettingsRedirect({ scopeType: 'LABORATORY', roleKey: 'laboratory_owner' }))
+      .toBe('/diagnostics/lab')
+  })
+
+  it('keeps clinic settings on the clinic-owned route', () => {
+    expect(getDiagnosticsSettingsRedirect({ scopeType: 'CLINIC', roleKey: 'clinic.owner' })).toBeNull()
+    expect(getDiagnosticsSettingsRedirect({ scopeType: null })).toBeNull()
   })
 })
 
