@@ -22,6 +22,7 @@ const CONSENT_TYPES = [
 export default function SecurityCompliance() {
   const toast = useToast();
   const user = useAuthStore((s) => s.user);
+  const isPlatformOwner = String((user as any)?.platformRole || user?.role || '').toUpperCase() === 'PLATFORM_OWNER';
   const [dashboard, setDashboard] = useState<any>(null);
   const [sessions, setSessions] = useState<any[]>([]);
   const [consents, setConsents] = useState<any[]>([]);
@@ -239,10 +240,13 @@ export default function SecurityCompliance() {
                         </div>
                         <p className="text-xs text-txt-muted mt-0.5">{a.model || '—'} · {a.createdAt ? new Date(a.createdAt).toLocaleString('ru-RU') : '—'}</p>
                       </div>
-                      {!a.doctorConfirmed && (
+                      {!a.doctorConfirmed && !isPlatformOwner && (
                         <Button size="sm" variant="primary" className="min-h-11" onClick={() => handleConfirmAI(a.id)} disabled={busy === `ai-${a.id}`}>
                           Подтвердить
                         </Button>
+                      )}
+                      {!a.doctorConfirmed && isPlatformOwner && (
+                        <span className="text-xs text-txt-muted">Требуется клиническое право подтверждения</span>
                       )}
                     </div>
                   ))}
