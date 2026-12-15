@@ -14,6 +14,7 @@ import { writeAuditLog } from '../compliance/audit.service.js';
 import { parseSupplierDeliveryZoneInput } from './supplierDeliveryZone.js';
 import { areAllSupplierShipmentsDelivered, orderHasSupplierLine, resolveOrderSupplierIds, canSupplierCancelBeforeDispatch } from './supplierOrderOwnership.js';
 import { parseSupplierProductInput } from './supplierProductInput.js';
+import { planSupplierPromotionReplacement } from './supplierPromotionReplacement.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Supplier Workspace (self-service cabinet). All routes operate strictly on the
@@ -933,14 +934,21 @@ supplierWorkspaceRouter.post('/promotions', requireSupplierWrite, async (req: Au
       // records in the same transaction, including when cashback is set to 0.
       const priorPromotions = await tx.shopPromotion.findMany({
         where: { supplierId, isActive: true },
-        select: { id: true, productIds: true },
+        select: { id: true, productIds: true, categoryIds: true },
       });
-      const replacedPromotionIds = priorPromotions
-        .filter((row) => Array.isArray(row.productIds) && row.productIds.includes(product.id))
-        .map((row) => row.id);
-      if (replacedPromotionIds.length > 0) {
+      const replacementPlan = planSupplierPromotionReplacement(priorPromotions, product.id);
+      // Retire only the replaced product target. A shared product campaign
+      // keeps its other targets; a category campaign remains active for its
+      // category. Neither operation should silently remove unrelated offers.
+      for (const update of replacementPlan.productIdUpdates) {
         await tx.shopPromotion.updateMany({
-          where: { id: { in: replacedPromotionIds }, supplierId, isActive: true },
+          where: { id: update.id, supplierId, isActive: true },
+          data: { productIds: update.productIds },
+        });
+      }
+      if (replacementPlan.deactivateIds.length > 0) {
+        await tx.shopPromotion.updateMany({
+          where: { id: { in: replacementPlan.deactivateIds }, supplierId, isActive: true },
           data: { isActive: false },
         });
       }
@@ -988,7 +996,14 @@ supplierWorkspaceRouter.post('/promotions', requireSupplierWrite, async (req: Au
             },
           })
         : null;
-      return { promotion, cashbackRule, replacedPromotionIds, replacedCashbackRuleCount: replacedCashbackRules.count };
+      return {
+        promotion,
+        cashbackRule,
+        replacedPromotionIds: replacementPlan.deactivateIds,
+        updatedPromotionTargetIds: replacementPlan.productIdUpdates.map((item) => item.id),
+        preservedCategoryPromotionIds: replacementPlan.preservedCategoryPromotionIds,
+        replacedCashbackRuleCount: replacedCashbackRules.count,
+      };
     });
 
     await writeAuditLog({
@@ -1000,6 +1015,8 @@ supplierWorkspaceRouter.post('/promotions', requireSupplierWrite, async (req: Au
         startsAt: startsAt?.toISOString() || null,
         endsAt: endsAt?.toISOString() || null,
         replacedPromotionIds: created.replacedPromotionIds,
+        updatedPromotionTargetIds: created.updatedPromotionTargetIds,
+        preservedCategoryPromotionIds: created.preservedCategoryPromotionIds,
         replacedCashbackRuleCount: created.replacedCashbackRuleCount,
       },
       userId: req.user!.id,

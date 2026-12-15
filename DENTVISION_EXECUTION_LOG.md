@@ -3692,3 +3692,10 @@ Added route-contract tests covering all write routes and the laboratory-context 
 
 - Corrected frontend decimal amount validation regex escaping and explicitly calculate the parsed minor-unit value before enabling/submitting the refund action.
 - The form now validates exact minor-unit values against the server-calculated outstanding balance before making the request.
+
+## 2026-12-15 — Supplier promotion target-preserving replacement
+
+- Replacing a product offer now removes only that product from an existing shared product-targeted campaign. Other products remain covered by the original active campaign.
+- Category-scoped campaigns are preserved rather than being retired because one product is explicitly listed; supplier-wide campaigns are not altered by a product-specific replacement.
+- A campaign is deactivated only when the selected product was its sole product target and it has no category target.
+- Added a pure replacement planner and unit coverage for single-product, multi-product, category and supplier-wide scopes. All updates remain in the same Prisma transaction as the new campaign and cashback rule.

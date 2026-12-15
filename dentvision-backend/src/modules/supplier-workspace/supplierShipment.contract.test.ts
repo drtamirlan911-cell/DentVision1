@@ -93,6 +93,20 @@ describe('supplier shipment and proof-of-delivery contract', () => {
     expect(apiSource).toContain('data.refundPending !== undefined');
   });
 
+  it('replaces only the selected product target without retiring a shared campaign', () => {
+    const promotionRoute = routes.slice(
+      routes.indexOf("supplierWorkspaceRouter.post('/promotions'"),
+      routes.indexOf("supplierWorkspaceRouter.get('/cashback-rules'"),
+    );
+    expect(promotionRoute).toContain('planSupplierPromotionReplacement(priorPromotions, product.id)');
+    expect(promotionRoute).toContain('select: { id: true, productIds: true, categoryIds: true }');
+    expect(promotionRoute).toContain('for (const update of replacementPlan.productIdUpdates)');
+    expect(promotionRoute).toContain('data: { productIds: update.productIds }');
+    expect(promotionRoute).toContain('replacementPlan.deactivateIds');
+    expect(promotionRoute).toContain('replacementPlan.preservedCategoryPromotionIds');
+    expect(promotionRoute).not.toContain('priorPromotions.filter((row) => Array.isArray(row.productIds)');
+  });
+
   it('creates a real supplier-scoped ShopPromotion with optional cashback', () => {
     const promotionRoute = routes.slice(
       routes.indexOf("supplierWorkspaceRouter.post('/promotions'"),
