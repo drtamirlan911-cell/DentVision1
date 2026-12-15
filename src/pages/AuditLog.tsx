@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { ListSkeleton } from '@/components/ui/ds';
 import { useAuth } from '@/store/auth.store';
-import { Shield, Search, RefreshCw, Clock, User as UserIcon, Download } from 'lucide-react';
+import { Shield, Search, RefreshCw, Clock, User as UserIcon, Download, ChevronLeft, ChevronRight } from 'lucide-react';
 import * as api from '../utils/api';
 import { Card } from '../components/ui/ds/Card';
 import { Button } from '../components/ui/ds/Button';
@@ -49,6 +49,8 @@ export default function AuditLog() {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterAction, setFilterAction] = useState<string>('all');
   const [refreshKey, setRefreshKey] = useState(0);
+  const [page, setPage] = useState(1);
+  const pageSize = 100;
 
   useEffect(() => {
     if (!canLoadAudit) {
@@ -61,12 +63,16 @@ export default function AuditLog() {
     // The server derives scope from the authenticated identity. For a platform
     // owner this is strictly clinicId IS NULL; for a clinic user it is the
     // active clinic. A client-supplied clinic id is never an authorization input.
-    api.getAuditLog(isPlatformOwner ? undefined : clinic?.id, 500)
+    api.getAuditLog(isPlatformOwner ? undefined : clinic?.id, pageSize, page)
       .then(data => { if (active) setLogs(Array.isArray(data) ? data : []); })
       .catch(() => { if (active) setLogs([]); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [canLoadAudit, clinic?.id, isPlatformOwner, refreshKey]);
+  }, [canLoadAudit, clinic?.id, isPlatformOwner, page, refreshKey]);
+
+  useEffect(() => { setPage(1); }, [searchQuery, filterAction]);
+
+  const hasNextPage = logs.length === pageSize;
 
   const actionTypes = useMemo(() => {
     const types = new Set(logs.map(l => l.action).filter(Boolean));
@@ -187,8 +193,20 @@ export default function AuditLog() {
       </Card>
 
       {!canLoadAudit && <Card><p className="text-sm text-txt-muted">Выберите рабочую организацию, чтобы просмотреть её аудит.</p></Card>}
-      <div className="text-center text-xs text-txt-ghost">
-        Показано {filteredLogs.length} из {logs.length} записей аудита
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-center text-xs text-txt-ghost sm:text-left">
+          Страница {page} · {logs.length} записей на странице · {filteredLogs.length} после фильтра
+        </p>
+        <div className="flex items-center justify-center gap-2">
+          <Button variant="secondary" size="sm" className="min-h-11" disabled={page <= 1 || loading}
+            onClick={() => setPage((value) => Math.max(1, value - 1))}>
+            <ChevronLeft size={14} /> Назад
+          </Button>
+          <Button variant="secondary" size="sm" className="min-h-11" disabled={!hasNextPage || loading}
+            onClick={() => setPage((value) => value + 1)}>
+            Далее <ChevronRight size={14} />
+          </Button>
+        </div>
       </div>
     </div>
   );
