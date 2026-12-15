@@ -57,7 +57,7 @@ export async function refundPayment(
           ? duplicate.meta as Record<string, unknown>
           : {};
         const refundedBeforeRaw = duplicateMeta.refundedBefore;
-        const refundedBefore = typeof refundedBeforeRaw === 'string' && /^\\d+$/.test(refundedBeforeRaw)
+        const refundedBefore = typeof refundedBeforeRaw === 'string' && /^[0-9]+$/.test(refundedBeforeRaw)
           ? BigInt(refundedBeforeRaw)
           : 0n;
         // A null amount means "refund the remaining balance". Reconstruct the
