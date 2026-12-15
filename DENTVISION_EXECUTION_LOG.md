@@ -2,38 +2,51 @@
 
 ## Super Admin and ecosystem support control plane — PR #364
 
-**Code checkpoint before this plan/log update:** `618bb5e1530f62b119bc2dac240b5bce259df38b`.  
-**Execution Plan reconciliation:** `6d94d01b057e03e675c2cf4abd65aae9ad2db294`.  
-**Active branch:** `feat/supplier-delivery-zone-mainline-20261212`; **PR:** #364; **base:** `main`. All work remains on this one integration line.
+**Code checkpoint before the plan/log reconciliation:** `843df6c81b3445b7557d964e1f2a6a9d97155279`.  
+**Execution Plan update:** `02f0b1749fdb2fb0fb024c22e6f25ec0c323ae84`.  
+**Active integration target:** PR #364, branch `feat/supplier-delivery-zone-mainline-20261212`, base `main`. No new branch or PR.
 
-### Implemented in this slice
+### Delivered in the current slice
 
-- `12beaa4`, `206b350`, `6d2899e`, `18e3b63`, `3828d52`: removed clinic/patient/billing/BI/shop/analytics grants from SUPPORT, made SUPPORT navigation ticket-only, blocked stale unscoped platform PersonRole grants from re-expanding that role, and added permission/resolver/page tests.
-- `5f03e41`: ordinary admin user APIs cannot create or manage SUPERADMIN identities; password reset follows the shared password policy, expires active sessions and writes an audit event; destructive account operations are audited.
-- `796ade3`, `bbd9f2a`, `46550a5`: clarified support-staff onboarding, requires a work email, shows the generated temporary password in a one-time modal and keeps that modal open until hand-off is confirmed.
-- `e92e749`, `2b9db03`: added queue search, support-staff directory, ticket priority/assignment controls and category-specific first-response guidance in the Help & Support console.
-- `fab91d1`: corrected server-side support-email syntax validation.
-- `78b6701`: added the Super Admin and support operational runbook to the existing ecosystem operations document; it covers role boundaries, onboarding/offboarding, triage, category playbooks, priority and escalation, daily operating loop and evidence-backed limitations.
-- `748a361`, `b9f541b`, `cbedf97`: made Support Person/PersonRole sync and account creation/audit atomic; made ordinary-user and support-user deletion/audit atomic; block support-user deletion while non-closed assigned tickets remain.
-- `b6dd221`, `f4f5f00`: removed Analytics from the frontend SUPPORT fallback role and added a frontend least-privilege regression test.
-- `fbc84da`: renamed the SUPPORT permission test to describe the deny behavior accurately.
-- `ac94f25`: reconciled the canonical Execution Plan with this work and clearly separated historical parent-SHA pass evidence from the active candidate.
-- `e6e639a`, `1c8d6f9`, `63f619c`, `7586f2b`: enforced ticket read/write scope. SUPPORT can read unassigned cases and cases assigned to its own identity; Super Admin can read all. Queue filters, detail, replies and updates enforce the same boundary; assigning a case notifies its new owner.
-- `618bb5e`: documented the enforced assignee boundary and the still-shared unassigned triage queue.
-- `6d94d01`: updated the canonical Execution Plan with the latest assignee-level security behavior and current verification state.
+**Least privilege and ticket isolation**
+- SUPPORT is ticket-only in the backend IAM matrix and frontend fallback; no patients, clinical records, billing, BI, marketplace or analytics grants. Resolver ignores stale unscoped platform PersonRole grants for SUPPORT.
+- Frontline Support sees only unassigned tickets and tickets assigned to its own account. Super Admin can see all tickets. Queue search, detail, message creation and ticket mutations all enforce the same server-side assignee boundary.
+- Reassignment sends a notification to the new responsible employee. Frontline support directory returns only employee ID and display name, not personal email.
+- Support queue UI includes status/priority/search/assignment controls, category-specific triage guidance and safe response templates. Templates only populate a draft and require human review before sending.
 
-### Exact-head verification status
+**Support staff lifecycle and session control**
+- Super Admin adds a Support employee with name and unique work email. The generated high-entropy temporary password is shown once and remains visible until the operator confirms hand-off.
+- Person/PersonRole creation and the audit event are written transactionally with the Support account.
+- Super Admin can revoke all active sessions for an individual Support employee without deleting the account; the exact number revoked is audited. The E2E scenario verifies that the existing token returns 401 after revocation.
+- Support account deletion is blocked while non-closed cases remain assigned. The deletion and audit event are transactional.
+- Normal staff password reset follows the shared password policy, expires active sessions and is audited. The ordinary admin user API refuses Super Admin creation, detail, reset and deletion.
 
-At code checkpoint `618bb5e1530f62b119bc2dac240b5bce259df38b`, CI `49511644313` was queued, Quality Gate `49511644470` and RB-034 `49511644375` were in progress. The Execution Plan commit `6d94d01` and this log update create newer SHAs. **No passing result is claimed for the current final SHA until its own CI, Quality Gate, RB-034 and preview are completed and inspected.**
+**Super Admin destructive-action safeguards**
+- Routine Super Admin UI no longer exposes permanent clinic deletion; suspension/activation remains the normal containment control.
+- The legacy clinic DELETE endpoint returns an audited 409 (`CLINIC_ERASURE_WORKFLOW_REQUIRED`) instead of physically deleting the clinic. An E2E regression verifies the record remains present.
+- The runbook defines Super Admin vs Support boundaries, staff creation/removal, ticket triage, category guidance, escalation, daily operating loop, future delegated roles and limitations. It explicitly marks MFA/passkeys, step-up, first-login rotation and secure invite flow as not implemented.
+
+**New regression coverage**
+- `SUPPORT-E2E-006`: creates a second Support account through the Super Admin API, assigns a ticket, verifies that another agent cannot list/detail/reply/update it, verifies the assignee and Super Admin can read it, returns/ closes the ticket, revokes the second agent's sessions and verifies the old token is rejected.
+- `SUPPORT-E2E-007`: verifies routine Super Admin clinic deletion returns 409 and the clinic remains in the platform.
+- Unit tests cover SUPPORT permission denial, stale-grant suppression and requester/assignee/Super Admin visibility policy.
+
+### Exact-head verification
+
+At code checkpoint `843df6c81b3445b7557d964e1f2a6a9d97155279`, Quality Gate run `49513453281` was in progress. That is not a pass. The Execution Plan commit `02f0b1749fdb2fb0fb024c22e6f25ec0c323ae84` and this log commit create newer SHAs. **No current final-SHA CI, Quality Gate, RB-034 or Preview pass is claimed.** Re-run and inspect every required check against the final resulting SHA.
+
+Earlier checkpoint `d520f57ccef2d8721c3f3f77be5d28750dbb4acd` had backend lint, frontend lint, Quality Gate and RB-034 success, but its CI run was cancelled by subsequent commits before unit/E2E completed. Those partial successes do not certify the current code. The new session-revocation and clinic-deletion safeguards plus quick-reply UI were added after that checkpoint.
 
 ### Open security/product gaps
 
-- The unassigned triage queue is shared across Support staff; team/domain-specific queues and routing are not implemented yet. Assigned cases are restricted to their assignee, requesters and Super Admin according to the server policy.
-- MFA/passkeys, step-up authentication, mandatory first-login temporary-password rotation, invite/activation workflow, dual control for high-impact actions and formal staff deactivation are not complete.
-- The current UI is not a complete incident-management system: SLA clocks, internal notes, paging/on-call integration, domain teams, case-level escalation records, queue pagination and post-incident review workflow remain open.
-- The earlier Role & Context E2E timeout still requires a clean exact-head rerun. Do not suppress or skip it to obtain a green result.
+- The unassigned triage queue remains shared across Support employees; only assigned ticket access is restricted by agent. Domain/team-specific queue groups are not implemented.
+- MFA/passkeys, step-up authentication, mandatory first-login password rotation, secure invite/activation, second-person approval for high-impact changes, formal account deactivation and broader delegated platform roles are not complete.
+- The product has no internal-only ticket notes, SLA clocks, paging/on-call integration, explicit incident record/timeline or complete post-incident review workflow.
+- Permanent clinic archival and reviewed data erasure are not yet implemented. The destructive endpoint is blocked; do not substitute manual database deletion.
+- The earlier Role & Context E2E timeout still requires a clean full exact-head rerun. Do not suppress or skip it.
 
 **Release decision: NOT READY.** No merge to main, production deployment, live payment, PHI access or production/staging data change was performed.
+
 
 ---
 
