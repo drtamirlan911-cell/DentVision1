@@ -7,8 +7,6 @@ export interface AuthUser {
   firstName: string;
   lastName: string;
   role: UserRole;
-  /** True only for the single bootstrap-provisioned platform owner identity. */
-  isPlatformOwner?: boolean;
   clinicId?: string;
   // Active SUPPLIER context (set when the user switched into a supplier workspace).
   supplierId?: string;
