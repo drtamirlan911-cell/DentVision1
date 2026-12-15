@@ -876,6 +876,7 @@ export async function deleteAdminUser(id: string): Promise<any> { return apiRequ
 export async function getAdminSupport(): Promise<any> { return apiRequest('/api/admin/support'); }
 export async function createAdminSupport(data: any): Promise<any> { return apiRequest('/api/admin/support', { method: 'POST', body: JSON.stringify(data) }); }
 export async function deleteAdminSupport(id: string): Promise<any> { return apiRequest(`/api/admin/support/${id}`, { method: 'DELETE' }); }
+export async function expireAdminSupportSessions(id: string): Promise<{ sessionsRevoked: number }> { return apiRequest(`/api/admin/support/${id}/sessions/expire-all`, { method: 'POST', body: '{}' }); }
 export async function getComplianceDashboard(): Promise<any> { return apiRequest('/api/compliance/dashboard'); }
 export async function getSessions(): Promise<any> { return apiRequest('/api/compliance/sessions'); }
 export async function expireSession(id: string): Promise<any> { return apiRequest(`/api/compliance/sessions/${id}/expire`, { method: 'POST', body: '{}' }); }
