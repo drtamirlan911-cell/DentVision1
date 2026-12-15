@@ -14,7 +14,7 @@ import { normalizeCheckoutItems } from './checkout.validation.js';
 import { compensateDeterministicCheckoutFailure } from './checkout.compensation.js';
 import { cancelBuyerShopOrder } from './buyerOrderCancellation.js';
 import { canRequestMarketplaceReturn, normalizeMarketplaceReturnItems } from './marketplaceReturnRequest.js';
-import { assertCheckoutSupplierEligibility } from './supplierIntegrity.js';
+import { assertCheckoutSupplierEligibility, isMarketplaceProductVisible, marketplaceSupplierVisibilityWhere } from './supplierIntegrity.js';
 import { parseCheckoutDeliveryZoneSelection, resolveCheckoutDeliveryQuote } from './checkoutDelivery.js';
 import { publicDeliveryFields, publicRatingFields } from './shopPublicFacts.js';
 import { resolveShopPromotionPrice } from './shopPromotionPricing.js';
@@ -81,6 +81,13 @@ shopRouter.get('/products', optionalAuth, async (req, res) => {
         ],
       };
     }
+
+    // Public, patient and professional catalogues share the same supplier
+    // verification boundary; own platform catalogue rows have no supplierId.
+    where.AND = [
+      ...(Array.isArray(where.AND) ? where.AND : []),
+      marketplaceSupplierVisibilityWhere(),
+    ];
 
     if (isPatientContext(req)) {
       // Patient browsing is allow-listed: products must explicitly declare a
@@ -235,11 +242,11 @@ shopRouter.get('/products/:id', optionalAuth, async (req, res) => {
     const product = await prisma.product.findUnique({
       where: { id },
       include: {
-        supplier: { select: { id: true, name: true, status: true } },
+        supplier: { select: { id: true, name: true, status: true, isActive: true } },
       },
     });
 
-    if (!product || !product.isActive || !canExposeCatalogItem('MARKETPLACE', resolveActiveContentContext(req), audiencesFromProductTags(product.tags))) {
+    if (!product || !product.isActive || !isMarketplaceProductVisible(product) || !canExposeCatalogItem('MARKETPLACE', resolveActiveContentContext(req), audiencesFromProductTags(product.tags))) {
       res.status(404).json({ ok: false, error: 'Product not found' });
       return;
     }
@@ -357,7 +364,7 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
     const productIds = normalizedItems.map((i) => i.productId);
     const products = await prisma.product.findMany({
       where: { id: { in: productIds } },
-      include: { supplier: { select: { id: true, status: true } } },
+      include: { supplier: { select: { id: true, status: true, isActive: true } } },
     });
     const byId = new Map(products.map((p) => [p.id, p]));
 
@@ -399,7 +406,7 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
         // Curated platform catalog rows are intentionally supplier-less and
         // marked ownBrand. They are valid platform-owned goods; third-party
         // supplier rows still require verified/official_partner status.
-        assertCheckoutSupplierEligibility(p.supplier?.status, p.supplierId, !!p.ownBrand);
+        assertCheckoutSupplierEligibility(p.supplier?.status, p.supplierId, !!p.ownBrand, p.supplier?.isActive);
       } catch (supplierError) {
         const code = String((supplierError as Error).message || 'CHECKOUT_SUPPLIER_NOT_ELIGIBLE');
         res.status(409).json({ ok: false, error: code });
@@ -1267,7 +1274,7 @@ shopRouter.get('/recommendations', async (req, res) => {
   try {
     const limit = Math.min(20, Math.max(1, parseInt(req.query.limit as string) || 6));
     const products = await prisma.product.findMany({
-      where: { isActive: true, rating: { gte: 4 } },
+      where: { isActive: true, rating: { gte: 4 }, AND: [marketplaceSupplierVisibilityWhere()] },
       orderBy: { rating: 'desc' },
       take: limit,
       include: { supplier: { select: { id: true, name: true, status: true, city: true } } },
@@ -1304,7 +1311,7 @@ shopRouter.get('/categories/:slug', async (req, res) => {
   try {
     const slug = req.params.slug;
     const products = await prisma.product.findMany({
-      where: { category: slug, isActive: true },
+      where: { category: slug, isActive: true, AND: [marketplaceSupplierVisibilityWhere()] },
       take: 50,
       include: { supplier: { select: { id: true, name: true } } },
     });
@@ -1370,7 +1377,7 @@ shopRouter.get('/delivery-preview', async (req, res) => {
     const city = String(req.query.city || '').trim();
     if (!productIds.length) return res.json({ ok: true, data: [] });
     const products = await prisma.product.findMany({
-      where: { id: { in: productIds } },
+      where: { id: { in: productIds }, AND: [marketplaceSupplierVisibilityWhere()] },
       select: { id: true, name: true, supplierId: true, weight: true },
     });
     const supplierIds = [...new Set(products.map(p => p.supplierId).filter(Boolean))];
@@ -1411,9 +1418,14 @@ shopRouter.get('/products/:id/offers', async (req, res) => {
   try {
     const product = await prisma.product.findUnique({
       where: { id: req.params.id as string },
-      select: { id: true, name: true, sharedProductId: true, supplierId: true },
+      select: {
+        id: true, name: true, sharedProductId: true, supplierId: true, isActive: true,
+        supplier: { select: { status: true, isActive: true } },
+      },
     });
-    if (!product) return res.status(404).json({ ok: false, error: 'Not found' });
+    if (!product || !product.isActive || !isMarketplaceProductVisible(product)) {
+      return res.status(404).json({ ok: false, error: 'Not found' });
+    }
 
     // Find all supplier offers for the same shared product (same name grouping)
     const sharedId = product.sharedProductId || product.id;
@@ -1424,10 +1436,11 @@ shopRouter.get('/products/:id/offers', async (req, res) => {
           { sharedProductId: sharedId },
         ],
         isActive: true,
+        AND: [marketplaceSupplierVisibilityWhere()],
       },
       select: {
         id: true, price: true, stock: true, supplierId: true, rating: true,
-        supplier: { select: { id: true, name: true, rating: true, city: true } },
+        supplier: { select: { id: true, name: true, rating: true, city: true, status: true, isActive: true } },
       },
       orderBy: { price: 'asc' },
     });
