@@ -80,7 +80,7 @@ supportRouter.get('/staff', async (req: AuthRequest,res) => {
   try {
     const data = await prisma.user.findMany({
       where: { role: SUPPORT_ROLE },
-      select: { id:true, firstName:true, lastName:true, email:true },
+      select: { id:true, firstName:true, lastName:true },
       orderBy: [{firstName:'asc'},{lastName:'asc'}],
       take:100,
     });
