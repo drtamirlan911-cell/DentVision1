@@ -26,6 +26,9 @@ const USER_ROLE_ENUM = [
 
 /** Roles that can read or write a patient's medical record. */
 const CLINICAL_ROLES = ['DOCTOR', 'ASSISTANT'];
+// SUPPORT intentionally has no general module permissions; its minimized ticket
+// workflow is guarded by dedicated support endpoints instead of broad IAM grants.
+const EXPLICIT_ROUTE_GUARD_ROLES = new Set(['SUPPORT']);
 
 describe('PERSON_ROLE_MAP', () => {
   it('only maps to roles the permission system actually knows', () => {
@@ -37,10 +40,12 @@ describe('PERSON_ROLE_MAP', () => {
     }
   });
 
-  it('never maps to a role with an empty permission set', () => {
-    // An empty set is a lock-out, not a denial: the user keeps the membership
-    // and loses every page. That is the failure mode that froze the app in #179.
+  it('keeps mapped roles permissioned except SUPPORT, which uses explicit route guards', () => {
     for (const [key, legacyRole] of Object.entries(PERSON_ROLE_MAP)) {
+      if (EXPLICIT_ROUTE_GUARD_ROLES.has(legacyRole)) {
+        expect(permissionsForRole(legacyRole), `${key} → ${legacyRole} must not gain broad module permissions`).toEqual([]);
+        continue;
+      }
       expect(permissionsForRole(legacyRole).length, `${key} → ${legacyRole}`).toBeGreaterThan(0);
     }
   });
@@ -68,9 +73,13 @@ describe('the CASHIER role', () => {
   });
 });
 
-describe('every enum role resolves to something usable', () => {
-  it.each(USER_ROLE_ENUM)('%s has a non-empty permission set', (role) => {
+describe('every enum role resolves to its intended access boundary', () => {
+  it.each(USER_ROLE_ENUM.filter((role) => !EXPLICIT_ROUTE_GUARD_ROLES.has(role)))('%s has a non-empty permission set', (role) => {
     // SUPERADMIN is the wildcard.
     expect(permissionsForRole(role).length).toBeGreaterThan(0);
+  });
+
+  it('keeps SUPPORT free of broad module permissions', () => {
+    expect(permissionsForRole('SUPPORT')).toEqual([]);
   });
 });

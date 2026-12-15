@@ -70,7 +70,7 @@ const LEGACY_PLATFORM_PAGES: Record<string, { role: string; permissions: string[
     permissions: [],
     // Keep this in sync with PLATFORM_ROLES.support in src/store/auth.store.ts.
     // Support has a support workbench, not the Super Admin console.
-    pages: ['help', 'analytics', 'settings', 'profile'],
+    pages: ['help', 'settings', 'profile', 'notifications'],
   },
   superadmin: {
     role: 'SUPERADMIN',
