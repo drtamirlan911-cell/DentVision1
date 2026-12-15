@@ -447,6 +447,13 @@ describe('PLATFORM_ROLES', () => {
     expect(PLATFORM_ROLES.verified).toBeDefined()
   })
 
+  it('platform owner has a separate platform governance identity', () => {
+    expect(PLATFORM_ROLES.platform_owner.label).toBe('Владелец платформы')
+    expect(PLATFORM_ROLES.platform_owner.canSeeSuperAdmin).toBe(true)
+    expect(PLATFORM_ROLES.platform_owner.pages).toContain('admin')
+    expect(PLATFORM_ROLES.platform_owner.pages).toContain('platform-finance')
+  })
+
   it('superadmin canSeeSuperAdmin', () => {
     expect(PLATFORM_ROLES.superadmin.canSeeSuperAdmin).toBe(true)
   })
