@@ -160,6 +160,18 @@ export function requireSuperadmin(req: AuthRequest, res: Response, next: NextFun
   next();
 }
 
+/**
+ * Day-to-day platform operations operator. PLATFORM_OWNER is intentionally
+ * excluded: the owner receives aggregate oversight and privileged-account
+ * governance, not operational lists or clinic/user/support mutations.
+ */
+export function requireSuperAdminOperator(req: AuthRequest, res: Response, next: NextFunction) {
+  if (!req.user || req.user.role !== 'SUPERADMIN') {
+    return res.status(403).json({ ok: false, error: 'Требуется учётная запись Super Admin оператора' });
+  }
+  next();
+}
+
 /** Governance-only operations: create, revoke or reset Super Admin accounts. */
 export function requirePlatformOwner(req: AuthRequest, res: Response, next: NextFunction) {
   if (!req.user || req.user.role !== 'PLATFORM_OWNER') {
