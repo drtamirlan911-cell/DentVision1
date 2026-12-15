@@ -109,7 +109,6 @@ export default function SuperAdmin() {
   const [clinicModal, setClinicModal] = useState<false | 'create' | 'edit'>(false);
   const [editClinic, setEditClinic] = useState<any>(null);
   const [clinicForm, setClinicForm] = useState({ name: '', city: '', phone: '', address: '', plan: 'starter' });
-  const [deleteModal, setDeleteModal] = useState<any>(null);
   const [pwModal, setPwModal] = useState<any>(null);
   /** Пользователь и ассистент, удаление которых ждёт подтверждения. */
   const [toDeleteUser, setToDeleteUser] = useState<any>(null);
@@ -151,11 +150,6 @@ export default function SuperAdmin() {
   const extendSub = useMutation({
     mutationFn: ({ id, months }: any) => api.extendAdminClinic(id, months),
     onSuccess: () => { qc.invalidateQueries({ queryKey: queryKeys.admin.clinics }); showToast('Подписка продлена', 'success'); },
-    onError: (e: Error) => showToast(e.message, 'error'),
-  });
-  const deleteClinic = useMutation({
-    mutationFn: api.deleteAdminClinic,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: queryKeys.admin.clinics }); qc.invalidateQueries({ queryKey: queryKeys.admin.stats }); showToast('Клиника удалена', 'success'); setDeleteModal(null); },
     onError: (e: Error) => showToast(e.message, 'error'),
   });
   const resetPw = useMutation({
@@ -388,7 +382,6 @@ export default function SuperAdmin() {
                             <div className="flex gap-1">
                               <Button size="icon-sm" variant="ghost" className="min-h-11" aria-label="Редактировать" onClick={() => { setEditClinic(c); setClinicForm({ name: c.name, city: c.city || '', phone: c.phone || '', address: c.address || '', plan: c.plan || 'starter' }); setClinicModal('edit'); }}><Pencil size={14} /></Button>
                               <Button size="icon-sm" variant="ghost" className="min-h-11" aria-label={c.active ? 'Заблокировать' : 'Активировать'} onClick={() => toggleClinic.mutate(c.id)}>{c.active ? <Ban size={14} /> : <CheckCircle size={14} />}</Button>
-                              <Button size="icon-sm" variant="danger" className="min-h-11" aria-label="Удалить" onClick={() => setDeleteModal(c)}><Trash2 size={14} /></Button>
                             </div>
                           </td>
                         </motion.tr>
@@ -657,20 +650,6 @@ export default function SuperAdmin() {
             <Button type="button" variant="ghost" className="min-h-11" onClick={() => { setPwModal(null); setPw(''); }}>Отмена</Button>
           </div>
         </form>
-      </Modal>
-
-      <Modal open={!!deleteModal} onClose={() => setDeleteModal(null)} title="Удаление клиники" size="sm">
-        <div className="max-w-full overflow-x-hidden">
-          <AlertTriangle size={20} className="text-warning mb-3" />
-          <div className="text-sm text-txt-secondary mb-6">
-            Удалить клинику <strong className="text-txt-primary">{deleteModal?.name}</strong>?<br /><br />
-            Это действие необратимо. Все данные будут удалены.
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="danger" className="flex-1 min-h-11" loading={deleteClinic.isPending} onClick={() => deleteClinic.mutate(deleteModal.id)}>Удалить</Button>
-            <Button variant="ghost" className="min-h-11" onClick={() => setDeleteModal(null)}>Отмена</Button>
-          </div>
-        </div>
       </Modal>
 
       <ConfirmModal
