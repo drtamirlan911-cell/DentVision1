@@ -165,12 +165,23 @@ supportRouter.post('/tickets/:id/messages', async (req: AuthRequest,res) => {
       if(staff && ticket.status!==SupportTicketStatus.IN_PROGRESS) next=SupportTicketStatus.IN_PROGRESS;
       if(!staff && (ticket.status===SupportTicketStatus.WAITING_FOR_USER || ticket.status===SupportTicketStatus.RESOLVED)) next=SupportTicketStatus.IN_PROGRESS;
       if(next && !canTransitionSupportTicket(ticket.status,next,staff?'SUPPORT':'REQUESTER')) throw new SupportRequestError(409,'Недопустимый переход статуса');
-      if(next) {
-        const changed=await tx.supportTicket.updateMany({where:{id:ticket.id,status:ticket.status},data:{
-          status:next,resolvedAt:null,closedAt:null,...(staff&&!ticket.firstResponseAt?{firstResponseAt:new Date()}:{}),
-        }});
-        if(changed.count!==1) throw new SupportRequestError(409,'Обращение уже изменено другим сотрудником');
-        await audit(tx,req,'support.ticket.status_changed',ticket.id,{from:ticket.status,to:next,reason:'message'});
+
+      // The first Support employee who replies to an unassigned ticket claims it.
+      // Compare-and-set both status and assignee so concurrent agents cannot
+      // silently write into the same unowned conversation.
+      const shouldClaim = staff && ticket.assigneeUserId === null;
+      if(next || shouldClaim || (staff && !ticket.firstResponseAt)) {
+        const changed=await tx.supportTicket.updateMany({
+          where:{id:ticket.id,status:ticket.status,assigneeUserId:ticket.assigneeUserId},
+          data:{
+            ...(next?{status:next,resolvedAt:null,closedAt:null}:{}),
+            ...(shouldClaim?{assigneeUserId:req.user!.id}:{}),
+            ...(staff&&!ticket.firstResponseAt?{firstResponseAt:new Date()}:{}),
+          },
+        });
+        if(changed.count!==1) throw new SupportRequestError(409,'Обращение уже назначено или изменено другим сотрудником. Обновите очередь.');
+        if(next) await audit(tx,req,'support.ticket.status_changed',ticket.id,{from:ticket.status,to:next,reason:'message'});
+        if(shouldClaim) await audit(tx,req,'support.ticket.assignment_or_priority_changed',ticket.id,{priority:ticket.priority,assigneeChanged:'true',reason:'first_support_reply_claim'});
       }
       const message=await tx.supportTicketMessage.create({data:{id:uid(),ticketId:ticket.id,authorUserId:req.user!.id,body},include:{author:{select:{id:true,firstName:true,lastName:true,role:true}}}});
       await audit(tx,req,'support.ticket.message_added',ticket.id,{authorRole:staff?'SUPPORT':'REQUESTER',status:next||ticket.status});
