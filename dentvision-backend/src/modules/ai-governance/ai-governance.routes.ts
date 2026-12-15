@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { authenticate } from '../../middleware/auth.js';
-import { requirePermission } from '../../middleware/rbac.js';
+import { requirePermission, requireSuperAdminOperator } from '../../middleware/rbac.js';
 import { aiQualityReview, aiSupplierSuggest, aiCourseOutline } from './ai-governance.service.js';
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
 
@@ -12,7 +12,7 @@ aiGovernanceRouter.use(authenticate);
 const ENTITY_TYPES = ['product', 'course', 'supplier'];
 
 // AI Quality Control — runs compliance and returns verdict + recommendations.
-aiGovernanceRouter.post('/review', requirePermission('compliance.manage'), async (req: AuthRequest, res) => {
+aiGovernanceRouter.post('/review', requireSuperAdminOperator, async (req: AuthRequest, res) => {
   try {
     const { entityType, entityId } = req.body || {};
     if (!ENTITY_TYPES.includes(entityType) || !entityId) {
@@ -26,7 +26,7 @@ aiGovernanceRouter.post('/review', requirePermission('compliance.manage'), async
 });
 
 // AI Supplier Agent — improvement suggestions + price insights.
-aiGovernanceRouter.get('/supplier/:id/suggest', requirePermission('compliance.manage'), async (req: AuthRequest, res) => {
+aiGovernanceRouter.get('/supplier/:id/suggest', requireSuperAdminOperator, async (req: AuthRequest, res) => {
   try {
     const data = await aiSupplierSuggest(req.params.id as string);
     return res.json({ ok: true, data } satisfies ApiResponse);
