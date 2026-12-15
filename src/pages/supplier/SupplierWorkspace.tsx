@@ -252,7 +252,7 @@ export default function SupplierWorkspace() {
       }
 
       let accessToken = isSupplierWorkspaceScope(auth.activeWorkspace?.scopeType)
-        && auth.activeWorkspace.scopeId === scopeId
+        && auth.activeWorkspace?.scopeId === scopeId
         ? auth.token
         : null
 
@@ -294,8 +294,8 @@ export default function SupplierWorkspace() {
         const sup = (res.contexts || []).filter((c: any) => isSupplierWorkspaceScope(c.scopeType)) as SupplierCtx[]
         setContexts(sup)
         const preferred = selectWorkspaceContext(sup, {
-          scopeId: isSupplierWorkspaceScope(activeWorkspace?.scopeType) ? activeWorkspace.scopeId : null,
-          organizationId: isSupplierWorkspaceScope(activeWorkspace?.scopeType) ? activeWorkspace.organizationId : null,
+          scopeId: isSupplierWorkspaceScope(activeWorkspace?.scopeType) ? (activeWorkspace?.scopeId ?? null) : null,
+          organizationId: isSupplierWorkspaceScope(activeWorkspace?.scopeType) ? (activeWorkspace?.organizationId ?? null) : null,
         })
         if (preferred) {
           void enterSupplier(preferred.scopeId)
@@ -336,8 +336,8 @@ export default function SupplierWorkspace() {
     const sup = (res.contexts || []).filter((c: any) => isSupplierWorkspaceScope(c.scopeType)) as SupplierCtx[]
     setContexts(sup)
     const preferred = selectWorkspaceContext(sup, {
-      scopeId: isSupplierWorkspaceScope(activeWorkspace?.scopeType) ? activeWorkspace.scopeId : null,
-      organizationId: isSupplierWorkspaceScope(activeWorkspace?.scopeType) ? activeWorkspace.organizationId : null,
+      scopeId: isSupplierWorkspaceScope(activeWorkspace?.scopeType) ? (activeWorkspace?.scopeId ?? null) : null,
+      organizationId: isSupplierWorkspaceScope(activeWorkspace?.scopeType) ? (activeWorkspace?.organizationId ?? null) : null,
     })
     if (preferred && isWorkspaceRequestCurrent(requestGenerationRef, generation)) {
       await enterSupplier(preferred.scopeId)
@@ -371,7 +371,7 @@ export default function SupplierWorkspace() {
   const canViewFinance = canAccessSupplierWorkspaceTab('finance', me?.myRole)
   const activeSupplierContext = contexts.find((context) => context.scopeId === String(me?.id || ''))
   const supplierOrganizationId = activeSupplierContext?.organizationId
-    || (isSupplierWorkspaceScope(activeWorkspace?.scopeType) ? activeWorkspace.organizationId : '')
+    || (isSupplierWorkspaceScope(activeWorkspace?.scopeType) ? (activeWorkspace?.organizationId ?? '') : '')
     || ''
   const products = dash?.products || []
   const kpis = dash?.kpis || {}
