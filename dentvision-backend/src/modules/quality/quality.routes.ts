@@ -2,10 +2,10 @@ import { Router } from 'express';
 import { readFileSync, readdirSync, statSync } from 'fs';
 import { join } from 'path';
 import { authenticate } from '../../middleware/auth.js';
-import { requirePlatformOps } from '../../middleware/platformOps.js';
+import { requireSuperadmin } from '../../middleware/rbac.js';
 
 /**
- * Quality Center — SuperAdmin-only static scan of the frontend `src/` tree.
+ * Quality Center — platform-owner and Super Admin static scan of the frontend `src/` tree.
  * Deliberately synchronous, fast, pure-filesystem checks only (mirrors
  * quality-scripts/audit.ts's non-subprocess checks). tsc/ts-prune are
  * intentionally excluded here — they're too slow for a request/response cycle.
@@ -13,7 +13,7 @@ import { requirePlatformOps } from '../../middleware/platformOps.js';
 export const qualityRouter = Router();
 
 qualityRouter.use(authenticate);
-qualityRouter.use(requirePlatformOps);
+qualityRouter.use(requireSuperadmin);
 
 export interface QualityIssue {
   id: string;
