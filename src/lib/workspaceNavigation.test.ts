@@ -171,8 +171,8 @@ describe('workspace home navigation', () => {
     ['CLINIC', 'clinic.accountant', '/crm/finance'],
     ['DIAGNOSTIC_CENTER', 'diagnostic_operator', '/diagnostics/center?tab=worklist'],
     ['SUPPLIER', 'manager', '/supplier'],
-    ['LECTURER', 'lecturer', '/school/workspace'],
-    ['ACADEMY', 'academy_owner', '/academy/workspace'],
+    ['LECTURER', 'lecturer', '/school/workspace?tab=courses'],
+    ['ACADEMY', 'academy_owner', '/academy/workspace?tab=courses'],
     ['EMPLOYER', 'employer_recruiter', '/employer'],
     ['PARTNER', 'partner', '/shop'],
   ])('returns the home route for %s / %s', (scopeType, roleKey, path) => {
@@ -420,7 +420,8 @@ describe('role-aware workspace navigation', () => {
   it.each(['org_owner', 'org_admin'])('provides a management worklist for legacy diagnostic role %s', (role) => {
     const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', role).flatMap((entry) => entry.items)
     expect(items.map((entry) => entry.id)).toContain('queue')
-    expect(items.map((entry) => entry.id)).toContain('settings')
+    expect(items.map((entry) => entry.id)).not.toContain('settings')
+    expect(items.map((entry) => entry.id)).toContain('team')
   })
 
   it('keeps reception on scheduling, patient intake and referral handoff without clinical documents or visit records', () => {

@@ -8,7 +8,10 @@ const authorization = read('dentvision-backend/src/modules/lab/labPlatform.autho
 const payoutService = read('dentvision-backend/src/modules/finance/payout.service.ts');
 const api = read('src/utils/labPlatformApi.ts');
 const ui = read('src/pages/diagnostics/DentalLabPlatform.tsx');
-const workspaceNavigation = read('src/lib/workspaceNavigation.ts');
+const workspaceNavigation = [
+  read('src/lib/workspaceNavigation.ts'),
+  read('src/lib/partnerWorkspaceNavigation.ts'),
+].join('\n');
 
 describe('Dental Laboratory Finance Hub and payout boundaries', () => {
   it('scopes wallet, available balance, payouts and economics to the resolved lab membership', () => {

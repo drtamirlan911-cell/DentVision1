@@ -103,7 +103,10 @@ describe('dental lab partner finance workspace contract', () => {
   const sharedFinanceRoutes = read('dentvision-backend/src/modules/finance/finance.routes.ts');
   const payoutService = read('dentvision-backend/src/modules/finance/payout.service.ts');
   const workspace = read('src/pages/diagnostics/DentalLabPlatform.tsx');
-  const workspaceNavigation = read('src/lib/workspaceNavigation.ts');
+  const workspaceNavigation = [
+  read('src/lib/workspaceNavigation.ts'),
+  read('src/lib/partnerWorkspaceNavigation.ts'),
+].join('\n');
 
   it('uses the canonical Laboratory id for partner wallets and scopes access to finance roles', () => {
     expect(authz).toContain("const LAB_FINANCE_ROLES = new Set(['lab_finance', 'finance', 'accountant'])");

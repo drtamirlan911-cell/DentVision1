@@ -8,7 +8,10 @@ const schema = read('dentvision-backend/prisma/schema.prisma');
 const migration = read('dentvision-backend/prisma/migrations/20261125090000_dental_lab_material_lots_and_case_consumption/migration.sql');
 const authorization = read('dentvision-backend/src/modules/lab/labPlatform.authorization.ts');
 const frontend = read('src/pages/diagnostics/DentalLabPlatform.tsx');
-const workspaceNavigation = read('src/lib/workspaceNavigation.ts');
+const workspaceNavigation = [
+  read('src/lib/workspaceNavigation.ts'),
+  read('src/lib/partnerWorkspaceNavigation.ts'),
+].join('\n');
 const materialUi = read('src/pages/diagnostics/DentalLabMaterialsTab.tsx');
 const api = read('src/utils/labPlatformApi.ts');
 const ci = read('.github/workflows/ci.yml');
