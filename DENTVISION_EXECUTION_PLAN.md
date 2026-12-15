@@ -1,8 +1,16 @@
 # Current execution order — 2026-12-15
 
-## Verified candidate — single PR #364
+## Latest active candidate — single PR #364
 
-Source HEAD `e50926da61b1709960db259f133cc5f90fdbafd2`; tested PR merge candidate `ea0eec13dd4dc6a32d05e0695b1c80936833912c`; main baseline `9a60b707f431a69fb8964f8b419cf49c4e80a903`. CI 49358103068, Quality Gate 49358103099, RB-034 49358103101 and Vercel Preview passed. Unit suite: 4,450/4,450 across 446 files. Browser gates: core 272, auth 9, UX 4, Mobile 19, Role/Context 177, Visual Agent 147, Business Owner 11 and Organization Owner 8 passed; CLI smoke and visual release evidence passed.
+**Active integration target:** PR #364, branch `feat/supplier-delivery-zone-mainline-20261212`, base `main`. No new branch or PR. Main baseline remains `9a60b707f431a69fb8964f8b419cf49c4e80a903`.
+
+**Latest code checkpoint before this plan/log reconciliation:** `46550a537b6a85a500eb2a1b592e55dbae8b127a`. CI run 49511074046, Quality Gate 49511073996 and RB-034 run 49511074062 were queued when last checked; no exact-head pass is claimed. The subsequent Execution Plan/Log commits also change the SHA and must receive fresh CI/QG/RB-034 and preview checks.
+
+**Current work in the Super Admin/support slice:** Support is ticket-only in both server and frontend fallback role matrices; stale unscoped platform PersonRole grants no longer widen SUPPORT. Admin user APIs reject Super Admin creation and block Super Admin detail/reset/delete through ordinary user management. Support employee creation requires a work email, generates a one-time temporary credential, synchronizes the platform Person/PersonRole and audit event transactionally; removal is blocked while non-closed cases remain assigned. Password reset for ordinary users applies the shared password policy, revokes active sessions and audits the event. Support UI exposes queue search, priority, assignment and category-specific triage guidance; an operations runbook defines safe handling and escalation. The one-time credential remains visible in the modal until the operator confirms hand-off.
+
+**Known limitations, not release-approved:** support employees still share the whole queue (assignment is accountability, not ticket-level authorization); mandatory MFA/passkeys, step-up authentication, first-login password rotation, dual approval for high-impact actions, formal deactivation, SLA clocks, internal notes, team/domain routing and queue pagination UI are not complete. The role/context E2E timeout on the earlier candidate has not yet been closed by a successful rerun.
+
+**Historical passing candidate only:** source HEAD `e50926da61b1709960db259f133cc5f90fdbafd2`, tested PR merge candidate `ea0eec13dd4dc6a32d05e0695b1c80936833912c`, CI 49358103068, Quality Gate 49358103099, RB-034 49358103101 and Vercel Preview passed on that earlier SHA. Unit suite: 4,450/4,450 across 446 files. Browser gates: core 272, auth 9, UX 4, Mobile 19, Role/Context 177, Visual Agent 147, Business Owner 11 and Organization Owner 8 passed. These results do not certify the current candidate.
 
 ## Current implementation order — keep one PR, release NOT READY
 
