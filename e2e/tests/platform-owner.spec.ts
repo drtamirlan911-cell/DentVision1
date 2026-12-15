@@ -58,6 +58,42 @@ test.describe('Platform Owner governance boundary', () => {
     expect(typeof overview.activeOrganizations).toBe('number');
     expect(typeof overview.activeSuperAdmins).toBe('number');
 
+    const ownerPlatformMetrics = await owner.context.get('/api/bi/mrr', {
+      headers: auth(owner.token),
+    });
+    expect(ownerPlatformMetrics.status()).toBe(200);
+    const ownerEcosystem = await owner.context.get('/api/analytics/ecosystem', {
+      headers: auth(owner.token),
+    });
+    expect(ownerEcosystem.status()).toBe(200);
+    const ownerQualityScan = await owner.context.post('/api/quality/scan', {
+      headers: auth(owner.token),
+    });
+    expect(ownerQualityScan.status()).toBe(200);
+
+    const ownerClinicBi = await owner.context.get('/api/bi/dashboard', {
+      headers: auth(owner.token),
+    });
+    expect(ownerClinicBi.status()).toBe(403);
+    const ownerFinance = await owner.context.get('/api/finance/payouts', {
+      headers: auth(owner.token),
+    });
+    expect(ownerFinance.status()).toBe(403);
+    const ownerDisputes = await owner.context.get('/api/disputes', {
+      headers: auth(owner.token),
+    });
+    expect(ownerDisputes.status()).toBe(403);
+    const ownerMetricRegistryWrite = await owner.context.post('/api/data/metrics', {
+      headers: auth(owner.token),
+      data: { key: 'owner-must-not-edit-metric-registry', title: 'Forbidden', definition: { type: 'count' } },
+    });
+    expect(ownerMetricRegistryWrite.status()).toBe(403);
+    const ownerAiReview = await owner.context.post('/api/ai-governance/review', {
+      headers: auth(owner.token),
+      data: {},
+    });
+    expect(ownerAiReview.status()).toBe(403);
+
     const ownerList = await owner.context.get('/api/admin/platform-admins', {
       headers: auth(owner.token),
     });
