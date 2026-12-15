@@ -15,6 +15,7 @@ export function normalizeBackendRole(role: string | null | undefined): BackendRo
   const raw = String(role || 'user').toLowerCase()
   const map: Record<string, BackendRole | null> = {
     superadmin: 'SUPERADMIN',
+    platform_owner: 'PLATFORM_OWNER',
     owner: 'OWNER',
     director: 'DIRECTOR',
     admin: 'ADMIN',
@@ -46,6 +47,10 @@ export function normalizeBackendRole(role: string | null | undefined): BackendRo
  * read-mostly access).
  */
 const BACKEND_ROLE_PERMISSIONS: Record<string, IamPermission[]> = {
+  PLATFORM_OWNER: [
+    'admin.read', 'admin.manage', 'platform.read', 'platform.manage',
+    'audit.read', 'security.read', 'security.manage', 'bi.platform',
+  ],
   // Keep clinic roles aligned with the backend: academy.manage is scoped to
   // Academy lecturer / platform governance and must never be inferred for a
   // clinic OWNER, DIRECTOR or ADMIN from this client-side fallback.
@@ -87,7 +92,7 @@ const BACKEND_ROLE_PERMISSIONS: Record<string, IamPermission[]> = {
   STUDENT: [],
 }
 
-/** Platform-only permissions restricted to SUPERADMIN. */
+/** Platform-only permissions; these must never be inherited by tenant-scoped roles. */
 const PLATFORM_ONLY: ReadonlySet<IamPermission> = new Set<IamPermission>([
   'platform.analytics',
   'compliance.manage',
