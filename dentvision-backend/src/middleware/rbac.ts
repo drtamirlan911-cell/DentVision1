@@ -6,6 +6,7 @@ import { permissionsSatisfy, roleHasPermission, LEGACY_KEY_MAP, type PermissionK
 import { resolveUserPermissionPolicy } from '../lib/resolvePermissions.js';
 
 const ROLE_HIERARCHY: Record<string, number> = {
+  PLATFORM_OWNER: 6,
   SUPERADMIN: 5,
   OWNER: 4,
   ADMIN: 3,
