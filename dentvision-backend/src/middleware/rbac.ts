@@ -57,7 +57,7 @@ export function requireMinRole(minRole: UserRole) {
  * that route. Doctor/Owner retain the existing clinical workflow.
  */
 export function requiresClinicalMedicalManage(req: AuthRequest, keys: string[]): boolean {
-  if (isPlatformPrivilegedRole(req.user?.role)) return false;
+  if (req.user?.role === 'SUPERADMIN') return false;
 
   const method = req.method.toUpperCase();
   const isWrite = ['POST', 'PATCH', 'PUT', 'DELETE'].includes(method);
