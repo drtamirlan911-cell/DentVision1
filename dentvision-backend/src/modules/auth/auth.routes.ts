@@ -438,8 +438,9 @@ authRouter.post('/login', async (req, res) => {
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
     const { allowed, remainingAttempts, lockoutMinutes } = await checkLoginAttempts(email, ip);
     if (!allowed) return res.status(429).json({ ok: false, error: `Слишком много попыток входа. Повторите через ${lockoutMinutes} мин.`, remainingAttempts: 0, lockoutMinutes });
-    const user = await prisma.user.findUnique({ where: { email }, select: { id: true, email: true, firstName: true, lastName: true, role: true, password: true, memberships: { select: { id: true, role: true, clinicId: true, joinedAt: true, clinic: { select: { id: true, name: true, city: true, plan: true, logo: true } } } } } });
+    const user = await prisma.user.findUnique({ where: { email }, select: { id: true, email: true, firstName: true, lastName: true, role: true, password: true, isActive: true, memberships: { select: { id: true, role: true, clinicId: true, joinedAt: true, clinic: { select: { id: true, name: true, city: true, plan: true, logo: true } } } } } });
     if (!user) { await recordFailedAttempt(email, ip); return res.status(401).json({ ok: false, error: 'Неверный email или пароль' }); }
+    if (!user.isActive) { return res.status(403).json({ ok: false, error: 'Учётная запись отключена. Обратитесь к владельцу платформы.', code: 'ACCOUNT_DISABLED' }); }
     if (!user.password) { await recordFailedAttempt(email, ip); return res.status(401).json({ ok: false, error: 'Этот аккаунт создан через Google. Войдите через Google или задайте пароль через «Забыли пароль?»' }); }
     const isPasswordValid = await comparePassword(password, user.password);
     if (!isPasswordValid) { await recordFailedAttempt(email, ip); const { remainingAttempts: remaining } = await checkLoginAttempts(email, ip); return res.status(401).json({ ok: false, error: 'Неверный email или пароль', remainingAttempts: remaining }); }
@@ -456,7 +457,7 @@ authRouter.post('/google', async (req, res) => {
     const profile = await verifyGoogleIdToken(idToken);
     if (!profile.emailVerified) return res.status(403).json({ ok: false, error: 'Google не подтвердил этот адрес электронной почты' });
     if (profile.email.endsWith('@guest.local')) return res.status(400).json({ ok: false, error: 'Некорректный email' });
-    const membershipSelect = { id: true, email: true, firstName: true, lastName: true, role: true, password: true, memberships: { select: { id: true, role: true, clinicId: true, joinedAt: true, clinic: { select: { id: true, name: true, city: true, plan: true, logo: true } } } } } as const;
+    const membershipSelect = { id: true, email: true, firstName: true, lastName: true, role: true, password: true, isActive: true, memberships: { select: { id: true, role: true, clinicId: true, joinedAt: true, clinic: { select: { id: true, name: true, city: true, plan: true, logo: true } } } } } as const;
     let user = await prisma.user.findUnique({ where: { email: profile.email }, select: membershipSelect });
     const isNewAccount = !user;
     if (user) {
@@ -468,6 +469,7 @@ authRouter.post('/google', async (req, res) => {
       user = await prisma.user.findUnique({ where: { email: profile.email }, select: membershipSelect });
     }
     if (!user) return res.status(500).json({ ok: false, error: 'Не удалось создать аккаунт' });
+    if (!user.isActive) return res.status(403).json({ ok: false, error: 'Учётная запись отключена. Обратитесь к владельцу платформы.', code: 'ACCOUNT_DISABLED' });
     await writeAuditLog({ userId: user.id, action: isNewAccount ? 'auth.google_signup' : 'auth.google_login', entity: 'user', entityId: user.id, ip: req.ip || req.socket?.remoteAddress });
     return res.json({ ok: true, data: await buildSignInPayload(user, req, res) });
   } catch (error) { clearAuthCookies(res); const status = (error as GoogleAuthError)?.status; if (status) return res.status(status).json({ ok: false, error: (error as Error).message }); console.error('[auth/google]', error); return res.status(500).json({ ok: false, error: 'Ошибка входа через Google' }); }
