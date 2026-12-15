@@ -612,6 +612,7 @@ adminRouter.delete('/users/:id', authenticate, requireSuperAdminOperator, async 
 // ─── Platform governance: Super Admin lifecycle (PLATFORM_OWNER only) ───
 
 adminRouter.get('/platform-admins', authenticate, requirePlatformOwner, async (_req: AuthRequest, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
   try {
     const admins = await prisma.user.findMany({
       where: { role: 'SUPERADMIN' },
@@ -626,6 +627,7 @@ adminRouter.get('/platform-admins', authenticate, requirePlatformOwner, async (_
 });
 
 adminRouter.post('/platform-admins', authenticate, requirePlatformOwner, async (req: AuthRequest, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
   try {
     const { name, email } = req.body as { name: string; email: string };
     const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
@@ -697,6 +699,7 @@ adminRouter.post('/platform-admins', authenticate, requirePlatformOwner, async (
 });
 
 adminRouter.patch('/platform-admins/:id/status', authenticate, requirePlatformOwner, async (req: AuthRequest, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
   try {
     const { id } = req.params as { id: string };
     const { isActive } = req.body as { isActive: boolean };
@@ -738,6 +741,7 @@ adminRouter.patch('/platform-admins/:id/status', authenticate, requirePlatformOw
 });
 
 adminRouter.post('/platform-admins/:id/reset-password', authenticate, requirePlatformOwner, async (req: AuthRequest, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
   try {
     const { id } = req.params as { id: string };
     const target = await prisma.user.findFirst({

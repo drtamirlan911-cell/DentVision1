@@ -134,6 +134,8 @@ test.describe('Platform Owner governance boundary', () => {
       data: { name: 'Platform Operations ' + suffix, email },
     });
     expect(createResponse.status(), await createResponse.text()).toBe(201);
+    expect(createResponse.headers()['cache-control']).toContain('no-store');
+    expect(createResponse.headers()['cache-control']).toContain('private');
     const createBody = await createResponse.json();
     const created = createBody.data ?? createBody;
     expect(created.role).toBe('SUPERADMIN');
@@ -143,12 +145,30 @@ test.describe('Platform Owner governance boundary', () => {
 
     operatorContext = await apiRequest.newContext({ baseURL: BASE_URL });
     const operatorToken = await login(operatorContext, email, created.tempPassword);
-    const operator: Identity = { context: operatorContext, token: operatorToken };
+    let operator: Identity = { context: operatorContext, token: operatorToken };
 
     const operatorCanUseOperations = await operator.context.get('/api/admin/stats', {
       headers: auth(operator.token),
     });
     expect(operatorCanUseOperations.status()).toBe(200);
+
+    const resetResponse = await owner.context.post('/api/admin/platform-admins/' + created.id + '/reset-password', {
+      headers: auth(owner.token),
+    });
+    expect(resetResponse.status(), await resetResponse.text()).toBe(200);
+    expect(resetResponse.headers()['cache-control']).toContain('no-store');
+    expect(resetResponse.headers()['cache-control']).toContain('private');
+    const resetBody = await resetResponse.json();
+    const resetData = resetBody.data ?? resetBody;
+    expect(typeof resetData.tempPassword).toBe('string');
+    expect(resetData.tempPassword.length).toBeGreaterThanOrEqual(16);
+    expect(resetData.sessionsRevoked).toBeGreaterThan(0);
+
+    const oldOperatorSession = await operator.context.get('/api/admin/stats', {
+      headers: auth(operator.token),
+    });
+    expect(oldOperatorSession.status()).toBe(401);
+    operator = { context: operatorContext, token: await login(operatorContext, email, resetData.tempPassword) };
 
     const operatorCannotManagePeers = await operator.context.get('/api/admin/platform-admins', {
       headers: auth(operator.token),
