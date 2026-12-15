@@ -458,7 +458,7 @@ adminRouter.get('/users', authenticate, requireSuperAdminOperator, async (req: A
     const { clinicId } = req.query as { clinicId?: string };
     const { take, skip, page, limit } = paginationParams(req.query);
     const where: Prisma.UserWhereInput = {
-      role: { notIn: ['SUPERADMIN', 'PLATFORM_OWNER'] },
+      role: { notIn: ['SUPERADMIN', 'PLATFORM_OWNER', 'SUPPORT'] },
       ...(clinicId && { memberships: { some: { clinicId } } }),
     };
     const [users, total] = await Promise.all([
@@ -487,7 +487,7 @@ adminRouter.get('/users/:id', authenticate, requireSuperAdminOperator, async (re
   try {
     const id = req.params.id as string;
     const user = await prisma.user.findFirst({
-      where: { id, role: { notIn: ['SUPERADMIN', 'PLATFORM_OWNER'] } },
+      where: { id, role: { notIn: ['SUPERADMIN', 'PLATFORM_OWNER', 'SUPPORT'] } },
       include: { memberships: { select: { clinicId: true }, take: 1 } },
     });
     if (!user) return res.status(404).json({ ok: false, error: 'User not found' } satisfies ApiResponse);
@@ -511,8 +511,8 @@ adminRouter.post('/users', authenticate, requireSuperAdminOperator, async (req: 
     if (!Object.values(UserRole).includes(requestedRole as UserRole)) {
       return res.status(400).json({ ok: false, error: `Недопустимая роль: ${requestedRole}` } satisfies ApiResponse);
     }
-    if (requestedRole === 'SUPERADMIN' || requestedRole === 'PLATFORM_OWNER') {
-      return res.status(403).json({ ok: false, error: 'Привилегированные платформенные роли назначаются только через защищённые процедуры владельца' } satisfies ApiResponse);
+    if (requestedRole === 'SUPERADMIN' || requestedRole === 'PLATFORM_OWNER' || requestedRole === 'SUPPORT') {
+      return res.status(403).json({ ok: false, error: 'Роли SUPPORT и привилегированные платформенные роли создаются только через специальные защищённые процедуры' } satisfies ApiResponse);
     }
     // The product has no separate cashier — `normalizeStaffRole` in
     // clinics.routes.ts already folds it into ADMIN, and this console was the
@@ -564,7 +564,7 @@ adminRouter.patch('/users/:id/password', authenticate, requireSuperAdminOperator
 
     const target = await prisma.user.findUnique({ where: { id }, select: { id: true, role: true } });
     if (!target) return res.status(404).json({ ok: false, error: 'User not found' } satisfies ApiResponse);
-    if (target.role === 'SUPERADMIN' || target.role === 'PLATFORM_OWNER') {
+    if (target.role === 'SUPERADMIN' || target.role === 'PLATFORM_OWNER' || target.role === 'SUPPORT') {
       return res.status(403).json({ ok: false, error: 'Нельзя менять пароль привилегированного администратора через управление обычными пользователями' } satisfies ApiResponse);
     }
 
@@ -592,7 +592,7 @@ adminRouter.delete('/users/:id', authenticate, requireSuperAdminOperator, async 
     const { id } = req.params as { id: string };
     const target = await prisma.user.findUnique({ where: { id }, select: { id: true, role: true } });
     if (!target) return res.status(404).json({ ok: false, error: 'User not found' } satisfies ApiResponse);
-    if (target.role === 'SUPERADMIN' || target.role === 'PLATFORM_OWNER' || id === req.user!.id) {
+    if (target.role === 'SUPERADMIN' || target.role === 'PLATFORM_OWNER' || target.role === 'SUPPORT' || id === req.user!.id) {
       return res.status(403).json({ ok: false, error: 'Нельзя удалить текущий или привилегированный платформенный аккаунт' } satisfies ApiResponse);
     }
     await prisma.$transaction(async (tx) => {
@@ -833,6 +833,40 @@ adminRouter.post('/support', authenticate, requireSuperAdminOperator, async (req
       return res.status(409).json({ ok: false, error: 'Пользователь с таким email уже существует' } satisfies ApiResponse);
     }
     res.status(500).json({ ok: false, error: 'Failed to create support user' });
+  }
+});
+
+adminRouter.post('/support/:id/reset-password', authenticate, requireSuperAdminOperator, async (req: AuthRequest, res) => {
+  try {
+    const { id } = req.params as { id: string };
+    const target = await prisma.user.findFirst({
+      where: { id, role: 'SUPPORT' },
+      select: { id: true, firstName: true, lastName: true },
+    });
+    if (!target) return res.status(404).json({ ok: false, error: 'Support user not found' } satisfies ApiResponse);
+
+    const tempPassword = randomTempPassword();
+    const sessionsRevoked = await prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id }, data: { password: await hashPassword(tempPassword) } });
+      const sessions = await tx.userSession.updateMany({
+        where: { userId: id, expiredAt: { gt: new Date() } },
+        data: { expiredAt: new Date() },
+      });
+      await writeAuditLog({
+        userId: req.user!.id,
+        action: 'admin.support.password_reset',
+        entity: 'user',
+        entityId: id,
+        details: { sessionsRevoked: sessions.count },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+      return sessions.count;
+    });
+
+    return res.json({ ok: true, data: { id, name: `${target.firstName} ${target.lastName}`.trim(), tempPassword, sessionsRevoked } } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[admin/support password reset]', error);
+    return res.status(500).json({ ok: false, error: 'Failed to reset support password' });
   }
 });
 
