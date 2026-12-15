@@ -929,6 +929,9 @@ supplierWorkspaceRouter.post('/promotions', requireSupplierWrite, async (req: Au
 
     const label = titleInput || `Акция −${discountPercent}%`;
     const created = await prisma.$transaction(async (tx) => {
+      // Serialize promotion target replacement per supplier. Without this lock, concurrent
+      // edits can compute from the same stale productIds array and overwrite each other.
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`supplier-promotions:${supplierId}`}))`;
       // A supplier has one active product campaign and one product-scoped
       // cashback rule per product. Replacing the offer must retire both prior
       // records in the same transaction, including when cashback is set to 0.
