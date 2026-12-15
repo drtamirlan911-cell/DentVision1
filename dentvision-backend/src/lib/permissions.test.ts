@@ -69,12 +69,13 @@ describe('permissionsForRole', () => {
     expect([...p].sort()).not.toEqual([...permissionsForRole('ADMIN')].sort());
   });
 
-  it('SUPPORT is read-mostly', () => {
+  it('SUPPORT is restricted to the ticket center and has no platform data permissions', () => {
     const p = permissionsForRole('SUPPORT');
-    expect(p).toContain('patients.read');
-    expect(p).toContain('bi.read');
-    expect(p).not.toContain('patients.write');
-    expect(p).not.toContain('billing.manage');
+    expect(p).toEqual([]);
+    for (const key of [
+      'patients.read', 'appointments.read', 'medical.read', 'billing.read',
+      'bi.read', 'analytics.read', 'shop.read', 'admin.read', 'backup.read',
+    ]) expect(p).not.toContain(key);
   });
 
   it('MANAGER has operational permissions without clinical-chart or clinic-settings grants', () => {
@@ -177,7 +178,8 @@ describe('roleHasPermission', () => {
   });
 
   it('SUPPORT has read access', () => {
-    expect(roleHasPermission('SUPPORT', 'patients.read')).toBe(true);
+    expect(roleHasPermission('SUPPORT', 'patients.read')).toBe(false);
+    expect(roleHasPermission('SUPPORT', 'analytics.read')).toBe(false);
     expect(roleHasPermission('SUPPORT', 'billing.manage')).toBe(false);
   });
 });
