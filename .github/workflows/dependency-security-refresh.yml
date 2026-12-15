@@ -16,6 +16,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Use stable npm 10 lockfile resolver
+        run: |
+          npm install --global npm@10.9.4
+          npm --version
       - name: Update root dependencies within declared semver ranges
         run: npm update --package-lock-only --ignore-scripts --no-fund
       - name: Update backend dependencies within declared semver ranges
