@@ -14,6 +14,8 @@ describe('permissionsForRole', () => {
     expect(permissions).toContain('platform.manage');
     expect(permissions).toContain('audit.read');
     expect(permissions).not.toContain('backup.read');
+    expect(permissions).not.toContain('bi.read');
+    expect(roleHasPermission('PLATFORM_OWNER', 'bi.clinic')).toBe(false);
     for (const forbidden of [
       'patients.read', 'patients.write', 'medical.read', 'medical.write',
       'medical.manage', 'appointments.read', 'appointments.write',

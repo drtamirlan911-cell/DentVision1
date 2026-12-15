@@ -6,7 +6,7 @@ import {
   Building2, CheckCircle, Ban, AlertTriangle, Users, Banknote, Pencil, ArrowRight,
   KeyRound, Trash2, Plus, Shield, UserPlus, Eye, EyeOff, Copy, RefreshCw,
   Search, LifeBuoy, Headphones, UserCheck, Activity, ShoppingCart, GraduationCap, LogOut,
-  Brain, DollarSign, Microscope, BarChart3, Accessibility, Handshake, Gauge,
+  Brain, DollarSign, Microscope, BarChart3, Accessibility, Handshake, Gauge, ClipboardList, Bot, ShieldCheck,
 } from 'lucide-react';
 import { useToast } from '@/components/ui/ds/Toast';
 import { Button } from '../components/ui/ds/Button';
@@ -32,6 +32,9 @@ const BITab = lazy(() => import('./superadmin/BITab'));
 const OpsTab = lazy(() => import('./superadmin/OpsTab'));
 const QualityCenterTab = lazy(() => import('./superadmin/QualityCenterTab'));
 const PlatformAdminsTab = lazy(() => import('./superadmin/PlatformAdminsTab'));
+const AuditLogPage = lazy(() => import('./AuditLog'));
+const AgentActivityPage = lazy(() => import('./AgentActivity'));
+const SecurityCompliancePage = lazy(() => import('./SecurityCompliance'));
 const PartnersTab = lazy(() => import('./superadmin/PartnersTab'));
 const DataIntelligenceTab = lazy(() => import('./superadmin/DataIntelligenceTab'));
 import OrganizationsPage from './admin/OrganizationsPage';
@@ -50,7 +53,7 @@ const PLAN_BADGE: Record<string, string> = {
   enterprise: 'bg-[#9b5de5]/10 text-[#9b5de5] border-[#9b5de5]/20',
 };
 
-type Tab = 'dashboard' | 'clinics' | 'users' | 'diagnostics' | 'marketplace' | 'academy' | 'ai-governance' | 'platform-finance' | 'bi' | 'data-intelligence' | 'ops' | 'support' | 'quality' | 'organizations' | 'persons' | 'partners' | 'platform-admins';
+type Tab = 'dashboard' | 'clinics' | 'users' | 'diagnostics' | 'marketplace' | 'academy' | 'ai-governance' | 'platform-finance' | 'bi' | 'data-intelligence' | 'ops' | 'support' | 'quality' | 'organizations' | 'persons' | 'partners' | 'platform-admins' | 'audit' | 'agent-activity' | 'security';
 
 const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: <Activity size={16} /> },
@@ -70,6 +73,9 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: 'organizations', label: 'Организации', icon: <Building2 size={16} /> },
   { id: 'persons', label: 'Персоны', icon: <Users size={16} /> },
   { id: 'platform-admins', label: 'Управление Super Admin', icon: <Shield size={16} /> },
+  { id: 'audit', label: 'Аудит платформы', icon: <ClipboardList size={16} /> },
+  { id: 'agent-activity', label: 'Активность ИИ', icon: <Bot size={16} /> },
+  { id: 'security', label: 'Безопасность аккаунта', icon: <ShieldCheck size={16} /> },
 ];
 
 // Logical grouping of the tabs so the platform admin isn't a 14-tab flat bar.
@@ -79,14 +85,16 @@ const TAB_GROUPS: { id: string; label: string; tabs: Tab[] }[] = [
   { id: 'ecosystem', label: 'Экосистема', tabs: ['marketplace', 'academy', 'diagnostics', 'partners'] },
   { id: 'finance', label: 'Финансы и BI', tabs: ['platform-finance', 'bi', 'data-intelligence'] },
   { id: 'control', label: 'Контроль', tabs: ['ai-governance', 'ops', 'quality'] },
-  { id: 'owner', label: 'Владелец', tabs: ['platform-admins'] },
+  { id: 'owner', label: 'Владелец', tabs: ['platform-admins', 'audit', 'agent-activity', 'security'] },
 ];
 
 // The legal Platform Owner has a governance/oversight console. Day-to-day
 // tenant, partner, support and user operations belong to named SUPERADMIN operators.
 const PLATFORM_OWNER_TABS = new Set<Tab>([
-  'dashboard', 'quality', 'bi', 'platform-admins',
+  'dashboard', 'quality', 'bi', 'platform-admins', 'audit', 'agent-activity', 'security',
 ]);
+
+const OWNER_ONLY_TABS = new Set<Tab>(['platform-admins', 'audit', 'agent-activity', 'security']);
 
 const TabLoader = () => (
   <div className="space-y-4">
@@ -115,13 +123,13 @@ export default function SuperAdmin() {
   useEffect(() => {
     const t = searchParams.get('tab') as Tab | null;
     const allowed = (value: Tab) => (!isPlatformOwner || PLATFORM_OWNER_TABS.has(value))
-      && (value !== 'platform-admins' || isPlatformOwner);
+      && (!OWNER_ONLY_TABS.has(value) || isPlatformOwner);
     if (t && TABS.some(tab => tab.id === t) && allowed(t)) setTab(t);
     else if (t) { setTab('dashboard'); setSearchParams({}, { replace: true }); }
   }, [searchParams, isPlatformOwner]);
   const handleTabChange = (t: Tab) => {
     if (isPlatformOwner && !PLATFORM_OWNER_TABS.has(t)) return;
-    if (t === 'platform-admins' && !isPlatformOwner) return;
+    if (OWNER_ONLY_TABS.has(t) && !isPlatformOwner) return;
     setTab(t);
     setSearchParams(t === 'dashboard' ? {} : { tab: t }, { replace: true });
   }
@@ -278,6 +286,9 @@ export default function SuperAdmin() {
       case 'ops': return <Suspense fallback={<TabLoader />}><OpsTab /></Suspense>;
       case 'quality': return <Suspense fallback={<TabLoader />}><QualityCenterTab /></Suspense>;
       case 'platform-admins': return isPlatformOwner ? <Suspense fallback={<TabLoader />}><PlatformAdminsTab /></Suspense> : null;
+      case 'audit': return isPlatformOwner ? <Suspense fallback={<TabLoader />}><AuditLogPage /></Suspense> : null;
+      case 'agent-activity': return isPlatformOwner ? <Suspense fallback={<TabLoader />}><AgentActivityPage /></Suspense> : null;
+      case 'security': return isPlatformOwner ? <Suspense fallback={<TabLoader />}><SecurityCompliancePage /></Suspense> : null;
       case 'organizations': return <OrganizationsPage />;
       case 'persons': return <PersonsPage />;
       case 'dashboard': {
@@ -632,7 +643,7 @@ export default function SuperAdmin() {
             ...group,
             label: isPlatformOwner && group.id === 'finance' ? 'Аналитика' : group.label,
             tabs: group.tabs.filter((id) => (!isPlatformOwner || PLATFORM_OWNER_TABS.has(id))
-              && (id !== 'platform-admins' || isPlatformOwner)),
+              && (!OWNER_ONLY_TABS.has(id) || isPlatformOwner)),
           }))
           .filter((group) => group.tabs.length > 0);
         const activeGroup = visibleGroups.find((g) => g.tabs.includes(tab)) || visibleGroups[0];

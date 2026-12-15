@@ -51,6 +51,14 @@ export async function resolveUserPermissionPolicy(
     return { permissions: roleBaseline, denied: [] };
   }
 
+  // Platform ownership is a global governance identity. Users may also have
+  // historical Person rows in clinics, labs, diagnostics, suppliers or Academy.
+  // Never merge those tenant/partner grants into the global owner permission
+  // set; scoped organization requests continue through the normal resolver.
+  if (!scopeId && String(baselineRole || '').toUpperCase() === 'PLATFORM_OWNER') {
+    return { permissions: roleBaseline, denied: [] };
+  }
+
   let person: any = null;
   try {
     person = await prisma.person.findFirst({

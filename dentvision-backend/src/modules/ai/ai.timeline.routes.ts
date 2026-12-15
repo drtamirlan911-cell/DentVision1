@@ -41,7 +41,7 @@ async function isBranchScopedActivityView(req: AuthRequest, clinicId: string | n
       lecturerId: req.user.lecturerId,
       isGuest: req.user.isGuest,
     });
-    if (access.role === 'SUPERADMIN') return false;
+    if (access.role === 'SUPERADMIN' || access.role === 'PLATFORM_OWNER') return false;
     if (!access.clinicId) return true;
     const scope = await resolveAiToolBranchScope({
       userId: req.user.id,

@@ -1,3 +1,27 @@
+-- The Prisma schema maps DiagnosticBooking.branchId to branch_id, but older
+-- production databases may predate that column. Add the nullable scope before
+-- the encounter backfill reads it; this is safe for legacy bookings.
+ALTER TABLE "diagnostic_bookings"
+  ADD COLUMN IF NOT EXISTS "branch_id" TEXT;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'diagnostic_bookings_branch_id_fkey'
+      AND conrelid = '"diagnostic_bookings"'::regclass
+  ) THEN
+    ALTER TABLE "diagnostic_bookings"
+      ADD CONSTRAINT "diagnostic_bookings_branch_id_fkey"
+      FOREIGN KEY ("branch_id") REFERENCES "branches"("id")
+      ON DELETE SET NULL ON UPDATE CASCADE;
+  END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS "diagnostic_bookings_centerId_branchId_source_date_idx"
+  ON "diagnostic_bookings"("centerId", "branch_id", "source", "date");
+
 CREATE TABLE IF NOT EXISTS "diagnostic_center_encounters" (
   "id" TEXT NOT NULL,
   "booking_id" TEXT NOT NULL,

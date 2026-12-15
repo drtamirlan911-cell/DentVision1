@@ -26,6 +26,7 @@ import {
   type ConsentAudience,
 } from './consent.catalog.js';
 import { auditFromReq } from './audit.service.js';
+import { canReadAiActionAggregate, canReadLegacyAiActionDetails } from './aiActionVisibility.js';
 
 export const complianceRouter = Router();
 complianceRouter.use(authenticate);
@@ -171,6 +172,12 @@ complianceRouter.post('/medical/log', requirePermission('patient.read'), async (
 
 complianceRouter.get('/ai', async (req: AuthRequest, res) => {
   try {
+    // The legacy AIActionLog stores full request/response JSON without a
+    // tenant key. Only a verified clinic context or Super Admin can read it.
+    // Platform-wide owner observability uses the redacted AgentActivity API.
+    if (!canReadLegacyAiActionDetails(req.user!.role, req.user!.clinicId)) {
+      return res.json({ ok: true, data: [] } satisfies ApiResponse);
+    }
     const isSuper = req.user!.role === 'SUPERADMIN';
     const actions = await getAIActions({ userId: req.user!.id, clinicId: isSuper ? undefined : req.user!.clinicId || undefined, limit: 50 });
     return res.json({ ok: true, data: actions } satisfies ApiResponse);
@@ -197,7 +204,11 @@ complianceRouter.post('/ai/:id/confirm', requirePermission('medical.write'), loa
 complianceRouter.get('/ai/stats', async (req: AuthRequest, res) => {
   try {
     const isSuper = req.user!.role === 'SUPERADMIN';
-    const clinicId = isSuper ? undefined : req.user!.clinicId || undefined;
+    if (!canReadAiActionAggregate(req.user!.role, req.user!.clinicId)) {
+      return res.status(403).json({ ok: false, error: 'Для просмотра статистики AI требуется контекст клиники' } satisfies ApiResponse);
+    }
+    const isGlobalOwner = req.user!.role === 'PLATFORM_OWNER' && !req.user!.clinicId;
+    const clinicId = isSuper || isGlobalOwner ? undefined : req.user!.clinicId || undefined;
     const scope = clinicId ? { OR: [
       { patient: { clinicId } },
       { patientId: null, user: { memberships: { some: { clinicId } } } },
@@ -246,7 +257,7 @@ complianceRouter.get('/checks', requirePermission('compliance.manage'), async (r
 
 complianceRouter.get('/dashboard', async (req: AuthRequest, res) => {
   try {
-    const dashboard = await getSecurityDashboard(req.user!.id, req.user?.clinicId);
+    const dashboard = await getSecurityDashboard(req.user!.id, req.user?.clinicId, req.user!.role);
     return res.json({ ok: true, data: dashboard } satisfies ApiResponse);
   } catch (error) {
     return res.status(500).json({ ok: false, error: 'Ошибка' } satisfies ApiResponse);

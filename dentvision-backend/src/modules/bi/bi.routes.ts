@@ -9,7 +9,7 @@
 
 import { Router } from 'express';
 import { authenticate } from '../../middleware/auth.js';
-import { requirePermission } from '../../middleware/rbac.js';
+import { requireBiDashboardAccess, requirePermission } from '../../middleware/rbac.js';
 import { loadClinicAccess, blockClinicWrites } from '../../middleware/planGate.js';
 import {
   getMRR,
@@ -42,10 +42,10 @@ biRouter.use(blockClinicWrites);
 // superadmin → full platform dashboard
 // ═══════════════════════════════════════════════════════════════
 
-biRouter.get('/dashboard', requirePermission('bi.clinic'), async (req: AuthRequest, res) => {
+biRouter.get('/dashboard', requireBiDashboardAccess, async (req: AuthRequest, res) => {
   try {
-    const isSuper = req.user?.role === 'SUPERADMIN';
-    const clinicId = isSuper ? undefined : req.user?.clinicId;
+    const isPlatformAggregate = ['SUPERADMIN', 'PLATFORM_OWNER'].includes(String(req.user?.role || ''));
+    const clinicId = isPlatformAggregate ? undefined : req.user?.clinicId;
     const data = await getBIDashboard(clinicId);
     return res.json({ ok: true, data } satisfies ApiResponse);
   } catch (error) {

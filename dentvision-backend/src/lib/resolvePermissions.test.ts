@@ -100,6 +100,17 @@ describe('resolveUserPermissions', () => {
     expect(permissionOverrideFindMany).not.toHaveBeenCalled();
   });
 
+  it('does not merge unrelated tenant or partner PersonRole grants into PLATFORM_OWNER', async () => {
+    userFindUnique.mockResolvedValueOnce({ role: 'PLATFORM_OWNER' });
+    const result = await resolveUserPermissions('platform-owner-user');
+    expect(result).toContain('admin.read');
+    expect(result).toContain('audit.read');
+    expect(result).not.toContain('patients.read');
+    expect(result).not.toContain('academy.manage');
+    expect(personFindFirst).not.toHaveBeenCalled();
+    expect(permissionOverrideFindMany).not.toHaveBeenCalled();
+  });
+
   it('fails closed when a scoped identity lookup throws', async () => {
     personFindFirst.mockRejectedValueOnce(new Error('db down'));
     await expect(resolveUserPermissions('user-1', 'org-1', 'DOCTOR')).rejects.toThrow('db down');

@@ -2,7 +2,7 @@ import { Router } from 'express';
 import prisma from '../../lib/prisma.js';
 import { authenticate } from '../../middleware/auth.js';
 import { requirePermission } from '../../middleware/rbac.js';
-import { uid } from '../../lib/helpers.js';
+import { writeAuditLog } from '../compliance/audit.service.js';
 import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js';
 import type { AuthRequest } from '../../types/index.js';
 import type { ApiResponse } from '../../types/index.js';
@@ -22,21 +22,28 @@ auditRouter.get('/', async (req: AuthRequest, res) => {
     const entityFilter = req.query.entity as string | undefined;
 
     // Fail-closed tenant policy:
-    // - clinic-scoped users see only their active clinic audit;
-    // - SUPERADMIN can investigate across tenants;
-    // - PLATFORM_OWNER sees only platform-scope events (clinicId IS NULL), not
-    //   clinical/tenant audit entries or PHI-bearing clinic operations.
+    // - clinic users see only their active clinic scope;
+    // - partner workspaces see only their active organization scope;
+    // - PLATFORM_OWNER sees only explicitly classified platform events;
+    // - SUPERADMIN can investigate across tenants.
     const isSuperAdmin = req.user!.role === 'SUPERADMIN';
     const isPlatformOwner = req.user!.role === 'PLATFORM_OWNER';
-    if (!req.user!.clinicId && !isSuperAdmin && !isPlatformOwner) {
-      return res.status(403).json({ ok: false, error: 'Клиника не определена' });
+    const clinicId = req.user!.clinicId;
+    const organizationId = req.user!.organizationId;
+    if (!clinicId && !organizationId && !isSuperAdmin && !isPlatformOwner) {
+      return res.status(403).json({ ok: false, error: 'Активный рабочий контекст не определён' });
     }
 
     const where: Record<string, unknown> = {};
-    if (req.user!.clinicId) {
-      where.clinicId = req.user!.clinicId;
+    if (clinicId) {
+      where.scopeType = 'CLINIC';
+      where.scopeId = clinicId;
+    } else if (organizationId && !isPlatformOwner) {
+      where.scopeType = 'ORGANIZATION';
+      where.scopeId = organizationId;
     } else if (isPlatformOwner) {
-      where.clinicId = null;
+      where.scopeType = 'PLATFORM';
+      where.scopeId = 'platform';
     }
     if (actionFilter) {
       where.action = { contains: actionFilter, mode: 'insensitive' };
@@ -80,11 +87,13 @@ auditRouter.get('/', async (req: AuthRequest, res) => {
       ipAddress: l.ip,
     }));
 
-    return res.json({
-      ok: true,
-      data,
-      pagination: { page, limit, total, pages: Math.ceil(total / limit) },
-    });
+    const pagination = { page, limit, total, pages: Math.ceil(total / limit) };
+    // Preserve the array contract for existing clients. The owner audit UI
+    // opts into the envelope so it can paginate the complete platform ledger.
+    if (req.query.withPagination === 'true') {
+      return res.json({ ok: true, data: { logs: data, pagination } });
+    }
+    return res.json({ ok: true, data, pagination });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Внутренняя ошибка сервера';
     return res.status(500).json({ ok: false, error: message });
@@ -304,24 +313,24 @@ auditRouter.post('/backup', requirePermission('backup.read'), async (req: AuthRe
       ],
     };
 
-    await prisma.auditLog.create({
-      data: {
-        id: uid(),
-        userId: req.user!.id,
-        clinicId,
-        action: 'BACKUP_CREATED',
-        entity: 'clinic',
-        entityId: clinicId,
-        details: {
-          recordCounts: Object.fromEntries(
-            Object.entries(backup).filter(([key]) => !['metadata', 'exportedAt', 'clinicId', 'clinic', 'warnings'].includes(key))
-              .map(([key, value]) => [key, Array.isArray(value) ? value.length : 1]),
-          ),
-          scope: backup.metadata.scope,
-          branchCount: allowedBranchIds?.length ?? null,
-          excludedPatientRecords: backup.metadata.excludedPatientRecords,
-          excludedRecords: backup.metadata.excludedRecords,
-        },
+    await writeAuditLog({
+      userId: req.user!.id,
+      role: req.user!.role,
+      clinicId,
+      organizationId: req.user!.organizationId,
+      action: 'BACKUP_CREATED',
+      entity: 'clinic',
+      entityId: clinicId,
+      ip: req.ip || req.socket?.remoteAddress,
+      details: {
+        recordCounts: Object.fromEntries(
+          Object.entries(backup).filter(([key]) => !['metadata', 'exportedAt', 'clinicId', 'clinic', 'warnings'].includes(key))
+            .map(([key, value]) => [key, Array.isArray(value) ? value.length : 1]),
+        ),
+        scope: backup.metadata.scope,
+        branchCount: allowedBranchIds?.length ?? null,
+        excludedPatientRecords: backup.metadata.excludedPatientRecords,
+        excludedRecords: backup.metadata.excludedRecords,
       },
     });
 

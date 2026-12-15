@@ -109,6 +109,17 @@ const CONTRACTS: Record<string, AiEmployeeContract> = {
     humanApprovalRequiredFor: [],
     prohibited: ['clinic_medical_data', 'financial_write'],
   },
+  PLATFORM_OWNER: {
+    role: 'PLATFORM_OWNER', title: 'AI Platform Observer',
+    mission: 'Наблюдение за состоянием платформы и журналом AI-активности без доступа к клиническим данным и без исполнения операций.',
+    autonomy: 'observe',
+    humanApprovalRequiredFor: [],
+    prohibited: [
+      'clinical_data', 'tenant_data_access', 'financial_write',
+      'account_mutation', 'permission_change', 'data_export',
+      'backup_restore', 'destructive_platform_action', 'ai_tool_execution',
+    ],
+  },
   SUPERADMIN: {
     role: 'SUPERADMIN', title: 'AI Control Assistant',
     mission: 'Контроль платформы, аудита и инфраструктурных процессов.',

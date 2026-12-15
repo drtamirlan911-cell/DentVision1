@@ -19,6 +19,10 @@ async function main() {
   });
   let user: { id: string; email: string };
   if (existing) {
+    if (existing.role === 'PLATFORM_OWNER') {
+      console.log('[SUPERADMIN] Configured account is the platform owner; Super Admin assignment skipped.');
+      return;
+    }
     if (existing.role !== 'SUPERADMIN') {
       throw new Error('[SUPERADMIN] Configured email already belongs to another role; bootstrap will not promote or replace it.');
     }

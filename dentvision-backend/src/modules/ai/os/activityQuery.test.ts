@@ -40,6 +40,14 @@ describe('buildActivityFilter', () => {
     expect(resolveClinicAccess).not.toHaveBeenCalled();
   });
 
+  it('gives PLATFORM_OWNER global activity oversight while redacting PHI', async () => {
+    userFindUnique.mockResolvedValueOnce({ role: 'PLATFORM_OWNER' });
+    const { where, canReadPhi } = await buildActivityFilter(USER_ID, null);
+    expect(where).toEqual({});
+    expect(canReadPhi).toBe(false);
+    expect(resolveClinicAccess).not.toHaveBeenCalled();
+  });
+
   it('narrows a caller with no bi.read to their own actions only inside the active tenant', async () => {
     userFindUnique.mockResolvedValueOnce({ role: 'DOCTOR' });
     resolveClinicAccess.mockResolvedValueOnce({ role: 'DOCTOR' });
@@ -129,6 +137,13 @@ describe('buildApprovalFilter PHI visibility', () => {
     const { where, canReadPhi } = await buildApprovalFilter(USER_ID, null);
     expect(where).toEqual({});
     expect(canReadPhi).toBe(true);
+  });
+
+  it('limits PLATFORM_OWNER approval visibility to own records and redacts PHI', async () => {
+    userFindUnique.mockResolvedValueOnce({ role: 'PLATFORM_OWNER' });
+    const { where, canReadPhi } = await buildApprovalFilter(USER_ID, null);
+    expect(where).toEqual({ requestedByUserId: USER_ID, clinicId: null, organizationId: null });
+    expect(canReadPhi).toBe(false);
   });
 });
 

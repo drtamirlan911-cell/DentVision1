@@ -417,7 +417,42 @@ function mapDocument(raw: any): any { const patientName = raw.patientName || raw
 export async function getDocuments(clinicId: string, patientId: string): Promise<Document[]> { const qs = patientId ? `?patientId=${encodeURIComponent(patientId)}` : ''; const docs = await apiRequest(`/api/files${qs}`); return (Array.isArray(docs) ? docs : []).map(mapDocument); }
 export async function upsertDocument(data: Partial<Document> & Record<string, unknown>): Promise<any> { return apiRequest('/api/files/documents', { method: 'POST', body: JSON.stringify({ id: data.id, patientId: data.patientId || data.patient_id, docType: data.doc_type || data.docType || data.type, title: data.title, content: data.content, status: data.status }) }); }
 export async function deleteDocument(id: string): Promise<any> { return apiRequest(`/api/files/${id}`, { method: 'DELETE' }); }
-export async function getAuditLog(clinicId: string, limit: number = 100): Promise<AuditLogEntry[]> { const rows = await apiRequest(`/api/audit?limit=${limit}`); const list = Array.isArray(rows) ? rows : []; return list.map((l: any) => ({ ...l, userName: l.userName || l.user_name || l.userId || '', user_name: l.userName || l.user_name || l.userId || '', entityType: l.entityType || l.entity_type || l.entity || '', entity_type: l.entityType || l.entity_type || l.entity || '', entityId: l.entityId || l.entity_id || '', entity_id: l.entityId || l.entity_id || '', createdAt: l.createdAt || l.created_at, created_at: l.createdAt || l.created_at, details: typeof l.details === 'string' ? l.details : (l.details ? JSON.stringify(l.details) : ''), ipAddress: l.ipAddress || l.ip || '' })); }
+function normalizeAuditLogRows(rows: any[]): AuditLogEntry[] {
+  return rows.map((l: any) => ({
+    ...l,
+    userName: l.userName || l.user_name || l.userId || '',
+    user_name: l.userName || l.user_name || l.userId || '',
+    entityType: l.entityType || l.entity_type || l.entity || '',
+    entity_type: l.entityType || l.entity_type || l.entity || '',
+    entityId: l.entityId || l.entity_id || '',
+    entity_id: l.entityId || l.entity_id || '',
+    createdAt: l.createdAt || l.created_at,
+    created_at: l.createdAt || l.created_at,
+    details: typeof l.details === 'string' ? l.details : (l.details ? JSON.stringify(l.details) : ''),
+    ipAddress: l.ipAddress || l.ip || '',
+  }));
+}
+
+export async function getAuditLog(_clinicId?: string, limit: number = 100, page: number = 1): Promise<AuditLogEntry[]> {
+  const rows = await apiRequest(`/api/audit?limit=${limit}&page=${Math.max(1, Math.floor(page))}`);
+  return normalizeAuditLogRows(Array.isArray(rows) ? rows : []);
+}
+
+export async function getAuditLogPage(_clinicId?: string, limit: number = 100, page: number = 1): Promise<{
+  logs: AuditLogEntry[];
+  pagination: { page: number; limit: number; total: number; pages: number };
+}> {
+  const result = await apiRequest(`/api/audit?limit=${limit}&page=${Math.max(1, Math.floor(page))}&withPagination=true`);
+  return {
+    logs: normalizeAuditLogRows(Array.isArray(result?.logs) ? result.logs : []),
+    pagination: {
+      page: Number(result?.pagination?.page) || 1,
+      limit: Number(result?.pagination?.limit) || limit,
+      total: Number(result?.pagination?.total) || 0,
+      pages: Number(result?.pagination?.pages) || 0,
+    },
+  };
+}
 export async function createBackup(clinicId: string): Promise<any> { return apiRequest('/api/audit/backup', { method: 'POST' }); }
 export async function upsertTreatment(data: any): Promise<any> { return apiRequest('/api/medical/treatment-plan', { method: 'POST', body: JSON.stringify(data) }); }
 export async function getTreatments(clinicId: string): Promise<any[]> { return Promise.resolve([]); }
@@ -1146,7 +1181,7 @@ export async function assignPartnerTier(partnerId: string, tierId: string): Prom
 export async function addPartnerKpi(partnerId: string, data: { period: string; metricsJson: unknown; score: number }): Promise<PartnerKpi> { return apiRequest(`/api/partners/${partnerId}/kpis`, { method: 'POST', body: JSON.stringify(data) }); }
 export async function addPartnerSla(partnerId: string, data: { metric: string; target: number; actual?: number; direction?: 'lower_better' | 'higher_better' }): Promise<PartnerSla> { return apiRequest(`/api/partners/${partnerId}/slas`, { method: 'POST', body: JSON.stringify(data) }); }
 export async function addPartnerCampaign(partnerId: string, data: { name: string; budget: number; splitBps?: number; startsAt?: string; endsAt?: string }): Promise<PartnerCampaign> { return apiRequest(`/api/partners/${partnerId}/campaigns`, { method: 'POST', body: JSON.stringify(data) }); }
-export interface QualityHealthCheck { checks: { database: { status: 'ok' | 'error'; latencyMs?: number; error?: string }; redis: { status: 'ok' | 'error' | 'not_configured'; latencyMs?: number; error?: string }; realtime: { status: 'ok'; activeConnections: number } }; timestamp: string; }
+export interface QualityHealthCheck { checks: { database: { status: 'ok' | 'error'; latencyMs?: number }; durableQueue: { status: 'postgres' }; realtime: { status: 'ok' } }; timestamp: string; }
 export interface QualityIssue { id: string; label: string; severity: 'critical' | 'serious' | 'moderate' | 'minor'; category: 'Accessibility' | 'Code Quality'; file: string; line?: number; description: string; }
 export interface QualityScanResult { scannedAt: string; filesScanned: number; items: QualityIssue[]; bundleSizeBytes: number | null; }
 export async function getSystemHealth(): Promise<QualityHealthCheck> { return apiRequest('/api/health'); }
