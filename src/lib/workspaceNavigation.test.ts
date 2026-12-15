@@ -748,3 +748,11 @@ describe('diagnostic partner settings navigation', () => {
     expect(items.some((item) => item.id === 'analytics')).toBe(true)
   })
 })
+
+
+describe('diagnostic manager team navigation', () => {
+  it('shows the staff section to diagnostic managers who have staff.read', () => {
+    const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', 'diagnostic_manager').flatMap((group) => group.items)
+    expect(items.some((item) => item.id === 'team' && item.path === '/diagnostics/workspace?tab=team')).toBe(true)
+  })
+})

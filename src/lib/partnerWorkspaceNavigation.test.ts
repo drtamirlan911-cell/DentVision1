@@ -160,3 +160,17 @@ describe('explicit medical-lab scope with generic owner roles', () => {
     expect(groups.some((group) => group.id === 'medical-lab-management')).toBe(false)
   })
 })
+
+
+describe('diagnostic partner team visibility by role', () => {
+  it('shows team to owner, admin, and branch manager but not operator or quality roles', () => {
+    for (const role of ['diagnostic_owner', 'diagnostic_admin', 'diagnostic_manager']) {
+      const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', role).flatMap((group) => group.items)
+      expect(items.some((item) => item.id === 'team')).toBe(true)
+    }
+    for (const role of ['diagnostic_operator', 'diagnostic_reception', 'diagnostic_quality']) {
+      const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', role).flatMap((group) => group.items)
+      expect(items.some((item) => item.id === 'team')).toBe(false)
+    }
+  })
+})
