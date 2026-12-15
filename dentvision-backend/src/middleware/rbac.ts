@@ -6,7 +6,6 @@ import { isPlatformPrivilegedRole, permissionsSatisfy, roleHasPermission, LEGACY
 import { resolveUserPermissionPolicy } from '../lib/resolvePermissions.js';
 
 const ROLE_HIERARCHY: Record<string, number> = {
-  PLATFORM_OWNER: 6,
   SUPERADMIN: 5,
   OWNER: 4,
   ADMIN: 3,
@@ -33,6 +32,15 @@ export function requireMinRole(minRole: UserRole) {
   return (req: AuthRequest, res: Response, next: NextFunction) => {
     if (!req.user) {
       return res.status(401).json({ ok: false, error: 'Требуется авторизация' });
+    }
+    // Platform ownership must never inherit clinic-owner/doctor/manager access
+    // merely by ranking above those roles. Platform and tenant authorities are
+    // separate; PLATFORM_OWNER uses requirePlatformOwner/requireSuperadmin.
+    if (req.user.role === 'PLATFORM_OWNER') {
+      if (minRole !== 'PLATFORM_OWNER') {
+        return res.status(403).json({ ok: false, error: 'Платформенная роль не заменяет роль в организации' });
+      }
+      return next();
     }
     const userLevel = ROLE_HIERARCHY[req.user.role] || 0;
     const requiredLevel = ROLE_HIERARCHY[minRole] || 0;
