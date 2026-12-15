@@ -121,9 +121,9 @@ export default function SuperAdmin() {
   const [search, setSearch] = useState('');
 
   const stats = useQuery({ queryKey: queryKeys.admin.stats, queryFn: api.getAdminStats, staleTime: 30_000 });
-  const clinics = useQuery({ queryKey: queryKeys.admin.clinics, queryFn: api.getAdminClinics, staleTime: 30_000 });
-  const users = useQuery({ queryKey: queryKeys.admin.users(), queryFn: () => api.getAdminUsers(), staleTime: 30_000 });
-  const support = useQuery({ queryKey: queryKeys.admin.support, queryFn: api.getAdminSupport, staleTime: 30_000 });
+  const clinics = useQuery({ queryKey: queryKeys.admin.clinics, queryFn: api.getAdminClinics, enabled: !isPlatformOwner, staleTime: 30_000 });
+  const users = useQuery({ queryKey: queryKeys.admin.users(), queryFn: () => api.getAdminUsers(), enabled: !isPlatformOwner, staleTime: 30_000 });
+  const support = useQuery({ queryKey: queryKeys.admin.support, queryFn: api.getAdminSupport, enabled: !isPlatformOwner, staleTime: 30_000 });
 
   const [clinicModal, setClinicModal] = useState<false | 'create' | 'edit'>(false);
   const [editClinic, setEditClinic] = useState<any>(null);
@@ -300,7 +300,7 @@ export default function SuperAdmin() {
                 {!isPlatformOwner && <button onClick={() => handleTabChange('clinics')} className="text-xs text-dv-gold hover:text-dv-gold-light min-h-11">Все клиники</button>}
               </div>
               {attention.length === 0 ? (
-                <div className="px-4 py-8 text-center text-sm text-txt-muted">Всё в порядке — нет истекающих или заблокированных клиник.</div>
+                <div className="px-4 py-8 text-center text-sm text-txt-muted">{isPlatformOwner ? 'Детальные списки клиник и действия с подписками доступны Super Admin операторам.' : 'Всё в порядке — нет истекающих или заблокированных клиник.'}</div>
               ) : (
                 <div className="divide-y divide-bdr-subtle/60">
                   {attention.map(({ c, daysLeft, blocked, expired }) => (
