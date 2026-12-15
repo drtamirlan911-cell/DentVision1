@@ -1197,11 +1197,15 @@ export interface SupportTicketUpdateInput {
 export async function getMySupportTickets(): Promise<SupportTicket[]> {
   return apiRequest('/api/support/mine');
 }
-export async function getSupportQueue(options: { status?: SupportTicketStatus | 'ALL' } = {}): Promise<SupportTicketQueue> {
-  const status = options.status && options.status !== 'ALL'
-    ? `?status=${encodeURIComponent(options.status)}`
-    : '';
-  return apiRequest(`/api/support/queue${status}`);
+export async function getSupportQueue(options: { status?: SupportTicketStatus | 'ALL'; q?: string } = {}): Promise<SupportTicketQueue> {
+  const params = new URLSearchParams();
+  if (options.status && options.status !== 'ALL') params.set('status', options.status);
+  if (options.q?.trim()) params.set('q', options.q.trim().slice(0, 100));
+  const query = params.toString();
+  return apiRequest(`/api/support/queue${query ? `?${query}` : ''}`);
+}
+export async function getSupportStaff(): Promise<SupportTicketUserSummary[]> {
+  return apiRequest('/api/support/staff');
 }
 export async function getSupportTicket(ticketId: string): Promise<SupportTicket> {
   return apiRequest(`/api/support/tickets/${encodeURIComponent(ticketId)}`);
