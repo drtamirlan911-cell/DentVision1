@@ -250,8 +250,9 @@ export async function syncPersonFromLecturer(lecturerId: string, userId: string,
  * Mirrors migrateSuperAdmins() in prisma/migrate-unified-schema.ts (same pattern
  * for SUPERADMIN), keyed the same way: originalType 'User', originalId = user id.
  */
-export async function syncPersonFromSupportUser(userId: string): Promise<void> {
-  const user = await prisma.user.findUnique({
+export async function syncPersonFromSupportUser(userId: string, tx?: Prisma.TransactionClient): Promise<void> {
+  const db = tx ?? prisma;
+  const user = await db.user.findUnique({
     where: { id: userId },
     select: { id: true, firstName: true, lastName: true, email: true },
   });
@@ -259,11 +260,11 @@ export async function syncPersonFromSupportUser(userId: string): Promise<void> {
 
   const fullName = `${user.firstName} ${user.lastName}`.trim() || 'Support';
 
-  let person = await prisma.person.findFirst({
+  let person = await db.person.findFirst({
     where: { originalType: 'User', originalId: userId },
   });
   if (!person) {
-    person = await prisma.person.create({
+    person = await db.person.create({
       data: {
         id: uid(),
         fullName,
@@ -275,16 +276,16 @@ export async function syncPersonFromSupportUser(userId: string): Promise<void> {
       },
     });
   } else {
-    await prisma.person.update({
+    await db.person.update({
       where: { id: person.id },
       data: { fullName, personType: 'PLATFORM_SUPPORT', email: user.email || undefined },
     });
   }
 
-  const dbRole = await prisma.role.findUnique({ where: { key: 'support' } });
+  const dbRole = await db.role.findUnique({ where: { key: 'support' } });
   if (dbRole) {
     const scopeKey = 'platform';
-    await prisma.personRole.upsert({
+    await db.personRole.upsert({
       where: { personId_roleId_scopeKey: { personId: person.id, roleId: dbRole.id, scopeKey } },
       update: { scopeType: 'platform', scopeId: null },
       create: { personId: person.id, roleId: dbRole.id, scopeType: 'platform', scopeId: null, scopeKey },
