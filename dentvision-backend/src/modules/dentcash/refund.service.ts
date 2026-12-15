@@ -42,8 +42,6 @@ export async function reverseCashback(opts: {
   });
 
   // Authorization must precede the spend refund and all other mutations.
-  // Previously, refundDentCashSpend() ran first, so an unauthorized caller
-  // could trigger a real DentCash refund before the later ownership check.
   if (opts.callerId) {
     const unauthorizedSpend = spends.some((row) => row.userId !== opts.callerId);
     const unauthorizedEarn = earns.some((row) => row.userId !== opts.callerId);
@@ -52,6 +50,9 @@ export async function reverseCashback(opts: {
     }
   }
 
+  // Spend refunds claim each ledger row, transfer the amount, and write the
+  // spend_refund ledger entry in one transaction. Committed rows disappear
+  // from the "spent" query; failed transactions leave them retryable.
   const spendRefund = await refundDentCashSpend({
     refType: opts.refType,
     refId: opts.refId,
@@ -62,76 +63,93 @@ export async function reverseCashback(opts: {
 
   let reversed = 0n;
   for (const row of earns) {
-    // Atomically claim this earn row (its known status -> reversed). A concurrent
-    // reversal of the same row claims count===0 and is skipped — no double clawback.
-    const claimed = await prisma.dentCashLedger.updateMany({
-      where: { id: row.id, status: row.status },
-      data: { status: 'reversed' },
-    });
-    if (claimed.count === 0) continue;
+    // Claim, wallet movement, outstanding-clawback marker, and reversal marker
+    // are a single atomic unit. A failure after the claim rolls it back too.
+    const rowReversed = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.dentCashLedger.updateMany({
+        where: { id: row.id, status: row.status },
+        data: { status: 'reversed' },
+      });
+      if (claimed.count !== 1) return 0n;
 
-    const funderType = (row.sellerType || 'PLATFORM') as any;
-    const funderId = row.sellerId || 'system';
-    const funder = await getOrCreateWallet(funderType, funderId);
-
-    if (row.status === 'pending') {
-      // Pending earns are obligations only — no wallet movement to undo.
-    } else if (row.status === 'available') {
-      const userWallet = await getOrCreateUserDentWallet(row.userId);
-      const claw = row.amountMinor > userWallet.balance ? userWallet.balance : row.amountMinor;
-      if (claw > 0n) {
-        await balancedTransfer({
-          type: 'dentcash_clawback',
-          amountMinor: claw,
-          fromWalletId: userWallet.id,
-          toWalletId: funder.id,
-          refType: opts.refType,
-          refId: opts.refId,
-          meta: { reason: opts.reason || 'refund' },
-          guardFromBalance: true,
+      if (row.status === 'available') {
+        const funderType = (row.sellerType || 'PLATFORM') as any;
+        const funderId = row.sellerId || 'system';
+        const currency = 'KZT';
+        const [userWallet, funderWallet] = await Promise.all([
+          getOrCreateUserDentWallet(row.userId, currency, tx),
+          getOrCreateWallet(funderType, funderId, currency, tx),
+        ]);
+        const currentUserWallet = await tx.wallet.findUnique({
+          where: { id: userWallet.id },
+          select: { balance: true },
         });
-      }
-      if (row.amountMinor > claw) {
-        await prisma.dentCashLedger.create({
+        const availableBalance = currentUserWallet?.balance ?? 0n;
+        const proposedClawback = availableBalance > row.amountMinor ? row.amountMinor : availableBalance;
+        let clawedBack = 0n;
+
+        if (proposedClawback > 0n) {
+          const transfer = await balancedTransfer({
+            type: 'dentcash_clawback',
+            amountMinor: proposedClawback,
+            fromWalletId: userWallet.id,
+            toWalletId: funderWallet.id,
+            refType: opts.refType,
+            refId: opts.refId,
+            meta: { reason: opts.reason || 'refund' },
+            guardFromBalance: true,
+            tx,
+          });
+          // A concurrent spend may change the balance after the read. If the
+          // guarded transfer then declines, keep the full amount outstanding.
+          if (transfer) clawedBack = proposedClawback;
+        }
+
+        if (row.amountMinor > clawedBack) {
+          const pendingReason = proposedClawback > 0n && clawedBack === 0n
+            ? 'balance_changed_during_clawback'
+            : 'insufficient_balance';
+          await tx.dentCashLedger.create({
+            data: {
+              userId: row.userId,
+              type: 'clawback',
+              status: 'pending',
+              amountMinor: row.amountMinor - clawedBack,
+              refType: opts.refType,
+              refId: opts.refId,
+              meta: { reason: pendingReason },
+            },
+          });
+        }
+      } else if (row.status === 'spent') {
+        await tx.dentCashLedger.create({
           data: {
             userId: row.userId,
             type: 'clawback',
             status: 'pending',
-            amountMinor: row.amountMinor - claw,
+            amountMinor: row.amountMinor,
             refType: opts.refType,
             refId: opts.refId,
-            meta: { reason: 'insufficient_balance' },
+            meta: { reason: opts.reason || 'refund_after_spend' },
           },
         });
       }
-    } else {
-      await prisma.dentCashLedger.create({
+      // Pending earns need no wallet movement; their obligation is still
+      // reversed and recorded under the same transaction as the claim.
+      await tx.dentCashLedger.create({
         data: {
           userId: row.userId,
           type: 'clawback',
-          status: 'pending',
+          status: 'reversed',
           amountMinor: row.amountMinor,
           refType: opts.refType,
           refId: opts.refId,
-          meta: { reason: opts.reason || 'refund_after_spend' },
+          meta: { reason: opts.reason || 'refund' },
         },
       });
-    }
-
-    // Record the original earn reversal independently from any outstanding
-    // clawback obligation created above.
-    await prisma.dentCashLedger.create({
-      data: {
-        userId: row.userId,
-        type: 'clawback',
-        status: 'reversed',
-        amountMinor: row.amountMinor,
-        refType: opts.refType,
-        refId: opts.refId,
-        meta: { reason: opts.reason || 'refund' },
-      },
+      return row.amountMinor;
     });
-    reversed += row.amountMinor;
+    reversed += rowReversed;
   }
 
   return { reversed, spendRefunded: spendRefund.refunded };
