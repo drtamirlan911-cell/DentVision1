@@ -1,8 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { requireBiDashboardAccess, requireMinRole, requirePlatformAdmin, requirePlatformOwner, requireSuperAdminOperator, requireSuperadmin } from './rbac.js';
 
-function request(role: string) {
-  return { method: 'GET', path: '/dashboard', user: { id: 'test-user', role } } as any;
+function request(role: string, organizationId?: string) {
+  return {
+    method: 'GET',
+    path: '/dashboard',
+    user: { id: 'test-user', role, ...(organizationId ? { organizationId, clinicId: organizationId } : {}) },
+  } as any;
 }
 
 function response() {
@@ -37,7 +41,8 @@ describe('platform owner / tenant role boundary', () => {
   });
 
   it('does not let PLATFORM_OWNER bypass the clinic BI dashboard permission boundary', async () => {
-    const req = request('PLATFORM_OWNER');
+    // Legacy tenant context must not turn a platform owner into a clinic member.
+    const req = request('PLATFORM_OWNER', 'clinic-legacy-assignment');
     const res = response();
     const next = vi.fn();
 
