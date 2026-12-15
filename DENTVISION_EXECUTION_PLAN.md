@@ -1,14 +1,25 @@
-# Current execution order — 2026-12-13
+# Current execution order — 2026-12-15
 
-## Current priorities — single PR #364
+## Verified candidate — single PR #364
 
-1. Finish exact-head CI after this documentation commit. The preceding code SHA passed frontend/backend lint, TypeScript, build, System Map, Quality Gate, RB-034 and all 4,419 unit tests; E2E did not run because GitHub Actions lacks the real public `VITE_GOOGLE_CLIENT_ID`. Configure the actual OAuth Web client ID, then execute core, UX, mobile, role/context and partner-owner browser gates. Do not stub OAuth or relax tenant, branch, assignment, privacy or RBAC assertions.
-2. Complete the standalone dental-lab B2B commercial lifecycle: external-practice account/history and verified contact binding; quote expiry/decline/revision and reliable delivery; secure CAD/CAM file exchange with purpose-limited access; direct-order dispatch/tracking/proof; invoice/tax documents; payment/receipt; partial/full refund and receivable/settlement/payout. Do not route through clinic-bound `LabOrder`.
-3. Complete diagnostic-center direct business lifecycle after `PUBLIC_ONLINE` / `WALK_IN` intake: center-owned encounter/worklist, study acquisition, authorized report/sign-off, direct customer handoff, payment/receipt/refund and source-attributed analytics.
-4. Complete medical-lab independent customer lifecycle after public discovery, clinicless eligible ordering and credentialed result access: analyzer/LIS operations, payment/receipt, refunds and persistent customer history. Preserve prescription/preparation and specimen chain-of-custody requirements.
-5. Complete the independent supplier, Academy and employer journeys through fulfillment / entitlement / hiring outcomes, including customer value, source attribution and support. Supplier delivery tariffs remain preview-only until per-seller price snapshots, funding, refunds and settlement reconcile.
-6. Close the all-role acceptance matrix: organization × branch × assignment × session × route × mutation, including explicit denies and offboarding. Ensure employee ALLOW never bypasses membership or resource ownership.
-7. Close the external/global release gates: RB-029, RB-031, RB-033, RB-035, staging restore, legal/EDS, payment-provider acceptance, DICOM/PACS/LIS and physical Android/browser acceptance. Release remains NOT READY until independently evidenced.
+Source HEAD `e50926da61b1709960db259f133cc5f90fdbafd2`; tested PR merge candidate `ea0eec13dd4dc6a32d05e0695b1c80936833912c`; main baseline `9a60b707f431a69fb8964f8b419cf49c4e80a903`. CI 49358103068, Quality Gate 49358103099, RB-034 49358103101 and Vercel Preview passed. Unit suite: 4,450/4,450 across 446 files. Browser gates: core 272, auth 9, UX 4, Mobile 19, Role/Context 177, Visual Agent 147, Business Owner 11 and Organization Owner 8 passed; CLI smoke and visual release evidence passed.
+
+## Current implementation order — keep one PR, release NOT READY
+
+1. **Diagnostic centers:** complete consent-bound patient result/history access; validated DICOM/PACS acquisition and modality transfer/viewing; receipts/fiscal documents; customer payment/refund; partial-refund reconciliation; cancellation/reschedule/chargeback and direct-sale attribution.
+2. **Medical laboratories:** finish LIS/analyzer operations and clinical QC chain; patient-facing payment/receipt/refund and persistent customer history; real operator acceptance for public status/result credentials and reconciliation.
+3. **Dental laboratories:** external practice account/history, protected CAD/CAM files, dispatch/carrier proof, invoice/tax, payment/receipt/refund, receivable settlement and payout. Keep this independent of clinic/patient records.
+4. **Suppliers:** mixed-seller delivery allocation and immutable per-seller order-price snapshots before charging delivery; returns/disputes, partial/full refunds, DentCash clawback, seller balances, settlement/payout and repeat-order attribution. Delivery tariffs remain preview-only until this accounting closes.
+5. **Academy and employers:** learner enrollment/payment/entitlement/certificate/refund/payout and vacancy/application/screening/interview/offer/hire/employee lifecycle. Define the refund policy for completed/certificate-bearing courses first.
+6. **Access and offboarding:** finish RB-035 route × role × tenant × organization × clinic × branch × assignment × session-state × mutation matrix, including DENY, ALLOW, expiry, revocation, archived branches, ownership transfer and cross-tenant negatives. ALLOW never widens membership/resource ownership.
+7. **Global release gates:** close RB-029 PHI/key rotation/retention/deletion/encrypted backup-restore; RB-031 WebKit/CORS/WebSocket; RB-033 branch protection and required checks; legal/EDS, payment/Kaspi, fiscal/tax and operator acceptance; Android hardware and staging restore.
+
+## Verification rules
+
+- Record both PR source HEAD and merge-candidate SHA. Any follow-up commit changes the merge candidate and requires exact-head CI/QG/RB-034/Preview again.
+- GitHub Actions intentionally omits `VITE_GOOGLE_CLIENT_ID`; E2E verifies password-based login. Do not restore the old GitHub-variable fail-fast instruction. Verify Google sign-in separately in Vercel Production/Preview and Google Cloud authorized origins.
+- Latest npm audit: web 15 high / 13 moderate; backend 6 high / 2 moderate. Patch compatible advisories in a controlled lockfile change; do not accept a forced Prisma downgrade or untested Vite major.
+- Never weaken HTTP/request-failure, tenant, branch, assignment, consent, clinical-signoff or privacy assertions. Do not create another branch/PR or merge while a release gate is open.
 
 ## Current source-state corrections — 2026-12-13
 
@@ -18,7 +29,7 @@
 
 - **Academy learner access:** owner UI and API now support reasoned suspend/restore within the active Academy, using a transactional compare-and-set over enrollment/course/user/status/expiry and an audit event. Manual access changes preserve payments, paid amount, progress, exams and certificates.
 - **Academy refunds:** the refund service accepts only a full refund tied to the canonical paid enrollment and Finance Core ledger; completed/certificate-bearing courses and partial course refunds fail closed. A full refund atomically revokes that entitlement and reverses its DentCash earn, recording any already-spent amount as a pending clawback instead of making the user wallet negative.
-- **Verification state:** 4,419 unit tests and code/static gates pass on `59ed48c6a91ff248037f61fa653edbcc77fbae34`; the Academy browser journey is authored but the E2E workflow skips it until `VITE_GOOGLE_CLIENT_ID` is configured. The resulting docs commit must receive fresh exact-head checks.
+- **Verification state (superseded by 2026-12-15):** 4,450 unit tests and the configured browser acceptance gates passed on PR merge candidate `ea0eec13dd4dc6a32d05e0695b1c80936833912c`; Google OAuth is intentionally exercised outside CI.
 
 ## Partner-owned acquisition workstream — 2026-12-12
 
@@ -26,7 +37,7 @@ The clinic-referral channel must not be the sole acquisition source for any part
 
 1. Close the public diagnostic publication bypass and restore route reachability: discovery uses the canonical visible-center/subscription policy, booking rechecks the selected center, and the public booking/inbox/referral-bridge routers are mounted under `/api/public`. Route and app-mount regression tests are in this candidate; exact-head tests still required.
 2. Design tenant-owned partner customer/encounter records with immutable source channel, branch, consent/authorization and direct customer identity. Do not reuse a fake clinic or doctor to satisfy the legacy schema.
-3. Diagnostic center: the first intake slice is implemented: mounted anonymous online booking/inbox, `PUBLIC_ONLINE`/`WALK_IN` source attribution, reception walk-in registration against the center's own service catalogue, active-center role check, staff actor and privacy-notice timestamp. Next convert both intake origins into a center-owned clinical encounter/worklist, then complete study acquisition, authorized reporting/result delivery, patient payment/receipt, follow-up and source-attributed analytics. Keep clinic referrals as a separate origin.
+3. Diagnostic center: both `PUBLIC_ONLINE` and `WALK_IN` now convert to center-owned encounters/worklists. Branch-aware staff/modality assignment, clinical progression, assigned-radiologist signed/versioned reports, reasoned append-only corrections, renewed delivery proof and server-priced payment initiation are implemented. Remaining: DICOM/PACS acquisition, patient result/history, fiscal documents, customer payment/refund and cancellation/reschedule/chargeback reconciliation.
 4. Medical laboratory: the first independent-channel slice is now a partner-owned, branch-scoped reception `WALK_IN` enquiry queue over active laboratory tests, with customer contact, privacy acknowledgement, price snapshot and audited status. Next add public test/panel discovery and eligible direct booking, then design safe clinicless clinical-order conversion with prescription/preparation eligibility, specimen/accession, chain of custody, analysis, QC, independent validation, authorized interpretation/release, payment/refund and direct customer history. Never create a fake clinic or clinic patient.
 5. Dental laboratory: PR #364 now implements verified public discovery, strict-consent `DIRECT_B2B` intake, external customer/inquiry, one-time-secret quote retrieval, fixed-quote acceptance and an idempotent standalone production order. The branch/role-scoped queue includes technician assignment and audited production/QC/rework. Still required: practice account/history, secure CAD/CAM files, dispatch/tracking/proof, invoice/tax, payment/refund and receivable/settlement. This is not a patient walk-in channel.
 6. Supplier: verify public catalogue → buyer lead/order → delivery → settlement/payout → repeat order and source analytics. Academy: direct enrollment/payment → learning, assessment and certificate; owner-controlled reasoned entitlement suspension/restoration and full refund with Finance Core + DentCash reversal are implemented. Full provider-backed browser acceptance, payout/revenue-share reconciliation and certificate/refund policy for completed courses remain open. Employer: public vacancy → direct candidate application → interview/offer.
@@ -44,7 +55,7 @@ The diagnostic booking intake uses the existing Organization → Branch → Pers
 2. Managers/operators/reception must have the exact active diagnostic-center context and an active assigned branch; inbox rows, status counts, mutations and referral linking are branch-filtered.
 3. Public online booking resolves the unique default or sole active branch. Ambiguous multi-branch setup fails closed until the partner selects/configures a public default.
 4. Historic booking branch assignment is conservative: one unique default/sole branch only; ambiguous rows retain their existing state.
-5. Continue from intake to center-owned clinical encounter/worklist, study acquisition, authorized report/signoff, patient payment/receipt/refund and customer history. Then implement direct medical-lab intake and external dental-lab B2B customer/case acquisition.
+5. Continue from the implemented center-owned encounter/signed-result flow to DICOM/PACS acquisition, patient history, fiscal documents and cancellation/refund reconciliation; then close medical-lab payment/history and dental-lab account/file/dispatch/settlement.
 
 ## Financial settlement finding — 2026-12-12 (source audit)
 
@@ -1730,14 +1741,13 @@ Recognition is an outcome of independently verifiable product quality and adopti
 
 
 
-## Google Identity Services — required environment closure
+## Google Identity Services — production/preview environment acceptance
 
-1. Connect the Vercel workspace and inspect the DentVision frontend project. Confirm `VITE_GOOGLE_CLIENT_ID` exists for the environments used by production and Preview. Do not assume a Render backend variable is inherited by Vercel.
-2. Use the exact same public Web OAuth Client ID for Vercel's `VITE_GOOGLE_CLIENT_ID`, GitHub Actions repository variable `VITE_GOOGLE_CLIENT_ID`, and the backend's `GOOGLE_CLIENT_ID`. No OAuth client secret is used in this ID-token flow.
-3. Ensure the Google Cloud OAuth client lists the production and preview frontend origins as authorized JavaScript origins. Validate origin alignment before accepting the deployment.
-4. Deploy the frontend build with the configured variable; verify the official Google button and divider appear on both login and registration screens. Exercise sign-in and new-account signup in an authorized test account, checking the returned scoped workspace and partner-registration flow.
-5. Retain the CI fail-fast check so a future build cannot silently omit Google sign-in. Do not add a fake OAuth ID or weaken backend ID-token verification.
-
+1. CI intentionally builds/tests without `VITE_GOOGLE_CLIENT_ID`; browser E2E uses password-based authentication. Do not add the variable to GitHub Actions or restore the obsolete CI fail-fast check.
+2. Verify the real public Web OAuth Client ID in the DentVision Vercel frontend project's Production and Preview environments.
+3. Ensure Google Cloud lists the real production and preview frontend origins as authorized JavaScript origins.
+4. Confirm the public client ID matches backend `GOOGLE_CLIENT_ID`; visually verify the official Google button on login and registration and complete a real authorized sign-in/signup test.
+5. No OAuth client secret is used in this ID-token flow. Do not invent IDs or weaken backend token verification.
 
 ## 2026-12-14 — Current exact implementation checkpoint
 

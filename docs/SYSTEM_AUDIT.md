@@ -1,28 +1,18 @@
-# Latest source and control audit — 2026-12-13
+# Latest source and control audit — 2026-12-15
 
-## Source audit update — 2026-12-13
+## Exact PR candidate verification
 
-## Academy entitlement, refund and DentCash accounting — 2026-12-13
+PR #364 source HEAD `e50926da61b1709960db259f133cc5f90fdbafd2` was tested through merge candidate `ea0eec13dd4dc6a32d05e0695b1c80936833912c` against main `9a60b707f431a69fb8964f8b419cf49c4e80a903`. CI 49358103068, Quality Gate 49358103099, RB-034 49358103101 and Vercel Preview succeeded.
 
-**Implemented:** Academy owner can suspend or restore an individual learner's course access from both responsive learner registries. The server derives the Academy from the authenticated owner context and the course relation, validates the reason, and performs a serializable compare-and-set on enrollment/course/user/status/expiry. The audit record carries reason and transition state; payment, amount, progress, assessment attempts and certificates are untouched by manual access control.
-
-**Refund correctness:** paid-course refund is linked to the canonical payment, learner, course and enrollment snapshot and to an existing balanced Finance Core sale. Partial course refunds are rejected; completed/certificate-bearing course refunds are rejected until certificate and academic reversal rules exist. On a full refund the same transaction reverses the Finance Core sale, revokes the exact entitlement and reverses its Academy DentCash earn. Available cashback moves back to the original funder; already-spent cashback becomes a pending clawback obligation; pending cashback never moves a wallet. This avoids a negative learner balance and keeps the accounting entries atomic.
-
-**Verification boundary:** 4,419 unit tests and frontend/backend static checks passed on code SHA `59ed48c6a91ff248037f61fa653edbcc77fbae34`; Quality Gate and RB-034 passed. The CI E2E runner successfully built its database and backend environment but did not run browser suites because the GitHub Actions repository variable `VITE_GOOGLE_CLIENT_ID` is missing. No E2E or visual acceptance is claimed. Vercel Preview is blocked by the daily build-rate limit.
-
-**Remaining Academy gaps:** live browser proof of the end-to-end learner purchase/learning/assessment/certificate/refund flow; policy for refunds after course completion/certificate issue; lecturer and Academy revenue-share/payout/tax settlement; and full owner/lecturer operational acceptance.
-
-**Dental laboratory — an independent B2B quote-to-production path is implemented, but the commercial lifecycle is partial.** PR #364 now provides verified public discovery, privacy-gated direct practice intake, a lab-owned inquiry/customer, high-entropy quote retrieval, fixed-quote acceptance and row-locked/idempotent creation of a standalone clinic-/patient-free `DentalLabDirectOrder`. Production/QC/rework transitions, branch/role scope, technician assignment and audit/event history are present. Account/history, secure CAD/CAM files, standalone dispatch/proof, invoice/tax, customer payments/receipts/refunds and receivable settlement remain open.
-
-**Direct B2B production-data boundary — corrected in PR #364.** Source review found that the production queue exposed agreed price, payment status, quote notes and external-practice contacts to non-manager roles. The current code filters these fields on the server and the UI; manager roles retain commercial access, while technicians, QC, coordinators, logistics and finance-only roles receive redacted fields. Focused allow/deny regression coverage is added. This is source-level remediation pending exact-head CI.
-
-**Medical laboratory — partial independent customer lifecycle.** The branch includes public discovery/direct intake, a separate partner-owned WALK_IN enquiry, eligible clinicless order conversion with prescription/preparation checks and specimen controls, plus a credentialed public result handoff gated by order and per-result verification. Analyzer/LIS integration, customer payment/receipt/refund and persistent account/history remain unverified/open.
-
-**Diagnostic centers — partial direct acquisition.** Public discovery/booking and reception walk-in intake are present with visibility, branch and privacy controls. Directly acquired bookings still require a center-owned encounter/worklist, study acquisition, authorized report, customer result handoff, payment/receipt/refund and source-attributed analytics.
-
-**Security and commercial controls remain open.** The last available dependency-audit artifact reported 15 High findings in the web package and 6 High in backend; exact-head rescan and compatible remediation are required. Supplier delivery-zone charges remain `PREVIEW_ONLY` until per-seller price snapshots, delivery pass-through, DentCash funding, refunds and settlement reconcile.
-
-**Overall classification: NOT READY.** The dental-lab standalone order is not a fully paid, shipped and settled business lifecycle; the partner ecosystem and global release gates are not certified. No production database, PHI, payment provider, legal signature or deployment was changed.
+- Unit/static: 446 test files / 4,450 tests passed; frontend/backend lint, TypeScript, build, Prisma generation, project index, command-center audit and System Map validation passed.
+- Project index: 1,765 files, 204 web routes, 1,245 backend routes, 14 roles, 547 test files (support/API contracts included), 66 Android screens.
+- Browser: core 272/5 skipped; auth 9; UX 4; Mobile Design 19/5 skipped; Role/Context 177/287 intentionally skipped; Visual Agent 147; Business Owner 11; Organization Owner 8; CLI smoke and visual release validation passed. Compact digest: zero failure signatures.
+- Role evidence: 27 role contexts captured. Executed desktop/mobile/tablet role runtimes contain zero console, page, HTTP, failed-request or server errors. Additional viewport skips are intentional; exhaustive authorization runs on role-1280, critical responsive paths on tablet 820/mobile 390, other dimensions covered by Mobile Design/Visual Agent.
+- Representative mobile and partner Visual Agent screenshots (diagnostic center, medical lab, dental lab, supplier, Academy, employer) were reviewed. E2E empty-state screens reflect empty fixtures; no horizontal-overflow/runtime failures were reported by completed gates. This does not replace real operator acceptance.
+- Public diagnostic status lookup sends phone only in a POST body and returns status/date/time, center and study. Patient name/phone, internal notes and clinical result fields are excluded.
+- CI intentionally omits Google OAuth credentials and validates password-based entry. Live Google sign-in/signup remain a separate Vercel Production/Preview and Google Cloud authorized-origin acceptance item.
+- Dependency audit: root 28 findings (15 high, 13 moderate); backend 8 (6 high, 2 moderate). Compatible fixes require controlled lockfile changes and regression tests; Prisma downgrade to 6.12 and Vite major upgrade are not safe automatic fixes.
+- **Release NOT READY:** RB-029/031/033/035, provider/fiscal/legal acceptance, DICOM/PACS/LIS, Android hardware, staging/restore and full partner financial/operational lifecycle remain open. PR #364 remains open/unmerged; #355 recovery is preserved; #363/#365 remain closed unmerged.
 
 ## Partner-owned growth and direct intake — 2026-12-12
 
@@ -30,22 +20,22 @@ The requirement is explicit: no partner may depend exclusively on clinic-origina
 
 **Verified current implementation and gaps:**
 
-- **Diagnostic centers:** public discovery and anonymous booking exist. The booking creates `DiagnosticBooking`, but it does not itself create a center-owned diagnostic encounter/worklist record. The only explicit booking-to-clinical-referral bridge requires an existing clinic referral, so a directly acquired patient cannot yet complete the full study/report/result workflow independently. A staff-created walk-in route is not present.
-- **Medical laboratories:** `POST /api/lab-orders/medical-laboratory/orders` explicitly rejects a LABORATORY workspace and requires the acting user's clinic context. The schema bootstrap declares `medical_lab_orders.clinicId NOT NULL` and the medical-lab event table also requires a clinic ID. There is no public medical-laboratory discovery/booking route in the public router. This blocks direct patient/walk-in orders without a fabricated clinic.
+- **Diagnostic centers:** public discovery, anonymous `PUBLIC_ONLINE` and branch/role-gated `WALK_IN` intake both create partner-owned encounters/worklists without a fake clinic, Patient or referral. Assignment, branch scope, status, signed/versioned reports, append-only reasoned corrections and auditable handoff are implemented. DICOM/PACS, patient result/history, fiscal documents, customer payments/refunds and reschedule/cancellation remain open.
+- **Medical laboratories:** public discovery/direct intake, a partner-owned WALK_IN enquiry queue, clinic-free eligible order conversion, immutable test-price snapshots, prescription/preparation checks, specimen chain of custody, QC/independent validation and credentialed public result access are present. Analyzer/LIS, payment/receipt/refund and persistent customer account/history remain open.
 - **Dental laboratories:** legacy `LabOrder` remains clinic-bound, while PR #364 adds external practice quote retrieval, fixed-quote acceptance and clinic-/patient-free standalone `DentalLabDirectOrder` production. The full paid/shipped/settled path, customer account/history, secure files, invoice/tax, refund and receivable settlement remain open.
 - **Suppliers:** public Marketplace/catalogue and buyer checkout provide an independent B2B order channel; partner value still needs source tracking and verified end-to-end settlement.
 - **Academies and employers:** public learner and candidate journeys exist in part; exact-head acceptance must prove direct signup/application, payment/entitlement and lifecycle without a clinic relationship.
 
 **Security correction in this candidate:** the previous public diagnostic discovery route queried every active center and filtered only by active studies, bypassing the canonical `ecosystemVisible` / subscription gate in `diagnostics.service.listCenters`. The direct booking POST similarly checked only active center/study rows. PR #364 now reuses `listCenters` for public discovery and `getCenter` before accepting a direct booking; hidden or subscription-ineligible centers cannot receive anonymous bookings by guessing an ID. Route-contract tests cover both boundaries.
 
-**Not implemented by this correction:** conversion of a direct diagnostic booking or walk-in into the center-owned clinical encounter; direct medical-lab orders and walk-in specimen intake; external dental-lab customer onboarding/case orders. These remain explicit implementation blockers. Public booking alone does not make a diagnostic center independent-business ready.
+**Remaining gaps:** diagnostic DICOM/PACS and controlled result/history access, fiscal docs, customer payment/refund and cancellation/chargeback; medical-lab LIS and customer payment/history; dental-lab practice files/dispatch/invoice/settlement. Public direct acquisition is code-level, not production certification.
 
 
 
 
 ## Diagnostic booking branch boundary — 2026-12-12
 
-Diagnostic bookings now have an optional foreign key to the partner's canonical Organization Branch. One resolver protects the center inbox, per-status counts, compare-and-set status changes and booking/referral bridge. Organization owner/admin roles receive center-wide access; branch-scoped manager/operator/reception roles require an active exact branch membership. Public booking resolves a unique default/sole active branch and rejects ambiguous multi-branch setup. Existing bookings are backfilled only when the branch assignment is unambiguous; historic source is preserved. Direct intake still needs conversion to a complete center-owned clinical encounter/worklist, study acquisition, signed report, payment/refund and patient history.
+Diagnostic bookings have an optional relation to the canonical Organization Branch. A common resolver protects inbox, counts, status mutation, worklists, staff assignments, result operations and booking/referral bridge. Owners/admins are center-wide; branch-scoped manager/operator/reception require active exact membership; radiologists see assigned encounters. Public booking resolves the unique default/sole branch and refuses ambiguous routing. Historic backfill remains conservative. PACS acquisition, patient portal and commercial acceptance are separate open gates.
 
 ## Financial settlement finding — 2026-12-12 (source audit)
 

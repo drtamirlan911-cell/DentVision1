@@ -1,14 +1,18 @@
-# Current continuation checkpoint — 2026-12-13 (verified code SHA)
+# Current continuation checkpoint — 2026-12-15 (PR #364 exact verification)
 
-- Canonical integration target: PR #364, `feat/supplier-delivery-zone-mainline-20261212` → `main`. Do not create parallel PRs or write directly to `main`.
-- PR #355 is merged; preserve `backup/pr355-preserve-20261212`. PRs #363/#365 are closed unmerged and their selected changes are on #364. PR #351 remains an archived divergent line; do not merge it wholesale.
-- **Exact code SHA before this documentation-only reconciliation:** `59ed48c6a91ff248037f61fa653edbcc77fbae34`.
-- **Exact-head CI run 49142636567:** frontend lint, backend lint and `lint-test` succeeded. The full unit suite passed **444 test files / 4,419 tests**. TypeScript, Prisma generation, build, command-center audit, generated project index and generated System Map validation passed.
-- **Quality Gate 49142636623:** success. **RB-034 Context Diagnostic 49142636619:** success.
-- **E2E run 49142636567:** isolated PostgreSQL startup, schema setup, partner/clinic fixtures, canonical IAM context seeding and backend health succeeded. The job then failed its explicit Google sign-in preflight because `VITE_GOOGLE_CLIENT_ID` is empty. Frontend build/start, core E2E, Browser UX, Mobile Design, Role/Context and business-owner browser gates were skipped. This is **not** an E2E pass.
-- **Preview:** Vercel status is blocked by the project's daily deployment/build-rate limit; no current-head Preview is certified.
-- This documentation commit changes the source SHA. Re-run exact-head CI, Quality Gate and RB-034 on the resulting HEAD. Do not reuse results from `59ed48c` or its ancestors as final exact-head evidence.
-- Release remains **NOT READY**: RB-029, RB-031, RB-033, RB-035, staging/restore, legal/EDS, provider-backed payments/refunds/settlement, DICOM/PACS/LIS, Android/device validation and complete clinic/partner lifecycle evidence remain independent blockers.
+- Canonical repository: `drtamirlan911-cell/DentVision1`; continue only on PR **#364**, branch `feat/supplier-delivery-zone-mainline-20261212` → `main`.
+- PR source HEAD: `e50926da61b1709960db259f133cc5f90fdbafd2`. Exact CI ran against merge ref `refs/pull/364/merge`, merge candidate `ea0eec13dd4dc6a32d05e0695b1c80936833912c`, based on main `9a60b707f431a69fb8964f8b419cf49c4e80a903`.
+- **CI 49358103068: SUCCESS.** Unit suite: 446 files / 4,450 tests passed. Frontend/backend lint, TypeScript, build, Prisma generation, project index, command-center audit and System Map validation passed.
+- Project index: 1,765 files, 204 web routes, 1,245 backend routes, 14 roles, 547 test files (including support/API contracts), 66 Android screens.
+- **Quality Gate 49358103099: SUCCESS. RB-034 49358103101: SUCCESS. Vercel Preview: SUCCESS.**
+- Browser results: core 272 passed / 5 skipped; auth 9 passed; UX 4 passed; Mobile Design 19 passed / 5 skipped; Role/Context 177 passed / 287 intentionally skipped; Visual Agent 147 passed; Business Owner 11 passed; Organization Owner 8 passed; Playwright CLI smoke and visual release validation passed. The E2E digest recorded zero unique failure signatures.
+- Role skips are intentional extra-viewport repetitions. Full route × role authorization runs on desktop 1280; critical responsive paths run on tablet 820 and mobile 390; remaining viewports are covered by Mobile Design and Visual Agent. 27 role contexts have visual captures.
+- Executed role runtimes on desktop/mobile/tablet recorded zero console, page, failed-request, HTTP or server errors. Navigation-triggered `/api/ai/history` cancellations are separately recorded as navigation cancellations. Representative partner screenshots and the mobile 390 contact sheet were reviewed; empty-state screens reflect empty synthetic fixtures.
+- Public diagnostic status sends the phone in a POST body, not a URL query, and returns only status/date/time, center and study. Patient identity, internal notes and clinical result fields are excluded; regression tests enforce the boundary.
+- CI intentionally omits `VITE_GOOGLE_CLIENT_ID`; browser authentication uses password-based E2E. Do not re-add the variable or a dummy ID. Live Google sign-in remains separate Vercel Production/Preview and Google Cloud origin acceptance.
+- Latest exact-head npm audit: root 28 findings (15 high, 13 moderate); backend 8 (6 high, 2 moderate). No forced major upgrades or Prisma downgrade. Reachability review and compatible lockfile updates remain open.
+- #355 remains merged and `backup/pr355-preserve-20261212` remains preserved. #363/#365 remain closed unmerged. PR #364 is open, mergeable and not merged; `main` is untouched.
+- **Release remains NOT READY:** RB-029, RB-031, RB-033, RB-035, staging/restore, provider/Kaspi/payment reconciliation, fiscal/EDS, DICOM/PACS/LIS, Android hardware and full partner commercial settlements remain independent blockers. Any follow-up commit changes the candidate and requires new exact-head verification. No production/staging data, PHI, live payment, secrets, legal signature or deployment settings were changed.
 
 ## Medical-lab direct customer results — 2026-12-13
 
@@ -17,7 +21,7 @@
 - Linked clinic-free `PUBLIC_ONLINE` orders expose result values only after the order is `verified`, has `verifiedAt`, and every test result row has its own verification timestamp. The public projection excludes staff assignments, specimens, barcodes, internal audit events and credential hashes.
 - The clinical sequence remains staff identity verification → preparation confirmation → specimen chain of custody → result entry → independent QC → independent validator → customer result handoff.
 - Public online payment/receipt and persistent customer account/history remain open; a released lab result is not a payment receipt. Do not mark this vertical commercially complete until those journeys are implemented and tested.
-# Current operating state — 2026-12-13
+# Current operating state — 2026-12-15
 
 ## External dental-lab B2B — 2026-12-13 (quote-to-production implemented / finance and delivery partial)
 
@@ -34,17 +38,17 @@
 - The state transition is transactional and compare-and-set guarded by enrollment, course, learner, previous access status and exact expiry timestamp. It writes an audit event and does not change paid amount, payment state, progress, assessment attempts or certificates.
 - A full course refund requires a canonical payment → learner → course → enrollment link, matching paid snapshot and a balanced Finance Core sale. Partial course refunds and refunds of completed/certificate-bearing courses are deliberately rejected pending a separate academic policy.
 - A full approved refund reverses the Finance Core ledger, marks the exact enrollment refunded and reverses the corresponding Academy DentCash earn in the same transaction. Available cashback is clawed back from the learner and credited to the original Academy/Lecturer/Platform funder; already-spent value becomes a pending clawback obligation, never a negative wallet balance; pending earn is reversed without wallet movement.
-- Regression coverage exists in `academyEnrollmentAccess.test.ts`, `refund.service.test.ts` and `e2e/tests/academy.spec.ts`. Unit and static checks passed on the code SHA above; full browser acceptance remains blocked by the missing OAuth repository variable.
+- Regression coverage exists in `academyEnrollmentAccess.test.ts`, `refund.service.test.ts` and `e2e/tests/academy.spec.ts`. Overall Business Owner (11) and Organization Owner Lifecycle (8) browser gates passed on the current PR merge candidate; these aggregate gates do not certify provider-backed Academy collection, lecturer payout or the still-open post-completion/certificate refund policy.
 
-## Integration and release checkpoint — 2026-12-13
+## Integration and release checkpoint — 2026-12-15
 
-- Continue only on PR **#364**, branch `feat/supplier-delivery-zone-mainline-20261212`, targeting `main`. #355 is merged and its recovery ref preserved; #363/#365 are closed unmerged; do not create another integration branch.
-- The verified code candidate immediately before this docs commit is `59ed48c6a91ff248037f61fa653edbcc77fbae34`. Frontend lint, backend lint, TypeScript, Prisma generation, build, project-index validation, command-center audit, generated System Map validation and all **4,419 unit tests** passed. Quality Gate and RB-034 passed.
-- E2E reached database/schema setup, all partner-specific migrations and fixtures, canonical IAM seeding and backend health. It did not start the frontend or any browser test because GitHub Actions has no repository variable `VITE_GOOGLE_CLIENT_ID`. The preflight error is intentional: do not supply a fake client ID or mark skipped browser gates green. The real public Web OAuth client ID must be configured in the repository variables.
-- Vercel Preview is unavailable because the account hit its daily deployment/build-rate limit. No Preview success is claimed.
-- **Release decision: NOT READY.** RB-029, RB-031, RB-033, RB-035, external payment/legal acceptance, DICOM/PACS/LIS, Android, staging/restore, supplier multi-seller settlement and complete clinic/partner lifecycles remain open or partial.
-- No production/staging data, PHI, live payment, production deployment, legal signature or secret/key was changed; `main` was not modified.
+- Continue only on PR #364. Source HEAD `e50926da61b1709960db259f133cc5f90fdbafd2`; merge candidate `ea0eec13dd4dc6a32d05e0695b1c80936833912c`.
+- CI 49358103068, Quality Gate 49358103099, RB-034 49358103101 and Vercel Preview passed. 4,450 unit tests and every configured browser gate passed.
+- CI intentionally omits Google OAuth credentials; browser tests use password-based E2E. Live Google OAuth remains separate Vercel Production/Preview acceptance.
+- Dependency audit and RB-029/031/033/035, legal/payment/fiscal acceptance, PACS/LIS, Android, staging restore and complete partner settlement remain open. Release is NOT READY.
+- #355 remains merged with its recovery ref preserved; #363/#365 remain closed unmerged. PR #364 is the only active integration line; main is not modified.
 
+## Medical laboratory independent reception intake — 2026-12-12
 ## Medical laboratory independent reception intake — 2026-12-12
 
 - Added a partner-owned `WALK_IN` enquiry flow to the existing medical-lab workspace. It is scoped to the active laboratory organization and branch; owners/admins see the organization, managers/reception see their active branch.
