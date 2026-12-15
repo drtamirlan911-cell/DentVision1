@@ -634,6 +634,39 @@ adminRouter.post('/support', authenticate, requireSuperadmin, async (req: AuthRe
   }
 });
 
+adminRouter.post('/support/:id/sessions/expire-all', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
+  try {
+    const { id } = req.params as { id: string };
+    const target = await prisma.user.findFirst({
+      where: { id, role: 'SUPPORT' },
+      select: { id: true },
+    });
+    if (!target) return res.status(404).json({ ok: false, error: 'Support user not found' } satisfies ApiResponse);
+
+    const now = new Date();
+    const sessionsRevoked = await prisma.$transaction(async (tx) => {
+      const result = await tx.userSession.updateMany({
+        where: { userId: id, expiredAt: { gt: now } },
+        data: { expiredAt: now },
+      });
+      await writeAuditLog({
+        userId: req.user!.id,
+        action: 'admin.support.sessions_revoked',
+        entity: 'user',
+        entityId: id,
+        details: { sessionsRevoked: result.count, reason: 'superadmin_security_action' },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+      return result.count;
+    });
+
+    return res.json({ ok: true, data: { sessionsRevoked } } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[admin/support sessions revoke]', error);
+    return res.status(500).json({ ok: false, error: 'Failed to revoke support sessions' });
+  }
+});
+
 adminRouter.delete('/support/:id', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
   try {
     const { id } = req.params as { id: string };
