@@ -7,6 +7,7 @@ import {
   isSupplierEligibleForCheckout,
   isSupplierEligibleForPublicCatalog,
   marketplaceSupplierVisibilityWhere,
+  marketplacePromotionVisibilityWhere,
   verifiedSupplierRelationWhere,
   resolveAdminProductOwnership,
 } from './supplierIntegrity.js';
@@ -98,6 +99,12 @@ describe('shop supplier catalogue integrity', () => {
 
   it('builds a fail-closed supplier relation filter without hiding the platform-owned catalogue', () => {
     expect(verifiedSupplierRelationWhere()).toEqual({ isActive: true, status: { in: ['verified', 'official_partner'] } });
+    expect(marketplacePromotionVisibilityWhere()).toEqual({
+      OR: [
+        { supplierId: null },
+        { supplier: { is: { isActive: true, status: { in: ['verified', 'official_partner'] } } } },
+      ],
+    });
     expect(marketplaceSupplierVisibilityWhere()).toEqual({
       OR: [
         { supplierId: null, ownBrand: true },
@@ -148,7 +155,7 @@ describe('shop supplier catalogue integrity', () => {
     expect(category).toContain('marketplaceSupplierVisibilityWhere()');
     expect(category).toContain('canExposeCatalogItem');
     expect(productCategories).toContain('marketplaceSupplierVisibilityWhere()');
-    expect(promotions).toContain('marketplaceSupplierVisibilityWhere()');
+    expect(promotions).toContain('marketplacePromotionVisibilityWhere()');
     expect(deliveryZones).toContain('verifiedSupplierRelationWhere()');
     expect(deliveryCalc).toContain('verifiedSupplierRelationWhere()');
     expect(deliveryPreview).toContain('marketplaceSupplierVisibilityWhere()');
