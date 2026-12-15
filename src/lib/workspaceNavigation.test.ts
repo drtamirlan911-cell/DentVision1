@@ -491,7 +491,7 @@ describe('role-aware workspace navigation', () => {
   it('shows operational work and finance to a diagnostic-centre owner', () => {
     const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', 'diagnostic_owner').flatMap((entry) => entry.items)
     expect(items.map((entry) => entry.id)).toEqual(expect.arrayContaining([
-      'queue', 'referrals', 'results', 'calendar', 'analytics', 'finance', 'cashier',
+      'queue', 'referrals', 'results', 'calendar', 'analytics', 'team', 'finance', 'cashier',
     ]))
   })
 
@@ -551,6 +551,7 @@ describe('role-aware workspace navigation', () => {
     const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', 'diagnostic_admin').flatMap((entry) => entry.items)
     expect(items.some((entry) => entry.id === 'cashier')).toBe(false)
     expect(items.some((entry) => entry.id === 'settings')).toBe(false)
+    expect(items.some((entry) => entry.id === 'team')).toBe(true)
   })
 
   it('directs diagnostic quality staff to results and analytics, not reception tasks', () => {

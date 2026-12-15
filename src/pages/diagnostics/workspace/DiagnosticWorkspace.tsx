@@ -228,6 +228,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
     referrals: 'referrals',
     cashier: 'cashier',
     finance: 'finance',
+    team: 'team',
   }
   const navigationTabs = tabs.filter((tab) => {
     const sidebarItemId = sidebarTabIds[tab.id]

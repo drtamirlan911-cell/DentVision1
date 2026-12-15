@@ -395,6 +395,7 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
       ['owner', 'org_owner', 'admin', 'org_admin', 'manager', 'director', 'diagnostic_owner', 'diagnostic_admin', 'diagnostic_manager'].includes(token),
     )
     const ownerRoles = tokens.some((token) => ['owner', 'org_owner', 'diagnostic_owner'].includes(token))
+    const ownerOrAdmin = ownerRoles || tokens.some((token) => ['admin', 'org_admin', 'diagnostic_admin'].includes(token))
     const cashierRoles = tokens.some((token) =>
       token === 'cashier' || token.endsWith('_cashier'),
     )
@@ -460,6 +461,7 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
       const managementItems = [
         ...(managementRoles ? [item('calendar', 'Расписание', '/diagnostics/calendar', 'diagnostics-calendar')] : []),
         ...(analyticsRoles ? [item('analytics', 'Аналитика центра', '/diagnostics/statistics', 'diagnostics-statistics')] : []),
+        ...(ownerOrAdmin ? [item('team', 'Сотрудники', '/diagnostics/workspace?tab=team', 'diagnostics')] : []),
       ]
       if (managementItems.length) groups.push(group('diagnostic-management', 'Управление и качество', managementItems))
     }
