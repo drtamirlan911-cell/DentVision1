@@ -2,8 +2,8 @@
 
 ## Super Admin and ecosystem support control plane — PR #364
 
-**Code checkpoint:** `46550a537b6a85a500eb2a1b592e55dbae8b127a`.  
-**Execution Plan reconciliation:** `ac94f25109f8f06b436aab7cd1766aaeaa9465a3`.  
+**Code checkpoint before this plan/log update:** `618bb5e1530f62b119bc2dac240b5bce259df38b`.  
+**Execution Plan reconciliation:** `6d94d01b057e03e675c2cf4abd65aae9ad2db294`.  
 **Active branch:** `feat/supplier-delivery-zone-mainline-20261212`; **PR:** #364; **base:** `main`. All work remains on this one integration line.
 
 ### Implemented in this slice
@@ -18,14 +18,17 @@
 - `b6dd221`, `f4f5f00`: removed Analytics from the frontend SUPPORT fallback role and added a frontend least-privilege regression test.
 - `fbc84da`: renamed the SUPPORT permission test to describe the deny behavior accurately.
 - `ac94f25`: reconciled the canonical Execution Plan with this work and clearly separated historical parent-SHA pass evidence from the active candidate.
+- `e6e639a`, `1c8d6f9`, `63f619c`, `7586f2b`: enforced ticket read/write scope. SUPPORT can read unassigned cases and cases assigned to its own identity; Super Admin can read all. Queue filters, detail, replies and updates enforce the same boundary; assigning a case notifies its new owner.
+- `618bb5e`: documented the enforced assignee boundary and the still-shared unassigned triage queue.
+- `6d94d01`: updated the canonical Execution Plan with the latest assignee-level security behavior and current verification state.
 
 ### Exact-head verification status
 
-On code checkpoint `46550a537b6a85a500eb2a1b592e55dbae8b127a`, CI run `49511074046`, Quality Gate `49511073996` and RB-034 `49511074062` were queued when last checked. The plan-only commit `ac94f25` creates a newer SHA; this log commit creates another. **No passing result is claimed for either newer SHA.** Re-run and inspect CI, Quality Gate, RB-034 and preview against the final current SHA.
+At code checkpoint `618bb5e1530f62b119bc2dac240b5bce259df38b`, CI `49511644313` was queued, Quality Gate `49511644470` and RB-034 `49511644375` were in progress. The Execution Plan commit `6d94d01` and this log update create newer SHAs. **No passing result is claimed for the current final SHA until its own CI, Quality Gate, RB-034 and preview are completed and inspected.**
 
 ### Open security/product gaps
 
-- Every SUPPORT account can currently read the entire support queue. Assignment is an ownership marker, not an authorization boundary. Per-team/per-assignee ticket read/write isolation is still required before placing restricted evidence in tickets.
+- The unassigned triage queue is shared across Support staff; team/domain-specific queues and routing are not implemented yet. Assigned cases are restricted to their assignee, requesters and Super Admin according to the server policy.
 - MFA/passkeys, step-up authentication, mandatory first-login temporary-password rotation, invite/activation workflow, dual control for high-impact actions and formal staff deactivation are not complete.
 - The current UI is not a complete incident-management system: SLA clocks, internal notes, paging/on-call integration, domain teams, case-level escalation records, queue pagination and post-incident review workflow remain open.
 - The earlier Role & Context E2E timeout still requires a clean exact-head rerun. Do not suppress or skip it to obtain a green result.
