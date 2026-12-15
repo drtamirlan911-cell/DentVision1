@@ -140,9 +140,21 @@ export function requirePermission(...keys: (PermissionKey | string)[]) {
   };
 }
 
+/**
+ * Platform operations entry point. Both platform owner and Super Admin can
+ * operate the platform console; clinic OWNER is intentionally not included.
+ */
 export function requireSuperadmin(req: AuthRequest, res: Response, next: NextFunction) {
-  if (!req.user || req.user.role !== 'SUPERADMIN') {
-    return res.status(403).json({ ok: false, error: 'Требуются права суперадмина' });
+  if (!req.user || !isPlatformPrivilegedRole(req.user.role)) {
+    return res.status(403).json({ ok: false, error: 'Требуются права платформенного администратора' });
+  }
+  next();
+}
+
+/** Governance-only operations: create, revoke or reset Super Admin accounts. */
+export function requirePlatformOwner(req: AuthRequest, res: Response, next: NextFunction) {
+  if (!req.user || req.user.role !== 'PLATFORM_OWNER') {
+    return res.status(403).json({ ok: false, error: 'Эта операция доступна только владельцу платформы' });
   }
   next();
 }
