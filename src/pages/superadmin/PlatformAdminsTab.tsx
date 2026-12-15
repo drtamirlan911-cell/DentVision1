@@ -27,6 +27,7 @@ export default function PlatformAdminsTab() {
   const [oneTimePassword, setOneTimePassword] = useState<string | null>(null);
   const [passwordRecipient, setPasswordRecipient] = useState('');
   const [pendingStatus, setPendingStatus] = useState<PlatformAdminAccount | null>(null);
+  const [pendingReset, setPendingReset] = useState<PlatformAdminAccount | null>(null);
 
   const admins = useQuery({
     queryKey: ['platform-admins'],
@@ -66,6 +67,7 @@ export default function PlatformAdminsTab() {
     onSuccess: (result, target) => {
       setPasswordRecipient(target.email);
       setOneTimePassword(result.tempPassword);
+      setPendingReset(null);
       showToast(`Пароль заменён. Отозвано сессий: ${result.sessionsRevoked}`, 'success');
     },
     onError: (error: Error) => showToast(error.message, 'error'),
@@ -142,7 +144,7 @@ export default function PlatformAdminsTab() {
                         <Button size="sm" variant="secondary" className="min-h-11" onClick={() => setPendingStatus(admin)}>
                           {admin.isActive ? <><UserX size={14} />Отключить</> : <><UserCheck size={14} />Включить</>}
                         </Button>
-                        <Button size="icon-sm" variant="ghost" className="min-h-11" title="Сбросить пароль и завершить сессии" aria-label="Сбросить пароль" disabled={!admin.isActive || resetPassword.isPending} onClick={() => resetPassword.mutate(admin)}>
+                        <Button size="icon-sm" variant="ghost" className="min-h-11" title="Сбросить пароль и завершить сессии" aria-label="Сбросить пароль" disabled={!admin.isActive || resetPassword.isPending} onClick={() => setPendingReset(admin)}>
                           <KeyRound size={15} />
                         </Button>
                       </div>
@@ -194,6 +196,14 @@ export default function PlatformAdminsTab() {
           ? `Учётная запись ${displayName(pendingStatus)} будет отключена, а все активные сессии отозваны. История аудита сохранится.`
           : `Учётная запись ${displayName(pendingStatus)} снова сможет входить после нового входа. Старые сессии не восстанавливаются.`) : ''}
         confirmLabel={pendingStatus?.isActive ? 'Отключить и отозвать сессии' : 'Включить'}
+      />
+      <ConfirmModal
+        open={Boolean(pendingReset)}
+        onClose={() => setPendingReset(null)}
+        onConfirm={() => { if (pendingReset) resetPassword.mutate(pendingReset); }}
+        title="Сбросить пароль Super Admin?"
+        message={pendingReset ? `Будет создан новый временный пароль для ${displayName(pendingReset)}. Все активные сессии будут отозваны, после чего сотруднику потребуется войти заново. Старый пароль перестанет работать.` : ''}
+        confirmLabel="Сбросить пароль и завершить сессии"
       />
     </div>
   );
