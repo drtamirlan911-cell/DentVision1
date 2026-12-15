@@ -844,7 +844,28 @@ shopRouter.post('/orders/:id/returns', authenticate, async (req: AuthRequest, re
         }
       }
 
-      const normalizedItems = normalizeMarketplaceReturnItems(rawItems, order.items, previouslyRequested);
+      const orderLines = Array.isArray(order.items) ? order.items : [];
+      const legacyProductIds = order.supplierId ? [] : [...new Set(orderLines.flatMap((rawLine) => {
+        if (!rawLine || typeof rawLine !== 'object' || Array.isArray(rawLine)) return [];
+        const line = rawLine as Record<string, unknown>;
+        const lineSupplierId = String(line.supplier_id ?? line.supplierId ?? '').trim();
+        const productId = String(line.product_id ?? line.productId ?? '').trim();
+        return !lineSupplierId && productId ? [productId] : [];
+      }))];
+      const legacyProducts = legacyProductIds.length > 0
+        ? await tx.product.findMany({
+            where: { id: { in: legacyProductIds } },
+            select: { id: true, supplierId: true },
+          })
+        : [];
+      const legacyProductOwners = new Map(legacyProducts.map((product) => [product.id, product.supplierId]));
+      const normalizedItems = normalizeMarketplaceReturnItems(
+        rawItems,
+        order.items,
+        previouslyRequested,
+        order.supplierId,
+        legacyProductOwners,
+      );
       if (!normalizedItems) return { kind: 'invalid_items' as const };
       if (!canRequestMarketplaceReturn(order, normalizedItems)) return { kind: 'not_eligible' as const };
 

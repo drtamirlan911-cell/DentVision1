@@ -36,6 +36,8 @@ export function normalizeMarketplaceReturnItems(
   input: unknown,
   orderItems: unknown,
   previouslyRequested: ReadonlyMap<number, number> = new Map(),
+  legacySupplierId?: string | null,
+  legacyProductOwners: ReadonlyMap<string, string | null> = new Map(),
 ): NormalizedMarketplaceReturnItem[] | null {
   if (!Array.isArray(input) || input.length === 0 || input.length > 30 || !Array.isArray(orderItems)) return null;
 
@@ -72,9 +74,10 @@ export function normalizeMarketplaceReturnItems(
     if (Number(quantity) > outstanding) return null;
 
     const supplierRaw = line.supplier_id ?? line.supplierId;
-    const supplierId = supplierRaw == null || String(supplierRaw).trim() === ''
-      ? null
-      : String(supplierRaw).trim();
+    const snapshotSupplierId = supplierRaw == null ? '' : String(supplierRaw).trim();
+    const legacyOwner = String(legacySupplierId || '').trim();
+    const currentProductOwner = String(legacyProductOwners.get(productId) || '').trim();
+    const supplierId = snapshotSupplierId || legacyOwner || currentProductOwner || null;
     const productName = String(line.productName ?? line.name ?? 'Товар').trim().slice(0, 240) || 'Товар';
 
     result.push({

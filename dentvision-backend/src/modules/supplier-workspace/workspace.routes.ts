@@ -458,20 +458,31 @@ supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation', requireSupplie
 
 async function supplierOwnsOrderLine(supplierId: string, disputeId: string, orderId: string, client: any = prisma): Promise<boolean> {
   const [order, requestedItems] = await Promise.all([
-    client.order.findUnique({ where: { id: orderId }, select: { id: true, items: true } }),
+    client.order.findUnique({ where: { id: orderId }, select: { id: true, items: true, supplierId: true } }),
     client.marketplaceReturnItem.findMany({
-      where: { disputeId, orderId, supplierId },
-      select: { lineIndex: true, productId: true },
+      where: { disputeId, orderId, OR: [{ supplierId }, { supplierId: null }] },
+      select: { lineIndex: true, productId: true, supplierId: true },
     }),
   ]);
   if (!order || requestedItems.length === 0) return false;
   const lines = Array.isArray(order.items) ? order.items as Array<Record<string, unknown>> : [];
-  return requestedItems.some((item: { lineIndex: number; productId: string }) => {
+  const productIds = [...new Set(requestedItems.map((item: { productId: string }) => item.productId))];
+  const products = await client.product.findMany({
+    where: { id: { in: productIds } },
+    select: { id: true, supplierId: true },
+  });
+  const productOwners = new Map(products.map((product: { id: string; supplierId: string | null }) => [product.id, product.supplierId]));
+
+  return requestedItems.some((item: { lineIndex: number; productId: string; supplierId: string | null }) => {
     const line = lines[item.lineIndex];
-    if (!line || typeof line !== 'object') return false;
-    const productId = String(line.product_id ?? line.productId ?? '');
+    if (!line || typeof line !== 'object' || Array.isArray(line)) return false;
+    const productId = String(line.product_id ?? line.productId ?? '').trim();
     const lineSupplierId = String(line.supplier_id ?? line.supplierId ?? '').trim();
-    return productId === item.productId && lineSupplierId === supplierId;
+    const expectedSupplierId = lineSupplierId
+      || String(order.supplierId || '').trim()
+      || String(productOwners.get(productId) || '').trim();
+    const itemSupplierMatches = !item.supplierId || item.supplierId === expectedSupplierId;
+    return productId === item.productId && expectedSupplierId === supplierId && itemSupplierMatches;
   });
 }
 

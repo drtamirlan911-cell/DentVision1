@@ -20,6 +20,38 @@ describe('Marketplace return request validation', () => {
     ]);
   });
 
+  it('uses the immutable order seller for legacy lines without a line-level snapshot', () => {
+    const legacyLines = [{ product_id: 'legacy-a', name: 'Legacy A', quantity: 1, price: 1200 }];
+    expect(normalizeMarketplaceReturnItems([
+      { lineIndex: 0, quantity: 1, reasonCode: 'DAMAGED' },
+    ], legacyLines, new Map(), 'supplier-primary')?.[0]?.supplierId).toBe('supplier-primary');
+  });
+
+  it('resolves legacy multi-seller return lines from live product ownership when the order has no seller pointer', () => {
+    const legacyLines = [
+      { product_id: 'legacy-a', name: 'Legacy A', quantity: 1, price: 1200 },
+      { product_id: 'legacy-b', name: 'Legacy B', quantity: 1, price: 800 },
+    ];
+    const owners = new Map([
+      ['legacy-a', 'supplier-a'],
+      ['legacy-b', 'supplier-b'],
+    ]);
+    const normalized = normalizeMarketplaceReturnItems([
+      { lineIndex: 0, quantity: 1, reasonCode: 'DAMAGED' },
+      { lineIndex: 1, quantity: 1, reasonCode: 'WRONG_ITEM' },
+    ], legacyLines, new Map(), null, owners);
+    expect(normalized?.map((item) => item.supplierId)).toEqual(['supplier-a', 'supplier-b']);
+  });
+
+  it('keeps the persisted line seller ahead of both legacy fallbacks', () => {
+    const normalized = normalizeMarketplaceReturnItems([
+      { lineIndex: 0, quantity: 1, reasonCode: 'DAMAGED' },
+    ], [orderItems[0]], new Map(), 'supplier-primary', new Map([
+      ['product-a', 'supplier-live'],
+    ]));
+    expect(normalized?.[0]?.supplierId).toBe('supplier-a');
+  });
+
   it('rejects duplicated lines, invalid indexes, non-integer or excessive quantities', () => {
     expect(normalizeMarketplaceReturnItems([], orderItems)).toBeNull();
     expect(normalizeMarketplaceReturnItems([{ lineIndex: 0, quantity: 1, reasonCode: 'DAMAGED' }, { lineIndex: 0, quantity: 1, reasonCode: 'DAMAGED' }], orderItems)).toBeNull();

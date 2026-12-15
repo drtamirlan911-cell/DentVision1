@@ -381,7 +381,16 @@ export async function buildSupplierDashboard(supplierId: string) {
     }),
   ]);
   const returns = await prisma.dispute.findMany({
-    where: { returnItems: { some: { supplierId } } },
+    where: {
+      returnItems: {
+        some: {
+          OR: [
+            { supplierId },
+            { supplierId: null, order: { is: { supplierId } } },
+          ],
+        },
+      },
+    },
     orderBy: { createdAt: 'desc' },
     take: 200,
     include: {
@@ -391,7 +400,12 @@ export async function buildSupplierDashboard(supplierId: string) {
         take: 1,
       },
       returnItems: {
-        where: { supplierId },
+        where: {
+          OR: [
+            { supplierId },
+            { supplierId: null, order: { is: { supplierId } } },
+          ],
+        },
         select: { id: true, lineIndex: true, productId: true, productName: true, quantity: true, unitPrice: true, reasonCode: true, note: true },
         orderBy: { lineIndex: 'asc' },
       },
