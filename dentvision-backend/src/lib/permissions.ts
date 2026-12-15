@@ -23,8 +23,14 @@ type Action = 'read' | 'write' | 'delete' | 'manage';
 // ─── Role → Module permissions ───
 type RoleMatrixRow = Partial<Record<Module, Action[]>> & { '*'?: ['*'] };
 
+const PLATFORM_PRIVILEGED_ROLES = new Set(['SUPERADMIN', 'PLATFORM_OWNER']);
+export function isPlatformPrivilegedRole(role: string | null | undefined): boolean {
+  return PLATFORM_PRIVILEGED_ROLES.has(String(role || '').toUpperCase());
+}
+
 const MATRIX: Record<string, RoleMatrixRow> = {
   SUPERADMIN: { '*': ['*'] },
+  PLATFORM_OWNER: { '*': ['*'] },
 
   OWNER: {
     patients:     ['read', 'write', 'delete'],
@@ -174,7 +180,7 @@ function buildPermissionKeys(row: RoleMatrixRow): PermissionKey[] {
 
 export const ROLE_PERMISSIONS: Record<string, PermissionKey[]> = {};
 for (const [role, row] of Object.entries(MATRIX)) {
-  if (role === 'SUPERADMIN') continue; // handled by roleHasPermission
+  if (isPlatformPrivilegedRole(role)) continue; // handled by roleHasPermission
   ROLE_PERMISSIONS[role] = buildPermissionKeys(row);
 }
 
@@ -237,10 +243,10 @@ export function permissionsSatisfy(granted: Set<string>, required: string): bool
 
 export function roleHasPermission(role: string | undefined | null, key: PermissionKey | string): boolean {
   if (!role) return false;
-  if (role === 'SUPERADMIN') return true;
+  if (isPlatformPrivilegedRole(role)) return true;
   // Map legacy singular keys (patient.read → patients.read) to new plural form.
   const resolved = (LEGACY_KEY_MAP as Record<string, string>)[key] || key;
-  if (resolved.startsWith('admin.') && role !== 'SUPERADMIN') return false;
+  if (resolved.startsWith('admin.') && !isPlatformPrivilegedRole(role)) return false;
   return (ROLE_PERMISSIONS[role] || []).includes(resolved as PermissionKey);
 }
 
@@ -268,7 +274,7 @@ export const LEGACY_KEY_MAP: Record<string, string> = {
 /** Return ALL permissions granted to a role (wildcard for SUPERADMIN). */
 export function permissionsForRole(role: string | null | undefined): PermissionKey[] {
   if (!role) return [];
-  if (role === 'SUPERADMIN') return ['*'];
+  if (isPlatformPrivilegedRole(role)) return ['*'];
   return ROLE_PERMISSIONS[role] || [];
 }
 
@@ -390,7 +396,7 @@ function partnerPageFamily(role: string): string | undefined {
   return undefined;
 }
 
-const AI_APPROVAL_ROLES = new Set(['OWNER', 'DIRECTOR', 'ADMIN', 'DOCTOR', 'SUPERADMIN']);
+const AI_APPROVAL_ROLES = new Set(['OWNER', 'DIRECTOR', 'ADMIN', 'DOCTOR', 'SUPERADMIN', 'PLATFORM_OWNER']);
 
 // Low-level read permissions can support embedded lookups; they must not expand
 // the visible workspace beyond the role contract used by the release gate.
@@ -422,7 +428,7 @@ export function pagesForCaller(permissions: readonly string[], role: string | nu
 
   // Platform identities do not inherit clinic workflows from the permission
   // wildcard. Shared catalogue and diagnostic-directory pages remain available.
-  if (resolvedRole === 'SUPERADMIN') {
+  if (isPlatformPrivilegedRole(resolvedRole)) {
     return Array.from(new Set([
       ...BASE_PAGES,
       'admin', 'audit', 'agent-activity', 'ai-approvals', 'backup', 'analytics',
@@ -511,7 +517,7 @@ export function pagesForCaller(permissions: readonly string[], role: string | nu
 /** Derive visible CRM pages from a role's permission set. */
 export function pagesForRole(role: string): string[] {
   return pagesForPermissions(
-    role === 'SUPERADMIN' ? buildPermissionKeys(MATRIX['SUPERADMIN']) : ROLE_PERMISSIONS[role] || [],
+    isPlatformPrivilegedRole(role) ? buildPermissionKeys(MATRIX['SUPERADMIN']) : ROLE_PERMISSIONS[role] || [],
   );
 }
 
@@ -556,7 +562,7 @@ export function capabilitiesForPermissions(
     canSeeSalary:            has('staff.read'),
     canAddStaff:             has('staff.write'),
     canSeeAudit:             has('audit.read'),
-    canBackup:               r === 'SUPERADMIN' || r === 'OWNER' || r === 'DIRECTOR',
+    canBackup:               isPlatformPrivilegedRole(r) || r === 'OWNER' || r === 'DIRECTOR',
     canSeeReports:           has('analytics.read'),
     canSeeExpenses:          has('billing.manage'),
     canManageClinicSettings: has('settings.manage'),
@@ -573,7 +579,7 @@ export function capabilitiesForRole(role: string): RoleCapabilities {
 // ─── Role-to-module quick check ───
 
 export function roleCanAccessModule(role: string, mod: Module): boolean {
-  if (role === 'SUPERADMIN') return true;
+  if (isPlatformPrivilegedRole(role)) return true;
   const perms = ROLE_PERMISSIONS[role] || [];
   return perms.some((p) => p.startsWith(`${mod}.`));
 }
