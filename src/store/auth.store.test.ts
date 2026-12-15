@@ -450,6 +450,13 @@ describe('PLATFORM_ROLES', () => {
   it('superadmin canSeeSuperAdmin', () => {
     expect(PLATFORM_ROLES.superadmin.canSeeSuperAdmin).toBe(true)
   })
+
+  it('support is limited to personal settings and the help center', () => {
+    expect(PLATFORM_ROLES.support.pages).toEqual(['help', 'settings', 'profile', 'notifications'])
+    for (const page of ['analytics', 'bi', 'admin', 'platform-finance', 'patients', 'finance']) {
+      expect(PLATFORM_ROLES.support.pages).not.toContain(page)
+    }
+  })
 })
 
 
