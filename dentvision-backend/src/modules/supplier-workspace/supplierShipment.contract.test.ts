@@ -81,6 +81,18 @@ describe('supplier shipment and proof-of-delivery contract', () => {
     expect(cancellation).not.toContain(".catch((err) => console.error('[dentcash reverse]'"); 
   });
 
+  it('surfaces pending cancellation refunds and exposes a supplier retry action', () => {
+    const dashboardSource = read('dentvision-backend/src/modules/supplier-workspace/supplierDashboard.ts');
+    const uiSource = read('src/pages/supplier/SupplierWorkspace.tsx');
+    const apiSource = read('src/utils/api.ts');
+    expect(dashboardSource).toContain('cancellationRefundPending: order.status === \'cancelled\'');
+    expect(dashboardSource).toContain('cancellationMeta.refundPending === true');
+    expect(uiSource).toContain('o.cancellationRefundPending');
+    expect(uiSource).toContain("handleOrderStatus(o.id, 'cancelled')");
+    expect(uiSource).toContain('Повторить возврат DentCash');
+    expect(apiSource).toContain('data.refundPending !== undefined');
+  });
+
   it('validates supplier product price and stock before persisting catalogue changes', () => {
     const productRoutes = routes.slice(
       routes.indexOf("supplierWorkspaceRouter.post('/products'"),

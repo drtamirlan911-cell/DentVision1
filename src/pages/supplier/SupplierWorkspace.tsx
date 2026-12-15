@@ -546,9 +546,15 @@ export default function SupplierWorkspace() {
   const handleOrderStatus = async (id: string, status: string) => {
     if (!token) return
     try {
-      await api.supplierWs.updateOrderStatus(token, id, status)
+      const result = await api.supplierWs.updateOrderStatus(token, id, status)
       if (!isSupplierTokenCurrent(token)) return
-      toast.success('Статус заказа обновлён')
+      if (status === 'cancelled' && result?.refundPending) {
+        toast.error('Заказ отменён, но возврат DentCash ожидает повторной обработки')
+      } else if (status === 'cancelled') {
+        toast.success('Заказ отменён, возврат DentCash завершён')
+      } else {
+        toast.success('Статус заказа обновлён')
+      }
       await loadAll(token)
     } catch (e: any) {
       toast.error(e?.message || 'Не удалось обновить заказ')
@@ -934,6 +940,17 @@ export default function SupplierWorkspace() {
                           {o.delivery.pricingKnown
                             ? <p className="text-txt-secondary">{o.delivery.chargeStatus === 'PREVIEW_ONLY' ? 'Оценка доставки (не списана)' : 'Сохранённая стоимость доставки (статус оплаты не определён)'}: {fmtTenge(o.delivery.quotedCostKzt || 0)}{o.delivery.estimatedDays ? ` · ${o.delivery.estimatedDays} дн.` : ''}</p>
                             : <p className="text-txt-muted">Тариф доставки для этого заказа не был сохранён.</p>}
+                        </div>
+                      )}
+                      {o.cancellationRefundPending && (
+                        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs space-y-2">
+                          <p className="font-semibold text-amber-100">Возврат DentCash ещё не завершён</p>
+                          <p className="text-amber-100/80">Заказ уже отменён и товар возвращён на остаток. Повторная обработка не отменяет заказ повторно и не меняет склад.</p>
+                          {canWrite && (
+                            <Button size="xs" variant="secondary" className="min-h-11" onClick={() => handleOrderStatus(o.id, 'cancelled')}>
+                              Повторить возврат DentCash
+                            </Button>
+                          )}
                         </div>
                       )}
                       {o.supplierShipment && (

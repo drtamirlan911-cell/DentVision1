@@ -135,9 +135,15 @@ export async function getSupplierOrders(supplierId: string) {
         ? order.meta as Record<string, unknown>
         : {};
       const delivery = projectSupplierFulfillmentDelivery({ supplierId, orderMeta });
+      const cancellationMeta = orderMeta.cancellation && typeof orderMeta.cancellation === 'object' && !Array.isArray(orderMeta.cancellation)
+        ? orderMeta.cancellation as Record<string, unknown>
+        : {};
       return {
         id: order.id,
         status: order.status,
+        cancellationRefundPending: order.status === 'cancelled'
+          && cancellationMeta.requestedBy === 'supplier'
+          && cancellationMeta.refundPending === true,
         supplierShipment: (() => {
           const shipment = shipmentByOrder.get(order.id);
           return shipment ? { ...shipment, events: eventsByShipment.get(shipment.id) || [] } : null;
