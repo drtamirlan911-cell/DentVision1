@@ -446,9 +446,11 @@ export function pagesForCaller(permissions: readonly string[], role: string | nu
   // Platform Owner is a governance identity, not a clinical or clinic operator.
   // It receives platform-wide oversight pages but never patient/medical/CRM pages.
   if (resolvedRole === 'PLATFORM_OWNER') {
+    // Read-only platform aggregates and governance only. Raw partner/clinic
+    // finance, clinical AI, diagnostics, support tickets and backups stay with
+    // named operational Super Admins and domain specialists.
     return [
-      'admin', 'audit', 'agent-activity', 'security',
-      'quality', 'platform-finance', 'ai-governance',
+      'admin', 'audit', 'agent-activity', 'security', 'quality', 'bi',
       'profile', 'settings', 'help', 'notifications',
     ];
   }
