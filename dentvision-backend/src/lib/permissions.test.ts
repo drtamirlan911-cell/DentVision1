@@ -13,7 +13,7 @@ describe('permissionsForRole', () => {
     expect(permissions).toContain('admin.manage');
     expect(permissions).toContain('platform.manage');
     expect(permissions).toContain('audit.read');
-    expect(permissions).toContain('backup.read');
+    expect(permissions).not.toContain('backup.read');
     for (const forbidden of [
       'patients.read', 'patients.write', 'medical.read', 'medical.write',
       'medical.manage', 'appointments.read', 'appointments.write',
