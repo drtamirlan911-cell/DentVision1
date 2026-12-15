@@ -44,6 +44,9 @@ const item = (id: string, label: string, path: string, page: string): WorkspaceN
 const roleTokens = (role: string) => role
   .split(/[\s,]+/)
   .map((token) => token.trim().toLowerCase())
+  // Diagnostic-center memberships use both diagnostic_owner and diagnostic.owner.
+  // Normalize only this scoped namespace; clinic/employer role keys keep their own conventions.
+  .map((token) => token.replace(/^diagnostic\./, 'diagnostic_'))
   .filter(Boolean)
 
 export function isCandidatePersonalRole(roleKey: string | null | undefined): boolean {

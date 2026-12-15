@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveEmployerWorkspaceAccess } from './employerWorkspaceAccess';
+import { isEmployerOwnerWorkspaceRole, resolveEmployerWorkspaceAccess } from './employerWorkspaceAccess';
 
 describe('employer workspace UI access', () => {
   it('gives a verified owner/recruiter read, write, publication and invitation access', () => {
@@ -38,3 +38,14 @@ describe('employer workspace UI access', () => {
     });
   });
 });
+
+
+describe('employer owner role aliases', () => {
+  it.each(['employer_owner', 'employer.owner'])('recognizes scoped owner role %s', (role) => {
+    expect(isEmployerOwnerWorkspaceRole(role)).toBe(true)
+  })
+
+  it.each(['employer_recruiter', 'employer.recruiter', 'employer_viewer', 'employer.viewer', 'recruiter'])('does not grant owner-only team entry to %s', (role) => {
+    expect(isEmployerOwnerWorkspaceRole(role)).toBe(false)
+  })
+})

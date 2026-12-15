@@ -9,7 +9,7 @@ import { EmptyState } from '@/components/ui/ds/EmptyState';
 import { PageHeader } from '@/components/ui/ds/StatCard';
 import { useAuth } from '@/store/auth.store';
 import { useIam } from '@/iam/useIam';
-import { resolveEmployerWorkspaceAccess } from '@/lib/employerWorkspaceAccess';
+import { isEmployerOwnerWorkspaceRole, resolveEmployerWorkspaceAccess } from '@/lib/employerWorkspaceAccess';
 import { useToast } from '@/components/ui/ds/Toast';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { getWorkspaceHomeTarget } from '@/lib/workspaceNavigation';
@@ -147,7 +147,7 @@ export default function JobsEmployerWorkspace() {
   const canInviteCandidates = employerAccess.canInviteCandidates;
 
   const employerRoleKey = String(activeWorkspace?.roleKey || activeWorkspace?.role || '').toLowerCase();
-  const isEmployerOwner = employerRoleKey === 'employer_owner';
+  const isEmployerOwner = isEmployerOwnerWorkspaceRole(employerRoleKey);
   const isRecruiterRole = employerRoleKey.includes('recruiter');
   const isViewerRole = employerRoleKey.includes('viewer');
   const employerRoleGuide = isRecruiterRole

@@ -824,3 +824,38 @@ describe('dotted laboratory role navigation compatibility', () => {
     expect(groups.some((group) => group.items.some((item) => item.path === home?.path))).toBe(true)
   })
 })
+
+
+describe('dotted diagnostic-center role navigation compatibility', () => {
+  it('shows the full management menu to a dotted diagnostic owner', () => {
+    const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', 'diagnostic.owner').flatMap((group) => group.items)
+    const home = getWorkspaceHomeTarget({ scopeType: 'DIAGNOSTIC_CENTER', roleKey: 'diagnostic.owner' })
+    expect(home?.path).toBe('/diagnostics/center?tab=worklist')
+    expect(items.map((item) => item.id)).toEqual(expect.arrayContaining([
+      'queue', 'referrals', 'results', 'calendar', 'analytics', 'settings', 'finance',
+    ]))
+  })
+
+  it('keeps diagnostic admin away from the clinical cashier while exposing permitted management', () => {
+    const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', 'diagnostic.admin').flatMap((group) => group.items)
+    expect(items.map((item) => item.id)).toContain('settings')
+    expect(items.map((item) => item.id)).toContain('calendar')
+    expect(items.map((item) => item.id)).not.toContain('cashier')
+  })
+
+  it('routes a dotted diagnostic cashier to settlements rather than patient-facing cash collection', () => {
+    const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', 'diagnostic.cashier').flatMap((group) => group.items)
+    const home = getWorkspaceHomeTarget({ scopeType: 'DIAGNOSTIC_CENTER', roleKey: 'diagnostic.cashier' })
+    expect(home?.path).toBe('/diagnostics/center?tab=finance')
+    expect(items.map((item) => item.id)).toEqual(['finance', 'analytics'])
+    expect(items.map((item) => item.id)).not.toContain('cashier')
+  })
+
+  it('does not classify a dotted diagnostic receptionist or operator as a finance-only employee', () => {
+    for (const role of ['diagnostic.reception', 'diagnostic.operator']) {
+      const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', role).flatMap((group) => group.items)
+      expect(items.map((item) => item.id)).toContain('queue')
+      expect(items.map((item) => item.id)).not.toContain('settings')
+    }
+  })
+})

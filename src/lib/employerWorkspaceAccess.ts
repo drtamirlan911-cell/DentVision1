@@ -21,3 +21,12 @@ export function resolveEmployerWorkspaceAccess(
     canInviteCandidates: hasJobsWrite && organizationCanPublish,
   };
 }
+
+
+/** The employer workspace uses the scoped owner membership for its team entry point. */
+export function isEmployerOwnerWorkspaceRole(role?: string | null): boolean {
+  return String(role || '')
+    .toLowerCase()
+    .split(/[\\s,]+/)
+    .some((token) => token === 'employer_owner' || token === 'employer.owner')
+}
