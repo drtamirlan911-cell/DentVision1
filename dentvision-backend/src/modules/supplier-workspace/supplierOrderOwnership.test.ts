@@ -4,6 +4,7 @@ import {
   getOrderSupplierIds,
   orderHasSupplierLine,
   resolveOrderSupplierIds,
+  canSupplierCancelBeforeDispatch,
 } from './supplierOrderOwnership.js';
 
 describe('supplier order-line ownership', () => {
@@ -78,6 +79,15 @@ describe('whole-order cancellation ownership', () => {
       ['old-a', 'supplier-a'],
       ['old-b', 'supplier-b'],
     ]))).toEqual(['supplier-a', 'supplier-b']);
+  });
+
+  it('allows cancellation only before dispatch and only when no shipment exists', () => {
+    expect(canSupplierCancelBeforeDispatch('pending', false)).toBe(true);
+    expect(canSupplierCancelBeforeDispatch('packing', false)).toBe(true);
+    expect(canSupplierCancelBeforeDispatch('packing', true)).toBe(false);
+    expect(canSupplierCancelBeforeDispatch('shipped', false)).toBe(false);
+    expect(canSupplierCancelBeforeDispatch('delivered', false)).toBe(false);
+    expect(canSupplierCancelBeforeDispatch('cancelled', false)).toBe(false);
   });
 
   it('fails closed when a legacy line has no provable seller or an order snapshot is malformed', () => {

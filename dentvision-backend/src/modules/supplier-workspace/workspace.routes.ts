@@ -12,7 +12,7 @@ import { buildSupplierDashboard, buildSupplierInsights, getSupplierOrders, proje
 import { canTransitionOrder } from '../../lib/orderStatus.js';
 import { writeAuditLog } from '../compliance/audit.service.js';
 import { parseSupplierDeliveryZoneInput } from './supplierDeliveryZone.js';
-import { areAllSupplierShipmentsDelivered, orderHasSupplierLine, resolveOrderSupplierIds } from './supplierOrderOwnership.js';
+import { areAllSupplierShipmentsDelivered, orderHasSupplierLine, resolveOrderSupplierIds, canSupplierCancelBeforeDispatch } from './supplierOrderOwnership.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Supplier Workspace (self-service cabinet). All routes operate strictly on the
@@ -592,6 +592,14 @@ supplierWorkspaceRouter.patch('/orders/:id/status', requireSupplierWrite, async 
           return { kind: 'multi_supplier_or_unresolved' as const };
         }
 
+        const shipment = await tx.supplierShipment.findFirst({
+          where: { orderId: current.id },
+          select: { id: true },
+        });
+        if (!canSupplierCancelBeforeDispatch(current.status, Boolean(shipment))) {
+          return { kind: 'after_dispatch' as const };
+        }
+
         const meta = current.meta && typeof current.meta === 'object' && !Array.isArray(current.meta)
           ? current.meta as Record<string, unknown>
           : {};
@@ -664,6 +672,13 @@ supplierWorkspaceRouter.patch('/orders/:id/status', requireSupplierWrite, async 
           ok: false,
           error: 'Поставщик не может отменить общий заказ с позициями других продавцов или неподтверждённым владельцем. Передайте претензию платформе.',
           code: 'SUPPLIER_MULTI_SELLER_CANCELLATION_BLOCKED',
+        } satisfies ApiResponse);
+      }
+      if (outcome.kind === 'after_dispatch') {
+        return res.status(409).json({
+          ok: false,
+          error: 'После регистрации отгрузки отмена и восстановление резерва выполняются только через платформенное рассмотрение.',
+          code: 'SUPPLIER_CANCEL_AFTER_DISPATCH_BLOCKED',
         } satisfies ApiResponse);
       }
       if (outcome.kind === 'platform_refund_required') {

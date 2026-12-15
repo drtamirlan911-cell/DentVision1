@@ -54,6 +54,9 @@ describe('supplier shipment and proof-of-delivery contract', () => {
     expect(cancellation).toContain('resolveOrderSupplierIds(current.items, current.supplierId, legacyProductOwners)');
     expect(cancellation).toContain('SUPPLIER_MULTI_SELLER_CANCELLATION_BLOCKED');
     expect(cancellation).toContain('SUPPLIER_CANCEL_REQUIRES_PLATFORM_REFUND');
+    expect(cancellation).toContain('SUPPLIER_CANCEL_AFTER_DISPATCH_BLOCKED');
+    expect(cancellation).toContain('canSupplierCancelBeforeDispatch(current.status, Boolean(shipment))');
+
     expect(cancellation).toContain("current.paymentStatus !== 'pending'");
     expect(cancellation).toContain("paymentMethod !== 'cash'");
     expect(cancellation).toContain("status: { in: ['pending', 'paid'] }");

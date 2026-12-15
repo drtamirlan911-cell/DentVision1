@@ -109,6 +109,13 @@ export function resolveOrderSupplierIds(
   return [...sellers].sort();
 }
 
+
+/** Suppliers may cancel only before dispatch; a shipment record is durable proof that inventory has left the seller. */
+export function canSupplierCancelBeforeDispatch(orderStatus: unknown, hasShipment: boolean): boolean {
+  const status = String(orderStatus || '').trim().toLowerCase();
+  return ['pending', 'packing'].includes(status) && !hasShipment;
+}
+
 export function areAllSupplierShipmentsDelivered(
   rawItems: unknown,
   rawShipments: unknown,
