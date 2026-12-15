@@ -72,6 +72,13 @@ describe('supplier shipment and proof-of-delivery contract', () => {
     expect(compareAndSet).toBeGreaterThan(paymentIntentCheck);
     expect(stockRestore).toBeGreaterThan(compareAndSet);
     expect(cancellation).toContain('SUPPLIER_CANCEL_INVENTORY_RECONCILIATION_REQUIRED');
+    expect(cancellation).toContain("current.cancelReason !== 'supplier_requested'");
+    expect(cancellation).toContain("return { kind: 'refund_retry' as const, order: retryOrder }");
+    expect(cancellation).toContain('refundPending: true');
+    expect(cancellation).toContain('refundCompletedAt: completedAt');
+    expect(cancellation).toContain('SUPPLIER_ORDER_CANCELLATION_REFUND_PENDING');
+    expect(cancellation).toContain("reason: 'supplier_cancelled'");
+    expect(cancellation).not.toContain(".catch((err) => console.error('[dentcash reverse]'"); 
   });
 
   it('validates supplier product price and stock before persisting catalogue changes', () => {

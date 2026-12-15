@@ -564,8 +564,10 @@ supplierWorkspaceRouter.patch('/orders/:id/status', requireSupplierWrite, async 
       return res.status(404).json({ ok: false, error: 'Заказ не найден' } satisfies ApiResponse);
     }
 
+    // Repeated cancellation requests are also the retry channel for a pending DentCash reversal.
+    const cancellationRetry = status === 'cancelled' && owned.status === 'cancelled';
     // Enforce the order status state machine — no arbitrary jumps (audit F-2).
-    if (!canTransitionOrder(owned.status, status)) {
+    if (!cancellationRetry && !canTransitionOrder(owned.status, status)) {
       return res.status(409).json({
         ok: false,
         error: `Недопустимый переход статуса: ${owned.status} → ${status}`,
@@ -588,16 +590,15 @@ supplierWorkspaceRouter.patch('/orders/:id/status', requireSupplierWrite, async 
           meta: unknown;
           items: unknown;
           supplierId: string | null;
+          cancelReason: string | null;
         }>>`
-          SELECT "id", "status", "paymentStatus", "paymentMethod", "meta", "items", "supplierId"
+          SELECT "id", "status", "paymentStatus", "paymentMethod", "meta", "items", "supplierId", "cancelReason"
           FROM "orders"
           WHERE "id" = ${owned.id}
           FOR UPDATE
         `;
         if (!locked.length) return { kind: 'not_found' as const };
         const current = locked[0];
-        if (!canTransitionOrder(current.status, 'cancelled')) return { kind: 'status_conflict' as const };
-
         const rawLines = Array.isArray(current.items) ? current.items : [];
         const legacyProductIds = [...new Set(rawLines.flatMap((rawLine) => {
           if (!rawLine || typeof rawLine !== 'object' || Array.isArray(rawLine)) return [];
@@ -623,14 +624,61 @@ supplierWorkspaceRouter.patch('/orders/:id/status', requireSupplierWrite, async 
           where: { orderId: current.id },
           select: { id: true },
         });
-        if (!canSupplierCancelBeforeDispatch(current.status, Boolean(shipment))) {
-          return { kind: 'after_dispatch' as const };
-        }
-
         const meta = current.meta && typeof current.meta === 'object' && !Array.isArray(current.meta)
           ? current.meta as Record<string, unknown>
           : {};
         const paymentMethod = String(current.paymentMethod || meta.payment_method || '').trim().toLowerCase();
+
+        if (current.status === 'cancelled') {
+          if (current.cancelReason !== 'supplier_requested' || (shipment && shipment.id)) {
+            return { kind: 'status_conflict' as const };
+          }
+          // Older supplier cancellations may have completed the order transition
+          // but lost the DentCash reversal after a transient failure. Retrying
+          // this endpoint is safe: reverseCashback uses ledger status claims.
+          if (
+            !['pending', 'cancelled'].includes(current.paymentStatus)
+            || paymentMethod !== 'cash'
+            || meta.paymentId
+            || meta.paymentExternalId
+            || meta.paymentOutcome
+          ) {
+            return { kind: 'platform_refund_required' as const };
+          }
+          const paymentIntent = await tx.payment.findFirst({
+            where: {
+              refType: { in: ['order', 'shop_order'] },
+              refId: current.id,
+              status: { in: ['pending', 'paid'] },
+            },
+            select: { id: true },
+          });
+          if (paymentIntent) return { kind: 'platform_refund_required' as const };
+
+          const cancellation = meta.cancellation && typeof meta.cancellation === 'object' && !Array.isArray(meta.cancellation)
+            ? meta.cancellation as Record<string, unknown>
+            : {};
+          const retryOrder = await tx.order.update({
+            where: { id: current.id },
+            data: {
+              meta: {
+                ...meta,
+                cancellation: {
+                  ...cancellation,
+                  requestedBy: 'supplier',
+                  requestedAt: typeof cancellation.requestedAt === 'string' ? cancellation.requestedAt : new Date().toISOString(),
+                  refundPending: true,
+                },
+              },
+            },
+          });
+          return { kind: 'refund_retry' as const, order: retryOrder };
+        }
+
+        if (!canTransitionOrder(current.status, 'cancelled')) return { kind: 'status_conflict' as const };
+        if (!canSupplierCancelBeforeDispatch(current.status, Boolean(shipment))) {
+          return { kind: 'after_dispatch' as const };
+        }
         if (
           current.paymentStatus !== 'pending'
           || paymentMethod !== 'cash'
@@ -672,13 +720,26 @@ supplierWorkspaceRouter.patch('/orders/:id/status', requireSupplierWrite, async 
         if (products.length !== quantities.size) return { kind: 'inventory_product_missing' as const };
 
         // Compare-and-set the canonical row while the order lock is held.
+        const now = new Date();
+        const cancellation = meta.cancellation && typeof meta.cancellation === 'object' && !Array.isArray(meta.cancellation)
+          ? meta.cancellation as Record<string, unknown>
+          : {};
         const claimed = await tx.order.updateMany({
           where: { id: current.id, status: current.status, paymentStatus: 'pending' },
           data: {
             status: 'cancelled',
             paymentStatus: 'cancelled',
-            cancelledAt: new Date(),
+            cancelledAt: now,
             cancelReason: 'supplier_requested',
+            meta: {
+              ...meta,
+              cancellation: {
+                ...cancellation,
+                requestedBy: 'supplier',
+                requestedAt: now.toISOString(),
+                refundPending: true,
+              },
+            },
           },
         });
         if (claimed.count !== 1) return { kind: 'status_conflict' as const };
@@ -750,21 +811,77 @@ supplierWorkspaceRouter.patch('/orders/:id/status', requireSupplierWrite, async 
       await restockFromOrder(order.id)
         .catch((err) => console.error('[inventory restock]', safeErrorKind(err)));
     }
-    await writeAuditLog({
-      action: 'SUPPLIER_ORDER_STATUS_CHANGED',
-      entity: 'order',
-      entityId: order.id,
-      details: { workflow: 'supplier-operations', queueKey: 'orders', fromStatus: owned.status, toStatus: status, supplierId: req.user!.supplierId },
-      userId: req.user!.id,
-    });
+    if (!cancellationRetry) {
+      await writeAuditLog({
+        action: 'SUPPLIER_ORDER_STATUS_CHANGED',
+        entity: 'order',
+        entityId: order.id,
+        details: { workflow: 'supplier-operations', queueKey: 'orders', fromStatus: owned.status, toStatus: status, supplierId: req.user!.supplierId },
+        userId: req.user!.id,
+      });
+    }
 
     if (status === 'cancelled') {
-      const { reverseCashback } = await import('../dentcash/refund.service.js');
-      await reverseCashback({
-        refType: 'order',
-        refId: order.id,
-        reason: 'cancelled',
-      }).catch((err) => console.error('[dentcash reverse]', safeErrorKind(err)));
+      const cancellationMeta = order.meta && typeof order.meta === 'object' && !Array.isArray(order.meta)
+        ? order.meta as Record<string, unknown>
+        : {};
+      const cancellation = cancellationMeta.cancellation && typeof cancellationMeta.cancellation === 'object' && !Array.isArray(cancellationMeta.cancellation)
+        ? cancellationMeta.cancellation as Record<string, unknown>
+        : {};
+      try {
+        const { reverseCashback } = await import('../dentcash/refund.service.js');
+        await reverseCashback({
+          refType: 'order',
+          refId: order.id,
+          reason: 'supplier_cancelled',
+        });
+        const completedAt = new Date().toISOString();
+        const updatedOrder = await prisma.order.update({
+          where: { id: order.id },
+          data: {
+            meta: {
+              ...cancellationMeta,
+              cancellation: {
+                ...cancellation,
+                requestedBy: 'supplier',
+                refundPending: false,
+                refundCompletedAt: completedAt,
+              },
+            },
+          },
+        });
+        await writeAuditLog({
+          action: cancellationRetry ? 'SUPPLIER_ORDER_CANCELLATION_REFUND_RETRIED' : 'SUPPLIER_ORDER_CANCELLATION_REFUNDED',
+          entity: 'order',
+          entityId: order.id,
+          details: { supplierId: req.user!.supplierId, refundPending: false },
+          userId: req.user!.id,
+        }).catch(() => {});
+        return res.json({ ok: true, data: updatedOrder, refundPending: false } satisfies ApiResponse);
+      } catch (refundError) {
+        console.error('[supplier order cancellation DentCash refund]', safeErrorKind(refundError));
+        await prisma.order.update({
+          where: { id: order.id },
+          data: {
+            meta: {
+              ...cancellationMeta,
+              cancellation: {
+                ...cancellation,
+                requestedBy: 'supplier',
+                refundPending: true,
+              },
+            },
+          },
+        }).catch(() => {});
+        await writeAuditLog({
+          action: 'SUPPLIER_ORDER_CANCELLATION_REFUND_PENDING',
+          entity: 'order',
+          entityId: order.id,
+          details: { supplierId: req.user!.supplierId, refundPending: true },
+          userId: req.user!.id,
+        }).catch(() => {});
+        return res.status(202).json({ ok: true, data: order, refundPending: true, code: 'SUPPLIER_CANCELLATION_REFUND_PENDING' } satisfies ApiResponse);
+      }
     }
 
     return res.json({ ok: true, data: order } satisfies ApiResponse);
