@@ -1275,7 +1275,7 @@ shopRouter.get('/promotions', async (_req, res) => {
   }
 });
 
-shopRouter.get('/recommendations', async (req, res) => {
+shopRouter.get('/recommendations', optionalAuth, async (req, res) => {
   try {
     const limit = Math.min(20, Math.max(1, parseInt(req.query.limit as string) || 6));
     const catalogContext = resolveActiveContentContext(req);
@@ -1315,7 +1315,7 @@ shopRouter.get('/recommendations', async (req, res) => {
 
 // ─── Missing routes (added for frontend compatibility) ───
 
-shopRouter.get('/categories/:slug', async (req, res) => {
+shopRouter.get('/categories/:slug', optionalAuth, async (req, res) => {
   try {
     const slug = req.params.slug;
     const catalogContext = resolveActiveContentContext(req);
@@ -1382,7 +1382,7 @@ shopRouter.get('/delivery-calc', async (req, res) => {
 });
 
 // Product-level delivery preview: requires a selected city; unknown tariffs remain unknown.
-shopRouter.get('/delivery-preview', async (req, res) => {
+shopRouter.get('/delivery-preview', optionalAuth, async (req, res) => {
   try {
     const productIds = (req.query.ids as string || '').split(',').filter(Boolean);
     const city = String(req.query.city || '').trim();
@@ -1426,7 +1426,7 @@ shopRouter.get('/delivery-preview', async (req, res) => {
   } catch (e) { res.status(500).json({ ok: false, error: 'Failed to preview delivery' }); }
 });
 
-shopRouter.get('/products/:id/offers', async (req, res) => {
+shopRouter.get('/products/:id/offers', optionalAuth, async (req, res) => {
   try {
     const product = await prisma.product.findUnique({
       where: { id: req.params.id as string },
@@ -1458,9 +1458,17 @@ shopRouter.get('/products/:id/offers', async (req, res) => {
       orderBy: { price: 'asc' },
     });
 
+    const offerContext = resolveActiveContentContext(req);
     const visibleOffers = offers
-      .filter((offer) => canExposeCatalogItem('MARKETPLACE', resolveActiveContentContext(req), audiencesFromProductTags(offer.tags)))
-      .map(({ tags: _tags, ...offer }) => offer);
+      .filter((offer) => canExposeCatalogItem('MARKETPLACE', offerContext, audiencesFromProductTags(offer.tags)))
+      .map((offer) => ({
+        id: offer.id,
+        price: offer.price,
+        stock: offer.stock,
+        supplierId: offer.supplierId,
+        rating: offer.rating,
+        supplier: offer.supplier,
+      }));
     res.json({ ok: true, data: { canonicalId: sharedId, offers: visibleOffers } });
   } catch (e) { res.status(500).json({ ok: false, error: 'Failed to load offers' }); }
 });
@@ -1580,7 +1588,7 @@ shopRouter.post('/reviews', authenticate, async (req: AuthRequest, res) => {
   }
 });
 
-shopRouter.get('/products/:productId/reviews', async (req, res) => {
+shopRouter.get('/products/:productId/reviews', optionalAuth, async (req, res) => {
   try {
     const product = await prisma.product.findUnique({
       where: { id: req.params.productId },
