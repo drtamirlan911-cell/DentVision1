@@ -44,6 +44,8 @@ services:
         value: 15m
       - key: PLATFORM_TIME_ZONE
         value: "Asia/Almaty"
+      - key: PLATFORM_TIME_ZONE
+        value: "Asia/Almaty"
       - key: PORT
         value: 10000
       - key: CORS_ORIGIN
