@@ -1,27 +1,57 @@
 import type { SupplierStatus } from '@prisma/client';
 
-/**
- * Checkout must never rely on a client-visible supplier flag. Only suppliers
- * that have completed verification may have products sold through the Shop.
- * Official partners inherit the verified state.
- */
-export function isSupplierEligibleForCheckout(status: SupplierStatus | string | null | undefined): boolean {
-  return status === 'verified' || status === 'official_partner';
+export const MARKETPLACE_VISIBLE_SUPPLIER_STATUSES = ['verified', 'official_partner'] as const;
+
+/** Only active, platform-verified suppliers may publish or sell Marketplace products. */
+export function isSupplierEligibleForPublicCatalog(
+  status: SupplierStatus | string | null | undefined,
+  isActive: boolean | null | undefined,
+): boolean {
+  return isActive === true
+    && (MARKETPLACE_VISIBLE_SUPPLIER_STATUSES as readonly string[]).includes(String(status || ''));
 }
 
-/**
- * Server-side invariant for a product selected for checkout.
- * A missing supplier is only valid for explicitly owned platform products;
- * callers must pass `allowPlatformOwned=true` for that exceptional case.
- */
+/** Platform-curated rows have no supplierId; all supplier-owned rows need an eligible supplier. */
+export function marketplaceSupplierVisibilityWhere() {
+  return {
+    OR: [
+      { supplierId: null },
+      {
+        supplier: {
+          is: {
+            isActive: true,
+            status: { in: [...MARKETPLACE_VISIBLE_SUPPLIER_STATUSES] },
+          },
+        },
+      },
+    ],
+  };
+}
+
+export function isMarketplaceProductVisible(product: {
+  supplierId: string | null;
+  supplier?: { status?: SupplierStatus | string | null; isActive?: boolean | null } | null;
+}): boolean {
+  if (!product.supplierId) return true;
+  return Boolean(product.supplier)
+    && isSupplierEligibleForPublicCatalog(product.supplier?.status, product.supplier?.isActive);
+}
+
+/** Verified and official suppliers may sell through the Shop. */
+export function isSupplierEligibleForCheckout(status: SupplierStatus | string | null | undefined): boolean {
+  return (MARKETPLACE_VISIBLE_SUPPLIER_STATUSES as readonly string[]).includes(String(status || ''));
+}
+
+/** A missing supplier is valid only for explicitly platform-owned checkout items. */
 export function assertCheckoutSupplierEligibility(
   supplierStatus: SupplierStatus | string | null | undefined,
   supplierId: string | null | undefined,
   allowPlatformOwned = false,
+  supplierIsActive = true,
 ): void {
   if (!supplierId && allowPlatformOwned) return;
   if (!supplierId) throw new Error('CHECKOUT_SUPPLIER_REQUIRED');
-  if (!isSupplierEligibleForCheckout(supplierStatus)) {
+  if (!isSupplierEligibleForPublicCatalog(supplierStatus, supplierIsActive)) {
     throw new Error('CHECKOUT_SUPPLIER_NOT_ELIGIBLE');
   }
 }
