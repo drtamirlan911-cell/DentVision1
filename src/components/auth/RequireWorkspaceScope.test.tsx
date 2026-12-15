@@ -13,6 +13,12 @@ describe('workspaceScopeAllowed', () => {
     expect(workspaceScopeAllowed(makeUser('LABORATORY'), 'OWNER', 'LABORATORY', 'LABORATORY')).toBe(true)
   })
 
+  it('allows medical and dental laboratory aliases through the shared laboratory route', () => {
+    for (const scope of ['MEDICAL_LAB', 'MEDICAL_LABORATORY', 'DENTAL_LAB', 'DENTAL_LABORATORY']) {
+      expect(workspaceScopeAllowed(makeUser(scope), 'OWNER', 'LABORATORY', scope), scope).toBe(true)
+    }
+  })
+
   it('allows the matching Academy owner workspace', () => {
     expect(workspaceScopeAllowed(makeUser('ACADEMY'), 'OWNER', 'ACADEMY', 'ACADEMY')).toBe(true)
   })
@@ -41,6 +47,8 @@ describe('workspaceScopeAllowed', () => {
 
   it('rejects a route that does not match the explicitly active organization', () => {
     expect(workspaceScopeAllowed(makeUser('ACADEMY'), 'OWNER', 'DIAGNOSTIC_CENTER', 'CLINIC')).toBe(false)
+    expect(workspaceScopeAllowed(makeUser('DENTAL_LAB'), 'OWNER', 'DIAGNOSTIC_CENTER', 'DENTAL_LAB')).toBe(false)
+    expect(workspaceScopeAllowed(makeUser('DIAGNOSTIC_CENTER'), 'OWNER', 'LABORATORY', 'DIAGNOSTIC_CENTER')).toBe(false)
   })
 
   it('allows superadmin to inspect partner and Academy workspaces', () => {

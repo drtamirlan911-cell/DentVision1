@@ -18,7 +18,14 @@ export function workspaceScopeAllowed(
   if (role === 'SUPERADMIN') return true
   // A membership or profile-level organization type is not an active context.
   // Only the explicit IAM workspace selected in the global switcher grants entry.
-  return String(activeWorkspaceScopeType || '').toUpperCase() === scopeType
+  // The shared LABORATORY route serves both dedicated lab verticals. Keep this
+  // alias handling here so those active contexts are not rejected by the outer
+  // guard after the navigation and page-level authorization have allowed them.
+  const activeScope = String(activeWorkspaceScopeType || '').trim().toUpperCase()
+  if (scopeType === 'LABORATORY') {
+    return ['LABORATORY', 'MEDICAL_LAB', 'MEDICAL_LABORATORY', 'DENTAL_LAB', 'DENTAL_LABORATORY'].includes(activeScope)
+  }
+  return activeScope === scopeType
 }
 
 export function RequireWorkspaceScope({
