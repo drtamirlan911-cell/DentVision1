@@ -50,6 +50,8 @@ export default function AuditLog() {
   const [filterAction, setFilterAction] = useState<string>('all');
   const [refreshKey, setRefreshKey] = useState(0);
   const [page, setPage] = useState(1);
+  const [pageCount, setPageCount] = useState(0);
+  const [totalRecords, setTotalRecords] = useState(0);
   const pageSize = 100;
 
   useEffect(() => {
@@ -63,16 +65,21 @@ export default function AuditLog() {
     // The server derives scope from the authenticated identity. For a platform
     // owner this is strictly clinicId IS NULL; for a clinic user it is the
     // active clinic. A client-supplied clinic id is never an authorization input.
-    api.getAuditLog(isPlatformOwner ? undefined : clinic?.id, pageSize, page)
-      .then(data => { if (active) setLogs(Array.isArray(data) ? data : []); })
-      .catch(() => { if (active) setLogs([]); })
+    api.getAuditLogPage(isPlatformOwner ? undefined : clinic?.id, pageSize, page)
+      .then(result => {
+        if (!active) return;
+        setLogs(result.logs);
+        setPageCount(result.pagination.pages);
+        setTotalRecords(result.pagination.total);
+      })
+      .catch(() => { if (active) { setLogs([]); setPageCount(0); setTotalRecords(0); } })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [canLoadAudit, clinic?.id, isPlatformOwner, page, refreshKey]);
 
   useEffect(() => { setPage(1); }, [searchQuery, filterAction]);
 
-  const hasNextPage = logs.length === pageSize;
+  const hasNextPage = page < pageCount;
 
   const actionTypes = useMemo(() => {
     const types = new Set(logs.map(l => l.action).filter(Boolean));
@@ -195,7 +202,7 @@ export default function AuditLog() {
       {!canLoadAudit && <Card><p className="text-sm text-txt-muted">Выберите рабочую организацию, чтобы просмотреть её аудит.</p></Card>}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-center text-xs text-txt-ghost sm:text-left">
-          Страница {page} · {logs.length} записей на странице · {filteredLogs.length} после фильтра
+          Страница {page} из {Math.max(1, pageCount)} · {totalRecords} записей всего · {filteredLogs.length} на этой странице после фильтра
         </p>
         <div className="flex items-center justify-center gap-2">
           <Button variant="secondary" size="sm" className="min-h-11" disabled={page <= 1 || loading}
