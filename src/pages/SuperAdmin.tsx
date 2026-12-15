@@ -31,6 +31,7 @@ const FinanceTab = lazy(() => import('./superadmin/FinanceTab'));
 const BITab = lazy(() => import('./superadmin/BITab'));
 const OpsTab = lazy(() => import('./superadmin/OpsTab'));
 const QualityCenterTab = lazy(() => import('./superadmin/QualityCenterTab'));
+const PlatformAdminsTab = lazy(() => import('./superadmin/PlatformAdminsTab'));
 const PartnersTab = lazy(() => import('./superadmin/PartnersTab'));
 const DataIntelligenceTab = lazy(() => import('./superadmin/DataIntelligenceTab'));
 import OrganizationsPage from './admin/OrganizationsPage';
@@ -48,7 +49,7 @@ const PLAN_BADGE: Record<string, string> = {
   enterprise: 'bg-[#9b5de5]/10 text-[#9b5de5] border-[#9b5de5]/20',
 };
 
-type Tab = 'dashboard' | 'clinics' | 'users' | 'diagnostics' | 'marketplace' | 'academy' | 'ai-governance' | 'platform-finance' | 'bi' | 'data-intelligence' | 'ops' | 'support' | 'quality' | 'organizations' | 'persons' | 'partners';
+type Tab = 'dashboard' | 'clinics' | 'users' | 'diagnostics' | 'marketplace' | 'academy' | 'ai-governance' | 'platform-finance' | 'bi' | 'data-intelligence' | 'ops' | 'support' | 'quality' | 'organizations' | 'persons' | 'partners' | 'platform-admins';
 
 const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: <Activity size={16} /> },
@@ -67,6 +68,7 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: 'quality', label: 'Quality', icon: <Accessibility size={16} /> },
   { id: 'organizations', label: 'Организации', icon: <Building2 size={16} /> },
   { id: 'persons', label: 'Персоны', icon: <Users size={16} /> },
+  { id: 'platform-admins', label: 'Управление Super Admin', icon: <Shield size={16} /> },
 ];
 
 // Logical grouping of the tabs so the platform admin isn't a 14-tab flat bar.
@@ -76,6 +78,7 @@ const TAB_GROUPS: { id: string; label: string; tabs: Tab[] }[] = [
   { id: 'ecosystem', label: 'Экосистема', tabs: ['marketplace', 'academy', 'diagnostics', 'partners'] },
   { id: 'finance', label: 'Финансы и BI', tabs: ['platform-finance', 'bi', 'data-intelligence'] },
   { id: 'control', label: 'Контроль', tabs: ['ai-governance', 'ops', 'quality'] },
+  { id: 'owner', label: 'Владелец', tabs: ['platform-admins'] },
 ];
 
 const TabLoader = () => (
@@ -91,13 +94,16 @@ export default function SuperAdmin() {
   const { user } = useAuth();
   const platformRole = (user as { platformRole?: string } | null)?.platformRole;
   const userRole = user?.role;
+  const isPlatformOwner = String(platformRole || userRole || '').toLowerCase() === 'platform_owner';
+  const canOpenPlatformConsole = isPlatformOwner || String(platformRole || userRole || '').toLowerCase() === 'superadmin';
 
   const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTab] = useState<Tab>((searchParams.get('tab') as Tab) || 'dashboard');
   useEffect(() => {
     const t = searchParams.get('tab') as Tab | null;
-    if (t && TABS.some(tab => tab.id === t)) setTab(t);
-  }, [searchParams]);
+    if (t && TABS.some(tab => tab.id === t) && (t !== 'platform-admins' || isPlatformOwner)) setTab(t);
+    else if (t === 'platform-admins' && !isPlatformOwner) { setTab('dashboard'); setSearchParams({}, { replace: true }); }
+  }, [searchParams, isPlatformOwner]);
   const handleTabChange = (t: Tab) => { setTab(t); setSearchParams(t === 'dashboard' ? {} : { tab: t }, { replace: true }); }
   const [search, setSearch] = useState('');
 
@@ -202,7 +208,7 @@ export default function SuperAdmin() {
     onError: (e: Error) => showToast(e.message, 'error'),
   });
 
-  if (platformRole !== 'superadmin' && userRole !== 'superadmin') {
+  if (!canOpenPlatformConsole) {
     return <Navigate to="/" replace />;
   }
 
@@ -228,6 +234,7 @@ export default function SuperAdmin() {
       case 'data-intelligence': return <Suspense fallback={<TabLoader />}><DataIntelligenceTab /></Suspense>;
       case 'ops': return <Suspense fallback={<TabLoader />}><OpsTab /></Suspense>;
       case 'quality': return <Suspense fallback={<TabLoader />}><QualityCenterTab /></Suspense>;
+      case 'platform-admins': return isPlatformOwner ? <Suspense fallback={<TabLoader />}><PlatformAdminsTab /></Suspense> : null;
       case 'organizations': return <OrganizationsPage />;
       case 'persons': return <PersonsPage />;
       case 'dashboard': {
@@ -510,8 +517,8 @@ export default function SuperAdmin() {
   return (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="p-4 sm:p-6 space-y-6 max-w-full overflow-x-hidden">
       <PageHeader
-        title="Управление платформой"
-        subtitle="DentVision Platform Admin"
+        title={isPlatformOwner ? 'Управление DentVision' : 'Управление платформой'}
+        subtitle={isPlatformOwner ? 'PLATFORM_OWNER · Владелец платформы' : 'SUPERADMIN · Операционное администрирование'}
         icon={<Shield size={20} />}
                 actions={<Button icon={<RefreshCw size={16} />} variant="ghost" className="min-h-11" onClick={() => qc.invalidateQueries()}>Обновить</Button>}
       />
@@ -527,12 +534,13 @@ export default function SuperAdmin() {
       )}
 
       {(() => {
-        const activeGroup = TAB_GROUPS.find((g) => g.tabs.includes(tab)) || TAB_GROUPS[0];
-        const groupTabs = TABS.filter((t) => activeGroup.tabs.includes(t.id));
+        const visibleGroups = TAB_GROUPS.filter((g) => g.id !== 'owner' || isPlatformOwner);
+        const activeGroup = visibleGroups.find((g) => g.tabs.includes(tab)) || visibleGroups[0];
+        const groupTabs = TABS.filter((t) => activeGroup.tabs.includes(t.id) && (t.id !== 'platform-admins' || isPlatformOwner));
         return (
           <div className="space-y-2">
             <div className="flex gap-1 bg-surface-2 rounded-lg p-1 overflow-x-auto">
-              {TAB_GROUPS.map((g) => {
+              {visibleGroups.map((g) => {
                 const active = g.id === activeGroup.id;
                 return (
                   <button
