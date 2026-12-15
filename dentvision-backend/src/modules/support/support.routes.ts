@@ -58,7 +58,10 @@ const detailInclude = {
   ...summaryInclude,
   messages: { orderBy: { createdAt:'asc' as const }, take:100, include:{ author:{select:{id:true,firstName:true,lastName:true,role:true}} } },
 } satisfies Prisma.SupportTicketInclude;
-function canRead(req: AuthRequest, requesterUserId: string|null) { return canReadSupportTicket(req.user ? { id: req.user.id, role: req.user.role } : null, requesterUserId); }
+function canRead(req: AuthRequest, requesterUserId: string|null, assigneeUserId: string|null) {
+  return canReadSupportTicket(req.user ? { id: req.user.id, role: req.user.role } : null, requesterUserId, assigneeUserId);
+}
+function isSuperadmin(req: AuthRequest) { return req.user?.role === 'SUPERADMIN'; }
 
 supportRouter.get('/mine', async (req: AuthRequest,res) => {
   try {
@@ -94,16 +97,21 @@ supportRouter.get('/queue', async (req: AuthRequest,res) => {
   const rawQuery = req.query.q;
   if (rawQuery !== undefined && typeof rawQuery !== 'string') return res.status(400).json({ok:false,error:'Некорректный поисковый запрос'} satisfies ApiResponse);
   const q = typeof rawQuery === 'string' ? rawQuery.trim().slice(0,100) : '';
-  const where: Prisma.SupportTicketWhereInput = {
-    ...(status ? {status} : {}),
-    ...(q ? { OR: [
-      {id:{contains:q,mode:'insensitive'}},
-      {subject:{contains:q,mode:'insensitive'}},
-      {requester:{is:{firstName:{contains:q,mode:'insensitive'}}}},
-      {requester:{is:{lastName:{contains:q,mode:'insensitive'}}}},
-      {requester:{is:{email:{contains:q,mode:'insensitive'}}}},
-    ]} : {}),
-  };
+  const filters: Prisma.SupportTicketWhereInput[] = [];
+  if (!isSuperadmin(req)) {
+    // Frontline staff see the unassigned triage queue and their own cases only.
+    // Super Admin retains platform-wide visibility for oversight and escalation.
+    filters.push({ OR: [{ assigneeUserId: null }, { assigneeUserId: req.user!.id }] });
+  }
+  if (status) filters.push({ status });
+  if (q) filters.push({ OR: [
+    {id:{contains:q,mode:'insensitive'}},
+    {subject:{contains:q,mode:'insensitive'}},
+    {requester:{is:{firstName:{contains:q,mode:'insensitive'}}}},
+    {requester:{is:{lastName:{contains:q,mode:'insensitive'}}}},
+    {requester:{is:{email:{contains:q,mode:'insensitive'}}}},
+  ]});
+  const where: Prisma.SupportTicketWhereInput = filters.length ? { AND: filters } : {};
   try {
     const [data,total] = await Promise.all([
       prisma.supportTicket.findMany({where,orderBy:[{priority:'desc'},{updatedAt:'asc'}],skip,take:limit,include:summaryInclude}),
@@ -137,7 +145,7 @@ supportRouter.get('/tickets/:id', async (req: AuthRequest,res) => {
   try {
     const ticket=await prisma.supportTicket.findUnique({where:{id:req.params.id},include:detailInclude});
     if(!ticket) return res.status(404).json({ok:false,error:'Обращение не найдено'} satisfies ApiResponse);
-    if(!canRead(req,ticket.requesterUserId)) return res.status(403).json({ok:false,error:'Нет доступа к этому обращению'} satisfies ApiResponse);
+    if(!canRead(req,ticket.requesterUserId,ticket.assigneeUserId)) return res.status(403).json({ok:false,error:'Нет доступа к этому обращению'} satisfies ApiResponse);
     // Return the latest 100 messages in chronological order.
     return res.json({ok:true,data:{...ticket,messages:[...ticket.messages].slice(-100)}} satisfies ApiResponse);
   } catch(e) { console.error('[support/detail]',e); return res.status(500).json({ok:false,error:'Не удалось загрузить обращение'} satisfies ApiResponse); }
@@ -150,7 +158,7 @@ supportRouter.post('/tickets/:id/messages', async (req: AuthRequest,res) => {
     const result=await prisma.$transaction(async tx=>{
       const ticket=await tx.supportTicket.findUnique({where:{id:req.params.id}});
       if(!ticket) throw new SupportRequestError(404,'Обращение не найдено');
-      if(!canRead(req,ticket.requesterUserId)) throw new SupportRequestError(403,'Нет доступа к этому обращению');
+      if(!canRead(req,ticket.requesterUserId,ticket.assigneeUserId)) throw new SupportRequestError(403,'Нет доступа к этому обращению');
       if(ticket.status===SupportTicketStatus.CLOSED) throw new SupportRequestError(409,'Сотрудник поддержки должен возобновить закрытое обращение');
       const staff=isStaff(req);
       let next: SupportTicketStatus|null=null;
@@ -196,6 +204,9 @@ supportRouter.patch('/tickets/:id', async (req: AuthRequest,res) => {
     const updated=await prisma.$transaction(async tx=>{
       const old=await tx.supportTicket.findUnique({where:{id:req.params.id}});
       if(!old) throw new SupportRequestError(404,'Обращение не найдено');
+      if(!canRead(req,old.requesterUserId,old.assigneeUserId)) {
+        throw new SupportRequestError(403,'Это обращение назначено другому сотруднику поддержки');
+      }
       const next=sv as SupportTicketStatus|undefined;
       if(next&&next!==old.status&&!canTransitionSupportTicket(old.status,next,'SUPPORT')) throw new SupportRequestError(409,'Недопустимый переход статуса');
       const data: Prisma.SupportTicketUpdateManyMutationInput={
@@ -214,7 +225,19 @@ supportRouter.patch('/tickets/:id', async (req: AuthRequest,res) => {
         await audit(tx,req,'support.ticket.status_changed',old.id,{from:old.status,to:next,reason:'staff_update'});
         await notifyRequester(tx,old.requesterUserId,req.user!.id,old.id,'Статус обращения обновлён','Статус вашего обращения изменён.');
       }
-      if(pv!==undefined||av!==undefined) await audit(tx,req,'support.ticket.assignment_or_priority_changed',old.id,{priority:pv===undefined?old.priority:String(pv),assigneeChanged:av===undefined?'false':'true'});
+      if(pv!==undefined||av!==undefined) {
+        await audit(tx,req,'support.ticket.assignment_or_priority_changed',old.id,{priority:pv===undefined?old.priority:String(pv),assigneeChanged:av===undefined?'false':'true'});
+      }
+      if(typeof av === 'string' && av !== req.user!.id && av !== old.assigneeUserId) {
+        await tx.notification.create({
+          data: {
+            id: uid(), userId: av, type: 'support',
+            title: 'Вам назначено обращение поддержки',
+            message: 'В очереди поддержки вам назначено новое обращение.',
+            link: '/help?view=queue&ticketId=' + encodeURIComponent(old.id),
+          },
+        });
+      }
       return after;
     });
     return res.json({ok:true,data:updated} satisfies ApiResponse);
