@@ -19,6 +19,8 @@ export function resolveLaboratoryWorkspaceKind(identity: LaboratoryWorkspaceIden
   const parseRoles = (value?: string | null) => String(value || '')
     .split(',')
     .map((role) => role.trim().toLowerCase())
+    // Support scoped IAM keys in both canonical underscore and legacy dotted forms.
+    .map((role) => role.replace(/^(medical_lab|dental_lab)\.(.+)$/, '$1_$2'))
     .filter(Boolean);
 
   const scopedRoles = parseRoles(identity.roleKey);

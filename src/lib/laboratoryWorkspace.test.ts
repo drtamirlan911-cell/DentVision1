@@ -37,6 +37,17 @@ describe('resolveLaboratoryWorkspaceKind', () => {
       roleKey: 'lab_diagnostic',
       organizationType: 'LABORATORY',
     })).toBe('medical');
+  })
+
+  it('normalizes dotted medical and dental laboratory scoped role keys', () => {
+    expect(resolveLaboratoryWorkspaceKind({
+      roleKey: 'medical_lab.owner',
+      organizationType: 'LABORATORY',
+    })).toBe('medical')
+    expect(resolveLaboratoryWorkspaceKind({
+      roleKey: 'dental_lab.technician',
+      organizationType: 'LABORATORY',
+    })).toBe('dental')
   });
 
   it('uses the route hint only when no scoped lab role is available', () => {

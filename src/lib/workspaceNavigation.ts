@@ -128,10 +128,10 @@ export function getWorkspaceHomeTarget(source: WorkspaceHomeSource): WorkspaceHo
   const rawScope = String(source.scopeType || source.organizationType || '').trim().toUpperCase()
 
   const isDentalLabRole = tokens.some((token) =>
-    token.startsWith('dental_lab_')
+    token.startsWith('dental_lab_') || token.startsWith('dental_lab.')
     || ['dental_technician', 'cad_designer', 'ceramist', 'orthodontic_technician', 'qc_specialist', 'lab_coordinator'].includes(token),
   )
-  const isMedicalLabRole = tokens.some((token) => token.startsWith('medical_lab_'))
+  const isMedicalLabRole = tokens.some((token) => token.startsWith('medical_lab_') || token.startsWith('medical_lab.'))
   const resolvedLabKind = rawScope === 'LABORATORY'
     ? resolveLaboratoryWorkspaceKind({ roleKey, organizationType: 'LABORATORY' })
     : null
@@ -142,8 +142,8 @@ export function getWorkspaceHomeTarget(source: WorkspaceHomeSource): WorkspaceHo
     || resolvedLabKind === 'medical'
     || (rawScope !== 'LABORATORY' && isMedicalLabRole)
   ) {
-    const financeOnlyRole = tokens.some((token) => token.includes('finance') || token === 'accountant')
-      && !tokens.some((token) => /(?:^|_)(owner|admin|manager|director|reception|technician|validator|doctor|quality)$/.test(token))
+    const financeOnlyRole = tokens.some((token) => token.includes('finance') || token === 'accountant' || token.endsWith('.accountant'))
+      && !tokens.some((token) => /(?:^|[_.])(owner|admin|manager|director|reception|technician|validator|doctor|quality)$/.test(token))
     return {
       scopeType: 'LABORATORY',
       path: financeOnlyRole ? '/diagnostics/lab?workspace=medical-lab&tab=finance' : '/diagnostics/lab?workspace=medical-lab',
@@ -158,11 +158,11 @@ export function getWorkspaceHomeTarget(source: WorkspaceHomeSource): WorkspaceHo
   ) {
     const workPath = tokens.some((token) => token.includes('finance') || token === 'accountant')
       ? '/diagnostics/lab?workspace=dental-lab&tab=finance'
-      : tokens.some((token) => token === 'qc_specialist' || token.endsWith('_quality'))
+      : tokens.some((token) => token === 'qc_specialist' || token.endsWith('_quality') || token.endsWith('.quality') || token.endsWith('.qc_specialist'))
         ? '/diagnostics/lab?workspace=dental-lab&tab=quality'
-        : tokens.some((token) => ['courier', 'logistics', 'delivery_operator', 'dispatcher'].includes(token))
+        : tokens.some((token) => ['courier', 'logistics', 'delivery_operator', 'dispatcher'].some((role) => token === role || token.endsWith(`.${role}`)))
           ? '/diagnostics/lab?workspace=dental-lab&tab=shipping'
-          : tokens.some((token) => ['technician', 'dental_technician', 'lab_technician', 'cad_designer', 'ceramist', 'orthodontic_technician', 'lab_coordinator'].includes(token))
+          : tokens.some((token) => ['technician', 'dental_technician', 'lab_technician', 'cad_designer', 'ceramist', 'orthodontic_technician', 'lab_coordinator'].some((role) => token === role || token.endsWith(`.${role}`)))
             ? '/diagnostics/lab?workspace=dental-lab&tab=priority'
             : '/diagnostics/lab?workspace=dental-lab'
     return { scopeType: 'DENTAL_LAB', path: workPath, label: 'Кабинет зуботехнической лаборатории' }
@@ -475,10 +475,10 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
         || token === 'reception'
         || token.endsWith('_reception')
         || token.endsWith('.reception')
-        || /(?:^|_)(owner|admin|manager|director)$/.test(token),
+        || /(?:^|[_.])(owner|admin|manager|director)$/.test(token),
       )
       const financeOnly = tokens.some((token) => token.includes('finance') || token === 'accountant')
-        && !tokens.some((token) => /(?:^|_)(owner|admin|manager|director|reception|technician|validator|doctor|quality)$/.test(token))
+        && !tokens.some((token) => /(?:^|[_.])(owner|admin|manager|director|reception|technician|validator|doctor|quality)$/.test(token))
       const groups: WorkspaceNavigationGroup[] = []
       if (!financeOnly) {
         groups.push(group('medical-lab-work', 'Работа с анализами', [
@@ -490,9 +490,10 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
           item('finance', 'Расчёты и выплаты', '/diagnostics/lab?workspace=medical-lab&tab=finance', 'diagnostics'),
         ]))
       }
-      const canReadTeam = tokens.some((token) =>
-        ['medical_lab_owner', 'medical_lab_admin', 'medical_lab_manager'].includes(token),
-      )
+      const canReadTeam = tokens.some((token) => {
+        const normalized = token.replace(/^medical_lab\./, 'medical_lab_')
+        return ['medical_lab_owner', 'medical_lab_admin', 'medical_lab_manager'].includes(normalized)
+      })
       if (canReadTeam) {
         groups.push(group('medical-lab-management', 'Команда', [
           item('team', 'Сотрудники лаборатории', '/diagnostics/workspace?tab=team', 'diagnostics'),

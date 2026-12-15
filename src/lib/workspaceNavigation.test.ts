@@ -785,3 +785,32 @@ describe('partner workspace navigation clarity', () => {
       .toEqual(['sales', 'catalog', 'stock', 'returns'])
   })
 })
+
+
+describe('dotted laboratory role navigation compatibility', () => {
+  it('keeps medical-lab management and finance destinations for dotted owner roles', () => {
+    const groups = getWorkspaceNavigationGroups('LABORATORY', 'medical_lab.owner')
+    const home = getWorkspaceHomeTarget({ scopeType: 'LABORATORY', roleKey: 'medical_lab.owner' })
+    expect(home?.path).toBe('/diagnostics/lab?workspace=medical-lab')
+    expect(groups.find((group) => group.id === 'medical-lab-work')?.items[0]?.path)
+      .toBe(home?.path)
+    expect(groups.find((group) => group.id === 'medical-lab-finance')?.items[0]?.path)
+      .toBe('/diagnostics/lab?workspace=medical-lab&tab=finance')
+    expect(groups.find((group) => group.id === 'medical-lab-management')?.items[0]?.path)
+      .toBe('/diagnostics/workspace?tab=team')
+  })
+
+  it('routes dotted medical finance roles to finance only', () => {
+    const groups = getWorkspaceNavigationGroups('LABORATORY', 'medical_lab.finance')
+    const home = getWorkspaceHomeTarget({ scopeType: 'LABORATORY', roleKey: 'medical_lab.finance' })
+    expect(home?.path).toBe('/diagnostics/lab?workspace=medical-lab&tab=finance')
+    expect(groups.map((group) => group.id)).toEqual(['medical-lab-finance'])
+  })
+
+  it('opens the priority queue for dotted dental technician roles', () => {
+    const home = getWorkspaceHomeTarget({ scopeType: 'LABORATORY', roleKey: 'dental_lab.technician' })
+    const groups = getWorkspaceNavigationGroups('LABORATORY', 'dental_lab.technician')
+    expect(home?.path).toBe('/diagnostics/lab?workspace=dental-lab&tab=priority')
+    expect(groups.some((group) => group.items.some((item) => item.path === home?.path))).toBe(true)
+  })
+})
