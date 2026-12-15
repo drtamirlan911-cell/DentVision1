@@ -65,7 +65,7 @@ async function buildSignInPayload(user: SignInUser, req: any, res: any, requeste
   // resolver available to non-clinic participants. Explicit null is only used
   // when the caller intentionally clears an active clinic context.
   const clearContext = requestedClinicId === null
-    || (requestedClinicId === undefined && user.role === 'SUPERADMIN');
+    || (requestedClinicId === undefined && ['SUPERADMIN', 'PLATFORM_OWNER'].includes(user.role));
   const contextClinicId = requestedClinicId === undefined
     ? (user.role === 'SUPERADMIN' ? undefined : user.memberships[0]?.clinicId)
     : requestedClinicId;
