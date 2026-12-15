@@ -49,6 +49,66 @@ test.describe('Platform Owner governance boundary', () => {
       expect(operatorRawList.status(), `SUPERADMIN operator should retain operational access to ${endpoint}`).toBe(200);
     }
 
+    const ownerAuthMe = await owner.context.get('/api/auth/me', { headers: auth(owner.token) });
+    expect(ownerAuthMe.status()).toBe(200);
+    const ownerAuthMeBody = await ownerAuthMe.json();
+    const ownerAuthMeData = ownerAuthMeBody.data ?? ownerAuthMeBody;
+    expect(ownerAuthMeData.memberships).toEqual([]);
+    expect(ownerAuthMeData.activeMembership).toBeNull();
+    expect(ownerAuthMeData.user.organizationId).toBeUndefined();
+
+    const ownerClinics = await owner.context.get('/api/auth/my-clinics', { headers: auth(owner.token) });
+    expect(ownerClinics.status()).toBe(200);
+    const ownerClinicsBody = await ownerClinics.json();
+    expect(ownerClinicsBody.data ?? ownerClinicsBody).toEqual([]);
+
+    const ownerContexts = await owner.context.get('/api/iam/me/contexts', { headers: auth(owner.token) });
+    expect(ownerContexts.status()).toBe(200);
+    const ownerContextsBody = await ownerContexts.json();
+    expect((ownerContextsBody.data ?? ownerContextsBody).contexts).toEqual([]);
+
+    const ownerSwitch = await owner.context.post('/api/iam/switch-context', {
+      headers: auth(owner.token),
+      data: { scopeType: 'CLINIC', scopeId: 'legacy-clinic-assignment' },
+    });
+    expect(ownerSwitch.status()).toBe(403);
+
+    const ownerClinicSwitch = await owner.context.post('/api/auth/switch-clinic', {
+      headers: auth(owner.token),
+      data: { clinicId: 'legacy-clinic-assignment' },
+    });
+    expect(ownerClinicSwitch.status()).toBe(403);
+
+    const ownerClinicJoin = await owner.context.post('/api/auth/join-clinic', {
+      headers: auth(owner.token),
+      data: { code: '0123456789ABCDEF' },
+    });
+    expect(ownerClinicJoin.status()).toBe(403);
+
+    const ownerClinicCreate = await owner.context.post('/api/auth/clinics', {
+      headers: auth(owner.token),
+      data: { name: 'Forbidden Platform Owner Clinic' },
+    });
+    expect(ownerClinicCreate.status()).toBe(403);
+
+    const ownerDemoClinicCreate = await owner.context.post('/api/auth/demo-clinic', {
+      headers: auth(owner.token),
+      data: { name: 'Forbidden Platform Owner Demo Clinic' },
+    });
+    expect(ownerDemoClinicCreate.status()).toBe(403);
+
+    const ownerLegacyInvitation = await owner.context.post('/api/auth/invitations', {
+      headers: auth(owner.token),
+      data: { clinicId: 'legacy-clinic-assignment', role: 'DOCTOR' },
+    });
+    expect(ownerLegacyInvitation.status()).toBe(403);
+
+    const ownerPartnerInvitation = await owner.context.post('/api/iam/invitations', {
+      headers: auth(owner.token),
+      data: { organizationId: 'legacy-partner-assignment', role: 'medical_lab_technician' },
+    });
+    expect(ownerPartnerInvitation.status()).toBe(403);
+
     const ownerOverview = await owner.context.get('/api/admin/stats', {
       headers: auth(owner.token),
     });

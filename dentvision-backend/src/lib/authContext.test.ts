@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
-  personFindFirst, personFindMany, organizationFindFirst,
+  userFindUnique, personFindFirst, personFindMany, organizationFindFirst,
   clinicMemberFindUnique, clinicMemberFindFirst, queryRaw,
   supplierMemberFindUnique, diagnosticMemberFindUnique, laboratoryMemberFindUnique, lecturerFindFirst,
 } = vi.hoisted(() => ({
+  userFindUnique: vi.fn(),
   personFindFirst: vi.fn(),
   personFindMany: vi.fn(),
   organizationFindFirst: vi.fn(),
@@ -19,6 +20,7 @@ const {
 
 vi.mock('./prisma.js', () => ({
   default: {
+    user: { findUnique: userFindUnique },
     person: { findFirst: personFindFirst, findMany: personFindMany },
     organization: { findFirst: organizationFindFirst },
     clinicMember: { findUnique: clinicMemberFindUnique, findFirst: clinicMemberFindFirst },
@@ -39,6 +41,7 @@ const clinicOrg = { id: ORG_ID, type: 'CLINIC', originalId: CLINIC_ID };
 const activeClinicRole = [{ scopeType: 'organization', scopeId: ORG_ID, role: { key: 'doctor' } }];
 
 beforeEach(() => {
+  userFindUnique.mockReset().mockResolvedValue(null);
   personFindFirst.mockReset().mockResolvedValue(null);
   personFindMany.mockReset().mockResolvedValue([]);
   organizationFindFirst.mockReset().mockResolvedValue(null);
@@ -61,6 +64,27 @@ describe('selectEffectiveAuthRoleKey', () => {
     expect(selectEffectiveAuthRoleKey(undefined, 'CASHIER', 'OWNER')).toBe('CASHIER');
     expect(selectEffectiveAuthRoleKey(undefined, undefined, 'STUDENT')).toBe('STUDENT');
     expect(selectEffectiveAuthRoleKey(null, null, null)).toBe('USER');
+  });
+});
+
+describe('PLATFORM_OWNER global context isolation', () => {
+  beforeEach(() => {
+    userFindUnique.mockReset().mockResolvedValue({ role: 'PLATFORM_OWNER' });
+  });
+
+  it('rejects legacy clinic and canonical organization claims before reading memberships', async () => {
+    expect(await resolveAuthContext(USER_ID, { clinicId: CLINIC_ID })).toEqual({});
+    expect(await resolveAuthContext(USER_ID, { organizationId: ORG_ID })).toEqual({});
+    expect(personFindFirst).not.toHaveBeenCalled();
+    expect(personFindMany).not.toHaveBeenCalled();
+    expect(organizationFindFirst).not.toHaveBeenCalled();
+    expect(clinicMemberFindUnique).not.toHaveBeenCalled();
+  });
+
+  it('does not select an implicit default tenant for a global platform owner', async () => {
+    expect(await resolveAuthContext(USER_ID)).toEqual({});
+    expect(personFindMany).not.toHaveBeenCalled();
+    expect(clinicMemberFindFirst).not.toHaveBeenCalled();
   });
 });
 

@@ -119,7 +119,7 @@ async function buildSignInPayload(user: SignInUser, req: any, res: any, requeste
     user: { ...userWithoutPassword, clinicId, organizationId: authContext.organizationId, organizationOriginalId: authContext.organizationOriginalId,
       organizationType: authContext.organizationType, organizationName: authContext.organizationName, personType: authContext.personType,
       effectiveRole: scopedRole, name: `${user.firstName} ${user.lastName}`.trim() },
-    memberships: memberships.map((m) => ({ id: m.id, role: m.role, clinicId: m.clinicId, joinedAt: m.joinedAt, clinic: m.clinic })),
+    memberships: user.role === 'PLATFORM_OWNER' ? [] : memberships.map((m) => ({ id: m.id, role: m.role, clinicId: m.clinicId, joinedAt: m.joinedAt, clinic: m.clinic })),
     activeMembership: activeMembership ? { id: activeMembership.id, role: activeMembership.role, clinicId: activeMembership.clinicId,
       joinedAt: activeMembership.joinedAt, clinic: activeMembership.clinic } : null,
     permissions: effectivePermissions, pages: pagesForCaller(effectivePermissions, scopedRole),
@@ -140,6 +140,9 @@ async function findSignInUser(userId: string): Promise<SignInUser | null> {
 export const authRouter = Router();
 
 authRouter.post('/switch-clinic', authenticate, async (req: AuthRequest, res) => {
+  if (req.user?.role === 'PLATFORM_OWNER') {
+    return res.status(403).json({ ok: false, error: 'Владелец платформы не может переключаться в кабинет клиники', code: 'PLATFORM_OWNER_GLOBAL_SCOPE_ONLY' });
+  }
   const rawClinicId = req.body?.clinicId;
   if (rawClinicId !== null && rawClinicId !== undefined && typeof rawClinicId !== 'string') {
     return res.status(400).json({ ok: false, error: 'clinicId должен быть строкой или null' });
@@ -209,6 +212,9 @@ authRouter.get('/invitations/lookup', async (req, res) => {
 });
 
 authRouter.post('/join-clinic', authenticate, async (req: AuthRequest, res) => {
+  if (req.user?.role === 'PLATFORM_OWNER') {
+    return res.status(403).json({ ok: false, error: 'Владелец платформы не может присоединяться к клиникам', code: 'PLATFORM_OWNER_GLOBAL_SCOPE_ONLY' });
+  }
   const code = String(req.body?.code || '').trim().toUpperCase();
   if (!/^[A-F0-9]{16}$/.test(code)) {
     return res.status(400).json({ ok: false, error: 'Введите корректный код приглашения', code: 'INVALID_INVITATION_CODE' });
@@ -349,6 +355,9 @@ authRouter.post('/join-clinic', authenticate, async (req: AuthRequest, res) => {
 });
 
 authRouter.post('/clinics', authenticate, async (req: AuthRequest, res) => {
+  if (req.user?.role === 'PLATFORM_OWNER') {
+    return res.status(403).json({ ok: false, error: 'Владелец платформы не может создавать клиники из глобального аккаунта', code: 'PLATFORM_OWNER_GLOBAL_SCOPE_ONLY' });
+  }
   const input = normalizeClinicInput(req.body);
   if (!input) return res.status(400).json({ ok: false, error: 'Укажите корректное название клиники и проверьте контактные поля' });
   try {
@@ -364,6 +373,9 @@ authRouter.post('/clinics', authenticate, async (req: AuthRequest, res) => {
 });
 
 authRouter.post('/demo-clinic', authenticate, async (req: AuthRequest, res) => {
+  if (req.user?.role === 'PLATFORM_OWNER') {
+    return res.status(403).json({ ok: false, error: 'Владелец платформы не может создавать демо-клиники из глобального аккаунта', code: 'PLATFORM_OWNER_GLOBAL_SCOPE_ONLY' });
+  }
   const input = normalizeClinicInput(req.body, 'Моя демо-клиника');
   if (!input) return res.status(400).json({ ok: false, error: 'Проверьте название и контактные поля клиники' });
   try {
@@ -579,7 +591,10 @@ authRouter.post('/refresh', async (req, res) => {
     if (payload.globalContext === true && hadScopedContext) {
       return res.status(401).json({ ok: false, error: 'Некорректное сочетание глобального и организационного контекста' });
     }
-    const authContext = hadScopedContext
+    const isPlatformOwner = user.role === 'PLATFORM_OWNER';
+    const authContext = isPlatformOwner
+      ? await resolveAuthContext(user.id, { clearContext: true })
+      : hadScopedContext
       ? await resolveAuthContext(user.id, {
           organizationId: requestedOrganizationId,
           organizationOriginalId: requestedOrganizationOriginalId,
@@ -594,7 +609,7 @@ authRouter.post('/refresh', async (req, res) => {
       authContext.organizationId || authContext.organizationOriginalId || authContext.organizationType
       || authContext.clinicId || authContext.supplierId || authContext.lecturerId || authContext.branchId,
     );
-    if (hadScopedContext && !hasResolvedContext) {
+    if (hadScopedContext && !hasResolvedContext && !isPlatformOwner) {
       return res.status(401).json({ ok: false, error: 'Контекст организации больше недействителен' });
     }
 
@@ -604,7 +619,7 @@ authRouter.post('/refresh', async (req, res) => {
     const scopedRole = authContext.organizationId
       ? await resolveOrganizationRoleKey(user.id, authContext.organizationId)
       : undefined;
-    const refreshRole = scopedRole || (hadScopedContext ? payload.role : user.role) || user.role;
+    const refreshRole = isPlatformOwner ? 'PLATFORM_OWNER' : scopedRole || (hadScopedContext ? payload.role : user.role) || user.role;
     const tokens = generateTokens({
       sub: user.id,
       email: user.email,
