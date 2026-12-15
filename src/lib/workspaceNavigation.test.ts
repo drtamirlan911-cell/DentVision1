@@ -505,14 +505,18 @@ describe('role-aware workspace navigation', () => {
 
   it('keeps dental technicians in assigned production work without exposing management or finance tabs', () => {
     const items = getWorkspaceNavigationGroups('LABORATORY', 'dental_technician').flatMap((entry) => entry.items)
-    expect(items.map((entry) => entry.id)).toEqual(['board', 'priority', 'materials'])
+    expect(items.map((entry) => entry.id)).toEqual(['board', 'priority', 'materials', 'direct-orders'])
     expect(items.find((entry) => entry.id === 'board')?.path).toBe('/diagnostics/lab?workspace=dental-lab')
-    expect(items.some((entry) => entry.id === 'team' || entry.id === 'finance')).toBe(false)
+    expect(items.find((entry) => entry.id === 'direct-orders')?.path)
+      .toBe('/diagnostics/lab?workspace=dental-lab&tab=direct_orders')
+    expect(items.some((entry) => ['team', 'services', 'direct-inquiries', 'finance', 'shipping'].includes(entry.id))).toBe(false)
   })
 
   it('gives a dental-lab QC specialist a dedicated QC queue without management tabs', () => {
     const items = getWorkspaceNavigationGroups('LABORATORY', 'qc_specialist').flatMap((entry) => entry.items)
-    expect(items.map((entry) => entry.id)).toEqual(['board', 'priority', 'materials', 'quality'])
+    expect(items.map((entry) => entry.id)).toEqual(['board', 'priority', 'materials', 'quality', 'direct-orders'])
+    expect(items.find((entry) => entry.id === 'direct-orders')?.path)
+      .toBe('/diagnostics/lab?workspace=dental-lab&tab=direct_orders')
     expect(items.find((entry) => entry.id === 'board')?.path).toBe('/diagnostics/lab?workspace=dental-lab')
     expect(items.find((entry) => entry.id === 'quality')?.path)
       .toBe('/diagnostics/lab?workspace=dental-lab&tab=quality')
