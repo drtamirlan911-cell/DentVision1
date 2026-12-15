@@ -186,6 +186,103 @@ test.describe('Ecosystem support API', () => {
     expect(queueResponse.status()).toBe(401);
   });
 
+  test('PLATFORM-OWNER-E2E-001: only platform owner can provision and revoke Super Admin accounts', async () => {
+    const ownerList = await platformOwner.context.get('/api/admin/platform-admins', {
+      headers: auth(platformOwner.token),
+    });
+    expect(ownerList.status()).toBe(200);
+
+    const deniedList = await superAdmin.context.get('/api/admin/platform-admins', {
+      headers: auth(superAdmin.token),
+    });
+    expect(deniedList.status()).toBe(403);
+
+    const email = 'platform-admin-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '@test.invalid';
+    const createResponse = await platformOwner.context.post('/api/admin/platform-admins', {
+      headers: auth(platformOwner.token),
+      data: { name: 'Governance E2E Admin', email },
+    });
+    expect(createResponse.status(), await createResponse.text()).toBe(201);
+    const createdBody = await createResponse.json();
+    const created = createdBody.data ?? createdBody;
+    expect(created.role).toBe('SUPERADMIN');
+    expect(created.isActive).toBe(true);
+    expect(typeof created.id).toBe('string');
+    expect(typeof created.tempPassword).toBe('string');
+
+    const deniedMint = await superAdmin.context.post('/api/admin/platform-admins', {
+      headers: auth(superAdmin.token),
+      data: { name: 'Unauthorized Admin', email: 'unauthorized-' + Date.now() + '@test.invalid' },
+    });
+    expect(deniedMint.status()).toBe(403);
+
+    const regularUserMint = await superAdmin.context.post('/api/admin/users', {
+      headers: auth(superAdmin.token),
+      data: { login: 'platform-owner-forbidden-' + Date.now(), name: 'Forbidden Owner', role: 'PLATFORM_OWNER' },
+    });
+    expect(regularUserMint.status()).toBe(403);
+
+    const newAdminContext = await apiRequest.newContext({ baseURL: BASE_URL });
+    try {
+      const initialToken = await login(newAdminContext, email, created.tempPassword as string);
+      const initialAccess = await newAdminContext.get('/api/admin/stats', { headers: auth(initialToken) });
+      expect(initialAccess.status()).toBe(200);
+
+      const disableResponse = await platformOwner.context.patch('/api/admin/platform-admins/' + created.id + '/status', {
+        headers: auth(platformOwner.token),
+        data: { isActive: false },
+      });
+      expect(disableResponse.status()).toBe(200);
+      const disableBody = await disableResponse.json();
+      const disabled = disableBody.data ?? disableBody;
+      expect(disabled.updated.isActive).toBe(false);
+      expect(disabled.sessionsRevoked).toBeGreaterThan(0);
+
+      const oldSessionAfterDisable = await newAdminContext.get('/api/admin/stats', { headers: auth(initialToken) });
+      expect(oldSessionAfterDisable.status()).toBe(403);
+      const disabledLogin = await login(newAdminContext, email, created.tempPassword as string).catch(() => null);
+      expect(disabledLogin).toBeNull();
+
+      const enableResponse = await platformOwner.context.patch('/api/admin/platform-admins/' + created.id + '/status', {
+        headers: auth(platformOwner.token),
+        data: { isActive: true },
+      });
+      expect(enableResponse.status()).toBe(200);
+      const oldSessionAfterEnable = await newAdminContext.get('/api/admin/stats', { headers: auth(initialToken) });
+      expect(oldSessionAfterEnable.status()).toBe(403);
+
+      const reenabledToken = await login(newAdminContext, email, created.tempPassword as string);
+      const reenabledAccess = await newAdminContext.get('/api/admin/stats', { headers: auth(reenabledToken) });
+      expect(reenabledAccess.status()).toBe(200);
+
+      const resetResponse = await platformOwner.context.post('/api/admin/platform-admins/' + created.id + '/reset-password', {
+        headers: auth(platformOwner.token),
+        data: {},
+      });
+      expect(resetResponse.status()).toBe(200);
+      const resetBody = await resetResponse.json();
+      const reset = resetBody.data ?? resetBody;
+      expect(typeof reset.tempPassword).toBe('string');
+      expect(reset.sessionsRevoked).toBeGreaterThan(0);
+
+      const oldSessionAfterReset = await newAdminContext.get('/api/admin/stats', { headers: auth(reenabledToken) });
+      expect(oldSessionAfterReset.status()).toBe(403);
+      const finalToken = await login(newAdminContext, email, reset.tempPassword as string);
+      const finalAccess = await newAdminContext.get('/api/admin/stats', { headers: auth(finalToken) });
+      expect(finalAccess.status()).toBe(200);
+
+      const finalDisable = await platformOwner.context.patch('/api/admin/platform-admins/' + created.id + '/status', {
+        headers: auth(platformOwner.token),
+        data: { isActive: false },
+      });
+      expect(finalDisable.status()).toBe(200);
+      const finalAccessAfterDisable = await newAdminContext.get('/api/admin/stats', { headers: auth(finalToken) });
+      expect(finalAccessAfterDisable.status()).toBe(403);
+    } finally {
+      await newAdminContext.dispose();
+    }
+  });
+
   test('SUPPORT-E2E-007: ordinary Super Admin console cannot permanently delete a clinic', async () => {
     const listResponse = await superAdmin.context.get('/api/admin/clinics?page=1&limit=100', {
       headers: auth(superAdmin.token),
