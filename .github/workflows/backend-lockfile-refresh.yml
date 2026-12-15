@@ -1,0 +1,45 @@
+name: Backend Lockfile Refresh (temporary)
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - .github/workflows/backend-lockfile-refresh.yml
+permissions:
+  contents: write
+jobs:
+  refresh-backend-lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Use npm 10
+        run: npm install --global npm@10.9.4
+      - name: Regenerate backend lockfile
+        working-directory: dentvision-backend
+        run: rm -f package-lock.json && npm install --package-lock-only --ignore-scripts --no-fund
+      - name: Capture backend audit report
+        working-directory: dentvision-backend
+        run: npm audit --json > backend-npm-audit.json || true
+      - name: Commit backend lockfile
+        run: |
+          if ! git diff --quiet -- dentvision-backend/package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add dentvision-backend/package-lock.json
+            git commit -m "fix(security): lock patched backend Zod version"
+            git push origin "HEAD:$GITHUB_HEAD_REF"
+          fi
+      - name: Upload backend lock and audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-zod4-lock
+          path: |
+            dentvision-backend/package-lock.json
+            dentvision-backend/backend-npm-audit.json
+          if-no-files-found: error
