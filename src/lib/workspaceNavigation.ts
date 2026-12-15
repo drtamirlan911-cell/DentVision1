@@ -203,7 +203,8 @@ export function getWorkspaceHomeTarget(source: WorkspaceHomeSource): WorkspaceHo
         token.includes('radiologist') || token.includes('radiology_technician')
         || token.includes('operator') || token.includes('reception') || token.includes('quality'),
       )
-      const financeOnlyRole = (
+      const genericCashDeskRole = tokens.length > 0 && tokens.every((token) => token === 'cashier')
+      const financeOnlyRole = !genericCashDeskRole && (
         cashierRole || tokens.some((token) => token.includes('finance') || token === 'accountant')
       ) && !managementRole && !nonFinancialWorkRole
       const qualityRole = tokens.some((token) => token.includes('quality'))
@@ -401,7 +402,8 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
     const financeRoles = tokens.some((token) =>
       token.includes('finance') || token === 'accountant' || token.endsWith('_reception') || token === 'reception',
     ) || cashierRoles
-    const financeOnly = financeRoles && !managementRoles && !tokens.some((token) =>
+    const genericCashDeskRole = tokens.length > 0 && tokens.every((token) => token === 'cashier')
+    const financeOnly = !genericCashDeskRole && financeRoles && !managementRoles && !tokens.some((token) =>
       token.includes('radiologist') || token.includes('radiology_technician')
         || token.includes('operator') || token.includes('reception') || token.includes('quality'),
     )
@@ -414,6 +416,15 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
     const qualityRole = tokens.some((token) => token.includes('quality'))
     const analyticsRoles = managementRoles || financeRoles || qualityRole
     const groups: WorkspaceNavigationGroup[] = []
+
+    if (genericCashDeskRole) {
+      groups.push(group('diagnostic-cashier', 'Касса и расчёты', [
+        item('cashier', 'Касса', '/diagnostics/center?tab=cashier', 'diagnostics'),
+        item('finance', 'Расчёты и выплаты', '/diagnostics/center?tab=finance', 'diagnostics'),
+        item('analytics', 'Финансовая аналитика', '/diagnostics/statistics', 'diagnostics-statistics'),
+      ]))
+      return groups
+    }
 
     if (financeOnly) {
       groups.push(group('diagnostic-finance', 'Финансовая работа', [

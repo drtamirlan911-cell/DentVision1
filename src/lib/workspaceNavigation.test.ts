@@ -482,8 +482,10 @@ describe('role-aware workspace navigation', () => {
 
   it('keeps an explicitly assigned diagnostic cashier in the cash-desk workflow', () => {
     const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', 'cashier').flatMap((entry) => entry.items)
+    const home = getWorkspaceHomeTarget({ scopeType: 'DIAGNOSTIC_CENTER', roleKey: 'cashier' })
     expect(items.map((entry) => entry.id)).toEqual(['cashier', 'finance', 'analytics'])
     expect(items[0].path).toBe('/diagnostics/center?tab=cashier')
+    expect(home?.path).toBe('/diagnostics/center?tab=cashier')
   })
 
   it('shows operational work and finance to a diagnostic-centre owner', () => {
