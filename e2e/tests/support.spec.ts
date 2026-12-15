@@ -179,6 +179,35 @@ test.describe('Ecosystem support API', () => {
     const queueResponse = await anonymous.get('/api/support/queue');
     expect(queueResponse.status()).toBe(401);
   });
+
+  test('SUPPORT-E2E-007: ordinary Super Admin console cannot permanently delete a clinic', async () => {
+    const listResponse = await superAdmin.context.get('/api/admin/clinics?page=1&limit=100', {
+      headers: auth(superAdmin.token),
+    });
+    expect(listResponse.status()).toBe(200);
+    const listBody = await listResponse.json();
+    const clinics = listBody.data ?? listBody;
+    expect(Array.isArray(clinics)).toBe(true);
+    expect(clinics.length).toBeGreaterThan(0);
+    const clinicId = clinics[0].id as string;
+
+    const deleteResponse = await superAdmin.context.delete('/api/admin/clinics/' + clinicId, {
+      headers: auth(superAdmin.token),
+    });
+    expect(deleteResponse.status()).toBe(409);
+    const blocked = await deleteResponse.json();
+    const blockedData = blocked.data ?? blocked;
+    expect(blocked.code ?? blockedData.code).toBe('CLINIC_ERASURE_WORKFLOW_REQUIRED');
+
+    const afterResponse = await superAdmin.context.get('/api/admin/clinics?page=1&limit=100', {
+      headers: auth(superAdmin.token),
+    });
+    expect(afterResponse.status()).toBe(200);
+    const afterBody = await afterResponse.json();
+    const afterClinics = afterBody.data ?? afterBody;
+    expect(afterClinics.some((clinic: { id: string }) => clinic.id === clinicId)).toBe(true);
+  });
+
   test('SUPPORT-E2E-006: assigned cases are visible only to the owner and Super Admin', async () => {
     const ticket = await createTicket(ownerA);
     const email = 'support-assignment-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '@test.invalid';
