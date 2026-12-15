@@ -1,9 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { branchMatchesOrganization, isBranchContextRecoveryPath, isOrganizationBranchManagerRoleKey, mergeBranchIds, resolveAssignedBranchId, shouldUseLegacyClinicFallback } from './auth.js';
+import { branchMatchesOrganization, isBranchContextRecoveryPath, isOrganizationBranchManagerRoleKey, mergeBranchIds, resolveAssignedBranchId, shouldHydrateTenantContext, shouldUseLegacyClinicFallback } from './auth.js';
 
 const authSource = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/middleware/auth.ts'), 'utf8');
+
+describe('global platform-owner context boundary', () => {
+  it('never hydrates tenant claims for PLATFORM_OWNER, even when legacy memberships exist', () => {
+    expect(shouldHydrateTenantContext('PLATFORM_OWNER', false)).toBe(false);
+  });
+
+  it('preserves tenant hydration for clinic operators and normal guest behavior', () => {
+    expect(shouldHydrateTenantContext('OWNER', false)).toBe(true);
+    expect(shouldHydrateTenantContext('SUPERADMIN', false)).toBe(true);
+    expect(shouldHydrateTenantContext('OWNER', true)).toBe(false);
+  });
+});
 
 describe('request session revocation boundary', () => {
   it('rejects tokens without a session and checks the user-owned active session before role/context hydration', () => {

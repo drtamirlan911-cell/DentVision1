@@ -48,7 +48,7 @@ async function ensureClinicContextWritableForInvitation(clinicId: string, res: a
 
 authMeRouter.get('/me', authenticate, async (req: AuthRequest, res) => {
   const user = req.user!;
-  const allMemberships = await prisma.clinicMember.findMany({
+  const allMemberships = user.role === 'PLATFORM_OWNER' ? [] : await prisma.clinicMember.findMany({
     where: { userId: user.id },
     include: { clinic: { select: { id: true, name: true, city: true, plan: true, logo: true } } },
     orderBy: { joinedAt: 'asc' },
@@ -122,7 +122,7 @@ authMeRouter.get('/me', authenticate, async (req: AuthRequest, res) => {
 });
 
 authMeRouter.get('/my-clinics', authenticate, async (req: AuthRequest, res) => {
-  const allMemberships = await prisma.clinicMember.findMany({
+  const allMemberships = req.user!.role === 'PLATFORM_OWNER' ? [] : await prisma.clinicMember.findMany({
     where: { userId: req.user!.id },
     include: { clinic: { select: { id: true, name: true, city: true, plan: true, logo: true } } },
     orderBy: { joinedAt: 'asc' },
@@ -149,6 +149,9 @@ authMeRouter.get('/my-clinics', authenticate, async (req: AuthRequest, res) => {
  */
 authMeRouter.post('/invitations', authenticate, async (req: AuthRequest, res) => {
   try {
+    if (req.user?.role === 'PLATFORM_OWNER') {
+      return res.status(403).json({ ok: false, error: 'Владелец платформы не может создавать приглашения в клиники', code: 'PLATFORM_OWNER_GLOBAL_SCOPE_ONLY' } satisfies ApiResponse);
+    }
     const clinicId = String(req.body?.clinicId || '').trim();
     if (!clinicId) return res.status(400).json({ ok: false, error: 'clinicId обязателен' } satisfies ApiResponse);
 

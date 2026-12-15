@@ -51,6 +51,15 @@ describe('canManageRolesFor', () => {
     expect(result).toBe(false);
   });
 
+  it('rejects PLATFORM_OWNER even when a legacy clinic membership could grant OWNER', async () => {
+    const result = await canManageRolesFor(
+      { id: USER_ID, role: 'PLATFORM_OWNER' },
+      { id: 'org-1', type: 'CLINIC', originalId: 'clinic-1' },
+    );
+    expect(result).toBe(false);
+    expect(clinicMemberFindUnique).not.toHaveBeenCalled();
+  });
+
   it('rejects a non-manager clinic member (e.g. DOCTOR)', async () => {
     userFindUnique.mockResolvedValueOnce({ role: 'DOCTOR' });
     organizationFindFirst.mockResolvedValueOnce(null);
@@ -196,6 +205,12 @@ describe('organization role scope policy', () => {
 
 describe('IAM partner context archive and legacy branch protection', () => {
   const source = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/iam/iam.routes.ts'), 'utf8');
+
+  it('keeps PLATFORM_OWNER outside every tenant IAM route except global read models', () => {
+    expect(source).toContain("req.user?.role === 'PLATFORM_OWNER'");
+    expect(source).toContain("['/permissions', '/types', '/me/contexts']");
+    expect(source).toContain("code: 'PLATFORM_OWNER_GLOBAL_SCOPE_ONLY'");
+  });
 
   it('accepts canonical and legacy clinic branch mappings without allowing archived branches', () => {
     expect(source).toContain('branchMatchesOrganization(');

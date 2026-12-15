@@ -119,7 +119,7 @@ async function buildSignInPayload(user: SignInUser, req: any, res: any, requeste
     user: { ...userWithoutPassword, clinicId, organizationId: authContext.organizationId, organizationOriginalId: authContext.organizationOriginalId,
       organizationType: authContext.organizationType, organizationName: authContext.organizationName, personType: authContext.personType,
       effectiveRole: scopedRole, name: `${user.firstName} ${user.lastName}`.trim() },
-    memberships: memberships.map((m) => ({ id: m.id, role: m.role, clinicId: m.clinicId, joinedAt: m.joinedAt, clinic: m.clinic })),
+    memberships: user.role === 'PLATFORM_OWNER' ? [] : memberships.map((m) => ({ id: m.id, role: m.role, clinicId: m.clinicId, joinedAt: m.joinedAt, clinic: m.clinic })),
     activeMembership: activeMembership ? { id: activeMembership.id, role: activeMembership.role, clinicId: activeMembership.clinicId,
       joinedAt: activeMembership.joinedAt, clinic: activeMembership.clinic } : null,
     permissions: effectivePermissions, pages: pagesForCaller(effectivePermissions, scopedRole),
@@ -579,7 +579,10 @@ authRouter.post('/refresh', async (req, res) => {
     if (payload.globalContext === true && hadScopedContext) {
       return res.status(401).json({ ok: false, error: 'Некорректное сочетание глобального и организационного контекста' });
     }
-    const authContext = hadScopedContext
+    const isPlatformOwner = user.role === 'PLATFORM_OWNER';
+    const authContext = isPlatformOwner
+      ? await resolveAuthContext(user.id, { clearContext: true })
+      : hadScopedContext
       ? await resolveAuthContext(user.id, {
           organizationId: requestedOrganizationId,
           organizationOriginalId: requestedOrganizationOriginalId,
@@ -594,7 +597,7 @@ authRouter.post('/refresh', async (req, res) => {
       authContext.organizationId || authContext.organizationOriginalId || authContext.organizationType
       || authContext.clinicId || authContext.supplierId || authContext.lecturerId || authContext.branchId,
     );
-    if (hadScopedContext && !hasResolvedContext) {
+    if (hadScopedContext && !hasResolvedContext && !isPlatformOwner) {
       return res.status(401).json({ ok: false, error: 'Контекст организации больше недействителен' });
     }
 
@@ -604,7 +607,7 @@ authRouter.post('/refresh', async (req, res) => {
     const scopedRole = authContext.organizationId
       ? await resolveOrganizationRoleKey(user.id, authContext.organizationId)
       : undefined;
-    const refreshRole = scopedRole || (hadScopedContext ? payload.role : user.role) || user.role;
+    const refreshRole = isPlatformOwner ? 'PLATFORM_OWNER' : scopedRole || (hadScopedContext ? payload.role : user.role) || user.role;
     const tokens = generateTokens({
       sub: user.id,
       email: user.email,
