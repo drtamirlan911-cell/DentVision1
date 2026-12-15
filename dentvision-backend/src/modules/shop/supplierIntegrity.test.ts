@@ -92,6 +92,11 @@ describe('shop supplier catalogue integrity', () => {
 
     expect(listing).toContain('marketplaceSupplierVisibilityWhere()');
     expect(detail).toContain('isMarketplaceProductVisible(product)');
+    expect(offers.slice(0, 100)).toContain('optionalAuth');
+    expect(recommendations.slice(0, 100)).toContain('optionalAuth');
+    expect(category.slice(0, 100)).toContain('optionalAuth');
+    expect(deliveryPreview.slice(0, 100)).toContain('optionalAuth');
+    expect(reviews.slice(0, 100)).toContain('optionalAuth');
     expect(offers).toContain('isMarketplaceProductVisible(product)');
     expect(offers).toContain('canExposeCatalogItem');
     expect(offers).toContain('marketplaceSupplierVisibilityWhere()');
