@@ -272,13 +272,13 @@ test.describe('Ecosystem support API', () => {
       });
       expect(rootDetail.status()).toBe(200);
 
-      const staffResponse = await support.context.get('/api/support/staff', {
-        headers: auth(support.token),
+      const adminSupportResponse = await superAdmin.context.get('/api/admin/support', {
+        headers: auth(superAdmin.token),
       });
-      expect(staffResponse.status()).toBe(200);
-      const staffBody = await staffResponse.json();
-      const staffList = staffBody.data ?? staffBody;
-      const firstSupportIdentity = staffList.find((person: { email: string }) => person.email === 'support@test.com');
+      expect(adminSupportResponse.status()).toBe(200);
+      const adminSupportBody = await adminSupportResponse.json();
+      const adminSupportList = adminSupportBody.data ?? adminSupportBody;
+      const firstSupportIdentity = adminSupportList.find((person: { email: string }) => person.email === 'support@test.com');
       expect(firstSupportIdentity?.id).toBeTruthy();
 
       const closeAndReturn = await superAdmin.context.patch('/api/support/tickets/' + ticket.id, {
@@ -290,6 +290,19 @@ test.describe('Ecosystem support API', () => {
         headers: auth(secondSupport.token),
       });
       expect(secondaryAfterHandoff.status()).toBe(403);
+
+      const revokeSessionsResponse = await superAdmin.context.post('/api/admin/support/' + createdUser.id + '/sessions/expire-all', {
+        headers: auth(superAdmin.token),
+      });
+      expect(revokeSessionsResponse.status()).toBe(200);
+      const revokeSessionsBody = await revokeSessionsResponse.json();
+      const revokeSessionsResult = revokeSessionsBody.data ?? revokeSessionsBody;
+      expect(revokeSessionsResult.sessionsRevoked).toBeGreaterThan(0);
+      const revokedSessionQueue = await secondSupport.context.get('/api/support/queue', {
+        headers: auth(secondSupport.token),
+      });
+      expect(revokedSessionQueue.status()).toBe(401);
+
       const deleteResponse = await superAdmin.context.delete('/api/admin/support/' + createdUser.id, {
         headers: auth(superAdmin.token),
       });
