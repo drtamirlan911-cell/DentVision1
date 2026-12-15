@@ -10,7 +10,7 @@ import {
   DEMO_PATIENTS,
 } from '../../../prisma/lib/seed-test-users.js';
 import { authenticate } from '../../middleware/auth.js';
-import { requireRole, requireSuperadmin, requirePlatformOwner } from '../../middleware/rbac.js';
+import { requireRole, requireSuperadmin, requireSuperAdminOperator, requirePlatformOwner } from '../../middleware/rbac.js';
 import { assertPasswordPolicy, hashPassword } from '../../lib/password.js';
 import { writeAuditLog } from '../compliance/audit.service.js';
 import { uid } from '../../lib/helpers.js';
@@ -188,7 +188,7 @@ adminRouter.get('/stats', authenticate, requireSuperadmin, async (_req: AuthRequ
   }
 });
 
-adminRouter.get('/clinics', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
+adminRouter.get('/clinics', authenticate, requireSuperAdminOperator, async (req: AuthRequest, res) => {
   try {
     const { take, skip, page, limit } = paginationParams(req.query);
     const [clinics, total] = await Promise.all([
@@ -233,7 +233,7 @@ adminRouter.get('/clinics', authenticate, requireSuperadmin, async (req: AuthReq
   }
 });
 
-adminRouter.post('/clinics', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
+adminRouter.post('/clinics', authenticate, requireSuperAdminOperator, async (req: AuthRequest, res) => {
   try {
     const { name, city, phone, address, plan, legalName, bin, director: directorName, iban } = req.body as {
       name: string; city?: string; phone?: string; address?: string; plan?: string;
@@ -321,7 +321,7 @@ adminRouter.post('/clinics', authenticate, requireSuperadmin, async (req: AuthRe
   }
 });
 
-adminRouter.put('/clinics/:id', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
+adminRouter.put('/clinics/:id', authenticate, requireSuperAdminOperator, async (req: AuthRequest, res) => {
   try {
     const { id } = req.params as { id: string };
     const { name, city, phone, address } = req.body as {
@@ -345,7 +345,7 @@ adminRouter.put('/clinics/:id', authenticate, requireSuperadmin, async (req: Aut
   }
 });
 
-adminRouter.delete('/clinics/:id', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
+adminRouter.delete('/clinics/:id', authenticate, requireSuperAdminOperator, async (req: AuthRequest, res) => {
   const { id } = req.params as { id: string };
   const clinic = await prisma.clinic.findUnique({ where: { id }, select: { id: true, name: true } });
   if (!clinic) return res.status(404).json({ ok: false, error: 'Clinic not found' } satisfies ApiResponse);
@@ -368,7 +368,7 @@ adminRouter.delete('/clinics/:id', authenticate, requireSuperadmin, async (req: 
   } satisfies ApiResponse);
 });
 
-adminRouter.patch('/clinics/:id/toggle', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
+adminRouter.patch('/clinics/:id/toggle', authenticate, requireSuperAdminOperator, async (req: AuthRequest, res) => {
   try {
     const { id } = req.params as { id: string };
     const existing = await prisma.clinic.findUnique({ where: { id } });
@@ -394,7 +394,7 @@ adminRouter.patch('/clinics/:id/toggle', authenticate, requireSuperadmin, async 
   }
 });
 
-adminRouter.patch('/clinics/:id/plan', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
+adminRouter.patch('/clinics/:id/plan', authenticate, requireSuperAdminOperator, async (req: AuthRequest, res) => {
   try {
     const { id } = req.params as { id: string };
     const { plan } = req.body as { plan: string };
@@ -417,7 +417,7 @@ adminRouter.patch('/clinics/:id/plan', authenticate, requireSuperadmin, async (r
   }
 });
 
-adminRouter.patch('/clinics/:id/extend', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
+adminRouter.patch('/clinics/:id/extend', authenticate, requireSuperAdminOperator, async (req: AuthRequest, res) => {
   try {
     const { id } = req.params as { id: string };
     const months = Math.min(Math.max(parseInt(String((req.body as any)?.months || 1), 10) || 1, 1), 24);
@@ -450,7 +450,7 @@ adminRouter.patch('/clinics/:id/extend', authenticate, requireSuperadmin, async 
   }
 });
 
-adminRouter.get('/users', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
+adminRouter.get('/users', authenticate, requireSuperAdminOperator, async (req: AuthRequest, res) => {
   try {
     const { clinicId } = req.query as { clinicId?: string };
     const { take, skip, page, limit } = paginationParams(req.query);
@@ -480,7 +480,7 @@ adminRouter.get('/users', authenticate, requireSuperadmin, async (req: AuthReque
   }
 });
 
-adminRouter.get('/users/:id', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
+adminRouter.get('/users/:id', authenticate, requireSuperAdminOperator, async (req: AuthRequest, res) => {
   try {
     const id = req.params.id as string;
     const user = await prisma.user.findFirst({
@@ -495,7 +495,7 @@ adminRouter.get('/users/:id', authenticate, requireSuperadmin, async (req: AuthR
   }
 });
 
-adminRouter.post('/users', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
+adminRouter.post('/users', authenticate, requireSuperAdminOperator, async (req: AuthRequest, res) => {
   try {
     const { login, email, name, role, clinicId, password } = req.body as {
       login: string; email?: string; name: string; role?: string; clinicId?: string; password?: string;
@@ -552,7 +552,7 @@ adminRouter.post('/users', authenticate, requireSuperadmin, async (req: AuthRequ
   }
 });
 
-adminRouter.patch('/users/:id/password', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
+adminRouter.patch('/users/:id/password', authenticate, requireSuperAdminOperator, async (req: AuthRequest, res) => {
   try {
     const { id } = req.params as { id: string };
     const { password } = req.body as { password: string };
@@ -584,7 +584,7 @@ adminRouter.patch('/users/:id/password', authenticate, requireSuperadmin, async 
   }
 });
 
-adminRouter.delete('/users/:id', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
+adminRouter.delete('/users/:id', authenticate, requireSuperAdminOperator, async (req: AuthRequest, res) => {
   try {
     const { id } = req.params as { id: string };
     const target = await prisma.user.findUnique({ where: { id }, select: { id: true, role: true } });
@@ -769,7 +769,7 @@ adminRouter.post('/platform-admins/:id/reset-password', authenticate, requirePla
   }
 });
 
-adminRouter.get('/support', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
+adminRouter.get('/support', authenticate, requireSuperAdminOperator, async (req: AuthRequest, res) => {
   try {
     const { take, skip, page, limit } = paginationParams(req.query);
     const where = { role: 'SUPPORT' as const };
@@ -794,7 +794,7 @@ adminRouter.get('/support', authenticate, requireSuperadmin, async (req: AuthReq
   }
 });
 
-adminRouter.post('/support', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
+adminRouter.post('/support', authenticate, requireSuperAdminOperator, async (req: AuthRequest, res) => {
   try {
     const { name, email } = req.body as { name: string; email: string };
     const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
@@ -833,7 +833,7 @@ adminRouter.post('/support', authenticate, requireSuperadmin, async (req: AuthRe
   }
 });
 
-adminRouter.post('/support/:id/sessions/expire-all', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
+adminRouter.post('/support/:id/sessions/expire-all', authenticate, requireSuperAdminOperator, async (req: AuthRequest, res) => {
   try {
     const { id } = req.params as { id: string };
     const target = await prisma.user.findFirst({
@@ -866,7 +866,7 @@ adminRouter.post('/support/:id/sessions/expire-all', authenticate, requireSupera
   }
 });
 
-adminRouter.delete('/support/:id', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
+adminRouter.delete('/support/:id', authenticate, requireSuperAdminOperator, async (req: AuthRequest, res) => {
   try {
     const { id } = req.params as { id: string };
     const user = await prisma.user.findUnique({ where: { id } });
