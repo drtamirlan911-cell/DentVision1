@@ -315,7 +315,7 @@ export default function SuperAdmin() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
               <GlassCard padding="md">
-                <h3 className="text-sm font-semibold text-txt-primary mb-2">Приёмы сегодня</h3>
+                <h3 className="text-sm font-semibold text-txt-primary mb-2">Записи сегодня</h3>
                 <p className="text-2xl font-bold text-dv-gold">{s?.todayAppointments ?? '—'}</p>
                 <p className="text-xs text-txt-muted mt-1">по календарной дате платформы</p>
               </GlassCard>
