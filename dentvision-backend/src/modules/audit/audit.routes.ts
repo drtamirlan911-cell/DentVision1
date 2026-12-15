@@ -80,11 +80,13 @@ auditRouter.get('/', async (req: AuthRequest, res) => {
       ipAddress: l.ip,
     }));
 
-    return res.json({
-      ok: true,
-      data,
-      pagination: { page, limit, total, pages: Math.ceil(total / limit) },
-    });
+    const pagination = { page, limit, total, pages: Math.ceil(total / limit) };
+    // Preserve the array contract for existing clients. The owner audit UI
+    // opts into the envelope so it can paginate the complete platform ledger.
+    if (req.query.withPagination === 'true') {
+      return res.json({ ok: true, data: { logs: data, pagination } });
+    }
+    return res.json({ ok: true, data, pagination });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Внутренняя ошибка сервера';
     return res.status(500).json({ ok: false, error: message });
