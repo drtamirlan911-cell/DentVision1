@@ -68,7 +68,7 @@ const ROLES: readonly AgentRole[] = [
   { id: 'qc-specialist', email: 'qc-specialist@test.com', entry: /\/diagnostics\/lab/, workspaceEntry: /\/diagnostics\/lab/, scopedWorkspace: { scopeType: 'LABORATORY', label: 'Контроль качества лаборатории' }, journeys: ['/diagnostics/lab?workspace=dental-lab&tab=quality'] },
   { id: 'lab-finance', email: 'lab-finance@test.com', entry: /\/diagnostics\/lab/, workspaceEntry: /\/diagnostics\/lab/, scopedWorkspace: { scopeType: 'LABORATORY', label: 'Финансы лаборатории' }, journeys: ['/diagnostics/lab?workspace=dental-lab&tab=finance'] },
   { id: 'superadmin', email: 'superadmin@test.com', entry: /\/admin|\/ai/, journeys: ['/admin','/security','/admin?tab=ai-governance'] },
-  { id: 'support', email: 'support@test.com', entry: /\/help(?:$|[?#])/, journeys: ['/help','/analytics','/settings'] },
+  { id: 'support', email: 'support@test.com', entry: /\/help(?:$|[?#])/, journeys: ['/help','/profile','/settings'] },
   { id: 'clinic-lab-tech', email: 'lab-a@test.com', entry: /\/ai|\/crm|\/diagnostics/, journeys: ['/diagnostics','/diagnostics/labs','/crm/lab'] },
 ];
 

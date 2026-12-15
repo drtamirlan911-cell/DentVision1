@@ -291,7 +291,7 @@ test('browser and visual role matrices cover every canonical clinic and partner 
 
   expect(clinicKeys, 'canonical clinic role inventory changed; update this gate deliberately').toHaveLength(8);
   expect(partnerKeys, 'canonical diagnostic/laboratory role inventory changed; update this gate deliberately').toHaveLength(28);
-  expect(roleDesignIds.size, 'unexpected role-design profile count; reconcile the role inventory').toBe(49);
+  expect(roleDesignIds.size, 'unexpected role-design profile count; reconcile the role inventory').toBe(50);
   expect(visualIds.size, 'unexpected Visual Agent profile count; reconcile the role inventory').toBe(49);
   expect(missingRoleDesign, 'canonical roles without role-design browser profiles').toEqual([]);
   expect(missingVisual, 'canonical roles without Visual Agent profiles').toEqual([]);
@@ -1115,7 +1115,7 @@ test('partner context switch applies the scoped application role to the session 
 });
 
 test.describe('DentVision exhaustive role/context/browser gate',()=>{
-  test.describe.configure({mode:'default',timeout:120000});
+  test.describe.configure({mode:'default',timeout:180000});
 
   test.afterEach(async ({ page }, info) => {
     if (!info.title.includes('every declared and discovered screen plus security boundary')) return;

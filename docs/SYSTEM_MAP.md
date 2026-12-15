@@ -5,12 +5,12 @@
 ## Summary
 
 - Mounted routers: **72**
-- Unique route handlers: **806**
-- Registered HTTP routes after mount: **736**
+- Unique route handlers: **812**
+- Registered HTTP routes after mount: **742**
 - Routes without detected web/mobile consumer: **112**
 - Prisma models: **184**
 - Background jobs: **13**
-- Permission roles: **11**
+- Permission roles: **12**
 
 ## Canonical request context
 
@@ -53,7 +53,7 @@ Identity -> Active Workspace -> Organization -> Branch -> Role -> Permission -> 
 | /api/files | filesRouter | 8 | 1 |
 | /api/documents | filesRouter | 8 | 7 |
 | /api/audit | auditRouter | 2 | 0 |
-| /api/admin | adminRouter | 18 | 2 |
+| /api/admin | adminRouter | 24 | 2 |
 | /api/crm | crmRouter | 13 | 0 |
 | /api/crm | crmOpsRouter | 16 | 0 |
 | /api/crm | remindersRouter | 7 | 4 |
