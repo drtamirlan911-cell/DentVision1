@@ -140,6 +140,9 @@ async function findSignInUser(userId: string): Promise<SignInUser | null> {
 export const authRouter = Router();
 
 authRouter.post('/switch-clinic', authenticate, async (req: AuthRequest, res) => {
+  if (req.user?.role === 'PLATFORM_OWNER') {
+    return res.status(403).json({ ok: false, error: 'Владелец платформы не может переключаться в кабинет клиники', code: 'PLATFORM_OWNER_GLOBAL_SCOPE_ONLY' });
+  }
   const rawClinicId = req.body?.clinicId;
   if (rawClinicId !== null && rawClinicId !== undefined && typeof rawClinicId !== 'string') {
     return res.status(400).json({ ok: false, error: 'clinicId должен быть строкой или null' });
@@ -209,6 +212,9 @@ authRouter.get('/invitations/lookup', async (req, res) => {
 });
 
 authRouter.post('/join-clinic', authenticate, async (req: AuthRequest, res) => {
+  if (req.user?.role === 'PLATFORM_OWNER') {
+    return res.status(403).json({ ok: false, error: 'Владелец платформы не может присоединяться к клиникам', code: 'PLATFORM_OWNER_GLOBAL_SCOPE_ONLY' });
+  }
   const code = String(req.body?.code || '').trim().toUpperCase();
   if (!/^[A-F0-9]{16}$/.test(code)) {
     return res.status(400).json({ ok: false, error: 'Введите корректный код приглашения', code: 'INVALID_INVITATION_CODE' });
@@ -349,6 +355,9 @@ authRouter.post('/join-clinic', authenticate, async (req: AuthRequest, res) => {
 });
 
 authRouter.post('/clinics', authenticate, async (req: AuthRequest, res) => {
+  if (req.user?.role === 'PLATFORM_OWNER') {
+    return res.status(403).json({ ok: false, error: 'Владелец платформы не может создавать клиники из глобального аккаунта', code: 'PLATFORM_OWNER_GLOBAL_SCOPE_ONLY' });
+  }
   const input = normalizeClinicInput(req.body);
   if (!input) return res.status(400).json({ ok: false, error: 'Укажите корректное название клиники и проверьте контактные поля' });
   try {
@@ -364,6 +373,9 @@ authRouter.post('/clinics', authenticate, async (req: AuthRequest, res) => {
 });
 
 authRouter.post('/demo-clinic', authenticate, async (req: AuthRequest, res) => {
+  if (req.user?.role === 'PLATFORM_OWNER') {
+    return res.status(403).json({ ok: false, error: 'Владелец платформы не может создавать демо-клиники из глобального аккаунта', code: 'PLATFORM_OWNER_GLOBAL_SCOPE_ONLY' });
+  }
   const input = normalizeClinicInput(req.body, 'Моя демо-клиника');
   if (!input) return res.status(400).json({ ok: false, error: 'Проверьте название и контактные поля клиники' });
   try {

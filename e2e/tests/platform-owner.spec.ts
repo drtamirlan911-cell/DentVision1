@@ -73,6 +73,30 @@ test.describe('Platform Owner governance boundary', () => {
     });
     expect(ownerSwitch.status()).toBe(403);
 
+    const ownerClinicSwitch = await owner.context.post('/api/auth/switch-clinic', {
+      headers: auth(owner.token),
+      data: { clinicId: 'legacy-clinic-assignment' },
+    });
+    expect(ownerClinicSwitch.status()).toBe(403);
+
+    const ownerClinicJoin = await owner.context.post('/api/auth/join-clinic', {
+      headers: auth(owner.token),
+      data: { code: '0123456789ABCDEF' },
+    });
+    expect(ownerClinicJoin.status()).toBe(403);
+
+    const ownerClinicCreate = await owner.context.post('/api/auth/clinics', {
+      headers: auth(owner.token),
+      data: { name: 'Forbidden Platform Owner Clinic' },
+    });
+    expect(ownerClinicCreate.status()).toBe(403);
+
+    const ownerDemoClinicCreate = await owner.context.post('/api/auth/demo-clinic', {
+      headers: auth(owner.token),
+      data: { name: 'Forbidden Platform Owner Demo Clinic' },
+    });
+    expect(ownerDemoClinicCreate.status()).toBe(403);
+
     const ownerLegacyInvitation = await owner.context.post('/api/auth/invitations', {
       headers: auth(owner.token),
       data: { clinicId: 'legacy-clinic-assignment', role: 'DOCTOR' },
