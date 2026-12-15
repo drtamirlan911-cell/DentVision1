@@ -1,3 +1,39 @@
+# Current implementation and verification log — 2026-12-15
+
+## Super Admin and ecosystem support control plane — PR #364
+
+**Code checkpoint:** `46550a537b6a85a500eb2a1b592e55dbae8b127a`.  
+**Execution Plan reconciliation:** `ac94f25109f8f06b436aab7cd1766aaeaa9465a3`.  
+**Active branch:** `feat/supplier-delivery-zone-mainline-20261212`; **PR:** #364; **base:** `main`. All work remains on this one integration line.
+
+### Implemented in this slice
+
+- `12beaa4`, `206b350`, `6d2899e`, `18e3b63`, `3828d52`: removed clinic/patient/billing/BI/shop/analytics grants from SUPPORT, made SUPPORT navigation ticket-only, blocked stale unscoped platform PersonRole grants from re-expanding that role, and added permission/resolver/page tests.
+- `5f03e41`: ordinary admin user APIs cannot create or manage SUPERADMIN identities; password reset follows the shared password policy, expires active sessions and writes an audit event; destructive account operations are audited.
+- `796ade3`, `bbd9f2a`, `46550a5`: clarified support-staff onboarding, requires a work email, shows the generated temporary password in a one-time modal and keeps that modal open until hand-off is confirmed.
+- `e92e749`, `2b9db03`: added queue search, support-staff directory, ticket priority/assignment controls and category-specific first-response guidance in the Help & Support console.
+- `fab91d1`: corrected server-side support-email syntax validation.
+- `78b6701`: added the Super Admin and support operational runbook to the existing ecosystem operations document; it covers role boundaries, onboarding/offboarding, triage, category playbooks, priority and escalation, daily operating loop and evidence-backed limitations.
+- `748a361`, `b9f541b`, `cbedf97`: made Support Person/PersonRole sync and account creation/audit atomic; made ordinary-user and support-user deletion/audit atomic; block support-user deletion while non-closed assigned tickets remain.
+- `b6dd221`, `f4f5f00`: removed Analytics from the frontend SUPPORT fallback role and added a frontend least-privilege regression test.
+- `fbc84da`: renamed the SUPPORT permission test to describe the deny behavior accurately.
+- `ac94f25`: reconciled the canonical Execution Plan with this work and clearly separated historical parent-SHA pass evidence from the active candidate.
+
+### Exact-head verification status
+
+On code checkpoint `46550a537b6a85a500eb2a1b592e55dbae8b127a`, CI run `49511074046`, Quality Gate `49511073996` and RB-034 `49511074062` were queued when last checked. The plan-only commit `ac94f25` creates a newer SHA; this log commit creates another. **No passing result is claimed for either newer SHA.** Re-run and inspect CI, Quality Gate, RB-034 and preview against the final current SHA.
+
+### Open security/product gaps
+
+- Every SUPPORT account can currently read the entire support queue. Assignment is an ownership marker, not an authorization boundary. Per-team/per-assignee ticket read/write isolation is still required before placing restricted evidence in tickets.
+- MFA/passkeys, step-up authentication, mandatory first-login temporary-password rotation, invite/activation workflow, dual control for high-impact actions and formal staff deactivation are not complete.
+- The current UI is not a complete incident-management system: SLA clocks, internal notes, paging/on-call integration, domain teams, case-level escalation records, queue pagination and post-incident review workflow remain open.
+- The earlier Role & Context E2E timeout still requires a clean exact-head rerun. Do not suppress or skip it to obtain a green result.
+
+**Release decision: NOT READY.** No merge to main, production deployment, live payment, PHI access or production/staging data change was performed.
+
+---
+
 # Latest implementation and verification log — 2026-12-13
 
 ## Academy learner access and refund — 2026-12-13
