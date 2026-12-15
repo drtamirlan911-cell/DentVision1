@@ -1,8 +1,10 @@
 name: Dependency Security Refresh (temporary)
 on:
-  push:
+  pull_request:
     branches:
-      - hotfix/platform-owner-clinic-bi-boundary
+      - main
+    paths:
+      - .github/workflows/dependency-security-refresh.yml
 permissions:
   contents: read
 jobs:
