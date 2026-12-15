@@ -28,6 +28,16 @@ export function marketplaceSupplierVisibilityWhere() {
   };
 }
 
+/** Promotions have a supplier relation but no Product.ownBrand column. */
+export function marketplacePromotionVisibilityWhere() {
+  return {
+    OR: [
+      { supplierId: null },
+      { supplier: { is: verifiedSupplierRelationWhere() } },
+    ],
+  };
+}
+
 export function isMarketplaceProductVisible(product: {
   supplierId: string | null;
   ownBrand?: boolean | null;
