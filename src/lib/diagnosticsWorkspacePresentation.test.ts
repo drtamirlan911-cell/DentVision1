@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { isDiagnosticsLaboratoryScope, resolveDiagnosticsWorkspacePresentation } from './diagnosticsWorkspacePresentation';
+import {
+  isDiagnosticsLaboratoryScope,
+  isDiagnosticsWorkspaceScope,
+  resolveDiagnosticsWorkspaceKind,
+  resolveDiagnosticsWorkspacePresentation,
+} from './diagnosticsWorkspacePresentation';
 
 describe('diagnostics workspace presentation', () => {
   it.each(['LABORATORY', 'MEDICAL_LAB', 'MEDICAL_LABORATORY', 'DENTAL_LAB', 'DENTAL_LABORATORY'])(
@@ -90,3 +95,21 @@ describe('scoped diagnostics identity wins over stale global roles', () => {
     expect(presentation.primaryWorkspaceLabel).toBe('Рабочая очередь');
   });
 });
+
+
+describe('shared diagnostics workspace scope resolution', () => {
+  it('maps every dedicated laboratory alias to the shared LAB workspace', () => {
+    for (const scope of ['LABORATORY', 'MEDICAL_LAB', 'MEDICAL_LABORATORY', 'DENTAL_LAB', 'DENTAL_LABORATORY']) {
+      expect(isDiagnosticsWorkspaceScope(scope), scope).toBe(true)
+      expect(resolveDiagnosticsWorkspaceKind(scope), scope).toBe('LAB')
+    }
+  })
+
+  it('maps diagnostic centres to CENTER and rejects unrelated workspace types', () => {
+    expect(resolveDiagnosticsWorkspaceKind('DIAGNOSTIC_CENTER')).toBe('CENTER')
+    for (const scope of ['CLINIC', 'SUPPLIER_COMPANY', 'EMPLOYER', null, undefined]) {
+      expect(isDiagnosticsWorkspaceScope(scope), String(scope)).toBe(false)
+      expect(resolveDiagnosticsWorkspaceKind(scope), String(scope)).toBeUndefined()
+    }
+  })
+})

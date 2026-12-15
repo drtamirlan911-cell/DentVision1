@@ -12,6 +12,7 @@ import { Tabs } from '@/components/ui/ds/Misc'
 import { countAwaitingAction, countByPhase, type PhaseId } from '@/lib/referralStatus'
 import { selectWorkspaceContext } from '@/lib/workspaceContext'
 import { getWorkspaceNavigationGroups, resolveWorkspaceTab } from '@/lib/workspaceNavigation'
+import { isDiagnosticsWorkspaceScope, resolveDiagnosticsWorkspaceKind } from '@/lib/diagnosticsWorkspacePresentation'
 import { queryKeys } from '@/queries/keys'
 import { useAuth } from '@/store/auth.store'
 import { useIam } from '@/iam'
@@ -52,10 +53,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
   const isRadiologyRole = /(radiologist|radiology_technician)/.test(roleKey)
   const isReceptionRole = /(reception|operator)/.test(roleKey)
 
-  const claimedKind: OrgKind | undefined =
-    activeScopeType === 'LABORATORY' ? 'LAB'
-      : activeScopeType === 'DIAGNOSTIC_CENTER' ? 'CENTER'
-        : undefined
+  const claimedKind: OrgKind | undefined = resolveDiagnosticsWorkspaceKind(activeScopeType)
 
   const [orgId, setOrgId] = useState<string>('')
   const [searchParams, setSearchParams] = useSearchParams()
@@ -78,22 +76,20 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
 
   const diagnosticContexts = useMemo(
     () => (contextsData?.contexts || workspaceContexts || []).filter(
-      (c: any) => c.scopeType === 'DIAGNOSTIC_CENTER' || c.scopeType === 'LABORATORY',
+      (c: any) => isDiagnosticsWorkspaceScope(c.scopeType),
     ),
     [contextsData, workspaceContexts],
   )
 
   const selectedDiagnosticContext = useMemo(() => {
-    if (!activeWorkspace || !['DIAGNOSTIC_CENTER', 'LABORATORY'].includes(activeScopeType)) return null
+    if (!activeWorkspace || !isDiagnosticsWorkspaceScope(activeScopeType)) return null
     return diagnosticContexts.find((context: any) => context.id === activeWorkspace.id)
       || selectWorkspaceContext(diagnosticContexts, {
         scopeId: activeWorkspace.scopeId,
         organizationId: activeWorkspace.organizationId,
       }, { allowSingleFallback: false })
   }, [diagnosticContexts, activeWorkspace, activeScopeType])
-  const inferredKind: OrgKind | undefined = selectedDiagnosticContext?.scopeType === 'LABORATORY'
-    ? 'LAB'
-    : selectedDiagnosticContext?.scopeType === 'DIAGNOSTIC_CENTER' ? 'CENTER' : undefined
+  const inferredKind: OrgKind | undefined = resolveDiagnosticsWorkspaceKind(selectedDiagnosticContext?.scopeType)
   const kind: OrgKind = pinnedKind ?? claimedKind ?? inferredKind ?? 'CENTER'
   const requiresWorkspaceSelection = !pinnedKind && !claimedKind && !selectedDiagnosticContext
     && (diagnosticContexts.length > 0 || Boolean(activeWorkspace))
@@ -106,17 +102,15 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
   const canManagePartnerBilling = isSuperadmin || iam.hasPermission('billing.manage') || iam.hasPermission('finance.manage')
   const canManageCatalog = isSuperadmin || iam.hasPermission(kind === 'CENTER' ? 'diagnostics.manage' : 'lab.manage')
   const canReadTeam = isSuperadmin || iam.hasPermission('staff.read')
-  const isOwnOrg = activeScopeType === config.organizationType
-  const ownOrgId = activeWorkspace?.scopeType === config.organizationType
-    ? activeWorkspace.scopeId
-    : ''
+  const isOwnOrg = resolveDiagnosticsWorkspaceKind(activeScopeType) === kind
+  const ownOrgId = activeWorkspace && isOwnOrg ? activeWorkspace.scopeId : ''
   // Work queues use the vertical's legacy center/lab ID (scopeId), while team
   // invitations and branch membership APIs require the canonical Organization ID.
   // Keep these identifiers separate instead of passing scopeId to TeamTab.
-  const teamOrganizationId = activeWorkspace?.scopeType === config.organizationType
+  const teamOrganizationId = activeWorkspace && isOwnOrg
     ? String(activeWorkspace.organizationId || selectedDiagnosticContext?.organizationId || orgId)
     : orgId
-  const partnerBillingOrganizationId = activeWorkspace?.scopeType === config.organizationType
+  const partnerBillingOrganizationId = activeWorkspace && isOwnOrg
     ? String(activeWorkspace.organizationId || '')
     : ''
 

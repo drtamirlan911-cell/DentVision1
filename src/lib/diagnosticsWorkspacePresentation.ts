@@ -12,6 +12,20 @@ export function isDiagnosticsLaboratoryScope(scopeType?: string | null): boolean
   );
 }
 
+/** The shared diagnostics workspace serves centres and both laboratory verticals. */
+export function isDiagnosticsWorkspaceScope(scopeType?: string | null): boolean {
+  return String(scopeType || '').trim().toUpperCase() === 'DIAGNOSTIC_CENTER'
+    || isDiagnosticsLaboratoryScope(scopeType);
+}
+
+/** Resolve a selected partner scope to the shared workspace's centre/lab data model. */
+export function resolveDiagnosticsWorkspaceKind(scopeType?: string | null): 'CENTER' | 'LAB' | undefined {
+  const normalized = String(scopeType || '').trim().toUpperCase();
+  if (normalized === 'DIAGNOSTIC_CENTER') return 'CENTER';
+  if (isDiagnosticsLaboratoryScope(normalized)) return 'LAB';
+  return undefined;
+}
+
 /**
  * Diagnostics routes are shared by several first-class organizations.
  * The active scoped membership changes the visible product language so a
