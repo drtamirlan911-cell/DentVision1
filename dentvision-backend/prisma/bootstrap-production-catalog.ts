@@ -50,6 +50,7 @@ async function ensureMarketplaceCatalog() {
       manufacturer: preset.brand,
       country: preset.manufacturer,
       currency: 'KZT',
+      ownBrand: true,
       isActive: true,
     };
     if (existing) {
