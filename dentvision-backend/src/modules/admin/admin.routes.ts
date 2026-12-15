@@ -11,7 +11,8 @@ import {
 } from '../../../prisma/lib/seed-test-users.js';
 import { authenticate } from '../../middleware/auth.js';
 import { requireSuperadmin } from '../../middleware/rbac.js';
-import { hashPassword } from '../../lib/password.js';
+import { assertPasswordPolicy, hashPassword } from '../../lib/password.js';
+import { writeAuditLog } from '../compliance/audit.service.js';
 import { uid } from '../../lib/helpers.js';
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
 import { onboardPartner } from '../legal/legal.service.js';
@@ -21,7 +22,8 @@ import { UserRole, type ClinicPlan, type Prisma } from '@prisma/client';
 export const adminRouter = Router();
 
 function randomTempPassword(): string {
-  return uid().replace(/-/g, '').slice(0, 10);
+  // 128 bits of random temporary credential material, shown only once.
+  return uid().replace(/-/g, '');
 }
 
 function paginationParams(query: Record<string, unknown>, defaultLimit = 500) {
@@ -433,8 +435,8 @@ adminRouter.get('/users', authenticate, requireSuperadmin, async (req: AuthReque
 adminRouter.get('/users/:id', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
   try {
     const id = req.params.id as string;
-    const user = await prisma.user.findUnique({
-      where: { id },
+    const user = await prisma.user.findFirst({
+      where: { id, role: { not: 'SUPERADMIN' } },
       include: { memberships: { select: { clinicId: true }, take: 1 } },
     });
     if (!user) return res.status(404).json({ ok: false, error: 'User not found' } satisfies ApiResponse);
@@ -457,6 +459,9 @@ adminRouter.post('/users', authenticate, requireSuperadmin, async (req: AuthRequ
     const requestedRole = (role || 'DOCTOR').toUpperCase();
     if (!Object.values(UserRole).includes(requestedRole as UserRole)) {
       return res.status(400).json({ ok: false, error: `Недопустимая роль: ${requestedRole}` } satisfies ApiResponse);
+    }
+    if (requestedRole === 'SUPERADMIN') {
+      return res.status(403).json({ ok: false, error: 'Super Admin создаётся только через защищённую процедуру bootstrap' } satisfies ApiResponse);
     }
     // The product has no separate cashier — `normalizeStaffRole` in
     // clinics.routes.ts already folds it into ADMIN, and this console was the
@@ -488,6 +493,10 @@ adminRouter.post('/users', authenticate, requireSuperadmin, async (req: AuthRequ
       );
     }
 
+    await writeAuditLog({
+      userId: req.user!.id, action: 'admin.user.created', entity: 'user', entityId: user.id,
+      details: { role: roleUpper, clinicLinked: Boolean(clinicId) }, ip: req.ip || req.socket?.remoteAddress,
+    });
     res.status(201).json({ ok: true, data: { ...serializeUser(user), tempPassword } } satisfies ApiResponse);
   } catch (error) {
     console.error('[admin/users create]', error);
@@ -499,12 +508,28 @@ adminRouter.patch('/users/:id/password', authenticate, requireSuperadmin, async 
   try {
     const { id } = req.params as { id: string };
     const { password } = req.body as { password: string };
-    if (!password || password.length < 6) {
-      return res.status(400).json({ ok: false, error: 'Пароль должен быть не короче 6 символов' } satisfies ApiResponse);
+    const policyError = assertPasswordPolicy(password);
+    if (policyError) return res.status(400).json({ ok: false, error: policyError } satisfies ApiResponse);
+
+    const target = await prisma.user.findUnique({ where: { id }, select: { id: true, role: true } });
+    if (!target) return res.status(404).json({ ok: false, error: 'User not found' } satisfies ApiResponse);
+    if (target.role === 'SUPERADMIN') {
+      return res.status(403).json({ ok: false, error: 'Нельзя менять пароль Super Admin через управление обычными пользователями' } satisfies ApiResponse);
     }
 
-    await prisma.user.update({ where: { id }, data: { password: await hashPassword(password) } });
-    res.json({ ok: true, data: { reset: true } } satisfies ApiResponse);
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id }, data: { password: await hashPassword(password) } });
+      // A credential change invalidates every existing device/session for the account.
+      await tx.userSession.updateMany({
+        where: { userId: id, expiredAt: { gt: new Date() } },
+        data: { expiredAt: new Date() },
+      });
+      await writeAuditLog({
+        userId: req.user!.id, action: 'admin.user.password_reset', entity: 'user', entityId: id,
+        details: { targetRole: target.role }, ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+    });
+    res.json({ ok: true, data: { reset: true, sessionsRevoked: true } } satisfies ApiResponse);
   } catch (error) {
     console.error('[admin/users password]', error);
     res.status(500).json({ ok: false, error: 'Failed to reset password' });
@@ -514,8 +539,17 @@ adminRouter.patch('/users/:id/password', authenticate, requireSuperadmin, async 
 adminRouter.delete('/users/:id', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
   try {
     const { id } = req.params as { id: string };
+    const target = await prisma.user.findUnique({ where: { id }, select: { id: true, role: true } });
+    if (!target) return res.status(404).json({ ok: false, error: 'User not found' } satisfies ApiResponse);
+    if (target.role === 'SUPERADMIN' || id === req.user!.id) {
+      return res.status(403).json({ ok: false, error: 'Нельзя удалить текущий или привилегированный Super Admin аккаунт' } satisfies ApiResponse);
+    }
+    await writeAuditLog({
+      userId: req.user!.id, action: 'admin.user.deleted', entity: 'user', entityId: id,
+      details: { targetRole: target.role }, ip: req.ip || req.socket?.remoteAddress,
+    });
     await prisma.user.delete({ where: { id } });
-    res.json({ ok: true, data: { deleted: true } } satisfies ApiResponse);
+    res.json({ ok: true, data: { deleted: true, sessionsRevoked: true } } satisfies ApiResponse);
   } catch (error) {
     console.error('[admin/users delete]', error);
     res.status(500).json({ ok: false, error: 'Failed to delete user' });
@@ -549,21 +583,18 @@ adminRouter.get('/support', authenticate, requireSuperadmin, async (req: AuthReq
 
 adminRouter.post('/support', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
   try {
-    const { login, name, email, password } = req.body as {
-      login: string; name: string; email?: string; password?: string;
-    };
-    if (!login?.trim() || !name?.trim()) {
-      return res.status(400).json({ ok: false, error: 'Логин и имя обязательны' } satisfies ApiResponse);
+    const { name, email } = req.body as { name: string; email: string };
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    if (!name?.trim() || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) {
+      return res.status(400).json({ ok: false, error: 'Укажите имя сотрудника и действующий рабочий email' } satisfies ApiResponse);
     }
 
     const [firstName, ...rest] = name.trim().split(' ');
-    const tempPassword = password || randomTempPassword();
-    const resolvedEmail = email?.trim() || `${login.trim()}-${uid().slice(0, 4)}@dentvision.local`;
-
+    const tempPassword = randomTempPassword();
     const user = await prisma.user.create({
       data: {
         id: uid(),
-        email: resolvedEmail,
+        email: normalizedEmail,
         password: await hashPassword(tempPassword),
         firstName: firstName || name.trim(),
         lastName: rest.join(' ') || '',
@@ -571,10 +602,17 @@ adminRouter.post('/support', authenticate, requireSuperadmin, async (req: AuthRe
       },
     });
     await syncPersonFromSupportUser(user.id);
+    await writeAuditLog({
+      userId: req.user!.id, action: 'admin.support.created', entity: 'user', entityId: user.id,
+      details: { role: 'SUPPORT', email: normalizedEmail }, ip: req.ip || req.socket?.remoteAddress,
+    });
 
     res.status(201).json({ ok: true, data: { ...serializeUser(user), tempPassword } } satisfies ApiResponse);
   } catch (error) {
     console.error('[admin/support create]', error);
+    if ((error as { code?: string })?.code === 'P2002') {
+      return res.status(409).json({ ok: false, error: 'Пользователь с таким email уже существует' } satisfies ApiResponse);
+    }
     res.status(500).json({ ok: false, error: 'Failed to create support user' });
   }
 });
@@ -586,6 +624,16 @@ adminRouter.delete('/support/:id', authenticate, requireSuperadmin, async (req: 
     if (!user || user.role !== 'SUPPORT') {
       return res.status(404).json({ ok: false, error: 'Support user not found' } satisfies ApiResponse);
     }
+    const assignedOpenTickets = await prisma.supportTicket.count({
+      where: { assigneeUserId: id, status: { not: 'CLOSED' } },
+    });
+    if (assignedOpenTickets > 0) {
+      return res.status(409).json({ ok: false, error: 'Сначала переназначьте все открытые обращения сотрудника поддержки' } satisfies ApiResponse);
+    }
+    await writeAuditLog({
+      userId: req.user!.id, action: 'admin.support.deleted', entity: 'user', entityId: id,
+      details: { role: 'SUPPORT' }, ip: req.ip || req.socket?.remoteAddress,
+    });
     await prisma.user.delete({ where: { id } });
     res.json({ ok: true, data: { deleted: true } } satisfies ApiResponse);
   } catch (error) {
