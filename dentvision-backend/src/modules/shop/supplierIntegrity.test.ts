@@ -88,6 +88,7 @@ describe('shop supplier catalogue integrity', () => {
     const deliveryCalc = routeBlock("shopRouter.get('/delivery-calc',", "shopRouter.get('/delivery-preview'");
     const deliveryPreview = routeBlock("shopRouter.get('/delivery-preview',", "shopRouter.get('/products/:id/offers'");
     const reviews = routeBlock("shopRouter.get('/products/:productId/reviews'", "shopRouter.post('/product-presets/seed'");
+    const supplierDelete = routeBlock("shopRouter.delete('/suppliers/:id'", "// ─── PRODUCTS ADMIN");
 
     expect(listing).toContain('marketplaceSupplierVisibilityWhere()');
     expect(detail).toContain('isMarketplaceProductVisible(product)');
@@ -101,6 +102,9 @@ describe('shop supplier catalogue integrity', () => {
     expect(deliveryCalc).toContain('verifiedSupplierRelationWhere()');
     expect(deliveryPreview).toContain('marketplaceSupplierVisibilityWhere()');
     expect(reviews).toContain('isMarketplaceProductVisible(product)');
+    expect(supplierDelete).toContain('tx.product.updateMany');
+    expect(supplierDelete).toContain('data: { isActive: false }');
+    expect(supplierDelete).toContain('tx.supplier.delete');
     expect(listing).toContain('...(Array.isArray(where.AND) ? where.AND : [])');
   });
 
