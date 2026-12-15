@@ -193,17 +193,24 @@ export function getWorkspaceHomeTarget(source: WorkspaceHomeSource): WorkspaceHo
       const cashierRole = tokens.some((token) =>
         token === 'cashier' || token.endsWith('_cashier'),
       )
-      const financeOnlyRole = !cashierRole
-        && tokens.some((token) => token.includes('finance') || token === 'accountant')
-        && !tokens.some((token) => /(?:^|_)(owner|admin|manager|director|reception|operator|radiologist|technician|quality)$/.test(token))
+      const managementRole = tokens.some((token) =>
+        ['owner', 'org_owner', 'admin', 'org_admin', 'manager', 'director', 'diagnostic_owner', 'diagnostic_admin', 'diagnostic_manager'].includes(token),
+      )
+      const nonFinancialWorkRole = tokens.some((token) =>
+        token.includes('radiologist') || token.includes('radiology_technician')
+        || token.includes('operator') || token.includes('reception') || token.includes('quality'),
+      )
+      const financeOnlyRole = (
+        cashierRole || tokens.some((token) => token.includes('finance') || token === 'accountant')
+      ) && !managementRole && !nonFinancialWorkRole
       const qualityRole = tokens.some((token) => token.includes('quality'))
       const radiologyRole = tokens.some((token) => token.includes('radiologist') || token.includes('radiology_technician'))
       return {
         scopeType,
-        path: cashierRole
-          ? '/diagnostics/center?tab=cashier'
-          : financeOnlyRole
-            ? '/diagnostics/center?tab=finance'
+        path: financeOnlyRole
+          ? '/diagnostics/center?tab=finance'
+          : cashierRole
+            ? '/diagnostics/center?tab=cashier'
           : qualityRole
             ? '/diagnostics/results'
             : radiologyRole
@@ -407,9 +414,6 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
 
     if (financeOnly) {
       groups.push(group('diagnostic-finance', 'Финансовая работа', [
-        ...(cashierRoles
-          ? [item('cashier', 'Касса и оплаты', '/diagnostics/center?tab=cashier', 'diagnostics')]
-          : []),
         item('finance', 'Расчёты и выплаты', '/diagnostics/center?tab=finance', 'diagnostics'),
         item('analytics', 'Финансовая аналитика', '/diagnostics/statistics', 'diagnostics-statistics'),
       ]))
@@ -451,7 +455,7 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
     if (financeRoles || managementRoles) {
       groups.push(group('diagnostic-finance', 'Финансы и расчёты', [
         item('finance', 'Расчёты и выплаты', '/diagnostics/center?tab=finance', 'diagnostics'),
-        ...(ownerRoles ? [item('cashier', 'Касса', '/diagnostics/center?tab=cashier', 'diagnostics')] : []),
+        ...(ownerRoles || cashierRoles ? [item('cashier', 'Касса', '/diagnostics/center?tab=cashier', 'diagnostics')] : []),
       ]))
     }
     return groups
@@ -553,17 +557,19 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
     )
     const supplierFinance = supplierOwner || supplierManager
     return [
-      group('supplier-operations', 'Работа с заказами', [
+      group('supplier-operations', 'Заказы и товары', [
         item('sales', 'Заказы клиник', '/supplier?tab=sales', 'supplier'),
-        item('stock', 'Остатки на складах', '/supplier?tab=stock', 'supplier'),
         item('catalog', 'Каталог товаров', '/supplier?tab=catalog', 'supplier'),
+        item('stock', 'Остатки на складах', '/supplier?tab=stock', 'supplier'),
         item('returns', 'Возвраты и претензии', '/supplier?tab=returns', 'supplier'),
-        ...(supplierFinance ? [item('delivery', 'Зоны доставки', '/supplier?tab=delivery', 'supplier')] : []),
       ]),
-      group('supplier-growth', 'Развитие компании', [
-        item('ads', 'Продвижение', '/supplier?tab=ads', 'supplier'),
-        item('analytics', 'Аналитика спроса', '/supplier?tab=analytics', 'supplier'),
+      group('supplier-growth', 'Продвижение и аналитика', [
+        item('ads', 'Продвижение товаров', '/supplier?tab=ads', 'supplier'),
+        item('analytics', 'Спрос и продажи', '/supplier?tab=analytics', 'supplier'),
+      ]),
+      group('supplier-company', 'Профиль и условия продаж', [
         item('profile', 'Профиль компании', '/supplier?tab=profile', 'supplier'),
+        ...(supplierFinance ? [item('delivery', 'Зоны доставки', '/supplier?tab=delivery', 'supplier')] : []),
       ]),
       ...(supplierFinance ? [
         group('supplier-finance', 'Финансы', [
@@ -637,6 +643,14 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
   }
 
   return []
+}
+
+/** True when the role menu already contains the exact destination used by its workspace shortcut. */
+export function hasExactWorkspaceNavigationTarget(
+  groups: readonly WorkspaceNavigationGroup[],
+  target: string,
+): boolean {
+  return groups.some((entry) => entry.items.some((navigationItem) => navigationItem.path === target))
 }
 
 /** Match route and query-backed tabs without treating every query value as a different route. */

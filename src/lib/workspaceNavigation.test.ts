@@ -5,6 +5,7 @@ import {
   getDiagnosticsSettingsRedirect,
   getWorkspaceNavigationGroups,
   getWorkspaceTypeLabel,
+  hasExactWorkspaceNavigationTarget,
   isAcademyOwnerRole,
   isPartnerWorkspaceType,
   isCandidatePersonalRole,
@@ -733,5 +734,54 @@ describe('workspace type labels', () => {
 
   it('keeps an ambiguous mixed medical and dental membership at the generic laboratory label', () => {
     expect(getWorkspaceTypeLabel('LABORATORY', 'medical_lab_technician,dental_technician')).toBe('Лаборатория')
+  })
+})
+
+
+describe('partner workspace navigation clarity', () => {
+  it.each([
+    ['DIAGNOSTIC_CENTER', 'diagnostic_owner'],
+    ['DIAGNOSTIC_CENTER', 'diagnostic_quality'],
+    ['LABORATORY', 'medical_lab_owner'],
+    ['LABORATORY', 'medical_lab_finance'],
+    ['LABORATORY', 'dental_lab_owner'],
+    ['LABORATORY', 'dental_technician'],
+    ['EMPLOYER', 'employer_owner'],
+    ['PARTNER', 'partner'],
+  ])('does not add a separate home shortcut when %s / %s already has that destination in the role menu', (scope, role) => {
+    const home = getWorkspaceHomeTarget({ scopeType: scope, roleKey: role })
+    const groups = getWorkspaceNavigationGroups(scope, role)
+    expect(home).not.toBeNull()
+    expect(hasExactWorkspaceNavigationTarget(groups, home!.path)).toBe(true)
+  })
+
+  it('keeps the supplier overview shortcut because it is not the same as the sales tab', () => {
+    const home = getWorkspaceHomeTarget({ scopeType: 'SUPPLIER', roleKey: 'supplier.owner' })
+    const groups = getWorkspaceNavigationGroups('SUPPLIER', 'supplier.owner')
+    expect(home?.path).toBe('/supplier')
+    expect(hasExactWorkspaceNavigationTarget(groups, home!.path)).toBe(false)
+  })
+
+  it('sends a finance-only diagnostic cashier to settlements, not the patient cashier queue', () => {
+    const home = getWorkspaceHomeTarget({ scopeType: 'DIAGNOSTIC_CENTER', roleKey: 'diagnostic_cashier' })
+    const ids = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', 'diagnostic_cashier')
+      .flatMap((entry) => entry.items.map((item) => item.id))
+    expect(home?.path).toBe('/diagnostics/center?tab=finance')
+    expect(ids).toContain('finance')
+    expect(ids).not.toContain('cashier')
+  })
+
+  it('retains the cashier link for a combined role that also performs clinical work', () => {
+    const ids = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', 'diagnostic_radiologist,diagnostic_cashier')
+      .flatMap((entry) => entry.items.map((item) => item.id))
+    expect(ids).toContain('cashier')
+  })
+
+  it('groups supplier logistics with company sales conditions, not order execution', () => {
+    const groups = getWorkspaceNavigationGroups('SUPPLIER', 'supplier.owner')
+    expect(groups.find((group) => group.id === 'supplier-company')?.items.map((item) => item.id))
+      .toEqual(['profile', 'delivery'])
+    expect(groups.find((group) => group.id === 'supplier-operations')?.items.map((item) => item.id))
+      .toEqual(['sales', 'catalog', 'stock', 'returns'])
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canAccessSupplierWorkspaceTab, resolveSupplierWorkspaceTab } from './supplierWorkspaceNavigation';
+import { canAccessSupplierWorkspaceTab, isSupplierWorkspaceScope, resolveSupplierWorkspaceTab } from './supplierWorkspaceNavigation';
 
 describe('supplier workspace URL tabs', () => {
   it('keeps ordinary operational tabs available to supplier roles', () => {
@@ -32,5 +32,20 @@ describe('supplier workspace URL tabs', () => {
     expect(resolveSupplierWorkspaceTab('team', ' OWNER ')).toBe('team');
     expect(resolveSupplierWorkspaceTab('unknown', 'owner')).toBe('overview');
     expect(resolveSupplierWorkspaceTab(null, 'owner')).toBe('overview');
+  });
+});
+
+
+describe('supplier workspace scope compatibility', () => {
+  it('accepts both canonical supplier scope variants used by the application router', () => {
+    expect(isSupplierWorkspaceScope('SUPPLIER')).toBe(true);
+    expect(isSupplierWorkspaceScope('SUPPLIER_COMPANY')).toBe(true);
+    expect(isSupplierWorkspaceScope(' supplier_company ')).toBe(true);
+  });
+
+  it('does not treat unrelated partner workspaces as suppliers', () => {
+    for (const scope of ['DIAGNOSTIC_CENTER', 'LABORATORY', 'EMPLOYER', 'CLINIC', null, undefined]) {
+      expect(isSupplierWorkspaceScope(scope)).toBe(false);
+    }
   });
 });

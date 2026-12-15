@@ -1,3 +1,9 @@
+/** Supplier scope values accepted by the router and workspace switcher. */
+export function isSupplierWorkspaceScope(scopeType: unknown): boolean {
+  const normalized = String(scopeType || '').trim().toUpperCase()
+  return normalized === 'SUPPLIER' || normalized === 'SUPPLIER_COMPANY'
+}
+
 export type SupplierWorkspaceTab =
   | 'overview'
   | 'sales'

@@ -24,7 +24,7 @@ import SupplierTeamTab from './SupplierTeamTab';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { resolveSupplierWorkspaceRoleGuide } from '@/lib/supplierWorkspaceRoleGuide';
 import { getSupplierVerificationStatusLabel, isSupplierVerificationApproved } from '@/lib/supplierWorkspacePresentation';
-import { canAccessSupplierWorkspaceTab, resolveSupplierWorkspaceTab, type SupplierWorkspaceTab } from '@/lib/supplierWorkspaceNavigation';
+import { canAccessSupplierWorkspaceTab, isSupplierWorkspaceScope, resolveSupplierWorkspaceTab, type SupplierWorkspaceTab } from '@/lib/supplierWorkspaceNavigation';
 
 type TabId = SupplierWorkspaceTab
 type SupplierDisputeResponseType = 'ACKNOWLEDGE_RETURN_REQUEST' | 'CONTEST_RETURN_REQUEST'
@@ -235,7 +235,7 @@ export default function SupplierWorkspace() {
     try {
       let auth = useAuthStore.getState()
       let selectedContext = auth.workspaceContexts.find(
-        (workspace) => workspace.scopeType === 'SUPPLIER' && workspace.scopeId === scopeId,
+        (workspace) => isSupplierWorkspaceScope(workspace.scopeType) && workspace.scopeId === scopeId,
       )
 
       // Contexts can be created in this page after onboarding, so refresh the
@@ -245,13 +245,13 @@ export default function SupplierWorkspace() {
         const response = await api.getMyContexts()
         if (!isWorkspaceRequestCurrent(requestGenerationRef, generation)) return
         const supplierContexts = (response.contexts || []).filter(
-          (workspace: any) => workspace.scopeType === 'SUPPLIER',
+          (workspace: any) => isSupplierWorkspaceScope(workspace.scopeType),
         ) as SupplierCtx[]
         setContexts(supplierContexts)
         selectedContext = supplierContexts.find((workspace) => workspace.scopeId === scopeId) as any
       }
 
-      let accessToken = auth.activeWorkspace?.scopeType === 'SUPPLIER'
+      let accessToken = isSupplierWorkspaceScope(auth.activeWorkspace?.scopeType)
         && auth.activeWorkspace.scopeId === scopeId
         ? auth.token
         : null
@@ -291,11 +291,11 @@ export default function SupplierWorkspace() {
       try {
         const res = await api.getMyContexts()
         if (!isWorkspaceRequestCurrent(requestGenerationRef, generation)) return
-        const sup = (res.contexts || []).filter((c: any) => c.scopeType === 'SUPPLIER') as SupplierCtx[]
+        const sup = (res.contexts || []).filter((c: any) => isSupplierWorkspaceScope(c.scopeType)) as SupplierCtx[]
         setContexts(sup)
         const preferred = selectWorkspaceContext(sup, {
-          scopeId: activeWorkspace?.scopeType === 'SUPPLIER' ? activeWorkspace.scopeId : null,
-          organizationId: activeWorkspace?.scopeType === 'SUPPLIER' ? activeWorkspace.organizationId : null,
+          scopeId: isSupplierWorkspaceScope(activeWorkspace?.scopeType) ? activeWorkspace.scopeId : null,
+          organizationId: isSupplierWorkspaceScope(activeWorkspace?.scopeType) ? activeWorkspace.organizationId : null,
         })
         if (preferred) {
           void enterSupplier(preferred.scopeId)
@@ -314,14 +314,15 @@ export default function SupplierWorkspace() {
   useEffect(() => {
     const handleWorkspaceSwitch = (event: Event) => {
       const detail = (event as CustomEvent<{ id?: string; scopeId?: string; scopeType?: string }>).detail
-      if (detail?.scopeType !== 'SUPPLIER') {
+      if (!isSupplierWorkspaceScope(detail?.scopeType)) {
         beginWorkspaceRequest(requestGenerationRef)
         clearWorkspaceData()
         setLoading(false)
         return
       }
-      const prefix = 'SUPPLIER:'
-      const scopeId = detail.scopeId || (String(detail.id || '').startsWith(prefix) ? String(detail.id).slice(prefix.length) : '')
+      const eventId = String(detail.id || '')
+      const idMatch = /^(?:SUPPLIER|SUPPLIER_COMPANY):(.*)$/.exec(eventId)
+      const scopeId = detail.scopeId || idMatch?.[1] || ''
       if (scopeId) void enterSupplier(scopeId)
     }
     window.addEventListener('dentvision:workspace-switched', handleWorkspaceSwitch)
@@ -332,11 +333,11 @@ export default function SupplierWorkspace() {
     const generation = requestGenerationRef.current
     const res = await api.getMyContexts()
     if (!isWorkspaceRequestCurrent(requestGenerationRef, generation)) return
-    const sup = (res.contexts || []).filter((c: any) => c.scopeType === 'SUPPLIER') as SupplierCtx[]
+    const sup = (res.contexts || []).filter((c: any) => isSupplierWorkspaceScope(c.scopeType)) as SupplierCtx[]
     setContexts(sup)
     const preferred = selectWorkspaceContext(sup, {
-      scopeId: activeWorkspace?.scopeType === 'SUPPLIER' ? activeWorkspace.scopeId : null,
-      organizationId: activeWorkspace?.scopeType === 'SUPPLIER' ? activeWorkspace.organizationId : null,
+      scopeId: isSupplierWorkspaceScope(activeWorkspace?.scopeType) ? activeWorkspace.scopeId : null,
+      organizationId: isSupplierWorkspaceScope(activeWorkspace?.scopeType) ? activeWorkspace.organizationId : null,
     })
     if (preferred && isWorkspaceRequestCurrent(requestGenerationRef, generation)) {
       await enterSupplier(preferred.scopeId)
@@ -370,7 +371,7 @@ export default function SupplierWorkspace() {
   const canViewFinance = canAccessSupplierWorkspaceTab('finance', me?.myRole)
   const activeSupplierContext = contexts.find((context) => context.scopeId === String(me?.id || ''))
   const supplierOrganizationId = activeSupplierContext?.organizationId
-    || (activeWorkspace?.scopeType === 'SUPPLIER' ? activeWorkspace.organizationId : '')
+    || (isSupplierWorkspaceScope(activeWorkspace?.scopeType) ? activeWorkspace.organizationId : '')
     || ''
   const products = dash?.products || []
   const kpis = dash?.kpis || {}
@@ -720,7 +721,7 @@ export default function SupplierWorkspace() {
   }
 
   if (contexts.length > 0 && !token) {
-    const selectedSupplier = activeWorkspace?.scopeType === 'SUPPLIER'
+    const selectedSupplier = isSupplierWorkspaceScope(activeWorkspace?.scopeType)
     return (
       <div className="mx-auto max-w-[900px] space-y-4 overflow-x-hidden p-4 sm:p-6">
         <PageHeader
