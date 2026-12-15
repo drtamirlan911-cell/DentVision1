@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canReadLegacyAiActionDetails } from './aiActionVisibility.js';
+import { canReadAiActionAggregate, canReadLegacyAiActionDetails } from './aiActionVisibility.js';
 
 describe('legacy AI action detail visibility', () => {
   it('denies the global platform owner because legacy records may contain PHI', () => {
