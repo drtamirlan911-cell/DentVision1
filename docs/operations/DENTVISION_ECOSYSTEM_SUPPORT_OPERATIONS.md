@@ -120,7 +120,7 @@ Run Stage A against exact main and the active feature branch. Trace schema → A
 
 The current `SUPPORT` permission matrix is intentionally empty for clinic/platform data modules. The ticket center is separately authorized by the support API for authenticated `SUPPORT` and `SUPERADMIN` identities. This is intentional: ticket work must not depend on patient, billing, analytics or BI permissions.
 
-**Known scope limitation:** in this first-stage implementation, all active `SUPPORT` staff can read the support queue and ticket threads. Assignment records one accountable owner but does not yet restrict ticket reads to that assignee or a domain team. Do not describe assignment as a per-ticket privacy boundary. If the business needs case confidentiality by domain/team, add server-side team membership and ticket-level read/write policy before storing restricted evidence.
+**Current ticket boundary:** `SUPERADMIN` can read all cases. A `SUPPORT` employee can read unassigned cases (the shared triage queue) and cases assigned to their own account. Once a case is assigned to another employee, its detail, messages and mutations are denied to other Support accounts. Requesters continue to see only their own cases. This scope is enforced server-side on the queue, detail, reply and update endpoints. Unassigned cases are visible to every Support employee so that the queue can be triaged; do not put restricted evidence in an unassigned case. Domain/team-specific queue membership is not yet implemented.
 
 ### 15.2 Creating and removing a support employee
 
@@ -185,7 +185,7 @@ Clinical content must be handled only in the protected clinical workflow by appr
 | Control | Current evidence-backed state | Remaining gap |
 |---|---|---|
 | Support role least privilege | Implemented in backend role matrix; platform Support no longer inherits legacy platform PersonRole grants | Re-run exact-HEAD IAM tests and review every support-only endpoint |
-| Customer ticket ownership | Requesters can read only their own tickets; Support/Super Admin can use the queue | Support staff currently share queue visibility; team/assignee-level access is not enforced |
+| Customer ticket ownership | Requesters read only their own tickets; Support reads unassigned and own-assigned cases; Super Admin reads all; replies/updates/detail follow the same assignee boundary | Unassigned cases remain visible to all Support staff; team/domain-specific assignment groups are not implemented |
 | Queue workflow | Search, status/priority updates, staff assignment, category guidance and support-only playbook are present | Pagination UI, explicit next-update/SLA timer, internal notes and team/domain routing are not complete |
 | Support staff onboarding | Super Admin creates a Support account with work email; password is displayed once; audit event written | Secure invitation/activation, mandatory first-login reset, MFA/passkeys and formal deactivation state are not complete |
 | Privileged user account protection | Ordinary user API rejects Super Admin creation and blocks Super Admin detail/reset/delete; normal password reset applies password policy, expires sessions and audits | Step-up authentication, dual control for high-impact actions and dedicated privileged-account lifecycle UI remain |
