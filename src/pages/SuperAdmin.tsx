@@ -335,6 +335,45 @@ export default function SuperAdmin() {
                 <p className="text-xs text-txt-muted mt-1">все статусы кроме закрытых</p>
               </GlassCard>
             </div>
+            <div>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-txt-primary">Состояние экосистемы</h3>
+                <span className="text-xs text-txt-muted">Часовой пояс метрик: {s?.platformTimeZone || 'Asia/Almaty'}</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                <GlassCard padding="md">
+                  <h3 className="text-sm font-semibold text-txt-primary mb-2">Активные организации</h3>
+                  <p className="text-2xl font-bold text-txt-primary">{s?.activeOrganizations ?? '—'}</p>
+                  <p className="text-xs text-txt-muted mt-1">не архивированы</p>
+                </GlassCard>
+                <GlassCard padding="md">
+                  <h3 className="text-sm font-semibold text-txt-primary mb-2">Диагностические центры</h3>
+                  <p className="text-2xl font-bold text-txt-primary">{s?.activeDiagnosticCenters ?? '—'}</p>
+                  <p className="text-xs text-txt-muted mt-1">активные</p>
+                </GlassCard>
+                <GlassCard padding="md">
+                  <h3 className="text-sm font-semibold text-txt-primary mb-2">Медицинские лаборатории</h3>
+                  <p className="text-2xl font-bold text-txt-primary">{s?.activeMedicalLabs ?? '—'}</p>
+                  <p className="text-xs text-txt-muted mt-1">активные</p>
+                </GlassCard>
+                <GlassCard padding="md">
+                  <h3 className="text-sm font-semibold text-txt-primary mb-2">Поставщики</h3>
+                  <p className="text-2xl font-bold text-txt-primary">{s?.activeSuppliers ?? '—'}</p>
+                  <p className="text-xs text-txt-muted mt-1">проверены и допущены к работе</p>
+                </GlassCard>
+                <GlassCard padding="md">
+                  <h3 className="text-sm font-semibold text-txt-primary mb-2">Академии</h3>
+                  <p className="text-2xl font-bold text-txt-primary">{s?.academies ?? '—'}</p>
+                  <p className="text-xs text-txt-muted mt-1">зарегистрированные</p>
+                </GlassCard>
+                <GlassCard padding="md">
+                  <h3 className="text-sm font-semibold text-txt-primary mb-2">Super Admin операторы</h3>
+                  <p className="text-2xl font-bold text-txt-primary">{s?.activeSuperAdmins ?? '—'} / {s?.totalSuperAdmins ?? '—'}</p>
+                  <p className="text-xs text-txt-muted mt-1">активные / всего</p>
+                </GlassCard>
+              </div>
+            </div>
+            <p className="text-xs leading-5 text-txt-muted">Оценочный MRR рассчитывается по текущим активным тарифам клиник и прайс-листу платформы. Это не сумма фактически полученных платежей и не бухгалтерская выручка.</p>
           </div>
         );
       }
