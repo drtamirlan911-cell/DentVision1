@@ -154,11 +154,12 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
     const user = await prisma.user.findUnique({
       where: { id: payload.sub },
       select: {
-        id: true, email: true, firstName: true, lastName: true, role: true,
+        id: true, email: true, firstName: true, lastName: true, role: true, isActive: true,
         memberships: { select: { id: true, clinicId: true, role: true, branchId: true, branch: { select: { active: true } } } },
       },
     });
     if (!user) return res.status(401).json({ ok: false, error: 'Пользователь не найден' });
+    if (!user.isActive) return res.status(403).json({ ok: false, error: 'Учётная запись отключена. Обратитесь к владельцу платформы.', code: 'ACCOUNT_DISABLED' });
 
     setCsrfCookie(res);
     const guestByEmail = isGuestEmail(user.email);
@@ -203,7 +204,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
             '/api/auth/refresh',
             '/api/auth/logout',
           ].includes(requestPath);
-          if (person.organization.archivedAt && user.role !== 'SUPERADMIN' && !canRecoverArchivedContext) {
+          if (person.organization.archivedAt && !['SUPERADMIN', 'PLATFORM_OWNER'].includes(user.role) && !canRecoverArchivedContext) {
             return res.status(403).json({ ok: false, error: 'Контекст организации архивирован. Выберите другую организацию.', code: 'ORGANIZATION_ARCHIVED' });
           }
           const scopedRole = resolveActivePersonRole(person.personRoles, payload.organizationId);
