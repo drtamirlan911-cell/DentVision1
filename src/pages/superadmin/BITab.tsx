@@ -134,10 +134,9 @@ export default function BITab() {
   // (тариф, скидки, найм), поэтому неполноту нужно назвать вслух. Разбирать
   // девять секций по отдельности здесь ни к чему: важно одно — сказать, что
   // на экране не всё.
-  const biQueries = [
-    dashboardQuery, mrrQuery, churnQuery, ltvQuery, cacQuery,
-    unitEconomicsQuery, iinCoverageQuery, cashflowQuery, scenariosQuery,
-  ];
+  const biQueries = isPlatformOwner
+    ? [mrrQuery, churnQuery, ltvQuery, cacQuery, unitEconomicsQuery, iinCoverageQuery, cashflowQuery, scenariosQuery]
+    : [dashboardQuery, mrrQuery, churnQuery, ltvQuery, cacQuery, unitEconomicsQuery, iinCoverageQuery, cashflowQuery, scenariosQuery];
   const failedCount = biQueries.filter((q) => q.isError).length;
 
   const cfoChatMutation = useMutation({
