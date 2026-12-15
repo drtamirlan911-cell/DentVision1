@@ -607,7 +607,7 @@ export default function SuperAdmin() {
         )}
       </Modal>
 
-      <Modal open={supportModal} onClose={() => { setSupportModal(false); setNewSupportPw(null); }} title="Новый ассистент поддержки">
+      <Modal open={supportModal} onClose={() => { setSupportModal(false); setNewSupportPw(null); }} title="Новый сотрудник поддержки">
         {newSupportPw ? (
           <div className="space-y-4 max-w-full overflow-x-hidden">
             <div className="bg-success/10 border border-success/20 rounded-lg p-4 text-center">
@@ -639,7 +639,7 @@ export default function SuperAdmin() {
       </Modal>
 
       <Modal open={!!pwModal} onClose={() => { setPwModal(null); setPw(''); }} title={`Сброс пароля: ${pwModal?.name || ''}`}>
-        <form onSubmit={e => { e.preventDefault(); if (pw.length < 8 || !/[A-Za-zА-Яа-я]/.test(pw) || !/\\d/.test(pw)) { showToast('Минимум 8 символов: нужны буквы и цифры', 'warning'); return; } resetPw.mutate({ id: pwModal.id, password: pw }); }} className="space-y-4 max-w-full overflow-x-hidden">
+        <form onSubmit={e => { e.preventDefault(); if (pw.length < 8 || !/[A-Za-zА-Яа-я]/.test(pw) || !/\d/.test(pw)) { showToast('Минимум 8 символов: нужны буквы и цифры', 'warning'); return; } resetPw.mutate({ id: pwModal.id, password: pw }); }} className="space-y-4 max-w-full overflow-x-hidden">
           <div className="text-sm text-txt-secondary">Логин: <strong className="text-txt-primary font-mono">{pwModal?.login}</strong></div>
           <div className="relative">
             <Input label="Новый пароль *" type={showPw ? 'text' : 'password'} value={pw} onChange={e => setPw(e.target.value)} placeholder="Минимум 8 символов, буквы и цифры" required />
