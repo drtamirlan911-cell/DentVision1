@@ -140,13 +140,12 @@ describe('pagesForPermissions', () => {
     }
   });
 
-  it('keeps support out of clinic BI and operational workspaces', () => {
+  it('keeps support inside the ticket center and personal account surfaces', () => {
     const pages = pagesForCaller(permissionsForRole('SUPPORT'), 'SUPPORT');
-    expect(pages).not.toContain('admin');
-    expect(pages).toContain('analytics');
-    expect(pages).not.toContain('bi');
-    expect(pages).not.toContain('schedule');
-    expect(pages).not.toContain('patients');
+    expect(pages).toEqual(['profile', 'settings', 'help', 'notifications']);
+    for (const page of ['admin', 'analytics', 'bi', 'schedule', 'patients', 'finance', 'cashier', 'inventory', 'lab', 'clinic-settings']) {
+      expect(pages).not.toContain(page);
+    }
   });
 
   it('keeps partner referral queues distinct from clinic referral creation', () => {
