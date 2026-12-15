@@ -59,6 +59,7 @@ export type IamPermission = (typeof IAM_PERMISSIONS)[keyof typeof IAM_PERMISSION
  */
 export const BACKEND_ROLES = [
   'SUPERADMIN',
+  'PLATFORM_OWNER',
   'OWNER',
   'DIRECTOR',
   'ADMIN',
