@@ -11,3 +11,18 @@ export function canReadLegacyAiActionDetails(
 ): boolean {
   return String(role || '').toUpperCase() === 'SUPERADMIN' || Boolean(clinicId);
 }
+
+/**
+ * Aggregate-only AI counters may be read by a verified clinic user, the
+ * platform owner, or Super Admin. Unscoped ordinary accounts must not infer
+ * platform-wide adoption from this endpoint.
+ */
+export function canReadAiActionAggregate(
+  role: string | null | undefined,
+  clinicId: string | null | undefined,
+): boolean {
+  const normalized = String(role || '').toUpperCase();
+  return normalized === 'SUPERADMIN'
+    || (normalized === 'PLATFORM_OWNER' && !clinicId)
+    || Boolean(clinicId);
+}

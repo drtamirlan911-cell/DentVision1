@@ -26,7 +26,7 @@ import {
   type ConsentAudience,
 } from './consent.catalog.js';
 import { auditFromReq } from './audit.service.js';
-import { canReadLegacyAiActionDetails } from './aiActionVisibility.js';
+import { canReadAiActionAggregate, canReadLegacyAiActionDetails } from './aiActionVisibility.js';
 
 export const complianceRouter = Router();
 complianceRouter.use(authenticate);
@@ -204,7 +204,11 @@ complianceRouter.post('/ai/:id/confirm', requirePermission('medical.write'), loa
 complianceRouter.get('/ai/stats', async (req: AuthRequest, res) => {
   try {
     const isSuper = req.user!.role === 'SUPERADMIN';
-    const clinicId = isSuper ? undefined : req.user!.clinicId || undefined;
+    if (!canReadAiActionAggregate(req.user!.role, req.user!.clinicId)) {
+      return res.status(403).json({ ok: false, error: 'Для просмотра статистики AI требуется контекст клиники' } satisfies ApiResponse);
+    }
+    const isGlobalOwner = req.user!.role === 'PLATFORM_OWNER' && !req.user!.clinicId;
+    const clinicId = isSuper || isGlobalOwner ? undefined : req.user!.clinicId || undefined;
     const scope = clinicId ? { OR: [
       { patient: { clinicId } },
       { patientId: null, user: { memberships: { some: { clinicId } } } },

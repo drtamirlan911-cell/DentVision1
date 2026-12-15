@@ -20,3 +20,19 @@ describe('legacy AI action detail visibility', () => {
     expect(canReadLegacyAiActionDetails('SUPERADMIN', null)).toBe(true);
   });
 });
+
+describe('AI action aggregate visibility', () => {
+  it('allows platform owner to read aggregate-only platform counts', () => {
+    expect(canReadAiActionAggregate('PLATFORM_OWNER', null)).toBe(true);
+  });
+
+  it('denies unscoped non-platform accounts from platform-wide counters', () => {
+    expect(canReadAiActionAggregate('DOCTOR', null)).toBe(false);
+    expect(canReadAiActionAggregate('DIAGNOSTIC_OWNER', null)).toBe(false);
+  });
+
+  it('allows clinic-scoped users and explicit Super Admin', () => {
+    expect(canReadAiActionAggregate('DOCTOR', 'clinic-1')).toBe(true);
+    expect(canReadAiActionAggregate('SUPERADMIN', null)).toBe(true);
+  });
+});
