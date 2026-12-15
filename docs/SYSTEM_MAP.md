@@ -46,8 +46,8 @@ Identity -> Active Workspace -> Organization -> Branch -> Role -> Permission -> 
 | /api/lecturers | lecturersRouter | 6 | 2 |
 | /api/ai | aiRouter | 23 | 2 |
 | /api/guest | guestRouter | 2 | 2 |
-| /api/analytics | analyticsRouter | 4 | 4 |
 | /api/analytics | ecosystemRouter | 1 | 1 |
+| /api/analytics | analyticsRouter | 4 | 4 |
 | /api/compliance | complianceRouter | 14 | 2 |
 | /api/notifications | notificationsRouter | 9 | 0 |
 | /api/files | filesRouter | 8 | 1 |
