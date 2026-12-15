@@ -1652,6 +1652,12 @@ shopRouter.delete('/suppliers/:id', authenticate, requireSuperadmin, async (req:
         where: { supplierId },
         data: { isActive: false },
       });
+      // Supplier-owned promotions become supplierless on deletion; retire
+      // them first so they cannot reappear as platform-wide promotions.
+      await tx.shopPromotion.updateMany({
+        where: { supplierId },
+        data: { isActive: false },
+      });
       await tx.supplier.delete({ where: { id: supplierId } });
     });
     res.json({ ok: true });
