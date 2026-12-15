@@ -94,7 +94,7 @@ const PARTNER_ROLE_LABELS: Record<string, string> = {
 };
 
 export const PLATFORM_ROLES: Record<string, RoleConfig> = {
-  platform_owner: { label: 'Владелец платформы', icon: '👑', pages: ['admin', 'audit', 'agent-activity', 'settings', 'security', 'quality', 'platform-finance', 'ai-governance', 'profile', 'help', 'notifications'], canSeeSalary: false, canSeeSuperAdmin: true, canAddStaff: false, canSeeAudit: true, canBackup: false, canManageClinicSettings: false, canManageFinance: false },
+  platform_owner: { label: 'Владелец платформы', icon: '👑', pages: ['admin', 'audit', 'agent-activity', 'settings', 'security', 'quality', 'bi', 'profile', 'help', 'notifications'], canSeeSalary: false, canSeeSuperAdmin: true, canAddStaff: false, canSeeAudit: true, canBackup: false, canManageClinicSettings: false, canManageFinance: false },
   superadmin: { label: 'Super Admin', icon: '⚙️', pages: ['admin', 'audit', 'agent-activity', 'ai-approvals', 'backup', 'analytics', 'settings', 'security', 'quality', 'diagnostics', 'diagnostics-centers', 'diagnostics-labs', 'platform-finance', 'ai-governance', 'support', 'profile', 'bi', 'help', 'notifications'], canSeeSalary: false, canSeeSuperAdmin: true, canAddStaff: false, canSeeAudit: true, canBackup: true, canManageClinicSettings: true, canManageFinance: true },
   support: { label: 'Поддержка', icon: '🛟', pages: ['help', 'settings', 'profile', 'notifications'] },
   developer: { label: 'Разработчик', icon: '🛠️', pages: ['admin', 'quality', 'analytics', 'settings', 'audit', 'agent-activity', 'ai-approvals', 'backup', 'profile', 'security'] },
