@@ -1643,7 +1643,17 @@ shopRouter.post('/suppliers', authenticate, requireSuperadmin, async (req: AuthR
 
 shopRouter.delete('/suppliers/:id', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
   try {
-    await prisma.supplier.delete({ where: { id: req.params.id as string } });
+    const supplierId = String(req.params.id);
+    await prisma.$transaction(async (tx) => {
+      // Product.supplierId uses SetNull on supplier deletion. Retire the
+      // supplier's live catalogue first so own-brand supplier SKUs cannot
+      // become publicly visible as supplierless platform products.
+      await tx.product.updateMany({
+        where: { supplierId },
+        data: { isActive: false },
+      });
+      await tx.supplier.delete({ where: { id: supplierId } });
+    });
     res.json({ ok: true });
   } catch (e: any) { res.status(e.code === 'P2025' ? 404 : 500).json({ ok: false, error: 'Failed to delete supplier' }); }
 });
