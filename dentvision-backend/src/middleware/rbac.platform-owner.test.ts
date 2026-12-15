@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { requireBiDashboardAccess, requireMinRole, requirePlatformAdmin, requirePlatformOwner, requireSuperAdminOperator, requireSuperadmin } from './rbac.js';
 
 function request(role: string) {
-  return { user: { id: 'test-user', role } } as any;
+  return { method: 'GET', path: '/dashboard', user: { id: 'test-user', role } } as any;
 }
 
 function response() {
