@@ -2,7 +2,7 @@ import type { Response, NextFunction } from 'express';
 import prisma from '../lib/prisma.js';
 import type { AuthRequest } from '../types/index.js';
 import type { UserRole } from '@prisma/client';
-import { permissionsSatisfy, roleHasPermission, LEGACY_KEY_MAP, type PermissionKey } from '../lib/permissions.js';
+import { isPlatformPrivilegedRole, permissionsSatisfy, roleHasPermission, LEGACY_KEY_MAP, type PermissionKey } from '../lib/permissions.js';
 import { resolveUserPermissionPolicy } from '../lib/resolvePermissions.js';
 
 const ROLE_HIERARCHY: Record<string, number> = {
