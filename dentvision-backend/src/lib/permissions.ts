@@ -151,14 +151,10 @@ const MATRIX: Record<string, RoleMatrixRow> = {
     academy:      ['read'],
   },
 
-  SUPPORT: {
-    patients:     ['read'],
-    appointments: ['read'],
-    billing:      ['read'],
-    bi:           ['read'],
-    shop:         ['read'],
-    analytics:    ['read'],
-  },
+  // Platform support operates through the ticket API only. It receives no
+  // clinic, patient, billing, BI, marketplace, or analytics permissions.
+  // Ticket access is enforced separately by the support module policy.
+  SUPPORT: {},
 };
 
 // ─── Generate PermissionKey[] from the matrix ───
@@ -434,11 +430,10 @@ export function pagesForCaller(permissions: readonly string[], role: string | nu
     ]));
   }
 
-  // Support can open its support/admin and analytics surfaces, but its
-  // read-oriented API grants must not make clinic BI, schedule, lab, or inventory
-  // workspaces visible.
+  // Support staff use the dedicated ticket center. They do not need the
+  // global analytics page or any clinic operational workspace to assist users.
   if (resolvedRole === 'SUPPORT') {
-    return ['profile', 'settings', 'help', 'notifications', 'analytics'];
+    return ['profile', 'settings', 'help', 'notifications'];
   }
 
   const partnerFamily = partnerPageFamily(resolvedRole);
