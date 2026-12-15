@@ -1,27 +1,87 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
   assertCheckoutSupplierEligibility,
+  isMarketplaceProductVisible,
   isSupplierEligibleForCheckout,
+  isSupplierEligibleForPublicCatalog,
+  marketplaceSupplierVisibilityWhere,
 } from './supplierIntegrity.js';
 
-describe('shop supplier checkout integrity', () => {
-  it('allows only verified and official partners', () => {
+const shopRoutes = readFileSync(
+  resolve(process.cwd(), 'dentvision-backend/src/modules/shop/shop.routes.ts'),
+  'utf8',
+);
+
+function routeBlock(start: string, end: string): string {
+  const startAt = shopRoutes.indexOf(start);
+  if (startAt < 0) throw new Error(`Missing route: ${start}`);
+  const endAt = shopRoutes.indexOf(end, startAt + start.length);
+  if (endAt < 0) throw new Error(`Missing route end: ${end}`);
+  return shopRoutes.slice(startAt, endAt);
+}
+
+describe('shop supplier catalogue integrity', () => {
+  it('publishes supplier-owned products only for active verified or official suppliers', () => {
+    expect(isSupplierEligibleForPublicCatalog('verified', true)).toBe(true);
+    expect(isSupplierEligibleForPublicCatalog('official_partner', true)).toBe(true);
+    expect(isSupplierEligibleForPublicCatalog('pending', true)).toBe(false);
+    expect(isSupplierEligibleForPublicCatalog('documents_review', true)).toBe(false);
+    expect(isSupplierEligibleForPublicCatalog('suspended', true)).toBe(false);
+    expect(isSupplierEligibleForPublicCatalog('verified', false)).toBe(false);
+    expect(isSupplierEligibleForPublicCatalog(null, true)).toBe(false);
+  });
+
+  it('keeps platform-curated products and hides supplier-owned products with a missing or ineligible supplier', () => {
+    expect(isMarketplaceProductVisible({ supplierId: null })).toBe(true);
+    expect(isMarketplaceProductVisible({ supplierId: 'supplier-1', supplier: null })).toBe(false);
+    expect(isMarketplaceProductVisible({ supplierId: 'supplier-1', supplier: { status: 'pending', isActive: true } })).toBe(false);
+    expect(isMarketplaceProductVisible({ supplierId: 'supplier-1', supplier: { status: 'verified', isActive: false } })).toBe(false);
+    expect(isMarketplaceProductVisible({ supplierId: 'supplier-1', supplier: { status: 'verified', isActive: true } })).toBe(true);
+  });
+
+  it('builds a fail-closed supplier relation filter without hiding the platform-owned catalogue', () => {
+    expect(marketplaceSupplierVisibilityWhere()).toEqual({
+      OR: [
+        { supplierId: null },
+        { supplier: { is: { isActive: true, status: { in: ['verified', 'official_partner'] } } } },
+      ],
+    });
+  });
+
+  it('keeps checkout stricter than the public catalogue and requires an active supplier', () => {
     expect(isSupplierEligibleForCheckout('verified')).toBe(true);
     expect(isSupplierEligibleForCheckout('official_partner')).toBe(true);
     expect(isSupplierEligibleForCheckout('pending')).toBe(false);
-    expect(isSupplierEligibleForCheckout('documents_review')).toBe(false);
-    expect(isSupplierEligibleForCheckout('suspended')).toBe(false);
-    expect(isSupplierEligibleForCheckout(null)).toBe(false);
-  });
-
-  it('requires a supplier for normal checkout', () => {
-    expect(() => assertCheckoutSupplierEligibility('verified', 'supplier-1')).not.toThrow();
+    expect(() => assertCheckoutSupplierEligibility('verified', 'supplier-1', false, true)).not.toThrow();
     expect(() => assertCheckoutSupplierEligibility('pending', 'supplier-1')).toThrow('CHECKOUT_SUPPLIER_NOT_ELIGIBLE');
+    expect(() => assertCheckoutSupplierEligibility('verified', 'supplier-1', false, false)).toThrow('CHECKOUT_SUPPLIER_NOT_ELIGIBLE');
     expect(() => assertCheckoutSupplierEligibility('verified', null)).toThrow('CHECKOUT_SUPPLIER_REQUIRED');
-  });
-
-  it('allows explicitly platform-owned products without a supplier', () => {
     expect(() => assertCheckoutSupplierEligibility(null, null, true)).not.toThrow();
     expect(() => assertCheckoutSupplierEligibility(null, null, false)).toThrow('CHECKOUT_SUPPLIER_REQUIRED');
+  });
+
+  it('applies the same verification filter to listing, detail, recommendations, category, offers and delivery preview', () => {
+    const listing = routeBlock("shopRouter.get('/products',", "shopRouter.get('/products/:id'");
+    const detail = routeBlock("shopRouter.get('/products/:id',", "shopRouter.post('/orders'");
+    const offers = routeBlock("shopRouter.get('/products/:id/offers',", "shopRouter.post('/products', authenticate");
+    const recommendations = routeBlock("shopRouter.get('/recommendations',", "shopRouter.get('/categories/:slug'");
+    const category = routeBlock("shopRouter.get('/categories/:slug',", "shopRouter.get('/spec-templates'");
+    const deliveryPreview = routeBlock("shopRouter.get('/delivery-preview',", "shopRouter.get('/products/:id/offers'");
+
+    expect(listing).toContain('marketplaceSupplierVisibilityWhere()');
+    expect(detail).toContain('isMarketplaceProductVisible(product)');
+    expect(offers).toContain('isMarketplaceProductVisible(product)');
+    expect(offers).toContain('marketplaceSupplierVisibilityWhere()');
+    expect(recommendations).toContain('marketplaceSupplierVisibilityWhere()');
+    expect(category).toContain('marketplaceSupplierVisibilityWhere()');
+    expect(deliveryPreview).toContain('marketplaceSupplierVisibilityWhere()');
+  });
+
+  it('includes the supplier active state in the canonical checkout boundary', () => {
+    const checkout = shopRoutes.slice(shopRoutes.indexOf("shopRouter.post('/orders'"), shopRoutes.indexOf("shopRouter.get('/orders'"));
+    expect(checkout).toContain('isActive: true');
+    expect(checkout).toContain('p.supplier?.isActive');
   });
 });
