@@ -210,6 +210,28 @@ test.describe('Ecosystem support API', () => {
 
   test('SUPPORT-E2E-006: assigned cases are visible only to the owner and Super Admin', async () => {
     const ticket = await createTicket(ownerA);
+    const adminSupportResponse = await superAdmin.context.get('/api/admin/support', {
+      headers: auth(superAdmin.token),
+    });
+    expect(adminSupportResponse.status()).toBe(200);
+    const adminSupportBody = await adminSupportResponse.json();
+    const adminSupportList = adminSupportBody.data ?? adminSupportBody;
+    const firstSupportIdentity = adminSupportList.find((person: { email: string }) => person.email === 'support@test.com');
+    expect(firstSupportIdentity?.id).toBeTruthy();
+
+    const firstReply = await support.context.post('/api/support/tickets/' + ticket.id + '/messages', {
+      headers: auth(support.token),
+      data: { body: 'The support team has received your request and is reviewing the reported workflow.' },
+    });
+    expect(firstReply.status()).toBe(201);
+    const claimedDetailResponse = await support.context.get('/api/support/tickets/' + ticket.id, {
+      headers: auth(support.token),
+    });
+    expect(claimedDetailResponse.status()).toBe(200);
+    const claimedDetailBody = await claimedDetailResponse.json();
+    const claimedTicket = claimedDetailBody.data ?? claimedDetailBody;
+    expect(claimedTicket.assigneeUserId).toBe(firstSupportIdentity.id);
+
     const email = 'support-assignment-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '@test.invalid';
     const createResponse = await superAdmin.context.post('/api/admin/support', {
       headers: auth(superAdmin.token),
@@ -271,15 +293,6 @@ test.describe('Ecosystem support API', () => {
         headers: auth(superAdmin.token),
       });
       expect(rootDetail.status()).toBe(200);
-
-      const adminSupportResponse = await superAdmin.context.get('/api/admin/support', {
-        headers: auth(superAdmin.token),
-      });
-      expect(adminSupportResponse.status()).toBe(200);
-      const adminSupportBody = await adminSupportResponse.json();
-      const adminSupportList = adminSupportBody.data ?? adminSupportBody;
-      const firstSupportIdentity = adminSupportList.find((person: { email: string }) => person.email === 'support@test.com');
-      expect(firstSupportIdentity?.id).toBeTruthy();
 
       const closeAndReturn = await superAdmin.context.patch('/api/support/tickets/' + ticket.id, {
         headers: auth(superAdmin.token),
