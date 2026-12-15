@@ -310,14 +310,26 @@ adminRouter.put('/clinics/:id', authenticate, requireSuperadmin, async (req: Aut
 });
 
 adminRouter.delete('/clinics/:id', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
-  try {
-    const { id } = req.params as { id: string };
-    await prisma.clinic.delete({ where: { id } });
-    res.json({ ok: true, data: { deleted: true } } satisfies ApiResponse);
-  } catch (error) {
-    console.error('[admin/clinics delete]', error);
-    res.status(500).json({ ok: false, error: 'Failed to delete clinic' });
-  }
+  const { id } = req.params as { id: string };
+  const clinic = await prisma.clinic.findUnique({ where: { id }, select: { id: true, name: true } });
+  if (!clinic) return res.status(404).json({ ok: false, error: 'Clinic not found' } satisfies ApiResponse);
+
+  // Permanent deletion is not a routine platform-admin action. Use suspension
+  // for immediate containment; a reviewed archival/retention workflow must own
+  // permanent erasure so finance, legal and clinical records cannot disappear.
+  await writeAuditLog({
+    userId: req.user!.id,
+    action: 'admin.clinic.permanent_delete_blocked',
+    entity: 'clinic',
+    entityId: id,
+    details: { reason: 'reviewed_data_erasure_workflow_required' },
+    ip: req.ip || req.socket?.remoteAddress,
+  });
+  return res.status(409).json({
+    ok: false,
+    error: 'Постоянное удаление клиники отключено. Для немедленного ограничения доступа используйте блокировку; архивирование и удаление данных выполняются только через отдельную проверяемую процедуру.',
+    code: 'CLINIC_ERASURE_WORKFLOW_REQUIRED',
+  } satisfies ApiResponse);
 });
 
 adminRouter.patch('/clinics/:id/toggle', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
