@@ -243,9 +243,18 @@ test.describe('Ecosystem support API', () => {
       });
       expect(rootDetail.status()).toBe(200);
 
+      const staffResponse = await support.context.get('/api/support/staff', {
+        headers: auth(support.token),
+      });
+      expect(staffResponse.status()).toBe(200);
+      const staffBody = await staffResponse.json();
+      const staffList = staffBody.data ?? staffBody;
+      const firstSupportIdentity = staffList.find((person: { email: string }) => person.email === 'support@test.com');
+      expect(firstSupportIdentity?.id).toBeTruthy();
+
       const closeAndReturn = await superAdmin.context.patch('/api/support/tickets/' + ticket.id, {
         headers: auth(superAdmin.token),
-        data: { status: 'CLOSED', assigneeUserId: support.token ? (await support.context.get('/api/auth/me', { headers: auth(support.token) })).json().then((body: any) => (body.data ?? body).user?.id ?? (body.data ?? body).id) : null },
+        data: { status: 'CLOSED', assigneeUserId: firstSupportIdentity.id },
       });
       expect(closeAndReturn.status()).toBe(200);
       const secondaryAfterHandoff = await secondSupport.context.get('/api/support/tickets/' + ticket.id, {
