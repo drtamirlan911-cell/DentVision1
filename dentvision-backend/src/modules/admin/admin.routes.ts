@@ -122,8 +122,15 @@ adminRouter.get('/test-accounts', (req, res) => {
 adminRouter.get('/stats', authenticate, requireSuperadmin, async (_req: AuthRequest, res) => {
   try {
     const now = new Date();
+    const startOfToday = new Date(now);
+    startOfToday.setUTCHours(0, 0, 0, 0);
+    const startOfTomorrow = new Date(startOfToday.getTime() + 24 * 60 * 60 * 1000);
+    const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     const in14d = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
-    const [totalClinics, activeClinics, totalUsers, expiringSoon, activeSubs] = await Promise.all([
+    const [
+      totalClinics, activeClinics, totalUsers, expiringSoon, activeSubs,
+      todayAppointments, newClinicsThisMonth, supportActive, openSupportTickets,
+    ] = await Promise.all([
       prisma.clinic.count(),
       prisma.clinic.count({ where: { active: true } }),
       prisma.user.count(),
@@ -131,6 +138,10 @@ adminRouter.get('/stats', authenticate, requireSuperadmin, async (_req: AuthRequ
         where: { ownerType: 'CLINIC', status: 'active', periodEnd: { gte: now, lte: in14d } },
       }),
       prisma.subscription.findMany({ where: { ownerType: 'CLINIC', status: 'active' }, select: { plan: true } }),
+      prisma.appointment.count({ where: { date: { gte: startOfToday, lt: startOfTomorrow } } }),
+      prisma.clinic.count({ where: { createdAt: { gte: startOfMonth } } }),
+      prisma.user.count({ where: { role: 'SUPPORT', isActive: true } }),
+      prisma.supportTicket.count({ where: { status: { not: 'CLOSED' } } }),
     ]);
     const PRICE: Record<string, number> = { free: 0, starter: 15000, professional: 35000, enterprise: 150000 };
     const mrr = activeSubs.reduce((s, x) => s + (PRICE[x.plan] || 0), 0);
@@ -144,6 +155,11 @@ adminRouter.get('/stats', authenticate, requireSuperadmin, async (_req: AuthRequ
         expiringSoon,
         totalUsers,
         mrr,
+        todayAppointments,
+        newClinicsThisMonth,
+        supportActive,
+        openSupportTickets,
+        mrrBasis: 'active_clinic_subscriptions_by_current_plan_price',
       },
     } satisfies ApiResponse);
   } catch (error) {
