@@ -99,13 +99,13 @@ describe('dotted diagnostic-center role navigation compatibility', () => {
     const home = getWorkspaceHomeTarget({ scopeType: 'DIAGNOSTIC_CENTER', roleKey: 'diagnostic.owner' })
     expect(home?.path).toBe('/diagnostics/center?tab=worklist')
     expect(items.map((item) => item.id)).toEqual(expect.arrayContaining([
-      'queue', 'referrals', 'results', 'calendar', 'analytics', 'settings', 'finance',
+      'queue', 'referrals', 'results', 'calendar', 'analytics', 'finance',
     ]))
   })
 
   it('keeps diagnostic admin away from the clinical cashier while exposing permitted management', () => {
     const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', 'diagnostic.admin').flatMap((group) => group.items)
-    expect(items.map((item) => item.id)).toContain('settings')
+    expect(items.map((item) => item.id)).not.toContain('settings')
     expect(items.map((item) => item.id)).toContain('calendar')
     expect(items.map((item) => item.id)).not.toContain('cashier')
   })

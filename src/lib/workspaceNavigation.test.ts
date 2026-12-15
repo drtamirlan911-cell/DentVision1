@@ -491,7 +491,7 @@ describe('role-aware workspace navigation', () => {
   it('shows operational work and finance to a diagnostic-centre owner', () => {
     const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', 'diagnostic_owner').flatMap((entry) => entry.items)
     expect(items.map((entry) => entry.id)).toEqual(expect.arrayContaining([
-      'queue', 'referrals', 'results', 'calendar', 'analytics', 'settings', 'finance', 'cashier',
+      'queue', 'referrals', 'results', 'calendar', 'analytics', 'finance', 'cashier',
     ]))
   })
 
@@ -550,7 +550,7 @@ describe('role-aware workspace navigation', () => {
   it('does not expose the diagnostic cashier to an admin with billing read but no billing manage', () => {
     const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', 'diagnostic_admin').flatMap((entry) => entry.items)
     expect(items.some((entry) => entry.id === 'cashier')).toBe(false)
-    expect(items.some((entry) => entry.id === 'settings')).toBe(true)
+    expect(items.some((entry) => entry.id === 'settings')).toBe(false)
   })
 
   it('directs diagnostic quality staff to results and analytics, not reception tasks', () => {
@@ -735,5 +735,15 @@ describe('workspace type labels', () => {
 
   it('keeps an ambiguous mixed medical and dental membership at the generic laboratory label', () => {
     expect(getWorkspaceTypeLabel('LABORATORY', 'medical_lab_technician,dental_technician')).toBe('Лаборатория')
+  })
+})
+
+
+describe('diagnostic partner settings navigation', () => {
+  it.each(['diagnostic_owner', 'diagnostic_admin'])('does not expose clinic-only settings to %s', (role) => {
+    const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', role).flatMap((entry) => entry.items)
+    expect(items.some((item) => item.id === 'settings')).toBe(false)
+    expect(items.some((item) => item.id === 'calendar')).toBe(true)
+    expect(items.some((item) => item.id === 'analytics')).toBe(true)
   })
 })
