@@ -95,6 +95,7 @@ shopRouter.get('/products', optionalAuth, async (req, res) => {
       const searchOr = where.OR;
       delete where.OR;
       where.AND = [
+        ...(Array.isArray(where.AND) ? where.AND : []),
         ...(Array.isArray(searchOr) ? [{ OR: searchOr }] : []),
         {
           OR: [
