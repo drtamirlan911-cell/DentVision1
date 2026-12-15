@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import bcrypt from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
 
 const prisma = new PrismaClient();
@@ -48,7 +49,7 @@ async function main() {
         data: {
           id: randomUUID(),
           email,
-          password: password!,
+          password: await bcrypt.hash(password!, 12),
           firstName: (process.env.PLATFORM_OWNER_FIRST_NAME || 'Platform').trim(),
           lastName: (process.env.PLATFORM_OWNER_LAST_NAME || 'Owner').trim(),
           role: 'PLATFORM_OWNER',

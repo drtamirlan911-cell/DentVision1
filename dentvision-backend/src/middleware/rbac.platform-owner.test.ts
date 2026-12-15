@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { requireMinRole, requirePlatformAdmin, requirePlatformOwner, requireSuperAdminOperator, requireSuperadmin } from './rbac.js';
+import { requireBiDashboardAccess, requireMinRole, requirePlatformAdmin, requirePlatformOwner, requireSuperAdminOperator, requireSuperadmin } from './rbac.js';
 
 function request(role: string) {
   return { user: { id: 'test-user', role } } as any;
@@ -31,6 +31,17 @@ describe('platform owner / tenant role boundary', () => {
     const next = vi.fn();
 
     requireMinRole('PLATFORM_OWNER' as any)(req, res, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(res.status).not.toHaveBeenCalled();
+  });
+
+  it('allows PLATFORM_OWNER to read the aggregate BI dashboard through a dedicated exception', () => {
+    const req = request('PLATFORM_OWNER');
+    const res = response();
+    const next = vi.fn();
+
+    requireBiDashboardAccess(req, res, next);
 
     expect(next).toHaveBeenCalledTimes(1);
     expect(res.status).not.toHaveBeenCalled();

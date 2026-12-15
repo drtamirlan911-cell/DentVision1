@@ -160,9 +160,6 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
       },
     });
     if (!user) return res.status(401).json({ ok: false, error: 'Пользователь не найден' });
-    if (!user.isActive) return res.status(403).json({ ok: false, error: 'Учётная запись отключена. Обратитесь к владельцу платформы.', code: 'ACCOUNT_DISABLED' });
-
-    setCsrfCookie(res);
     const guestByEmail = isGuestEmail(user.email);
     if (!guestByEmail) {
       if (!payload.sessionId) return res.status(401).json({ ok: false, error: 'Сессия отсутствует или недействительна' });
@@ -173,6 +170,9 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
         return res.status(401).json({ ok: false, error: 'Unable to verify session' });
       }
     }
+
+    if (!user.isActive) return res.status(403).json({ ok: false, error: 'Учётная запись отключена. Обратитесь к владельцу платформы.', code: 'ACCOUNT_DISABLED' });
+    setCsrfCookie(res);
 
     const hasMembership = (user.memberships?.length || 0) > 0;
     const isGuest = guestByEmail && !hasMembership;
