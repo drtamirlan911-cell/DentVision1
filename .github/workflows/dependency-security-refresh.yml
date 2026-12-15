@@ -1,0 +1,53 @@
+name: Dependency Security Lockfile Refresh (temporary)
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - .github/workflows/dependency-security-refresh.yml
+permissions:
+  contents: write
+jobs:
+  refresh-lockfiles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Use stable npm 10 lockfile resolver
+        run: |
+          npm install --global npm@10.9.4
+          npm --version
+      - name: Rebuild root lockfile with peer dependencies
+        run: rm -f package-lock.json && npm install --package-lock-only --ignore-scripts --no-fund --force
+      - name: Rebuild backend lockfile with peer dependencies
+        run: rm -f package-lock.json && npm install --package-lock-only --ignore-scripts --no-fund --force
+        working-directory: dentvision-backend
+      - name: Capture refreshed audit reports
+        run: |
+          mkdir -p security-audit
+          npm audit --json > security-audit/root-npm-audit.json || true
+          (cd dentvision-backend && npm audit --json > ../security-audit/backend-npm-audit.json || true)
+          node -e "for (const f of ['security-audit/root-npm-audit.json','security-audit/backend-npm-audit.json']) { const r=require('./'+f); console.log(f, JSON.stringify(r.metadata?.vulnerabilities || {})); }"
+      - name: Commit regenerated lockfiles to the PR branch
+        run: |
+          if ! git diff --quiet -- package-lock.json dentvision-backend/package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package-lock.json dentvision-backend/package-lock.json
+            git commit -m "fix(security): refresh dependency lockfiles"
+            git push origin "HEAD:$GITHUB_HEAD_REF"
+          fi
+      - name: Upload refreshed lockfiles and audit reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-refresh-output
+          path: |
+            package-lock.json
+            dentvision-backend/package-lock.json
+            security-audit/
+          if-no-files-found: error
