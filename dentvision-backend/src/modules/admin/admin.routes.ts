@@ -591,20 +591,23 @@ adminRouter.post('/support', authenticate, requireSuperadmin, async (req: AuthRe
 
     const [firstName, ...rest] = name.trim().split(' ');
     const tempPassword = randomTempPassword();
-    const user = await prisma.user.create({
-      data: {
-        id: uid(),
-        email: normalizedEmail,
-        password: await hashPassword(tempPassword),
-        firstName: firstName || name.trim(),
-        lastName: rest.join(' ') || '',
-        role: 'SUPPORT',
-      },
-    });
-    await syncPersonFromSupportUser(user.id);
-    await writeAuditLog({
-      userId: req.user!.id, action: 'admin.support.created', entity: 'user', entityId: user.id,
-      details: { role: 'SUPPORT', email: normalizedEmail }, ip: req.ip || req.socket?.remoteAddress,
+    const user = await prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          id: uid(),
+          email: normalizedEmail,
+          password: await hashPassword(tempPassword),
+          firstName: firstName || name.trim(),
+          lastName: rest.join(' ') || '',
+          role: 'SUPPORT',
+        },
+      });
+      await syncPersonFromSupportUser(created.id, tx);
+      await writeAuditLog({
+        userId: req.user!.id, action: 'admin.support.created', entity: 'user', entityId: created.id,
+        details: { role: 'SUPPORT', email: normalizedEmail }, ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+      return created;
     });
 
     res.status(201).json({ ok: true, data: { ...serializeUser(user), tempPassword } } satisfies ApiResponse);
