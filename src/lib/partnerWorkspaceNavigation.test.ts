@@ -206,3 +206,27 @@ describe('partner workspace navigation uniqueness', () => {
     expect(new Set(destinations).size, 'duplicate navigation destinations').toBe(destinations.length)
   })
 })
+
+
+describe('explicit medical and dental laboratory scope aliases', () => {
+  it.each([
+    ['MEDICAL_LAB', 'medical_lab.owner', '/diagnostics/lab?workspace=medical-lab'],
+    ['MEDICAL_LABORATORY', 'medical_lab.owner', '/diagnostics/lab?workspace=medical-lab'],
+    ['DENTAL_LAB', 'dental_lab.technician', '/diagnostics/lab?workspace=dental-lab&tab=priority'],
+    ['DENTAL_LABORATORY', 'dental_lab.technician', '/diagnostics/lab?workspace=dental-lab&tab=priority'],
+  ])('resolves %s / %s to the correct workspace and a visible navigation destination', (scope, role, expectedPath) => {
+    const home = getWorkspaceHomeTarget({ scopeType: scope, roleKey: role })
+    const items = getWorkspaceNavigationGroups(scope, role).flatMap((group) => group.items)
+
+    expect(home?.path).toBe(expectedPath)
+    expect(home?.label).toMatch(/лаборатори/i)
+    expect(items.some((item) => item.path === expectedPath)).toBe(true)
+    expect(new Set(items.map((item) => item.path)).size).toBe(items.length)
+  })
+
+  it('does not open medical team controls for an unrelated dental role', () => {
+    const items = getWorkspaceNavigationGroups('DENTAL_LAB', 'dental_lab.technician')
+      .flatMap((group) => group.items)
+    expect(items.some((item) => item.id === 'team' && item.path === '/diagnostics/workspace?tab=team')).toBe(false)
+  })
+})
