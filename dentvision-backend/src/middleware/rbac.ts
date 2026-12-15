@@ -8,7 +8,6 @@ import { resolveUserPermissionPolicy } from '../lib/resolvePermissions.js';
 const ROLE_HIERARCHY: Record<string, number> = {
   PLATFORM_OWNER: 6,
   SUPERADMIN: 5,
-  PLATFORM_OWNER: 6,
   OWNER: 4,
   ADMIN: 3,
   MANAGER: 3,
