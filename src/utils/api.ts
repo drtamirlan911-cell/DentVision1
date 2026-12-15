@@ -876,6 +876,22 @@ export async function deleteAdminUser(id: string): Promise<any> { return apiRequ
 export async function getAdminSupport(): Promise<any> { return apiRequest('/api/admin/support'); }
 export async function createAdminSupport(data: any): Promise<any> { return apiRequest('/api/admin/support', { method: 'POST', body: JSON.stringify(data) }); }
 export async function deleteAdminSupport(id: string): Promise<any> { return apiRequest(`/api/admin/support/${id}`, { method: 'DELETE' }); }
+export interface PlatformAdminAccount {
+  id: string; email: string; firstName: string; lastName: string;
+  role: 'SUPERADMIN'; isActive: boolean; createdAt: string;
+}
+export async function getPlatformAdmins(): Promise<PlatformAdminAccount[]> {
+  return apiRequest('/api/admin/platform-admins');
+}
+export async function createPlatformAdmin(data: { name: string; email: string }): Promise<PlatformAdminAccount & { tempPassword: string }> {
+  return apiRequest('/api/admin/platform-admins', { method: 'POST', body: JSON.stringify(data) });
+}
+export async function updatePlatformAdminStatus(id: string, isActive: boolean): Promise<{ updated: PlatformAdminAccount; sessionsRevoked: number }> {
+  return apiRequest(`/api/admin/platform-admins/${id}/status`, { method: 'PATCH', body: JSON.stringify({ isActive }) });
+}
+export async function resetPlatformAdminPassword(id: string): Promise<{ tempPassword: string; sessionsRevoked: number }> {
+  return apiRequest(`/api/admin/platform-admins/${id}/reset-password`, { method: 'POST', body: '{}' });
+}
 export async function expireAdminSupportSessions(id: string): Promise<{ sessionsRevoked: number }> { return apiRequest(`/api/admin/support/${id}/sessions/expire-all`, { method: 'POST', body: '{}' }); }
 export async function getComplianceDashboard(): Promise<any> { return apiRequest('/api/compliance/dashboard'); }
 export async function getSessions(): Promise<any> { return apiRequest('/api/compliance/sessions'); }
