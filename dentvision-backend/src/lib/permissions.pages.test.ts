@@ -140,6 +140,16 @@ describe('pagesForPermissions', () => {
     }
   });
 
+  it('gives PLATFORM_OWNER the platform console without inheriting clinic CRM workspaces', () => {
+    const pages = pagesForCaller(permissionsForRole('PLATFORM_OWNER'), 'PLATFORM_OWNER');
+    expect(pages).toContain('admin');
+    expect(pages).toContain('platform-finance');
+    expect(pages).toContain('support');
+    for (const page of ['schedule', 'patients', 'inventory', 'lab', 'finance', 'cashier', 'clinic-settings', 'staff', 'workflow']) {
+      expect(pages).not.toContain(page);
+    }
+  });
+
   it('keeps support inside the ticket center and personal account surfaces', () => {
     const pages = pagesForCaller(permissionsForRole('SUPPORT'), 'SUPPORT');
     expect(pages).toEqual(['profile', 'settings', 'help', 'notifications']);
