@@ -6,6 +6,13 @@ describe('permissionsForRole', () => {
     expect(permissionsForRole('SUPERADMIN')).toEqual(['*']);
   });
 
+  it('PLATFORM_OWNER gets platform-wide authority as a distinct global identity', () => {
+    expect(permissionsForRole('PLATFORM_OWNER')).toEqual(['*']);
+    expect(roleHasPermission('PLATFORM_OWNER', 'admin.read')).toBe(true);
+    expect(roleHasPermission('PLATFORM_OWNER', 'anything' as any)).toBe(true);
+    expect(permissionsForRole('OWNER')).not.toEqual(['*']);
+  });
+
   it('OWNER has full clinic access', () => {
     const p = permissionsForRole('OWNER');
     expect(p).toContain('patients.read');
@@ -160,9 +167,10 @@ describe('roleHasPermission', () => {
   it('SUPERADMIN bypasses everything', () => {
     expect(roleHasPermission('SUPERADMIN', 'anything' as any)).toBe(true);
     expect(roleHasPermission('SUPERADMIN', 'admin.read')).toBe(true);
+    expect(roleHasPermission('PLATFORM_OWNER', 'admin.read')).toBe(true);
   });
 
-  it('admin.* keys are SUPERADMIN-only', () => {
+  it('admin.* keys are restricted to platform-level privileged identities', () => {
     expect(roleHasPermission('OWNER', 'admin.read')).toBe(false);
     expect(roleHasPermission('SUPERADMIN', 'admin.read')).toBe(true);
   });
