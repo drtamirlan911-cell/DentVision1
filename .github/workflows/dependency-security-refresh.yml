@@ -21,7 +21,7 @@ jobs:
           npm install --global npm@10.9.4
           npm --version
       - name: Update root dependencies within declared semver ranges
-        run: rm -f package-lock.json && npm install --package-lock-only --ignore-scripts --no-fund
+        run: rm -f package-lock.json && npm install --package-lock-only --ignore-scripts --no-fund --legacy-peer-deps
       - name: Update backend dependencies within declared semver ranges
         run: rm -f package-lock.json && npm install --package-lock-only --ignore-scripts --no-fund
         working-directory: dentvision-backend
