@@ -570,6 +570,169 @@ adminRouter.delete('/users/:id', authenticate, requireSuperadmin, async (req: Au
   }
 });
 
+// ─── Platform governance: Super Admin lifecycle (PLATFORM_OWNER only) ───
+
+adminRouter.get('/platform-admins', authenticate, requirePlatformOwner, async (_req: AuthRequest, res) => {
+  try {
+    const admins = await prisma.user.findMany({
+      where: { role: 'SUPERADMIN' },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, email: true, firstName: true, lastName: true, role: true, isActive: true, createdAt: true },
+    });
+    return res.json({ ok: true, data: admins });
+  } catch (error) {
+    console.error('[admin/platform-admins]', error);
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить платформенных администраторов' });
+  }
+});
+
+adminRouter.post('/platform-admins', authenticate, requirePlatformOwner, async (req: AuthRequest, res) => {
+  try {
+    const { name, email } = req.body as { name: string; email: string };
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    if (!name?.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      return res.status(400).json({ ok: false, error: 'Укажите имя и действующий рабочий email администратора' } satisfies ApiResponse);
+    }
+
+    const [firstName, ...rest] = name.trim().split(' ');
+    const tempPassword = randomTempPassword();
+    const admin = await prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          id: uid(),
+          email: normalizedEmail,
+          password: await hashPassword(tempPassword),
+          firstName: firstName || name.trim(),
+          lastName: rest.join(' ') || '',
+          role: 'SUPERADMIN',
+          isActive: true,
+        },
+      });
+
+      const role = await tx.role.upsert({
+        where: { key: 'superadmin' },
+        update: { name: 'Суперадминистратор', isSystem: true },
+        create: {
+          id: uid(),
+          key: 'superadmin',
+          name: 'Суперадминистратор',
+          description: 'Platform operations administrator',
+          isSystem: true,
+        },
+        select: { id: true },
+      });
+      const person = await tx.person.create({
+        data: {
+          id: uid(),
+          fullName: `${created.firstName} ${created.lastName}`.trim(),
+          personType: 'STAFF',
+          userId: created.id,
+          email: normalizedEmail,
+        },
+        select: { id: true },
+      });
+      await tx.personRole.upsert({
+        where: { personId_roleId_scopeKey: { personId: person.id, roleId: role.id, scopeKey: 'platform' } },
+        update: { scopeType: 'platform', scopeId: null },
+        create: { id: uid(), personId: person.id, roleId: role.id, scopeType: 'platform', scopeId: null, scopeKey: 'platform' },
+      });
+      await writeAuditLog({
+        userId: req.user!.id,
+        action: 'admin.platform_admin.created',
+        entity: 'user',
+        entityId: created.id,
+        details: { role: 'SUPERADMIN', email: normalizedEmail },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+      return created;
+    });
+
+    return res.status(201).json({ ok: true, data: { ...serializeUser(admin), isActive: true, tempPassword } } satisfies ApiResponse);
+  } catch (error) {
+    if ((error as { code?: string })?.code === 'P2002') {
+      return res.status(409).json({ ok: false, error: 'Пользователь с таким email уже существует' } satisfies ApiResponse);
+    }
+    console.error('[admin/platform-admins create]', error);
+    return res.status(500).json({ ok: false, error: 'Не удалось создать Super Admin' });
+  }
+});
+
+adminRouter.patch('/platform-admins/:id/status', authenticate, requirePlatformOwner, async (req: AuthRequest, res) => {
+  try {
+    const { id } = req.params as { id: string };
+    const { isActive } = req.body as { isActive: boolean };
+    if (typeof isActive !== 'boolean') {
+      return res.status(400).json({ ok: false, error: 'isActive должен быть true или false' } satisfies ApiResponse);
+    }
+    const target = await prisma.user.findFirst({
+      where: { id, role: 'SUPERADMIN' },
+      select: { id: true, isActive: true, email: true },
+    });
+    if (!target) return res.status(404).json({ ok: false, error: 'Super Admin не найден' } satisfies ApiResponse);
+
+    const now = new Date();
+    const result = await prisma.$transaction(async (tx) => {
+      const updated = await tx.user.update({
+        where: { id },
+        data: { isActive },
+        select: { id: true, email: true, firstName: true, lastName: true, role: true, isActive: true, createdAt: true },
+      });
+      const revoked = isActive ? 0 : (await tx.userSession.updateMany({
+        where: { userId: id, expiredAt: { gt: now } },
+        data: { expiredAt: now },
+      })).count;
+      await writeAuditLog({
+        userId: req.user!.id,
+        action: isActive ? 'admin.platform_admin.activated' : 'admin.platform_admin.deactivated',
+        entity: 'user',
+        entityId: id,
+        details: { previousActive: target.isActive, isActive, sessionsRevoked: revoked },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+      return { updated, sessionsRevoked: revoked };
+    });
+    return res.json({ ok: true, data: result } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[admin/platform-admins status]', error);
+    return res.status(500).json({ ok: false, error: 'Не удалось изменить статус администратора' });
+  }
+});
+
+adminRouter.post('/platform-admins/:id/reset-password', authenticate, requirePlatformOwner, async (req: AuthRequest, res) => {
+  try {
+    const { id } = req.params as { id: string };
+    const target = await prisma.user.findFirst({
+      where: { id, role: 'SUPERADMIN' },
+      select: { id: true, email: true, isActive: true },
+    });
+    if (!target) return res.status(404).json({ ok: false, error: 'Super Admin не найден' } satisfies ApiResponse);
+    if (!target.isActive) return res.status(409).json({ ok: false, error: 'Сначала включите учётную запись администратора' } satisfies ApiResponse);
+
+    const tempPassword = randomTempPassword();
+    const now = new Date();
+    const sessionsRevoked = await prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id }, data: { password: await hashPassword(tempPassword) } });
+      const revoked = (await tx.userSession.updateMany({
+        where: { userId: id, expiredAt: { gt: now } },
+        data: { expiredAt: now },
+      })).count;
+      await writeAuditLog({
+        userId: req.user!.id,
+        action: 'admin.platform_admin.password_reset',
+        entity: 'user',
+        entityId: id,
+        details: { sessionsRevoked: revoked },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+      return revoked;
+    });
+    return res.json({ ok: true, data: { tempPassword, sessionsRevoked } } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[admin/platform-admins password]', error);
+    return res.status(500).json({ ok: false, error: 'Не удалось сбросить пароль Super Admin' });
+  }
+});
+
 adminRouter.get('/support', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
   try {
     const { take, skip, page, limit } = paginationParams(req.query);
