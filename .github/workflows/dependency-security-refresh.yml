@@ -1,0 +1,28 @@
+name: Dependency Security Refresh (temporary)
+on:
+  push:
+    branches:
+      - hotfix/platform-owner-clinic-bi-boundary
+permissions:
+  contents: read
+jobs:
+  refresh-lockfiles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Apply semver-compatible root dependency security fixes
+        run: npm audit fix --package-lock-only --no-fund || true
+      - name: Apply semver-compatible backend dependency security fixes
+        run: npm --prefix dentvision-backend audit fix --package-lock-only --no-fund || true
+      - name: Upload refreshed lockfiles
+        uses: actions/upload-artifact@v4
+        with:
+          name: refreshed-security-lockfiles
+          path: |
+            package-lock.json
+            dentvision-backend/package-lock.json
+          if-no-files-found: error
