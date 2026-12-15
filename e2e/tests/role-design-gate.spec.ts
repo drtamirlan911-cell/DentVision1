@@ -126,7 +126,7 @@ const ROLES: readonly Role[] = [
   { id:'dental-lab-owner', email:'dental-lab-owner@test.com', label:'Владелец зуботехнической лаборатории', family:'dental-lab', pages:[...AUTHENTICATED_BASE_PAGES,'diagnostics','diagnostics-referrals','diagnostics-laboratories','diagnostics-results','diagnostics-settings','profile'], mustNotContain:[/Медицинская лаборатория|Диагностический центр/i], entry:/\/diagnostics\/lab/ },
   { id:'dental-technician', email:'dental-technician@test.com', label:'Зубной техник', family:'dental-lab', pages:[...AUTHENTICATED_BASE_PAGES,'diagnostics','diagnostics-referrals','diagnostics-laboratories','diagnostics-results','profile'], mustNotContain:[/Настройки диагностического центра/i], entry:/\/diagnostics\/lab/ },
   { id:'superadmin', email:'superadmin@test.com', label:'Super Admin', family:'platform', pages:[...AUTHENTICATED_BASE_PAGES,...PLATFORM_SUPERADMIN_PAGES], mustNotContain:[/Пациент|Зубной техник|Управление Super Admin/i], entry:/\/admin|\/ai/ },
-  { id:'platform-owner', email:'platform-owner@test.com', label:'Владелец платформы', family:'platform', pages:['admin','audit','agent-activity','security','quality','platform-finance','ai-governance','profile','settings','help','notifications'], mustNotContain:[/Карточка пациента|Медицинская карта|Зубной техник|Касса клиники/i], entry:/\/admin/ },
+  { id:'platform-owner', email:'platform-owner@test.com', label:'Владелец платформы', family:'platform', pages:['admin','audit','agent-activity','security','quality','bi','profile','settings','help','notifications'], mustNotContain:[/Карточка пациента|Медицинская карта|Зубной техник|Касса клиники|Управление клиниками|Финансы платформы|AI Governance|Очередь поддержки/i], entry:/\/admin/ },
   { id:'support', email:'support@test.com', label:'Поддержка', family:'platform', pages:['help','settings','profile','notifications'], mustNotContain:[/Врач|Пациент|Super Admin|Платформенное управление|BI Аналитика|Финансы платформы/i], entry:/\/help|\/profile|\/settings/ },
   { id:'clinic-lab-tech', email:'lab-a@test.com', label:'Лаборант', family:'clinic', pages:[...AUTHENTICATED_BASE_PAGES,'lab','diagnostics-referrals','diagnostics-laboratories','diagnostics-results'], mustNotContain:[/Super Admin/i], entry:/\/ai|\/crm|\/diagnostics/ },
 ] as const;
@@ -325,7 +325,7 @@ const RESPONSIVE_ROUTES_BY_ROLE: Record<string, string[]> = {
   'dental-lab-owner': ['/diagnostics/lab','/diagnostics/laboratories','/diagnostics/results'],
   'dental-technician': ['/diagnostics/lab','/diagnostics/laboratories','/diagnostics/results'],
   superadmin: ['/admin','/quality','/platform-finance'],
-  'platform-owner': ['/admin','/admin?tab=platform-admins','/quality','/platform-finance'],
+  'platform-owner': ['/admin','/admin?tab=platform-admins','/quality','/bi'],
   support: ['/help','/settings','/notifications','/profile'],
   'clinic-lab-tech': ['/crm/lab','/diagnostics/referrals','/diagnostics/laboratories'],
 };
