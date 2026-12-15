@@ -8,6 +8,7 @@ import { resolveUserPermissionPolicy } from '../lib/resolvePermissions.js';
 const ROLE_HIERARCHY: Record<string, number> = {
   PLATFORM_OWNER: 6,
   SUPERADMIN: 5,
+  PLATFORM_OWNER: 6,
   OWNER: 4,
   ADMIN: 3,
   MANAGER: 3,
@@ -57,7 +58,7 @@ export function requireMinRole(minRole: UserRole) {
  * that route. Doctor/Owner retain the existing clinical workflow.
  */
 export function requiresClinicalMedicalManage(req: AuthRequest, keys: string[]): boolean {
-  if (req.user?.role === 'SUPERADMIN') return false;
+  if (isPlatformPrivilegedRole(req.user?.role)) return false;
 
   const method = req.method.toUpperCase();
   const isWrite = ['POST', 'PATCH', 'PUT', 'DELETE'].includes(method);
@@ -99,7 +100,7 @@ export function requirePermission(...keys: (PermissionKey | string)[]) {
         return res.status(401).json({ ok: false, error: 'Требуется авторизация' });
       }
 
-      if (req.user.role === 'SUPERADMIN') return next();
+      if (isPlatformPrivilegedRole(req.user.role)) return next();
 
       const effectiveKeys = requiresClinicalMedicalManage(req, keys)
         ? [...keys.filter((key) => key !== 'patient.write' && key !== 'medical.write'), 'medical.manage']
