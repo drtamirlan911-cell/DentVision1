@@ -14,7 +14,7 @@ import { normalizeCheckoutItems } from './checkout.validation.js';
 import { compensateDeterministicCheckoutFailure } from './checkout.compensation.js';
 import { cancelBuyerShopOrder } from './buyerOrderCancellation.js';
 import { canRequestMarketplaceReturn, normalizeMarketplaceReturnItems } from './marketplaceReturnRequest.js';
-import { assertCheckoutSupplierEligibility, isMarketplaceProductVisible, marketplaceSupplierVisibilityWhere, verifiedSupplierRelationWhere, resolveAdminProductOwnership } from './supplierIntegrity.js';
+import { assertCheckoutSupplierEligibility, isMarketplaceProductVisible, marketplaceSupplierVisibilityWhere, marketplacePromotionVisibilityWhere, verifiedSupplierRelationWhere, resolveAdminProductOwnership } from './supplierIntegrity.js';
 import { parseCheckoutDeliveryZoneSelection, resolveCheckoutDeliveryQuote } from './checkoutDelivery.js';
 import { publicDeliveryFields, publicRatingFields } from './shopPublicFacts.js';
 import { resolveShopPromotionPrice } from './shopPromotionPricing.js';
@@ -181,7 +181,7 @@ shopRouter.get('/products', optionalAuth, async (req, res) => {
 
     const promotionNow = new Date();
     const activePromotions = await prisma.shopPromotion.findMany({
-      where: { isActive: true, AND: [marketplaceSupplierVisibilityWhere()] },
+      where: { isActive: true, AND: [marketplacePromotionVisibilityWhere()] },
       orderBy: { createdAt: 'desc' },
       take: 500,
     });
@@ -253,7 +253,7 @@ shopRouter.get('/products/:id', optionalAuth, async (req, res) => {
     }
 
     const detailPromotions = await prisma.shopPromotion.findMany({
-      where: { isActive: true, AND: [marketplaceSupplierVisibilityWhere()] },
+      where: { isActive: true, AND: [marketplacePromotionVisibilityWhere()] },
       orderBy: { createdAt: 'desc' },
       take: 500,
     });
@@ -389,7 +389,7 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
       return sum + (product ? Number(product.price) * line.quantity : 0);
     }, 0);
     const checkoutPromotions = await prisma.shopPromotion.findMany({
-      where: { isActive: true, AND: [marketplaceSupplierVisibilityWhere()] },
+      where: { isActive: true, AND: [marketplacePromotionVisibilityWhere()] },
       orderBy: { createdAt: 'desc' },
       take: 500,
     });
@@ -1260,7 +1260,7 @@ shopRouter.get('/promotions', async (_req, res) => {
       where: {
         isActive: true,
         AND: [
-          marketplaceSupplierVisibilityWhere(),
+          marketplacePromotionVisibilityWhere(),
           { OR: [{ startDate: null }, { startDate: { lte: now } }] },
           { OR: [{ endDate: null }, { endDate: { gte: now } }] },
           { usageLimit: null },
@@ -1288,7 +1288,7 @@ shopRouter.get('/recommendations', optionalAuth, async (req, res) => {
       .filter((product) => canExposeCatalogItem('MARKETPLACE', catalogContext, audiencesFromProductTags(product.tags)))
       .slice(0, limit);
     const promotions = await prisma.shopPromotion.findMany({
-      where: { isActive: true, AND: [marketplaceSupplierVisibilityWhere()] },
+      where: { isActive: true, AND: [marketplacePromotionVisibilityWhere()] },
       orderBy: { createdAt: 'desc' },
       take: 500,
     });
