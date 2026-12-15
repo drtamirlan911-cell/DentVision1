@@ -799,7 +799,19 @@ export default function SupplierWorkspace() {
         )}
       />
 
-
+      {me && !isSupplierVerificationApproved(me.status) && (
+        <Card className="border-amber-500/30 bg-amber-500/5">
+          <CardContent className="flex items-start gap-3 p-4">
+            <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-500" />
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-txt-primary">Каталог пока не опубликован</p>
+              <p className="mt-1 text-sm text-txt-secondary">
+                Компания проходит проверку. Вы можете подготовить товары и остатки, но покупатели не увидят предложения и не смогут оформить заказ до подтверждения поставщика платформой.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {tab === 'overview' && (
         <WorkspaceRoleStart
