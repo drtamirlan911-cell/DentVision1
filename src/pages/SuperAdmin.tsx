@@ -141,6 +141,8 @@ export default function SuperAdmin() {
   const [toDeleteUser, setToDeleteUser] = useState<any>(null);
   const [toDeleteSupport, setToDeleteSupport] = useState<any>(null);
   const [toExpireSupport, setToExpireSupport] = useState<any>(null);
+  const [toResetSupport, setToResetSupport] = useState<any>(null);
+  const [supportResetCredential, setSupportResetCredential] = useState<{ name: string; email: string; tempPassword: string; sessionsRevoked: number } | null>(null);
   const [pw, setPw] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [userModal, setUserModal] = useState(false);
@@ -230,6 +232,21 @@ export default function SuperAdmin() {
     onSuccess: (result) => {
       showToast(`Отозвано активных сессий: ${result.sessionsRevoked}`, 'success');
       setToExpireSupport(null);
+    },
+    onError: (e: Error) => showToast(e.message, 'error'),
+  });
+  const resetSupportPassword = useMutation({
+    mutationFn: (target: any) => api.resetAdminSupportPassword(target.id),
+    onSuccess: (result) => {
+      setToResetSupport(null);
+      setSupportResetCredential({
+        name: result.name,
+        email: toResetSupport?.email || '',
+        tempPassword: result.tempPassword,
+        sessionsRevoked: result.sessionsRevoked,
+      });
+      qc.invalidateQueries({ queryKey: queryKeys.admin.support });
+      showToast('Пароль поддержки заменён, старые сессии отозваны.', 'success');
     },
     onError: (e: Error) => showToast(e.message, 'error'),
   });
@@ -567,6 +584,7 @@ export default function SuperAdmin() {
                       <td className="px-4 py-3 text-xs text-txt-muted">{u.createdAt ? fd(u.createdAt) : '—'}</td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1">
+                          <Button aria-label="Сбросить пароль поддержки" size="icon-sm" variant="ghost" className="min-h-11" title="Сбросить пароль и отозвать сессии" onClick={() => setToResetSupport(u)}><KeyRound size={14} /></Button>
                           <Button aria-label="Завершить все сессии" size="icon-sm" variant="ghost" className="min-h-11" title="Завершить все сессии" onClick={() => setToExpireSupport(u)}><LogOut size={14} /></Button>
                           <Button aria-label="Delete assistant" size="icon-sm" variant="danger" className="min-h-11" title="Delete assistant" onClick={() => setToDeleteSupport(u)}><Trash2 size={14} /></Button>
                         </div>
@@ -802,6 +820,30 @@ export default function SuperAdmin() {
         message={toExpireSupport ? `Все активные устройства сотрудника «${toExpireSupport.name}» будут отключены. Учётная запись и история обращений сохранятся; сотрудник сможет войти снова.` : ''}
         confirmLabel="Завершить сессии"
       />
+      <ConfirmModal
+        open={!!toResetSupport}
+        onClose={() => setToResetSupport(null)}
+        onConfirm={() => { if (toResetSupport) resetSupportPassword.mutate(toResetSupport); }}
+        title="Сбросить пароль сотрудника поддержки?"
+        message={toResetSupport ? `Для «${toResetSupport.name}» будет создан новый одноразовый пароль. Все активные сессии завершатся, старый пароль перестанет работать.` : ''}
+        confirmLabel="Сбросить пароль и завершить сессии"
+      />
+      <Modal open={!!supportResetCredential} onClose={() => setSupportResetCredential(null)} title="Новый пароль поддержки — показать один раз" size="md">
+        {supportResetCredential && (
+          <div className="space-y-4">
+            <p className="text-sm text-txt-secondary">Сотрудник: <strong className="text-txt-primary">{supportResetCredential.name}</strong> · {supportResetCredential.email}</p>
+            <div className="rounded-lg border border-dv-gold/25 bg-dv-gold/5 p-4">
+              <p className="text-xs text-txt-muted">Временный пароль</p>
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <code className="break-all text-base font-mono text-txt-primary">{supportResetCredential.tempPassword}</code>
+                <Button size="icon-sm" variant="ghost" aria-label="Скопировать новый пароль поддержки" onClick={() => copyToClip(supportResetCredential.tempPassword)}><Copy size={14}/></Button>
+              </div>
+            </div>
+            <p className="rounded-lg border border-warning/30 bg-warning/5 p-3 text-xs leading-5 text-txt-secondary">Отозвано активных сессий: {supportResetCredential.sessionsRevoked}. Передайте пароль только по отдельному защищённому каналу. Обязательная смена при первом входе ещё не реализована.</p>
+            <Button className="min-h-11 w-full" onClick={() => setSupportResetCredential(null)}>Пароль передан безопасно</Button>
+          </div>
+        )}
+      </Modal>
     </motion.div>
   );
 }
