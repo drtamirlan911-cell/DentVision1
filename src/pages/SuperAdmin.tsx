@@ -38,9 +38,10 @@ import OrganizationsPage from './admin/OrganizationsPage';
 import PersonsPage from './admin/PersonsPage';
 
 const PLANS: Record<string, { name: string; price: string }> = {
-  starter: { name: 'Starter', price: '0 ₸' },
-  professional: { name: 'Professional', price: '49 900 ₸' },
-  enterprise: { name: 'Enterprise', price: '149 900 ₸' },
+  // Keep aligned with dentvision-backend/src/modules/billing/clinicSubscription.service.ts.
+  starter: { name: 'Starter', price: '19 900 ₸ / мес.' },
+  professional: { name: 'Professional', price: '39 900 ₸ / мес.' },
+  enterprise: { name: 'Enterprise', price: '79 900 ₸ / мес.' },
 };
 
 const PLAN_BADGE: Record<string, string> = {
