@@ -63,7 +63,7 @@ describe('supplier shipment and proof-of-delivery contract', () => {
     expect(cancellation).toContain('FOR UPDATE');
     const sellerGuard = cancellation.indexOf('if (!sellerIds || sellerIds.length !== 1 || sellerIds[0] !== supplierId)');
     const paymentGuard = cancellation.indexOf("current.paymentStatus !== 'pending'");
-    const paymentIntentCheck = cancellation.indexOf('const paymentIntent = await tx.payment.findFirst({');
+    const paymentIntentCheck = cancellation.lastIndexOf('const paymentIntent = await tx.payment.findFirst({');
     const compareAndSet = cancellation.indexOf('const claimed = await tx.order.updateMany({');
     const stockRestore = cancellation.indexOf('for (const [productId, quantity] of quantities)');
     expect(sellerGuard).toBeGreaterThanOrEqual(0);
