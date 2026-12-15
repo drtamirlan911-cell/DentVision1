@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { readFileSync, readdirSync, statSync } from 'fs';
 import { join } from 'path';
 import { authenticate } from '../../middleware/auth.js';
-import { requireSuperadmin } from '../../middleware/rbac.js';
+import { requirePlatformAdmin } from '../../middleware/rbac.js';
 
 /**
  * Quality Center — platform-owner and Super Admin static scan of the frontend `src/` tree.
@@ -13,7 +13,7 @@ import { requireSuperadmin } from '../../middleware/rbac.js';
 export const qualityRouter = Router();
 
 qualityRouter.use(authenticate);
-qualityRouter.use(requireSuperadmin);
+qualityRouter.use(requirePlatformAdmin);
 
 export interface QualityIssue {
   id: string;
