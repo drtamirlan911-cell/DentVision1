@@ -1424,7 +1424,7 @@ shopRouter.get('/products/:id/offers', async (req, res) => {
     const product = await prisma.product.findUnique({
       where: { id: req.params.id as string },
       select: {
-        id: true, name: true, sharedProductId: true, supplierId: true, isActive: true,
+        id: true, name: true, sharedProductId: true, supplierId: true, ownBrand: true, isActive: true,
         supplier: { select: { status: true, isActive: true } },
       },
     });
@@ -1576,6 +1576,7 @@ shopRouter.get('/products/:productId/reviews', async (req, res) => {
       select: {
         isActive: true,
         supplierId: true,
+        ownBrand: true,
         supplier: { select: { status: true, isActive: true } },
       },
     });
