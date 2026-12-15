@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { requireMinRole, requirePlatformOwner, requireSuperadmin } from './rbac.js';
+import { requireMinRole, requirePlatformAdmin, requirePlatformOwner, requireSuperAdminOperator, requireSuperadmin } from './rbac.js';
 
 function request(role: string) {
   return { user: { id: 'test-user', role } } as any;
@@ -36,19 +36,26 @@ describe('platform owner / tenant role boundary', () => {
     expect(res.status).not.toHaveBeenCalled();
   });
 
-  it('can operate the platform console but not owner-only governance endpoints', () => {
+  it('allows aggregate platform oversight but denies operational and owner-only boundaries', () => {
     const ownerReq = request('PLATFORM_OWNER');
-    const ownerRes = response();
-    const ownerNext = vi.fn();
-    requireSuperadmin(ownerReq, ownerRes, ownerNext);
-    expect(ownerNext).toHaveBeenCalledTimes(1);
+    const overviewRes = response();
+    const overviewNext = vi.fn();
+    requirePlatformAdmin(ownerReq, overviewRes, overviewNext);
+    expect(overviewNext).toHaveBeenCalledTimes(1);
+    expect(overviewRes.status).not.toHaveBeenCalled();
+
+    const operatorRes = response();
+    const operatorNext = vi.fn();
+    requireSuperAdminOperator(ownerReq, operatorRes, operatorNext);
+    expect(operatorRes.status).toHaveBeenCalledWith(403);
+    expect(operatorNext).not.toHaveBeenCalled();
 
     const superAdminReq = request('SUPERADMIN');
-    const superAdminRes = response();
-    const superAdminNext = vi.fn();
-    requirePlatformOwner(superAdminReq, superAdminRes, superAdminNext);
-    expect(superAdminRes.status).toHaveBeenCalledWith(403);
-    expect(superAdminNext).not.toHaveBeenCalled();
+    const ownerOnlyRes = response();
+    const ownerOnlyNext = vi.fn();
+    requirePlatformOwner(superAdminReq, ownerOnlyRes, ownerOnlyNext);
+    expect(ownerOnlyRes.status).toHaveBeenCalledWith(403);
+    expect(ownerOnlyNext).not.toHaveBeenCalled();
   });
 
   it('does not let a clinic OWNER enter platform administration', () => {
