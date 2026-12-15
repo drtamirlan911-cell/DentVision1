@@ -84,7 +84,7 @@ const TAB_GROUPS: { id: string; label: string; tabs: Tab[] }[] = [
 // The legal Platform Owner has a governance/oversight console. Day-to-day
 // tenant, partner, support and user operations belong to named SUPERADMIN operators.
 const PLATFORM_OWNER_TABS = new Set<Tab>([
-  'dashboard', 'quality', 'platform-finance', 'ai-governance', 'platform-admins',
+  'dashboard', 'quality', 'bi', 'platform-admins',
 ]);
 
 const TabLoader = () => (
