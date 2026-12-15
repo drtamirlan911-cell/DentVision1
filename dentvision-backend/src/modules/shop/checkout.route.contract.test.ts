@@ -34,11 +34,11 @@ describe('checkout route contract', () => {
     assert.match(checkoutRoute, /DENTCASH_MARKETPLACE_REDEMPTION_PAUSED/);
     assert.match(checkoutRoute, /delivery_zone_ids: zoneSelection/);
     assert.match(checkoutRoute, /delivery_method_id && supplierIds\.length === 1/);
-    assert.match(checkoutRoute, /resolveShopPromotionPrice\\(/);
+    assert.match(checkoutRoute, /resolveShopPromotionPrice\(/);
     assert.match(checkoutRoute, /goodsListTotal: listPriceSubtotal/);
     assert.match(checkoutRoute, /promotionDiscountTotal: listPriceSubtotal - goodsTotal/);
-    assert.match(checkoutRoute, /list_price: l\\.originalPriceTenge/);
-    assert.match(checkoutRoute, /promotion_id: l\\.promotionId/);
+    assert.match(checkoutRoute, /list_price: l\.originalPriceTenge/);
+    assert.match(checkoutRoute, /promotion_id: l\.promotionId/);
 
     const providerCall = "providers.kaspi_qr.createPayment({ amountMinor, refId: order.id })";
     const providerIndex = checkoutRoute.indexOf(providerCall);
