@@ -44,6 +44,13 @@ export async function resolveUserPermissionPolicy(
     ? permissionsForRole(String(baselineRole).toUpperCase())
     : [];
 
+  // Platform support is intentionally ticket-only. Do not merge any legacy
+  // platform PersonRole grants into the SUPPORT account, even if an older seed
+  // left patient/billing/BI permissions attached to its database role.
+  if (!scopeId && String(baselineRole || '').toUpperCase() === 'SUPPORT') {
+    return { permissions: roleBaseline, denied: [] };
+  }
+
   let person: any = null;
   try {
     person = await prisma.person.findFirst({
