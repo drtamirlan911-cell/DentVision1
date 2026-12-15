@@ -275,7 +275,8 @@ test.describe('Ecosystem support API', () => {
       expect(disabled.sessionsRevoked).toBeGreaterThan(0);
 
       const oldSessionAfterDisable = await newAdminContext.get('/api/admin/stats', { headers: auth(initialToken) });
-      expect(oldSessionAfterDisable.status()).toBe(403);
+      // Revoked sessions are rejected at authentication, before role authorization.
+      expect(oldSessionAfterDisable.status()).toBe(401);
       const disabledLogin = await login(newAdminContext, email, created.tempPassword as string).catch(() => null);
       expect(disabledLogin).toBeNull();
 
@@ -313,7 +314,7 @@ test.describe('Ecosystem support API', () => {
       });
       expect(finalDisable.status()).toBe(200);
       const finalAccessAfterDisable = await newAdminContext.get('/api/admin/stats', { headers: auth(finalToken) });
-      expect(finalAccessAfterDisable.status()).toBe(403);
+      expect(finalAccessAfterDisable.status()).toBe(401);
     } finally {
       await newAdminContext.dispose();
     }
