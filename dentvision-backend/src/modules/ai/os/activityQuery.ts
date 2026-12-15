@@ -92,7 +92,7 @@ async function resolveVisibilityTier(userId: string, clinicId: string | null): P
 export async function buildActivityFilter(userId: string, clinicId: string | null): Promise<ActivityVisibility> {
   const tier = await resolveVisibilityTier(userId, clinicId);
   if (!tier) return { where: DENY_ALL, canReadPhi: false };
-  if (tier.isPlatform) return { where: {}, canReadPhi: true };
+  if (tier.isPlatform) return { where: {}, canReadPhi: tier.canReadPhi };
 
   // Personal visibility is tenant-scoped too. Otherwise a user with
   // medical.read in Clinic A could see their own PHI-bearing activity from
