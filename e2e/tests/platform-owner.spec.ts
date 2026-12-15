@@ -67,6 +67,16 @@ test.describe('Platform Owner governance boundary', () => {
       headers: auth(owner.token),
     });
     expect(ownerEcosystem.status()).toBe(200);
+
+    const ownerAudit = await owner.context.get('/api/audit?limit=25', {
+      headers: auth(owner.token),
+    });
+    expect(ownerAudit.status()).toBe(200);
+    const ownerAuditBody = await ownerAudit.json();
+    const ownerAuditRows = ownerAuditBody.data ?? ownerAuditBody;
+    expect(Array.isArray(ownerAuditRows)).toBe(true);
+    expect(ownerAuditRows.every((row: { clinicId?: string | null }) => row.clinicId == null)).toBe(true);
+
     const ownerQualityScan = await owner.context.post('/api/quality/scan', {
       headers: auth(owner.token),
     });
