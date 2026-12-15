@@ -5,7 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Building2, CheckCircle, Ban, AlertTriangle, Users, Banknote, Pencil, ArrowRight,
   KeyRound, Trash2, Plus, Shield, UserPlus, Eye, EyeOff, Copy, RefreshCw,
-  Search, LifeBuoy, Headphones, UserCheck, Activity, ShoppingCart, GraduationCap,
+  Search, LifeBuoy, Headphones, UserCheck, Activity, ShoppingCart, GraduationCap, LogOut,
   Brain, DollarSign, Microscope, BarChart3, Accessibility, Handshake, Gauge,
 } from 'lucide-react';
 import { useToast } from '@/components/ui/ds/Toast';
@@ -113,6 +113,7 @@ export default function SuperAdmin() {
   /** Пользователь и ассистент, удаление которых ждёт подтверждения. */
   const [toDeleteUser, setToDeleteUser] = useState<any>(null);
   const [toDeleteSupport, setToDeleteSupport] = useState<any>(null);
+  const [toExpireSupport, setToExpireSupport] = useState<any>(null);
   const [pw, setPw] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [userModal, setUserModal] = useState(false);
@@ -190,6 +191,14 @@ export default function SuperAdmin() {
   const deleteSupport = useMutation({
     mutationFn: api.deleteAdminSupport,
     onSuccess: () => { qc.invalidateQueries({ queryKey: queryKeys.admin.support }); showToast('Ассистент удалён', 'success'); },
+    onError: (e: Error) => showToast(e.message, 'error'),
+  });
+  const expireSupportSessions = useMutation({
+    mutationFn: api.expireAdminSupportSessions,
+    onSuccess: (result) => {
+      showToast(`Отозвано активных сессий: ${result.sessionsRevoked}`, 'success');
+      setToExpireSupport(null);
+    },
     onError: (e: Error) => showToast(e.message, 'error'),
   });
 
@@ -478,7 +487,10 @@ export default function SuperAdmin() {
                       <td className="px-4 py-3"><Badge size="xs">Доступ к обращениям</Badge></td>
                       <td className="px-4 py-3 text-xs text-txt-muted">{u.createdAt ? fd(u.createdAt) : '—'}</td>
                       <td className="px-4 py-3">
-                        <Button aria-label="Delete assistant" size="icon-sm" variant="danger" className="min-h-11" title="Delete assistant" onClick={() => setToDeleteSupport(u)}><Trash2 size={14} /></Button>
+                        <div className="flex items-center gap-1">
+                          <Button aria-label="Завершить все сессии" size="icon-sm" variant="ghost" className="min-h-11" title="Завершить все сессии" onClick={() => setToExpireSupport(u)}><LogOut size={14} /></Button>
+                          <Button aria-label="Delete assistant" size="icon-sm" variant="danger" className="min-h-11" title="Delete assistant" onClick={() => setToDeleteSupport(u)}><Trash2 size={14} /></Button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -668,6 +680,14 @@ export default function SuperAdmin() {
         title="Удалить ассистента поддержки?"
         message={toDeleteSupport ? `«${toDeleteSupport.name}» потеряет доступ к панели поддержки. Действие необратимо.` : ''}
         confirmLabel="Удалить"
+      />
+      <ConfirmModal
+        open={!!toExpireSupport}
+        onClose={() => setToExpireSupport(null)}
+        onConfirm={() => { if (toExpireSupport) expireSupportSessions.mutate(toExpireSupport.id); }}
+        title="Завершить все сессии сотрудника?"
+        message={toExpireSupport ? `Все активные устройства сотрудника «${toExpireSupport.name}» будут отключены. Учётная запись и история обращений сохранятся; сотрудник сможет войти снова.` : ''}
+        confirmLabel="Завершить сессии"
       />
     </motion.div>
   );
