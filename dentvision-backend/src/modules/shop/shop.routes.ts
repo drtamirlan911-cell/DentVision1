@@ -1278,12 +1278,15 @@ shopRouter.get('/promotions', async (_req, res) => {
 shopRouter.get('/recommendations', async (req, res) => {
   try {
     const limit = Math.min(20, Math.max(1, parseInt(req.query.limit as string) || 6));
-    const products = await prisma.product.findMany({
+    const catalogContext = resolveActiveContentContext(req);
+    const products = (await prisma.product.findMany({
       where: { isActive: true, rating: { gte: 4 }, AND: [marketplaceSupplierVisibilityWhere()] },
       orderBy: { rating: 'desc' },
-      take: limit,
-      include: { supplier: { select: { id: true, name: true, status: true, city: true } } },
-    });
+      take: Math.min(100, limit * 5),
+      include: { supplier: { select: { id: true, name: true, status: true, city: true, isActive: true } } },
+    }))
+      .filter((product) => canExposeCatalogItem('MARKETPLACE', catalogContext, audiencesFromProductTags(product.tags)))
+      .slice(0, limit);
     const promotions = await prisma.shopPromotion.findMany({
       where: { isActive: true, AND: [marketplaceSupplierVisibilityWhere()] },
       orderBy: { createdAt: 'desc' },
@@ -1315,11 +1318,14 @@ shopRouter.get('/recommendations', async (req, res) => {
 shopRouter.get('/categories/:slug', async (req, res) => {
   try {
     const slug = req.params.slug;
-    const products = await prisma.product.findMany({
+    const catalogContext = resolveActiveContentContext(req);
+    const products = (await prisma.product.findMany({
       where: { category: slug, isActive: true, AND: [marketplaceSupplierVisibilityWhere()] },
-      take: 50,
+      take: 100,
       include: { supplier: { select: { id: true, name: true } } },
-    });
+    }))
+      .filter((product) => canExposeCatalogItem('MARKETPLACE', catalogContext, audiencesFromProductTags(product.tags)))
+      .slice(0, 50);
     res.json({ ok: true, data: { slug, products: products.map(p => ({ id: p.id, name: p.name, price: Number(p.price), imageUrl: p.imageUrl, supplierName: p.supplier?.name })) } });
   } catch (e) { res.status(500).json({ ok: false, error: 'Failed to fetch category' }); }
 });
@@ -1381,10 +1387,11 @@ shopRouter.get('/delivery-preview', async (req, res) => {
     const productIds = (req.query.ids as string || '').split(',').filter(Boolean);
     const city = String(req.query.city || '').trim();
     if (!productIds.length) return res.json({ ok: true, data: [] });
-    const products = await prisma.product.findMany({
+    const catalogContext = resolveActiveContentContext(req);
+    const products = (await prisma.product.findMany({
       where: { id: { in: productIds }, isActive: true, AND: [marketplaceSupplierVisibilityWhere()] },
-      select: { id: true, name: true, supplierId: true, weight: true },
-    });
+      select: { id: true, name: true, supplierId: true, weight: true, tags: true },
+    })).filter((product) => canExposeCatalogItem('MARKETPLACE', catalogContext, audiencesFromProductTags(product.tags)));
     const supplierIds = [...new Set(products.map(p => p.supplierId).filter(Boolean))];
     const zones = supplierIds.length && city
       ? await prisma.deliveryZone.findMany({
@@ -1424,11 +1431,12 @@ shopRouter.get('/products/:id/offers', async (req, res) => {
     const product = await prisma.product.findUnique({
       where: { id: req.params.id as string },
       select: {
-        id: true, name: true, sharedProductId: true, supplierId: true, ownBrand: true, isActive: true,
+        id: true, name: true, sharedProductId: true, supplierId: true, ownBrand: true, isActive: true, tags: true,
         supplier: { select: { status: true, isActive: true } },
       },
     });
-    if (!product || !product.isActive || !isMarketplaceProductVisible(product)) {
+    if (!product || !product.isActive || !isMarketplaceProductVisible(product)
+      || !canExposeCatalogItem('MARKETPLACE', resolveActiveContentContext(req), audiencesFromProductTags(product.tags))) {
       return res.status(404).json({ ok: false, error: 'Not found' });
     }
 
@@ -1444,13 +1452,16 @@ shopRouter.get('/products/:id/offers', async (req, res) => {
         AND: [marketplaceSupplierVisibilityWhere()],
       },
       select: {
-        id: true, price: true, stock: true, supplierId: true, rating: true,
+        id: true, price: true, stock: true, supplierId: true, rating: true, tags: true,
         supplier: { select: { id: true, name: true, rating: true, city: true, status: true, isActive: true } },
       },
       orderBy: { price: 'asc' },
     });
 
-    res.json({ ok: true, data: { canonicalId: sharedId, offers } });
+    const visibleOffers = offers
+      .filter((offer) => canExposeCatalogItem('MARKETPLACE', resolveActiveContentContext(req), audiencesFromProductTags(offer.tags)))
+      .map(({ tags: _tags, ...offer }) => offer);
+    res.json({ ok: true, data: { canonicalId: sharedId, offers: visibleOffers } });
   } catch (e) { res.status(500).json({ ok: false, error: 'Failed to load offers' }); }
 });
 
@@ -1577,10 +1588,12 @@ shopRouter.get('/products/:productId/reviews', async (req, res) => {
         isActive: true,
         supplierId: true,
         ownBrand: true,
+        tags: true,
         supplier: { select: { status: true, isActive: true } },
       },
     });
-    if (!product || !product.isActive || !isMarketplaceProductVisible(product)) {
+    if (!product || !product.isActive || !isMarketplaceProductVisible(product)
+      || !canExposeCatalogItem('MARKETPLACE', resolveActiveContentContext(req), audiencesFromProductTags(product.tags))) {
       return res.status(404).json({ ok: false, error: 'Product not found' });
     }
     const reviews = await prisma.shopReview.findMany({
