@@ -22,7 +22,7 @@ export function verifiedSupplierRelationWhere() {
 export function marketplaceSupplierVisibilityWhere() {
   return {
     OR: [
-      { supplierId: null },
+      { supplierId: null, ownBrand: true },
       { supplier: { is: verifiedSupplierRelationWhere() } },
     ],
   };
@@ -30,9 +30,10 @@ export function marketplaceSupplierVisibilityWhere() {
 
 export function isMarketplaceProductVisible(product: {
   supplierId: string | null;
+  ownBrand?: boolean | null;
   supplier?: { status?: SupplierStatus | string | null; isActive?: boolean | null } | null;
 }): boolean {
-  if (!product.supplierId) return true;
+  if (!product.supplierId) return product.ownBrand === true;
   return Boolean(product.supplier)
     && isSupplierEligibleForPublicCatalog(product.supplier?.status, product.supplier?.isActive);
 }
