@@ -8,15 +8,25 @@ const end = source.indexOf('\n\nexport { auditRouter };', start);
 const route = source.slice(start, end);
 
 describe('platform owner audit isolation', () => {
-  it('allows the owner to read only platform-scope audit records', () => {
+  it('allows the owner to read only explicitly classified platform events', () => {
     expect(source).toContain("const isPlatformOwner = req.user!.role === 'PLATFORM_OWNER';");
-    expect(source).toContain("where.clinicId = null;");
-    expect(source).toContain("if (!req.user!.clinicId && !isSuperAdmin && !isPlatformOwner)");
+    expect(source).toContain("where.scopeType = 'PLATFORM';");
+    expect(source).toContain("where.scopeId = 'platform';");
+    expect(source).not.toContain("where.clinicId = null;");
+    expect(source).toContain("if (!clinicId && !organizationId && !isSuperAdmin && !isPlatformOwner)");
   });
 
-  it('keeps cross-tenant clinic audit visibility limited to Super Admin', () => {
+  it('isolates clinic and independent partner audit workspaces', () => {
     expect(source).toContain("const isSuperAdmin = req.user!.role === 'SUPERADMIN';");
-    expect(source).toContain("if (req.user!.clinicId) {\n      where.clinicId = req.user!.clinicId;\n    } else if (isPlatformOwner)");
+    expect(source).toContain("where.scopeType = 'CLINIC';");
+    expect(source).toContain("where.scopeId = clinicId;");
+    expect(source).toContain("where.scopeType = 'ORGANIZATION';");
+    expect(source).toContain("where.scopeId = organizationId;");
+  });
+
+  it('keeps cross-tenant investigation exclusive to Super Admin', () => {
+    expect(source).toContain("if (!clinicId && !organizationId && !isSuperAdmin && !isPlatformOwner)");
+    expect(source).toContain("else if (isPlatformOwner)");
   });
 });
 
