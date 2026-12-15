@@ -140,16 +140,17 @@ describe('pagesForPermissions', () => {
     }
   });
 
-  it('gives PLATFORM_OWNER governance screens without any patient or clinical workspace', () => {
+  it('gives PLATFORM_OWNER governance and aggregate BI without operational or clinical workspaces', () => {
     const pages = pagesForCaller(permissionsForRole('PLATFORM_OWNER'), 'PLATFORM_OWNER');
     expect(pages).toContain('admin');
-    expect(pages).toContain('platform-finance');
-    expect(pages).toContain('support');
+    expect(pages).toContain('bi');
+    expect(pages).toContain('quality');
     expect(pages).toContain('audit');
+    expect(pages).not.toContain('platform-finance');
     for (const page of [
       'schedule', 'patients', 'medical-card', 'visits', 'dental-chart', 'treatment-plans',
       'inventory', 'lab', 'finance', 'cashier', 'clinic-settings', 'staff', 'workflow',
-      'analytics', 'bi', 'backup', 'support',
+      'analytics', 'backup', 'support', 'diagnostics', 'ai-governance', 'marketplace', 'academy',
     ]) {
       expect(pages).not.toContain(page);
     }
