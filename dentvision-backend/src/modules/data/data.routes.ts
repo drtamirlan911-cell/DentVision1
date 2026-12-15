@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import prisma from '../../lib/prisma.js';
 import { authenticate } from '../../middleware/auth.js';
-import { requirePermission } from '../../middleware/rbac.js';
+import { requirePermission, requireSuperAdminOperator } from '../../middleware/rbac.js';
 import { computeMetricByKey, computationExists } from './data.service.js';
 import { assertSameClinic } from '../../lib/clinicAccess.js';
 import { loadClinicAccess, blockClinicWrites } from '../../middleware/planGate.js';
@@ -19,7 +19,7 @@ dataRouter.get('/metrics', async (_req: AuthRequest, res) => {
 });
 
 // Register/update a metric (platform).
-dataRouter.post('/metrics', requirePermission('platform.analytics'), async (req: AuthRequest, res) => {
+dataRouter.post('/metrics', requireSuperAdminOperator, async (req: AuthRequest, res) => {
   try {
     const { key, domain, title, definition } = req.body || {};
     if (!key || !title || !definition?.type) {
