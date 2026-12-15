@@ -1,4 +1,5 @@
 import prisma from '../../lib/prisma.js';
+import { canReadLegacyAiActionDetails } from './aiActionVisibility.js';
 import {
   REQUIRED_CONSENTS,
   computeConsentStatus,
@@ -194,7 +195,25 @@ export async function getAIActions(
 
 // ─── SECURITY DASHBOARD ───
 
-export async function getSecurityDashboard(userId: string, clinicId?: string) {
+export async function getSecurityDashboard(userId: string, clinicId?: string, role?: string) {
+  const canReadRecentAI = canReadLegacyAiActionDetails(role, clinicId);
+  const recentAIWhere = {
+    userId,
+    ...(clinicId ? {
+      OR: [
+        { patient: { clinicId } },
+        { patientId: null, user: { memberships: { some: { clinicId } } } },
+      ],
+    } : {}),
+  };
+  const recentAIPromise = canReadRecentAI
+    ? prisma.aIActionLog.findMany({
+        where: recentAIWhere,
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      })
+    : Promise.resolve([]);
+
   const [sessions, consents, recentAI, failedLogins] = await Promise.all([
     prisma.userSession.findMany({
       where: { userId, expiredAt: { gt: new Date() } },
@@ -205,11 +224,7 @@ export async function getSecurityDashboard(userId: string, clinicId?: string) {
       where: { userId },
       orderBy: { createdAt: 'desc' },
     }),
-    prisma.aIActionLog.findMany({
-      where: { userId },
-      orderBy: { createdAt: 'desc' },
-      take: 20,
-    }),
+    recentAIPromise,
     prisma.auditLog.count({
       where: {
         clinicId: clinicId || undefined,
