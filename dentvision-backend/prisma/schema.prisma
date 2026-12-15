@@ -1944,6 +1944,8 @@ model AuditLog {
   id         String  @id @default(uuid())
   userId     String?
   clinicId   String?
+  scopeType  String   @default("UNSCOPED")
+  scopeId    String?
   userName   String?
   action     String
   entityType String?
@@ -1963,6 +1965,7 @@ model AuditLog {
   @@index([createdAt])
   @@index([clinicId, createdAt])
   @@index([userId, createdAt])
+  @@index([scopeType, scopeId, createdAt])
   @@map("audit_logs")
 }
 

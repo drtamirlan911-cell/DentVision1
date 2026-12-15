@@ -22,21 +22,28 @@ auditRouter.get('/', async (req: AuthRequest, res) => {
     const entityFilter = req.query.entity as string | undefined;
 
     // Fail-closed tenant policy:
-    // - clinic-scoped users see only their active clinic audit;
-    // - SUPERADMIN can investigate across tenants;
-    // - PLATFORM_OWNER sees only platform-scope events (clinicId IS NULL), not
-    //   clinical/tenant audit entries or PHI-bearing clinic operations.
+    // - clinic users see only their active clinic scope;
+    // - partner workspaces see only their active organization scope;
+    // - PLATFORM_OWNER sees only explicitly classified platform events;
+    // - SUPERADMIN can investigate across tenants.
     const isSuperAdmin = req.user!.role === 'SUPERADMIN';
     const isPlatformOwner = req.user!.role === 'PLATFORM_OWNER';
-    if (!req.user!.clinicId && !isSuperAdmin && !isPlatformOwner) {
-      return res.status(403).json({ ok: false, error: 'Клиника не определена' });
+    const clinicId = req.user!.clinicId;
+    const organizationId = req.user!.organizationId;
+    if (!clinicId && !organizationId && !isSuperAdmin && !isPlatformOwner) {
+      return res.status(403).json({ ok: false, error: 'Активный рабочий контекст не определён' });
     }
 
     const where: Record<string, unknown> = {};
-    if (req.user!.clinicId) {
-      where.clinicId = req.user!.clinicId;
+    if (clinicId) {
+      where.scopeType = 'CLINIC';
+      where.scopeId = clinicId;
+    } else if (organizationId && !isPlatformOwner) {
+      where.scopeType = 'ORGANIZATION';
+      where.scopeId = organizationId;
     } else if (isPlatformOwner) {
-      where.clinicId = null;
+      where.scopeType = 'PLATFORM';
+      where.scopeId = 'platform';
     }
     if (actionFilter) {
       where.action = { contains: actionFilter, mode: 'insensitive' };
