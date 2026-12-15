@@ -50,10 +50,12 @@ test.describe('Ecosystem support API', () => {
   let ownerB!: AuthenticatedUser;
   let support!: AuthenticatedUser;
   let superAdmin!: AuthenticatedUser;
+  let platformOwner!: AuthenticatedUser;
   let ownerAContext: APIRequestContext | undefined;
   let ownerBContext: APIRequestContext | undefined;
   let supportContext: APIRequestContext | undefined;
   let superAdminContext: APIRequestContext | undefined;
+  let platformOwnerContext: APIRequestContext | undefined;
   let anonymous: APIRequestContext | undefined;
 
   test.beforeAll(async () => {
@@ -63,19 +65,22 @@ test.describe('Ecosystem support API', () => {
     ownerBContext = await apiRequest.newContext({ baseURL: BASE_URL });
     supportContext = await apiRequest.newContext({ baseURL: BASE_URL });
     superAdminContext = await apiRequest.newContext({ baseURL: BASE_URL });
+    platformOwnerContext = await apiRequest.newContext({ baseURL: BASE_URL });
     anonymous = await apiRequest.newContext({ baseURL: BASE_URL });
 
-    const [ownerAToken, ownerBToken, supportToken, superAdminToken] = await Promise.all([
+    const [ownerAToken, ownerBToken, supportToken, superAdminToken, platformOwnerToken] = await Promise.all([
       login(ownerAContext, 'owner-a@test.com'),
       login(ownerBContext, 'owner-b@test.com'),
       login(supportContext, 'support@test.com'),
       login(superAdminContext, 'superadmin@test.com'),
+      login(platformOwnerContext, 'platform-owner@test.com'),
     ]);
 
     ownerA = { context: ownerAContext, token: ownerAToken };
     ownerB = { context: ownerBContext, token: ownerBToken };
     support = { context: supportContext, token: supportToken };
     superAdmin = { context: superAdminContext, token: superAdminToken };
+    platformOwner = { context: platformOwnerContext, token: platformOwnerToken };
   });
 
   test.afterAll(async () => {
@@ -84,6 +89,7 @@ test.describe('Ecosystem support API', () => {
       ownerBContext?.dispose(),
       supportContext?.dispose(),
       superAdminContext?.dispose(),
+      platformOwnerContext?.dispose(),
       anonymous?.dispose(),
     ]);
   });
