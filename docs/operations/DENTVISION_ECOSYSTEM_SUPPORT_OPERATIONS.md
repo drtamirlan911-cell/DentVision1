@@ -193,3 +193,37 @@ Clinical content must be handled only in the protected clinical workflow by appr
 | Incident operations | Guidance and escalation instructions exist in the support UI/documentation | Incident record/timeline, paging/on-call integration, SLA clocks, postmortem and recovery evidence remain incomplete |
 
 This table is not a production security certification. Exact-HEAD CI, route-level negative authorization tests, MFA/step-up authentication, session/offboarding validation and per-ticket authorization remain required before describing the platform support control plane as complete.
+
+
+## 16. Privileged staff controls and delegated platform roles
+
+### 16.1 Super Admin account and recovery boundaries
+
+- Keep the Super Admin identity individual and named. Never share one Super Admin login among support or operations staff.
+- The ordinary user-management endpoint rejects `SUPERADMIN` creation and does not expose Super Admin account detail, password reset or deletion. Production bootstrap remains a separate protected deployment/credential procedure.
+- Routine console actions must not permanently erase a clinic. The clinic DELETE endpoint is blocked and audited. For immediate containment, use the existing suspend/activate control; a future archive/erasure workflow must include legal retention, finance reconciliation, clinical-record retention, export/restore evidence and dual approval.
+- A Super Admin can revoke every active session of an individual Support employee from **Platform administration → Support → End all sessions**. This action is audited and invalidates existing login sessions without deleting the account or its ticket history. It does not disable the account or change its password. For suspected credential compromise, revoke sessions, reset the employee password using the approved flow and escalate to Security.
+- Resetting a normal user's password through the admin API enforces the shared password policy, revokes active sessions and writes an audit event. Support employee deletion is blocked while non-closed tickets remain assigned.
+
+### 16.2 Temporary delegation model — not yet available in product
+
+Do not give every helper the wildcard Super Admin role. The current production-ready helper type is `SUPPORT` only. Wider platform delegation requires new explicit platform-scoped roles and matching server-side permission checks before any UI option is exposed.
+
+| Proposed delegated role | Permitted scope (target design) | Explicit exclusions |
+|---|---|---|
+| Support agent (`SUPPORT`, implemented) | Unassigned triage queue and tickets assigned to that employee; customer replies, status, priority and hand-off | No clinic/patient/clinical/finance/BI/platform-admin data modules; no user/role administration |
+| Platform operations observer (planned) | Read-only service health, queue/job state, deployments, incidents and release evidence | No patient/clinical payloads, no payment/refund mutation, no role grants or production data writes |
+| Partner verification reviewer (planned) | Assigned partner's submitted legal/verification checklist and required evidence | No unrelated organizations, no patient data, no settlement/refund rights, no approval of own submission |
+| Platform finance analyst (planned) | Read-only platform subscription, invoice, reconciliation and payout views | No changing payout destination, initiating/refunding payments or editing financial ledgers |
+| Security responder (planned) | Security incidents, audit events, account/session containment and scoped access investigations | No routine clinical-record access, no payment operation and no unrestricted data export |
+| Super Admin (privileged) | Platform-wide policy, account lifecycle, partner/tenant governance, escalation and controlled break-glass actions | Must not be a shared support identity; high-impact actions should require step-up authentication and a second approver |
+
+**No planned role in this table may be created as a generic SUPPORT account or assigned by a frontend-only toggle.** Delivery requires a canonical platform-role catalog; scope-bound database assignments; deny-by-default server middleware; route-by-route positive and negative tests; audit of grant/revoke/expiry; MFA/step-up authentication; offboarding/session revocation; and evidence that a role cannot switch into another organization's context. A helper must not be able to grant itself, create another helper, or approve its own privilege elevation.
+
+### 16.3 Customer-response templates
+
+The ticket composer offers category-specific response templates for account, access, workflow, billing, bug, security and other requests. Selecting a template only inserts editable draft text; it never sends automatically. The employee must verify the facts, remove irrelevant requests, name the actual owner/next step and only then send. Templates must not claim that a specialist has received the case, a refund is approved, a fix is deployed, or data is recovered unless that action is confirmed in the canonical system.
+
+### 16.4 Remaining privileged-security gates
+
+Mandatory MFA/passkeys, step-up authentication for high-impact changes, second-person approval for privilege grants and permanent data erasure, forced first-login password rotation, formal account deactivation, domain-team queue routing and an explicit incident/on-call workflow remain release gaps. Do not describe these as implemented. The current session-revocation control is containment for an active SUPPORT account, not a replacement for MFA or a complete staff identity lifecycle.
