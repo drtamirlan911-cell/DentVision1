@@ -122,6 +122,7 @@ adminRouter.get('/test-accounts', (req, res) => {
 // Requires SUPERADMIN. Clinic.active + Subscription power stats/plan/toggle/extend.
 
 adminRouter.get('/stats', authenticate, requirePlatformAdmin, async (_req: AuthRequest, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
   try {
     const now = new Date();
     const platformTimeZone = process.env.PLATFORM_TIME_ZONE || 'Asia/Almaty';

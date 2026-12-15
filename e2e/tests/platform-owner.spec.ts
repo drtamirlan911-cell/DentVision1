@@ -53,6 +53,7 @@ test.describe('Platform Owner governance boundary', () => {
       headers: auth(owner.token),
     });
     expect(ownerOverview.status()).toBe(200);
+    expect(ownerOverview.headers()['cache-control']).toContain('no-store');
     const overviewBody = await ownerOverview.json();
     const overview = overviewBody.data ?? overviewBody;
     expect(typeof overview.activeOrganizations).toBe('number');

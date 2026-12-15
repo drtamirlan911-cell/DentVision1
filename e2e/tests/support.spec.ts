@@ -285,7 +285,7 @@ test.describe('Ecosystem support API', () => {
       });
       expect(enableResponse.status()).toBe(200);
       const oldSessionAfterEnable = await newAdminContext.get('/api/admin/stats', { headers: auth(initialToken) });
-      expect(oldSessionAfterEnable.status()).toBe(403);
+      expect(oldSessionAfterEnable.status()).toBe(401);
 
       const reenabledToken = await login(newAdminContext, email, created.tempPassword as string);
       const reenabledAccess = await newAdminContext.get('/api/admin/stats', { headers: auth(reenabledToken) });
@@ -302,7 +302,7 @@ test.describe('Ecosystem support API', () => {
       expect(reset.sessionsRevoked).toBeGreaterThan(0);
 
       const oldSessionAfterReset = await newAdminContext.get('/api/admin/stats', { headers: auth(reenabledToken) });
-      expect(oldSessionAfterReset.status()).toBe(403);
+      expect(oldSessionAfterReset.status()).toBe(401);
       const finalToken = await login(newAdminContext, email, reset.tempPassword as string);
       const finalAccess = await newAdminContext.get('/api/admin/stats', { headers: auth(finalToken) });
       expect(finalAccess.status()).toBe(200);
