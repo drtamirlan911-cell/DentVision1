@@ -16,6 +16,7 @@ import { writeAuditLog } from '../compliance/audit.service.js';
 import { uid } from '../../lib/helpers.js';
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
 import { onboardPartner } from '../legal/legal.service.js';
+import { startOfZonedDay, startOfNextZonedDay, startOfZonedMonth } from './platformCalendar.js';
 import { syncPersonFromClinicMember, syncPersonFromSupportUser } from '../../lib/syncMembership.js';
 import { UserRole, type ClinicPlan, type Prisma } from '@prisma/client';
 
@@ -122,10 +123,10 @@ adminRouter.get('/test-accounts', (req, res) => {
 adminRouter.get('/stats', authenticate, requireSuperadmin, async (_req: AuthRequest, res) => {
   try {
     const now = new Date();
-    const startOfToday = new Date(now);
-    startOfToday.setUTCHours(0, 0, 0, 0);
-    const startOfTomorrow = new Date(startOfToday.getTime() + 24 * 60 * 60 * 1000);
-    const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const platformTimeZone = process.env.PLATFORM_TIME_ZONE || 'Asia/Almaty';
+    const startOfToday = startOfZonedDay(now, platformTimeZone);
+    const startOfTomorrow = startOfNextZonedDay(now, platformTimeZone);
+    const startOfMonth = startOfZonedMonth(now, platformTimeZone);
     const in14d = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
     const [
       totalClinics, activeClinics, totalUsers, expiringSoon, activeSubs,
