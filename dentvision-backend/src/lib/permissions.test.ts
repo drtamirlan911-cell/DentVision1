@@ -177,7 +177,7 @@ describe('roleHasPermission', () => {
     expect(roleHasPermission('DOCTOR', 'appointments.write')).toBe(true);
   });
 
-  it('SUPPORT has read access', () => {
+  it('SUPPORT is denied platform data permissions', () => {
     expect(roleHasPermission('SUPPORT', 'patients.read')).toBe(false);
     expect(roleHasPermission('SUPPORT', 'analytics.read')).toBe(false);
     expect(roleHasPermission('SUPPORT', 'billing.manage')).toBe(false);
