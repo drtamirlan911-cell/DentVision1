@@ -928,6 +928,33 @@ supplierWorkspaceRouter.post('/promotions', requireSupplierWrite, async (req: Au
 
     const label = titleInput || `Акция −${discountPercent}%`;
     const created = await prisma.$transaction(async (tx) => {
+      // A supplier has one active product campaign and one product-scoped
+      // cashback rule per product. Replacing the offer must retire both prior
+      // records in the same transaction, including when cashback is set to 0.
+      const priorPromotions = await tx.shopPromotion.findMany({
+        where: { supplierId, isActive: true },
+        select: { id: true, productIds: true },
+      });
+      const replacedPromotionIds = priorPromotions
+        .filter((row) => Array.isArray(row.productIds) && row.productIds.includes(product.id))
+        .map((row) => row.id);
+      if (replacedPromotionIds.length > 0) {
+        await tx.shopPromotion.updateMany({
+          where: { id: { in: replacedPromotionIds }, supplierId, isActive: true },
+          data: { isActive: false },
+        });
+      }
+      const replacedCashbackRules = await tx.cashbackRule.updateMany({
+        where: {
+          ownerType: 'SUPPLIER',
+          ownerId: supplierId,
+          scope: 'PRODUCT',
+          scopeKey: product.id,
+          active: true,
+        },
+        data: { active: false },
+      });
+
       const promotion = await tx.shopPromotion.create({
         data: {
           id: uid(),
@@ -961,7 +988,7 @@ supplierWorkspaceRouter.post('/promotions', requireSupplierWrite, async (req: Au
             },
           })
         : null;
-      return { promotion, cashbackRule };
+      return { promotion, cashbackRule, replacedPromotionIds, replacedCashbackRuleCount: replacedCashbackRules.count };
     });
 
     await writeAuditLog({
@@ -972,6 +999,8 @@ supplierWorkspaceRouter.post('/promotions', requireSupplierWrite, async (req: Au
         supplierId, productId: product.id, discountPercent, cashbackPercent,
         startsAt: startsAt?.toISOString() || null,
         endsAt: endsAt?.toISOString() || null,
+        replacedPromotionIds: created.replacedPromotionIds,
+        replacedCashbackRuleCount: created.replacedCashbackRuleCount,
       },
       userId: req.user!.id,
     }).catch(() => {});

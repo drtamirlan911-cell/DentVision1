@@ -103,6 +103,12 @@ describe('supplier shipment and proof-of-delivery contract', () => {
     expect(promotionRoute).toContain('productIds: [product.id]');
     expect(promotionRoute).toContain('supplierId,');
     expect(promotionRoute).toContain('Number.isSafeInteger(discountPercent)');
+    expect(promotionRoute).toContain('tx.shopPromotion.findMany({');
+    expect(promotionRoute).toContain('tx.shopPromotion.updateMany({');
+    expect(promotionRoute).toContain('tx.cashbackRule.updateMany({');
+    expect(promotionRoute).toContain("scope: 'PRODUCT'");
+    expect(promotionRoute).toContain('scopeKey: product.id');
+    expect(promotionRoute).toContain('replacedPromotionIds');
     expect(promotionRoute).not.toContain('[АКЦИЯ]');
   });
 
@@ -111,7 +117,7 @@ describe('supplier shipment and proof-of-delivery contract', () => {
     expect(uiSource).toContain("promoForm.discountPercent.trim() === '' ? 10 : Number(promoForm.discountPercent)");
     expect(uiSource).toContain("promoForm.cashbackPercent.trim() === '' ? 10 : Number(promoForm.cashbackPercent)");
     expect(uiSource).toContain('result?.cashbackRule');
-    expect(uiSource).toContain('Скидочная акция создана без кэшбэка');
+    expect(uiSource).toContain('Скидочная акция создана без дополнительного кэшбэка');
     expect(uiSource).not.toContain('Number(promoForm.cashbackPercent) || 10');
   });
 

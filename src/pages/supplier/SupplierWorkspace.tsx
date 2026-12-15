@@ -638,7 +638,7 @@ export default function SupplierWorkspace() {
       if (!isSupplierTokenCurrent(token)) return
       toast.success(result?.cashbackRule
         ? 'Скидка и правило кэшбэка созданы'
-        : 'Скидочная акция создана без кэшбэка')
+        : 'Скидочная акция создана без дополнительного кэшбэка')
       setPromoOpen(false)
       setPromoForm({ productId: '', title: '', discountPercent: '10', cashbackPercent: '10' })
       await loadAll(token)
