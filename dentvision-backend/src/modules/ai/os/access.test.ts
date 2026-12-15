@@ -168,6 +168,10 @@ describe('resolveAiToolAccess — identity', () => {
     expect(access.clinicId).toBeNull();
     expect(access.organizationId).toBeNull();
     expect(access.allowed.size).toBe(0);
+    expect(access.employee.role).toBe('PLATFORM_OWNER');
+    expect(access.employee.autonomy).toBe('observe');
+    expect(access.employee.prohibited).toContain('clinical_data');
+    expect(access.employee.prohibited).toContain('account_mutation');
     expect(resolveClinicAccess).not.toHaveBeenCalled();
   });
 
