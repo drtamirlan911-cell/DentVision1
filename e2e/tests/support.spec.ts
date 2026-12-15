@@ -351,6 +351,23 @@ test.describe('Ecosystem support API', () => {
     expect(typeof createdUser.id).toBe('string');
     expect(typeof createdUser.tempPassword).toBe('string');
 
+    const genericUsers = await superAdmin.context.get('/api/admin/users', {
+      headers: auth(superAdmin.token),
+    });
+    expect(genericUsers.status()).toBe(200);
+    const genericUsersBody = await genericUsers.json();
+    const genericUsersList = genericUsersBody.data ?? genericUsersBody;
+    expect(genericUsersList.some((user: { id: string }) => user.id === createdUser.id)).toBe(false);
+
+    const genericDetail = await superAdmin.context.get('/api/admin/users/' + createdUser.id, {
+      headers: auth(superAdmin.token),
+    });
+    expect(genericDetail.status()).toBe(404);
+    const genericDelete = await superAdmin.context.delete('/api/admin/users/' + createdUser.id, {
+      headers: auth(superAdmin.token),
+    });
+    expect(genericDelete.status()).toBe(403);
+
     const secondSupportContext = await apiRequest.newContext({ baseURL: BASE_URL });
     try {
       const secondSupportToken = await login(secondSupportContext, email, createdUser.tempPassword as string);
@@ -423,6 +440,26 @@ test.describe('Ecosystem support API', () => {
         headers: auth(secondSupport.token),
       });
       expect(revokedSessionQueue.status()).toBe(401);
+
+      const resetPasswordResponse = await superAdmin.context.post('/api/admin/support/' + createdUser.id + '/reset-password', {
+        headers: auth(superAdmin.token),
+      });
+      expect(resetPasswordResponse.status()).toBe(200);
+      const resetPasswordBody = await resetPasswordResponse.json();
+      const resetPasswordResult = resetPasswordBody.data ?? resetPasswordBody;
+      expect(typeof resetPasswordResult.tempPassword).toBe('string');
+      expect(resetPasswordResult.tempPassword.length).toBeGreaterThanOrEqual(16);
+
+      const postResetContext = await apiRequest.newContext({ baseURL: BASE_URL });
+      try {
+        const postResetToken = await login(postResetContext, email, resetPasswordResult.tempPassword);
+        const postResetQueue = await postResetContext.get('/api/support/queue', {
+          headers: auth(postResetToken),
+        });
+        expect(postResetQueue.status()).toBe(200);
+      } finally {
+        await postResetContext.dispose();
+      }
 
       const deleteResponse = await superAdmin.context.delete('/api/admin/support/' + createdUser.id, {
         headers: auth(superAdmin.token),
