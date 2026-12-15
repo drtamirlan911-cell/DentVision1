@@ -10,7 +10,7 @@ import {
   DEMO_PATIENTS,
 } from '../../../prisma/lib/seed-test-users.js';
 import { authenticate } from '../../middleware/auth.js';
-import { requireRole, requireSuperadmin, requireSuperAdminOperator, requirePlatformOwner } from '../../middleware/rbac.js';
+import { requireRole, requireSuperadmin, requireSuperAdminOperator, requirePlatformOwner, requirePlatformAdmin } from '../../middleware/rbac.js';
 import { assertPasswordPolicy, hashPassword } from '../../lib/password.js';
 import { writeAuditLog } from '../compliance/audit.service.js';
 import { uid } from '../../lib/helpers.js';
@@ -121,7 +121,7 @@ adminRouter.get('/test-accounts', (req, res) => {
 // ─── Platform administration (SuperAdmin panel) ─────────────────────────
 // Requires SUPERADMIN. Clinic.active + Subscription power stats/plan/toggle/extend.
 
-adminRouter.get('/stats', authenticate, requireSuperadmin, async (_req: AuthRequest, res) => {
+adminRouter.get('/stats', authenticate, requirePlatformAdmin, async (_req: AuthRequest, res) => {
   try {
     const now = new Date();
     const platformTimeZone = process.env.PLATFORM_TIME_ZONE || 'Asia/Almaty';
