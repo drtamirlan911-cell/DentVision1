@@ -82,7 +82,8 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.72.3",
     "vite": "^6.4.6",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.11",
+    "@testing-library/dom": "^10.4.2"
   },
   "overrides": {
     "deepmerge-ts": "^8.0.2",
