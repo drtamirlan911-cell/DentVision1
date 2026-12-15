@@ -240,12 +240,14 @@ export default function QualityCenterTab() {
                     <Badge variant="success" dot>Online</Badge>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-txt-primary">Realtime (SSE), активных подключений: {health.data.checks.realtime.activeConnections}</span>
-                    <Badge variant="success" dot>Active</Badge>
+                    <span className="text-sm text-txt-primary">Очередь фоновых задач</span>
+                    <Badge variant="success" dot>PostgreSQL</Badge>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-txt-primary">Redis кэш{health.data.checks.redis.latencyMs !== undefined ? ` (${health.data.checks.redis.latencyMs} мс)` : ''}</span>
-                    <StatusBadge status={health.data.checks.redis.status} okLabel="Connected" errorLabel="Error" notConfiguredLabel="Не настроен" />
+                    <span className="text-sm text-txt-primary">Realtime (SSE)</span>
+                    <Badge variant={health.data.checks.realtime.status === 'ok' ? 'success' : 'error'} dot>
+                      {health.data.checks.realtime.status === 'ok' ? 'Online' : 'Error'}
+                    </Badge>
                   </div>
                 </div>
               )}
