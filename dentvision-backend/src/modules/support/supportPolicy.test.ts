@@ -3,9 +3,9 @@ import { canReadSupportTicket, isSupportStaffRole } from './supportPolicy.js';
 
 describe('ecosystem support ticket visibility', () => {
   it('allows a requester to read only their own ticket', () => {
-    expect(canReadSupportTicket({ id: 'user-a', role: 'DOCTOR' }, 'user-a')).toBe(true);
-    expect(canReadSupportTicket({ id: 'user-a', role: 'DOCTOR' }, 'user-b')).toBe(false);
-    expect(canReadSupportTicket({ id: 'user-a', role: 'DOCTOR' }, null)).toBe(false);
+    expect(canReadSupportTicket({ id: 'user-a', role: 'DOCTOR' }, 'user-a', null)).toBe(true);
+    expect(canReadSupportTicket({ id: 'user-a', role: 'DOCTOR' }, 'user-b', null)).toBe(false);
+    expect(canReadSupportTicket({ id: 'user-a', role: 'DOCTOR' }, null, null)).toBe(false);
   });
 
   it('allows support staff to read unassigned tickets and their own assigned tickets only', () => {
