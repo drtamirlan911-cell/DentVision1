@@ -10,7 +10,7 @@ import {
   DEMO_PATIENTS,
 } from '../../../prisma/lib/seed-test-users.js';
 import { authenticate } from '../../middleware/auth.js';
-import { requireSuperadmin, requirePlatformOwner } from '../../middleware/rbac.js';
+import { requireRole, requireSuperadmin, requirePlatformOwner } from '../../middleware/rbac.js';
 import { assertPasswordPolicy, hashPassword } from '../../lib/password.js';
 import { writeAuditLog } from '../compliance/audit.service.js';
 import { uid } from '../../lib/helpers.js';
@@ -67,7 +67,7 @@ function checkSeedSecret(req: { headers: Record<string, string | string[] | unde
 }
 
 /** POST /api/admin/reset-demo — wipe DB, seed test users + one demo clinic + patients */
-adminRouter.post('/reset-demo', authenticate, requireSuperadmin, async (req: AuthRequest, res) => {
+adminRouter.post('/reset-demo', authenticate, requireRole('SUPERADMIN'), async (req: AuthRequest, res) => {
   if (env.NODE_ENV === 'production') {
     res.status(403).json({ ok: false, error: 'Database reset is disabled in production' });
     return;
