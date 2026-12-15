@@ -13,6 +13,7 @@ import { canTransitionOrder } from '../../lib/orderStatus.js';
 import { writeAuditLog } from '../compliance/audit.service.js';
 import { parseSupplierDeliveryZoneInput } from './supplierDeliveryZone.js';
 import { areAllSupplierShipmentsDelivered, orderHasSupplierLine, resolveOrderSupplierIds, canSupplierCancelBeforeDispatch } from './supplierOrderOwnership.js';
+import { parseSupplierProductInput } from './supplierProductInput.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Supplier Workspace (self-service cabinet). All routes operate strictly on the
@@ -341,6 +342,19 @@ supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation', requireSupplie
       const ownedProducts = await tx.product.findMany({ where: { supplierId }, select: { id: true } });
       const ownedProductIds = new Set(ownedProducts.map((product) => product.id));
       if (!orderHasSupplierLine(locked[0].items, supplierId, ownedProductIds, locked[0].supplierId)) return { kind: 'foreign_supplier' as const };
+      const orderLines = Array.isArray(locked[0].items) ? locked[0].items as Array<Record<string, unknown>> : [];
+      const legacyProductIds = locked[0].supplierId ? [] : [...new Set(orderLines.flatMap((line) => {
+        const lineSupplierId = String(line.supplier_id ?? line.supplierId ?? '').trim();
+        const productId = String(line.product_id ?? line.productId ?? '').trim();
+        return !lineSupplierId && productId ? [productId] : [];
+      }))];
+      const legacyProducts = legacyProductIds.length > 0
+        ? await tx.product.findMany({
+            where: { id: { in: legacyProductIds } },
+            select: { id: true, supplierId: true },
+          })
+        : [];
+      const legacyProductOwners = new Map(legacyProducts.map((product) => [product.id, product.supplierId]));
       const shipment = await tx.supplierShipment.findFirst({ where: { orderId, supplierId } });
       if (!shipment) return { kind: 'shipment_required' as const };
       if (shipment.status === 'delivered') {
@@ -354,6 +368,7 @@ supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation', requireSupplie
           locked[0].items,
           orderShipments,
           locked[0].supplierId,
+          legacyProductOwners,
         );
         let orderCompleted = false;
         if (allSuppliersDelivered) {
@@ -389,6 +404,7 @@ supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation', requireSupplie
         locked[0].items,
         orderShipments,
         locked[0].supplierId,
+        legacyProductOwners,
       );
       let orderCompleted = false;
       if (allSuppliersDelivered) {
@@ -891,25 +907,16 @@ supplierWorkspaceRouter.get('/products', async (req: AuthRequest, res) => {
 });
 
 supplierWorkspaceRouter.post('/products', requireSupplierWrite, async (req: AuthRequest, res) => {
+  const parsed = parseSupplierProductInput(req.body, 'create');
+  if (!parsed.ok) {
+    return res.status(400).json({ ok: false, error: parsed.error, code: 'SUPPLIER_PRODUCT_INVALID' } satisfies ApiResponse);
+  }
+
   try {
-    const b = req.body || {};
-    if (!b.name || b.price === undefined) {
-      return res.status(400).json({ ok: false, error: 'name и price обязательны' } satisfies ApiResponse);
-    }
     const product = await prisma.product.create({
       data: {
         id: uid(),
-        name: b.name,
-        brand: b.brand || null,
-        category: b.category || null,
-        price: Number(b.price),
-        stock: Number(b.stock) || 0,
-        description: b.description || null,
-        imageUrl: typeof b.imageUrl === 'string' && b.imageUrl.trim() ? b.imageUrl.trim() : null,
-        manufacturer: b.manufacturer || null,
-        country: b.country || null,
-        compatibility: b.compatibility || null,
-        ownBrand: !!b.ownBrand,
+        ...parsed.data,
         supplierId: req.user!.supplierId,
       },
     });
@@ -921,29 +928,28 @@ supplierWorkspaceRouter.post('/products', requireSupplierWrite, async (req: Auth
 });
 
 supplierWorkspaceRouter.patch('/products/:id', requireSupplierWrite, async (req: AuthRequest, res) => {
-  const existing = await prisma.product.findFirst({
-    where: { id: req.params.id as string, supplierId: req.user!.supplierId },
-  });
-  if (!existing) {
-    return res.status(404).json({ ok: false, error: 'Товар не найден' } satisfies ApiResponse);
+  try {
+    const existing = await prisma.product.findFirst({
+      where: { id: req.params.id as string, supplierId: req.user!.supplierId },
+    });
+    if (!existing) {
+      return res.status(404).json({ ok: false, error: 'Товар не найден' } satisfies ApiResponse);
+    }
+
+    const parsed = parseSupplierProductInput(req.body, 'update');
+    if (!parsed.ok) {
+      return res.status(400).json({ ok: false, error: parsed.error, code: 'SUPPLIER_PRODUCT_INVALID' } satisfies ApiResponse);
+    }
+
+    const product = await prisma.product.update({
+      where: { id: existing.id },
+      data: parsed.data,
+    });
+    return res.json({ ok: true, data: product } satisfies ApiResponse);
+  } catch (error) {
+    console.error('Supplier update product error:', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось обновить товар' } satisfies ApiResponse);
   }
-  const b = req.body || {};
-  const product = await prisma.product.update({
-    where: { id: existing.id },
-    data: {
-      ...(b.name !== undefined && { name: b.name }),
-      ...(b.price !== undefined && { price: Number(b.price) }),
-      ...(b.stock !== undefined && { stock: Number(b.stock) }),
-      ...(b.description !== undefined && { description: b.description || null }),
-      ...(b.category !== undefined && { category: b.category || null }),
-      ...(b.ownBrand !== undefined && { ownBrand: !!b.ownBrand }),
-      ...(b.brand !== undefined && { brand: b.brand || null }),
-      ...(b.imageUrl !== undefined && {
-        imageUrl: typeof b.imageUrl === 'string' && b.imageUrl.trim() ? b.imageUrl.trim() : null,
-      }),
-    },
-  });
-  return res.json({ ok: true, data: product } satisfies ApiResponse);
 });
 
 supplierWorkspaceRouter.delete('/products/:id', requireSupplierWrite, async (req: AuthRequest, res) => {

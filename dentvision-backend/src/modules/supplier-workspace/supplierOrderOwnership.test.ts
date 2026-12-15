@@ -148,6 +148,22 @@ describe('multi-supplier order completion', () => {
     )).toBe(true);
   });
 
+  it('resolves legacy order sellers from live product ownership when no order seller pointer exists', () => {
+    const legacyItems = [{ product_id: 'old-a' }, { product_id: 'old-b' }];
+    const owners = new Map([
+      ['old-a', 'supplier-a'],
+      ['old-b', 'supplier-b'],
+    ]);
+    expect(getOrderSupplierIds(legacyItems, null, owners)).toEqual(['supplier-a', 'supplier-b']);
+    expect(areAllSupplierShipmentsDelivered(legacyItems, [
+      { supplierId: 'supplier-a', status: 'delivered' },
+    ], null, owners)).toBe(false);
+    expect(areAllSupplierShipmentsDelivered(legacyItems, [
+      { supplierId: 'supplier-a', status: 'delivered' },
+      { supplierId: 'supplier-b', status: 'delivered' },
+    ], null, owners)).toBe(true);
+  });
+
   it('fails closed when no seller or shipment evidence exists', () => {
     expect(getOrderSupplierIds([{ product_id: 'platform-item', supplier_id: null }])).toEqual([]);
     expect(areAllSupplierShipmentsDelivered(orderItems, null)).toBe(false);

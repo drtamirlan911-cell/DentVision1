@@ -42,32 +42,12 @@ export function orderHasSupplierLine(
 }
 
 /** Resolve the unique seller set persisted on order lines, with a legacy fallback. */
-export function getOrderSupplierIds(rawItems: unknown, legacySupplierId?: string | null): string[] {
-  const supplierIds = new Set<string>();
-  let hasLegacyLine = false;
-  if (Array.isArray(rawItems)) {
-    for (const rawItem of rawItems) {
-      if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) continue;
-      const item = rawItem as SupplierOrderLine;
-      const supplierId = String(item.supplier_id ?? item.supplierId ?? '').trim();
-      if (supplierId) {
-        supplierIds.add(supplierId);
-        continue;
-      }
-      const productId = String(item.product_id ?? item.productId ?? '').trim();
-      if (productId) hasLegacyLine = true;
-    }
-  }
-
-  // Mixed-version orders may have some persisted seller snapshots and some
-  // legacy lines. Keep the primary seller in the expected set for those
-  // unassigned legacy lines; the Set deduplicates it when already present.
-  if (hasLegacyLine) {
-    const fallback = String(legacySupplierId || '').trim();
-    if (fallback) supplierIds.add(fallback);
-  }
-
-  return [...supplierIds].sort();
+export function getOrderSupplierIds(
+  rawItems: unknown,
+  legacySupplierId?: string | null,
+  legacyProductOwners: ReadonlyMap<string, string | null> = new Map(),
+): string[] {
+  return resolveOrderSupplierIds(rawItems, legacySupplierId, legacyProductOwners) ?? [];
 }
 
 /**
@@ -120,8 +100,9 @@ export function areAllSupplierShipmentsDelivered(
   rawItems: unknown,
   rawShipments: unknown,
   legacySupplierId?: string | null,
+  legacyProductOwners: ReadonlyMap<string, string | null> = new Map(),
 ): boolean {
-  const expectedSupplierIds = getOrderSupplierIds(rawItems, legacySupplierId);
+  const expectedSupplierIds = getOrderSupplierIds(rawItems, legacySupplierId, legacyProductOwners);
   if (expectedSupplierIds.length === 0 || !Array.isArray(rawShipments)) return false;
 
   const deliveredSupplierIds = new Set<string>();

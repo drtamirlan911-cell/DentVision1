@@ -74,6 +74,22 @@ describe('supplier shipment and proof-of-delivery contract', () => {
     expect(cancellation).toContain('SUPPLIER_CANCEL_INVENTORY_RECONCILIATION_REQUIRED');
   });
 
+  it('validates supplier product price and stock before persisting catalogue changes', () => {
+    const productRoutes = routes.slice(
+      routes.indexOf("supplierWorkspaceRouter.post('/products'"),
+      routes.indexOf("supplierWorkspaceRouter.delete('/products/:id'"),
+    );
+    expect(productRoutes).toContain("parseSupplierProductInput(req.body, 'create')");
+    expect(productRoutes).toContain("parseSupplierProductInput(req.body, 'update')");
+    expect(productRoutes).toContain("code: 'SUPPLIER_PRODUCT_INVALID'");
+    expect(productRoutes).not.toContain('price: Number(b.price)');
+    expect(productRoutes).not.toContain('stock: Number(b.stock)');
+    const validation = read('dentvision-backend/src/modules/supplier-workspace/supplierProductInput.ts');
+    expect(validation).toContain('MAX_PRISMA_INT = 2_147_483_647');
+    expect(validation).toContain('Number.isSafeInteger');
+    expect(validation).toContain('value <= 0');
+  });
+
   it('keeps shipment and delivery audit events in the same transaction as their state changes', () => {
     const shipmentRoute = routes.slice(
       routes.indexOf("supplierWorkspaceRouter.post('/orders/:id/shipments'"),
@@ -104,6 +120,9 @@ describe('supplier shipment and proof-of-delivery contract', () => {
   it('finalizes a multi-seller order only after every represented supplier shipment is delivered', () => {
     const delivery = routes.slice(routes.indexOf("supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation'"));
     expect(delivery).toContain('areAllSupplierShipmentsDelivered(');
+    expect(delivery).toContain('legacyProductIds');
+    expect(delivery).toContain('const legacyProductOwners = new Map(');
+    expect(delivery.match(/locked\\[0\\]\\.supplierId,\\s+legacyProductOwners,/g)).toHaveLength(2);
     expect(delivery).toContain('locked[0].items');
     expect(delivery).toContain('orderShipments');
     expect(delivery).toContain("status: { in: ['packing', 'shipped'] }");
