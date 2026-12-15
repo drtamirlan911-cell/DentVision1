@@ -69,19 +69,27 @@ async function main() {
     },
     select: { id: true },
   });
+  // The owner must not inherit the Super Admin operator permission graph.
+  // Keep only the platform aggregate and platform-audit keys that exist in the
+  // permission catalogue; the rest of the owner's narrow matrix is resolved
+  // from ROLE_PERMISSIONS in src/lib/permissions.ts.
+  const ownerPermissionKeys = ['admin.read', 'audit.read'];
+  const ownerPermissions = await prisma.permission.findMany({
+    where: { key: { in: ownerPermissionKeys } },
+    select: { id: true, key: true },
+  });
+  if (ownerPermissions.length !== ownerPermissionKeys.length) {
+    throw new Error('[PLATFORM_OWNER] The platform-owner permission catalogue is incomplete.');
+  }
+  await prisma.rolePermission.deleteMany({ where: { roleId: ownerRole.id } });
+  await prisma.rolePermission.createMany({
+    data: ownerPermissions.map(({ id }) => ({ roleId: ownerRole.id, permissionId: id })),
+    skipDuplicates: true,
+  });
   const superadminRole = await prisma.role.findUnique({
     where: { key: 'superadmin' },
-    select: { id: true, permissions: { select: { permissionId: true } } },
+    select: { id: true },
   });
-  if (superadminRole) {
-    await prisma.rolePermission.createMany({
-      data: superadminRole.permissions.map(({ permissionId }) => ({
-        roleId: ownerRole.id,
-        permissionId,
-      })),
-      skipDuplicates: true,
-    });
-  }
 
   const person = await prisma.person.findFirst({
     where: { userId: user.id, organizationId: null, email },
