@@ -34,6 +34,7 @@ import {
 } from '../../components/charts';
 import { QueryError } from '../../components/ui/ds/QueryError';
 import * as api from '../../utils/api';
+import { useAuth } from '../../store/auth.store';
 
 type SubTab = 'overview' | 'aifinance' | 'scenarios';
 
@@ -59,14 +60,20 @@ const formatPercentage = (value: number): string => {
 };
 
 export default function BITab() {
+  const { user, effectiveRole } = useAuth();
+  const authRole = String(effectiveRole || user?.platformRole || user?.role || '').toLowerCase().replace(/_/g, '-');
+  const isPlatformOwner = authRole === 'platform-owner' || authRole === 'platform_owner';
   const [activeSubTab, setActiveSubTab] = useState<SubTab>('overview');
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState('');
   const chatEndRef = useRef<HTMLDivElement>(null);
 
+  // Platform Owner is limited to platform aggregate metrics. The dashboard
+  // endpoint is clinic BI and must not be requested for this identity.
   const dashboardQuery = useQuery({
     queryKey: ['bi-dashboard'],
     queryFn: () => api.biDashboard(),
+    enabled: !isPlatformOwner,
   });
   const { data: dashboardData, isLoading: dashboardLoading } = dashboardQuery;
 
@@ -199,52 +206,65 @@ export default function BITab() {
   const cashflow = cashflowData?.data;
   const scenarios = scenariosData?.data;
 
-  const kpiCards = [
-    {
-      title: 'MRR',
-      value: formatCurrency(dashboard?.mrr?.current || 0),
-      change: dashboard?.mrr?.growth || 0,
-      icon: <DollarSign size={20} />,
-      color: 'text-emerald-400',
-    },
-    {
-      title: 'ARR',
-      value: formatCurrency((dashboard?.mrr?.current || 0) * 12),
-      change: dashboard?.mrr?.growth || 0,
-      icon: <TrendingUp size={20} />,
-      color: 'text-blue-400',
-    },
-    {
-      title: 'Churn Rate',
-      value: formatPercentage(dashboard?.churn?.rate || 0),
-      change: -(dashboard?.churn?.trend || 0),
-      icon: <Users size={20} />,
-      color: 'text-rose-400',
-    },
-    {
-      title: 'LTV',
-      value: formatCurrency(dashboard?.ltv?.average || 0),
-      change: dashboard?.ltv?.growth || 0,
-      icon: <Zap size={20} />,
-      color: 'text-purple-400',
-    },
-    {
-      title: 'CAC',
-      value: formatCurrency(dashboard?.cac?.average || 0),
-      change: -(dashboard?.cac?.trend || 0),
-      icon: <Target size={20} />,
-      color: 'text-amber-400',
-    },
-    {
-      title: 'Unit Economics',
-      value: `${(dashboard?.unitEconomics?.ratio || 0).toFixed(1)}x`,
-      change: dashboard?.unitEconomics?.trend || 0,
-      icon: <PieChart size={20} />,
-      color: 'text-cyan-400',
-    },
-  ];
+  const kpiCards = isPlatformOwner
+    ? [
+        { title: 'MRR', value: formatCurrency(mrr?.mrr || 0), icon: <DollarSign size={20} />, color: 'text-emerald-400' },
+        { title: 'ARR', value: formatCurrency(mrr?.arr || 0), icon: <TrendingUp size={20} />, color: 'text-blue-400' },
+        { title: 'Активные клиники', value: String(mrr?.activeClinics || 0), icon: <Users size={20} />, color: 'text-cyan-400' },
+        { title: 'Churn Rate', value: formatPercentage(churn?.churnRate || 0), icon: <Activity size={20} />, color: 'text-rose-400' },
+        { title: 'LTV', value: formatCurrency(ltv?.ltv || 0), icon: <Zap size={20} />, color: 'text-purple-400' },
+        { title: 'CAC', value: formatCurrency(cac?.cac || 0), icon: <Target size={20} />, color: 'text-amber-400' },
+      ]
+    : [
+        {
+          title: 'MRR',
+          value: formatCurrency(dashboard?.mrr?.current || 0),
+          change: dashboard?.mrr?.growth || 0,
+          icon: <DollarSign size={20} />,
+          color: 'text-emerald-400',
+        },
+        {
+          title: 'ARR',
+          value: formatCurrency((dashboard?.mrr?.current || 0) * 12),
+          change: dashboard?.mrr?.growth || 0,
+          icon: <TrendingUp size={20} />,
+          color: 'text-blue-400',
+        },
+        {
+          title: 'Churn Rate',
+          value: formatPercentage(dashboard?.churn?.rate || 0),
+          change: -(dashboard?.churn?.trend || 0),
+          icon: <Users size={20} />,
+          color: 'text-rose-400',
+        },
+        {
+          title: 'LTV',
+          value: formatCurrency(dashboard?.ltv?.average || 0),
+          change: dashboard?.ltv?.growth || 0,
+          icon: <Zap size={20} />,
+          color: 'text-purple-400',
+        },
+        {
+          title: 'CAC',
+          value: formatCurrency(dashboard?.cac?.average || 0),
+          change: -(dashboard?.cac?.trend || 0),
+          icon: <Target size={20} />,
+          color: 'text-amber-400',
+        },
+        {
+          title: 'Unit Economics',
+          value: `${(dashboard?.unitEconomics?.ratio || 0).toFixed(1)}x`,
+          change: dashboard?.unitEconomics?.trend || 0,
+          icon: <PieChart size={20} />,
+          color: 'text-cyan-400',
+        },
+      ];
 
-  if (dashboardLoading) {
+  const metricsLoading = isPlatformOwner
+    ? [mrrLoading, churnLoading, ltvLoading, cacLoading].some(Boolean)
+    : dashboardLoading;
+
+  if (metricsLoading) {
     return (
       <div className="space-y-6 max-w-full overflow-x-hidden">
         <Skeleton className="h-12 w-64" />
@@ -265,7 +285,7 @@ export default function BITab() {
     <div className="space-y-6 max-w-full overflow-x-hidden">
       <PageHeader
         title="Business Intelligence"
-        subtitle="Платформенная аналитика и AI CFO"
+        subtitle={isPlatformOwner ? 'Агрегированные показатели платформы — без клинической аналитики' : 'Платформенная аналитика и AI CFO'}
         icon={<BarChart3 className="text-dv-gold" size={24} />}
       />
 
@@ -277,7 +297,7 @@ export default function BITab() {
       )}
 
       <div className="flex flex-wrap gap-2 p-1 bg-surface-2/50 rounded-xl w-full sm:w-fit">
-        {subTabs.map((tab) => (
+        {subTabs.filter((tab) => !isPlatformOwner || tab.id !== 'aifinance').map((tab) => (
           <button
             key={tab.id}
             onClick={() => setActiveSubTab(tab.id)}
