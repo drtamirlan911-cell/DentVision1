@@ -3679,3 +3679,11 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - Added a parameterized PostgreSQL JSONB candidate query and regression coverage for line ownership snapshots, legacy records, empty product lists, and SQL parameterization.
 - The first exact-HEAD unit run exposed an over-broad source assertion: it rejected an unrelated `take: 200` in the same dashboard file. Narrowed the assertion to the supplier-order fetch block; application code was not the cause of that test failure.
 - Validation is being rerun on the updated PR head. No changes were made to `main`; PR #364 remains the single integration line. Release acceptance still depends on the remaining exact-HEAD CI/browser gates and external release blockers.
+
+## 2026-12-15 — Diagnostic-centre partial refund workflow
+
+- Exposed the completed refund total and remaining payable amount to diagnostic-centre billing users only; reception, quality and technical roles still receive no refund totals.
+- Added exact minor-unit amount parsing and a partial/full refund form in the direct customer booking inbox. The UI defaults to the remaining amount, validates against the server-calculated balance, and refreshes balances after both success and failure.
+- Bound all payment refund idempotency keys to the committed amount and reason across payment types. Exact retries remain no-ops; reusing a key with a different amount or reason now fails with `IDEMPOTENCY_CONFLICT`.
+- Added regression coverage for partial diagnostic ledger reversal, payload-conflict retries, finance-summary access scoping and exact tenge amount conversion.
+- Marketplace line-item adjudication remains fail-closed; no Marketplace refund policy was loosened.

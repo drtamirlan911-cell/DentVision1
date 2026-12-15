@@ -600,6 +600,25 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
           orderBy: { createdAt: 'desc' },
         })
       : [];
+    // Refund totals are finance data. Never expose them to reception, quality
+    // or technical users that lack the effective billing.manage capability.
+    const refundRows = canManageBilling && paymentRows.length > 0
+      ? await prisma.transaction.findMany({
+          where: {
+            type: 'refund',
+            status: 'completed',
+            refType: 'payment',
+            refId: { in: paymentRows.map((payment) => payment.id) },
+          },
+          select: { refId: true, amount: true },
+        })
+      : [];
+    const refundedByPayment = new Map<string, bigint>();
+    for (const refund of refundRows) {
+      const paymentId = String(refund.refId || '');
+      if (!paymentId) continue;
+      refundedByPayment.set(paymentId, (refundedByPayment.get(paymentId) || 0n) + refund.amount);
+    }
     const latestPaymentByBooking = new Map<string, any>();
     for (const payment of paymentRows) {
       const bookingId = String(payment.refId || '');
@@ -607,10 +626,15 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
       const meta = payment.meta && typeof payment.meta === 'object' && !Array.isArray(payment.meta)
         ? payment.meta as Record<string, unknown>
         : {};
+      const refundedMinor = refundedByPayment.get(payment.id) || 0n;
       latestPaymentByBooking.set(bookingId, {
         id: payment.id,
         status: payment.status,
         amountMinor: payment.amount.toString(),
+        ...(canManageBilling ? {
+          refundedMinor: refundedMinor.toString(),
+          remainingMinor: (payment.amount - refundedMinor).toString(),
+        } : {}),
         qr: typeof meta.qr === 'string' ? meta.qr : null,
         externalId: payment.externalId,
         createdAt: payment.createdAt,

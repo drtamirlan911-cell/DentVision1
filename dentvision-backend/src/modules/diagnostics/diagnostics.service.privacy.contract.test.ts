@@ -76,3 +76,21 @@ describe('diagnostics dashboard active branch filter', () => {
     expect(dashboard).toContain('if (branchIds !== undefined) where.branchId = { in: branchIds }');
   });
 });
+
+describe('diagnostic booking finance summary access contract', () => {
+  it('aggregates completed refunds only for users with effective billing permission', () => {
+    const inbox = publicBookingSource.slice(
+      publicBookingSource.indexOf('const paymentRows = bookings.length'),
+      publicBookingSource.indexOf('const canReadClinicalResult'),
+    );
+
+    expect(inbox).toMatch(/const refundRows = canManageBilling && paymentRows\.length > 0/);
+    expect(inbox).toContain("type: 'refund'");
+    expect(inbox).toContain("status: 'completed'");
+    expect(inbox).toContain("refType: 'payment'");
+    expect(inbox).toContain('refundedMinor: refundedMinor.toString()');
+    expect(inbox).toContain('remainingMinor: (payment.amount - refundedMinor).toString()');
+    expect(inbox).toContain('...(canManageBilling ?');
+    expect(inbox).toContain(': {}),');
+  });
+});

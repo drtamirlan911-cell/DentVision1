@@ -326,6 +326,54 @@ describe('refundPayment', () => {
     expect(tx.payment.update).toHaveBeenCalledWith(expect.objectContaining({ data: { status: 'refunded' } }));
   });
 
+  it('supports a partial direct diagnostic booking refund with proportional partner and platform reversal', async () => {
+    paidDiagnosticBookingPayment();
+    const result = await refundPayment('p-diagnostic-1', 4_000n, 'diagnostic-partial', 'partial diagnostic refund');
+
+    expect(result.payment.status).toBe('paid');
+    const refund = tx.transaction.create.mock.calls[0][0].data;
+    expect(refund.amount).toBe(4_000n);
+    expect(refund.meta).toMatchObject({ partial: true, refundedBefore: '0', refundedAfter: '4000' });
+    expect(refund.ledgerEntries.create).toEqual([
+      { walletId: 'gateway', direction: 'credit', amount: 4_000n },
+      { walletId: 'diagnostic-partner', direction: 'debit', amount: 3_720n },
+      { walletId: 'platform', direction: 'debit', amount: 280n },
+    ]);
+    expect(tx.payment.update).toHaveBeenCalledWith(expect.objectContaining({ data: { status: 'paid' } }));
+  });
+
+  it('binds a diagnostic refund idempotency key to its original amount and reason', async () => {
+    paidDiagnosticBookingPayment();
+    tx.transaction.findMany.mockReset().mockResolvedValueOnce([
+      { id: 'diagnostic-refund-1', amount: 4_000n, meta: {
+        refundKey: 'diagnostic-replay-key', refundedBefore: '0', reason: 'original diagnostic reason',
+      } },
+    ]);
+
+    await expect(refundPayment('p-diagnostic-1', 5_000n, 'diagnostic-replay-key', 'original diagnostic reason'))
+      .rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+    expect(tx.transaction.create).not.toHaveBeenCalled();
+    expect(tx.wallet.update).not.toHaveBeenCalled();
+    expect(tx.wallet.updateMany).not.toHaveBeenCalled();
+    expect(tx.payment.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects a diagnostic refund replay when the same key is reused with another reason', async () => {
+    paidDiagnosticBookingPayment();
+    tx.transaction.findMany.mockReset().mockResolvedValueOnce([
+      { id: 'diagnostic-refund-1', amount: 4_000n, meta: {
+        refundKey: 'diagnostic-replay-reason', refundedBefore: '0', reason: 'original diagnostic reason',
+      } },
+    ]);
+
+    await expect(refundPayment('p-diagnostic-1', 4_000n, 'diagnostic-replay-reason', 'changed reason'))
+      .rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+    expect(tx.transaction.create).not.toHaveBeenCalled();
+    expect(tx.wallet.update).not.toHaveBeenCalled();
+    expect(tx.wallet.updateMany).not.toHaveBeenCalled();
+    expect(tx.payment.update).not.toHaveBeenCalled();
+  });
+
   it('supports a partial medical-analysis refund with proportional platform commission reversal', async () => {
     paidMedicalLabPayment();
     const result = await refundPayment('p-medical-1', 5_000n, 'medical-partial', 'partial analysis refund');

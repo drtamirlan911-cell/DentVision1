@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/ds/Button'
 import { QueryError } from '@/components/ui/ds/QueryError'
 import { apiRequest, createPayment, confirmPayment, getPayment } from '@/utils/api'
 import { PaymentQrPanel } from '@/components/payments/PaymentQrPanel'
+import { formatMinorTenge, minorToTengeInput, parseTengeAmountToMinor } from './diagnosticRefundAmounts'
 
 type OnlineBooking = {
   id: string
@@ -23,7 +24,7 @@ type OnlineBooking = {
   createdAt: string
   updatedAt?: string | null
   priceMinorSnapshot?: string | number | null
-  payment?: { id: string; status: string; amountMinor: string; qr?: string | null; externalId?: string | null; providerProvisioning?: { state?: string; lastErrorKind?: string } | null } | null
+  payment?: { id: string; status: string; amountMinor: string; refundedMinor?: string; remainingMinor?: string; qr?: string | null; externalId?: string | null; providerProvisioning?: { state?: string; lastErrorKind?: string } | null } | null
   study?: { id: string; name: string; category?: string | null; price?: number | null; durationMin?: number | null }
   encounter?: {
     id: string
@@ -117,7 +118,7 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
   const [amendmentConclusionDrafts, setAmendmentConclusionDrafts] = useState<Record<string, string>>({})
   const [amendmentReasonDrafts, setAmendmentReasonDrafts] = useState<Record<string, string>>({})
   const [deliveryDrafts, setDeliveryDrafts] = useState<Record<string, { method: 'IN_PERSON' | 'PRINTED'; recipient: string }>>({})
-  const [refundDrafts, setRefundDrafts] = useState<Record<string, { reason: string; idempotencyKey: string }>>({})
+  const [refundDrafts, setRefundDrafts] = useState<Record<string, { amountTenge: string; reason: string; idempotencyKey: string }>>({})
   const queryKey = ['diagnostics', 'online-bookings', centerId]
 
   const query = useQuery({
@@ -293,11 +294,13 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
   })
 
   const refundMutation = useMutation({
-    mutationFn: ({ paymentId, reason, idempotencyKey }: { paymentId: string; reason: string; idempotencyKey: string }) =>
+    mutationFn: ({ paymentId, amountMinor, reason, idempotencyKey }: {
+      paymentId: string; amountMinor: string; reason: string; idempotencyKey: string;
+    }) =>
       apiRequest(`/api/payments/${encodeURIComponent(paymentId)}/refund`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
-        body: JSON.stringify({ reason }),
+        body: JSON.stringify({ amountMinor, reason }),
       }),
     onSuccess: (_result, variables) => {
       setRefundDrafts((current) => {
@@ -307,6 +310,9 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
       })
       queryClient.invalidateQueries({ queryKey })
     },
+    // Refresh server-calculated balances even for ambiguous network/provider
+    // failures; keep the same draft/key so an exact retry remains idempotent.
+    onError: () => queryClient.invalidateQueries({ queryKey }),
   })
 
   const bookings: OnlineBooking[] = query.data?.bookings || query.data?.data?.bookings || []
@@ -696,40 +702,80 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
                    && booking.payment?.status === 'paid' && booking.payment.id && (
                      <div className="w-full max-w-xl space-y-2 rounded-lg border border-bdr-subtle bg-surface-1 p-3">
                        {(() => {
-                         const draft = refundDrafts[booking.payment!.id]
+                         const payment = booking.payment!
+                         const remainingRaw = String(payment.remainingMinor ?? payment.amountMinor)
+                         const remainingIsValid = /^\\d+$/.test(remainingRaw)
+                         const remainingMinor = remainingIsValid ? BigInt(remainingRaw) : 0n
+                         const refundedRaw = String(payment.refundedMinor ?? '0')
+                         const refundedMinor = /^\\d+$/.test(refundedRaw) ? refundedRaw : '0'
+                         const draft = refundDrafts[payment.id]
+                         if (!remainingIsValid || remainingMinor <= 0n) {
+                           return <p className="text-xs text-txt-muted">Нет доступного остатка для возврата. Сверьте платёж и возвратные операции.</p>
+                         }
                          return draft ? (
                            <>
-                             <p className="text-sm font-semibold text-txt-primary">Полный возврат платежа</p>
-                             <p className="text-xs text-txt-muted">Возврат проводится через Finance Core. Операция остановится, если средства зарезервированы или уже выплачены партнёру.</p>
+                             <p className="text-sm font-semibold text-txt-primary">Возврат платежа</p>
+                             <p className="text-xs text-txt-muted">
+                               Оплачено: {formatMinorTenge(payment.amountMinor)} · Возвращено: {formatMinorTenge(refundedMinor)} · Остаток: {formatMinorTenge(remainingRaw)}
+                             </p>
+                             <label className="block space-y-1 text-xs text-txt-muted">Сумма возврата, ₸
+                               <input
+                                 type="text"
+                                 inputMode="decimal"
+                                 autoComplete="off"
+                                 value={draft.amountTenge}
+                                 onChange={(event) => setRefundDrafts((current) => ({
+                                   ...current,
+                                   [payment.id]: { ...draft, amountTenge: event.target.value },
+                                 }))}
+                                 maxLength={18}
+                                 className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-raised px-3 text-sm text-txt-primary"
+                                 placeholder="0,00"
+                               />
+                             </label>
                              <label className="block space-y-1 text-xs text-txt-muted">Причина возврата
                                <textarea
                                  value={draft.reason}
                                  onChange={(event) => setRefundDrafts((current) => ({
                                    ...current,
-                                   [booking.payment!.id]: { ...draft, reason: event.target.value },
+                                   [payment.id]: { ...draft, reason: event.target.value },
                                  }))}
                                  rows={2}
                                  maxLength={500}
                                  className="w-full rounded-lg border border-bdr-subtle bg-surface-raised p-3 text-sm text-txt-primary"
-                                 placeholder="Укажите основание полного возврата…"
+                                 placeholder="Укажите основание возврата…"
                                />
                              </label>
+                             <p className="text-xs text-txt-muted">Сумма не должна превышать остаток. Возврат остановится, если деньги партнёра уже зарезервированы или выплачены.</p>
+                             {refundMutation.isError && (
+                               <p className="text-xs text-red-500">
+                                 {refundMutation.error instanceof Error ? refundMutation.error.message : 'Не удалось провести возврат. Проверьте финансовую сверку.'}
+                               </p>
+                             )}
                              <div className="flex justify-end gap-2">
                                <Button size="sm" variant="secondary" disabled={refundMutation.isPending}
                                  onClick={() => setRefundDrafts((current) => {
                                    const next = { ...current }
-                                   delete next[booking.payment!.id]
+                                   delete next[payment.id]
                                    return next
                                  })}>
                                  Отмена
                                </Button>
                                <Button size="sm" variant="primary"
-                                 disabled={refundMutation.isPending || draft.reason.trim().length < 10}
-                                 onClick={() => refundMutation.mutate({
-                                   paymentId: booking.payment!.id,
-                                   reason: draft.reason.trim(),
-                                   idempotencyKey: draft.idempotencyKey,
-                                 })}>
+                                 disabled={refundMutation.isPending
+                                   || amountMinor === null
+                                   || BigInt(amountMinor || '0') > remainingMinor
+                                   || draft.reason.trim().length < 10}
+                                 onClick={() => {
+                                   const amountMinor = parseTengeAmountToMinor(draft.amountTenge)
+                                   if (!amountMinor || BigInt(amountMinor) > remainingMinor) return
+                                   refundMutation.mutate({
+                                     paymentId: payment.id,
+                                     amountMinor,
+                                     reason: draft.reason.trim(),
+                                     idempotencyKey: draft.idempotencyKey,
+                                   })
+                                 }}>
                                  {refundMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
                                  Подтвердить возврат
                                </Button>
@@ -739,9 +785,13 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
                            <Button size="sm" variant="secondary"
                              onClick={() => setRefundDrafts((current) => ({
                                ...current,
-                               [booking.payment!.id]: { reason: '', idempotencyKey: window.crypto.randomUUID() },
+                               [payment.id]: {
+                                 amountTenge: minorToTengeInput(remainingRaw),
+                                 reason: '',
+                                 idempotencyKey: window.crypto.randomUUID(),
+                               },
                              }))}>
-                             Полный возврат
+                             Возврат
                            </Button>
                          )
                        })()}
