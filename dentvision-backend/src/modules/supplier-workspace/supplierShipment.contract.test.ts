@@ -98,6 +98,10 @@ describe('supplier shipment and proof-of-delivery contract', () => {
       routes.indexOf("supplierWorkspaceRouter.post('/promotions'"),
       routes.indexOf("supplierWorkspaceRouter.get('/cashback-rules'"),
     );
+    const promotionLock = promotionRoute.indexOf('pg_advisory_xact_lock(hashtext(');
+    const promotionRead = promotionRoute.indexOf('tx.shopPromotion.findMany');
+    expect(promotionLock).toBeGreaterThanOrEqual(0);
+    expect(promotionLock).toBeLessThan(promotionRead);
     expect(promotionRoute).toContain('planSupplierPromotionReplacement(priorPromotions, product.id)');
     expect(promotionRoute).toContain('select: { id: true, productIds: true, categoryIds: true }');
     expect(promotionRoute).toContain('for (const update of replacementPlan.productIdUpdates)');
