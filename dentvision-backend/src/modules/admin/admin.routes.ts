@@ -131,6 +131,8 @@ adminRouter.get('/stats', authenticate, requireSuperadmin, async (_req: AuthRequ
     const [
       totalClinics, activeClinics, totalUsers, expiringSoon, activeSubs,
       todayAppointments, newClinicsThisMonth, supportActive, openSupportTickets,
+      activeOrganizations, activeDiagnosticCenters, activeMedicalLabs, activeSuppliers, academies,
+      totalSuperAdmins, activeSuperAdmins,
     ] = await Promise.all([
       prisma.clinic.count(),
       prisma.clinic.count({ where: { active: true } }),
@@ -139,10 +141,19 @@ adminRouter.get('/stats', authenticate, requireSuperadmin, async (_req: AuthRequ
         where: { ownerType: 'CLINIC', status: 'active', periodEnd: { gte: now, lte: in14d } },
       }),
       prisma.subscription.findMany({ where: { ownerType: 'CLINIC', status: 'active' }, select: { plan: true } }),
-      prisma.appointment.count({ where: { date: { gte: startOfToday, lt: startOfTomorrow } } }),
+      prisma.appointment.count({
+        where: { date: { gte: startOfToday, lt: startOfTomorrow }, status: { notIn: ['cancelled', 'no_show'] } },
+      }),
       prisma.clinic.count({ where: { createdAt: { gte: startOfMonth } } }),
       prisma.user.count({ where: { role: 'SUPPORT', isActive: true } }),
       prisma.supportTicket.count({ where: { status: { not: 'CLOSED' } } }),
+      prisma.organization.count({ where: { archivedAt: null } }),
+      prisma.diagnosticCenter.count({ where: { active: true } }),
+      prisma.laboratory.count({ where: { active: true } }),
+      prisma.supplier.count({ where: { isActive: true, status: { in: ['verified', 'official_partner'] } } }),
+      prisma.academy.count(),
+      prisma.user.count({ where: { role: 'SUPERADMIN' } }),
+      prisma.user.count({ where: { role: 'SUPERADMIN', isActive: true } }),
     ]);
     const PRICE: Record<string, number> = { free: 0, starter: 15000, professional: 35000, enterprise: 150000 };
     const mrr = activeSubs.reduce((s, x) => s + (PRICE[x.plan] || 0), 0);
@@ -160,6 +171,14 @@ adminRouter.get('/stats', authenticate, requireSuperadmin, async (_req: AuthRequ
         newClinicsThisMonth,
         supportActive,
         openSupportTickets,
+        activeOrganizations,
+        activeDiagnosticCenters,
+        activeMedicalLabs,
+        activeSuppliers,
+        academies,
+        totalSuperAdmins,
+        activeSuperAdmins,
+        platformTimeZone,
         mrrBasis: 'active_clinic_subscriptions_by_current_plan_price',
       },
     } satisfies ApiResponse);
