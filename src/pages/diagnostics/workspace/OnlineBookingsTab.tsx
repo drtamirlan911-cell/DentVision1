@@ -704,10 +704,10 @@ export function OnlineBookingsTab({ centerId }: { centerId: string }) {
                        {(() => {
                          const payment = booking.payment!
                          const remainingRaw = String(payment.remainingMinor ?? payment.amountMinor)
-                         const remainingIsValid = /^\\d+$/.test(remainingRaw)
+                         const remainingIsValid = /^\d+$/.test(remainingRaw)
                          const remainingMinor = remainingIsValid ? BigInt(remainingRaw) : 0n
                          const refundedRaw = String(payment.refundedMinor ?? '0')
-                         const refundedMinor = /^\\d+$/.test(refundedRaw) ? refundedRaw : '0'
+                         const refundedMinor = /^\d+$/.test(refundedRaw) ? refundedRaw : '0'
                          const draft = refundDrafts[payment.id]
                          const parsedAmountMinor = draft ? parseTengeAmountToMinor(draft.amountTenge) : null
                          if (!remainingIsValid || remainingMinor <= 0n) {

@@ -3687,3 +3687,8 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - Bound all payment refund idempotency keys to the committed amount and reason across payment types. Exact retries remain no-ops; reusing a key with a different amount or reason now fails with `IDEMPOTENCY_CONFLICT`.
 - Added regression coverage for partial diagnostic ledger reversal, payload-conflict retries, finance-summary access scoping and exact tenge amount conversion.
 - Marketplace line-item adjudication remains fail-closed; no Marketplace refund policy was loosened.
+
+## 2026-12-15 — Diagnostic refund validation correction
+
+- Corrected frontend decimal amount validation regex escaping and explicitly calculate the parsed minor-unit value before enabling/submitting the refund action.
+- The form now validates exact minor-unit values against the server-calculated outstanding balance before making the request.
