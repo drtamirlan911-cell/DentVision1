@@ -227,3 +227,79 @@ The ticket composer offers category-specific response templates for account, acc
 ### 16.4 Remaining privileged-security gates
 
 Mandatory MFA/passkeys, step-up authentication for high-impact changes, second-person approval for privilege grants and permanent data erasure, forced first-login password rotation, formal account deactivation, domain-team queue routing and an explicit incident/on-call workflow remain release gaps. Do not describe these as implemented. The current session-revocation control is containment for an active SUPPORT account, not a replacement for MFA or a complete staff identity lifecycle.
+
+
+## 16. Platform Owner and the Super Admin control plane
+
+### 16.1 Separate identities
+
+DentVision distinguishes three identities that must not be merged:
+
+| Identity | Purpose | Default access boundary |
+|---|---|---|
+| `PLATFORM_OWNER` | Legal/business owner and ultimate platform governor | Platform console, privileged-admin governance, platform-scope audit and platform-level oversight. No automatic clinic membership or patient/clinical access. |
+| `SUPERADMIN` | Named day-to-day platform operator | Platform operations: organizations, clinics, partner domains, subscriptions, operational dashboards and support staffing, subject to the existing platform-admin routes. |
+| Clinic `OWNER` | Owner of one clinic tenant | Only the clinic and branches granted through that organization's IAM context. This is not the owner of DentVision. |
+
+**Operating recommendation:** the business owner should sign in with a personal `PLATFORM_OWNER` account, not share a Super Admin login. A separate named `SUPERADMIN` account should be used for routine platform operations. Never share either credential. A person who genuinely needs to work inside a clinic must use a separately approved, organization-scoped clinic identity; platform ownership must not silently grant clinical permissions.
+
+### 16.2 Provisioning the first Platform Owner
+
+The first `PLATFORM_OWNER` is created only by the opt-in production bootstrap. It is not available through public registration, Google signup, normal User management or Super Admin onboarding.
+
+Configure these deployment secrets privately in the production service environment before the approved deployment:
+
+- `PLATFORM_OWNER_EMAIL`: the owner's dedicated, secured work email.
+- `PLATFORM_OWNER_PASSWORD`: at least 16 characters; use a unique high-entropy password stored in a password manager, never in chat, source code or a ticket.
+- `PLATFORM_OWNER_FIRST_NAME` and `PLATFORM_OWNER_LAST_NAME` are optional display-name settings.
+
+The bootstrap creates the owner only when no owner exists. It refuses to promote an existing unrelated account and does not reset or reactivate an existing owner on every deployment. A partial unique database index enforces a single `PLATFORM_OWNER` identity. If the owner email already exists with another role, stop and use a separately reviewed identity-recovery/migration process; do not attempt an in-place role promotion through ordinary admin APIs.
+
+**Important:** merging this PR does not itself create the production owner account. Production creation requires the deployment secrets and approved migration/deploy. Do not send the owner's password through a chat or commit it to GitHub.
+
+### 16.3 Owner-only Super Admin governance
+
+Inside **Platform administration → Владелец → Управление Super Admin**, only `PLATFORM_OWNER` can:
+
+1. Review the named Super Admin operator accounts and their active/disabled status.
+2. Create a Super Admin with a real work email and an individual identity.
+3. Disable an operator. This sets `isActive=false`, expires all active sessions in the same audited transaction, and blocks both future password/Google login and authenticated/refresh requests.
+4. Re-enable an operator. This does not restore old sessions; the person must sign in again.
+5. Reset an active Super Admin password. A new one-time high-entropy temporary password is returned once, all active sessions are revoked, and the action is audited.
+
+These endpoints are guarded by `requirePlatformOwner`, not merely by frontend tab visibility. The ordinary User APIs exclude both `PLATFORM_OWNER` and `SUPERADMIN`, and cannot assign either role. A Super Admin cannot list, create, deactivate, reactivate or reset another Super Admin through the governance API, and cannot manage the Platform Owner account.
+
+### 16.4 What Platform Owner can and cannot see
+
+The owner has platform-console access through the dedicated platform middleware and receives explicit IAM grants for platform administration, platform governance, security and platform-scope audit. This is not a wildcard clinic role.
+
+The owner role deliberately does **not** receive the following by default:
+
+- patient, appointment, medical-record, treatment-plan or clinical sign-off permissions;
+- clinic-level billing, cashier, payroll or inventory permissions;
+- clinic analytics/BI permissions or broad data-export/backup permission;
+- the day-to-day frontline support ticket workspace.
+
+The general audit page scopes a Platform Owner to records with `clinicId IS NULL`; it does not silently fall through to an all-tenant clinic audit read. Super Admin retains the existing cross-tenant audit investigation path. The owner's platform-finance console is for platform-level oversight; it is not a right to enter a clinic cashier or alter a clinic's patient invoices.
+
+An owner account should not be added to a clinic's PersonRole/ClinicMember merely to make a menu appear. If clinic-level clinical work is genuinely required, grant a separately reviewed, time-bounded organization/branch role and preserve the platform identity boundary.
+
+### 16.5 Privileged-role controls and remaining work
+
+Implemented in this PR candidate:
+- `PLATFORM_OWNER` is a distinct global database role, separate from clinic `OWNER`.
+- First-owner bootstrap is explicit, production-only, create-only and environment-configured; redeploy does not rotate its password or reactivate a disabled account.
+- A database partial unique index prevents more than one Platform Owner.
+- Super Admin provisioning, status and password-reset operations are server-side owner-only endpoints with transactional audit.
+- Account disablement is checked on password login, Google login, refresh and every authenticated API request; disablement revokes sessions.
+- The generic minimum-role middleware does not let Platform Owner inherit clinic OWNER/DOCTOR/ADMIN access. It must use explicit platform governance middleware.
+- Platform Owner's IAM matrix has explicit platform permissions and no patient/clinical permissions. The standard Super Admin remains a separate operational identity.
+
+Not yet production-complete:
+- mandatory MFA/passkeys for Platform Owner and Super Admin;
+- step-up/re-authentication for deactivation, password reset, financial/tenant-critical changes and data exports;
+- enforced first-login rotation of temporary passwords or an email invitation/activation flow;
+- two-person approval for high-impact actions and a formal privileged break-glass procedure;
+- complete recovery, hardware-key replacement and security incident runbooks for the single owner identity.
+
+Until these controls are implemented and exact-HEAD CI/E2E passes, this is an improved role boundary and account lifecycle, not a full privileged-access-management certification. Keep the release marked NOT READY.
