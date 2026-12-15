@@ -154,6 +154,17 @@ export function requirePermission(...keys: (PermissionKey | string)[]) {
  * operate the platform console; clinic OWNER is intentionally not included.
  */
 export function requireSuperadmin(req: AuthRequest, res: Response, next: NextFunction) {
+  if (!req.user || req.user.role !== 'SUPERADMIN') {
+    return res.status(403).json({ ok: false, error: 'Требуются права операционного Super Admin' });
+  }
+  next();
+}
+
+/**
+ * Read-only platform-level overview entry point. Only explicit aggregate
+ * endpoints should use this guard; it must not authorize tenant lists/mutations.
+ */
+export function requirePlatformAdmin(req: AuthRequest, res: Response, next: NextFunction) {
   if (!req.user || !isPlatformPrivilegedRole(req.user.role)) {
     return res.status(403).json({ ok: false, error: 'Требуются права платформенного администратора' });
   }
