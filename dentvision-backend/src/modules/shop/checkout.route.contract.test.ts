@@ -20,7 +20,9 @@ describe('checkout route contract', () => {
     assert.ok(checkoutRoute.indexOf(normalizeCall) < checkoutRoute.indexOf('const products = await prisma.product.findMany('));
     assert.doesNotMatch(checkoutRoute, /Math\.max\(1, Number\(raw\.(?:quantity|qty)/);
     assert.match(checkoutRoute, /for \(const line of normalizedItems\)/);
-    assert.match(checkoutRoute, /assertCheckoutSupplierEligibility\(p\.supplier\?\.status, p\.supplierId, !!p\.ownBrand\)/);
+    assert.match(checkoutRoute, /assertCheckoutSupplierEligibility\(p\.supplier\?\.status, p\.supplierId, !!p\.ownBrand, p\.supplier\?\.isActive\)/);
+    assert.match(checkoutRoute, /if \(!p\.isActive\)/);
+    assert.match(checkoutRoute, /CHECKOUT_PRODUCT_NOT_ACTIVE/);
     assert.match(checkoutRoute, /parseCheckoutDeliveryZoneSelection\(delivery_zone_ids\)/);
     assert.match(checkoutRoute, /prisma\.deliveryZone\.findMany/);
     assert.match(checkoutRoute, /resolveCheckoutDeliveryQuote\(/);
