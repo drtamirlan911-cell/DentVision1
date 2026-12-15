@@ -1,0 +1,126 @@
+import { test, expect, APIRequestContext, request as apiRequest } from '@playwright/test';
+
+const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3001';
+const PASSWORD = ['Test', '1234!'].join('');
+
+type Identity = { context: APIRequestContext; token: string };
+
+function auth(token: string) {
+  return { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+}
+
+async function login(context: APIRequestContext, email: string, password = PASSWORD): Promise<string> {
+  const response = await context.post('/api/auth/login', { data: { email, password } });
+  expect(response.ok(), `login failed for ${email}: ${response.status()}`).toBeTruthy();
+  const body = await response.json();
+  const data = body.data ?? body;
+  const token = data.accessToken ?? data.tokens?.accessToken;
+  expect(typeof token).toBe('string');
+  return token as string;
+}
+
+test.describe('Platform Owner governance boundary', () => {
+  let owner!: Identity;
+  let superAdmin!: Identity;
+  let ownerContext: APIRequestContext | undefined;
+  let superAdminContext: APIRequestContext | undefined;
+  let operatorContext: APIRequestContext | undefined;
+
+  test.beforeAll(async () => {
+    ownerContext = await apiRequest.newContext({ baseURL: BASE_URL });
+    superAdminContext = await apiRequest.newContext({ baseURL: BASE_URL });
+    owner = { context: ownerContext, token: await login(ownerContext, 'platform-owner@test.com') };
+    superAdmin = { context: superAdminContext, token: await login(superAdminContext, 'superadmin@test.com') };
+  });
+
+  test.afterAll(async () => {
+    await Promise.all([
+      ownerContext?.dispose(),
+      superAdminContext?.dispose(),
+      operatorContext?.dispose(),
+    ]);
+  });
+
+  test('PLATFORM-OWNER-E2E-001: only the owner can manage separate Super Admin accounts', async () => {
+    const ownerList = await owner.context.get('/api/admin/platform-admins', {
+      headers: auth(owner.token),
+    });
+    expect(ownerList.status()).toBe(200);
+    const ownerListBody = await ownerList.json();
+    const ownerAdmins = ownerListBody.data ?? ownerListBody;
+    expect(Array.isArray(ownerAdmins)).toBe(true);
+    expect(ownerAdmins.every((account: { role: string }) => account.role === 'SUPERADMIN')).toBe(true);
+
+    const superAdminList = await superAdmin.context.get('/api/admin/platform-admins', {
+      headers: auth(superAdmin.token),
+    });
+    expect(superAdminList.status()).toBe(403);
+
+    const superAdminCreate = await superAdmin.context.post('/api/admin/platform-admins', {
+      headers: auth(superAdmin.token),
+      data: { name: 'Forbidden Admin', email: 'must-not-be-created@example.invalid' },
+    });
+    expect(superAdminCreate.status()).toBe(403);
+
+    for (const actor of [owner, superAdmin]) {
+      const promoteOwner = await actor.context.post('/api/admin/users', {
+        headers: auth(actor.token),
+        data: {
+          login: 'platform-owner-escalation',
+          name: 'Privilege Escalation Attempt',
+          email: 'must-not-be-owner@example.invalid',
+          role: 'PLATFORM_OWNER',
+        },
+      });
+      expect([400, 403]).toContain(promoteOwner.status());
+    }
+
+    const suffix = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+    const email = 'operator-' + suffix + '@example.invalid';
+    const createResponse = await owner.context.post('/api/admin/platform-admins', {
+      headers: auth(owner.token),
+      data: { name: 'Platform Operations ' + suffix, email },
+    });
+    expect(createResponse.status(), await createResponse.text()).toBe(201);
+    const createBody = await createResponse.json();
+    const created = createBody.data ?? createBody;
+    expect(created.role).toBe('SUPERADMIN');
+    expect(created.isActive).toBe(true);
+    expect(typeof created.tempPassword).toBe('string');
+    expect(created.tempPassword.length).toBeGreaterThanOrEqual(16);
+
+    operatorContext = await apiRequest.newContext({ baseURL: BASE_URL });
+    const operatorToken = await login(operatorContext, email, created.tempPassword);
+    const operator: Identity = { context: operatorContext, token: operatorToken };
+
+    const operatorCanUseOperations = await operator.context.get('/api/admin/stats', {
+      headers: auth(operator.token),
+    });
+    expect(operatorCanUseOperations.status()).toBe(200);
+
+    const operatorCannotManagePeers = await operator.context.get('/api/admin/platform-admins', {
+      headers: auth(operator.token),
+    });
+    expect(operatorCannotManagePeers.status()).toBe(403);
+
+    const disable = await owner.context.patch('/api/admin/platform-admins/' + created.id + '/status', {
+      headers: auth(owner.token),
+      data: { isActive: false },
+    });
+    expect(disable.status()).toBe(200);
+    const disableBody = await disable.json();
+    const disableData = disableBody.data ?? disableBody;
+    expect(disableData.updated.isActive).toBe(false);
+    expect(disableData.sessionsRevoked).toBeGreaterThan(0);
+
+    const revokedOperator = await operator.context.get('/api/admin/stats', {
+      headers: auth(operator.token),
+    });
+    expect(revokedOperator.status()).toBe(401);
+
+    const ownerStillWorks = await owner.context.get('/api/admin/platform-admins', {
+      headers: auth(owner.token),
+    });
+    expect(ownerStillWorks.status()).toBe(200);
+  });
+});
