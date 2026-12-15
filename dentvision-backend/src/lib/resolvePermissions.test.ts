@@ -92,6 +92,14 @@ describe('resolveUserPermissions', () => {
     expect(result.length).toBeGreaterThan(0);
   });
 
+  it('does not import stale platform PersonRole grants into SUPPORT accounts', async () => {
+    userFindUnique.mockResolvedValueOnce({ role: 'SUPPORT' });
+    const result = await resolveUserPermissions('support-user');
+    expect(result).toEqual([]);
+    expect(personFindFirst).not.toHaveBeenCalled();
+    expect(permissionOverrideFindMany).not.toHaveBeenCalled();
+  });
+
   it('fails closed when a scoped identity lookup throws', async () => {
     personFindFirst.mockRejectedValueOnce(new Error('db down'));
     await expect(resolveUserPermissions('user-1', 'org-1', 'DOCTOR')).rejects.toThrow('db down');
