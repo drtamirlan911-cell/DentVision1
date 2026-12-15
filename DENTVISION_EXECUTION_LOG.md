@@ -3665,3 +3665,11 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - Refined the fail-closed Marketplace refund guard to preserve retries of an already committed refund using the exact original `Idempotency-Key`. The API checks for the existing refund key before denying a new order refund; the refund service performs the authoritative duplicate check under its payment advisory lock before the Marketplace deny.
 - New Marketplace refunds with a new key remain blocked until the platform approves concrete return line/quantity allocations. This avoids duplicate processing while retaining the seller-ledger protection. The route and service unit tests cover the no-new-refund boundary and replay semantics.
 - This is still not the full return adjudication/settlement workflow. New line-based refund requests, seller recovery, commission reversal, chargebacks and payout/fiscal reconciliation remain open.
+
+
+## 2026-12-15 — Marketplace refund idempotency payload binding
+
+- The Marketplace refund idempotency replay now checks the committed request snapshot, not just the key. For order/shop_order, amount is checked against the committed refund amount (or the original remaining-balance snapshot when the caller used a null amount), and reason must match.
+- Reusing a committed key with a changed amount or reason returns `409 IDEMPOTENCY_CONFLICT`; no ledger or wallet mutation occurs. Exact replay remains a no-op and returns the original refund.
+- Added service tests for exact replay, changed amount and changed reason. The Marketplace line-item adjudication gate remains unchanged; new generic Marketplace refunds are still blocked.
+

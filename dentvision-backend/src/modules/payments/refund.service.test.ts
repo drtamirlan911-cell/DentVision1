@@ -523,14 +523,50 @@ describe('refundPayment', () => {
       refId: 'shop-order-1',
     });
     tx.transaction.findMany.mockReset().mockResolvedValueOnce([
-      { id: 'shop-refund-1', amount: 5_000n, meta: { refundKey: 'shop-existing-key' } },
+      { id: 'shop-refund-1', amount: 5_000n, meta: { refundKey: 'shop-existing-key', refundedBefore: '5000', reason: 'retry' } },
     ]);
 
-    const result = await refundPayment('shop-payment-1', 5_000n, 'shop-existing-key', 'retry');
+    const result = await refundPayment('shop-payment-1', null, 'shop-existing-key', 'retry');
 
     expect(result.alreadyProcessed).toBe(true);
     expect(result.refund.id).toBe('shop-refund-1');
     expect(tx.transaction.findMany).toHaveBeenCalledTimes(1);
+    expect(tx.transaction.create).not.toHaveBeenCalled();
+    expect(tx.wallet.update).not.toHaveBeenCalled();
+    expect(tx.wallet.updateMany).not.toHaveBeenCalled();
+    expect(tx.payment.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects a Marketplace refund key reused with a different amount', async () => {
+    tx.payment.findUnique.mockResolvedValueOnce({
+      id: 'shop-payment-1', amount: 10_000n, currency: 'KZT', status: 'paid',
+      refType: 'order', refId: 'shop-order-1', meta: { userId: 'buyer-1' },
+    });
+    tx.transaction.findMany.mockReset().mockResolvedValueOnce([
+      { id: 'shop-refund-1', amount: 5_000n, meta: { refundKey: 'shop-key-amount', refundedBefore: '0', reason: 'original' } },
+    ]);
+
+    await expect(refundPayment('shop-payment-1', 6_000n, 'shop-key-amount', 'original'))
+      .rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+
+    expect(tx.transaction.create).not.toHaveBeenCalled();
+    expect(tx.wallet.update).not.toHaveBeenCalled();
+    expect(tx.wallet.updateMany).not.toHaveBeenCalled();
+    expect(tx.payment.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects a Marketplace refund key reused with a different reason', async () => {
+    tx.payment.findUnique.mockResolvedValueOnce({
+      id: 'shop-payment-1', amount: 10_000n, currency: 'KZT', status: 'paid',
+      refType: 'order', refId: 'shop-order-1', meta: { userId: 'buyer-1' },
+    });
+    tx.transaction.findMany.mockReset().mockResolvedValueOnce([
+      { id: 'shop-refund-1', amount: 5_000n, meta: { refundKey: 'shop-key-reason', refundedBefore: '0', reason: 'original' } },
+    ]);
+
+    await expect(refundPayment('shop-payment-1', 5_000n, 'shop-key-reason', 'changed'))
+      .rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+
     expect(tx.transaction.create).not.toHaveBeenCalled();
     expect(tx.wallet.update).not.toHaveBeenCalled();
     expect(tx.wallet.updateMany).not.toHaveBeenCalled();

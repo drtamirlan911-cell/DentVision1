@@ -3,7 +3,7 @@ import type { Prisma } from '@prisma/client';
 
 export class PaymentRefundError extends Error {
   constructor(
-    public code: 'NOT_FOUND' | 'FORBIDDEN' | 'INVALID_AMOUNT' | 'IDEMPOTENCY_REQUIRED' | 'NOT_REFUNDABLE' | 'ALREADY_REFUNDED' | 'INSUFFICIENT_FUNDS',
+    public code: 'NOT_FOUND' | 'FORBIDDEN' | 'INVALID_AMOUNT' | 'IDEMPOTENCY_REQUIRED' | 'IDEMPOTENCY_CONFLICT' | 'NOT_REFUNDABLE' | 'ALREADY_REFUNDED' | 'INSUFFICIENT_FUNDS',
     message: string,
   ) {
     super(message);
@@ -52,6 +52,27 @@ export async function refundPayment(
     });
     const duplicate = previous.find((row) => refundKey(row.meta) === idempotencyKey);
     if (duplicate) {
+      if (payment.refType === 'order' || payment.refType === 'shop_order') {
+        const duplicateMeta = duplicate.meta && typeof duplicate.meta === 'object' && !Array.isArray(duplicate.meta)
+          ? duplicate.meta as Record<string, unknown>
+          : {};
+        const refundedBeforeRaw = duplicateMeta.refundedBefore;
+        const refundedBefore = typeof refundedBeforeRaw === 'string' && /^\\d+$/.test(refundedBeforeRaw)
+          ? BigInt(refundedBeforeRaw)
+          : 0n;
+        // A null amount means "refund the remaining balance". Reconstruct the
+        // original remaining amount from the committed snapshot, not today's
+        // remaining balance, so exact retries remain stable after later refunds.
+        const expectedAmount = amountMinor ?? (payment.amount - refundedBefore);
+        const expectedReason = reason || null;
+        const committedReason = typeof duplicateMeta.reason === 'string' ? duplicateMeta.reason : null;
+        if (duplicate.amount !== expectedAmount || committedReason !== expectedReason) {
+          throw new PaymentRefundError(
+            'IDEMPOTENCY_CONFLICT',
+            'Idempotency-Key уже использован с другой суммой или причиной возврата',
+          );
+        }
+      }
       const updated = await tx.payment.findUniqueOrThrow({ where: { id: paymentId } });
       return { payment: updated, refund: duplicate, alreadyProcessed: true };
     }
