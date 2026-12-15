@@ -28,6 +28,10 @@ const ACTION_LABELS: Record<string, { l: string; v: string }> = {
   upsert_booking: { l: 'Изменил бронирование', v: 'gold' },
   upsert_inventory: { l: 'Обновил склад', v: 'default' },
   upsert_user: { l: 'Изменил сотрудника', v: 'info' },
+  'admin.platform_admin.created': { l: 'Создал Super Admin', v: 'success' },
+  'admin.platform_admin.activated': { l: 'Включил Super Admin', v: 'info' },
+  'admin.platform_admin.deactivated': { l: 'Отключил Super Admin', v: 'error' },
+  'admin.platform_admin.password_reset': { l: 'Сбросил пароль Super Admin', v: 'warning' },
 };
 
 function getActionInfo(action: string): { l: string; v: string } {
@@ -35,8 +39,10 @@ function getActionInfo(action: string): { l: string; v: string } {
 }
 
 export default function AuditLog() {
-  const { activeClinic, clinic: authClinic } = useAuth();
+  const { activeClinic, clinic: authClinic, user } = useAuth();
   const clinic = activeClinic || authClinic;
+  const isPlatformOwner = String(user?.platformRole || user?.role || '').toUpperCase() === 'PLATFORM_OWNER';
+  const canLoadAudit = isPlatformOwner || Boolean(clinic?.id);
 
   const [logs, setLogs] = useState<AuditLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -45,12 +51,22 @@ export default function AuditLog() {
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
-    if (!clinic?.id) return;
+    if (!canLoadAudit) {
+      setLogs([]);
+      setLoading(false);
+      return;
+    }
+    let active = true;
     setLoading(true);
-    api.getAuditLog(clinic.id, 500)
-      .then(data => { setLogs(Array.isArray(data) ? data : []); setLoading(false); })
-      .catch(() => { setLogs([]); setLoading(false); });
-  }, [clinic?.id, refreshKey]);
+    // The server derives scope from the authenticated identity. For a platform
+    // owner this is strictly clinicId IS NULL; for a clinic user it is the
+    // active clinic. A client-supplied clinic id is never an authorization input.
+    api.getAuditLog(isPlatformOwner ? undefined : clinic?.id, 500)
+      .then(data => { if (active) setLogs(Array.isArray(data) ? data : []); })
+      .catch(() => { if (active) setLogs([]); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [canLoadAudit, clinic?.id, isPlatformOwner, refreshKey]);
 
   const actionTypes = useMemo(() => {
     const types = new Set(logs.map(l => l.action).filter(Boolean));
@@ -82,15 +98,17 @@ export default function AuditLog() {
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    link.download = `audit_log_${clinic?.id}_${new Date().toISOString().slice(0,10)}.csv`;
+    link.download = `audit_log_${isPlatformOwner ? 'platform' : clinic?.id || 'clinic'}_${new Date().toISOString().slice(0,10)}.csv`;
     link.click();
   };
 
   return (
     <div className="fade-in max-w-full overflow-x-hidden space-y-6">
       <PageHeader
-        title="Аудит-журнал"
-        subtitle="Кто что изменил и когда — полный аудит всех действий"
+        title={isPlatformOwner ? 'Аудит платформы' : 'Аудит-журнал'}
+        subtitle={isPlatformOwner
+          ? 'Только глобальные действия платформы и управление привилегированными доступами. Журналы клиник и медицинские данные не раскрываются.'
+          : 'Кто что изменил и когда — аудит действий в активной организации'}
         icon={<Shield size={24} className="text-dv-gold" />}
         actions={
           <div className="flex flex-wrap gap-2">
@@ -123,7 +141,7 @@ export default function AuditLog() {
           <EmptyState
             icon={<Shield size={48} />}
             title="Журнал пуст"
-            description="Действия будут записываться автоматически"
+            description={isPlatformOwner ? 'Платформенные действия будут записываться автоматически' : 'Действия будут записываться автоматически'}
           />
         ) : (
           <div className="overflow-x-auto">
@@ -168,6 +186,7 @@ export default function AuditLog() {
         )}
       </Card>
 
+      {!canLoadAudit && <Card><p className="text-sm text-txt-muted">Выберите рабочую организацию, чтобы просмотреть её аудит.</p></Card>}
       <div className="text-center text-xs text-txt-ghost">
         Показано {filteredLogs.length} из {logs.length} записей аудита
       </div>
