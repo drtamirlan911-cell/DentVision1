@@ -1428,6 +1428,35 @@ describe('legacy clinic payment ownership without scope metadata', () => {
 });
 
 describe('legacy platform payment ownership', () => {
+  it('blocks buyer-triggered Marketplace refunds until platform line-item adjudication exists', async () => {
+    m.paymentFindUnique.mockResolvedValueOnce({
+      id: 'shop-payment-1',
+      provider: 'kaspi_qr',
+      externalId: 'shop-payment-external',
+      amount: 10_000n,
+      status: 'paid',
+      domain: 'shop',
+      refType: 'order',
+      refId: 'shop-order-1',
+      meta: { userId: 'untrusted-legacy-user' },
+    });
+    m.orderFindUnique.mockResolvedValueOnce({ userId: 'authenticated-user' });
+
+    const { response, body } = await postRefund('shop-payment-1');
+
+    expect(response.status).toBe(409);
+    expect(body).toMatchObject({
+      ok: false,
+      code: 'SHOP_REFUND_REQUIRES_RETURN_ADJUDICATION',
+    });
+    expect(m.orderFindUnique).toHaveBeenCalledWith({
+      where: { id: 'shop-order-1' },
+      select: { userId: true },
+    });
+    expect(m.transaction).not.toHaveBeenCalled();
+    expect(m.paymentUpdateMany).not.toHaveBeenCalled();
+  });
+
   it('uses the canonical order owner instead of a client-writable legacy userId when confirming an order payment', async () => {
     m.paymentFindUnique.mockResolvedValueOnce({
       id: 'legacy-order-payment',

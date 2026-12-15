@@ -8,6 +8,7 @@
 - **Quality Gate 49358103099: PASS. RB-034 49358103101: PASS. Vercel Preview: PASS.**
 - **Google OAuth:** CI intentionally omits `VITE_GOOGLE_CLIENT_ID` and tests password-based authentication. Do not add a dummy ID or reintroduce the old GitHub Actions variable requirement. Live Google sign-in/signup remains separate Vercel Production/Preview and Google Cloud origin acceptance.
 - **Dependency audit OPEN:** root 28 findings (15 high, 13 moderate); backend 8 findings (6 high, 2 moderate). No blind `npm audit fix --force`, Prisma downgrade or Vite major upgrade.
+- **Marketplace refund safety:** generic `/api/payments/:id/refund` and the underlying service now reject `order/shop_order` until platform adjudication maps approved return quantities to exact supplier/platform sale rows. PAY-009/PAY-010 assert 409, payment remains paid and no refund ledger row is created. Supplier return requests and responses remain evidence only; they do not move money.
 - **Release NOT READY.** RB-029 PHI lifecycle/key rotation/retention/deletion/encrypted backup-restore; RB-031 WebKit/CORS/WebSocket; RB-033 branch protection/required checks; RB-035 complete access matrix; legal/EDS/fiscal; provider/Kaspi/webhook reconciliation; DICOM/PACS/LIS; Android hardware; staging restore; full clinic/partner financial and operational journeys remain open.
 - #355 is merged and `backup/pr355-preserve-20261212` is preserved; #363/#365 are closed unmerged; #364 is open, mergeable and unmerged. `main` was not modified.
 
@@ -37,6 +38,14 @@
 - **Verification:** CI 49358103068, Quality Gate 49358103099, RB-034 49358103101 and Vercel Preview passed on PR merge candidate ea0eec13dd4dc6a32d05e0695b1c80936833912c (source HEAD e50926da61b1709960db259f133cc5f90fdbafd2). Any later commit requires new exact-head evidence.
 - **Security:** latest exact-head npm audit: web 15 High / 13 Moderate; backend 6 High / 2 Moderate. Review reachability/patch compatibility; do not accept incompatible major upgrades or automated Prisma/Vite downgrades.
 - **Release: NOT READY.** RB-029/031/033/035, staging/restore, legal/EDS, official provider/payment acceptance, DICOM/PACS/LIS, Android and full clinic/partner lifecycle acceptance remain independent release gates.
+
+## Marketplace returns and multi-seller refunds — 2026-12-15 (fail-closed guard implemented / workflow OPEN)
+
+- Buyer return requests persist canonical order-line, supplier and quantity snapshots. Supplier replies are evidence for platform review, not a financial instruction. There is no complete platform adjudication route that creates the matching financial reversal.
+- The generic refund endpoint and refund service reject `order/shop_order` payments before any seller/platform ledger lookup or wallet/payment mutation. This prevents a buyer-selected partial amount from being distributed across arbitrary seller rows.
+- Regression coverage: route security and refund service unit tests enforce the deny boundary; E2E PAY-009/PAY-010 prove full and partial direct refunds return 409, leave payment `paid` and create no refund ledger entry.
+- **Still OPEN:** platform adjudication bound to approved return line/quantity snapshots; exact supplier and platform sale-row allocation; agreement §4.4.2 shipping treatment for normal-quality returns, §4.4.3 defective-goods full refund and supplier recovery, §4.4.5 commission reversal; payout holds, chargebacks, tax/fiscal documents, webhook/idempotency reconciliation and buyer notifications. Do not reopen generic refunds until this complete path is tested.
+- Delivery remains `PREVIEW_ONLY`; DentCash redemption remains paused. No delivery amount is charged or allocated to a seller in the current safe checkout path.
 
 ## P1 — Independent partner acquisition and direct intake
 

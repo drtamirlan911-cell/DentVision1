@@ -475,6 +475,28 @@ describe('refundPayment', () => {
     expect(tx.schoolEnrollment.updateMany).not.toHaveBeenCalled();
   });
 
+  it('rejects Marketplace order refunds before querying or mutating seller/platform ledgers', async () => {
+    tx.payment.findUnique.mockResolvedValueOnce({
+      id: 'shop-payment-1',
+      amount: 10_000n,
+      currency: 'KZT',
+      status: 'paid',
+      domain: 'shop',
+      refType: 'order',
+      refId: 'shop-order-1',
+      meta: { userId: 'buyer-1' },
+    });
+
+    await expect(refundPayment('shop-payment-1', 5_000n, 'shop-partial', 'return request'))
+      .rejects.toMatchObject({ code: 'NOT_REFUNDABLE' });
+
+    expect(tx.transaction.findMany).not.toHaveBeenCalled();
+    expect(tx.transaction.create).not.toHaveBeenCalled();
+    expect(tx.wallet.update).not.toHaveBeenCalled();
+    expect(tx.wallet.updateMany).not.toHaveBeenCalled();
+    expect(tx.payment.update).not.toHaveBeenCalled();
+  });
+
   it('reverses the original ledger with opposite directions', async () => {
     paidPayment();
     const result = await refundPayment('p1', 10_000n, 'refund-1', 'test');
