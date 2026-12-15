@@ -531,8 +531,9 @@ authRouter.post('/refresh', async (req, res) => {
     const { refreshToken } = req.body as { refreshToken: string };
     if (!refreshToken) return res.status(400).json({ ok: false, error: 'Refresh токен обязателен' });
     const payload = verifyRefreshToken(refreshToken);
-    const user = await prisma.user.findUnique({ where: { id: payload.sub }, select: { id: true, email: true, role: true } });
+    const user = await prisma.user.findUnique({ where: { id: payload.sub }, select: { id: true, email: true, role: true, isActive: true } });
     if (!user) return res.status(401).json({ ok: false, error: 'Пользователь не найден' });
+    if (!user.isActive) return res.status(403).json({ ok: false, error: 'Учётная запись отключена. Обратитесь к владельцу платформы.', code: 'ACCOUNT_DISABLED' });
     const sessionId = (payload as any).sessionId as string | undefined;
     if (!sessionId) return res.status(401).json({ ok: false, error: 'Сессия токена отсутствует' });
     const session = await prisma.userSession.findUnique({ where: { id: sessionId }, select: { id: true, userId: true, expiredAt: true } });
