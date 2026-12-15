@@ -103,6 +103,24 @@ export async function resolveAiToolAccess(input: AiToolAccessInput): Promise<AiT
     };
   }
 
+  // The owner may inspect platform-level AI activity, but receives no AI
+  // execution tools in global context. Once they explicitly enter a verified
+  // clinic/partner workspace, the normal scoped role resolver applies.
+  const hasActiveWorkspace = Boolean(input.clinicId || input.organizationId || input.supplierId || input.lecturerId);
+  if (user.role === 'PLATFORM_OWNER' && !hasActiveWorkspace) {
+    return {
+      role: 'PLATFORM_OWNER',
+      clinicId: null,
+      organizationId: null,
+      organizationType: null,
+      organizationOriginalId: null,
+      supplierId: null,
+      lecturerId: null,
+      allowed: new Set<string>(),
+      employee: employeeContractForRole('PLATFORM_OWNER'),
+    };
+  }
+
   // Resolve the active workspace, not the user's historical/global role.
   // Partner identities are carried through the token, but the organization,
   // Person/PersonRole and legacy membership are re-verified on every call.
