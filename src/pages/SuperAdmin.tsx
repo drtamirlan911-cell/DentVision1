@@ -104,7 +104,13 @@ export default function SuperAdmin() {
   const canOpenPlatformConsole = isPlatformOwner || String(platformRole || userRole || '').toLowerCase() === 'superadmin';
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const [tab, setTab] = useState<Tab>((searchParams.get('tab') as Tab) || 'dashboard');
+  const requestedTab = searchParams.get('tab') as Tab | null;
+  const [tab, setTab] = useState<Tab>(() => {
+    if (!requestedTab || !TABS.some((item) => item.id === requestedTab)) return 'dashboard';
+    if (isPlatformOwner && !PLATFORM_OWNER_TABS.has(requestedTab)) return 'dashboard';
+    if (requestedTab === 'platform-admins' && !isPlatformOwner) return 'dashboard';
+    return requestedTab;
+  });
   useEffect(() => {
     const t = searchParams.get('tab') as Tab | null;
     const allowed = (value: Tab) => (!isPlatformOwner || PLATFORM_OWNER_TABS.has(value))
