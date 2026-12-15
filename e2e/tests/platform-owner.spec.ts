@@ -77,6 +77,17 @@ test.describe('Platform Owner governance boundary', () => {
     expect(Array.isArray(ownerAuditRows)).toBe(true);
     expect(ownerAuditRows.every((row: { clinicId?: string | null }) => row.clinicId == null)).toBe(true);
 
+    const ownerAgentTimeline = await owner.context.get('/api/ai/timeline?limit=25', {
+      headers: auth(owner.token),
+    });
+    expect(ownerAgentTimeline.status()).toBe(200);
+    const ownerAgentTimelineBody = await ownerAgentTimeline.json();
+    expect(Array.isArray((ownerAgentTimelineBody.data ?? ownerAgentTimelineBody).entries)).toBe(true);
+    const ownerAgentTimelineStats = await owner.context.get('/api/ai/timeline/stats', {
+      headers: auth(owner.token),
+    });
+    expect(ownerAgentTimelineStats.status()).toBe(200);
+
     const ownerQualityScan = await owner.context.post('/api/quality/scan', {
       headers: auth(owner.token),
     });
