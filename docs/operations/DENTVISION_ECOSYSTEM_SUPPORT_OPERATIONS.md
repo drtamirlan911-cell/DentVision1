@@ -102,3 +102,94 @@ Release acceptance: every SUP item has status, owner and evidence link in the ex
 
 ## 14. Immediate next action
 Run Stage A against exact main and the active feature branch. Trace schema → API → IAM → UI → notifications → tests. Update the existing execution plan/log with evidence-backed statuses. Do not build a parallel ticket system unless inventory proves a real gap.
+
+## 15. Super Admin and support team operating runbook
+
+**Purpose:** a staff member must be able to answer four questions on every contact: who is asking, what part of DentVision is affected, what action is safe within their role, and who owns the next step. This runbook describes the implemented first-stage controls and the remaining gaps; it is not a claim that every control plane capability is complete.
+
+### 15.1 Role boundaries
+
+| Role | What the role is responsible for | What it must not do by default |
+|---|---|---|
+| Super Admin | Platform governance, organization/account lifecycle, approved partner onboarding, platform-wide financial and operational oversight, incident ownership, support staffing and escalation | Share a Super Admin login; use ordinary support accounts for platform administration; inspect patient records merely to answer a ticket; bypass payment, clinical, privacy or release approvals |
+| Support employee (`SUPPORT`) | Receive and triage tickets, ask safe diagnostic questions, reply, change ticket status/priority, take accountable ownership and escalate | Open clinical records, run clinic finance actions, change roles/permissions, access platform finance/BI or administer organizations; request passwords, OTPs, API keys, IIN or unredacted patient data |
+| Domain owner / specialist | Resolve a problem in the assigned domain using their existing authorized workspace and approved evidence | Use support as a route around organization/branch permissions or perform clinical/financial actions outside their role |
+| Security / privacy owner | Investigate account compromise, suspected PHI disclosure, tenant isolation, suspicious sessions and data exposure | Let a routine support queue delay immediate containment or ask staff to copy secrets/PHI into tickets |
+| Finance owner | Investigate payment state, reconciliation and refund eligibility using controlled financial workflows | Let frontline support promise, initiate or confirm a refund outside the approved finance workflow |
+| Engineering / release owner | Reproduce defects, trace exact build/commit, validate fix and rollback readiness | Treat an unverified workaround as a completed fix or ask support to modify production data directly |
+
+The current `SUPPORT` permission matrix is intentionally empty for clinic/platform data modules. The ticket center is separately authorized by the support API for authenticated `SUPPORT` and `SUPERADMIN` identities. This is intentional: ticket work must not depend on patient, billing, analytics or BI permissions.
+
+**Known scope limitation:** in this first-stage implementation, all active `SUPPORT` staff can read the support queue and ticket threads. Assignment records one accountable owner but does not yet restrict ticket reads to that assignee or a domain team. Do not describe assignment as a per-ticket privacy boundary. If the business needs case confidentiality by domain/team, add server-side team membership and ticket-level read/write policy before storing restricted evidence.
+
+### 15.2 Creating and removing a support employee
+
+1. Sign in with the named Super Admin account; do not share that account or its recovery channel.
+2. Open **Platform administration → Support**. This screen manages support staff accounts; **Support queue** opens the customer case workflow separately.
+3. Select **Add employee** and enter the employee's real work name and unique work email. The server rejects missing/invalid email and duplicate email.
+4. Create the account with the `SUPPORT` role only. The backend generates a high-entropy temporary password; the UI displays it once after successful creation. Deliver it through a separate approved secure channel. Never paste it into the customer's ticket, a shared channel or a bulk email.
+5. The employee signs in using their own identity. Super Admin should confirm that the account can open Help & Support and the queue, and cannot open admin, patient, clinical, finance or platform BI workflows.
+6. For removal, first reassign every non-closed ticket owned by that employee. The delete endpoint returns a conflict while open tickets remain assigned. Then remove the account and verify it no longer authenticates.
+
+Do not create a helper as `SUPERADMIN`. The ordinary user-create endpoint rejects this role; production Super Admin provisioning is a separate protected bootstrap procedure. Do not give a helper another employee's credentials.
+
+**Hardening still required:** mandatory first-login password replacement, enforced MFA/passkeys for privileged staff, account invite/activation instead of showing a bootstrap password, and explicit offboarding/session-revocation verification are not yet implemented as a complete Super Admin workflow. The temporary password is shown once in the creation response/UI, but there is no enforced first-login rotation in this slice. Plan these before broad production staffing.
+
+### 15.3 Frontline support — standard customer-contact sequence
+
+For every ticket, follow this sequence:
+
+1. **Identify safely.** Use the authenticated DentVision account and the context already attached to the request. Confirm the organization/workspace and the affected role. Never ask the user to send their password, OTP, session cookie, recovery code or API token.
+2. **Understand impact.** Ask which workflow stopped, how many users/locations are affected, when it started, whether it is reproducible and whether a safe workaround exists. Do not infer severity from customer status or tone alone.
+3. **Classify.** Choose the closest existing category: Account, Access, Workflow, Billing, Bug, Security or Other. Use the category guidance in the ticket detail as a checklist, not as proof that the issue is resolved.
+4. **Set priority.** Use Urgent for suspected compromise, PHI/cross-tenant exposure, patient-safety risk, data-integrity or financial-integrity incident, or broad outage. Use High when a core workflow is blocked and no safe workaround exists. Normal is a limited degradation with a workaround. Low is guidance or a minor defect. Security and clinical-safety concerns go directly to the responsible on-call owner; do not wait for routine queue order.
+5. **Assign one owner.** Set one named accountable support employee. Collaboration is allowed, but one person remains responsible for the next update. For a specialist issue, keep the support owner and hand off to the appropriate domain owner/on-call through the approved escalation channel.
+6. **Reply with a concrete next step.** Acknowledge the impact, state what is known and unknown, say who owns the investigation, and state when or under what condition the next update will be provided. Do not invent an ETA, claim that a fix is deployed, or promise a financial/clinical outcome.
+7. **Keep the status accurate.** Use In Progress while investigating; Waiting for User only when a specific safe answer is required; Resolved only when a fix or safe resolution has been verified; Closed only after the applicable confirmation/closure policy. Reopen when the issue recurs and preserve the original history.
+8. **Close the loop.** Explain what changed, how the customer can verify the result, and where to continue if the problem returns. Capture a sanitized root cause or link to the engineering/incident record when available.
+
+### 15.4 Category playbooks and hand-off
+
+| Category | Frontline questions / safe evidence | Owner when frontline cannot resolve |
+|---|---|---|
+| Account | Account email, approximate time, sign-in method, exact safe error text; never ask for a password or reset token | Identity / account operations |
+| Access | Organization/workspace, user role, target screen/action, exact denial text; do not request borrowed access | Organization IAM owner; platform security if privilege escalation is suspected |
+| Workflow | Screen, steps, expected versus actual behavior, device/browser/app version, approximate time; sanitized screenshot only | Owner of the product domain (clinic, diagnostic center, medical/dental lab, supplier, academy, employer) |
+| Billing | Safe payment/reference ID and displayed status; no card data or bank credentials | Finance / reconciliation owner |
+| Bug | Reproduction steps, app version, device/browser, time window and redacted evidence | Engineering / release owner |
+| Security | Minimal facts, affected identity/organization, time window and safe evidence reference; do not investigate by probing other tenants | Security/privacy owner immediately; incident commander where impact is broad |
+| Other | Clarify the affected participant type, business goal, impact and next action | Product owner or relevant domain owner |
+
+Clinical content must be handled only in the protected clinical workflow by appropriately authorized staff. Support must not ask for patient name, IIN, diagnosis, chart screenshot, radiograph, clinical note or medical document in the ticket. Use a non-identifying reference and a restricted evidence process only when that process exists and access has been approved.
+
+### 15.5 Super Admin daily operating loop
+
+**Start of shift:** review the platform dashboard, support queue, unresolved urgent/high cases, service/quality/operations signals, pending partner verification and release blockers. Check the freshness/source of each metric. A blank or stale panel is unknown, not healthy.
+
+**During the day:** make sure every active case has an accountable owner and next action; escalate urgent/high incidents; watch for repeated cases indicating a systemic defect; route partner onboarding, finance, clinical safety and privacy to their respective owners; track engineering fixes by exact PR/commit and required CI gates.
+
+**Before a privileged change:** verify the target organization/account and the requested outcome; use least privilege; check whether the operation is reversible; ensure an audit event is recorded; use the established domain workflow rather than a direct database change. For deletion or account removal, verify dependencies and assigned open cases first.
+
+**End of shift:** hand off unresolved cases with current impact, known/unknown facts, owner, next action and next-update expectation. Do not hand off credentials or copy sensitive customer/clinical payloads into a general chat.
+
+### 15.6 Non-negotiable escalation rules
+
+- **Suspected account compromise, unauthorized access, cross-tenant exposure or PHI leakage:** stop normal troubleshooting, preserve minimal evidence, notify Security/Privacy immediately and follow the incident process.
+- **Patient-safety or unsafe clinical output:** escalate to the named clinical safety owner immediately. Support must not validate or alter the clinical decision.
+- **Payment/refund/settlement discrepancy:** send to Finance with a safe transaction reference. Support cannot promise or execute a refund.
+- **Broad outage or repeated failures across organizations:** escalate to the incident commander/on-call and Engineering/Operations; customer communication must follow the approved incident owner.
+- **Release regression:** link the exact failing commit/CI run and affected workflow; do not close the case solely because a preview deployment exists.
+
+### 15.7 Implemented controls versus remaining controls
+
+| Control | Current evidence-backed state | Remaining gap |
+|---|---|---|
+| Support role least privilege | Implemented in backend role matrix; platform Support no longer inherits legacy platform PersonRole grants | Re-run exact-HEAD IAM tests and review every support-only endpoint |
+| Customer ticket ownership | Requesters can read only their own tickets; Support/Super Admin can use the queue | Support staff currently share queue visibility; team/assignee-level access is not enforced |
+| Queue workflow | Search, status/priority updates, staff assignment, category guidance and support-only playbook are present | Pagination UI, explicit next-update/SLA timer, internal notes and team/domain routing are not complete |
+| Support staff onboarding | Super Admin creates a Support account with work email; password is displayed once; audit event written | Secure invitation/activation, mandatory first-login reset, MFA/passkeys and formal deactivation state are not complete |
+| Privileged user account protection | Ordinary user API rejects Super Admin creation and blocks Super Admin detail/reset/delete; normal password reset applies password policy, expires sessions and audits | Step-up authentication, dual control for high-impact actions and dedicated privileged-account lifecycle UI remain |
+| Account removal | Super Admin support delete is blocked while non-closed assigned cases exist; user delete relies on UserSession cascade | Add explicit offboarding workflow and verification that all related grants/tokens are invalidated |
+| Incident operations | Guidance and escalation instructions exist in the support UI/documentation | Incident record/timeline, paging/on-call integration, SLA clocks, postmortem and recovery evidence remain incomplete |
+
+This table is not a production security certification. Exact-HEAD CI, route-level negative authorization tests, MFA/step-up authentication, session/offboarding validation and per-ticket authorization remain required before describing the platform support control plane as complete.
