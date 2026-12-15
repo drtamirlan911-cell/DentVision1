@@ -447,11 +447,17 @@ describe('PLATFORM_ROLES', () => {
     expect(PLATFORM_ROLES.verified).toBeDefined()
   })
 
-  it('platform owner has a separate platform governance identity', () => {
+  it('platform owner has a separate governance identity without clinic or raw-data capabilities', () => {
     expect(PLATFORM_ROLES.platform_owner.label).toBe('Владелец платформы')
     expect(PLATFORM_ROLES.platform_owner.canSeeSuperAdmin).toBe(true)
     expect(PLATFORM_ROLES.platform_owner.pages).toContain('admin')
     expect(PLATFORM_ROLES.platform_owner.pages).toContain('platform-finance')
+    expect(PLATFORM_ROLES.platform_owner.canManageClinicSettings).toBe(false)
+    expect(PLATFORM_ROLES.platform_owner.canManageFinance).toBe(false)
+    expect(PLATFORM_ROLES.platform_owner.canBackup).toBe(false)
+    for (const page of ['patients', 'medical-card', 'visits', 'finance', 'bi', 'backup', 'support']) {
+      expect(PLATFORM_ROLES.platform_owner.pages).not.toContain(page)
+    }
   })
 
   it('superadmin canSeeSuperAdmin', () => {
