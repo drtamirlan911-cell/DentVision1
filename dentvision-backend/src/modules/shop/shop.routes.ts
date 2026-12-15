@@ -181,7 +181,7 @@ shopRouter.get('/products', optionalAuth, async (req, res) => {
 
     const promotionNow = new Date();
     const activePromotions = await prisma.shopPromotion.findMany({
-      where: { isActive: true },
+      where: { isActive: true, AND: [marketplaceSupplierVisibilityWhere()] },
       orderBy: { createdAt: 'desc' },
       take: 500,
     });
@@ -253,7 +253,7 @@ shopRouter.get('/products/:id', optionalAuth, async (req, res) => {
     }
 
     const detailPromotions = await prisma.shopPromotion.findMany({
-      where: { isActive: true },
+      where: { isActive: true, AND: [marketplaceSupplierVisibilityWhere()] },
       orderBy: { createdAt: 'desc' },
       take: 500,
     });
@@ -389,7 +389,7 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
       return sum + (product ? Number(product.price) * line.quantity : 0);
     }, 0);
     const checkoutPromotions = await prisma.shopPromotion.findMany({
-      where: { isActive: true },
+      where: { isActive: true, AND: [marketplaceSupplierVisibilityWhere()] },
       orderBy: { createdAt: 'desc' },
       take: 500,
     });
@@ -407,6 +407,9 @@ shopRouter.post('/orders', authenticate, async (req: AuthRequest, res) => {
         // Curated platform catalog rows are intentionally supplier-less and
         // marked ownBrand. They are valid platform-owned goods; third-party
         // supplier rows still require verified/official_partner status.
+        if (!p.isActive) {
+          return res.status(409).json({ ok: false, error: 'CHECKOUT_PRODUCT_NOT_ACTIVE' });
+        }
         assertCheckoutSupplierEligibility(p.supplier?.status, p.supplierId, !!p.ownBrand, p.supplier?.isActive);
       } catch (supplierError) {
         const code = String((supplierError as Error).message || 'CHECKOUT_SUPPLIER_NOT_ELIGIBLE');
@@ -1257,6 +1260,7 @@ shopRouter.get('/promotions', async (_req, res) => {
       where: {
         isActive: true,
         AND: [
+          marketplaceSupplierVisibilityWhere(),
           { OR: [{ startDate: null }, { startDate: { lte: now } }] },
           { OR: [{ endDate: null }, { endDate: { gte: now } }] },
           { usageLimit: null },
@@ -1281,7 +1285,7 @@ shopRouter.get('/recommendations', async (req, res) => {
       include: { supplier: { select: { id: true, name: true, status: true, city: true } } },
     });
     const promotions = await prisma.shopPromotion.findMany({
-      where: { isActive: true },
+      where: { isActive: true, AND: [marketplaceSupplierVisibilityWhere()] },
       orderBy: { createdAt: 'desc' },
       take: 500,
     });
@@ -1378,7 +1382,7 @@ shopRouter.get('/delivery-preview', async (req, res) => {
     const city = String(req.query.city || '').trim();
     if (!productIds.length) return res.json({ ok: true, data: [] });
     const products = await prisma.product.findMany({
-      where: { id: { in: productIds }, AND: [marketplaceSupplierVisibilityWhere()] },
+      where: { id: { in: productIds }, isActive: true, AND: [marketplaceSupplierVisibilityWhere()] },
       select: { id: true, name: true, supplierId: true, weight: true },
     });
     const supplierIds = [...new Set(products.map(p => p.supplierId).filter(Boolean))];
@@ -1567,6 +1571,17 @@ shopRouter.post('/reviews', authenticate, async (req: AuthRequest, res) => {
 
 shopRouter.get('/products/:productId/reviews', async (req, res) => {
   try {
+    const product = await prisma.product.findUnique({
+      where: { id: req.params.productId },
+      select: {
+        isActive: true,
+        supplierId: true,
+        supplier: { select: { status: true, isActive: true } },
+      },
+    });
+    if (!product || !product.isActive || !isMarketplaceProductVisible(product)) {
+      return res.status(404).json({ ok: false, error: 'Product not found' });
+    }
     const reviews = await prisma.shopReview.findMany({
       where: { productId: req.params.productId, isApproved: true },
       include: { user: { select: { id: true, firstName: true, lastName: true, avatar: true } } },
