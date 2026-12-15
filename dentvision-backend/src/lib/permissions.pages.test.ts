@@ -146,7 +146,11 @@ describe('pagesForPermissions', () => {
     expect(pages).toContain('platform-finance');
     expect(pages).toContain('support');
     expect(pages).toContain('audit');
-    for (const page of ['schedule', 'patients', 'medical-card', 'visits', 'dental-chart', 'treatment-plans', 'inventory', 'lab', 'finance', 'cashier', 'clinic-settings', 'staff', 'workflow']) {
+    for (const page of [
+      'schedule', 'patients', 'medical-card', 'visits', 'dental-chart', 'treatment-plans',
+      'inventory', 'lab', 'finance', 'cashier', 'clinic-settings', 'staff', 'workflow',
+      'analytics', 'bi', 'backup', 'support',
+    ]) {
       expect(pages).not.toContain(page);
     }
   });
