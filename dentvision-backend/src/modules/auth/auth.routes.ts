@@ -67,7 +67,7 @@ async function buildSignInPayload(user: SignInUser, req: any, res: any, requeste
   const clearContext = requestedClinicId === null
     || (requestedClinicId === undefined && ['SUPERADMIN', 'PLATFORM_OWNER'].includes(user.role));
   const contextClinicId = requestedClinicId === undefined
-    ? (user.role === 'SUPERADMIN' ? undefined : user.memberships[0]?.clinicId)
+    ? (['SUPERADMIN', 'PLATFORM_OWNER'].includes(user.role) ? undefined : user.memberships[0]?.clinicId)
     : requestedClinicId;
   const authContext = clearContext
     ? await resolveAuthContext(user.id, { clearContext: true })
