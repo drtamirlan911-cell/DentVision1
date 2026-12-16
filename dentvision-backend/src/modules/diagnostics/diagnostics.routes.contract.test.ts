@@ -167,7 +167,9 @@ describe('diagnostics route contract', () => {
     expect((labPricingSection.match(/if \(!\(await canManagePartnerCatalog\(req\.user\)\)\)/g) || [])).toHaveLength(2);
 
     const billingSection = source.slice(source.indexOf("diagnosticsRouter.post('/referrals/:id/mark-paid'"), source.indexOf("diagnosticsRouter.delete('/referrals/:id'"));
-    expect((billingSection.match(/if \(!\(await canManagePartnerBilling\(req\.user\)\)\)/g) || [])).toHaveLength(3);
+    // Center collection uses the center's effective diagnostics/billing policy;
+    // only the legacy partner billing fallbacks use this shared guard.
+    expect((billingSection.match(/if \(!\(await canManagePartnerBilling\(req\.user\)\)\)/g) || [])).toHaveLength(2);
   });
 
   it('requires doctor-only clinical authorization on AI confirmation and clinic result signing', () => {
