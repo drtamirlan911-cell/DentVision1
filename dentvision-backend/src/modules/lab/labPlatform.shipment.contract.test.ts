@@ -124,7 +124,8 @@ describe('dental lab partner finance workspace contract', () => {
     expect(payoutService).toContain("role: { in: ['owner', 'admin', 'manager', 'director', 'lab_manager', 'lab_finance', 'finance', 'accountant'] }");
     expect(workspace).toContain('resolveDentalLabRoleCapabilities(memberRole)');
     expect(workspace).toContain('canManageFinance');
-    expect(workspace).toContain("enabled: effectiveTab === 'finance' && canManageFinance");
+    expect(workspace).toContain("enabled: effectiveTab === 'finance' && canReadFinance");
+    expect(workspace).toContain('canManageFinance && finance.data.canRequestPayout');
   });
 
   it('limits delivery users to ready handoffs and removes patient and clinical fields from their queue projection', () => {
