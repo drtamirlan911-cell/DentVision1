@@ -135,7 +135,9 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
     if (contextualOrgId) {
       if (contextualOrgAuthorized) {
         const entityId = resolveDiagnosticWorkspaceEntityId({
-          isOwnWorkspace: isOwnOrg && !isSuperadmin,
+          isOwnWorkspace: isOwnOrg && (
+            contextualOrgId === ownOrgId || contextualOrgId === activeWorkspace?.organizationId
+          ),
           legacyScopeId: ownOrgId,
           requestedEntityId: contextualOrgId,
         })
