@@ -5,8 +5,9 @@ export function canManageOrganizationBranches(roleKeys: unknown, hasStaffManagem
     .split(',')
     .map((role) => role.trim().toLowerCase())
     .filter(Boolean);
-  return normalizedRoles.some((role) =>
-    ['superadmin', 'owner', 'org_owner', 'admin', 'org_admin'].includes(role)
-      || /_(owner|admin)$/.test(role),
-  );
+  return normalizedRoles.some((role) => {
+    if (role.startsWith('platform_')) return false;
+    return ['superadmin', 'owner', 'org_owner', 'admin', 'org_admin'].includes(role)
+      || /_(owner|admin)$/.test(role);
+  });
 }
