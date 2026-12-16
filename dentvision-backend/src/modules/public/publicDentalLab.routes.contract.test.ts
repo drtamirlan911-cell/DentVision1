@@ -57,6 +57,15 @@ describe('public dental-lab B2B acquisition contract', () => {
     expect(platform).toContain('FOR UPDATE');
     expect(platform).toContain('DENTAL_LAB_INQUIRY_UPDATED');
   });
+  it('emails quote credentials and accepted-order confirmation when the practice supplied an email', () => {
+    expect(routes).toContain("import { sendEmail } from '../../services/email.js'");
+    expect(routes).toContain('buildDentalLabQuoteAccessEmail');
+    expect(routes).toContain("await sendEmail({ to: parsed.contactEmail, ...message })");
+    expect(routes).toContain('accessEmailSent');
+    expect(routes).toContain('buildDentalLabOrderAcceptedEmail');
+    expect(routes).toContain('contactEmailSnapshot');
+    expect(routes).toContain('await sendEmail({ to: customerEmail, ...message })');
+  });
   it('uses an additive B2B table with no clinic or patient foreign keys', () => {
     expect(migration).toContain('CREATE TABLE "dental_lab_inquiries"');
     expect(migration).toContain('"labId"');
