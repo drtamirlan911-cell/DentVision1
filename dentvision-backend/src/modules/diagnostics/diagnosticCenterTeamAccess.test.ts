@@ -56,6 +56,14 @@ describe('diagnostic-centre team branch scope', () => {
     expect(resolveDiagnosticCenterTeamBranchId(['diagnostic_manager', 'diagnostic_quality'], selectedBranch)).toBe('branch-a');
   });
 
+  it('keeps branch scope for a manager who also has a resource-assigned radiologist role', () => {
+    expect(resolveDiagnosticCenterTeamBranchId(['diagnostic_manager', 'radiologist'], selectedBranch)).toBe('branch-a');
+  });
+
+  it('keeps organization leadership scope for an owner who also has a radiologist role', () => {
+    expect(resolveDiagnosticCenterTeamBranchId(['diagnostic_owner', 'radiologist'], selectedBranch)).toBeUndefined();
+  });
+
   it('keeps organization-wide leadership at organization scope', () => {
     expect(resolveDiagnosticCenterTeamBranchId(['diagnostic_owner'], selectedBranch)).toBeUndefined();
     expect(resolveDiagnosticCenterTeamBranchId(['diagnostic_admin'], selectedBranch)).toBeUndefined();
