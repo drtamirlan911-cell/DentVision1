@@ -539,11 +539,14 @@ export async function updateDiagnosticModality(centerId: string, modalityId: str
  */
 export async function getDiagnosticCenterWorklist(centerId: string, opts: {
   status?: string; priority?: string; search?: string; limit?: number; offset?: number;
+  centerBranchId?: string; radiologistUserId?: string;
 } = {}) {
   const where: any = {
     centerId,
     status: opts.status ? opts.status : { notIn: ['COMPLETED', 'REVIEWED', 'DELIVERED', 'CLOSED', 'CANCELLED'] },
   };
+  if (opts.centerBranchId) where.centerBranchId = opts.centerBranchId;
+  if (opts.radiologistUserId) where.radiologist = { is: { userId: opts.radiologistUserId, active: true } };
   if (opts.priority) where.priority = opts.priority;
   if (opts.search) {
     where.OR = [
@@ -591,7 +594,7 @@ const referralInclude = {
   _count: { select: { comments: true } },
 };
 
-export async function listReferrals(opts: { clinicId?: string; doctorId?: string; centerId?: string; labId?: string; status?: string; patientId?: string; search?: string; branchIds?: string[]; limit?: number; offset?: number; }) {
+export async function listReferrals(opts: { clinicId?: string; doctorId?: string; centerId?: string; labId?: string; status?: string; patientId?: string; search?: string; branchIds?: string[]; centerBranchId?: string; radiologistUserId?: string; limit?: number; offset?: number; }) {
   const where: any = {};
   if (opts.clinicId) where.clinicId = opts.clinicId;
   if (opts.doctorId) where.doctorId = opts.doctorId;
@@ -600,6 +603,8 @@ export async function listReferrals(opts: { clinicId?: string; doctorId?: string
   if (opts.status) where.status = opts.status;
   if (opts.patientId) where.patientId = opts.patientId;
   if (opts.branchIds) where.branchId = { in: opts.branchIds };
+  if (opts.centerBranchId) where.centerBranchId = opts.centerBranchId;
+  if (opts.radiologistUserId) where.radiologist = { is: { userId: opts.radiologistUserId, active: true } };
   if (opts.search) where.OR = [{ patientName: { contains: opts.search, mode: 'insensitive' } }, { patientIin: { contains: opts.search } }];
   const [items, total] = await Promise.all([
     prisma.referral.findMany({ where, include: referralInclude, orderBy: { createdAt: 'desc' }, take: opts.limit || 50, skip: opts.offset || 0 }),
@@ -1154,12 +1159,14 @@ export async function addComment(referralId: string, authorId: string, text: str
 
 // ─── Dashboard ───
 
-export async function getDashboardStats(scope: { clinicId?: string; centerId?: string; labId?: string; branchIds?: string[] } = {}) {
-  const { clinicId, centerId, labId, branchIds } = scope;
+export async function getDashboardStats(scope: { clinicId?: string; centerId?: string; labId?: string; branchIds?: string[]; centerBranchId?: string; radiologistUserId?: string } = {}) {
+  const { clinicId, centerId, labId, branchIds, centerBranchId, radiologistUserId } = scope;
   const where: any = {};
   if (clinicId) where.clinicId = clinicId;
   if (centerId) where.centerId = centerId;
   if (labId) where.labId = labId;
+  if (centerBranchId) where.centerBranchId = centerBranchId;
+  if (radiologistUserId) where.radiologist = { is: { userId: radiologistUserId, active: true } };
   // An empty list is an explicit deny-all scope, not an omitted filter.
   if (branchIds !== undefined) where.branchId = { in: branchIds };
   const today = new Date(); today.setHours(0, 0, 0, 0);
