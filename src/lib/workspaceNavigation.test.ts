@@ -496,11 +496,12 @@ describe('role-aware workspace navigation', () => {
     ]))
   })
 
-  it('exposes production, management, shipping and finance sections to a dental-lab manager', () => {
+  it('keeps a branch-scoped dental-lab manager on production, QC, team and shipping workflows', () => {
     const items = getWorkspaceNavigationGroups('LABORATORY', 'dental_lab_manager').flatMap((entry) => entry.items)
-    expect(items.map((entry) => entry.id)).toEqual(expect.arrayContaining([
-      'board', 'priority', 'materials', 'team', 'services', 'shipping', 'finance',
-    ]))
+    expect(items.map((entry) => entry.id)).toEqual([
+      'board', 'priority', 'quality', 'direct-orders', 'direct-inquiries', 'team', 'shipping',
+    ])
+    expect(items.some((entry) => ['materials', 'services', 'finance'].includes(entry.id))).toBe(false)
     expect(items.find((entry) => entry.id === 'board')?.path).toBe('/diagnostics/lab?workspace=dental-lab')
     expect(items.find((entry) => entry.id === 'team')?.path)
       .toBe('/diagnostics/lab?workspace=dental-lab&tab=team')
