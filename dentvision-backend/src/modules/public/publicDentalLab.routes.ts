@@ -422,8 +422,12 @@ publicDentalLabRouter.post('/dental-labs/inquiries/:id/accept', customerQuoteLim
       const customerEmail = outcome.order.contactEmailSnapshot;
       if (customerEmail) {
         try {
+          const orderLab = await prisma.laboratory.findUnique({
+            where: { id: outcome.order.labId },
+            select: { name: true },
+          });
           const message = buildDentalLabOrderAcceptedEmail({
-            labName: outcome.order.labNameSnapshot || 'Зуботехническая лаборатория',
+            labName: orderLab?.name || 'Зуботехническая лаборатория',
             practiceName: outcome.order.practiceNameSnapshot,
             orderId: outcome.order.id,
             acceptedAmountMinor: outcome.order.acceptedAmountMinor,
