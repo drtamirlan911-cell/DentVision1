@@ -171,6 +171,7 @@ async function authorizeOrganizationBranch(
   branch: BranchRow,
   mutation = false,
   requireStaffRead = false,
+  isSuperadmin = false,
 ) {
   if (branch.organization_id && branch.organization_id !== organizationId) return { allowed: false as const, status: 403, error: 'Филиал принадлежит другой организации' };
   const member = await organizationMembership(userId, organizationId);
@@ -182,7 +183,7 @@ async function authorizeOrganizationBranch(
 
   // Resolve the active organization's effective policy so a personal DENY wins
   // over inherited owner/admin rights. Role names alone are not mutation grants.
-  const permissions = new Set(await resolveUserPermissions(userId, organizationId, role));
+  const permissions = new Set(isSuperadmin ? ['*'] : await resolveUserPermissions(userId, organizationId, role));
   const hasStaffWrite = permissions.has('staff.write') || permissions.has('staff.manage') || permissions.has('*');
   const hasStaffRead = permissions.has('staff.read') || hasStaffWrite;
   if (mutation && !hasStaffWrite) {
@@ -377,7 +378,7 @@ branchesRouter.post('/', enforceTargetClinicTrial, async (req: AuthRequest, res)
   if (!name) return res.status(400).json({ ok: false, error: 'name обязателен' });
   try {
     if (organizationId) {
-      const authz = await authorizeOrganizationBranch(req.user!.id, organizationId, { id: '', organization_id: organizationId, clinic_id: clinicId ?? null, code: '', name: '', city: null, address: null, phone: null, active: true, is_default: false, settings: null, created_at: new Date(), updated_at: new Date() }, true);
+      const authz = await authorizeOrganizationBranch(req.user!.id, organizationId, { id: '', organization_id: organizationId, clinic_id: clinicId ?? null, code: '', name: '', city: null, address: null, phone: null, active: true, is_default: false, settings: null, created_at: new Date(), updated_at: new Date() }, true, false, req.user?.role === 'SUPERADMIN');
       if (!authz.allowed) return res.status(authz.status).json({ ok: false, error: authz.error });
       const organizationType = String(req.user?.organizationType || '').toUpperCase();
       if (organizationType === 'CLINIC') {
@@ -484,7 +485,7 @@ branchesRouter.patch('/:id', enforceTargetClinicTrial, async (req: AuthRequest, 
     const branch = await loadBranch(branchId);
     if (!branch) return res.status(404).json({ ok: false, error: 'Филиал не найден' });
     if (branch.organization_id && !branch.clinic_id) {
-      const authz = await authorizeOrganizationBranch(req.user!.id, branch.organization_id, branch, true);
+      const authz = await authorizeOrganizationBranch(req.user!.id, branch.organization_id, branch, true, false, req.user?.role === 'SUPERADMIN');
       if (!authz.allowed) return res.status(authz.status).json({ ok: false, error: authz.error });
     } else if (branch.clinic_id) {
       const authz = await authorizeMemberBranch(req.user!.id, branch.clinic_id, branch, true, false, req.user?.role === 'SUPERADMIN');
@@ -519,7 +520,7 @@ branchesRouter.post('/:id/workspace', async (req: AuthRequest, res) => {
     const branch = await loadBranch(branchId);
     if (!branch) return res.status(404).json({ ok: false, error: 'Филиал не найден' });
     const authz = branch.organization_id && !branch.clinic_id
-      ? await authorizeOrganizationBranch(req.user!.id, branch.organization_id, branch)
+      ? await authorizeOrganizationBranch(req.user!.id, branch.organization_id, branch, false, false, req.user?.role === 'SUPERADMIN')
       : branch.clinic_id
         ? await authorizeMemberBranch(req.user!.id, branch.clinic_id, branch, false, false, req.user?.role === 'SUPERADMIN')
         : { allowed: false, status: 404, error: 'Филиал не связан с организацией' };
@@ -548,7 +549,7 @@ branchesRouter.get('/:id/members', async (req: AuthRequest, res) => {
       return res.json({ok:true,data:rows.map(r=>({id:r.id,name:[r.first_name,r.last_name].filter(Boolean).join(' ')||r.email||'Сотрудник',email:r.email,role:r.role,branchId:r.branch_id}))});
     }
     if (!branch.organization_id) return res.status(404).json({ok:false,error:'Филиал не найден'});
-    const authz = await authorizeOrganizationBranch(req.user!.id, branch.organization_id, branch, false, true);
+    const authz = await authorizeOrganizationBranch(req.user!.id, branch.organization_id, branch, false, true, req.user?.role === 'SUPERADMIN');
     if (!authz.allowed) return res.status(authz.status).json({ok:false,error:authz.error});
     const rows = await prisma.$queryRaw<Array<{id:string;user_id:string|null;full_name:string;email:string|null;person_type:string;active:boolean}>>`
       SELECT p."id", p."userId" AS user_id, p."fullName" AS full_name, COALESCE(u."email",p."email") AS email, p."personType" AS person_type, bm."active" AS active
@@ -576,7 +577,7 @@ branchesRouter.post('/:id/members/:userId', enforceTargetClinicTrial, async (req
     return res.json({ok:true,data:{userId,branchId}});
     }
     if(!branch.organization_id)return res.status(404).json({ok:false,error:'Филиал не найден'});
-    const authz=await authorizeOrganizationBranch(req.user!.id,branch.organization_id,branch,true);
+    const authz=await authorizeOrganizationBranch(req.user!.id,branch.organization_id,branch,true,false,req.user?.role === 'SUPERADMIN');
     if(!authz.allowed)return res.status(authz.status).json({ok:false,error:authz.error});
     if(!branch.active)return res.status(409).json({ok:false,error:'Нельзя назначать сотрудников в архивный филиал',code:'BRANCH_ARCHIVED'});
     const person=await organizationPerson(userId,branch.organization_id);
@@ -609,7 +610,7 @@ branchesRouter.patch('/:id/members/:userId/status', enforceTargetClinicTrial, as
       return res.json({ok:true,data:{userId,branchId,active}});
     }
     if(!branch.organization_id)return res.status(404).json({ok:false,error:'Филиал не найден'});
-    const authz=await authorizeOrganizationBranch(req.user!.id,branch.organization_id,branch,true);
+    const authz=await authorizeOrganizationBranch(req.user!.id,branch.organization_id,branch,true,false,req.user?.role === 'SUPERADMIN');
     if(!authz.allowed)return res.status(authz.status).json({ok:false,error:authz.error});
     if (active && !branch.active)return res.status(409).json({ok:false,error:'Нельзя включить сотрудника в архивном филиале',code:'BRANCH_ARCHIVED'});
     const person=await organizationPerson(userId,branch.organization_id);
@@ -634,7 +635,7 @@ branchesRouter.delete('/:id/members/:userId', enforceTargetClinicTrial, async (r
     return res.json({ok:true,data:{userId,branchId:null}});
     }
     if(!branch.organization_id)return res.status(404).json({ok:false,error:'Филиал не найден'});
-    const authz=await authorizeOrganizationBranch(req.user!.id,branch.organization_id,branch,true);
+    const authz=await authorizeOrganizationBranch(req.user!.id,branch.organization_id,branch,true,false,req.user?.role === 'SUPERADMIN');
     if(!authz.allowed)return res.status(authz.status).json({ok:false,error:authz.error});
     const person=await organizationPerson(userId,branch.organization_id);
     if(!person)return res.status(404).json({ok:false,error:'Пользователь не является участником этой организации'});
@@ -650,7 +651,7 @@ branchesRouter.post('/:id/default', enforceTargetClinicTrial, async (req: AuthRe
     const branch = await loadBranch(branchId);
     if (!branch) return res.status(404).json({ ok: false, error: 'Филиал не найден' });
     if (branch.organization_id && !branch.clinic_id) {
-      const authz = await authorizeOrganizationBranch(req.user!.id, branch.organization_id, branch, true);
+      const authz = await authorizeOrganizationBranch(req.user!.id, branch.organization_id, branch, true, false, req.user?.role === 'SUPERADMIN');
       if (!authz.allowed) return res.status(authz.status).json({ ok: false, error: authz.error });
       if (!branch.active) return res.status(409).json({ ok: false, error: 'Архивный филиал нельзя назначить основным', code: 'BRANCH_ARCHIVED' });
       await prisma.$transaction(async tx => {
