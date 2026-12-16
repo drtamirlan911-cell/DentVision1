@@ -369,6 +369,22 @@ describe('diagnostics route contract', () => {
     expect(fileDeleteRoute).toContain('resolveCenterBookingAccess(req.user, String(referral.centerId))');
     expect(fileDeleteRoute).toContain('centerReferralIds.includes(file.referralId)');
 
+    const statusStart = source.indexOf("diagnosticsRouter.post('/referrals/:id/status'");
+    const statusEnd = source.indexOf("diagnosticsRouter.get('/referrals/:id/files/:fileId/download-url'", statusStart);
+    const statusRoute = source.slice(statusStart, statusEnd);
+    expect(statusRoute).toContain("hasPartnerScopedPermission(req.user, 'diagnostics.write')");
+
+    const signStart = source.indexOf("diagnosticsRouter.post('/referrals/:id/results/sign'");
+    const signEnd = source.indexOf("diagnosticsRouter.post('/referrals/:id/results/amend'", signStart);
+    const signRoute = source.slice(signStart, signEnd);
+    expect(signRoute).toContain("hasPartnerScopedPermission(req.user, 'diagnostics.write')");
+    expect(signRoute).toContain("hasPartnerScopedPermission(req.user, 'lab.write')");
+
+    const amendStart = source.indexOf("diagnosticsRouter.post('/referrals/:id/results/amend'");
+    const amendEnd = source.indexOf("diagnosticsRouter.post('/referrals/:id/comments'", amendStart);
+    const amendRoute = source.slice(amendStart, amendEnd);
+    expect(amendRoute).toContain("hasPartnerScopedPermission(req.user, 'diagnostics.write')");
+
     const commentsStart = source.indexOf("diagnosticsRouter.post('/referrals/:id/comments'");
     const commentsEnd = source.indexOf("diagnosticsRouter.get('/dashboard'", commentsStart);
     const commentsRoute = source.slice(commentsStart, commentsEnd);
