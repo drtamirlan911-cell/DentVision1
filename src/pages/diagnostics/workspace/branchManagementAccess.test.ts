@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   canChangeOrganizationMemberRoles,
   canManageOrganizationBranches,
+  canManageDiagnosticEquipmentCatalog,
   canRemoveOrganizationMembers,
   resolveBranchManagementRoleKey,
 } from './branchManagementAccess';
@@ -74,5 +75,29 @@ describe('canRemoveOrganizationMembers', () => {
     'SUPERADMIN', 'PLATFORM_OWNER', '', null, undefined,
   ])('does not grant team removal to non-member/platform roles: %s', (role) => {
     expect(canRemoveOrganizationMembers(role)).toBe(false);
+  });
+});
+
+describe('canManageDiagnosticEquipmentCatalog', () => {
+  it.each([
+    'DIAGNOSTIC_OWNER', 'DIAGNOSTIC_ADMIN', 'DIAGNOSTIC_MANAGER',
+    'OWNER', 'ADMIN', 'MANAGER', 'ORG_OWNER', 'ORG_ADMIN',
+  ])('allows an authorized center management role with diagnostics.manage: %s', (role) => {
+    expect(canManageDiagnosticEquipmentCatalog(role, true)).toBe(true);
+  });
+
+  it.each([
+    'RADIOLOGIST', 'DIAGNOSTIC_QUALITY', 'DIAGNOSTIC_FINANCE',
+    'DIAGNOSTIC_OPERATOR', 'PLATFORM_OWNER', 'platform_admin', '', null, undefined,
+  ])('denies clinical, finance and platform roles from catalog administration: %s', (role) => {
+    expect(canManageDiagnosticEquipmentCatalog(role, true)).toBe(false);
+  });
+
+  it('requires the scoped diagnostics.manage permission for managers', () => {
+    expect(canManageDiagnosticEquipmentCatalog('DIAGNOSTIC_OWNER', false)).toBe(false);
+  });
+
+  it('preserves the explicit Super Admin bypass', () => {
+    expect(canManageDiagnosticEquipmentCatalog(undefined, false, true)).toBe(true);
   });
 });
