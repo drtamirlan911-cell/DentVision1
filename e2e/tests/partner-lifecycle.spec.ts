@@ -1082,6 +1082,12 @@ test.describe('Partner operational lifecycle', () => {
     );
     expect(secondaryBranchCannotReassignReferral.status()).toBe(404);
 
+    const secondaryManagerCannotCreateCenterModality = await api.post(
+      `${BASE}/api/diagnostics/centers/${centerId}/modalities`,
+      { headers: auth(secondaryManagerToken), data: { name: 'Restricted branch equipment', kind: 'CT' } },
+    );
+    expect(secondaryManagerCannotCreateCenterModality.status()).toBe(403);
+
     const secondaryBranchCannotReassignModality = await api.patch(
       `${BASE}/api/diagnostics/centers/${centerId}/worklist/${referral.id}/modality`,
       { headers: auth(secondaryManagerToken), data: { modalityId: modality.id } },
