@@ -1060,22 +1060,23 @@ async function getMemberAccessOrganization(req: AuthRequest, res: any) {
 
 async function canManageMemberAccess(req: AuthRequest, organization: NonNullable<Awaited<ReturnType<typeof getMemberAccessOrganization>>>): Promise<boolean> {
   const user = req.user!;
-  if (await canManageRolesFor({ id: user.id, role: user.role }, organization)) return true;
   if (user.role === 'SUPERADMIN') return true;
 
-  // Allow explicitly authorized staff administrators to manage individual
-  // policies, even when their legacy organization role is not "owner".
+  // Resolve effective scoped permissions first: a personal DENY must override
+  // owner/admin role labels just as it does on the protected write routes.
   const scopedPermissions = await resolveUserPermissions(
     user.id,
     organization.id,
     organization.type === 'CLINIC' ? user.role : undefined,
   );
-  if (scopedPermissions.includes('*')
-    || scopedPermissions.includes('staff.write')
-    || scopedPermissions.includes('staff.manage')) return true;
-  if (organization.type === 'SUPPLIER_COMPANY' && scopedPermissions.includes('supplier.manage')) return true;
+  if (scopedPermissions.includes('*')) return true;
 
-  return false;
+  const organizationType = String(organization.type || '').toUpperCase();
+  if (organizationType === 'SUPPLIER_COMPANY') return scopedPermissions.includes('supplier.manage');
+  if (organizationType === 'EMPLOYER') return scopedPermissions.includes('jobs.manage');
+  if (organizationType === 'ACADEMY') return scopedPermissions.includes('academy.manage');
+
+  return scopedPermissions.includes('staff.write') || scopedPermissions.includes('staff.manage');
 }
 
 async function findOrganizationPerson(userId: string, organizationId: string) {
