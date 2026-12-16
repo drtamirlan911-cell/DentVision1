@@ -779,6 +779,12 @@ diagnosticsRouter.get('/centers/:id/branches', async (req: AuthRequest, res) => 
   try {
     const centerId = String(req.params.id);
     const isActiveCenterMember = sameOrgContext(req.user, 'DiagnosticCenter', centerId);
+    if (isActiveCenterMember && req.user?.role !== 'SUPERADMIN') {
+      const access = await resolveCenterBookingAccess(req.user, centerId);
+      if (!access || (!access.permissions.includes('diagnostics.read') && !access.permissions.includes('staff.read'))) {
+        return res.status(403).json({ ok: false, error: 'Нет права просматривать филиалы центра в активном контексте' });
+      }
+    }
     const center = await svc.getCenter(centerId, { includePrivate: isActiveCenterMember });
     if (!center) return res.status(404).json({ ok: false, error: 'Диагностический центр не найден или недоступен' });
     const organization = await prisma.organization.findFirst({
