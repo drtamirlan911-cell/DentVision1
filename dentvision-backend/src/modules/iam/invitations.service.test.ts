@@ -395,6 +395,14 @@ describe('canManageMembers', () => {
     expect(resolveUserPermissionsMock).toHaveBeenCalledWith('u1', 'org-1', undefined);
   });
 
+  it('honours a personal DENY for a canonical organization admin invitation grant', async () => {
+    centerFindFirst.mockResolvedValue(null);
+    personRoleFindMany.mockResolvedValue([{ role: { key: 'DIAGNOSTIC_ADMIN' } }]);
+    resolveUserPermissionsMock.mockResolvedValue(['diagnostics.read', 'staff.read']);
+    expect(await canManageInvitations('u1', CENTER_ORG)).toBe(false);
+    expect(resolveUserPermissionsMock).toHaveBeenCalledWith('u1', 'org-1', undefined);
+  });
+
   it('does not let a canonical branch manager inherit invitation authority from a stale legacy owner row', async () => {
     centerFindFirst.mockResolvedValue({ role: 'owner' });
     personRoleFindMany.mockResolvedValue([{ role: { key: 'DIAGNOSTIC_MANAGER' } }]);
