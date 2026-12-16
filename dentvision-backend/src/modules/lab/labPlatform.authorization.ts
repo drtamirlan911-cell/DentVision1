@@ -26,6 +26,21 @@ export function isLabOrganizationWideRole(role: unknown): boolean {
   return LAB_ORGANIZATION_WIDE_ROLES.has(String(role || '').trim().toLowerCase());
 }
 
+/**
+ * Resolve the active branch for one request. Authentication validates branchId
+ * against current BranchMember assignments; never widen a selected branch back
+ * to every branch in the user's JWT membership list.
+ */
+export function resolveLabActiveBranchIds(
+  selectedBranchId: unknown,
+  branchIds: readonly string[] = [],
+): string[] {
+  const allowed = [...new Set(branchIds.map((id) => String(id || '').trim()).filter(Boolean))];
+  const selected = String(selectedBranchId || '').trim();
+  if (selected) return allowed.includes(selected) ? [selected] : [];
+  return allowed.length === 1 ? allowed : [];
+}
+
 export function isLabTechnicianRole(role: unknown): boolean {
   return LAB_TECHNICIAN_ROLES.has(String(role || '').trim().toLowerCase());
 }

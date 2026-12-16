@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canLabManageFinance, canLabManageShipment, canLabMemberChangeStatus, canLabMemberReadOrders, canLabReadFinance, isDentalLabWorkspaceOrganizationSettings, isLabManagerRole, isLabOrganizationWideRole, isLabQualityRole, isLabTechnicianRole, labMemberOrderReadScope, validateLabQualityControl, validateLabRemakeRequestReason, validateLabRemakeDecision } from './labPlatform.authorization.js';
+import { canLabManageFinance, canLabManageShipment, canLabMemberChangeStatus, canLabMemberReadOrders, canLabReadFinance, isDentalLabWorkspaceOrganizationSettings, isLabManagerRole, isLabOrganizationWideRole, isLabQualityRole, isLabTechnicianRole, labMemberOrderReadScope, resolveLabActiveBranchIds, validateLabQualityControl, validateLabRemakeRequestReason, validateLabRemakeDecision } from './labPlatform.authorization.js';
 
 describe('Dental Lab vertical boundary', () => {
   it('allows an explicitly typed dental laboratory before public verification completes', () => {
@@ -105,6 +105,14 @@ describe('Dental Lab role boundaries', () => {
       ],
     });
     expect(labMemberOrderReadScope({ role: 'viewer', userId: 'viewer-1', labId: 'lab-1' })).toBeNull();
+  });
+
+  it('uses only the selected active branch, not every branch in the JWT membership list', () => {
+    expect(resolveLabActiveBranchIds('branch-2', ['branch-1', 'branch-2'])).toEqual(['branch-2']);
+    expect(resolveLabActiveBranchIds(null, ['branch-1', 'branch-2'])).toEqual([]);
+    expect(resolveLabActiveBranchIds(undefined, ['branch-1'])).toEqual(['branch-1']);
+    expect(resolveLabActiveBranchIds('branch-3', ['branch-1', 'branch-2'])).toEqual([]);
+    expect(resolveLabActiveBranchIds(' branch-1 ', ['branch-1', 'branch-1'])).toEqual(['branch-1']);
   });
 
   it('limits coordinators to assigned branches and allows operational coordination only', () => {
