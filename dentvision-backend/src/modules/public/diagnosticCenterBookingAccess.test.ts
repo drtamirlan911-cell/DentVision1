@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   centerBookingScopeWhere,
   chooseDefaultActiveCenterBranch,
+  choosePublicCenterBranch,
   hasCenterBookingWriteAccess,
   resolveCenterBookingRoleScope,
   type CenterBookingAccess,
@@ -54,6 +55,17 @@ describe('diagnostic center booking access scope', () => {
     };
     expect(centerBookingScopeWhere('center-1', branchAccess)).toEqual({ centerId: 'center-1', branchId: 'branch-2' });
     expect(centerBookingScopeWhere('center-1', ownerAccess)).toEqual({ centerId: 'center-1' });
+  });
+
+  it('allows an external customer to choose an active center branch explicitly', () => {
+    const branches = [
+      { id: 'north', isDefault: false },
+      { id: 'south', isDefault: false },
+    ];
+    expect(choosePublicCenterBranch(branches, 'south')).toEqual({ ok: true, branchId: 'south' });
+    expect(choosePublicCenterBranch(branches, 'missing')).toEqual({ ok: false, reason: 'BRANCH_INVALID' });
+    expect(choosePublicCenterBranch(branches)).toEqual({ ok: false, reason: 'BRANCH_REQUIRED' });
+    expect(choosePublicCenterBranch([{ id: 'main', isDefault: true }], 'main')).toEqual({ ok: true, branchId: 'main' });
   });
 
   it('uses the default/sole branch and refuses ambiguous multi-branch intake', () => {
