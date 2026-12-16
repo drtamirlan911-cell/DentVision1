@@ -1280,7 +1280,8 @@ test.describe('Partner operational lifecycle', () => {
       headers: auth(unassignedRadiologistToken),
       data: { reportText: 'Unassigned radiologist must not sign', conclusion: 'Unauthorized' },
     });
-    expect(unassignedRadiologistCannotSign.status()).toBe(403);
+    // Branch-scoped access deliberately hides referrals outside this radiologist's assigned queue.
+    expect(unassignedRadiologistCannotSign.status()).toBe(404);
 
     const unsignedCompletion = await api.post(`${BASE}/api/diagnostics/referrals/${referral.id}/status`, {
       headers: auth(centerOwnerToken),
@@ -1322,7 +1323,8 @@ test.describe('Partner operational lifecycle', () => {
         changeReason: 'This user is not the assigned radiologist.',
       },
     });
-    expect(unassignedRadiologistCannotAmend.status()).toBe(403);
+    // The same non-disclosure rule applies to the amendment endpoint.
+    expect(unassignedRadiologistCannotAmend.status()).toBe(404);
 
     const amendedResult = await api.post(`${BASE}/api/diagnostics/referrals/${referral.id}/results/amend`, {
       headers: auth(centerRadiologistToken),
