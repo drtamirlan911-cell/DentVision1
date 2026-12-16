@@ -1038,6 +1038,12 @@ test.describe('Partner operational lifecycle', () => {
     );
     expect(secondaryBranchCannotReassignReferral.status()).toBe(404);
 
+    const secondaryBranchCannotCommentOnReferral = await api.post(
+      `${BASE}/api/diagnostics/referrals/${referral.id}/comments`,
+      { headers: auth(secondaryOperatorToken), data: { text: 'Cross-branch comment must be rejected.' } },
+    );
+    expect(secondaryBranchCannotCommentOnReferral.status()).toBe(404);
+
     const radiologistClinicalDetail = await api.get(
       `${BASE}/api/diagnostics/centers/${centerId}/worklist/${referral.id}`,
       { headers: auth(centerRadiologistToken) },
