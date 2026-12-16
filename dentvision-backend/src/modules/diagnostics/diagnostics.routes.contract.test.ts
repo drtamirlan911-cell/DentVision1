@@ -258,8 +258,8 @@ describe('diagnostics route contract', () => {
     expect(route).toContain('activePartnerRoleKeys(req.user)');
     expect(route).toContain('canManageDiagnosticCenterTeamRoleKeys(roleKeys)');
     expect(route).toContain('resolveCenterBookingAccess(req.user, centerId)');
-    expect(route).toContain("centerAccess.scope === 'branch'");
-    expect(route).toContain("centerAccess.scope === 'assigned'");
+    expect(route).toContain('resolveDiagnosticCenterTeamBranchId(roleKeys');
+    expect(route).toContain("if (branchId === null)");
     expect(route).toContain("hasPartnerScopedPermission(req.user, 'staff.read')");
     expect(route).toContain('branchMemberships:');
     expect(route).toContain('branch: { is: { active: true, organizationId } }');
@@ -277,9 +277,10 @@ describe('diagnostics route contract', () => {
     expect(route).toContain('activePartnerRoleKeys(req.user)');
     expect(route).toContain('canManageDiagnosticCenterTeamRoleKeys(roleKeys)');
     expect(route).toContain('resolveCenterBookingAccess(req.user, centerId)');
-    expect(route).toContain("centerAccess.scope === 'branch'");
+    expect(route).toContain('resolveDiagnosticCenterTeamBranchId(roleKeys');
+    expect(route).toContain("if (branchId === null)");
     expect(route).toContain("hasPartnerScopedPermission(req.user, 'staff.read')");
-    expect(route).toContain('hasCenterBookingWriteAccess(centerAccess)');
+    expect(route).toContain("hasPartnerScopedPermission(req.user, 'diagnostics.write')");
     expect(route).toContain('FOR UPDATE');
     expect(route).toContain('tx.diagnosticCenterMember.findFirst');
     expect(route).toContain('tx.personRole.findFirst');
@@ -317,12 +318,12 @@ describe('diagnostics route contract', () => {
     expect(listRoute).toContain("sameOrgContext(req.user, 'DiagnosticCenter', centerId)");
     expect(listRoute).toContain('canManageDiagnosticCenterTeamRoleKeys(roleKeys)');
     expect(listRoute).toContain('resolveCenterBookingAccess(req.user, centerId)');
-    expect(listRoute).toContain("centerAccess.scope === 'branch'");
+    expect(listRoute).toContain('resolveDiagnosticCenterTeamBranchId(roleKeys');
     expect(listRoute).toContain('branchMemberships:');
     expect(assignRoute).toContain("sameOrgContext(req.user, 'DiagnosticCenter', centerId)");
     expect(assignRoute).toContain('canManageDiagnosticCenterTeamRoleKeys(roleKeys)');
     expect(assignRoute).toContain('resolveCenterBookingAccess(req.user, centerId)');
-    expect(assignRoute).toContain('hasCenterBookingWriteAccess(centerAccess)');
+    expect(assignRoute).toContain("hasPartnerScopedPermission(req.user, 'diagnostics.write')");
     expect(assignRoute).toContain('branchMemberships:');
     expect(assignRoute).toContain("role: 'operator'");
     expect(assignRoute).toContain("role: 'radiologist'");
