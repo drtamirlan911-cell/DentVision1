@@ -343,7 +343,8 @@ async function canReadCenterClinicalFiles(user: AuthRequest['user'], centerId?: 
   if (!user || !centerId) return false;
   if (user.role === 'SUPERADMIN') return true;
   if (!sameOrgContext(user, 'DiagnosticCenter', centerId)) return false;
-  return hasPartnerScopedPermission(user, 'files.read');
+  const access = await resolveCenterBookingAccess(user, centerId);
+  return Boolean(access?.permissions.includes('files.read'));
 }
 
 async function canAccessCenterReferralInScope(
@@ -1032,9 +1033,8 @@ diagnosticsRouter.get('/centers/:id/worklist', async (req: AuthRequest, res) => 
     const search = String(req.query.search || '').trim().slice(0, 80);
     const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 100);
     const offset = Math.max(Number(req.query.offset) || 0, 0);
-    const roleKeys = await activePartnerRoleKeys(req.user);
-    const canReadClinical = req.user?.role === 'SUPERADMIN' || canReadDiagnosticCenterClinicalDetail(roleKeys);
-    const canReadFinance = req.user?.role === 'SUPERADMIN' || partnerRoleKeysHavePermission(roleKeys, 'billing.read');
+    const canReadClinical = req.user?.role === 'SUPERADMIN' || centerAccess!.permissions.includes('medical.read');
+    const canReadFinance = req.user?.role === 'SUPERADMIN' || centerAccess!.permissions.includes('billing.read');
     const data = await svc.getDiagnosticCenterWorklist(centerId, {
       status, priority, search: search || undefined, limit, offset, centerBranchId, radiologistUserId,
     });
@@ -1132,21 +1132,20 @@ diagnosticsRouter.get('/centers/:centerId/worklist/:referralId', async (req: Aut
     if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId)) {
       return res.status(403).json({ ok: false, error: 'Нет доступа к карточке исследования центра' });
     }
-    const roleKeys = await activePartnerRoleKeys(req.user);
-    if (req.user?.role !== 'SUPERADMIN' && !canReadDiagnosticCenterClinicalDetail(roleKeys)) {
-      return res.status(403).json({ ok: false, error: 'Медицинские данные направления доступны только уполномоченным клиническим сотрудникам центра.' });
+    const centerAccess = req.user?.role === 'SUPERADMIN'
+      ? null
+      : await resolveCenterBookingAccess(req.user, centerId);
+    if (req.user?.role !== 'SUPERADMIN' && !centerAccess?.permissions.includes('medical.read')) {
+      return res.status(403).json({ ok: false, error: 'Медицинские данные направления доступны только сотрудникам с эффективным правом medical.read.' });
     }
     const referral = await prisma.referral.findFirst({ where: { id: referralId, centerId } });
     if (!referral) return res.status(404).json({ ok: false, error: 'Исследование не найдено в очереди этого центра' });
     if (!(await canAccessCenterReferralInScope(req.user, referral))) {
       return res.status(403).json({ ok: false, error: 'Нет доступа к филиалу или назначенному исследованию центра' });
     }
-    const canReadClinical = req.user?.role === 'SUPERADMIN'
-      || await hasPartnerScopedPermission(req.user, 'medical.read');
-    const canReadFinance = req.user?.role === 'SUPERADMIN'
-      || await hasPartnerScopedPermission(req.user, 'billing.read');
-    const canReadFiles = req.user?.role === 'SUPERADMIN'
-      || await hasPartnerScopedPermission(req.user, 'files.read');
+    const canReadClinical = req.user?.role === 'SUPERADMIN' || centerAccess!.permissions.includes('medical.read');
+    const canReadFinance = req.user?.role === 'SUPERADMIN' || centerAccess!.permissions.includes('billing.read');
+    const canReadFiles = req.user?.role === 'SUPERADMIN' || centerAccess!.permissions.includes('files.read');
     const [detail, events] = await Promise.all([
       svc.getReferral(referralId),
       prisma.auditLog.findMany({
