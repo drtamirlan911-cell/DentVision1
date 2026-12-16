@@ -150,12 +150,13 @@ export function requirePermission(...keys: (PermissionKey | string)[]) {
 }
 
 /**
- * Clinic BI dashboard access is tenant-scoped. Platform owners use the
- * dedicated aggregate BI endpoints and must not inherit clinic analytics.
+ * The shared BI dashboard is explicitly dual-mode: clinic roles receive only
+ * their own clinic's view, while platform roles receive the aggregate view.
+ * Tenant-specific BI routes remain independently guarded by bi.clinic.
  */
 export function requireBiDashboardAccess(req: AuthRequest, res: Response, next: NextFunction) {
   if (req.user?.role === 'PLATFORM_OWNER') {
-    return res.status(403).json({ ok: false, error: 'Платформенный владелец не имеет доступа к клинической BI-панели' });
+    return requirePlatformAdmin(req, res, next);
   }
   return requirePermission('bi.clinic')(req, res, next);
 }
