@@ -341,6 +341,7 @@ model Branch {
   dentalLabDirectOrders DentalLabDirectOrder[]
   diagnosticBookings DiagnosticBooking[]
   diagnosticCenterEncounters DiagnosticCenterEncounter[]
+  diagnosticCenterReferrals Referral[] @relation("DiagnosticCenterReferralBranch")
 
   @@unique([organizationId, code])
   @@index([organizationId])
@@ -3823,6 +3824,7 @@ model Referral {
   status           ReferralStatus     @default(DRAFT)
   // Assignment
   centerId         String?
+  centerBranchId   String?            @map("center_branch_id")
   labId            String?
   operatorId       String?
   radiologistId    String?
@@ -3853,6 +3855,7 @@ model Referral {
   doctor      User              @relation(fields: [doctorId], references: [id])
   patient     Patient?          @relation(fields: [patientId], references: [id], onDelete: SetNull)
   center      DiagnosticCenter? @relation("CenterReferral", fields: [centerId], references: [id])
+  centerBranch Branch?          @relation("DiagnosticCenterReferralBranch", fields: [centerBranchId], references: [id], onDelete: SetNull)
   lab         Laboratory?       @relation("LabReferral", fields: [labId], references: [id])
   operator    Operator?         @relation(fields: [operatorId], references: [id])
   radiologist Radiologist?      @relation(fields: [radiologistId], references: [id])
@@ -3867,6 +3870,7 @@ model Referral {
 
   @@index([clinicId])
   @@index([centerId])
+  @@index([centerId, centerBranchId, status, createdAt(sort: Desc)])
   @@index([labId])
   @@index([modalityId])
   @@index([doctorId])
