@@ -324,7 +324,8 @@ describe('diagnostics route contract', () => {
     expect(assignRoute).toContain("sameOrgContext(req.user, 'DiagnosticCenter', centerId)");
     expect(assignRoute).toContain('canManageDiagnosticCenterTeamRoleKeys(roleKeys)');
     expect(assignRoute).toContain('resolveCenterBookingAccess(req.user, centerId)');
-    expect(assignRoute).toContain("hasPartnerScopedPermission(req.user, 'diagnostics.write')");
+    expect(assignRoute).toContain("centerAccess!.permissions.includes('staff.read')");
+    expect(assignRoute).toContain("centerAccess!.permissions.includes('diagnostics.write')");
     expect(assignRoute).toContain('branchMemberships:');
     expect(assignRoute).toContain("role: 'operator'");
     expect(assignRoute).toContain("role: 'radiologist'");
