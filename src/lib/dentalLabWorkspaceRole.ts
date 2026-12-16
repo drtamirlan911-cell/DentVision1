@@ -29,10 +29,14 @@ export function hasDentalLabRole(role: unknown, ...expectedRoles: string[]): boo
 
 /** Organization-wide resources are not implied by the branch-scoped dental_lab_manager role. */
 function hasDentalLabOrganizationScope(role: unknown): boolean {
-  return roleTokens(role).some((token) => [
-    'owner', 'org_owner', 'admin', 'org_admin', 'director',
-    'lab_manager', 'dental_lab_owner', 'dental_lab_admin',
-  ].includes(token))
+  return roleTokens(role).some((rawToken) => {
+    // IAM has emitted both dotted and underscored vertical role keys.
+    const token = rawToken.replace(/^dental_lab\./, 'dental_lab_')
+    return [
+      'owner', 'org_owner', 'admin', 'org_admin', 'director',
+      'lab_manager', 'dental_lab_owner', 'dental_lab_admin',
+    ].includes(token)
+  })
 }
 
 /**

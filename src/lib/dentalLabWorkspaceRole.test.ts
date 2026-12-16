@@ -92,6 +92,23 @@ describe('dental-lab role capabilities', () => {
     expect(access.canReadMaterials).toBe(true)
   })
 
+  it.each(['dental_lab_admin', 'dental_lab.admin', 'admin'])('keeps %s organization-scoped and read-only for finance', (role) => {
+    const access = resolveDentalLabRoleCapabilities(role)
+    expect(access.canReadFinance).toBe(true)
+    expect(access.canManageFinance).toBe(false)
+    expect(access.canManageServices).toBe(true)
+    expect(access.canReadMaterials).toBe(true)
+  })
+
+  it('keeps dotted branch manager scope separate from organization administration', () => {
+    const access = resolveDentalLabRoleCapabilities('dental_lab.manager')
+    expect(access.canReadFinance).toBe(false)
+    expect(access.canManageFinance).toBe(false)
+    expect(access.canManageServices).toBe(false)
+    expect(access.canReadMaterials).toBe(false)
+    expect(access.canReadProduction).toBe(true)
+  })
+
   it('supports multiple role memberships without discarding either capability', () => {
     expect(hasDentalLabRole('dental_lab_technician,lab_finance', 'lab_finance')).toBe(true)
     const access = resolveDentalLabRoleCapabilities('dental_lab_technician,lab_finance')
