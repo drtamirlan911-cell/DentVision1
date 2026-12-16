@@ -51,10 +51,9 @@ export function canRemoveOrganizationMembers(roleKeys: unknown): boolean {
 }
 
 const DIAGNOSTIC_EQUIPMENT_MANAGER_ROLE_KEYS = new Set([
-  'DIAGNOSTIC_OWNER', 'DIAGNOSTIC_ADMIN', 'DIAGNOSTIC_MANAGER',
-  'OWNER', 'ADMIN', 'MANAGER', 'DIRECTOR',
-  'ORG_OWNER', 'ORG_ADMIN', 'ORG_MANAGER', 'ORG_DIRECTOR',
-  'DIAGNOSTIC_DIRECTOR',
+  'DIAGNOSTIC_OWNER', 'DIAGNOSTIC_ADMIN', 'DIAGNOSTIC_DIRECTOR',
+  'OWNER', 'ADMIN', 'DIRECTOR',
+  'ORG_OWNER', 'ORG_ADMIN', 'ORG_DIRECTOR',
 ]);
 
 /** Equipment/pricing catalogue writes need a management role and scoped diagnostics.manage. */
