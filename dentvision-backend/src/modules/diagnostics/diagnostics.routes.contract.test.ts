@@ -151,12 +151,22 @@ describe('diagnostics route contract', () => {
   });
 
 
-  it('does not grant cashier roles partner pricing/catalog mutation access', () => {
+  it('uses scoped diagnostics.manage for center catalog writes and partner billing roles for lab writes', () => {
     expect(source).toContain('function canManagePartnerCatalog');
     expect(source).not.toContain("if (!canManagePartnerCatalog(req.user)) return res.status(403).json({ ok: false, error: 'Недостаточно прав для приёма оплаты' })");
-    const pricingSection = source.slice(source.indexOf("diagnosticsRouter.patch('/centers/:id/pricing'"), source.indexOf("diagnosticsRouter.get('/centers/:id/modalities'")); 
-    expect((pricingSection.match(/if \(!\(await canManagePartnerCatalog\(req\.user\)\)\)/g) || [])).toHaveLength(4);
-    const billingSection = source.slice(source.indexOf("diagnosticsRouter.post('/referrals/:id/mark-paid'"), source.indexOf("diagnosticsRouter.delete('/referrals/:id'")); 
+    const centerPricingSection = source.slice(
+      source.indexOf("diagnosticsRouter.patch('/centers/:id/pricing'"),
+      source.indexOf("diagnosticsRouter.patch('/laboratories/:id/pricing'"),
+    );
+    expect((centerPricingSection.match(/hasDiagnosticCenterPermission\(req\.user, String\(req\.params\.id\), 'diagnostics\.manage'\)/g) || [])).toHaveLength(2);
+
+    const labPricingSection = source.slice(
+      source.indexOf("diagnosticsRouter.patch('/laboratories/:id/pricing'"),
+      source.indexOf("const DIAGNOSTIC_MODALITY_KINDS"),
+    );
+    expect((labPricingSection.match(/if \(!\(await canManagePartnerCatalog\(req\.user\)\)\)/g) || [])).toHaveLength(2);
+
+    const billingSection = source.slice(source.indexOf("diagnosticsRouter.post('/referrals/:id/mark-paid'"), source.indexOf("diagnosticsRouter.delete('/referrals/:id'"));
     expect((billingSection.match(/if \(!\(await canManagePartnerBilling\(req\.user\)\)\)/g) || [])).toHaveLength(3);
   });
 
@@ -176,13 +186,18 @@ describe('diagnostics route contract', () => {
   });
 
 
-  it('exposes scoped modality management and a center-specific worklist', () => {
-    const routes = source.slice(
-      source.indexOf("diagnosticsRouter.get('/centers/:id/modalities'"),
-      source.indexOf("diagnosticsRouter.get('/referrals'"),
-    );
-    expect(routes).toContain("sameOrgContext(req.user, 'DiagnosticCenter', centerId)");
-    expect(routes).toContain('canManagePartnerCatalog(req.user)');
+  it('separates read-only modality visibility from scoped equipment management', () => {
+    const modalityStart = source.indexOf("diagnosticsRouter.get('/centers/:id/modalities'");
+    const createStart = source.indexOf("diagnosticsRouter.post('/centers/:id/modalities'", modalityStart);
+    const worklistStart = source.indexOf("diagnosticsRouter.get('/centers/:id/worklist'", createStart);
+    const modalityReadRoute = source.slice(modalityStart, createStart);
+    const modalityMutationRoutes = source.slice(createStart, worklistStart);
+    expect(modalityReadRoute).toContain("sameOrgContext(req.user, 'DiagnosticCenter', centerId)");
+    expect(modalityReadRoute).toContain("hasDiagnosticCenterPermission(req.user, centerId, 'diagnostics.read')");
+    expect(modalityMutationRoutes).toContain("hasDiagnosticCenterPermission(req.user, centerId, 'diagnostics.manage')");
+    expect(modalityMutationRoutes).not.toContain('canManagePartnerCatalog(req.user)');
+
+    const routes = source.slice(worklistStart, source.indexOf("diagnosticsRouter.get('/referrals'"));
     expect(routes).toContain("diagnosticsRouter.get('/centers/:id/worklist'");
     expect(routes).toContain("diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/modality'");
     expect(routes).toContain("status: 'active'");
