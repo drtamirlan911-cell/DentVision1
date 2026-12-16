@@ -82,18 +82,16 @@ export function TeamTab({ config, orgId, centerId }: TabProps) {
   const toast = useToast()
   const queryClient = useQueryClient()
   const iam = useIam()
-  // Use the canonical partner role key, not the legacy compatibility enum (e.g. diagnostic_finance → ADMIN).
+  // Use only the canonical role assigned in this active partner workspace.
+  // The global/legacy IAM role can be broader and is not a safe fallback.
   const activeWorkspaceRoleKey = useAuthStore((state) => state.activeWorkspace?.roleKey)
-  const branchManagementRoleKey = String(iam.role).toUpperCase() === 'SUPERADMIN'
-    ? iam.role
-    : activeWorkspaceRoleKey || iam.role
-  // Branch membership endpoints reserve organization-wide branch administration for owners/admins.
+  const branchManagementRoleKey = resolveBranchManagementRoleKey(activeWorkspaceRoleKey, iam.role)
   const canManageBranches = canManageOrganizationBranches(
     branchManagementRoleKey,
     iam.hasPermission('staff.write') || iam.hasPermission('staff.manage'),
   )
   const canManageInvitations = canManageBranches
-  const canManageStaffRoles = iam.hasPermission('staff.manage')
+  const canChangeMemberRoles = canChangeOrganizationMemberRoles(activeWorkspaceRoleKey)
   const [role, setRole] = useState('operator')
   const [accessMember, setAccessMember] = useState<any | null>(null)
   const [email, setEmail] = useState('')
@@ -336,7 +334,7 @@ export function TeamTab({ config, orgId, centerId }: TabProps) {
                   <Badge variant="outline">{ROLE_LABELS[member.role] || member.role}</Badge>
                   {canManageInvitations && member.role !== 'owner' && (
                     <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-                      {canManageStaffRoles && (
+                      {canChangeMemberRoles && (
                         <>
                           <label className="sr-only" htmlFor={`staff-role-${member.userId}`}>Роль сотрудника {member.firstName} {member.lastName}</label>
                           <select
@@ -366,7 +364,7 @@ export function TeamTab({ config, orgId, centerId }: TabProps) {
                       >
                         <ShieldCheck size={14} /> Права
                       </Button>
-                      {(canManageStaffRoles || String(member.role).toLowerCase() !== 'admin') && (
+                      {(canChangeMemberRoles || String(member.role).toLowerCase() !== 'admin') && (
                         <Button
                           size="xs"
                           variant="danger"
