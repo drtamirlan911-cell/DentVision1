@@ -24,7 +24,7 @@ import { authorizeDiagnosticCenterStatusTransition, canReadDiagnosticCenterClini
 import { parseDicomPart10Metadata } from './dicomMetadata.js';
 import { listSettlements, paySettlement, type SettlementOwnerType } from './settlement.service.js';
 import { resolveActivePartnerSettlementScope, settlementBelongsToActiveScope } from './settlementAccess.js';
-import { canManageDiagnosticCenterTeamRoleKeys } from './diagnosticCenterTeamAccess.js';
+import { canManageDiagnosticCenterTeamRoleKeys, resolveDiagnosticCenterTeamBranchId } from './diagnosticCenterTeamAccess.js';
 
 export async function claimReferralPaid(referralId: string, data: { paid: boolean; paidAt?: Date; cost?: number }): Promise<boolean> { const result = await (prisma as any).referral.updateMany({ where: { id: referralId, paid: false }, data }); return result.count === 1; }
 
@@ -993,11 +993,49 @@ diagnosticsRouter.get('/centers/:id/worklist/staff', async (req: AuthRequest, re
     if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId)) {
       return res.status(403).json({ ok: false, error: 'Нет доступа к команде диагностического центра' });
     }
-    if (!(await canManageDiagnosticCenterTeam(req.user))) {
+    const roleKeys = req.user?.role === 'SUPERADMIN' ? [] : await activePartnerRoleKeys(req.user);
+    if (req.user?.role !== 'SUPERADMIN' && !canManageDiagnosticCenterTeamRoleKeys(roleKeys)) {
       return res.status(403).json({ ok: false, error: 'Состав команды доступен только владельцу и менеджерам центра' });
     }
+
+    const branchId = req.user?.role === 'SUPERADMIN'
+      ? undefined
+      : resolveDiagnosticCenterTeamBranchId(roleKeys, {
+          branchId: req.user?.branchId,
+          assignedBranchId: req.user?.assignedBranchId,
+          branchIds: req.user?.branchIds,
+        });
+    if (branchId === null) {
+      return res.status(403).json({ ok: false, error: 'Выберите назначенный филиал для просмотра команды' });
+    }
+
+    let branchUserIds: string[] | undefined;
+    if (branchId) {
+      const organizationId = String(req.user?.organizationId || '');
+      if (!organizationId) return res.status(403).json({ ok: false, error: 'Не найден активный контекст организации центра' });
+      const branchPeople = await prisma.person.findMany({
+        where: {
+          organizationId,
+          userId: { not: null },
+          branchMemberships: {
+            some: {
+              branchId,
+              active: true,
+              branch: { is: { active: true, organizationId } },
+            },
+          },
+        },
+        select: { userId: true },
+      });
+      branchUserIds = branchPeople.map((person) => person.userId).filter((id): id is string => Boolean(id));
+    }
+
     const members = await prisma.diagnosticCenterMember.findMany({
-      where: { centerId, role: { in: ['owner', 'operator', 'radiologist', 'manager', 'admin', 'diagnostic_reception', 'radiology_technician', 'diagnostic_finance', 'diagnostic_quality'] } },
+      where: {
+        centerId,
+        role: { in: ['owner', 'operator', 'radiologist', 'manager', 'admin', 'diagnostic_reception', 'radiology_technician', 'diagnostic_finance', 'diagnostic_quality'] },
+        ...(branchUserIds ? { userId: { in: branchUserIds } } : {}),
+      },
       include: { user: { select: { id: true, firstName: true, lastName: true, email: true } } },
       orderBy: [{ role: 'asc' }, { createdAt: 'asc' }],
     });
@@ -1071,8 +1109,19 @@ diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/assignees', asy
     if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId)) {
       return res.status(403).json({ ok: false, error: 'Нет доступа к рабочей очереди центра' });
     }
-    if (!(await canManageDiagnosticCenterTeam(req.user))) {
+    const roleKeys = req.user?.role === 'SUPERADMIN' ? [] : await activePartnerRoleKeys(req.user);
+    if (req.user?.role !== 'SUPERADMIN' && !canManageDiagnosticCenterTeamRoleKeys(roleKeys)) {
       return res.status(403).json({ ok: false, error: 'Назначать сотрудников на исследование может только владелец или менеджер центра' });
+    }
+    const branchId = req.user?.role === 'SUPERADMIN'
+      ? undefined
+      : resolveDiagnosticCenterTeamBranchId(roleKeys, {
+          branchId: req.user?.branchId,
+          assignedBranchId: req.user?.assignedBranchId,
+          branchIds: req.user?.branchIds,
+        });
+    if (branchId === null) {
+      return res.status(403).json({ ok: false, error: 'Выберите назначенный филиал для назначения сотрудников' });
     }
     const hasOperator = Object.prototype.hasOwnProperty.call(req.body || {}, 'operatorUserId');
     const hasRadiologist = Object.prototype.hasOwnProperty.call(req.body || {}, 'radiologistUserId');
@@ -1114,7 +1163,17 @@ diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/assignees', asy
             },
             select: { id: true },
           });
-          if (!member || !scopedRole) return { kind: 'invalid_operator' as const };
+          const branchAssignment = branchId ? await tx.person.findFirst({
+            where: {
+              organizationId,
+              userId: operatorUserId,
+              branchMemberships: {
+                some: { branchId, active: true, branch: { is: { active: true, organizationId } } },
+              },
+            },
+            select: { id: true },
+          }) : true;
+          if (!member || !scopedRole || !branchAssignment) return { kind: 'invalid_operator' as const };
           const operator = await tx.operator.upsert({
             where: { centerId_userId: { centerId, userId: operatorUserId } },
             update: { active: true },
@@ -1140,7 +1199,17 @@ diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/assignees', asy
             },
             select: { id: true },
           });
-          if (!member || !scopedRole) return { kind: 'invalid_radiologist' as const };
+          const branchAssignment = branchId ? await tx.person.findFirst({
+            where: {
+              organizationId,
+              userId: radiologistUserId,
+              branchMemberships: {
+                some: { branchId, active: true, branch: { is: { active: true, organizationId } } },
+              },
+            },
+            select: { id: true },
+          }) : true;
+          if (!member || !scopedRole || !branchAssignment) return { kind: 'invalid_radiologist' as const };
           const radiologist = await tx.radiologist.upsert({
             where: { centerId_userId: { centerId, userId: radiologistUserId } },
             update: { active: true },
