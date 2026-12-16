@@ -24,8 +24,8 @@ import { authorizeDiagnosticCenterStatusTransition, canReadDiagnosticCenterClini
 import { parseDicomPart10Metadata } from './dicomMetadata.js';
 import { listSettlements, paySettlement, type SettlementOwnerType } from './settlement.service.js';
 import { resolveActivePartnerSettlementScope, settlementBelongsToActiveScope } from './settlementAccess.js';
-import { canManageDiagnosticCenterTeamRoleKeys } from './diagnosticCenterTeamAccess.js';
-import { resolveCenterBookingAccess, hasCenterBookingWriteAccess } from '../public/diagnosticCenterBookingAccess.js';
+import { canManageDiagnosticCenterTeamRoleKeys, resolveDiagnosticCenterTeamBranchId } from './diagnosticCenterTeamAccess.js';
+import { resolveCenterBookingAccess } from '../public/diagnosticCenterBookingAccess.js';
 
 export async function claimReferralPaid(referralId: string, data: { paid: boolean; paidAt?: Date; cost?: number }): Promise<boolean> { const result = await (prisma as any).referral.updateMany({ where: { id: referralId, paid: false }, data }); return result.count === 1; }
 
@@ -1007,7 +1007,16 @@ diagnosticsRouter.get('/centers/:id/worklist/staff', async (req: AuthRequest, re
     if (req.user?.role !== 'SUPERADMIN' && (!centerAccess || centerAccess.scope === 'assigned')) {
       return res.status(403).json({ ok: false, error: 'Нет активного филиального доступа к команде центра' });
     }
-    const branchId = centerAccess?.scope === 'branch' ? centerAccess.branchId : undefined;
+    const branchId = req.user?.role === 'SUPERADMIN'
+      ? undefined
+      : resolveDiagnosticCenterTeamBranchId(roleKeys, {
+          branchId: req.user?.branchId,
+          assignedBranchId: req.user?.assignedBranchId,
+          branchIds: req.user?.branchIds,
+        });
+    if (branchId === null) {
+      return res.status(403).json({ ok: false, error: 'Выберите назначенный филиал для управления командой центра' });
+    }
 
     let branchUserIds: string[] | undefined;
     if (branchId) {
@@ -1122,10 +1131,19 @@ diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/assignees', asy
     if (req.user?.role !== 'SUPERADMIN' && (!centerAccess || centerAccess.scope === 'assigned')) {
       return res.status(403).json({ ok: false, error: 'Нет активного филиального доступа для назначения сотрудников' });
     }
-    if (centerAccess && !hasCenterBookingWriteAccess(centerAccess)) {
+    if (req.user?.role !== 'SUPERADMIN' && !(await hasPartnerScopedPermission(req.user, 'diagnostics.write'))) {
       return res.status(403).json({ ok: false, error: 'Нет эффективного разрешения diagnostics.write для назначения сотрудников' });
     }
-    const branchId = centerAccess?.scope === 'branch' ? centerAccess.branchId : undefined;
+    const branchId = req.user?.role === 'SUPERADMIN'
+      ? undefined
+      : resolveDiagnosticCenterTeamBranchId(roleKeys, {
+          branchId: req.user?.branchId,
+          assignedBranchId: req.user?.assignedBranchId,
+          branchIds: req.user?.branchIds,
+        });
+    if (branchId === null) {
+      return res.status(403).json({ ok: false, error: 'Выберите назначенный филиал для управления командой центра' });
+    }
     const hasOperator = Object.prototype.hasOwnProperty.call(req.body || {}, 'operatorUserId');
     const hasRadiologist = Object.prototype.hasOwnProperty.call(req.body || {}, 'radiologistUserId');
     if (!hasOperator && !hasRadiologist) {
