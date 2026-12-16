@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   organizationFindFirst: vi.fn(),
   organizationUpsert: vi.fn(),
   centerMemberUpsert: vi.fn(),
+  radiologistUpsert: vi.fn(),
   labMemberUpsert: vi.fn(),
   personFindFirst: vi.fn(),
   personFindUnique: vi.fn(),
@@ -27,6 +28,7 @@ vi.mock('../../lib/prisma.js', () => ({
     laboratory: { findUnique: mocks.labFindUnique },
     organization: { findFirst: mocks.organizationFindFirst, upsert: mocks.organizationUpsert },
     diagnosticCenterMember: { upsert: mocks.centerMemberUpsert },
+    radiologist: { upsert: mocks.radiologistUpsert },
     laboratoryMember: { upsert: mocks.labMemberUpsert },
     person: {
       findFirst: mocks.personFindFirst,
@@ -57,6 +59,7 @@ beforeEach(() => {
     laboratory: { findUnique: mocks.labFindUnique },
     organization: { findFirst: mocks.organizationFindFirst, upsert: mocks.organizationUpsert },
     diagnosticCenterMember: { upsert: mocks.centerMemberUpsert },
+    radiologist: { upsert: mocks.radiologistUpsert },
     laboratoryMember: { upsert: mocks.labMemberUpsert },
     person: {
       findFirst: mocks.personFindFirst,
@@ -79,6 +82,7 @@ beforeEach(() => {
   mocks.personCreate.mockResolvedValue({ id: 'person-1' });
   mocks.personUpdate.mockResolvedValue({ id: 'person-1' });
   mocks.roleFindUnique.mockResolvedValue({ id: 'role-1' });
+  mocks.radiologistUpsert.mockResolvedValue({ id: 'radiologist-1' });
   mocks.branchFindFirst.mockResolvedValue({ id: 'branch-default' });
   mocks.branchMemberUpsert.mockResolvedValue({ id: 'branch-member-1' });
 });
@@ -128,9 +132,14 @@ describe('grantDiagnosticsAccess — unified role', () => {
     });
   });
 
-  it('does not assign an assigned-work radiologist to an arbitrary default branch', async () => {
+  it('creates an active center profile for an assigned-work radiologist without assigning an arbitrary branch', async () => {
     await grantDiagnosticsAccess('DiagnosticCenter', CENTER_ID, USER_ID, 'radiologist');
 
+    expect(mocks.radiologistUpsert).toHaveBeenCalledWith({
+      where: { centerId_userId: { centerId: CENTER_ID, userId: USER_ID } },
+      update: { active: true },
+      create: { centerId: CENTER_ID, userId: USER_ID, specialty: 'Diagnostic imaging' },
+    });
     expect(mocks.branchFindFirst).not.toHaveBeenCalled();
     expect(mocks.branchMemberUpsert).not.toHaveBeenCalled();
   });
