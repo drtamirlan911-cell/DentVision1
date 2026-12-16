@@ -72,6 +72,12 @@ function normalizeScopedRole(roleKey: string): UserRole | undefined {
   return ROLE_KEY_MAP[roleKey] || ROLE_KEY_MAP[roleKey.toUpperCase()];
 }
 
+/** Platform ownership is a global-only identity, never a tenant workspace role. */
+export function shouldHydrateTenantContext(userRole: string | null | undefined, isGuest: boolean): boolean {
+  return !isGuest && String(userRole || '').toUpperCase() !== 'PLATFORM_OWNER';
+}
+
+
 /** Merge canonical BranchMember assignments with legacy clinic memberships. */
 export function shouldUseLegacyClinicFallback(
   effectiveOrganizationId?: string | null,
@@ -176,6 +182,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
 
     const hasMembership = (user.memberships?.length || 0) > 0;
     const isGuest = guestByEmail && !hasMembership;
+    const canHydrateTenantContext = shouldHydrateTenantContext(user.role, isGuest);
     let effectiveOrgId: string | undefined;
     let effectiveOrgOriginalId: string | undefined;
     let effectiveOrgType: string | undefined;
@@ -187,7 +194,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
     let effectiveRole = user.role;
     let effectiveBranchId: string | undefined;
 
-    if (!isGuest) {
+    if (canHydrateTenantContext) {
       if (payload.organizationId) {
         const person = await prisma.person.findFirst({
           where: { userId: user.id, organizationId: payload.organizationId },
@@ -311,9 +318,9 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
     req.user = {
       id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName,
       role: effectiveRole, clinicId: effectiveClinicId,
-      supplierId: isGuest ? undefined : (payload.supplierId || effectiveSupplierId),
-      supplierRole: isGuest ? undefined : payload.supplierRole,
-      lecturerId: isGuest ? undefined : payload.lecturerId,
+      supplierId: canHydrateTenantContext ? (payload.supplierId || effectiveSupplierId) : undefined,
+      supplierRole: canHydrateTenantContext ? payload.supplierRole : undefined,
+      lecturerId: canHydrateTenantContext ? payload.lecturerId : undefined,
       organizationId: effectiveOrgId, organizationOriginalId: effectiveOrgOriginalId, organizationType: effectiveOrgType, personType: effectivePersonType,
       branchIds, assignedBranchId, branchId: effectiveBranchId, sessionId: payload.sessionId, isGuest,
     } satisfies AuthUser;
