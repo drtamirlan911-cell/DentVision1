@@ -26,6 +26,14 @@ describe('diagnostic center booking access scope', () => {
     expect(resolveCenterBookingRoleScope(['ORG_OWNER'])).toBeNull();
   });
 
+  it('canonicalizes legacy diagnostic staff role aliases before applying scope rules', () => {
+    expect(resolveCenterBookingRoleScope(['diagnostic_radiologist'])).toBe('assigned');
+    expect(resolveCenterBookingRoleScope(['center_reception'])).toBe('branch');
+    expect(resolveCenterBookingRoleScope(['receptionist'])).toBe('branch');
+    expect(resolveCenterBookingRoleScope(['modality_technician'])).toBe('branch');
+    expect(resolveCenterBookingRoleScope(['unknown_legacy_role'])).toBeNull();
+  });
+
   it('limits the radiologist inbox to the radiologist\'s assigned encounters', () => {
     const assigned: CenterBookingAccess = {
       scope: 'assigned', organizationId: 'org-1', userId: 'radiologist-7',
