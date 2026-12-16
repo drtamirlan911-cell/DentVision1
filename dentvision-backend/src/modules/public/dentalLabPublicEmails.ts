@@ -33,7 +33,7 @@ export function buildDentalLabQuoteAccessEmail(input: {
     'Сохраните номер и ключ. На странице «Зуботехнические лаборатории» DentVision откройте раздел «Мои запросы и сметы».',
     'Для проверки статуса используйте тот же номер телефона, который указали при отправке запроса, а также номер запроса и секретный ключ.',
     'Не пересылайте ключ посторонним: он даёт доступ к коммерческому предложению и принятию сметы.',
-  ].join('\\n');
+  ].join('\n');
   const html = `
 <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:0 auto;padding:28px 22px;color:#18202A">
   <h1 style="font-size:20px;margin:0 0 16px">Запрос зарегистрирован</h1>
@@ -76,7 +76,7 @@ export function buildDentalLabOrderAcceptedEmail(input: {
     `Плановый срок: ${target}`,
     '',
     'Заказ передан в производственную очередь лаборатории. Оплата пока не проведена; согласуйте способ оплаты и передачу материалов напрямую с лабораторией.',
-  ].join('\\n');
+  ].join('\n');
   const html = `
 <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:0 auto;padding:28px 22px;color:#18202A">
   <h1 style="font-size:20px;margin:0 0 16px">Заказ оформлен</h1>
