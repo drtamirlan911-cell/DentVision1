@@ -10,6 +10,7 @@ import { resolveOrganizationIdForClinic } from '../../lib/orgContext.js';
 import { canCreateClinicBranch, isBranchBillingOrganizationType, quoteBranchSubscription } from '../finance/branchBillingPolicy.js';
 import { resolveClinicAccess as resolveClinicSubscriptionAccess } from '../billing/planEntitlements.js';
 import { auditFromReq } from '../compliance/audit.service.js';
+import { resolveUserPermissions } from '../../lib/resolvePermissions.js';
 
 export const branchesRouter = Router();
 branchesRouter.use(authenticate);
@@ -164,7 +165,13 @@ async function loadBranch(branchId: string) {
   `;
   return rows[0] ?? null;
 }
-async function authorizeOrganizationBranch(userId: string, organizationId: string, branch: BranchRow, mutation = false) {
+async function authorizeOrganizationBranch(
+  userId: string,
+  organizationId: string,
+  branch: BranchRow,
+  mutation = false,
+  requireStaffRead = false,
+) {
   if (branch.organization_id && branch.organization_id !== organizationId) return { allowed: false as const, status: 403, error: 'Филиал принадлежит другой организации' };
   const member = await organizationMembership(userId, organizationId);
   if (!member) return { allowed: false as const, status: 403, error: 'Вы не являетесь участником этой организации' };
@@ -172,8 +179,17 @@ async function authorizeOrganizationBranch(userId: string, organizationId: strin
   if (!isOrganizationBranchManagerRole(role)) {
     return { allowed: false as const, status: 403, error: 'Только Руководитель или Администратор может управлять филиалами' };
   }
-  if (mutation && !isOrganizationBranchManagerRole(role)) {
-    return { allowed: false as const, status: 403, error: 'Недостаточно прав для изменения филиала' };
+
+  // Resolve the active organization's effective policy so a personal DENY wins
+  // over inherited owner/admin rights. Role names alone are not mutation grants.
+  const permissions = new Set(await resolveUserPermissions(userId, organizationId, role));
+  const hasStaffWrite = permissions.has('staff.write') || permissions.has('staff.manage') || permissions.has('*');
+  const hasStaffRead = permissions.has('staff.read') || hasStaffWrite;
+  if (mutation && !hasStaffWrite) {
+    return { allowed: false as const, status: 403, error: 'Нет эффективного разрешения staff.write для изменения филиалов и назначений' };
+  }
+  if (requireStaffRead && !hasStaffRead) {
+    return { allowed: false as const, status: 403, error: 'Нет эффективного разрешения staff.read для просмотра состава филиала' };
   }
   return { allowed: true as const, member };
 }
@@ -277,6 +293,9 @@ branchesRouter.get('/', async (req: AuthRequest, res) => {
     if (organizationId) {
       const member = await organizationMembership(req.user!.id, organizationId);
       if (!member) return res.status(403).json({ ok: false, error: 'Вы не являетесь участником этой организации' });
+      if (String(member.role_key || '').toLowerCase().startsWith('platform_')) {
+        return res.status(403).json({ ok: false, error: 'Платформенная роль не управляет филиалами организации' });
+      }
       const rows = await prisma.$queryRaw<BranchRow[]>`
         SELECT "id", "organization_id", "clinic_id", "code", "name", "city", "address", "phone", "active",
           "isDefault" AS is_default, "settings", "created_at" AS created_at, "updated_at" AS updated_at
@@ -483,7 +502,7 @@ branchesRouter.get('/:id/members', async (req: AuthRequest, res) => {
       return res.json({ok:true,data:rows.map(r=>({id:r.id,name:[r.first_name,r.last_name].filter(Boolean).join(' ')||r.email||'Сотрудник',email:r.email,role:r.role,branchId:r.branch_id}))});
     }
     if (!branch.organization_id) return res.status(404).json({ok:false,error:'Филиал не найден'});
-    const authz = await authorizeOrganizationBranch(req.user!.id, branch.organization_id, branch);
+    const authz = await authorizeOrganizationBranch(req.user!.id, branch.organization_id, branch, false, true);
     if (!authz.allowed) return res.status(authz.status).json({ok:false,error:authz.error});
     const rows = await prisma.$queryRaw<Array<{id:string;user_id:string|null;full_name:string;email:string|null;person_type:string;active:boolean}>>`
       SELECT p."id", p."userId" AS user_id, p."fullName" AS full_name, COALESCE(u."email",p."email") AS email, p."personType" AS person_type, bm."active" AS active
