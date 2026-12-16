@@ -296,15 +296,27 @@ branchesRouter.get('/', async (req: AuthRequest, res) => {
       if (String(member.role_key || '').toLowerCase().startsWith('platform_')) {
         return res.status(403).json({ ok: false, error: 'Платформенная роль не управляет филиалами организации' });
       }
+      const roleKey = String(member.role_key || '').toLowerCase();
+      const effectivePermissions = new Set(
+        req.user?.role === 'SUPERADMIN'
+          ? ['*']
+          : await resolveUserPermissions(req.user!.id, organizationId, roleKey),
+      );
+      const hasStaffRead = effectivePermissions.has('*')
+        || effectivePermissions.has('staff.read')
+        || effectivePermissions.has('staff.write')
+        || effectivePermissions.has('staff.manage');
+      // An owner/admin sees all branches only while effective IAM permits staff.read.
+      // A personal DENY falls back to the caller's own branch memberships.
+      const canReadAllBranches = req.user?.role === 'SUPERADMIN'
+        || (isOrganizationBranchManagerRole(roleKey) && hasStaffRead);
+      const assignedBranchIds = (req.user?.branchIds ?? []).filter(Boolean);
       const rows = await prisma.$queryRaw<BranchRow[]>`
         SELECT "id", "organization_id", "clinic_id", "code", "name", "city", "address", "phone", "active",
           "isDefault" AS is_default, "settings", "created_at" AS created_at, "updated_at" AS updated_at
         FROM "branches"
         WHERE "organization_id" = ${organizationId}
-          AND (LOWER(${String(member.role_key)}) IN ('owner','org_owner','admin','org_admin')
-            OR LOWER(${String(member.role_key)}) LIKE '%_owner'
-            OR LOWER(${String(member.role_key)}) LIKE '%_admin'
-            OR "id" = ANY(${(req.user?.branchIds ?? []).filter(Boolean)}::text[]))
+          AND (${canReadAllBranches} OR "id" = ANY(${assignedBranchIds}::text[]))
         ORDER BY "isDefault" DESC, "created_at" ASC
       `;
       return res.json({ ok: true, data: rows.map(serialize) });
