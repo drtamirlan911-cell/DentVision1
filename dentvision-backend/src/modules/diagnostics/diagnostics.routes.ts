@@ -1815,9 +1815,9 @@ diagnosticsRouter.post('/centers/:id/cashier/collect', async (req: AuthRequest, 
       select: { id: true, centerId: true, centerBranchId: true, radiologistId: true, labId: true },
     });
     if (!referral || referral.centerId !== req.params.id) return res.status(404).json({ ok: false, error: 'Направление центра не найдено' });
-    if (!(await canAccessCenterReferralInScope(req.user, referral))) {
-      return res.status(403).json({ ok: false, error: 'Нет доступа к оплате направления в этом филиале' });
-    }
+    // Financial authority is separate from clinical referral visibility.
+    // billing.manage grants this organization-level payment action; patient
+    // details are not returned here and remain behind medical.read.
     const claimed = await prisma.referral.updateMany({ where: { id: referralId, paid: false }, data: { cost, paid: true, paidAt: new Date() } });
     if (claimed.count !== 1) return res.status(409).json({ ok: false, error: 'Направление уже оплачено' });
     return res.json({ ok: true, data: await prisma.referral.findUnique({ where: { id: referralId } }) } satisfies ApiResponse);
