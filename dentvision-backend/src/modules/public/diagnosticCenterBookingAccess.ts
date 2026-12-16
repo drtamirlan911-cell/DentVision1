@@ -179,7 +179,23 @@ export async function resolveCenterBookingCreateBranch(access: CenterBookingAcce
   return chooseDefaultActiveCenterBranch(branches);
 }
 
-export async function resolvePublicCenterBookingBranch(centerId: string): Promise<BranchResolution> {
+export function choosePublicCenterBranch(
+  branches: readonly { id: string; isDefault: boolean }[],
+  requestedBranchId?: string | null,
+): BranchResolution {
+  const requested = String(requestedBranchId || '').trim();
+  if (requested) {
+    return branches.some((branch) => branch.id === requested)
+      ? { ok: true, branchId: requested }
+      : { ok: false, reason: 'BRANCH_INVALID' };
+  }
+  return chooseDefaultActiveCenterBranch(branches);
+}
+
+export async function resolvePublicCenterBookingBranch(
+  centerId: string,
+  requestedBranchId?: string | null,
+): Promise<BranchResolution> {
   const organization = await centerOrganization(centerId);
   if (!organization) return { ok: false, reason: 'BRANCH_INVALID' };
   const branches = await prisma.branch.findMany({
@@ -187,5 +203,5 @@ export async function resolvePublicCenterBookingBranch(centerId: string): Promis
     select: { id: true, isDefault: true },
     orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
   });
-  return chooseDefaultActiveCenterBranch(branches);
+  return choosePublicCenterBranch(branches, requestedBranchId);
 }
