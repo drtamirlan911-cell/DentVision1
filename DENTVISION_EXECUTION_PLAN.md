@@ -5,32 +5,41 @@
 **Repository:** `drtamirlan911-cell/DentVision1`  
 **Active branch:** `fix/diagnostic-workspace-team-scope-20261216` → `main`  
 **Main baseline:** `c1fd82ac697537e358726b82b05950559dedc6b7`  
-**Implementation checkpoint before this documentation update:** `998949124350d364afdd22d05a35a7e04f6daf7c`.
+**Source checkpoint before this documentation update:** `c1aeb73bc47e4c6178462a1021036d9261348ab0`.
 
-No direct changes have been made to `main`. PR #355 is merged with backup preserved; #364 is merged. PR #367 is stale; only its narrow platform-owner BI guard was ported.
+PR #355 and #364 are merged; the #355 recovery ref remains preserved. PR #367 is stale and is not to be merged wholesale. No direct `main` writes. Keep all current fixes on PR #369.
 
-## Completed in PR #369
+## Delivered in this continuation
 
-- Centralized the diagnostic-center referral allow-list. Explicit booking/referral branch mapping is authoritative; active operator/radiologist branch membership governs legacy unlinked referrals in multi-branch centers; single-active-branch legacy fallback preserves compatibility; empty lists deny all.
-- Applied the same allow-list across worklist, direct detail/status/payment, referral catalogue, dashboard totals/recent records, assignee and modality updates, comments, clinical file upload/download/delete, result signing/amendment and cashier collection.
-- Extended `requireReferralAccess(true)` to require effective `diagnostics.read` for diagnostic-center referrals and `lab.read` for laboratory referrals, in addition to tenant and branch checks.
-- Diagnostic-center permission helpers now resolve effective active-context permissions, so individual grants/denies are respected. Catalog mutation requires `diagnostics.manage`; equipment assignment requires `diagnostics.write` and a management role; cashier payment requires `diagnostics.read` plus `billing.manage`; comments require `diagnostics.write` / `lab.write`.
-- The E2E fixture creates a second branch manager and verifies that foreign-branch records are not returned and cannot be read, reassigned, commented on, paid or changed through equipment/status routes. It also verifies that a manager lacking `diagnostics.manage` cannot mutate the equipment catalog.
-- CI applies raw migration `20260911_diagnostic_booking_referral_link` to the isolated E2E database.
-- The narrow platform-owner security fix denies `PLATFORM_OWNER` the tenant-clinic BI dashboard without granting it clinic BI capabilities.
+- Diagnostic-center referral access is centralized on the booking-to-branch mapping and active branch membership, with fail-closed fallback for unassigned multi-branch legacy referrals.
+- The same branch allow-list protects worklist/catalog/dashboard, detail/status/payment, assignment/equipment, comments/files, result sign/amend and cashier routes.
+- Employee full-name parsing is whitespace-safe and has focused regression tests.
+- Branch-management controls require a canonical organization owner/admin identity plus staff-management permission; branch managers, finance/quality and platform-owner identities are excluded.
+- Workspace tab bodies are conditionally mounted only when permitted by the current IAM tab allow-list. Equipment writes require `diagnostics.manage`, matching the server.
+- `PLATFORM_OWNER` retains aggregate platform oversight and platform-admin governance, but clinic BI and Super Admin operational routes remain distinct. `/bi/network` and `/bi/iin-coverage` now explicitly require `SUPERADMIN`; the role-boundary regression test includes PLATFORM_OWNER.
+- Existing workspace-switch query cache clearing is reused; no redundant cache invalidation layer was introduced.
 
-## Required verification gates
+## Verification state
 
-1. Complete CI on the final exact PR HEAD: backend lint/TypeScript, frontend lint, unit tests and full core E2E; inspect job logs for any failure.
-2. Complete Quality Gate and RB-034 on that same exact HEAD. Earlier SHA successes do not count.
-3. Confirm the two-branch E2E and permission-regression tests pass, including direct routes, dashboard/catalog filters, comment, assignment, equipment and payment paths.
-4. Verify Preview and manually inspect clinic, diagnostic-center, laboratory and platform-owner workspaces. Vercel is currently rate-limited by the daily free deployment cap; record this as an external release blocker until Preview is available.
-5. Confirm route map/system index is not stale after the route changes.
-6. Merge only after all exact-head checks and manual review are clean; never force-update or remove the #355 preservation branch.
+- CI, Quality Gate and RB-034 were started on exact source SHA `c1aeb73bc47e4c6178462a1021036d9261348ab0` before this documentation update; they were not all complete at checkpoint. Ancestor successes do not certify this source SHA.
+- Vercel Preview was blocked by the daily free deployment build limit. No manual visual acceptance is claimed.
+- This document update creates a new commit. Recheck all gates against the resulting exact SHA; do not merge based on ancestor runs.
 
-**Current state:** code is committed to PR #369. Exact-head CI, Quality Gate and RB-034 are running; this is not a release-ready declaration.
+## Next execution order — one PR, release NOT READY
+
+1. Finish exact-head CI/E2E, Quality Gate and RB-034; inspect failed steps/logs and correct source/test failures.
+2. Obtain an exact-HEAD Vercel Preview and manually review desktop, tablet, mobile, diagnostic-center owner/admin/manager/operator/finance, laboratory and platform-owner workspaces. Confirm denied deep links render no forbidden data/actions.
+3. Continue the diagnostic-center customer lifecycle: consent-bound result/history access, DICOM/PACS acquisition/viewing, receipt/fiscal documents, payment/refund, partial-refund reconciliation, cancellation/reschedule/chargeback and direct-sale attribution.
+4. Continue medical-laboratory LIS/analyzer operations, independent QC/validation, patient result/payment/receipt/refund and durable customer history.
+5. Continue dental-laboratory external practice account/history, protected CAD/CAM files, dispatch proof, invoice/tax, customer payment/refund and receivable settlement/payout.
+6. Complete supplier adjudicated quantity-based returns/refunds, per-seller delivery allocation and immutable checkout price snapshots; keep DentCash redemption disabled until financial reconciliation is complete.
+7. Complete Academy/employer independent commercial lifecycles and the outstanding access/offboarding matrix.
+8. Close RB-029, RB-031, RB-033, RB-035, staging/restore, legal/EDS, payment-provider, fiscal/tax, DICOM/PACS/LIS, physical Android and operator acceptance gates.
+
+**Merge rule:** keep PR #369 open until all exact-head checks and manual review pass. Do not create another integration branch or move/delete `backup/pr355-preserve-20261212`.
 
 ---
+
 
 # Current execution order — 2026-12-15
 
