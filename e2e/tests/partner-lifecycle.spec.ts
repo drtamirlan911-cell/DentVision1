@@ -1024,6 +1024,24 @@ test.describe('Partner operational lifecycle', () => {
       { headers: auth(secondaryManagerToken) },
     );
     expect(secondaryBranchCannotReadReferral.status()).toBe(404);
+    const secondaryBranchCannotReadDirectReferral = await api.get(
+      `${BASE}/api/diagnostics/referrals/${referral.id}`,
+      { headers: auth(secondaryManagerToken) },
+    );
+    expect(secondaryBranchCannotReadDirectReferral.status()).toBe(404);
+
+    const secondaryBranchCannotAdvanceReferral = await api.post(
+      `${BASE}/api/diagnostics/referrals/${referral.id}/status`,
+      { headers: auth(secondaryManagerToken), data: { status: 'CANCELLED', reason: 'Wrong branch access' } },
+    );
+    expect(secondaryBranchCannotAdvanceReferral.status()).toBe(404);
+
+    const secondaryBranchCannotMarkPaid = await api.post(
+      `${BASE}/api/diagnostics/referrals/${referral.id}/mark-paid`,
+      { headers: auth(secondaryManagerToken), data: { cost: 1000 } },
+    );
+    expect(secondaryBranchCannotMarkPaid.status()).toBe(404);
+
     const secondaryBranchWorklist = await api.get(
       `${BASE}/api/diagnostics/centers/${centerId}/worklist`,
       { headers: auth(secondaryManagerToken) },
