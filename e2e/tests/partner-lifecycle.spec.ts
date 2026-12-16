@@ -954,44 +954,44 @@ test.describe('Partner operational lifecycle', () => {
         isDefault: false,
       },
     });
-    const secondaryOperatorUser = await createTestUser({
-      email: `diagnostic-operator-secondary-${randomUUID()}@test.dentvision`,
+    const secondaryManagerUser = await createTestUser({
+      email: `diagnostic-manager-secondary-${randomUUID()}@test.dentvision`,
       firstName: 'E2E',
-      lastName: 'Secondary Operator',
+      lastName: 'Secondary Manager',
       role: 'STUDENT' as any,
     });
-    const secondaryOperatorInvite = await api.post(`${BASE}/api/iam/invitations`, {
+    const secondaryManagerInvite = await api.post(`${BASE}/api/iam/invitations`, {
       headers: auth(centerOwnerToken),
-      data: { organizationId: centerOrganization!.id, role: 'operator', email: secondaryOperatorUser.email },
+      data: { organizationId: centerOrganization!.id, role: 'manager', email: secondaryManagerUser.email },
     });
-    expect(secondaryOperatorInvite.status(), await secondaryOperatorInvite.text()).toBe(201);
-    const secondaryOperatorCode = (await secondaryOperatorInvite.json()).data.code;
-    const secondaryOperatorBaseToken = await login(api, secondaryOperatorUser.email);
-    const secondaryOperatorJoin = await api.post(`${BASE}/api/iam/join-by-invite`, {
-      headers: auth(secondaryOperatorBaseToken),
-      data: { code: secondaryOperatorCode },
+    expect(secondaryManagerInvite.status(), await secondaryManagerInvite.text()).toBe(201);
+    const secondaryManagerCode = (await secondaryManagerInvite.json()).data.code;
+    const secondaryManagerBaseToken = await login(api, secondaryManagerUser.email);
+    const secondaryManagerJoin = await api.post(`${BASE}/api/iam/join-by-invite`, {
+      headers: auth(secondaryManagerBaseToken),
+      data: { code: secondaryManagerCode },
     });
-    expect(secondaryOperatorJoin.status(), await secondaryOperatorJoin.text()).toBe(201);
-    const secondaryOperatorPerson = await prisma.person.findFirst({
-      where: { userId: secondaryOperatorUser.id, organizationId: centerOrganization!.id },
+    expect(secondaryManagerJoin.status(), await secondaryManagerJoin.text()).toBe(201);
+    const secondaryManagerPerson = await prisma.person.findFirst({
+      where: { userId: secondaryManagerUser.id, organizationId: centerOrganization!.id },
       select: { id: true },
     });
-    expect(secondaryOperatorPerson?.id).toBeTruthy();
-    await prisma.branchMember.deleteMany({ where: { personId: secondaryOperatorPerson!.id } });
+    expect(secondaryManagerPerson?.id).toBeTruthy();
+    await prisma.branchMember.deleteMany({ where: { personId: secondaryManagerPerson!.id } });
     await prisma.branchMember.create({
-      data: { id: randomUUID(), personId: secondaryOperatorPerson!.id, branchId: secondaryBranch.id, active: true },
+      data: { id: randomUUID(), personId: secondaryManagerPerson!.id, branchId: secondaryBranch.id, active: true },
     });
     const secondaryContextsRes = await api.get(`${BASE}/api/iam/me/contexts`, {
-      headers: auth(secondaryOperatorBaseToken),
+      headers: auth(secondaryManagerBaseToken),
     });
     expect(secondaryContextsRes.status()).toBe(200);
     const secondaryContexts = (await secondaryContextsRes.json()).data?.contexts || [];
     const secondaryContext = secondaryContexts.find(
       (item: any) => item.scopeType === 'DIAGNOSTIC_CENTER' && item.organizationId === centerOrganization!.id,
     );
-    expect(secondaryContext?.roleKey).toBe('diagnostic_operator');
+    expect(secondaryContext?.roleKey).toBe('diagnostic_manager');
     const secondarySwitch = await api.post(`${BASE}/api/iam/switch-context`, {
-      headers: auth(secondaryOperatorBaseToken),
+      headers: auth(secondaryManagerBaseToken),
       data: {
         scopeType: secondaryContext.scopeType,
         scopeId: secondaryContext.scopeId,
@@ -999,7 +999,7 @@ test.describe('Partner operational lifecycle', () => {
       },
     });
     expect(secondarySwitch.status(), await secondarySwitch.text()).toBe(200);
-    const secondaryOperatorToken = (await secondarySwitch.json()).data.accessToken as string;
+    const secondaryManagerToken = (await secondarySwitch.json()).data.accessToken as string;
 
     const operatorOperationalDetail = await api.get(
       `${BASE}/api/diagnostics/centers/${centerId}/worklist/${referral.id}`,
@@ -1021,12 +1021,12 @@ test.describe('Partner operational lifecycle', () => {
 
     const secondaryBranchCannotReadReferral = await api.get(
       `${BASE}/api/diagnostics/centers/${centerId}/worklist/${referral.id}`,
-      { headers: auth(secondaryOperatorToken) },
+      { headers: auth(secondaryManagerToken) },
     );
     expect(secondaryBranchCannotReadReferral.status()).toBe(404);
     const secondaryBranchWorklist = await api.get(
       `${BASE}/api/diagnostics/centers/${centerId}/worklist`,
-      { headers: auth(secondaryOperatorToken) },
+      { headers: auth(secondaryManagerToken) },
     );
     expect(secondaryBranchWorklist.status()).toBe(200);
     expect((await secondaryBranchWorklist.json()).data.items).not.toEqual(
@@ -1034,7 +1034,7 @@ test.describe('Partner operational lifecycle', () => {
     );
     const secondaryBranchReferralCatalog = await api.get(
       `${BASE}/api/diagnostics/referrals?centerId=${centerId}`,
-      { headers: auth(secondaryOperatorToken) },
+      { headers: auth(secondaryManagerToken) },
     );
     expect(secondaryBranchReferralCatalog.status()).toBe(200);
     expect((await secondaryBranchReferralCatalog.json()).data.items).not.toEqual(
@@ -1049,7 +1049,7 @@ test.describe('Partner operational lifecycle', () => {
     const ownerStats = (await centerOwnerDashboard.json()).data;
     const secondaryBranchDashboard = await api.get(
       `${BASE}/api/diagnostics/dashboard?centerId=${centerId}`,
-      { headers: auth(secondaryOperatorToken) },
+      { headers: auth(secondaryManagerToken) },
     );
     expect(secondaryBranchDashboard.status()).toBe(200);
     const secondaryStats = (await secondaryBranchDashboard.json()).data;
@@ -1060,13 +1060,25 @@ test.describe('Partner operational lifecycle', () => {
 
     const secondaryBranchCannotReassignReferral = await api.patch(
       `${BASE}/api/diagnostics/centers/${centerId}/worklist/${referral.id}/assignees`,
-      { headers: auth(secondaryOperatorToken), data: { operatorUserId: secondaryOperatorUser.id } },
+      { headers: auth(secondaryManagerToken), data: { operatorUserId: secondaryManagerUser.id } },
     );
     expect(secondaryBranchCannotReassignReferral.status()).toBe(404);
 
+    const secondaryBranchCannotReassignModality = await api.patch(
+      `${BASE}/api/diagnostics/centers/${centerId}/worklist/${referral.id}/modality`,
+      { headers: auth(secondaryManagerToken), data: { modalityId: modality.id } },
+    );
+    expect(secondaryBranchCannotReassignModality.status()).toBe(404);
+
+    const secondaryBranchCannotCollectPayment = await api.post(
+      `${BASE}/api/diagnostics/centers/${centerId}/cashier/collect`,
+      { headers: auth(secondaryManagerToken), data: { referralId: referral.id, cost: 1000 } },
+    );
+    expect(secondaryBranchCannotCollectPayment.status()).toBe(404);
+
     const secondaryBranchCannotCommentOnReferral = await api.post(
       `${BASE}/api/diagnostics/referrals/${referral.id}/comments`,
-      { headers: auth(secondaryOperatorToken), data: { text: 'Cross-branch comment must be rejected.' } },
+      { headers: auth(secondaryManagerToken), data: { text: 'Cross-branch comment must be rejected.' } },
     );
     expect(secondaryBranchCannotCommentOnReferral.status()).toBe(404);
 
