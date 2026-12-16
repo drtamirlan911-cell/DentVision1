@@ -268,6 +268,11 @@ describe('diagnostics route contract', () => {
     expect(assignRoute.indexOf('scopedReferralIds.includes(referralId)')).toBeLessThan(assignRoute.indexOf('prisma.$transaction'));
     expect(source).toContain('booking."branch_id" = ${access.branchId}');
     expect(source).toContain('link."referral_id"');
+    expect(source).toContain('FROM "operators" AS operator');
+    expect(source).toContain('FROM "radiologists" AS radiologist');
+    expect(source).toContain('member."branchId" = ${access.branchId}');
+    expect(source).toContain('SELECT COUNT(*)');
+    expect(source).toContain('NOT EXISTS (');
     expect(serviceSource).toContain('if (opts.referralIds !== undefined) where.id = { in: opts.referralIds };');
   });
 
