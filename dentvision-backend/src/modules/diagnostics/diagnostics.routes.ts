@@ -998,14 +998,14 @@ diagnosticsRouter.get('/centers/:id/worklist/staff', async (req: AuthRequest, re
     if (req.user?.role !== 'SUPERADMIN' && !canManageDiagnosticCenterTeamRoleKeys(roleKeys)) {
       return res.status(403).json({ ok: false, error: 'Состав команды доступен только владельцу и менеджерам центра' });
     }
-    if (req.user?.role !== 'SUPERADMIN' && !(await hasPartnerScopedPermission(req.user, 'staff.read'))) {
-      return res.status(403).json({ ok: false, error: 'Нет разрешения staff.read для списка команды центра' });
-    }
     const centerAccess = req.user?.role === 'SUPERADMIN'
       ? null
       : await resolveCenterBookingAccess(req.user, centerId);
     if (req.user?.role !== 'SUPERADMIN' && (!centerAccess || centerAccess.scope === 'assigned')) {
       return res.status(403).json({ ok: false, error: 'Нет активного филиального доступа к команде центра' });
+    }
+    if (req.user?.role !== 'SUPERADMIN' && !centerAccess!.permissions.includes('staff.read')) {
+      return res.status(403).json({ ok: false, error: 'Нет эффективного разрешения staff.read для списка команды центра' });
     }
     const branchId = req.user?.role === 'SUPERADMIN'
       ? undefined
@@ -1122,16 +1122,16 @@ diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/assignees', asy
     if (req.user?.role !== 'SUPERADMIN' && !canManageDiagnosticCenterTeamRoleKeys(roleKeys)) {
       return res.status(403).json({ ok: false, error: 'Назначать сотрудников на исследование может только владелец или менеджер центра' });
     }
-    if (req.user?.role !== 'SUPERADMIN' && !(await hasPartnerScopedPermission(req.user, 'staff.read'))) {
-      return res.status(403).json({ ok: false, error: 'Нет разрешения staff.read для назначения сотрудников' });
-    }
     const centerAccess = req.user?.role === 'SUPERADMIN'
       ? null
       : await resolveCenterBookingAccess(req.user, centerId);
     if (req.user?.role !== 'SUPERADMIN' && (!centerAccess || centerAccess.scope === 'assigned')) {
       return res.status(403).json({ ok: false, error: 'Нет активного филиального доступа для назначения сотрудников' });
     }
-    if (req.user?.role !== 'SUPERADMIN' && !(await hasPartnerScopedPermission(req.user, 'diagnostics.write'))) {
+    if (req.user?.role !== 'SUPERADMIN' && !centerAccess!.permissions.includes('staff.read')) {
+      return res.status(403).json({ ok: false, error: 'Нет эффективного разрешения staff.read для назначения сотрудников' });
+    }
+    if (req.user?.role !== 'SUPERADMIN' && !centerAccess!.permissions.includes('diagnostics.write')) {
       return res.status(403).json({ ok: false, error: 'Нет эффективного разрешения diagnostics.write для назначения сотрудников' });
     }
     const branchId = req.user?.role === 'SUPERADMIN'
