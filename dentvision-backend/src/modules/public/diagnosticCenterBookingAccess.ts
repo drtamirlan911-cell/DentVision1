@@ -39,6 +39,20 @@ export function centerBookingScopeWhere(centerId: string, access: CenterBookingA
   return { centerId };
 }
 
+/**
+ * Prisma scope for clinical referrals owned by a diagnostic center.
+ * Unlike DiagnosticBooking/Encounter, clinic-originated Referral records keep
+ * their original clinic branch in branchId; center branch isolation must use
+ * centerBranchId. Radiologists remain assigned-case scoped.
+ */
+export function centerReferralScopeWhere(centerId: string, access: CenterBookingAccess): Record<string, unknown> {
+  if (access.scope === 'branch') return { centerId, centerBranchId: access.branchId };
+  if (access.scope === 'assigned') {
+    return { centerId, radiologist: { is: { userId: access.userId, active: true } } };
+  }
+  return { centerId };
+}
+
 /** Uses the effective organization policy, including personal ALLOW/DENY overrides. */
 export function hasCenterBookingWriteAccess(access: Pick<CenterBookingAccess, 'permissions' | 'superAdmin'>): boolean {
   return Boolean(access.superAdmin) || access.permissions.includes('diagnostics.write');
