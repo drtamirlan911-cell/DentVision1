@@ -368,6 +368,8 @@ describe('diagnostics route contract', () => {
     const fileDeleteRoute = source.slice(fileDeleteStart, fileDeleteEnd);
     expect(fileDeleteRoute).toContain('resolveCenterBookingAccess(req.user, String(referral.centerId))');
     expect(fileDeleteRoute).toContain('centerReferralIds.includes(file.referralId)');
+    expect(fileDeleteRoute).toContain("hasPartnerScopedPermission(req.user, 'files.write')");
+    expect(fileDeleteRoute).toContain('canManageOtherCenterFiles');
 
     const statusStart = source.indexOf("diagnosticsRouter.post('/referrals/:id/status'");
     const statusEnd = source.indexOf("diagnosticsRouter.get('/referrals/:id/files/:fileId/download-url'", statusStart);
