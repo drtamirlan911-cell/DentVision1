@@ -308,6 +308,10 @@ describe('diagnostics route contract', () => {
     const laboratoryTestsStart = source.indexOf("diagnosticsRouter.get('/laboratories/:id/tests'", modalityCatalogStart);
     const centerModalityCatalogRoutes = source.slice(modalityCatalogStart, laboratoryTestsStart);
     expect(centerModalityCatalogRoutes).toContain("hasDiagnosticCenterPermission(req.user, centerId, 'diagnostics.manage')");
+    const modalityReadStart = source.indexOf("diagnosticsRouter.get('/centers/:id/modalities'");
+    const modalityReadEnd = source.indexOf("diagnosticsRouter.post('/centers/:id/modalities'", modalityReadStart);
+    expect(source.slice(modalityReadStart, modalityReadEnd))
+      .toContain("hasDiagnosticCenterPermission(req.user, centerId, 'diagnostics.read')");
 
     const worklistModalityStart = source.indexOf("diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/modality'");
     const worklistModalityEnd = source.indexOf("diagnosticsRouter.get('/centers/:id/modalities'", worklistModalityStart);
