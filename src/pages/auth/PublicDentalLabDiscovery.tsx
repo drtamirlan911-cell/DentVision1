@@ -54,7 +54,7 @@ export default function PublicDentalLabDiscovery() {
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
-  const [created, setCreated] = useState<{ id: string; labName: string; status: string; quoteAccessToken: string } | null>(null);
+  const [created, setCreated] = useState<{ id: string; labName: string; status: string; quoteAccessToken: string; accessEmailSent: boolean } | null>(null);
   const [trackingId, setTrackingId] = useState('');
   const [trackingPhone, setTrackingPhone] = useState('');
   const [trackingToken, setTrackingToken] = useState('');
@@ -248,7 +248,9 @@ export default function PublicDentalLabDiscovery() {
             {created ? (
               <div className="mt-5 rounded-xl border border-bdr-subtle bg-surface-1 p-4">
                 <p className="text-sm font-semibold">Запрос отправлен</p>
-                <p className="mt-1 text-xs leading-5 text-txt-muted">Сохраните номер запроса и секретный ключ. По ним вы сможете получить смету и принять её без регистрации в DentVision. Ключ показывается только один раз.</p>
+                <p className="mt-1 text-xs leading-5 text-txt-muted">{created.accessEmailSent
+                  ? 'Копия данных доступа отправлена на указанный email. Сохраните письмо: секретный ключ нужен для просмотра сметы и принятия заказа.'
+                  : 'Сохраните номер запроса и секретный ключ. По ним вы сможете получить смету и принять её без регистрации в DentVision. Ключ показывается только один раз; автоматическая отправка email не удалась или email не был указан.'}</p>
                 <p className="mt-3 text-[10px] text-txt-muted">Номер запроса</p>
                 <p className="break-all font-mono text-sm">{created.id}</p>
                 <div className="mt-3 rounded-xl border border-dv-gold/30 bg-surface-0 p-3">
