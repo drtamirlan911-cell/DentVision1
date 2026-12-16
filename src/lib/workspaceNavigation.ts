@@ -401,6 +401,19 @@ export function hasExactWorkspaceNavigationTarget(
   return groups.some((entry) => entry.items.some((navigationItem) => navigationItem.path === target))
 }
 
+/**
+ * Keep a pinned return-to-cabinet action when the user is outside the active
+ * partner workspace. Inside the cabinet, suppress it only when the exact same
+ * home destination is already represented by the role menu.
+ */
+export function shouldShowPartnerWorkspaceHomeShortcut(
+  groups: readonly WorkspaceNavigationGroup[],
+  target: string,
+  hasActiveContextualRoute: boolean,
+): boolean {
+  return !hasActiveContextualRoute || !hasExactWorkspaceNavigationTarget(groups, target)
+}
+
 /** Match route and query-backed tabs without treating every query value as a different route. */
 export function isWorkspaceNavigationActive(
   pathname: string,

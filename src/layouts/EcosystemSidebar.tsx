@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { useIam } from '@/iam';
 import { getRoleDisplayLabel, useAuth } from '@/store/auth.store';
 import { firstAllowedCrmPath, pageIdFromPath } from '@/lib/roleAccess';
-import { getWorkspaceHomeTarget, getWorkspaceNavigationGroups, hasExactWorkspaceNavigationTarget, isCandidatePersonalRole, isClinicFinanceOnlyRole, isPartnerWorkspaceType, isWorkspaceNavigationActive, resolveWorkspaceRoleLabel } from '@/lib/workspaceNavigation';
+import { getWorkspaceHomeTarget, getWorkspaceNavigationGroups, shouldShowPartnerWorkspaceHomeShortcut, isCandidatePersonalRole, isClinicFinanceOnlyRole, isPartnerWorkspaceType, isWorkspaceNavigationActive, resolveWorkspaceRoleLabel } from '@/lib/workspaceNavigation';
 
 export interface EcosystemSidebarProps { collapsed: boolean; setCollapsed: (value: boolean) => void; sidebarVisible: boolean; isMobile: boolean; sidebarOpen: boolean; user: UserType | null; logout: () => void; toggleSidebar: () => void; isGuest?: boolean; pendingApprovals?: number; isAdmin?: boolean; }
 type Item = { id: string; label: string; path: string; icon: React.ReactNode; page?: string; guest?: boolean };
@@ -114,7 +114,7 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
   const clinicWorkspace = activeWorkspace?.scopeType === 'CLINIC';
   const contextualWorkspace = partnerWorkspace || clinicWorkspace;
   const partnerHomeItem: Item | null = partnerWorkspace && homeTarget
-    && !hasExactWorkspaceNavigationTarget(contextualGroups, homeTarget.path)
+    && shouldShowPartnerWorkspaceHomeShortcut(contextualGroups, homeTarget.path, hasActiveContextualRoute)
     ? { id: 'active-workspace', label: homeTarget.label, path: homeTarget.path, icon: <LayoutDashboard /> }
     : null;
   const contextualCoreItems = [

@@ -3,6 +3,7 @@ import {
   getWorkspaceHomeTarget,
   getWorkspaceNavigationGroups,
   hasExactWorkspaceNavigationTarget,
+  shouldShowPartnerWorkspaceHomeShortcut,
 } from './workspaceNavigation'
 
 describe('partner workspace navigation clarity', () => {
@@ -228,5 +229,28 @@ describe('explicit medical and dental laboratory scope aliases', () => {
     const items = getWorkspaceNavigationGroups('DENTAL_LAB', 'dental_lab.technician')
       .flatMap((group) => group.items)
     expect(items.some((item) => item.id === 'team' && item.path === '/diagnostics/workspace?tab=team')).toBe(false)
+  })
+})
+
+
+describe('pinned partner home shortcut', () => {
+  it('keeps the return action visible outside the active workspace, even when the role menu owns the same destination', () => {
+    const groups = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', 'diagnostic_owner')
+    const home = getWorkspaceHomeTarget({ scopeType: 'DIAGNOSTIC_CENTER', roleKey: 'diagnostic_owner' })
+    expect(hasExactWorkspaceNavigationTarget(groups, home!.path)).toBe(true)
+    expect(shouldShowPartnerWorkspaceHomeShortcut(groups, home!.path, false)).toBe(true)
+  })
+
+  it('suppresses the duplicate pinned action while the matching workspace route is already active', () => {
+    const groups = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', 'diagnostic_owner')
+    const home = getWorkspaceHomeTarget({ scopeType: 'DIAGNOSTIC_CENTER', roleKey: 'diagnostic_owner' })
+    expect(shouldShowPartnerWorkspaceHomeShortcut(groups, home!.path, true)).toBe(false)
+  })
+
+  it('keeps a distinct supplier overview action because it is not the sales tab', () => {
+    const groups = getWorkspaceNavigationGroups('SUPPLIER', 'supplier.owner')
+    const home = getWorkspaceHomeTarget({ scopeType: 'SUPPLIER', roleKey: 'supplier.owner' })
+    expect(hasExactWorkspaceNavigationTarget(groups, home!.path)).toBe(false)
+    expect(shouldShowPartnerWorkspaceHomeShortcut(groups, home!.path, true)).toBe(true)
   })
 })
