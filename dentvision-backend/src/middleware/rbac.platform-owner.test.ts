@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('../lib/resolvePermissions.js', () => ({
   resolveUserPermissionPolicy: vi.fn(async (_userId: string, _scopeId: string | undefined, fallbackRole?: string) => ({
-    permissions: fallbackRole === 'OWNER' ? ['bi.clinic'] : [],
+    permissions: fallbackRole === 'OWNER' ? ['bi.read'] : [],
     denied: [],
   })),
 }));
 
-import { requireBiDashboardAccess, requireMinRole, requirePlatformAdmin, requirePlatformOwner, requireSuperAdminOperator, requireSuperadmin } from './rbac.js';
+import { requireBiDashboardAccess, requireMinRole, requirePermission, requirePlatformAdmin, requirePlatformOwner, requireSuperAdminOperator, requireSuperadmin } from './rbac.js';
 
 function request(role: string, organizationId?: string) {
   return {
@@ -49,18 +49,19 @@ describe('platform owner / tenant role boundary', () => {
     expect(res.status).not.toHaveBeenCalled();
   });
 
-  it('denies PLATFORM_OWNER from clinic BI while preserving clinic OWNER and SUPERADMIN access', async () => {
+  it('allows PLATFORM_OWNER on aggregate BI but denies tenant clinic BI', async () => {
     const platformOwnerReq = request('PLATFORM_OWNER', 'clinic-legacy-assignment');
-    const platformOwnerRes = response();
-    const platformOwnerNext = vi.fn();
-    await requireBiDashboardAccess(platformOwnerReq, platformOwnerRes, platformOwnerNext);
+    const aggregateRes = response();
+    const aggregateNext = vi.fn();
+    await requireBiDashboardAccess(platformOwnerReq, aggregateRes, aggregateNext);
+    expect(aggregateNext).toHaveBeenCalledTimes(1);
+    expect(aggregateRes.status).not.toHaveBeenCalled();
 
-    expect(platformOwnerRes.status).toHaveBeenCalledWith(403);
-    expect(platformOwnerRes.json).toHaveBeenCalledWith({
-      ok: false,
-      error: 'Платформенный владелец не имеет доступа к клинической BI-панели',
-    });
-    expect(platformOwnerNext).not.toHaveBeenCalled();
+    const clinicBiRes = response();
+    const clinicBiNext = vi.fn();
+    await requirePermission('bi.clinic')(platformOwnerReq, clinicBiRes, clinicBiNext);
+    expect(clinicBiRes.status).toHaveBeenCalledWith(403);
+    expect(clinicBiNext).not.toHaveBeenCalled();
 
     const clinicOwnerReq = request('OWNER', 'clinic-canonical-scope');
     const clinicOwnerRes = response();
