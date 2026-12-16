@@ -179,6 +179,14 @@ describe('explicit medical-lab scope with generic owner roles', () => {
 
 
 describe('diagnostic partner team visibility by role', () => {
+  it.each(['director', 'org_director', 'diagnostic_director', 'diagnostic.director'])(
+    'shows the team destination to a diagnostic center director alias: %s',
+    (role) => {
+      const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', role).flatMap((group) => group.items)
+      expect(items.some((item) => item.id === 'team' && item.path === '/diagnostics/workspace?tab=team')).toBe(true)
+    },
+  )
+
   it('shows team to owner, admin, and branch manager but not operator or quality roles', () => {
     for (const role of ['diagnostic_owner', 'diagnostic_admin', 'diagnostic_manager']) {
       const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', role).flatMap((group) => group.items)
