@@ -544,8 +544,8 @@ export async function getDiagnosticCenterWorklist(centerId: string, opts: {
     centerId,
     status: opts.status ? opts.status : { notIn: ['COMPLETED', 'REVIEWED', 'DELIVERED', 'CLOSED', 'CANCELLED'] },
   };
-  // An empty list is intentional: branch/assigned scopes fail closed when no
-  // authorized referral-to-booking mapping exists.
+  // An empty allow-list is intentional: scoped users never fall back to the
+  // center-wide worklist when no referral is authorized for their context.
   if (opts.referralIds !== undefined) where.id = { in: opts.referralIds };
   if (opts.priority) where.priority = opts.priority;
   if (opts.search) {
