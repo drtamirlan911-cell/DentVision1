@@ -19,6 +19,13 @@ describe('branch route authorization contract', () => {
   it('keeps platform governance roles out of organization branch administration', () => {
     expect(source).toContain("if (normalized.startsWith('platform_')) return false");
     expect(source).toContain("return ['owner', 'org_owner', 'admin', 'org_admin'].includes(normalized)");
+    expect(source).toContain("String(member.role_key || '').toLowerCase().startsWith('platform_')");
+  });
+  it('enforces effective staff permissions for organization branch operations', () => {
+    expect(source).toContain("import { resolveUserPermissions } from '../../lib/resolvePermissions.js'");
+    expect(source).toContain("permissions.has('staff.write') || permissions.has('staff.manage')");
+    expect(source).toContain("permissions.has('staff.read') || hasStaffWrite");
+    expect(source).toContain('false, true');
   });
   it('keeps manager/assigned roles fail-closed for branch mutations', () => {
     expect(source).toContain("case 'MANAGER':"); expect(source).toContain("case 'DOCTOR':");
