@@ -125,7 +125,9 @@ supplierWorkspaceRouter.delete('/team/:memberId', requireSupplierOwner, async (r
 
     await prisma.$transaction(async (tx) => {
       const removed = await tx.supplierMember.deleteMany({
-        where: { id: target.id, supplierId, userId: target.userId, role: 'manager' },
+        // Match the role observed above, not only managers. If it changes concurrently
+        // (especially to owner), deleteMany affects no row and the transaction aborts.
+        where: { id: target.id, supplierId, userId: target.userId, role: target.role },
       });
       if (removed.count !== 1) {
         throw Object.assign(new Error('Состав команды изменился. Обновите список сотрудников.'), { status: 409 });
