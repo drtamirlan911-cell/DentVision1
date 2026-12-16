@@ -104,6 +104,38 @@ describe('dental lab branch access must fail closed', () => {
   });
 });
 
+describe('dental-lab service catalogue and pricing boundary', () => {
+  const source = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/lab/labPlatform.routes.ts'), 'utf8');
+
+  it('restricts the internal service list to organization-wide memberships', () => {
+    const start = source.indexOf("labPlatformRouter.get('/services'");
+    const end = source.indexOf("labPlatformRouter.post('/services'", start);
+    const route = source.slice(start, end);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(route).toContain('if (!membership || !isLabOrganizationWideRole(membership.role))');
+    expect(route).not.toContain('canLabMemberReadOrders');
+    expect(route).toContain('where: { labId: membership.labId }');
+  });
+
+  it('keeps the clinic-facing catalog separate and limited to active verified lab services', () => {
+    const start = source.indexOf("labPlatformRouter.get('/available-laboratories/:id/services'");
+    const end = source.indexOf("labPlatformRouter.get('/services'", start);
+    const route = source.slice(start, end);
+    expect(route).toContain("requirePermission('appointment.write')");
+    expect(route).toContain('isVerifiedDentalLabSettings');
+    expect(route).toContain('where: { labId, active: true }');
+  });
+
+  it('keeps both create and update of shared prices on organization-wide roles', () => {
+    const createStart = source.indexOf("labPlatformRouter.post('/services'");
+    const updateStart = source.indexOf("labPlatformRouter.patch('/services/:id'", createStart);
+    const materialsStart = source.indexOf('const MATERIAL_LOT_NUMBER', updateStart);
+    const writeRoutes = source.slice(createStart, materialsStart);
+    expect(writeRoutes).toContain('if (!membership || !isLabOrganizationWideRole(membership.role))');
+    expect(writeRoutes).not.toContain('canLabMemberReadOrders');
+  });
+});
+
 describe('clinic-authorized dental-lab remake request boundary', () => {
   const source = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/lab/lab.routes.ts'), 'utf8');
   it('requires a clinic lab-write permission, delivered partner-owned order, branch scope and row lock', () => {
