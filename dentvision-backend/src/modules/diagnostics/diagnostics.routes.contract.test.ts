@@ -303,6 +303,9 @@ describe('diagnostics route contract', () => {
     expect(worklistUi).toContain('Оператор исследования');
     expect(worklistUi).toContain('Рентгенолог');
     expect(teamUi).toContain('Сотрудники центра');
+    expect(teamUi).toContain("centerStaffQueryKey = ['diagnostics', 'center-worklist-staff', centerId || orgId]");
+    expect(teamUi).toContain('queryKey: centerStaffQueryKey');
+    expect(teamUi).toContain('invalidateQueries({ queryKey: centerStaffQueryKey })');
   });
 
   it('keeps team listing and staff assignment manager-only and center/role scoped', () => {
