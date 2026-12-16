@@ -151,6 +151,15 @@ describe('diagnostics route contract', () => {
   });
 
 
+  it('combines diagnostic center management role and effective permission for catalog access', () => {
+    const helperStart = source.indexOf('async function canManageDiagnosticCenterCatalog');
+    const helperEnd = source.indexOf('async function hasDiagnosticCenterPermission', helperStart);
+    const helper = source.slice(helperStart, helperEnd);
+    expect(helper).toContain('canManageDiagnosticCenterTeam(user)');
+    expect(helper).toContain("hasDiagnosticCenterPermission(user, centerId, 'diagnostics.manage')");
+    expect(helper.indexOf('canManageDiagnosticCenterTeam')).toBeLessThan(helper.indexOf('hasDiagnosticCenterPermission'));
+  });
+
   it('requires a center management role plus scoped diagnostics.manage for catalog writes and partner billing roles for lab writes', () => {
     expect(source).toContain('function canManagePartnerCatalog');
     expect(source).not.toContain("if (!canManagePartnerCatalog(req.user)) return res.status(403).json({ ok: false, error: 'Недостаточно прав для приёма оплаты' })");
