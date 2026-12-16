@@ -35,6 +35,7 @@ import {
   type DiagnosticCenterEncounterStatus,
 } from './diagnosticCenterEncounterWorkflow.js';
 import { writeAuditLog } from '../compliance/audit.service.js';
+import { hasDiagnosticBookingTimeConflict } from './diagnosticBookingSlots.js';
 
 type AuthRequest = any;
 
@@ -277,21 +278,22 @@ publicDiagnosticsBookingRouter.post('/diagnostics/order', limiter, async (req, r
       return res.status(400).json({ ok: false, error: 'Нельзя выбрать прошедшую дату' });
     }
 
-    const slotLockKey = `diagnostics-booking:${centerId}:${branchResolution.branchId || 'unassigned'}:${date}:${time}`;
+    const slotLockKey = `diagnostics-booking:${centerId}:${branchResolution.branchId || 'unassigned'}:${date}`;
     const bookingOutcome = await prisma.$transaction(async (tx) => {
-      // Serialize competing public and reception requests for this exact slot.
+      // Serialize the selected branch/day so interval-overlapping studies cannot race.
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${slotLockKey}, 0))`;
-      const conflict = await tx.diagnosticBooking.findFirst({
+      const occupiedSlots = await tx.diagnosticBooking.findMany({
         where: {
           centerId,
           branchId: branchResolution.branchId,
           date: { gte: dayStart, lte: dayEnd },
-          time,
           status: { in: ['pending', 'confirmed', 'in_progress'] },
         },
-        select: { id: true },
+        select: { time: true, durationMin: true },
       });
-      if (conflict) return { kind: 'conflict' as const };
+      if (hasDiagnosticBookingTimeConflict(occupiedSlots, time, study.durationMin)) {
+        return { kind: 'conflict' as const };
+      }
       const row = await tx.diagnosticBooking.create({
         data: {
           id: uid(),
@@ -465,21 +467,22 @@ publicDiagnosticsBookingRouter.post('/diagnostics/center/:centerId/bookings/walk
       return res.status(400).json({ ok: false, error: 'Нельзя зарегистрировать визит на прошедшую дату' });
     }
     const visitEnd = new Date(visitDate.getTime() + 24 * 60 * 60 * 1000 - 1);
-    const slotLockKey = `diagnostics-booking:${centerId}:${branchResolution.branchId || 'unassigned'}:${date}:${time}`;
+    const slotLockKey = `diagnostics-booking:${centerId}:${branchResolution.branchId || 'unassigned'}:${date}`;
     const created = await prisma.$transaction(async (tx) => {
-      // Share the same slot lock as public self-booking to prevent double allocation.
+      // Share the branch/day lock with public self-booking and check full duration overlap.
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${slotLockKey}, 0))`;
-      const conflict = await tx.diagnosticBooking.findFirst({
+      const occupiedSlots = await tx.diagnosticBooking.findMany({
         where: {
           centerId,
           branchId: branchResolution.branchId,
           date: { gte: visitDate, lte: visitEnd },
-          time,
           status: { in: ['pending', 'confirmed', 'in_progress'] },
         },
-        select: { id: true },
+        select: { time: true, durationMin: true },
       });
-      if (conflict) return { kind: 'conflict' as const };
+      if (hasDiagnosticBookingTimeConflict(occupiedSlots, time, study.durationMin)) {
+        return { kind: 'conflict' as const };
+      }
       const row = await tx.diagnosticBooking.create({
         data: {
           id: uid(),
