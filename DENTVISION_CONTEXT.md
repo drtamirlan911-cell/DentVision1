@@ -1,14 +1,15 @@
 # Current continuation checkpoint — 2026-12-16 (DentVision1 / PR #369)
 
-- Canonical repository: `drtamirlan911-cell/DentVision1`. Active integration line: PR **#369**, branch `fix/diagnostic-workspace-team-scope-20261216` → `main`. Do not resume the superseded PR #364 pointer below; #364 has already merged.
-- Main baseline for PR #369: `c1fd82ac697537e358726b82b05950559dedc6b7`. Latest implementation checkpoint before this documentation refresh: `18735df7a4abb6981593c6704c7667dff5a7d49a`. `main` has not been modified by this work.
-- PR #369 now contains the diagnostic-center team scope hardening: branch-filtered worklists, referral detail and assignment mutations; explicit booking/referral branch mapping; branch membership checks for assigned operators/radiologists; and a single-active-branch fallback for legacy unlinked referrals. A multi-branch E2E case verifies that a second branch cannot read or reassign a referral assigned to the first branch.
-- CI setup now explicitly applies `20260911_diagnostic_booking_referral_link`; without it, the isolated E2E database failed with PostgreSQL `42P01` because the raw bridge table is not represented as a Prisma model.
-- The narrow security fix from stale PR #367 is ported into #369: `PLATFORM_OWNER` is denied on tenant-scoped `/api/bi/dashboard`; dedicated aggregate platform routes remain governed by `requirePlatformAdmin`. Do not merge stale PR #367 wholesale.
-- Verification on the previous candidate `262d669148628de1dfde50e35c72820fcc7816e1`: unit/lint jobs, Quality Gate and RB-034 passed; core E2E reported 276 passed, 5 skipped, 1 failed. The failure was traced to the missing bridge-table migration in the E2E setup. The migration, legacy single-branch/assigned-staff scope, and explicit two-branch regression test have since been added; the new exact-head run must be inspected before merge.
-- Vercel Preview was previously blocked by the account's daily free deployment cap (`api-deployments-free-per-day`); do not treat the older preview as verification of the current HEAD. Confirm a current preview or document the deployment-cap blocker.
-- PR #355 remains merged and its preservation branch `backup/pr355-preserve-20261212` is retained. Do not delete or rewrite it.
-- Release status: **not release-approved**. Complete exact-HEAD CI/E2E, RB-034, preview/deployment and visual role-workspace checks before merging. The older sections below are historical records, not active branch instructions.
+- Canonical repository: `drtamirlan911-cell/DentVision1`. Active integration line: PR **#369**, branch `fix/diagnostic-workspace-team-scope-20261216` → `main`. PR #364 is merged; do not resume its old branch pointer.
+- Main baseline: `c1fd82ac697537e358726b82b05950559dedc6b7`. Current implementation checkpoint before this documentation refresh: `f07e4e834ef1f3fd21cd660dc2af54326424f386`. `main` remains unchanged.
+- PR #369 now enforces the diagnostic-center branch allow-list across: worklist list/detail, general referral catalogue, dashboard totals/recent list, assignee and modality changes, referral comments, uploads/download URLs, result sign/amend flows, file deletion and cashier payment collection. Explicit booking/referral branch mapping takes precedence; legacy unlinked referrals are visible in a multi-branch center only when assigned staff have active membership in the selected branch; single-active-branch compatibility is preserved.
+- The E2E scenario creates a second branch and verifies that it cannot read, list, reassign, comment on, or count another branch's referral in its worklist, catalog and dashboard. Backend route contracts cover modality and cashier paths as well as direct referral/file paths.
+- CI applies the raw SQL bridge migration `20260911_diagnostic_booking_referral_link` before E2E. The previous-head E2E failure was PostgreSQL `42P01` caused by this table being absent in the test database; the migration is now included in CI setup.
+- Narrow RBAC fix from stale PR #367 is ported: `PLATFORM_OWNER` cannot access tenant-scoped `/api/bi/dashboard`; platform aggregate routes remain protected separately. Do not merge stale PR #367 wholesale.
+- Previous candidate `3a3d42c484f5064da82104d13bc766d5e0c5a3c7` had backend/frontend lint, Quality Gate and RB-034 green; unit tests and E2E were still pending. New branch-scope hardening has since advanced HEAD; re-run all gates on the final exact HEAD before any merge.
+- Vercel Preview remains blocked by the daily free deployment cap (`api-deployments-free-per-day`). Do not treat older Preview deployments as visual verification of the current source.
+- PR #355 remains merged and backup branch `backup/pr355-preserve-20261212` remains preserved.
+- Release status: **not release-approved** until exact-HEAD CI/E2E, Quality Gate, RB-034, Preview and manual role-workspace checks are green.
 
 ---
 
