@@ -94,6 +94,31 @@ export function resolveDentalLabRoleCapabilities(role: unknown): DentalLabRoleCa
 }
 
 
+/**
+ * The active IAM workspace is authoritative. A legacy dashboard role is a
+ * compatibility fallback only and must never widen the selected membership.
+ */
+export function resolveDentalLabWorkspaceRole(activeRole: unknown, compatibilityRole: unknown): string {
+  const selected = String(activeRole ?? '').trim();
+  const fallback = String(compatibilityRole ?? '').trim();
+  return (selected || fallback).toLowerCase();
+}
+
+/** Keep direct URLs and workspace navigation under the same dental-lab role contract. */
+export function getDentalLabAvailableTabs(role: unknown): string[] {
+  const access = resolveDentalLabRoleCapabilities(role);
+  return [
+    ...(access.canReadProduction ? ['board', 'priority'] : []),
+    ...(access.canManageServices ? ['services'] : []),
+    ...(access.canReadMaterials ? ['materials'] : []),
+    ...(access.canReadOrders ? ['direct_orders'] : []),
+    ...(access.canPerformQc ? ['quality'] : []),
+    ...(access.canManageQc ? ['team', 'inquiries'] : []),
+    ...(access.canManageShipping ? ['shipping'] : []),
+    ...(access.canReadFinance ? ['finance'] : []),
+  ];
+}
+
 /** Use the active dental-lab membership to name the person behind the current workflow. */
 export function resolveDentalLabRoleLabel(role: unknown): string {
   if (hasDentalLabRole(role, 'owner')) return 'Владелец зуботехнической лаборатории'
