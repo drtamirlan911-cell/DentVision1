@@ -58,7 +58,8 @@ describe('partner branch invoice presentation', () => {
     expect(diagnosticWorkspace).not.toContain('user?.organizationId');
     expect(dentalLabWorkspace).toContain("String(activeWorkspace?.organizationId || '')");
     expect(dentalLabWorkspace).not.toContain('user?.organizationId');
-    expect(dentalLabWorkspace).toContain('canReadBilling={canManageFinance}');
+    expect(dentalLabWorkspace).toContain('canReadBilling={canReadFinance}');
+    expect(dentalLabWorkspace).toContain('canManageBilling={canManageFinance}');
     expect(component).not.toContain("status: 'paid'");
   });
   it('wires platform Finance Hub to the platform-only invoice issuance endpoint', () => {
