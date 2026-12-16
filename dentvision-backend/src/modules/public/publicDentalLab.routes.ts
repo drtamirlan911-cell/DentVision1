@@ -4,6 +4,8 @@ import prisma from '../../lib/prisma.js';
 import { uid } from '../../lib/helpers.js';
 import { emit } from '../../lib/events.js';
 import { safeErrorKind } from '../../lib/safeError.js';
+import { sendEmail } from '../../services/email.js';
+import { buildDentalLabOrderAcceptedEmail, buildDentalLabQuoteAccessEmail } from './dentalLabPublicEmails.js';
 import { isLabManagerRole } from '../lab/labPlatform.authorization.js';
 import { createDentalLabQuoteAccessCredential, verifyDentalLabQuoteAccessCredential } from '../lab/dentalLabQuoteAccess.js';
 import { isDentalLabInquiryTransitionAllowed } from '../lab/dentalLabPublicIntake.js';
@@ -236,9 +238,32 @@ publicDentalLabRouter.post('/dental-labs/:labId/quote-requests', inquiryLimiter,
       console.warn('[Public] dental-lab notification failed', safeErrorKind(notificationError));
     }
 
+    let accessEmailSent = false;
+    if (parsed.contactEmail) {
+      try {
+        const message = buildDentalLabQuoteAccessEmail({
+          labName: published.lab.name,
+          practiceName: parsed.practiceName,
+          inquiryId: inquiry.id,
+          accessToken: quoteCredential.accessToken,
+        });
+        await sendEmail({ to: parsed.contactEmail, ...message });
+        accessEmailSent = true;
+      } catch (emailError) {
+        // The browser still receives the one-time credential as a manual fallback.
+        console.warn('[Public] dental-lab access email failed', safeErrorKind(emailError));
+      }
+    }
+
     return res.status(201).json({
       ok: true,
-      data: { id: inquiry.id, labName: published.lab.name, status: inquiry.status, quoteAccessToken: quoteCredential.accessToken },
+      data: {
+        id: inquiry.id,
+        labName: published.lab.name,
+        status: inquiry.status,
+        quoteAccessToken: quoteCredential.accessToken,
+        accessEmailSent,
+      },
     });
   } catch (error) {
     console.error('[Public] dental-lab inquiry creation', safeErrorKind(error));
@@ -394,6 +419,21 @@ publicDentalLabRouter.post('/dental-labs/inquiries/:id/accept', customerQuoteLim
     if (outcome.kind === 'not_acceptable') return res.status(409).json({ ok: false, error: 'Смета ещё не согласована или уже недоступна', code: 'QUOTE_NOT_ACCEPTABLE' });
 
     if (outcome.kind === 'created') {
+      const customerEmail = outcome.order.contactEmailSnapshot;
+      if (customerEmail) {
+        try {
+          const message = buildDentalLabOrderAcceptedEmail({
+            labName: outcome.order.labNameSnapshot || 'Зуботехническая лаборатория',
+            practiceName: outcome.order.practiceNameSnapshot,
+            orderId: outcome.order.id,
+            acceptedAmountMinor: outcome.order.acceptedAmountMinor,
+            targetCompletionAt: outcome.order.targetCompletionAt,
+          });
+          await sendEmail({ to: customerEmail, ...message });
+        } catch (emailError) {
+          console.warn('[Public] dental-lab order confirmation email failed', safeErrorKind(emailError));
+        }
+      }
       await emit('dentalLab.direct_order.accepted', {
         directOrderId: outcome.order.id,
         inquiryId: id,
