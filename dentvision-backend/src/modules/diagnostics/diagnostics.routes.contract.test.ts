@@ -282,7 +282,10 @@ describe('diagnostics route contract', () => {
     const accessMiddleware = source.slice(accessStart, accessEnd);
     expect(accessMiddleware).toContain('resolveCenterBookingAccess(req.user, referral.centerId)');
     expect(accessMiddleware).toContain('resolveDiagnosticCenterReferralIds(referral.centerId, centerAccess)');
-    expect(accessMiddleware.indexOf('scopedReferralIds.includes(String(id))')).toBeLessThan(accessMiddleware.indexOf('return next();'));
+    const scopedAccessCheck = accessMiddleware.indexOf('scopedReferralIds.includes(String(id))');
+    const centerScopedNext = accessMiddleware.indexOf('return next();', scopedAccessCheck);
+    expect(scopedAccessCheck).toBeGreaterThanOrEqual(0);
+    expect(centerScopedNext).toBeGreaterThan(scopedAccessCheck);
 
     const modalityStart = source.indexOf("diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/modality'");
     const modalityEnd = source.indexOf("diagnosticsRouter.get('/centers/:id/modalities'", modalityStart);
