@@ -561,6 +561,8 @@ export async function getDiagnosticCenterWorklist(centerId: string, opts: {
       where,
       select: {
         id: true, patientName: true, category: true, studyType: true, status: true,
+        centerBranchId: true,
+        centerBranch: { select: { id: true, name: true } },
         priority: true, scheduledDate: true, scheduledTime: true, createdAt: true,
         modalityId: true,
         modality: { select: { id: true, name: true, kind: true, room: true, status: true } },
@@ -584,6 +586,7 @@ export async function getDiagnosticCenterWorklist(centerId: string, opts: {
 const referralInclude = {
   clinic: { select: { id: true, name: true } },
   center: { select: { id: true, name: true } },
+  centerBranch: { select: { id: true, name: true } },
   lab: { select: { id: true, name: true } },
   doctor: { select: { id: true, firstName: true, lastName: true } },
   patient: { select: { id: true, firstName: true, lastName: true } },
