@@ -112,7 +112,6 @@ export function WorklistTab({ orgId }: TabProps) {
   const defaultCenterBranches = centerBranches.filter((branch: any) => branch.isDefault)
   const suggestedCenterBranchId = String(
     activeWorkspace?.branchId
-    || user?.branchId
     || (defaultCenterBranches.length === 1 ? defaultCenterBranches[0].id : centerBranches.length === 1 ? centerBranches[0].id : ''),
   )
   const branchSelectionValue = selectedCenterBranchId || suggestedCenterBranchId
