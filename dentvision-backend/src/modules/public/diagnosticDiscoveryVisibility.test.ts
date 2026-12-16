@@ -66,8 +66,11 @@ describe('public diagnostic acquisition route contracts', () => {
     const publicBooking = BOOKING_ROUTES.slice(publicStart, BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/order/:id/status'", publicStart));
     const walkIn = BOOKING_ROUTES.slice(walkInStart, inboxStart);
     const lock = 'pg_advisory_xact_lock(hashtextextended';
+    const lockResult = 'IS NULL AS locked';
     expect(publicBooking).toContain(lock);
     expect(walkIn).toContain(lock);
+    expect(publicBooking).toContain(lockResult);
+    expect(walkIn).toContain(lockResult);
     expect(publicBooking).toContain("diagnostics-booking:");
     expect(walkIn).toContain("diagnostics-booking:");
     expect(publicBooking).toContain('hasDiagnosticBookingTimeConflict(occupiedSlots, time, study.durationMin)');
