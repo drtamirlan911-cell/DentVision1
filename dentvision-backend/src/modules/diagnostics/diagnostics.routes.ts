@@ -1503,20 +1503,26 @@ diagnosticsRouter.get('/referrals', async (req: AuthRequest, res) => {
     });
     const isPartnerScope = Boolean(scope.centerId || scope.labId);
     const isClinicScope = Boolean(scope.clinicId);
-    const access = isPartnerScope
+    const access = scope.centerId
       ? {
-          canReadClinical: await hasPartnerScopedPermission(req.user, 'medical.read'),
-          canReadFinance: await hasPartnerScopedPermission(req.user, 'billing.read'),
-          canReadFiles: await hasPartnerScopedPermission(req.user, 'files.read'),
+          canReadClinical: req.user?.role === 'SUPERADMIN' || Boolean(centerAccess?.permissions.includes('medical.read')),
+          canReadFinance: req.user?.role === 'SUPERADMIN' || Boolean(centerAccess?.permissions.includes('billing.read')),
+          canReadFiles: req.user?.role === 'SUPERADMIN' || Boolean(centerAccess?.permissions.includes('files.read')),
         }
-      : isClinicScope
+      : isPartnerScope
         ? {
-            canReadClinical: await canReadClinicDiagnosticFiles(req.user, { clinicId: scope.clinicId! }),
-            canReadFinance: await hasClinicScopedPermission(req.user, scope.clinicId!, 'billing.read'),
-            canReadFiles: await canReadClinicDiagnosticFiles(req.user, { clinicId: scope.clinicId! }),
-            canReadPatient: canReadPatient === true,
+            canReadClinical: await hasPartnerScopedPermission(req.user, 'medical.read'),
+            canReadFinance: await hasPartnerScopedPermission(req.user, 'billing.read'),
+            canReadFiles: await hasPartnerScopedPermission(req.user, 'files.read'),
           }
-        : { canReadClinical: true, canReadFinance: true, canReadFiles: true };
+        : isClinicScope
+          ? {
+              canReadClinical: await canReadClinicDiagnosticFiles(req.user, { clinicId: scope.clinicId! }),
+              canReadFinance: await hasClinicScopedPermission(req.user, scope.clinicId!, 'billing.read'),
+              canReadFiles: await canReadClinicDiagnosticFiles(req.user, { clinicId: scope.clinicId! }),
+              canReadPatient: canReadPatient === true,
+            }
+          : { canReadClinical: true, canReadFinance: true, canReadFiles: true };
     const visibleData = (isPartnerScope || isClinicScope)
       ? { ...data, items: data.items.map((item: any) => redactPartnerReferralForList(item, access)) }
       : data;
