@@ -79,6 +79,44 @@ describe('public diagnostic acquisition route contracts', () => {
     expect(walkIn).toContain("return { kind: 'conflict' as const }");
   });
 
+  it('exposes branch-scoped availability without leaking raw branch settings', () => {
+    const start = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/availability'");
+    const end = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/order'", start);
+    const route = BOOKING_ROUTES.slice(start, end);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(route).toContain('resolveDiagnosticBranchBookingSchedule');
+    expect(route).toContain('buildDiagnosticBookingAvailability');
+    expect(route).not.toContain('settings: branch.settings');
+  });
+
+  it('enforces configured branch hours on public diagnostic orders', () => {
+    const start = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/order'");
+    const end = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/order/:id/status'", start);
+    const route = BOOKING_ROUTES.slice(start, end);
+    expect(route).toContain('isDiagnosticBookingTimeAllowed');
+    expect(route).toContain("code: 'BOOKING_TIME_OUTSIDE_SCHEDULE'");
+    expect(route).toContain("code: 'ONLINE_BOOKING_DISABLED'");
+  });
+
+  it('exposes branch-scoped availability without leaking raw branch settings', () => {
+    const start = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/availability'");
+    const end = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/order'", start);
+    const route = BOOKING_ROUTES.slice(start, end);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(route).toContain('resolveDiagnosticBranchBookingSchedule');
+    expect(route).toContain('buildDiagnosticBookingAvailability');
+    expect(route).not.toContain('settings: branch.settings');
+  });
+
+  it('enforces configured branch hours on public diagnostic orders', () => {
+    const start = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/order'");
+    const end = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/order/:id/status'", start);
+    const route = BOOKING_ROUTES.slice(start, end);
+    expect(route).toContain('isDiagnosticBookingTimeAllowed');
+    expect(route).toContain("code: 'BOOKING_TIME_OUTSIDE_SCHEDULE'");
+    expect(route).toContain("code: 'ONLINE_BOOKING_DISABLED'");
+  });
+
   it('keeps public diagnostic status lookup data-minimized and sends the phone only in the POST body', () => {
     const start = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/order/:id/status'");
     const end = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings/catalog'", start);

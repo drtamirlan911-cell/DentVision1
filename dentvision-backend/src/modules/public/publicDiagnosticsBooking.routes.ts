@@ -36,6 +36,7 @@ import {
 } from './diagnosticCenterEncounterWorkflow.js';
 import { writeAuditLog } from '../compliance/audit.service.js';
 import { hasDiagnosticBookingTimeConflict } from './diagnosticBookingSlots.js';
+import { buildDiagnosticBookingAvailability, isDiagnosticBookingTimeAllowed, resolveDiagnosticBranchBookingSchedule } from './diagnosticBookingSchedule.js';
 
 type AuthRequest = any;
 
@@ -226,6 +227,51 @@ async function notifyCenterStaff(centerId: string, title: string, message: strin
   }
 }
 
+/** Public availability is branch-scoped and contains no patient information. */
+publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/availability', trackingLimiter, async (req, res) => {
+  try {
+    const centerId = String(req.params.centerId || '').trim();
+    const studyId = String(req.query.studyId || '').trim();
+    const date = String(req.query.date || '').trim();
+    const requestedBranchId = String(req.query.branchId || '').trim() || undefined;
+    if (!centerId || !studyId || !validDate(date)) return res.status(400).json({ ok: false, error: 'Укажите центр, исследование и дату YYYY-MM-DD' });
+    const center = await getCenter(centerId);
+    if (!center) return res.status(404).json({ ok: false, error: 'Диагностический центр не найден' });
+    const study = center.studies.find((candidate) => candidate.id === studyId);
+    if (!study) return res.status(404).json({ ok: false, error: 'Исследование недоступно в выбранном центре' });
+    const branchResolution = await resolvePublicCenterBookingBranch(centerId, requestedBranchId);
+    if (branchResolution.ok === false) return res.status(409).json({ ok: false, error: 'Выберите активный филиал', code: branchResolution.reason });
+    const branch = branchResolution.branchId
+      ? await prisma.branch.findFirst({ where: { id: branchResolution.branchId, active: true }, select: { settings: true } })
+      : null;
+    const schedule = resolveDiagnosticBranchBookingSchedule(branch?.settings);
+    if (!schedule.configured) return res.json({ ok: true, data: { date, branchId: branchResolution.branchId, scheduleConfigured: false, onlineBookingEnabled: false, slots: [] } });
+    if (!schedule.valid) return res.status(409).json({ ok: false, error: 'Расписание филиала требует корректировки', code: 'BOOKING_SCHEDULE_INVALID' });
+    if (!schedule.enabled) return res.json({ ok: true, data: { date, branchId: branchResolution.branchId, scheduleConfigured: true, onlineBookingEnabled: false, slots: [], workingDay: false } });
+
+    const dayStart = new Date(date + 'T00:00:00.000Z');
+    const dayEnd = new Date(date + 'T23:59:59.999Z');
+    const occupied = await prisma.diagnosticBooking.findMany({
+      where: { centerId, branchId: branchResolution.branchId, date: { gte: dayStart, lte: dayEnd }, status: { in: ['pending', 'confirmed', 'in_progress'] } },
+      select: { time: true, durationMin: true },
+    });
+    const availability = buildDiagnosticBookingAvailability({ date, durationMin: study.durationMin, schedule, occupied });
+    return res.json({ ok: true, data: {
+      date,
+      branchId: branchResolution.branchId,
+      scheduleConfigured: true,
+      onlineBookingEnabled: true,
+      workingDay: availability.workingDay,
+      timezone: availability.timezone,
+      slotMinutes: schedule.settings?.bookingSlotMinutes || 30,
+      slots: availability.slots,
+    } });
+  } catch (error) {
+    console.error('[Public] diagnostic availability', safeDatabaseErrorContext(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось проверить свободное время' });
+  }
+});
+
 /** Public diagnostic order. Creates a real DiagnosticBooking; no medical data is accepted. */
 publicDiagnosticsBookingRouter.post('/diagnostics/order', limiter, async (req, res) => {
   try {
@@ -269,6 +315,17 @@ publicDiagnosticsBookingRouter.post('/diagnostics/order', limiter, async (req, r
           : 'Выбранный филиал больше недоступен',
         code: branchResolution.reason,
       });
+    }
+    const branch = branchResolution.branchId
+      ? await prisma.branch.findFirst({ where: { id: branchResolution.branchId, active: true }, select: { settings: true } })
+      : null;
+    const bookingSchedule = resolveDiagnosticBranchBookingSchedule(branch?.settings);
+    if (bookingSchedule.configured) {
+      if (!bookingSchedule.valid) return res.status(409).json({ ok: false, error: 'Расписание филиала требует корректировки', code: 'BOOKING_SCHEDULE_INVALID' });
+      if (!bookingSchedule.enabled) return res.status(403).json({ ok: false, error: 'Онлайн-запись временно отключена этим филиалом', code: 'ONLINE_BOOKING_DISABLED' });
+      if (!isDiagnosticBookingTimeAllowed({ date, time, durationMin: study.durationMin, schedule: bookingSchedule })) {
+        return res.status(409).json({ ok: false, error: 'Выбранное время не входит в рабочее расписание или уже прошло', code: 'BOOKING_TIME_OUTSIDE_SCHEDULE' });
+      }
     }
 
     const dayStart = new Date(`${date}T00:00:00.000Z`);

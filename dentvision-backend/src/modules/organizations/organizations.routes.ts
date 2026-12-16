@@ -357,9 +357,9 @@ organizationsRouter.get('/me', async (req: AuthRequest, res) => {
     const org = person.organization;
     const branches = await prisma.$queryRaw<Array<{
       id: string; code: string; name: string; city: string | null; address: string | null;
-      phone: string | null; active: boolean; is_default: boolean;
+      phone: string | null; active: boolean; is_default: boolean; settings: unknown;
     }>>`
-      SELECT "id","code","name","city","address","phone","active","isDefault" AS is_default
+      SELECT "id","code","name","city","address","phone","active","isDefault" AS is_default,"settings"
       FROM "branches" WHERE "organization_id" = ${org.id}
       ORDER BY "isDefault" DESC, "created_at" ASC
     `;

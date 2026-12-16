@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Building2, Check, Edit3, MailPlus, Plus, RefreshCw, Save, Users, X } from 'lucide-react'
+import { Building2, CalendarClock, Check, Edit3, MailPlus, Plus, RefreshCw, Save, Users, X } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/ds/Card'
 import { Button } from '@/components/ui/ds/Button'
 import * as api from '@/utils/api'
@@ -13,6 +13,25 @@ type Branch = {
   phone?: string | null
   active: boolean
   isDefault?: boolean
+  settings?: Record<string, unknown> | null
+}
+
+type OnlineBookingScheduleForm = {
+  enabled: boolean; timezone: string; workStart: string; workEnd: string;
+  workDays: number[]; lunchStart: string; lunchEnd: string; bookingSlotMinutes: number;
+}
+const DEFAULT_ONLINE_BOOKING_SCHEDULE: OnlineBookingScheduleForm = {
+  enabled: false, timezone: 'Asia/Almaty', workStart: '09:00', workEnd: '18:00',
+  workDays: [1, 2, 3, 4, 5, 6], lunchStart: '13:00', lunchEnd: '14:00', bookingSlotMinutes: 30,
+}
+const WEEK_DAYS = [
+  { value: 1, label: 'Пн' }, { value: 2, label: 'Вт' }, { value: 3, label: 'Ср' },
+  { value: 4, label: 'Чт' }, { value: 5, label: 'Пт' }, { value: 6, label: 'Сб' }, { value: 7, label: 'Вс' },
+]
+function scheduleFromBranch(branch: Branch | null): OnlineBookingScheduleForm {
+  const settings = branch?.settings && typeof branch.settings === 'object' && !Array.isArray(branch.settings) ? branch.settings as Record<string, unknown> : {}
+  const raw = settings.onlineBooking && typeof settings.onlineBooking === 'object' && !Array.isArray(settings.onlineBooking) ? settings.onlineBooking as Partial<OnlineBookingScheduleForm> : {}
+  return { ...DEFAULT_ONLINE_BOOKING_SCHEDULE, ...raw, workDays: Array.isArray(raw.workDays) ? raw.workDays.filter((day): day is number => Number.isInteger(day) && day >= 1 && day <= 7) : [...DEFAULT_ONLINE_BOOKING_SCHEDULE.workDays] }
 }
 
 type Person = {
@@ -38,8 +57,11 @@ export default function OrganizationBranchesTab() {
   const [inviteCode, setInviteCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [onlineSchedule, setOnlineSchedule] = useState<OnlineBookingScheduleForm>(DEFAULT_ONLINE_BOOKING_SCHEDULE)
 
   const selectedBranch = useMemo(() => branches.find(b => b.id === selected) || null, [branches, selected])
+  const isDiagnosticCenter = String(organization?.type || '').toUpperCase() === 'DIAGNOSTIC_CENTER'
+  useEffect(() => { setOnlineSchedule(scheduleFromBranch(selectedBranch)) }, [selectedBranch?.id, selectedBranch?.settings])
 
   const load = async () => {
     setBusy(true)
@@ -92,6 +114,17 @@ export default function OrganizationBranchesTab() {
     } catch (e: any) {
       setError(e?.message || 'Не удалось сохранить филиал')
     } finally { setBusy(false) }
+  }
+
+  const saveOnlineSchedule = async () => {
+    if (!selectedBranch || !selectedBranch.active) return
+    setBusy(true); setError('')
+    try {
+      const current = selectedBranch.settings && typeof selectedBranch.settings === 'object' && !Array.isArray(selectedBranch.settings) ? selectedBranch.settings as Record<string, unknown> : {}
+      await api.updateBranch(selectedBranch.id, { settings: { ...current, onlineBooking: { ...onlineSchedule, workDays: [...onlineSchedule.workDays] } } })
+      await load()
+    } catch (e: any) { setError(e?.message || 'Не удалось сохранить расписание филиала') }
+    finally { setBusy(false) }
   }
 
   const switchBranch = async (branch: Branch) => {
@@ -217,6 +250,26 @@ export default function OrganizationBranchesTab() {
           </div>
         </CardContent>
       </Card>
+
+      {isDiagnosticCenter && selectedBranch && selectedBranch.active && (
+        <Card>
+          <CardHeader><CardTitle className="flex items-center gap-2"><CalendarClock size={16} />Онлайн-запись филиала</CardTitle><p className="text-xs text-txt-muted">Asia/Almaty. Публичная форма покажет свободные интервалы с учётом длительности исследования.</p></CardHeader>
+          <CardContent className="space-y-4">
+            <label className="flex items-center gap-3 text-sm text-txt-primary"><input type="checkbox" checked={onlineSchedule.enabled} onChange={e => setOnlineSchedule(current => ({ ...current, enabled: e.target.checked }))} className="h-4 w-4" />Включить онлайн-запись в этот филиал</label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-xs text-txt-muted">Начало рабочего дня<input type="time" value={onlineSchedule.workStart} onChange={e => setOnlineSchedule(current => ({ ...current, workStart: e.target.value }))} className="mt-1 min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" /></label>
+              <label className="text-xs text-txt-muted">Окончание рабочего дня<input type="time" value={onlineSchedule.workEnd} onChange={e => setOnlineSchedule(current => ({ ...current, workEnd: e.target.value }))} className="mt-1 min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" /></label>
+              <label className="text-xs text-txt-muted">Начало перерыва<input type="time" value={onlineSchedule.lunchStart} onChange={e => setOnlineSchedule(current => ({ ...current, lunchStart: e.target.value }))} className="mt-1 min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" /></label>
+              <label className="text-xs text-txt-muted">Окончание перерыва<input type="time" value={onlineSchedule.lunchEnd} onChange={e => setOnlineSchedule(current => ({ ...current, lunchEnd: e.target.value }))} className="mt-1 min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" /></label>
+              <label className="text-xs text-txt-muted">Шаг записи<select value={onlineSchedule.bookingSlotMinutes} onChange={e => setOnlineSchedule(current => ({ ...current, bookingSlotMinutes: Number(e.target.value) }))} className="mt-1 min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary">{[10, 15, 20, 30, 60].map(value => <option key={value} value={value}>{value} минут</option>)}</select></label>
+            </div>
+            <div><p className="mb-2 text-xs text-txt-muted">Рабочие дни</p><div className="flex flex-wrap gap-2">
+              {WEEK_DAYS.map(day => { const active = onlineSchedule.workDays.includes(day.value); return <button type="button" key={day.value} aria-pressed={active} onClick={() => setOnlineSchedule(current => ({ ...current, workDays: active ? current.workDays.filter(value => value !== day.value) : [...current.workDays, day.value].sort((a,b) => a-b) }))} className={`min-h-10 min-w-11 rounded-lg border px-3 text-xs font-medium ${active ? 'border-dv-gold/40 bg-dv-gold/10 text-dv-gold' : 'border-bdr-subtle text-txt-muted'}`}>{day.label}</button> })}
+            </div></div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-bdr-subtle pt-3"><p className="max-w-lg text-[11px] leading-5 text-txt-muted">Влияет на новые заявки. Созданные записи не переносятся автоматически.</p><Button size="sm" icon={<Save size={14} />} onClick={() => void saveOnlineSchedule()} disabled={busy || !onlineSchedule.workDays.length}>Сохранить расписание</Button></div>
+          </CardContent>
+        </Card>
+      )}
 
       {(editing || creating) && (
         <Card>

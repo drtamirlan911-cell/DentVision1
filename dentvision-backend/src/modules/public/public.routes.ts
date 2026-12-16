@@ -11,6 +11,7 @@ import { buildTimeSlots, filterAvailableSlots, isWorkingDay, splitPatientName } 
 import { getDocumentForSigning, signDocument } from '../files/documentSign.service.js';
 import { resolveClinicAccess } from '../billing/planEntitlements.js';
 import { hasPublicDiagnosticStudies } from './diagnosticDiscoveryVisibility.js';
+import { resolveDiagnosticBranchBookingSchedule } from './diagnosticBookingSchedule.js';
 import { listCenters } from '../diagnostics/diagnostics.service.js';
 import { PARTNER_ECONOMICS_POLICY_EFFECTIVE_DATE, PARTNER_ECONOMICS_POLICY_VERSION } from '../billing/partnerEconomics.js';
 
@@ -104,7 +105,7 @@ publicRouter.get('/diagnostics/discover', discoveryLimiter, async (req, res) => 
     const organizationIdByCenter = new Map(organizations.map((organization) => [organization.originalId, organization.id]));
     const branchRows = organizations.length ? await prisma.branch.findMany({
       where: { organizationId: { in: organizations.map((organization) => organization.id) }, active: true },
-      select: { id: true, organizationId: true, name: true, city: true, isDefault: true },
+      select: { id: true, organizationId: true, name: true, city: true, isDefault: true, settings: true },
       orderBy: [{ isDefault: 'desc' }, { name: 'asc' }],
     }) : [];
     const branchesByOrganization = new Map<string, typeof branchRows>();
@@ -117,7 +118,10 @@ publicRouter.get('/diagnostics/discover', discoveryLimiter, async (req, res) => 
     const publicCenters = data.map((center) => ({
       ...center,
       branches: (branchesByOrganization.get(organizationIdByCenter.get(center.id) || '') || [])
-        .map(({ id, name, city: branchCity, isDefault }) => ({ id, name, city: branchCity, isDefault })),
+        .map(({ id, name, city: branchCity, isDefault, settings }) => {
+          const schedule = resolveDiagnosticBranchBookingSchedule(settings);
+          return { id, name, city: branchCity, isDefault, scheduleConfigured: schedule.configured, onlineBookingEnabled: schedule.valid && schedule.enabled };
+        }),
     }));
 
     return res.json({ ok: true, data: { centers: publicCenters, query: { city: city || null, q: q || null, category: category || null } } });
