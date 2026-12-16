@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canManageDiagnosticCenterCatalogRoleKeys,
   canManageDiagnosticCenterTeamRoleKeys,
   resolveDiagnosticCenterTeamBranchId,
 } from './diagnosticCenterTeamAccess.js';
