@@ -25,7 +25,11 @@ import { parseDicomPart10Metadata } from './dicomMetadata.js';
 import { listSettlements, paySettlement, type SettlementOwnerType } from './settlement.service.js';
 import { resolveActivePartnerSettlementScope, settlementBelongsToActiveScope } from './settlementAccess.js';
 import { canManageDiagnosticCenterTeamRoleKeys, resolveDiagnosticCenterTeamBranchId } from './diagnosticCenterTeamAccess.js';
-import { resolveCenterBookingAccess } from '../public/diagnosticCenterBookingAccess.js';
+import {
+  resolveCenterBookingAccess,
+  resolvePublicCenterBookingBranch,
+  centerReferralScopeWhere,
+} from '../public/diagnosticCenterBookingAccess.js';
 
 export async function claimReferralPaid(referralId: string, data: { paid: boolean; paidAt?: Date; cost?: number }): Promise<boolean> { const result = await (prisma as any).referral.updateMany({ where: { id: referralId, paid: false }, data }); return result.count === 1; }
 
