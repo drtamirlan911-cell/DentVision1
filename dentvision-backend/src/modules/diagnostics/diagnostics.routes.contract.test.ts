@@ -375,13 +375,13 @@ describe('diagnostics route contract', () => {
     expect(statusRoute).toContain("hasPartnerScopedPermission(req.user, 'diagnostics.write')");
 
     const signStart = source.indexOf("diagnosticsRouter.post('/referrals/:id/results/sign'");
-    const signEnd = source.indexOf("diagnosticsRouter.post('/referrals/:id/results/amend'", signStart);
+    const signEnd = source.indexOf('\n});', signStart) + 4;
     const signRoute = source.slice(signStart, signEnd);
     expect(signRoute).toContain("hasPartnerScopedPermission(req.user, 'diagnostics.write')");
     expect(signRoute).toContain("hasPartnerScopedPermission(req.user, 'lab.write')");
 
     const amendStart = source.indexOf("diagnosticsRouter.post('/referrals/:id/results/amend'");
-    const amendEnd = source.indexOf("diagnosticsRouter.post('/referrals/:id/comments'", amendStart);
+    const amendEnd = source.indexOf('\n});', amendStart) + 4;
     const amendRoute = source.slice(amendStart, amendEnd);
     expect(amendRoute).toContain("hasPartnerScopedPermission(req.user, 'diagnostics.write')");
 
