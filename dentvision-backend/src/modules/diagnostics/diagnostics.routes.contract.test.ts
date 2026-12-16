@@ -363,6 +363,11 @@ describe('diagnostics route contract', () => {
     expect(fileDeleteRoute).toContain('resolveCenterBookingAccess(req.user, String(referral.centerId))');
     expect(fileDeleteRoute).toContain('centerReferralIds.includes(file.referralId)');
 
+    const commentsStart = source.indexOf("diagnosticsRouter.post('/referrals/:id/comments'");
+    const commentsEnd = source.indexOf("diagnosticsRouter.get('/dashboard'", commentsStart);
+    const commentsRoute = source.slice(commentsStart, commentsEnd);
+    expect(commentsRoute).toContain("access.permissions.includes('diagnostics.write')");
+    expect(commentsRoute).toContain("hasPartnerScopedPermission(req.user, 'lab.write')");
     expect(source).toContain("diagnosticsRouter.post('/referrals/:id/comments', requireReferralAccess(true)");
     expect(source).toContain("diagnosticsRouter.post('/referrals/:id/files/upload', requireReferralAccess(true)");
     expect(source).toContain("diagnosticsRouter.post('/referrals/:id/results/sign', requireReferralAccess(true)");
