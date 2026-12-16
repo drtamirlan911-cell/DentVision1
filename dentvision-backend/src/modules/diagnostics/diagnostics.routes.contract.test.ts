@@ -314,11 +314,15 @@ describe('diagnostics route contract', () => {
     const modalityRoute = source.slice(modalityStart, modalityEnd);
     expect(modalityRoute).toContain('resolveCenterBookingAccess(req.user, centerId)');
     expect(modalityRoute).toContain('resolveDiagnosticCenterReferralIds(centerId, centerAccess)');
+    expect(modalityRoute).toContain("centerAccess.permissions.includes('diagnostics.write')");
+    expect(modalityRoute).toContain('hasPartnerManagementSuffix(worklistManagerRoles, false)');
     expect(modalityRoute.indexOf('scopedReferralIds.includes(referralId)')).toBeLessThan(modalityRoute.indexOf('prisma.referral.update'));
 
     const cashierStart = source.indexOf("diagnosticsRouter.post('/centers/:id/cashier/collect'");
     const cashierEnd = source.indexOf("diagnosticsRouter.delete('/referrals/:id'", cashierStart);
     const cashierRoute = source.slice(cashierStart, cashierEnd);
+    expect(cashierRoute).toContain("centerAccess.permissions.includes('diagnostics.read')");
+    expect(cashierRoute).toContain("centerAccess.permissions.includes('billing.manage')");
     expect(cashierRoute).toContain('resolveCenterBookingAccess(req.user, centerId)');
     expect(cashierRoute).toContain('resolveDiagnosticCenterReferralIds(centerId, centerAccess)');
     expect(cashierRoute.indexOf('scopedReferralIds.includes(referralId)')).toBeLessThan(cashierRoute.indexOf('prisma.referral.updateMany'));
@@ -336,6 +340,11 @@ describe('diagnostics route contract', () => {
     expect(source).toContain("diagnosticsRouter.get('/referrals/:id', requireReferralAccess(true)");
     expect(source).toContain("diagnosticsRouter.post('/referrals/:id/status', requireReferralAccess(true)");
     expect(source).toContain("diagnosticsRouter.post('/referrals/:id/mark-paid', requireReferralAccess(true)");
+    const markPaidStart = source.indexOf("diagnosticsRouter.post('/referrals/:id/mark-paid'");
+    const markPaidEnd = source.indexOf("diagnosticsRouter.post('/centers/:id/cashier/collect'", markPaidStart);
+    const markPaidRoute = source.slice(markPaidStart, markPaidEnd);
+    expect(markPaidRoute).toContain("centerAccess.permissions.includes('diagnostics.read')");
+    expect(markPaidRoute).toContain("centerAccess.permissions.includes('billing.manage')");
   });
 
   it('lists center personnel only to managers in the active diagnostic-center context', () => {
