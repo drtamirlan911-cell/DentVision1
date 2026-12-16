@@ -49,3 +49,23 @@ export function canRemoveOrganizationMembers(roleKeys: unknown): boolean {
   ]);
   return normalizedRoles.some((role) => removableBy.has(role));
 }
+
+const DIAGNOSTIC_EQUIPMENT_MANAGER_ROLE_KEYS = new Set([
+  'DIAGNOSTIC_OWNER', 'DIAGNOSTIC_ADMIN', 'DIAGNOSTIC_MANAGER',
+  'OWNER', 'ADMIN', 'MANAGER', 'DIRECTOR',
+  'ORG_OWNER', 'ORG_ADMIN', 'ORG_MANAGER', 'ORG_DIRECTOR',
+  'DIAGNOSTIC_DIRECTOR',
+]);
+
+/** Equipment/pricing catalogue writes need a management role and scoped diagnostics.manage. */
+export function canManageDiagnosticEquipmentCatalog(
+  roleKey: unknown,
+  hasDiagnosticsManagePermission: boolean,
+  isSuperadmin = false,
+): boolean {
+  if (isSuperadmin) return true;
+  if (!hasDiagnosticsManagePermission) return false;
+  const normalized = String(roleKey ?? '').trim().replace(/\./g, '_').toUpperCase();
+  if (normalized.startsWith('PLATFORM_')) return false;
+  return DIAGNOSTIC_EQUIPMENT_MANAGER_ROLE_KEYS.has(normalized);
+}
