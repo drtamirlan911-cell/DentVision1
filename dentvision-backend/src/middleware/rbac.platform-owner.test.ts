@@ -103,8 +103,8 @@ describe('platform owner / tenant role boundary', () => {
     expect(ownerOnlyNext).not.toHaveBeenCalled();
   });
 
-  it('does not let a clinic OWNER enter platform administration', () => {
-    const req = request('OWNER');
+  it.each(['OWNER', 'PLATFORM_OWNER'])('does not let %s enter Super Admin operations', (role) => {
+    const req = request(role);
     const res = response();
     const next = vi.fn();
 
