@@ -332,6 +332,12 @@ describe('diagnostics route contract', () => {
     const accessMiddleware = source.slice(accessStart, accessEnd);
     expect(accessMiddleware).toContain('resolveCenterBookingAccess(req.user, referral.centerId)');
     expect(accessMiddleware).toContain("centerAccess.permissions.includes('diagnostics.read')");
+    const partnerPermissionStart = source.indexOf('async function hasPartnerScopedPermission');
+    const partnerPermissionEnd = source.indexOf('async function hasDiagnosticCenterPermission', partnerPermissionStart);
+    const partnerPermissionHelper = source.slice(partnerPermissionStart, partnerPermissionEnd);
+    expect(partnerPermissionHelper).toContain("organizationType || '').toUpperCase() === 'DIAGNOSTIC_CENTER'");
+    expect(partnerPermissionHelper).toContain('resolveCenterBookingAccess(user, centerId)');
+    expect(partnerPermissionHelper).toContain('access.permissions.includes(permission)');
     expect(accessMiddleware).toContain("hasPartnerScopedPermission(req.user, 'lab.read')");
     expect(accessMiddleware).toContain('resolveDiagnosticCenterReferralIds(referral.centerId, centerAccess)');
     const scopedAccessCheck = accessMiddleware.indexOf('scopedReferralIds.includes(String(id))');
