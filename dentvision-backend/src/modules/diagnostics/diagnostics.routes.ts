@@ -412,6 +412,16 @@ async function hasPartnerScopedPermission(
   return partnerRoleKeysHavePermission(await activePartnerRoleKeys(user), permission);
 }
 
+async function hasDiagnosticCenterPermission(
+  user: AuthRequest['user'],
+  centerId: string,
+  permission: string,
+): Promise<boolean> {
+  if (!user || !centerId) return false;
+  const access = await resolveCenterBookingAccess(user, centerId);
+  return Boolean(access && (access.permissions.includes(permission) || access.permissions.includes('*')));
+}
+
 /**
  * Monetary and settlement details require billing.read. The boolean `paid`
  * remains visible as an operational work-queue signal; timestamps and amounts
@@ -932,7 +942,7 @@ diagnosticsRouter.get('/lab-tests', async (req: AuthRequest, res) => {
 diagnosticsRouter.patch('/centers/:id/pricing', async (req: AuthRequest, res) => {
   try {
     if (!sameOrgContext(req.user, 'DiagnosticCenter', req.params.id)) return res.status(403).json({ ok: false, error: 'Нет доступа к центру' });
-    if (!(await canManagePartnerCatalog(req.user))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для управления услугами' });
+    if (!(await hasDiagnosticCenterPermission(req.user, String(req.params.id), 'diagnostics.manage'))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для управления услугами' });
     const studies = Array.isArray(req.body?.studies) ? req.body.studies : [];
     const ids = studies.map((x: any) => String(x?.id || '')).filter(Boolean);
     if (!ids.length) return res.json({ ok: true, data: [] } satisfies ApiResponse);
@@ -947,7 +957,7 @@ diagnosticsRouter.patch('/centers/:id/pricing', async (req: AuthRequest, res) =>
 diagnosticsRouter.post('/centers/:id/pricing', async (req: AuthRequest, res) => {
   try {
     if (!sameOrgContext(req.user, 'DiagnosticCenter', req.params.id)) return res.status(403).json({ ok: false, error: 'Нет доступа к центру' });
-    if (!(await canManagePartnerCatalog(req.user))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для управления услугами' });
+    if (!(await hasDiagnosticCenterPermission(req.user, String(req.params.id), 'diagnostics.manage'))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для управления услугами' });
     const name = String(req.body?.name || '').trim();
     const category = String(req.body?.category || '').toUpperCase();
     if (!name || !category) return res.status(400).json({ ok: false, error: 'Название и категория обязательны' });
@@ -1006,7 +1016,7 @@ diagnosticsRouter.post('/centers/:id/modalities', async (req: AuthRequest, res) 
   try {
     const centerId = String(req.params.id);
     if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId)) return res.status(403).json({ ok: false, error: 'Нет доступа к оборудованию центра' });
-    if (!(await canManagePartnerCatalog(req.user))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для управления оборудованием' });
+    if (!(await hasDiagnosticCenterPermission(req.user, centerId, 'diagnostics.manage'))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для управления оборудованием' });
     const name = String(req.body?.name || '').trim();
     const kind = String(req.body?.kind || '').trim().toUpperCase();
     const aeTitle = String(req.body?.aeTitle || '').trim().toUpperCase();
@@ -1035,7 +1045,7 @@ diagnosticsRouter.patch('/centers/:id/modalities/:modalityId', async (req: AuthR
     const centerId = String(req.params.id);
     const modalityId = String(req.params.modalityId);
     if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId)) return res.status(403).json({ ok: false, error: 'Нет доступа к оборудованию центра' });
-    if (!(await canManagePartnerCatalog(req.user))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для управления оборудованием' });
+    if (!(await hasDiagnosticCenterPermission(req.user, centerId, 'diagnostics.manage'))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для управления оборудованием' });
     const patch: Record<string, unknown> = {};
     if ('name' in req.body) patch.name = String(req.body.name || '').trim();
     if ('kind' in req.body) patch.kind = String(req.body.kind || '').trim().toUpperCase();
@@ -1399,9 +1409,12 @@ diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/modality', asyn
     const centerId = String(req.params.centerId);
     const referralId = String(req.params.referralId);
     if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId)) return res.status(403).json({ ok: false, error: 'Нет доступа к рабочей очереди центра' });
-    if (!(await canManagePartnerCatalog(req.user))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для назначения оборудования' });
     const centerAccess = await resolveCenterBookingAccess(req.user, centerId);
     if (!centerAccess) return res.status(403).json({ ok: false, error: 'Нет активного контекста диагностического центра' });
+    const worklistManagerRoles = await activePartnerRoleKeys(req.user);
+    const canManageWorklistEquipment = hasPartnerManagementSuffix(worklistManagerRoles, false)
+      && (centerAccess.permissions.includes('diagnostics.write') || centerAccess.permissions.includes('*'));
+    if (!canManageWorklistEquipment) return res.status(403).json({ ok: false, error: 'Недостаточно прав для назначения оборудования' });
     const scopedReferralIds = await resolveDiagnosticCenterReferralIds(centerId, centerAccess);
     if (scopedReferralIds && !scopedReferralIds.includes(referralId)) {
       return res.status(404).json({ ok: false, error: 'Исследование не найдено в активном филиале центра' });
@@ -1697,19 +1710,42 @@ diagnosticsRouter.post('/referrals/:id/status', requireReferralAccess(true), asy
 // Keep it separate from /status so COMPLETED and PAID cannot be conflated.
 diagnosticsRouter.post('/referrals/:id/mark-paid', requireReferralAccess(true), async (req: AuthRequest, res: any) => {
   try {
-    if (!(await canManagePartnerBilling(req.user))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для приёма оплаты' });
+    const referralScope = await prisma.referral.findUnique({
+      where: { id: String(req.params.id) },
+      select: { centerId: true, labId: true },
+    });
+    if (!referralScope) return res.status(404).json({ ok: false, error: 'Направление не найдено' });
+    const isCenterReferral = Boolean(referralScope.centerId)
+      && sameOrgContext(req.user, 'DiagnosticCenter', String(referralScope.centerId));
+    if (isCenterReferral) {
+      const centerAccess = await resolveCenterBookingAccess(req.user, String(referralScope.centerId));
+      if (!centerAccess
+        || !(centerAccess.permissions.includes('diagnostics.read') || centerAccess.permissions.includes('*'))
+        || !(centerAccess.permissions.includes('billing.manage') || centerAccess.permissions.includes('*'))) {
+        return res.status(403).json({ ok: false, error: 'Для приёма оплаты нужны права diagnostics.read и billing.manage' });
+      }
+    } else if (!(await canManagePartnerBilling(req.user))) {
+      return res.status(403).json({ ok: false, error: 'Недостаточно прав для приёма оплаты' });
+    }
     const cost = req.body?.cost === undefined ? undefined : Number(req.body.cost);
     if (cost !== undefined && (!Number.isFinite(cost) || cost < 0)) return res.status(400).json({ ok: false, error: 'Некорректная стоимость' });
     const won = await claimReferralPaid(req.params.id, { paid: true, paidAt: new Date(), ...(cost !== undefined ? { cost } : {}),  });
     if (!won) return res.status(409).json({ ok: false, error: 'Направление уже оплачено' });
     const data = await prisma.referral.findUnique({ where: { id: req.params.id } });
-    return res.json({ ok: true, data } satisfies ApiResponse);
+    const isPartnerReferral = Boolean(referralScope.centerId || referralScope.labId);
+    const access = isPartnerReferral
+      ? {
+          canReadClinical: false,
+          canReadFinance: await hasPartnerScopedPermission(req.user, 'billing.read'),
+          canReadFiles: await hasPartnerScopedPermission(req.user, 'files.read'),
+        }
+      : { canReadClinical: true, canReadFinance: true, canReadFiles: true };
+    return res.json({ ok: true, data: isPartnerReferral && data ? redactPartnerReferralForList(data, access) : data } satisfies ApiResponse);
   } catch (e: any) { return res.status(400).json({ ok: false, error: e.message } satisfies ApiResponse); }
 });
 diagnosticsRouter.post('/centers/:id/cashier/collect', async (req: AuthRequest, res: any) => {
   try {
     if (!sameOrgContext(req.user, 'DiagnosticCenter', req.params.id)) return res.status(403).json({ ok: false, error: 'Нет доступа к центру' });
-    if (!(await canManagePartnerBilling(req.user))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для приёма оплаты' });
     const centerId = String(req.params.id);
     const centerAccess = await resolveCenterBookingAccess(req.user, centerId);
     if (!centerAccess) return res.status(403).json({ ok: false, error: 'Нет активного контекста диагностического центра' });
@@ -1725,9 +1761,21 @@ diagnosticsRouter.post('/centers/:id/cashier/collect', async (req: AuthRequest, 
     }
     const referral = await prisma.referral.findUnique({ where: { id: referralId }, select: { id: true, centerId: true, labId: true } });
     if (!referral || referral.centerId !== req.params.id) return res.status(404).json({ ok: false, error: 'Направление центра не найдено' });
+    if (!(centerAccess.permissions.includes('diagnostics.read') || centerAccess.permissions.includes('*'))
+      || !(centerAccess.permissions.includes('billing.manage') || centerAccess.permissions.includes('*'))) {
+      return res.status(403).json({ ok: false, error: 'Для приёма оплаты нужны права diagnostics.read и billing.manage' });
+    }
     const claimed = await prisma.referral.updateMany({ where: { id: referralId, paid: false }, data: { cost, paid: true, paidAt: new Date() } });
     if (claimed.count !== 1) return res.status(409).json({ ok: false, error: 'Направление уже оплачено' });
-    return res.json({ ok: true, data: await prisma.referral.findUnique({ where: { id: referralId } }) } satisfies ApiResponse);
+    const updatedReferral = await prisma.referral.findUnique({ where: { id: referralId } });
+    return res.json({
+      ok: true,
+      data: updatedReferral ? redactPartnerReferralForList(updatedReferral, {
+        canReadClinical: false,
+        canReadFinance: true,
+        canReadFiles: false,
+      }) : null,
+    } satisfies ApiResponse);
   } catch (e: any) { return res.status(400).json({ ok: false, error: e.message } satisfies ApiResponse); }
 });
 diagnosticsRouter.post('/laboratories/:id/cashier/collect', async (req: AuthRequest, res: any) => {
