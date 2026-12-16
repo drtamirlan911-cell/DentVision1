@@ -19,8 +19,7 @@ describe('canManageOrganizationBranches', () => {
     expect(canManageOrganizationBranches(role, true)).toBe(false);
   });
 
-  it.each(['OWNER', 'ADMIN', 'DIAGNOSTIC_ADMIN', 'DIAGNOSTIC_OWNER'])
-    ('denies role-compatible identities without staff management permission: %s', (role) => {
+  it.each(['OWNER', 'ADMIN', 'DIAGNOSTIC_ADMIN', 'DIAGNOSTIC_OWNER'])('denies role-compatible identities without staff management permission: %s', (role) => {
       expect(canManageOrganizationBranches(role, false)).toBe(false);
     });
 });
