@@ -594,12 +594,15 @@ const referralInclude = {
   _count: { select: { comments: true } },
 };
 
-export async function listReferrals(opts: { clinicId?: string; doctorId?: string; centerId?: string; labId?: string; status?: string; patientId?: string; search?: string; branchIds?: string[]; limit?: number; offset?: number; }) {
+export async function listReferrals(opts: { clinicId?: string; doctorId?: string; centerId?: string; labId?: string; status?: string; patientId?: string; search?: string; branchIds?: string[]; referralIds?: string[]; limit?: number; offset?: number; }) {
   const where: any = {};
   if (opts.clinicId) where.clinicId = opts.clinicId;
   if (opts.doctorId) where.doctorId = opts.doctorId;
   if (opts.centerId) where.centerId = opts.centerId;
   if (opts.labId) where.labId = opts.labId;
+  // Branch-scoped partner referrals are passed as an explicit allow-list.
+  // An empty array intentionally returns no records.
+  if (opts.referralIds !== undefined) where.id = { in: opts.referralIds };
   if (opts.status) where.status = opts.status;
   if (opts.patientId) where.patientId = opts.patientId;
   if (opts.branchIds) where.branchId = { in: opts.branchIds };
@@ -1157,14 +1160,15 @@ export async function addComment(referralId: string, authorId: string, text: str
 
 // ─── Dashboard ───
 
-export async function getDashboardStats(scope: { clinicId?: string; centerId?: string; labId?: string; branchIds?: string[] } = {}) {
-  const { clinicId, centerId, labId, branchIds } = scope;
+export async function getDashboardStats(scope: { clinicId?: string; centerId?: string; labId?: string; branchIds?: string[]; referralIds?: string[] } = {}) {
+  const { clinicId, centerId, labId, branchIds, referralIds } = scope;
   const where: any = {};
   if (clinicId) where.clinicId = clinicId;
   if (centerId) where.centerId = centerId;
   if (labId) where.labId = labId;
-  // An empty list is an explicit deny-all scope, not an omitted filter.
+  // Empty branch/referral allow-lists are explicit deny-all scopes.
   if (branchIds !== undefined) where.branchId = { in: branchIds };
+  if (referralIds !== undefined) where.id = { in: referralIds };
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const [total, todayCount, pending, completed, overdue, recent] = await Promise.all([
     prisma.referral.count({ where }),
