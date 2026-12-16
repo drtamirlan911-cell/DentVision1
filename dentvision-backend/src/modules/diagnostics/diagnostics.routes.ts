@@ -1671,6 +1671,9 @@ diagnosticsRouter.post('/referrals/:id/status', requireReferralAccess(true), asy
       options = { expectedStatus: referral.status };
     }
     if (isCenterActor) {
+      if (!(await hasPartnerScopedPermission(req.user, 'diagnostics.write'))) {
+        return res.status(403).json({ ok: false, error: 'Изменение этапов исследования требует diagnostics.write' } satisfies ApiResponse);
+      }
       const roleKeys = await activePartnerRoleKeys(req.user);
       let isAssignedRadiologist = false;
       if (status === 'DELIVERED' && referral.radiologistId && roleKeys.some((key) => ['radiologist', 'diagnostic_radiologist'].includes(String(key).toLowerCase()))) {
@@ -2147,6 +2150,9 @@ diagnosticsRouter.post('/referrals/:id/results/amend', requireReferralAccess(tru
     if (!referral.centerId || !sameOrgContext(req.user, 'DiagnosticCenter', referral.centerId)) {
       return res.status(403).json({ ok: false, error: 'Исправлять заключение может только диагностический центр, выпустивший его.' } satisfies ApiResponse);
     }
+    if (!(await hasPartnerScopedPermission(req.user, 'diagnostics.write'))) {
+      return res.status(403).json({ ok: false, error: 'Исправление заключения требует diagnostics.write' } satisfies ApiResponse);
+    }
     const assignedRadiologist = referral.radiologistId
       ? await prisma.radiologist.findFirst({
           where: { id: referral.radiologistId, centerId: referral.centerId, userId: req.user!.id, active: true },
@@ -2208,9 +2214,16 @@ diagnosticsRouter.post('/referrals/:id/results/sign', requireReferralAccess(true
     const diagnosticPartnerAccess = referral.centerId ? sameOrgContext(req.user, 'DiagnosticCenter', referral.centerId) : false;
     const laboratoryPartnerAccess = referral.labId ? sameOrgContext(req.user, 'Laboratory', referral.labId) : false;
     const partnerAccess = diagnosticPartnerAccess || laboratoryPartnerAccess;
+    const diagnosticCanWrite = diagnosticPartnerAccess
+      ? await hasPartnerScopedPermission(req.user, 'diagnostics.write')
+      : false;
+    const labCanWrite = laboratoryPartnerAccess
+      ? await hasPartnerScopedPermission(req.user, 'lab.write')
+      : false;
     const partnerCanSign = diagnosticPartnerAccess
       ? Boolean(
-          referral.radiologistId
+          diagnosticCanWrite
+          && referral.radiologistId
           && await prisma.radiologist.findFirst({
             where: { id: referral.radiologistId, centerId: referral.centerId!, userId: req.user!.id, active: true },
             select: { id: true },
@@ -2218,7 +2231,7 @@ diagnosticsRouter.post('/referrals/:id/results/sign', requireReferralAccess(true
           && await hasScopedPartnerSignerRole(req.user!, DIAGNOSTIC_RESULT_SIGNER_ROLE_KEYS),
         )
       : laboratoryPartnerAccess
-        ? await hasScopedPartnerSignerRole(req.user!, LAB_RESULT_SIGNER_ROLE_KEYS)
+        ? Boolean(labCanWrite && await hasScopedPartnerSignerRole(req.user!, LAB_RESULT_SIGNER_ROLE_KEYS))
         : false;
     if (!clinicAccess && !partnerAccess) return res.status(403).json({ ok: false, error: 'Нет доступа к направлению' } satisfies ApiResponse);
     if (!clinicAccess && partnerAccess && !partnerCanSign) return res.status(403).json({ ok: false, error: 'Недостаточно прав для подписания результата' } satisfies ApiResponse);
