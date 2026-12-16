@@ -106,7 +106,7 @@ describe('center-owned direct and walk-in acquisition contracts', () => {
     expect(route).toContain('privacyNoticeAcceptedAt: new Date()');
     expect(PUBLIC_UI_SOURCE).toContain('checked={privacyNoticeAccepted}');
     expect(PUBLIC_UI_SOURCE).toContain('href="/privacy"');
-    expect(route).toContain('resolvePublicCenterBookingBranch(centerId)');
+    expect(route).toContain('resolvePublicCenterBookingBranch(centerId, requestedBranchId)');
     expect(route).toContain('branchId: branchResolution.branchId');
     expect(route).not.toContain('clinicId');
   });
@@ -170,7 +170,8 @@ describe('diagnostic booking branch isolation', () => {
   it('routes public booking to the sole/default branch and refuses ambiguous multi-branch centers', () => {
     expect(ACCESS_SOURCE).toContain('chooseDefaultActiveCenterBranch(branches)');
     expect(ACCESS_SOURCE).toContain("reason: 'BRANCH_REQUIRED'");
-    expect(BOOKING_ROUTES).toContain('resolvePublicCenterBookingBranch(centerId)');
-    expect(BOOKING_ROUTES).toContain('Для центра с несколькими филиалами необходимо назначить основной филиал');
+    expect(BOOKING_ROUTES).toContain('resolvePublicCenterBookingBranch(centerId, requestedBranchId)');
+    expect(BOOKING_ROUTES).toContain('Выберите филиал диагностического центра для записи');
+    expect(BOOKING_ROUTES).toContain('Выбранный филиал больше недоступен');
   });
 });
