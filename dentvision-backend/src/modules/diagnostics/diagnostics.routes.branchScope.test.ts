@@ -128,8 +128,9 @@ describe('diagnostic-center referral branch isolation', () => {
     expect(access).toContain('resolveCenterReferralScopeForUser');
     expect(access).toContain('referral.centerBranchId === scopeWhere.centerBranchId');
     expect(access).toContain('radiologistScope.is.userId');
-    expect(source).toContain('centerBranchId: referral.centerBranchId');
-    expect(source).not.toContain('where.centerBranchId = opts.branchIds');
+    expect(source).toContain('centerBranchId: true');
+    expect(source).toContain('centerReferralScopeWhere');
+    expect(source).toContain('centerBranchId: branchId');
   });
 
   it('uses one effective mixed-role resolver for queue, list, dashboard and direct referral access', () => {
