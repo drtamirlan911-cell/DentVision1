@@ -61,7 +61,7 @@ export default function OrganizationBranchesTab() {
 
   const selectedBranch = useMemo(() => branches.find(b => b.id === selected) || null, [branches, selected])
   const isDiagnosticCenter = String(organization?.type || '').toUpperCase() === 'DIAGNOSTIC_CENTER'
-  useEffect(() => { setOnlineSchedule(scheduleFromBranch(selectedBranch)) }, [selectedBranch?.id, selectedBranch?.settings])
+  useEffect(() => { setOnlineSchedule(scheduleFromBranch(selectedBranch)) }, [selectedBranch])
 
   const load = async () => {
     setBusy(true)
