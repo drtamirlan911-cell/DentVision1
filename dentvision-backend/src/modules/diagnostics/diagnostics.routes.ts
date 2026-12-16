@@ -1174,6 +1174,94 @@ diagnosticsRouter.get('/centers/:centerId/worklist/:referralId', async (req: Aut
   }
 });
 
+diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/branch', async (req: AuthRequest, res) => {
+  try {
+    const centerId = String(req.params.centerId);
+    const referralId = String(req.params.referralId);
+    if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId)) {
+      return res.status(403).json({ ok: false, error: 'Нет доступа к диагностическому центру' });
+    }
+
+    const roleKeys = req.user?.role === 'SUPERADMIN' ? [] : await activePartnerRoleKeys(req.user);
+    if (req.user?.role !== 'SUPERADMIN' && !canManageDiagnosticCenterTeamRoleKeys(roleKeys)) {
+      return res.status(403).json({ ok: false, error: 'Назначать филиал направлению может только владелец, администратор или управляющий центра' });
+    }
+
+    const centerAccess = req.user?.role === 'SUPERADMIN'
+      ? null
+      : await resolveCenterBookingAccess(req.user, centerId);
+    if (req.user?.role !== 'SUPERADMIN' && (
+      !centerAccess
+      || !centerAccess.permissions.includes('staff.read')
+      || !centerAccess.permissions.includes('diagnostics.write')
+    )) {
+      return res.status(403).json({ ok: false, error: 'Недостаточно эффективных прав для назначения филиала направлению' });
+    }
+    if (centerAccess?.scope === 'assigned') {
+      return res.status(403).json({ ok: false, error: 'Рентгенолог может работать только с назначенными исследованиями' });
+    }
+
+    const requestedBranchId = String(req.body?.centerBranchId || '').trim();
+    let branchId: string | null;
+    if (centerAccess?.scope === 'branch') {
+      if (requestedBranchId && requestedBranchId !== centerAccess.branchId) {
+        return res.status(403).json({ ok: false, error: 'Управляющий может назначать направления только в свой филиал' });
+      }
+      branchId = centerAccess.branchId;
+    } else {
+      const resolution = await resolvePublicCenterBookingBranch(centerId, requestedBranchId || undefined);
+      if (!resolution.ok) {
+        return res.status(400).json({
+          ok: false,
+          error: resolution.reason === 'BRANCH_REQUIRED'
+            ? 'Укажите филиал диагностического центра'
+            : 'Выбранный филиал не относится к этому центру или уже неактивен',
+          code: resolution.reason === 'BRANCH_REQUIRED' ? 'CENTER_BRANCH_REQUIRED' : 'CENTER_BRANCH_INVALID',
+        } satisfies ApiResponse);
+      }
+      branchId = resolution.branchId;
+    }
+    if (!branchId) {
+      return res.status(409).json({ ok: false, error: 'У центра нет активного филиала. Создайте филиал перед распределением направления.' });
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const referral = await tx.referral.findFirst({
+        where: { id: referralId, centerId },
+        select: { id: true, centerBranchId: true, status: true, operatorId: true, radiologistId: true },
+      });
+      if (!referral) return { kind: 'not_found' as const };
+      if (referral.centerBranchId === branchId) return { kind: 'unchanged' as const };
+      if (referral.centerBranchId) return { kind: 'already_assigned' as const };
+      if (referral.operatorId || referral.radiologistId) return { kind: 'staff_already_assigned' as const };
+      if (!['SENT', 'ACCEPTED', 'SCHEDULED', 'PATIENT_ARRIVED', 'IN_PROGRESS'].includes(String(referral.status))) {
+        return { kind: 'invalid_status' as const };
+      }
+      const updated = await tx.referral.updateMany({
+        where: { id: referralId, centerId, centerBranchId: null },
+        data: { centerBranchId: branchId },
+      });
+      if (updated.count !== 1) return { kind: 'conflict' as const };
+      await auditFromReq(req, {
+        action: 'diagnostics.referral.center_branch.assign',
+        entity: 'referral',
+        entityId: referralId,
+        details: { centerBranchId: branchId },
+      }, tx);
+      return { kind: 'updated' as const };
+    });
+
+    if (result.kind === 'not_found') return res.status(404).json({ ok: false, error: 'Направление не найдено в этом центре' });
+    if (result.kind === 'already_assigned') return res.status(409).json({ ok: false, error: 'Филиал направления уже назначен. Перенос требует отдельной операции.' });
+    if (result.kind === 'staff_already_assigned') return res.status(409).json({ ok: false, error: 'Нельзя менять филиал после назначения сотрудников. Сначала снимите назначения.' });
+    if (result.kind === 'invalid_status') return res.status(409).json({ ok: false, error: 'Для этого статуса нельзя менять филиал направления' });
+    if (result.kind === 'conflict') return res.status(409).json({ ok: false, error: 'Направление одновременно изменено другим сотрудником. Обновите карточку.' });
+    return res.json({ ok: true, data: { referralId, centerBranchId: branchId, unchanged: result.kind === 'unchanged' } } satisfies ApiResponse);
+  } catch (error: any) {
+    return res.status(400).json({ ok: false, error: error?.message || 'Не удалось назначить филиал направлению' } satisfies ApiResponse);
+  }
+});
+
 diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/assignees', async (req: AuthRequest, res) => {
   try {
     const centerId = String(req.params.centerId);
