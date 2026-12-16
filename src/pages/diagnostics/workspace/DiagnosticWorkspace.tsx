@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/ds/Badge'
 import { Tabs } from '@/components/ui/ds/Misc'
 import { countAwaitingAction, countByPhase, type PhaseId } from '@/lib/referralStatus'
 import { selectWorkspaceContext } from '@/lib/workspaceContext'
+import { resolveDiagnosticWorkspaceEntityId } from '@/lib/diagnosticsWorkspaceContext'
 import { getWorkspaceNavigationGroups, resolveWorkspaceTab } from '@/lib/workspaceNavigation'
 import { isDiagnosticsWorkspaceScope, resolveDiagnosticsWorkspaceKind } from '@/lib/diagnosticsWorkspacePresentation'
 import { queryKeys } from '@/queries/keys'
@@ -133,7 +134,12 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
   useEffect(() => {
     if (contextualOrgId) {
       if (contextualOrgAuthorized) {
-        if (orgId !== contextualOrgId) setOrgId(contextualOrgId)
+        const entityId = resolveDiagnosticWorkspaceEntityId({
+          isOwnWorkspace: isOwnOrg && !isSuperadmin,
+          legacyScopeId: ownOrgId,
+          requestedEntityId: contextualOrgId,
+        })
+        if (orgId !== entityId) setOrgId(entityId)
       } else if (orgId && !isOwnOrg && !isSuperadmin) {
         setOrgId('')
       }
