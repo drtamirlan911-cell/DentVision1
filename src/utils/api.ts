@@ -945,6 +945,7 @@ export async function markDiagnosticReferralPaid(id: string, payload?: { cost?: 
 export async function getDiagnosticsCenterDashboard(centerId: string): Promise<any> { return getDiagnosticsDashboard({ centerId }); }
 export async function getDiagnosticCenters(search?: string, city?: string): Promise<any> { const q = new URLSearchParams(); if (search) q.set('search', search); if (city) q.set('city', city); return apiRequest(`/api/diagnostics/centers?${q}`); }
 export async function getDiagnosticCenter(id: string): Promise<any> { return apiRequest(`/api/diagnostics/centers/${id}`); }
+export async function getDiagnosticCenterBranches(id: string): Promise<any> { return apiRequest(`/api/diagnostics/centers/${encodeURIComponent(id)}/branches`); }
 export async function createDiagnosticCenter(data: any): Promise<any> { return apiRequest('/api/diagnostics/centers', { method: 'POST', body: JSON.stringify(data) }); }
 export async function updateDiagnosticCenter(id: string, data: any): Promise<any> { return apiRequest(`/api/diagnostics/centers/${id}`, { method: 'PATCH', body: JSON.stringify(data) }); }
 export async function getDiagnosticLaboratories(search?: string): Promise<any> { const q = search ? `?search=${search}` : ''; return apiRequest(`/api/diagnostics/laboratories${q}`); }
