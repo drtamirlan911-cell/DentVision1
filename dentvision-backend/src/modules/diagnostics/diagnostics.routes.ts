@@ -1424,8 +1424,15 @@ diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/modality', asyn
     const centerId = String(req.params.centerId);
     const referralId = String(req.params.referralId);
     if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId)) return res.status(403).json({ ok: false, error: 'Нет доступа к рабочей очереди центра' });
-    if (!(await canManagePartnerCatalog(req.user))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для назначения оборудования' });
-    const referral = await prisma.referral.findFirst({ where: { id: referralId, centerId }, select: { id: true, centerBranchId: true } });
+    const roleKeys = await activePartnerRoleKeys(req.user);
+    if (req.user?.role !== 'SUPERADMIN' && !canManageDiagnosticCenterTeamRoleKeys(roleKeys)) {
+      return res.status(403).json({ ok: false, error: 'Назначать оборудование может только владелец, администратор или управляющий центра' });
+    }
+    const centerAccess = req.user?.role === 'SUPERADMIN' ? null : await resolveCenterBookingAccess(req.user, centerId);
+    if (req.user?.role !== 'SUPERADMIN' && !centerAccess?.permissions.includes('diagnostics.write')) {
+      return res.status(403).json({ ok: false, error: 'Для назначения оборудования требуется эффективное право diagnostics.write' });
+    }
+    const referral = await prisma.referral.findFirst({ where: { id: referralId, centerId }, select: { id: true, centerBranchId: true, radiologistId: true } });
     if (!referral) return res.status(404).json({ ok: false, error: 'Исследование не найдено в очереди этого центра' });
     if (!(await canAccessCenterReferralInScope(req.user, referral))) {
       return res.status(403).json({ ok: false, error: 'Нет доступа к филиалу исследования' });
@@ -1747,7 +1754,24 @@ diagnosticsRouter.post('/referrals/:id/status', requireReferralAccess(true), asy
 // Keep it separate from /status so COMPLETED and PAID cannot be conflated.
 diagnosticsRouter.post('/referrals/:id/mark-paid', requireReferralAccess(true), async (req: AuthRequest, res: any) => {
   try {
-    if (!(await canManagePartnerBilling(req.user))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для приёма оплаты' });
+    const referralForPayment = await prisma.referral.findUnique({
+      where: { id: String(req.params.id) },
+      select: { id: true, centerId: true, centerBranchId: true, radiologistId: true },
+    });
+    if (!referralForPayment) return res.status(404).json({ ok: false, error: 'Направление не найдено' });
+    if (referralForPayment.centerId) {
+      const centerAccess = req.user?.role === 'SUPERADMIN'
+        ? null
+        : await resolveCenterBookingAccess(req.user, referralForPayment.centerId);
+      if (req.user?.role !== 'SUPERADMIN' && !centerAccess?.permissions.includes('billing.manage')) {
+        return res.status(403).json({ ok: false, error: 'Для приёма оплаты требуется эффективное право billing.manage' });
+      }
+      if (!(await canAccessCenterReferralInScope(req.user, referralForPayment))) {
+        return res.status(403).json({ ok: false, error: 'Нет доступа к оплате направления в этом филиале' });
+      }
+    } else if (!(await canManagePartnerBilling(req.user))) {
+      return res.status(403).json({ ok: false, error: 'Недостаточно прав для приёма оплаты' });
+    }
     const cost = req.body?.cost === undefined ? undefined : Number(req.body.cost);
     if (cost !== undefined && (!Number.isFinite(cost) || cost < 0)) return res.status(400).json({ ok: false, error: 'Некорректная стоимость' });
     const won = await claimReferralPaid(req.params.id, { paid: true, paidAt: new Date(), ...(cost !== undefined ? { cost } : {}),  });
@@ -1759,13 +1783,24 @@ diagnosticsRouter.post('/referrals/:id/mark-paid', requireReferralAccess(true), 
 diagnosticsRouter.post('/centers/:id/cashier/collect', async (req: AuthRequest, res: any) => {
   try {
     if (!sameOrgContext(req.user, 'DiagnosticCenter', req.params.id)) return res.status(403).json({ ok: false, error: 'Нет доступа к центру' });
-    if (!(await canManagePartnerBilling(req.user))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для приёма оплаты' });
+    const centerAccess = req.user?.role === 'SUPERADMIN'
+      ? null
+      : await resolveCenterBookingAccess(req.user, String(req.params.id));
+    if (req.user?.role !== 'SUPERADMIN' && !centerAccess?.permissions.includes('billing.manage')) {
+      return res.status(403).json({ ok: false, error: 'Для приёма оплаты требуется эффективное право billing.manage' });
+    }
     const referralId = String(req.body?.referralId || '');
     const cost = Number(req.body?.cost);
     const platformFee = undefined;
     if (!referralId || !Number.isFinite(cost) || cost <= 0) return res.status(400).json({ ok: false, error: 'Некорректные данные оплаты' });
-    const referral = await prisma.referral.findUnique({ where: { id: referralId }, select: { id: true, centerId: true, labId: true } });
+    const referral = await prisma.referral.findUnique({
+      where: { id: referralId },
+      select: { id: true, centerId: true, centerBranchId: true, radiologistId: true, labId: true },
+    });
     if (!referral || referral.centerId !== req.params.id) return res.status(404).json({ ok: false, error: 'Направление центра не найдено' });
+    if (!(await canAccessCenterReferralInScope(req.user, referral))) {
+      return res.status(403).json({ ok: false, error: 'Нет доступа к оплате направления в этом филиале' });
+    }
     const claimed = await prisma.referral.updateMany({ where: { id: referralId, paid: false }, data: { cost, paid: true, paidAt: new Date() } });
     if (claimed.count !== 1) return res.status(409).json({ ok: false, error: 'Направление уже оплачено' });
     return res.json({ ok: true, data: await prisma.referral.findUnique({ where: { id: referralId } }) } satisfies ApiResponse);
