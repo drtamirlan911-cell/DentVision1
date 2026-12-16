@@ -1,3 +1,17 @@
+# Current continuation checkpoint — 2026-12-16 (DentVision1 / PR #369)
+
+- Canonical repository: `drtamirlan911-cell/DentVision1`. Active integration line: PR **#369**, branch `fix/diagnostic-workspace-team-scope-20261216` → `main`. Do not resume the superseded PR #364 pointer below; #364 has already merged.
+- Main baseline for PR #369: `c1fd82ac697537e358726b82b05950559dedc6b7`. Latest implementation checkpoint before this documentation refresh: `18735df7a4abb6981593c6704c7667dff5a7d49a`. `main` has not been modified by this work.
+- PR #369 now contains the diagnostic-center team scope hardening: branch-filtered worklists, referral detail and assignment mutations; explicit booking/referral branch mapping; branch membership checks for assigned operators/radiologists; and a single-active-branch fallback for legacy unlinked referrals. A multi-branch E2E case verifies that a second branch cannot read or reassign a referral assigned to the first branch.
+- CI setup now explicitly applies `20260911_diagnostic_booking_referral_link`; without it, the isolated E2E database failed with PostgreSQL `42P01` because the raw bridge table is not represented as a Prisma model.
+- The narrow security fix from stale PR #367 is ported into #369: `PLATFORM_OWNER` is denied on tenant-scoped `/api/bi/dashboard`; dedicated aggregate platform routes remain governed by `requirePlatformAdmin`. Do not merge stale PR #367 wholesale.
+- Verification on the previous candidate `262d669148628de1dfde50e35c72820fcc7816e1`: unit/lint jobs, Quality Gate and RB-034 passed; core E2E reported 276 passed, 5 skipped, 1 failed. The failure was traced to the missing bridge-table migration in the E2E setup. The migration, legacy single-branch/assigned-staff scope, and explicit two-branch regression test have since been added; the new exact-head run must be inspected before merge.
+- Vercel Preview was previously blocked by the account's daily free deployment cap (`api-deployments-free-per-day`); do not treat the older preview as verification of the current HEAD. Confirm a current preview or document the deployment-cap blocker.
+- PR #355 remains merged and its preservation branch `backup/pr355-preserve-20261212` is retained. Do not delete or rewrite it.
+- Release status: **not release-approved**. Complete exact-HEAD CI/E2E, RB-034, preview/deployment and visual role-workspace checks before merging. The older sections below are historical records, not active branch instructions.
+
+---
+
 # Current continuation checkpoint — 2026-12-15 (PR #364 exact verification)
 
 - Canonical repository: `drtamirlan911-cell/DentVision1`; continue only on PR **#364**, branch `feat/supplier-delivery-zone-mainline-20261212` → `main`.
