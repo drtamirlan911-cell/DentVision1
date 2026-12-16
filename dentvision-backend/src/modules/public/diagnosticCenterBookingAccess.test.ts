@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   centerBookingScopeWhere,
+  centerReferralScopeWhere,
   chooseDefaultActiveCenterBranch,
   choosePublicCenterBranch,
   hasCenterBookingWriteAccess,
@@ -55,6 +56,44 @@ describe('diagnostic center booking access scope', () => {
     };
     expect(centerBookingScopeWhere('center-1', branchAccess)).toEqual({ centerId: 'center-1', branchId: 'branch-2' });
     expect(centerBookingScopeWhere('center-1', ownerAccess)).toEqual({ centerId: 'center-1' });
+  });
+
+  it('uses centerBranchId rather than the clinic-owned branchId for clinic-originated referrals', () => {
+    const branchAccess: CenterBookingAccess = {
+      scope: 'branch',
+      organizationId: 'org-1',
+      branchId: 'center-branch-2',
+      roleKeys: ['DIAGNOSTIC_MANAGER'],
+      permissions: ['diagnostics.read', 'diagnostics.write'],
+    };
+    expect(centerReferralScopeWhere('center-1', branchAccess)).toEqual({
+      centerId: 'center-1',
+      centerBranchId: 'center-branch-2',
+    });
+  });
+
+  it('keeps radiologist referrals case-assigned, even when the role set includes a manager', () => {
+    const assignedAccess: CenterBookingAccess = {
+      scope: 'assigned',
+      organizationId: 'org-1',
+      userId: 'radiologist-7',
+      roleKeys: ['DIAGNOSTIC_MANAGER', 'RADIOLOGIST'],
+      permissions: ['diagnostics.read', 'diagnostics.write'],
+    };
+    expect(centerReferralScopeWhere('center-1', assignedAccess)).toEqual({
+      centerId: 'center-1',
+      radiologist: { is: { userId: 'radiologist-7', active: true } },
+    });
+  });
+
+  it('keeps owners at organization scope', () => {
+    const ownerAccess: CenterBookingAccess = {
+      scope: 'organization',
+      organizationId: 'org-1',
+      roleKeys: ['DIAGNOSTIC_OWNER'],
+      permissions: ['diagnostics.read', 'diagnostics.write'],
+    };
+    expect(centerReferralScopeWhere('center-1', ownerAccess)).toEqual({ centerId: 'center-1' });
   });
 
   it('allows an external customer to choose an active center branch explicitly', () => {
