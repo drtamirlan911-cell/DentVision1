@@ -75,7 +75,7 @@ function roleOptionForMember(role: string, isDiagnosticCenter: boolean, isDental
   return normalized
 }
 
-export function TeamTab({ config, orgId }: TabProps) {
+export function TeamTab({ config, orgId, centerId }: TabProps) {
   const toast = useToast()
   const queryClient = useQueryClient()
   const iam = useIam()
@@ -119,9 +119,11 @@ export function TeamTab({ config, orgId }: TabProps) {
   }, [inviteRoleOptions, defaultInviteRole, role])
 
   const centerStaffQuery = useQuery({
-    queryKey: ['diagnostics', 'center-worklist-staff', orgId],
-    queryFn: () => api.getDiagnosticCenterWorklistStaff(orgId),
-    enabled: Boolean(orgId && isDiagnosticCenter && iam.hasPermission('staff.read')),
+    // This endpoint is keyed by the legacy DiagnosticCenter ID, not the
+    // canonical Organization ID passed to TeamTab for invitations/branches.
+    queryKey: ['diagnostics', 'center-worklist-staff', centerId],
+    queryFn: () => api.getDiagnosticCenterWorklistStaff(centerId as string),
+    enabled: Boolean(centerId && isDiagnosticCenter && iam.hasPermission('staff.read')),
     retry: false,
   })
   const dentalLabTeamQuery = useQuery({
