@@ -85,6 +85,20 @@ describe('dotted laboratory role navigation compatibility', () => {
     expect(groups.map((group) => group.id)).toEqual(['medical-lab-finance'])
   })
 
+  it('keeps branch-scoped dental managers away from organization finance and shared inventory', () => {
+    const items = getWorkspaceNavigationGroups('DENTAL_LAB', 'dental_lab.manager').flatMap((group) => group.items)
+    expect(items.map((item) => item.id)).toContain('board')
+    expect(items.map((item) => item.id)).toContain('team')
+    expect(items.map((item) => item.id)).toContain('services')
+    expect(items.map((item) => item.id)).not.toContain('materials')
+    expect(items.map((item) => item.id)).not.toContain('finance')
+  })
+
+  it('keeps organization-scoped dental administrators read-only in finance navigation', () => {
+    const items = getWorkspaceNavigationGroups('DENTAL_LAB', 'dental_lab.admin').flatMap((group) => group.items)
+    expect(items.map((item) => item.id)).toContain('finance')
+  })
+
   it('opens the priority queue for dotted dental technician roles', () => {
     const home = getWorkspaceHomeTarget({ scopeType: 'LABORATORY', roleKey: 'dental_lab.technician' })
     const groups = getWorkspaceNavigationGroups('LABORATORY', 'dental_lab.technician')

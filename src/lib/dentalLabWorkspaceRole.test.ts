@@ -8,8 +8,16 @@ describe('dental-lab role capabilities', () => {
     expect(owner.canManageQc).toBe(true)
     expect(owner.canPerformQc).toBe(true)
     expect(owner.canManageFinance).toBe(true)
+    expect(owner.canReadFinance).toBe(true)
+    expect(owner.canManageServices).toBe(true)
+    expect(owner.canReadMaterials).toBe(true)
     expect(manager.canManageShipping).toBe(true)
     expect(manager.canReadProduction).toBe(true)
+    expect(manager.canReadFinance).toBe(false)
+    expect(manager.canManageFinance).toBe(false)
+    expect(manager.canManageServices).toBe(false)
+    expect(manager.canReadMaterials).toBe(false)
+    expect(manager.canConsumeMaterials).toBe(false)
   })
 
   it('gives a canonical dental technician production and materials only', () => {
@@ -17,7 +25,10 @@ describe('dental-lab role capabilities', () => {
       canManageQc: false,
       canPerformQc: false,
       canManageShipping: false,
+      canReadFinance: false,
       canManageFinance: false,
+      canManageServices: false,
+      canReadMaterials: true,
       canReadProduction: true,
       canConsumeMaterials: true,
       canReadOrders: true,
@@ -30,7 +41,10 @@ describe('dental-lab role capabilities', () => {
       canManageQc: false,
       canPerformQc: true,
       canManageShipping: false,
+      canReadFinance: false,
       canManageFinance: false,
+      canManageServices: false,
+      canReadMaterials: true,
       canReadProduction: true,
       canConsumeMaterials: false,
       canReadOrders: true,
@@ -42,7 +56,10 @@ describe('dental-lab role capabilities', () => {
       canManageQc: false,
       canPerformQc: false,
       canManageShipping: false,
+      canReadFinance: true,
       canManageFinance: true,
+      canManageServices: false,
+      canReadMaterials: false,
       canReadProduction: false,
       canConsumeMaterials: false,
       canReadOrders: false,
@@ -57,11 +74,22 @@ describe('dental-lab role capabilities', () => {
       canManageQc: false,
       canPerformQc: false,
       canManageShipping: true,
+      canReadFinance: false,
       canManageFinance: false,
+      canManageServices: false,
+      canReadMaterials: false,
       canReadProduction: false,
       canConsumeMaterials: false,
       canReadOrders: true,
     })
+  })
+
+  it('allows an organization-scoped administrator to read finance without payout authority', () => {
+    const access = resolveDentalLabRoleCapabilities('dental_lab_admin')
+    expect(access.canReadFinance).toBe(true)
+    expect(access.canManageFinance).toBe(false)
+    expect(access.canManageServices).toBe(true)
+    expect(access.canReadMaterials).toBe(true)
   })
 
   it('supports multiple role memberships without discarding either capability', () => {

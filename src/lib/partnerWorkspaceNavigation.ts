@@ -180,7 +180,8 @@ export function getPartnerWorkspaceNavigationGroups(
         groups.push(group('dental-lab-work', 'Производство', [
           item('board', 'Производственная доска', '/diagnostics/lab?workspace=dental-lab', 'diagnostics'),
           item('priority', 'Мои приоритетные задачи', '/diagnostics/lab?workspace=dental-lab&tab=priority', 'diagnostics'),
-          item('materials', 'Материалы', '/diagnostics/lab?workspace=dental-lab&tab=materials', 'diagnostics'),
+          ...(access.canReadMaterials ? [item('materials', 'Материалы', '/diagnostics/lab?workspace=dental-lab&tab=materials', 'diagnostics')] : []),
+          item('services', 'Услуги и цены', '/diagnostics/lab?workspace=dental-lab&tab=services', 'diagnostics'),
         ]))
       }
       if (access.canPerformQc) {
@@ -199,7 +200,6 @@ export function getPartnerWorkspaceNavigationGroups(
       if (access.canManageQc) {
         groups.push(group('dental-lab-management', 'Управление лабораторией', [
           item('team', 'Команда и назначения', '/diagnostics/lab?workspace=dental-lab&tab=team', 'diagnostics'),
-          item('services', 'Услуги и цены', '/diagnostics/lab?workspace=dental-lab&tab=services', 'diagnostics'),
         ]))
       }
       if (access.canManageShipping) {
@@ -207,7 +207,7 @@ export function getPartnerWorkspaceNavigationGroups(
           item('shipping', 'Отправка и выдача', '/diagnostics/lab?workspace=dental-lab&tab=shipping', 'diagnostics'),
         ]))
       }
-      if (access.canManageFinance) {
+      if (access.canReadFinance) {
         groups.push(group('dental-lab-finance', 'Финансы', [
           item('finance', 'Счета и выплаты', '/diagnostics/lab?workspace=dental-lab&tab=finance', 'diagnostics'),
         ]))

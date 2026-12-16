@@ -106,6 +106,7 @@ export interface LabPlatformPayout {
 export interface LabPlatformFinance {
   wallet: { id: string; ownerType: 'PARTNER'; ownerId: string; currency: string; balance: string };
   availableBalanceMinor: string;
+  canRequestPayout: boolean;
   payouts: LabPlatformPayout[];
   economics: {
     period: { from: string | null; to: string | null };
