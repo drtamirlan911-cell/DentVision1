@@ -276,6 +276,28 @@ describe('diagnostics route contract', () => {
     expect(serviceSource).toContain('if (opts.referralIds !== undefined) where.id = { in: opts.referralIds };');
   });
 
+  it('scopes center referral catalog and dashboard to the active referral allow-list', () => {
+    const listStart = source.indexOf("diagnosticsRouter.get('/referrals'");
+    const listEnd = source.indexOf("diagnosticsRouter.post('/referrals'", listStart);
+    const listRoute = source.slice(listStart, listEnd);
+    expect(listRoute).toContain('resolveCenterBookingAccess(req.user, scope.centerId)');
+    expect(listRoute).toContain('resolveDiagnosticCenterReferralIds(scope.centerId, centerAccess)');
+    expect(listRoute).toContain('referralIds: centerReferralIds');
+
+    const dashboardStart = source.indexOf("diagnosticsRouter.get('/dashboard'");
+    const dashboardEnd = source.indexOf("diagnosticsRouter.post('/referrals/:id/ai-result'", dashboardStart);
+    const dashboardRoute = source.slice(dashboardStart, dashboardEnd);
+    expect(dashboardRoute).toContain('resolveCenterBookingAccess(req.user, requestedScope.centerId)');
+    expect(dashboardRoute).toContain('resolveDiagnosticCenterReferralIds(requestedScope.centerId, centerAccess)');
+    expect(dashboardRoute).toContain('referralIds: centerReferralIds');
+
+    const listServiceStart = serviceSource.indexOf('export async function listReferrals');
+    const listServiceEnd = serviceSource.indexOf('export async function getReferral', listServiceStart);
+    const listService = serviceSource.slice(listServiceStart, listServiceEnd);
+    expect(listService).toContain('referralIds?: string[]');
+    expect(listService).toContain('if (opts.referralIds !== undefined) where.id = { in: opts.referralIds };');
+  });
+
   it('applies diagnostic-center branch scope to direct referral and file operations', () => {
     const accessStart = source.indexOf('export function requireReferralAccess');
     const accessEnd = source.indexOf('export async function authorizeReferralListScope', accessStart);
