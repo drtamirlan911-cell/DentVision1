@@ -181,6 +181,7 @@ export function TeamTab({ config, orgId, centerId }: TabProps) {
       api.assignBranchMember(branchId, userId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['branches', 'diagnostic-center-memberships', orgId] })
+      queryClient.invalidateQueries({ queryKey: centerStaffQueryKey })
       toast.success('Сотрудник закреплён за филиалом')
     },
     onError: (e: any) => toast.error(e?.message || 'Не удалось закрепить сотрудника за филиалом'),
@@ -191,6 +192,7 @@ export function TeamTab({ config, orgId, centerId }: TabProps) {
       api.unassignBranchMember(branchId, userId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['branches', 'diagnostic-center-memberships', orgId] })
+      queryClient.invalidateQueries({ queryKey: centerStaffQueryKey })
       toast.success('Доступ к филиалу снят')
     },
     onError: (e: any) => toast.error(e?.message || 'Не удалось снять доступ к филиалу'),
