@@ -2065,15 +2065,21 @@ diagnosticsRouter.get('/dashboard', async (req: AuthRequest, res) => {
           canReadPatient: await hasClinicScopedPermission(req.user, requestedScope.clinicId!, 'patients.read'),
         }
       : null;
-    const visibleStats = isPartnerScope
+    const visibleStats = requestedScope.centerId
       ? redactPartnerDashboardStats(stats, {
-          canReadClinical: await hasPartnerScopedPermission(req.user, 'medical.read'),
-          canReadFinance: await hasPartnerScopedPermission(req.user, 'billing.read'),
-          canReadFiles: await hasPartnerScopedPermission(req.user, 'files.read'),
+          canReadClinical: req.user?.role === 'SUPERADMIN' || Boolean(centerAccess?.permissions.includes('medical.read')),
+          canReadFinance: req.user?.role === 'SUPERADMIN' || Boolean(centerAccess?.permissions.includes('billing.read')),
+          canReadFiles: req.user?.role === 'SUPERADMIN' || Boolean(centerAccess?.permissions.includes('files.read')),
         })
-      : isClinicScope
-        ? redactPartnerDashboardStats(stats, clinicAccess!)
-        : stats;
+      : isPartnerScope
+        ? redactPartnerDashboardStats(stats, {
+            canReadClinical: await hasPartnerScopedPermission(req.user, 'medical.read'),
+            canReadFinance: await hasPartnerScopedPermission(req.user, 'billing.read'),
+            canReadFiles: await hasPartnerScopedPermission(req.user, 'files.read'),
+          })
+        : isClinicScope
+          ? redactPartnerDashboardStats(stats, clinicAccess!)
+          : stats;
     return res.json({ ok: true, data: visibleStats } satisfies ApiResponse);
   } catch (e: any) {
     return res.status(500).json({ ok: false, error: e.message } satisfies ApiResponse);
