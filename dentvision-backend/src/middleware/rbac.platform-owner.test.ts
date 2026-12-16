@@ -6,7 +6,7 @@ vi.mock('../lib/resolvePermissions.js', () => ({
   })),
 }));
 
-import { requireBiDashboardAccess, requireMinRole, requirePermission, requirePlatformAdmin, requirePlatformOwner, requireSuperAdminOperator, requireSuperadmin } from './rbac.js';
+import { requireBiDashboardAccess, requireClinicBiAccess, requireMinRole, requirePlatformAdmin, requirePlatformOwner, requireSuperAdminOperator, requireSuperadmin } from './rbac.js';
 
 function request(role: string, organizationId?: string) {
   return {
@@ -59,7 +59,7 @@ describe('platform owner / tenant role boundary', () => {
 
     const clinicBiRes = response();
     const clinicBiNext = vi.fn();
-    await requirePermission('bi.clinic')(platformOwnerReq, clinicBiRes, clinicBiNext);
+    requireClinicBiAccess(platformOwnerReq, clinicBiRes, clinicBiNext);
     expect(clinicBiRes.status).toHaveBeenCalledWith(403);
     expect(clinicBiNext).not.toHaveBeenCalled();
 
