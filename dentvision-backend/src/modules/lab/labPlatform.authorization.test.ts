@@ -74,6 +74,26 @@ describe('Dental Lab role boundaries', () => {
     expect(canLabMemberChangeStatus({ role: 'viewer', userId: 'viewer-1', assignedTechnicianId: 'tech-1', nextStatus: 'in_progress' })).toBe(false);
   });
 
+  it('limits the shared service and pricing catalogue to organization-wide roles', () => {
+    for (const role of ['owner', 'admin', 'director', 'lab_manager']) {
+      expect(isLabOrganizationWideRole(role), role).toBe(true);
+    }
+    for (const role of [
+      'manager',
+      'dental_lab_manager',
+      'lab_coordinator',
+      'technician',
+      'dental_technician',
+      'cad_designer',
+      'ceramist',
+      'qc_specialist',
+      'lab_finance',
+      'courier',
+    ]) {
+      expect(isLabOrganizationWideRole(role), role).toBe(false);
+    }
+  });
+
   it('keeps organization managers on the lab-wide queue and branch managers inside assigned branches', () => {
     expect(canLabMemberReadOrders('owner')).toBe(true);
     expect(canLabMemberReadOrders('manager')).toBe(true);
