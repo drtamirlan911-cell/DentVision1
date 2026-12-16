@@ -769,6 +769,28 @@ diagnosticsRouter.post('/commission-rules', requireSuperadmin, async (req: AuthR
   }
 });
 diagnosticsRouter.get('/centers', async (req: AuthRequest, res) => { try { const { search, city } = req.query as any; return res.json({ ok: true, data: await svc.listCenters(search, city) } satisfies ApiResponse); } catch (e: any) { return res.status(500).json({ ok: false, error: e.message } satisfies ApiResponse); } });
+diagnosticsRouter.get('/centers/:id/branches', async (req: AuthRequest, res) => {
+  try {
+    const centerId = String(req.params.id);
+    const isActiveCenterMember = sameOrgContext(req.user, 'DiagnosticCenter', centerId);
+    const center = await svc.getCenter(centerId, { includePrivate: isActiveCenterMember });
+    if (!center) return res.status(404).json({ ok: false, error: 'Диагностический центр не найден или недоступен' });
+    const organization = await prisma.organization.findFirst({
+      where: { type: 'DIAGNOSTIC_CENTER', originalType: 'DiagnosticCenter', originalId: centerId, archivedAt: null },
+      select: { id: true },
+    });
+    if (!organization) return res.status(404).json({ ok: false, error: 'Организация диагностического центра не найдена' });
+    const branches = await prisma.branch.findMany({
+      where: { organizationId: organization.id, active: true },
+      select: { id: true, name: true, city: true, address: true, isDefault: true },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+    });
+    return res.json({ ok: true, data: branches } satisfies ApiResponse);
+  } catch {
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить филиалы диагностического центра' } satisfies ApiResponse);
+  }
+});
+
 diagnosticsRouter.get('/centers/:id', async (req: AuthRequest, res) => {
   try {
     const centerId = String(req.params.id);
