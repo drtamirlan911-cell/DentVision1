@@ -114,7 +114,7 @@ export default function PublicDentalLabDiscovery() {
     setSubmitError('');
     try {
       const quoteRequestPath = PUBLIC_DENTAL_LAB_QUOTE_REQUEST_PATH.replace(':labId', encodeURIComponent(selectedLab.id));
-      const data = await api<{ id: string; labName: string; status: string; quoteAccessToken: string }>(quoteRequestPath, {
+      const data = await api<{ id: string; labName: string; status: string; quoteAccessToken: string; accessEmailSent: boolean }>(quoteRequestPath, {
         method: 'POST',
         body: JSON.stringify({
           practiceName, contactName, contactPhone, contactEmail, doctorName,
