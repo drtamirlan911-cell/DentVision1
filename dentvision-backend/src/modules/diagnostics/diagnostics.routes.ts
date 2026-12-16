@@ -84,16 +84,79 @@ async function resolveDiagnosticCenterReferralIds(
     return assigned.map((referral) => referral.id);
   }
 
-  const linked = await prisma.$queryRaw<Array<{ referralId: string }>>`
-    SELECT DISTINCT link."referral_id" AS "referralId"
-    FROM "diagnostic_booking_referrals" AS link
-    INNER JOIN "diagnostic_bookings" AS booking
-      ON booking."id" = link."booking_id"
-    WHERE link."center_id" = ${centerId}
-      AND booking."centerId" = ${centerId}
-      AND booking."branch_id" = ${access.branchId}
+  // A booking-to-referral link is the authoritative branch assignment. Legacy
+  // clinic referrals without that link remain visible only when assigned to
+  // active staff in this branch, or when the center has exactly one active
+  // branch (so there is no ambiguous branch choice).
+  const scoped = await prisma.$queryRaw<Array<{ referralId: string }>>`
+    SELECT DISTINCT referral."id" AS "referralId"
+    FROM "referrals" AS referral
+    WHERE referral."centerId" = ${centerId}
+      AND (
+        EXISTS (
+          SELECT 1
+          FROM "diagnostic_booking_referrals" AS link
+          INNER JOIN "diagnostic_bookings" AS booking
+            ON booking."id" = link."booking_id"
+          WHERE link."referral_id" = referral."id"
+            AND link."center_id" = ${centerId}
+            AND booking."centerId" = ${centerId}
+            AND booking."branch_id" = ${access.branchId}
+        )
+        OR (
+          NOT EXISTS (
+            SELECT 1
+            FROM "diagnostic_booking_referrals" AS any_link
+            WHERE any_link."referral_id" = referral."id"
+          )
+          AND (
+            EXISTS (
+              SELECT 1
+              FROM "operators" AS operator
+              INNER JOIN "persons" AS person
+                ON person."userId" = operator."userId"
+               AND person."organization_id" = ${access.organizationId}
+              INNER JOIN "branch_members" AS member
+                ON member."personId" = person."id"
+               AND member."branchId" = ${access.branchId}
+               AND member."active" = true
+              INNER JOIN "branches" AS branch
+                ON branch."id" = member."branchId"
+               AND branch."organization_id" = ${access.organizationId}
+               AND branch."active" = true
+              WHERE operator."id" = referral."operatorId"
+                AND operator."centerId" = ${centerId}
+                AND operator."active" = true
+            )
+            OR EXISTS (
+              SELECT 1
+              FROM "radiologists" AS radiologist
+              INNER JOIN "persons" AS person
+                ON person."userId" = radiologist."userId"
+               AND person."organization_id" = ${access.organizationId}
+              INNER JOIN "branch_members" AS member
+                ON member."personId" = person."id"
+               AND member."branchId" = ${access.branchId}
+               AND member."active" = true
+              INNER JOIN "branches" AS branch
+                ON branch."id" = member."branchId"
+               AND branch."organization_id" = ${access.organizationId}
+               AND branch."active" = true
+              WHERE radiologist."id" = referral."radiologistId"
+                AND radiologist."centerId" = ${centerId}
+                AND radiologist."active" = true
+            )
+            OR (
+              SELECT COUNT(*)
+              FROM "branches"
+              WHERE "organization_id" = ${access.organizationId}
+                AND "active" = true
+            ) = 1
+          )
+        )
+      )
   `;
-  return linked.map((row) => row.referralId);
+  return scoped.map((row) => row.referralId);
 }
 /**
  * Partner role checks must use the canonical organization-scoped PersonRole.
