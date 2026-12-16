@@ -26,6 +26,16 @@ describe('diagnostic-centre team management role aliases', () => {
     expect(canManageDiagnosticCenterTeamRoleKeys(['diagnostic_finance', 'diagnostic.manager'])).toBe(true);
     expect(canManageDiagnosticCenterTeamRoleKeys(['diagnostic_finance'])).toBe(false);
   });
+  it.each([
+    'medical_lab_admin',
+    'medical_lab_manager',
+    'dental_lab_admin',
+    'dental_lab_manager',
+    'supplier_admin',
+    'employer_manager',
+  ])('does not grant diagnostic team administration to another partner family: %s', (role) => {
+    expect(canManageDiagnosticCenterTeamRoleKeys([role])).toBe(false);
+  });
 });
 
 describe('diagnostic-centre team branch scope', () => {
