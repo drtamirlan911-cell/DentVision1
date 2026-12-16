@@ -1380,6 +1380,18 @@ diagnosticsRouter.get('/referrals', async (req: AuthRequest, res) => {
     }
     const branchIds = await referralListBranchIds(req.user, scope.clinicId);
     if (scope.clinicId && branchIds && branchIds.length === 0) return res.status(403).json({ ok: false, error: 'Нет доступа к филиалам клиники' });
+    const centerAccess = scope.centerId && req.user?.role !== 'SUPERADMIN'
+      ? await resolveCenterBookingAccess(req.user, scope.centerId)
+      : null;
+    if (scope.centerId && req.user?.role !== 'SUPERADMIN'
+      && (!centerAccess || !centerAccess.permissions.includes('diagnostics.read'))) {
+      return res.status(403).json({ ok: false, error: 'Нет доступа к направлениям центра в активном филиале' } satisfies ApiResponse);
+    }
+    const centerScopeWhere = scope.centerId && centerAccess
+      ? centerReferralScopeWhere(scope.centerId, centerAccess)
+      : {};
+    const centerBranchId = typeof centerScopeWhere.centerBranchId === 'string' ? centerScopeWhere.centerBranchId : undefined;
+    const radiologistUserId = (centerScopeWhere.radiologist as { is?: { userId?: string } } | undefined)?.is?.userId;
     const canReadPatient = scope.clinicId
       ? await hasClinicScopedPermission(req.user, scope.clinicId, 'patients.read')
       : undefined;
@@ -1397,6 +1409,8 @@ diagnosticsRouter.get('/referrals', async (req: AuthRequest, res) => {
       patientId: q.patientId,
       search: q.search,
       branchIds,
+      centerBranchId,
+      radiologistUserId,
       limit: q.limit ? Math.min(Number(q.limit) || 50, 100) : 50,
       offset: q.offset ? Math.max(Number(q.offset) || 0, 0) : 0,
     });
@@ -1903,9 +1917,23 @@ diagnosticsRouter.get('/dashboard', async (req: AuthRequest, res) => {
     if (branchIds !== undefined && branchIds.length === 0) {
       return res.status(403).json({ ok: false, error: 'Нет доступа к филиалам клиники' } satisfies ApiResponse);
     }
+    const centerAccess = requestedScope.centerId && req.user?.role !== 'SUPERADMIN'
+      ? await resolveCenterBookingAccess(req.user, requestedScope.centerId)
+      : null;
+    if (requestedScope.centerId && req.user?.role !== 'SUPERADMIN'
+      && (!centerAccess || !centerAccess.permissions.includes('diagnostics.read'))) {
+      return res.status(403).json({ ok: false, error: 'Нет доступа к сводке центра в активном филиале' } satisfies ApiResponse);
+    }
+    const centerScopeWhere = requestedScope.centerId && centerAccess
+      ? centerReferralScopeWhere(requestedScope.centerId, centerAccess)
+      : {};
+    const centerBranchId = typeof centerScopeWhere.centerBranchId === 'string' ? centerScopeWhere.centerBranchId : undefined;
+    const radiologistUserId = (centerScopeWhere.radiologist as { is?: { userId?: string } } | undefined)?.is?.userId;
     const stats = await svc.getDashboardStats({
       ...requestedScope,
       ...(branchIds !== undefined ? { branchIds } : {}),
+      centerBranchId,
+      radiologistUserId,
     });
     const isPartnerScope = Boolean(q.centerId || q.labId);
     const isClinicScope = Boolean(requestedScope.clinicId && !requestedScope.centerId && !requestedScope.labId);
