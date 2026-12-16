@@ -333,6 +333,9 @@ describe('diagnostics route contract', () => {
     expect(source).toContain("diagnosticsRouter.post('/referrals/:id/files/upload', requireReferralAccess(true)");
     expect(source).toContain("diagnosticsRouter.post('/referrals/:id/results/sign', requireReferralAccess(true)");
     expect(source).toContain("diagnosticsRouter.post('/referrals/:id/results/amend', requireReferralAccess(true)");
+    expect(source).toContain("diagnosticsRouter.get('/referrals/:id', requireReferralAccess(true)");
+    expect(source).toContain("diagnosticsRouter.post('/referrals/:id/status', requireReferralAccess(true)");
+    expect(source).toContain("diagnosticsRouter.post('/referrals/:id/mark-paid', requireReferralAccess(true)");
   });
 
   it('lists center personnel only to managers in the active diagnostic-center context', () => {
