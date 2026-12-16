@@ -356,7 +356,7 @@ export function TeamTab({ config, orgId, centerId }: TabProps) {
                           </select>
                         </>
                       )}
-                      {iam.hasPermission('staff.manage') && (
+                      {(iam.hasPermission('staff.write') || iam.hasPermission('staff.manage')) && (
                         <Button
                           size="xs"
                           variant="secondary"
