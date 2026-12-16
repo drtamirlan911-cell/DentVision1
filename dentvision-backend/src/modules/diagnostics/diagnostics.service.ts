@@ -538,12 +538,15 @@ export async function updateDiagnosticModality(centerId: string, modalityId: str
  * behind the separately authorized referral-detail endpoint.
  */
 export async function getDiagnosticCenterWorklist(centerId: string, opts: {
-  status?: string; priority?: string; search?: string; limit?: number; offset?: number;
+  status?: string; priority?: string; search?: string; limit?: number; offset?: number; referralIds?: string[];
 } = {}) {
   const where: any = {
     centerId,
     status: opts.status ? opts.status : { notIn: ['COMPLETED', 'REVIEWED', 'DELIVERED', 'CLOSED', 'CANCELLED'] },
   };
+  // An empty list is intentional: branch/assigned scopes fail closed when no
+  // authorized referral-to-booking mapping exists.
+  if (opts.referralIds !== undefined) where.id = { in: opts.referralIds };
   if (opts.priority) where.priority = opts.priority;
   if (opts.search) {
     where.OR = [
