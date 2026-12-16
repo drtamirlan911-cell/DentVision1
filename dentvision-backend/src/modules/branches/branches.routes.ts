@@ -336,13 +336,6 @@ branchesRouter.get('/', async (req: AuthRequest, res) => {
       const canReadAllBranches = req.user?.role === 'SUPERADMIN'
         || (isOrganizationBranchManagerRole(roleKey) && hasStaffRead);
       const assignedBranchIds = (req.user?.branchIds ?? []).filter(Boolean);
-      const effectivePermissions = new Set(
-        req.user?.role === 'SUPERADMIN' ? ['*'] : await resolveUserPermissions(req.user!.id, organizationId, roleKey),
-      );
-      const hasStaffRead = effectivePermissions.has('*') || effectivePermissions.has('staff.read')
-        || effectivePermissions.has('staff.write') || effectivePermissions.has('staff.manage');
-      const canReadAllBranches = req.user?.role === 'SUPERADMIN' || (isOrganizationBranchManagerRole(roleKey) && hasStaffRead);
-      const assignedBranchIds = (req.user?.branchIds ?? []).filter(Boolean);
       const rows = await prisma.$queryRaw<BranchRow[]>`
         SELECT "id", "organization_id", "clinic_id", "code", "name", "city", "address", "phone", "active",
           "isDefault" AS is_default, "settings", "created_at" AS created_at, "updated_at" AS updated_at
