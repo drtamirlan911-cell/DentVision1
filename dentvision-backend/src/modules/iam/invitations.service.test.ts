@@ -335,6 +335,7 @@ describe('canManageMembers', () => {
   it('allows an organization-scoped medical-lab admin to manage invitations through staff.write', async () => {
     labFindFirst.mockResolvedValue(null);
     personRoleFindMany.mockResolvedValue([{ role: { key: 'MEDICAL_LAB_ADMIN' } }]);
+    resolveUserPermissionsMock.mockResolvedValue(['lab.read', 'staff.read', 'staff.write']);
     const lab = {
       id: 'org-medical',
       type: 'LABORATORY',
@@ -369,6 +370,7 @@ describe('canManageMembers', () => {
     expect(await canManageInvitations('u1', dentalLab)).toBe(false);
 
     personRoleFindMany.mockResolvedValue([{ role: { key: 'DENTAL_LAB_ADMIN' } }]);
+    resolveUserPermissionsMock.mockResolvedValue(['common.read', 'staff.read', 'staff.write']);
     expect(await canManageInvitations('u1', dentalLab)).toBe(true);
   });
 
