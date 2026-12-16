@@ -48,7 +48,7 @@ export function getPartnerWorkspaceNavigationGroups(
       ['owner', 'org_owner', 'admin', 'org_admin', 'manager', 'director', 'diagnostic_owner', 'diagnostic_admin', 'diagnostic_manager'].includes(token),
     )
     const ownerRoles = tokens.some((token) => ['owner', 'org_owner', 'diagnostic_owner'].includes(token))
-    const teamRoles = ownerRoles || tokens.some((token) => ['admin', 'org_admin', 'diagnostic_admin', 'manager', 'org_manager', 'diagnostic_manager', 'director', 'org_director', 'diagnostic_director'].includes(token))
+    const teamRoles = ownerRoles || tokens.some((token) => ['admin', 'org_admin', 'diagnostic_admin', 'manager', 'org_manager', 'diagnostic_manager'].includes(token))
     const cashierRoles = tokens.some((token) =>
       token === 'cashier' || token.endsWith('_cashier'),
     )
