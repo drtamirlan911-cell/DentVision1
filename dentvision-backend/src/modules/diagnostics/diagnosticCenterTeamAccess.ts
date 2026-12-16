@@ -63,3 +63,18 @@ export function resolveDiagnosticCenterTeamBranchId(
   if (!selectedBranchId || !assignedBranchIds.has(selectedBranchId)) return null;
   return selectedBranchId;
 }
+
+
+const DIAGNOSTIC_CATALOG_MANAGER_ROLE_KEYS = new Set([
+  'DIAGNOSTIC_OWNER', 'DIAGNOSTIC_ADMIN', 'DIAGNOSTIC_DIRECTOR',
+  'OWNER', 'ADMIN', 'DIRECTOR',
+  'ORG_OWNER', 'ORG_ADMIN', 'ORG_DIRECTOR',
+]);
+
+/** Only organization-wide diagnostic leadership may mutate the center-wide catalogue/pricing. */
+export function canManageDiagnosticCenterCatalogRoleKeys(roleKeys: readonly unknown[]): boolean {
+  return roleKeys.some((roleKey) => {
+    const normalized = String(roleKey ?? '').trim().replace(/\\./g, '_').toUpperCase();
+    return DIAGNOSTIC_CATALOG_MANAGER_ROLE_KEYS.has(normalized);
+  });
+}
