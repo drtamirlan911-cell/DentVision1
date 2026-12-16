@@ -73,8 +73,9 @@ describe('branch route authorization contract', () => {
   });
 
   it('does not silently expose every branch to scoped members', () => {
-    expect(source).toContain("member.role} IN ('OWNER', 'ADMIN')");
+    expect(source).toContain('canReadAllClinicBranches');
     expect(source).toContain('member.branch_id ??');
+    expect(source).toContain('assignedBranchIds');
   });
   it('returns userId for organization branch members so unassignment can target the same membership', () => {
     expect(source).toContain('p."userId" AS user_id');
