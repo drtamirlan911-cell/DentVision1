@@ -138,9 +138,10 @@ const SPECIALIST_PARTNER_ROLES: readonly (Role & {
   forbiddenSidebarLabels?: string[];
   deniedTabPath?: string;
   teamPath?: string;
+  teamHeading?: string;
 })[] = [
-  { id: 'diagnostic-admin', email: 'diagnostic-admin@test.com', label: 'Администратор диагностического центра', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-results', 'diagnostics-calendar', 'diagnostics-statistics', 'diagnostics-settings', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=worklist', primarySidebarLabel: 'Рабочая очередь', forbiddenSidebarLabels: ['Касса'] },
-  { id: 'diagnostic-manager', email: 'diagnostic-manager@test.com', label: 'Управляющий диагностического центра', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-results', 'diagnostics-calendar', 'diagnostics-statistics', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=worklist', primarySidebarLabel: 'Рабочая очередь', forbiddenSidebarLabels: ['Настройки центра', 'Касса'] },
+  { id: 'diagnostic-admin', email: 'diagnostic-admin@test.com', label: 'Администратор диагностического центра', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-results', 'diagnostics-calendar', 'diagnostics-statistics', 'diagnostics-settings', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=worklist', primarySidebarLabel: 'Рабочая очередь', forbiddenSidebarLabels: ['Касса'], teamPath: '/diagnostics/workspace?tab=team', teamHeading: 'Сотрудники центра' },
+  { id: 'diagnostic-manager', email: 'diagnostic-manager@test.com', label: 'Управляющий диагностического центра', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-results', 'diagnostics-calendar', 'diagnostics-statistics', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=worklist', primarySidebarLabel: 'Рабочая очередь', forbiddenSidebarLabels: ['Настройки центра', 'Касса'], teamPath: '/diagnostics/workspace?tab=team', teamHeading: 'Сотрудники центра' },
   { id: 'radiologist', email: 'radiologist@test.com', label: 'Рентгенолог', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-results', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=worklist', primarySidebarLabel: 'Назначенные исследования', forbiddenSidebarLabels: ['Сотрудники', 'Финансы и расчёты'], deniedTabPath: '/diagnostics/center?tab=team' },
   { id: 'radiology-technician', email: 'radiology-technician@test.com', label: 'Рентген-лаборант', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=worklist', primarySidebarLabel: 'Назначенные исследования', forbiddenSidebarLabels: ['Сотрудники', 'Финансы и расчёты', 'Настройки центра'], deniedTabPath: '/diagnostics/center?tab=team' },
   { id: 'diagnostic-reception', email: 'diagnostic-reception@test.com', label: 'Регистратура диагностического центра', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=worklist', primarySidebarLabel: 'Входящая очередь', forbiddenSidebarLabels: ['Касса', 'Сотрудники'], deniedTabPath: '/diagnostics/center?tab=team' },
@@ -1560,7 +1561,10 @@ test.describe('Specialist partner workspace role acceptance', () => {
         await navigateWithDocumentBoundary(page, BASE_URL + role.teamPath, { waitUntil: 'domcontentloaded', timeout: 30000 });
         await waitForRouteReady(page, role, role.teamPath);
         await waitForRouteActivity(page, role.id, role.teamPath);
-        await expect(page.getByRole('heading', { name: 'Сотрудники лаборатории' }), role.id + ': shared medical-lab team screen missing').toBeVisible();
+        await expect(
+          page.getByRole('heading', { name: role.teamHeading || 'Сотрудники лаборатории' }),
+          role.id + ': shared partner team screen missing',
+        ).toBeVisible();
       }
 
       if (role.deniedTabPath) {
