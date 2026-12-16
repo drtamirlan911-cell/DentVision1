@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/store/auth.store'
+import { useIam } from '@/iam'
 import { Plus, Wrench } from 'lucide-react'
 import { Card } from '@/components/ui/ds/Card'
 import { Badge } from '@/components/ui/ds/Badge'
@@ -19,10 +20,11 @@ const STATES: Record<string, string> = { active: 'Работает', maintenance
 export function ModalitiesTab({ orgId }: TabProps) {
   const queryClient = useQueryClient()
   const toast = useToast()
-  const { activeWorkspace, user } = useAuth()
-  const role = String(activeWorkspace?.roleKey || activeWorkspace?.role || user?.role || '').toLowerCase()
-  const canManage = user?.role === 'superadmin'
-    || ['owner', 'admin', 'manager', 'director'].some((suffix) => role.endsWith(suffix))
+  const { user } = useAuth()
+  const iam = useIam()
+  const isSuperadmin = String(user?.platformRole || user?.role || '').toLowerCase() === 'superadmin'
+  // Match the backend POST/PATCH contract exactly; a role label alone is not a write grant.
+  const canManage = isSuperadmin || iam.hasPermission('diagnostics.manage')
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<Draft>(EMPTY)
   const query = useQuery({
