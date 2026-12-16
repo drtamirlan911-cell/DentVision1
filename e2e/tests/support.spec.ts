@@ -282,7 +282,7 @@ test.describe('Ecosystem support API', () => {
       expect(disabled.sessionsRevoked).toBeGreaterThan(0);
 
       const oldSessionAfterDisable = await newAdminContext.get('/api/admin/stats', { headers: auth(initialToken) });
-      expect(oldSessionAfterDisable.status()).toBe(403);
+      expect(oldSessionAfterDisable.status()).toBe(401);
       const disabledLogin = await login(newAdminContext, email, created.tempPassword as string).catch(() => null);
       expect(disabledLogin).toBeNull();
 
