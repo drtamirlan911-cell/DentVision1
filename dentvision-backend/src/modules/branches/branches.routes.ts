@@ -248,7 +248,7 @@ async function authorizeMemberBranch(userId: string, clinicId: string, branch: B
   if (mutation && !['OWNER', 'ADMIN'].includes(member.role)) return { allowed: false as const, status: 403, error: 'Только Руководитель или Администратор может изменять филиалы' };
   if (mutation || requireStaffRead) {
     const effectivePermissions = new Set(
-      isSuperadmin ? ['*'] : await resolveUserPermissions(userId, clinicOrganizationId, member.role),
+      isSuperadmin ? ['*'] : await resolveUserPermissions(userId, expectedOrganizationId, member.role),
     );
     const hasStaffWrite = effectivePermissions.has('*')
       || effectivePermissions.has('staff.write')
@@ -351,10 +351,13 @@ branchesRouter.get('/', async (req: AuthRequest, res) => {
     const member = await membership(req.user!.id, clinicId);
     if (!member) return res.status(403).json({ ok: false, error: 'Вы не являетесь участником этой клиники' });
     const resolvedOrganizationId = await resolveOrganizationIdForClinic(clinicId);
+    // Never call the permission resolver with a null scope: null means global
+    // compatibility lookup and may merge unrelated tenant/partner roles.
+    const permissionScopeId = resolvedOrganizationId ?? `legacy:${clinicId}`;
     const clinicPermissions = new Set(
       req.user?.role === 'SUPERADMIN'
         ? ['*']
-        : await resolveUserPermissions(req.user!.id, resolvedOrganizationId, member.role),
+        : await resolveUserPermissions(req.user!.id, permissionScopeId, member.role),
     );
     const canReadAllClinicBranches = req.user?.role === 'SUPERADMIN'
       || (['OWNER', 'ADMIN'].includes(member.role)
