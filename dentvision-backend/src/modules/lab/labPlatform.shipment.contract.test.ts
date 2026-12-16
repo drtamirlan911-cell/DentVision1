@@ -144,7 +144,8 @@ describe('dental lab partner finance workspace contract', () => {
     expect(queue).toContain("notes: ''");
     expect(queue).toContain("servicePriceSnapshot: null");
     const catalogue = financeRoutes.slice(financeRoutes.indexOf("labPlatformRouter.get('/services'"), financeRoutes.indexOf("labPlatformRouter.post('/services'"));
-    expect(catalogue).toContain('isLabLogisticsRole(membership.role)');
+    expect(catalogue).toContain('isLabOrganizationWideRole(membership.role)');
+    expect(catalogue).not.toContain('canLabMemberReadOrders');
   });
 
   it('uses the shared payout reservation and ledger transition rather than adding commission on delivery', () => {
