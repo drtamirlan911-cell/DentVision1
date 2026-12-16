@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { canManageOrganizationBranches } from './branchManagementAccess';
+import {
+  canChangeOrganizationMemberRoles,
+  canManageOrganizationBranches,
+  resolveBranchManagementRoleKey,
+} from './branchManagementAccess';
 
 describe('canManageOrganizationBranches', () => {
   it.each([
@@ -20,6 +24,36 @@ describe('canManageOrganizationBranches', () => {
   });
 
   it.each(['OWNER', 'ADMIN', 'DIAGNOSTIC_ADMIN', 'DIAGNOSTIC_OWNER'])('denies role-compatible identities without staff management permission: %s', (role) => {
-      expect(canManageOrganizationBranches(role, false)).toBe(false);
-    });
+    expect(canManageOrganizationBranches(role, false)).toBe(false);
+  });
+});
+
+describe('resolveBranchManagementRoleKey', () => {
+  it('uses the active workspace role instead of a broader global compatibility role', () => {
+    expect(resolveBranchManagementRoleKey('diagnostic_finance', 'ADMIN')).toBe('diagnostic_finance');
+  });
+
+  it('fails closed when the active workspace role has not loaded', () => {
+    expect(resolveBranchManagementRoleKey(undefined, 'ADMIN')).toBe('');
+    expect(resolveBranchManagementRoleKey(null, 'PLATFORM_OWNER')).toBe('');
+  });
+
+  it('preserves the dedicated Super Admin platform context', () => {
+    expect(resolveBranchManagementRoleKey(undefined, 'SUPERADMIN')).toBe('SUPERADMIN');
+  });
+});
+
+describe('canChangeOrganizationMemberRoles', () => {
+  it.each([
+    'owner', 'org_owner', 'diagnostic_owner', 'medical_lab_owner', 'dental_lab_owner',
+  ])('allows the owner role to change partner member roles: %s', (role) => {
+    expect(canChangeOrganizationMemberRoles(role)).toBe(true);
+  });
+
+  it.each([
+    'diagnostic_admin', 'medical_lab_admin', 'dental_lab_admin',
+    'diagnostic_manager', 'diagnostic_finance', 'SUPERADMIN', 'PLATFORM_OWNER', '', null, undefined,
+  ])('denies non-owner roles from changing partner member roles: %s', (role) => {
+    expect(canChangeOrganizationMemberRoles(role)).toBe(false);
+  });
 });
