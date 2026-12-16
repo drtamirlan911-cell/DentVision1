@@ -1032,6 +1032,32 @@ test.describe('Partner operational lifecycle', () => {
     expect((await secondaryBranchWorklist.json()).data.items).not.toEqual(
       expect.arrayContaining([expect.objectContaining({ id: referral.id })]),
     );
+    const secondaryBranchReferralCatalog = await api.get(
+      `${BASE}/api/diagnostics/referrals?centerId=${centerId}`,
+      { headers: auth(secondaryOperatorToken) },
+    );
+    expect(secondaryBranchReferralCatalog.status()).toBe(200);
+    expect((await secondaryBranchReferralCatalog.json()).data.items).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: referral.id })]),
+    );
+
+    const centerOwnerDashboard = await api.get(
+      `${BASE}/api/diagnostics/dashboard?centerId=${centerId}`,
+      { headers: auth(centerOwnerToken) },
+    );
+    expect(centerOwnerDashboard.status()).toBe(200);
+    const ownerStats = (await centerOwnerDashboard.json()).data;
+    const secondaryBranchDashboard = await api.get(
+      `${BASE}/api/diagnostics/dashboard?centerId=${centerId}`,
+      { headers: auth(secondaryOperatorToken) },
+    );
+    expect(secondaryBranchDashboard.status()).toBe(200);
+    const secondaryStats = (await secondaryBranchDashboard.json()).data;
+    expect(secondaryStats.recent).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: referral.id })]),
+    );
+    expect(ownerStats.total).toBeGreaterThan(secondaryStats.total);
+
     const secondaryBranchCannotReassignReferral = await api.patch(
       `${BASE}/api/diagnostics/centers/${centerId}/worklist/${referral.id}/assignees`,
       { headers: auth(secondaryOperatorToken), data: { operatorUserId: secondaryOperatorUser.id } },
