@@ -302,7 +302,15 @@ export function requireReferralAccess(includeCenterLab = false) {
         return next();
       }
       if (includeCenterLab) {
-        if (referral.centerId && sameOrgContext(req.user, 'DiagnosticCenter', referral.centerId)) return next();
+        if (referral.centerId && sameOrgContext(req.user, 'DiagnosticCenter', referral.centerId)) {
+          const centerAccess = await resolveCenterBookingAccess(req.user, referral.centerId);
+          if (!centerAccess) return res.status(403).json({ ok: false, error: 'Нет активного контекста диагностического центра' });
+          const scopedReferralIds = await resolveDiagnosticCenterReferralIds(referral.centerId, centerAccess);
+          if (scopedReferralIds && !scopedReferralIds.includes(String(id))) {
+            return res.status(404).json({ ok: false, error: 'Направление не найдено в активном филиале центра' });
+          }
+          return next();
+        }
         if (referral.labId && sameOrgContext(req.user, 'Laboratory', referral.labId)) return next();
       }
       return res.status(403).json({ ok: false, error: 'Нет доступа к направлению' });
@@ -1392,6 +1400,12 @@ diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/modality', asyn
     const referralId = String(req.params.referralId);
     if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId)) return res.status(403).json({ ok: false, error: 'Нет доступа к рабочей очереди центра' });
     if (!(await canManagePartnerCatalog(req.user))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для назначения оборудования' });
+    const centerAccess = await resolveCenterBookingAccess(req.user, centerId);
+    if (!centerAccess) return res.status(403).json({ ok: false, error: 'Нет активного контекста диагностического центра' });
+    const scopedReferralIds = await resolveDiagnosticCenterReferralIds(centerId, centerAccess);
+    if (scopedReferralIds && !scopedReferralIds.includes(referralId)) {
+      return res.status(404).json({ ok: false, error: 'Исследование не найдено в активном филиале центра' });
+    }
     const referral = await prisma.referral.findFirst({ where: { id: referralId, centerId }, select: { id: true } });
     if (!referral) return res.status(404).json({ ok: false, error: 'Исследование не найдено в очереди этого центра' });
     const modalityId = req.body?.modalityId ? String(req.body.modalityId) : null;
@@ -1904,8 +1918,16 @@ diagnosticsRouter.delete('/referral-files/:id', async (req: AuthRequest, res) =>
       && (file.uploadedBy === req.user!.id || await canDeleteClinicDiagnosticFiles(req.user, referral.clinicId));
     const centerActor = Boolean(referral.centerId)
       && sameOrgContext(req.user, 'DiagnosticCenter', String(referral.centerId));
+    const centerAccess = centerActor && req.user?.role !== 'SUPERADMIN'
+      ? await resolveCenterBookingAccess(req.user, String(referral.centerId))
+      : null;
+    const centerReferralIds = centerAccess
+      ? await resolveDiagnosticCenterReferralIds(String(referral.centerId), centerAccess)
+      : undefined;
+    const centerReferralInScope = req.user?.role === 'SUPERADMIN'
+      || Boolean(centerAccess && (!centerReferralIds || centerReferralIds.includes(file.referralId)));
     const centerClinicalAccess = centerActor && await canReadCenterClinicalFiles(req.user, referral.centerId);
-    const centerAllowed = Boolean(centerClinicalAccess)
+    const centerAllowed = centerReferralInScope && Boolean(centerClinicalAccess)
       && (file.uploadedBy === req.user!.id || await canManageDiagnosticCenterTeam(req.user));
     const labActor = Boolean(referral.labId) && sameOrgContext(req.user, 'Laboratory', String(referral.labId));
     const labClinicalAccess = labActor && await canReadReferralClinicalFiles(req.user, referral);
