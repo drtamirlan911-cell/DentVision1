@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { canManageDiagnosticCenterTeamRoleKeys, resolveDiagnosticCenterTeamBranchId } from './diagnosticCenterTeamAccess.js';
+import {
+  canManageDiagnosticCenterTeamRoleKeys,
+  resolveDiagnosticCenterTeamBranchId,
+} from './diagnosticCenterTeamAccess.js';
 
 describe('diagnostic-centre team management role aliases', () => {
   it.each([
