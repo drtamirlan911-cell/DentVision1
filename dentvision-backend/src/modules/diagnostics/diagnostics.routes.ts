@@ -1006,6 +1006,9 @@ diagnosticsRouter.get('/centers/:id/modalities', async (req: AuthRequest, res) =
   try {
     const centerId = String(req.params.id);
     if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId)) return res.status(403).json({ ok: false, error: 'Нет доступа к оборудованию центра' });
+    if (!(await hasDiagnosticCenterPermission(req.user, centerId, 'diagnostics.read'))) {
+      return res.status(403).json({ ok: false, error: 'Оборудование доступно сотрудникам с правом diagnostics.read' });
+    }
     return res.json({ ok: true, data: await svc.listDiagnosticModalities(centerId) } satisfies ApiResponse);
   } catch {
     return res.status(500).json({ ok: false, error: 'Не удалось загрузить оборудование центра' } satisfies ApiResponse);
