@@ -58,6 +58,43 @@ async function ensureClinicSubscriptionWritableIfClinicActor(req: AuthRequest, r
 }
 
 function sameOrgContext(user: AuthRequest['user'], type: 'DiagnosticCenter' | 'Laboratory', id: string): boolean { if (!user || !id) return false; if (user.role === 'SUPERADMIN') return true; const expected = type === 'DiagnosticCenter' ? 'DIAGNOSTIC_CENTER' : 'LABORATORY'; const entityId = (user as any).organizationOriginalId || user.organizationId; return entityId === id && (user as any).organizationType === expected; }
+
+/**
+ * Resolve the referral IDs visible to the active diagnostic-center data scope.
+ * Referral.branchId belongs to the originating clinic and must never be used
+ * as a diagnostic-center branch boundary. The explicit booking/referral bridge
+ * is the authoritative source for clinic referrals assigned to a center branch.
+ */
+async function resolveDiagnosticCenterReferralIds(
+  centerId: string,
+  access: NonNullable<Awaited<ReturnType<typeof resolveCenterBookingAccess>>>,
+): Promise<string[] | undefined> {
+  if (access.scope === 'organization') return undefined;
+
+  if (access.scope === 'assigned') {
+    const radiologist = await prisma.radiologist.findFirst({
+      where: { centerId, userId: access.userId, active: true },
+      select: { id: true },
+    });
+    if (!radiologist) return [];
+    const assigned = await prisma.referral.findMany({
+      where: { centerId, radiologistId: radiologist.id },
+      select: { id: true },
+    });
+    return assigned.map((referral) => referral.id);
+  }
+
+  const linked = await prisma.$queryRaw<Array<{ referralId: string }>>`
+    SELECT DISTINCT link."referral_id" AS "referralId"
+    FROM "diagnostic_booking_referrals" AS link
+    INNER JOIN "diagnostic_bookings" AS booking
+      ON booking."id" = link."booking_id"
+    WHERE link."center_id" = ${centerId}
+      AND booking."centerId" = ${centerId}
+      AND booking."branch_id" = ${access.branchId}
+  `;
+  return linked.map((row) => row.referralId);
+}
 /**
  * Partner role checks must use the canonical organization-scoped PersonRole.
  * Auth middleware maps partner-only roles to the least-privileged STUDENT
@@ -965,6 +1002,12 @@ diagnosticsRouter.get('/centers/:id/worklist', async (req: AuthRequest, res) => 
     if (!(await hasPartnerScopedPermission(req.user, 'diagnostics.read'))) {
       return res.status(403).json({ ok: false, error: 'Рабочая очередь доступна только сотрудникам с правом diagnostics.read.' } satisfies ApiResponse);
     }
+    const centerAccess = await resolveCenterBookingAccess(req.user, centerId);
+    if (!centerAccess) return res.status(403).json({ ok: false, error: 'Нет активного контекста диагностического центра' });
+    if (req.user?.role !== 'SUPERADMIN' && !centerAccess.permissions.includes('diagnostics.read')) {
+      return res.status(403).json({ ok: false, error: 'Нет эффективного разрешения diagnostics.read для очереди центра' });
+    }
+    const referralIds = await resolveDiagnosticCenterReferralIds(centerId, centerAccess);
     const status = req.query.status ? String(req.query.status).toUpperCase() : undefined;
     const priority = req.query.priority ? String(req.query.priority).toUpperCase() : undefined;
     const allowedStatuses = new Set(['SENT', 'ACCEPTED', 'SCHEDULED', 'PATIENT_ARRIVED', 'IN_PROGRESS', 'COMPLETED', 'REVIEWED', 'DELIVERED']);
@@ -977,7 +1020,7 @@ diagnosticsRouter.get('/centers/:id/worklist', async (req: AuthRequest, res) => 
     const roleKeys = await activePartnerRoleKeys(req.user);
     const canReadClinical = req.user?.role === 'SUPERADMIN' || canReadDiagnosticCenterClinicalDetail(roleKeys);
     const canReadFinance = req.user?.role === 'SUPERADMIN' || partnerRoleKeysHavePermission(roleKeys, 'billing.read');
-    const data = await svc.getDiagnosticCenterWorklist(centerId, { status, priority, search: search || undefined, limit, offset });
+    const data = await svc.getDiagnosticCenterWorklist(centerId, { status, priority, search: search || undefined, limit, offset, referralIds });
     const items = data.items.map((item: any) => {
       const financeSafe = canReadFinance ? item : redactPartnerReferralFinancials(item);
       return canReadClinical ? financeSafe : { ...financeSafe, patientName: 'Пациент' };
@@ -1076,6 +1119,15 @@ diagnosticsRouter.get('/centers/:centerId/worklist/:referralId', async (req: Aut
     if (req.user?.role !== 'SUPERADMIN' && !canReadDiagnosticCenterClinicalDetail(roleKeys)) {
       return res.status(403).json({ ok: false, error: 'Медицинские данные направления доступны только уполномоченным клиническим сотрудникам центра.' });
     }
+    const centerAccess = await resolveCenterBookingAccess(req.user, centerId);
+    if (!centerAccess) return res.status(403).json({ ok: false, error: 'Нет активного контекста диагностического центра' });
+    if (req.user?.role !== 'SUPERADMIN' && !centerAccess.permissions.includes('diagnostics.read')) {
+      return res.status(403).json({ ok: false, error: 'Нет эффективного разрешения diagnostics.read для карточки исследования' });
+    }
+    const scopedReferralIds = await resolveDiagnosticCenterReferralIds(centerId, centerAccess);
+    if (scopedReferralIds && !scopedReferralIds.includes(referralId)) {
+      return res.status(404).json({ ok: false, error: 'Исследование не найдено в активном филиале центра' });
+    }
     const referral = await prisma.referral.findFirst({ where: { id: referralId, centerId } });
     if (!referral) return res.status(404).json({ ok: false, error: 'Исследование не найдено в очереди этого центра' });
     const canReadClinical = req.user?.role === 'SUPERADMIN'
@@ -1143,6 +1195,12 @@ diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/assignees', asy
         });
     if (branchId === null) {
       return res.status(403).json({ ok: false, error: 'Выберите назначенный филиал для управления командой центра' });
+    }
+    if (branchId && centerAccess?.scope === 'branch') {
+      const scopedReferralIds = await resolveDiagnosticCenterReferralIds(centerId, centerAccess);
+      if (!scopedReferralIds?.includes(referralId)) {
+        return res.status(404).json({ ok: false, error: 'Исследование не найдено в активном филиале центра' });
+      }
     }
     const hasOperator = Object.prototype.hasOwnProperty.call(req.body || {}, 'operatorUserId');
     const hasRadiologist = Object.prototype.hasOwnProperty.call(req.body || {}, 'radiologistUserId');
