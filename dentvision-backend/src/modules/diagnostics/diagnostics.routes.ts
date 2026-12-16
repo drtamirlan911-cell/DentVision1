@@ -1014,9 +1014,15 @@ diagnosticsRouter.get('/centers/:id/worklist', async (req: AuthRequest, res) => 
   try {
     const centerId = String(req.params.id);
     if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId)) return res.status(403).json({ ok: false, error: 'Нет доступа к рабочей очереди центра' });
-    if (!(await hasPartnerScopedPermission(req.user, 'diagnostics.read'))) {
-      return res.status(403).json({ ok: false, error: 'Рабочая очередь доступна только сотрудникам с правом diagnostics.read.' } satisfies ApiResponse);
+    const centerAccess = req.user?.role === 'SUPERADMIN'
+      ? null
+      : await resolveCenterBookingAccess(req.user, centerId);
+    if (req.user?.role !== 'SUPERADMIN' && (!centerAccess || !centerAccess.permissions.includes('diagnostics.read'))) {
+      return res.status(403).json({ ok: false, error: 'Рабочая очередь доступна только сотрудникам с правом diagnostics.read в активном контексте центра.' } satisfies ApiResponse);
     }
+    const centerScopeWhere = centerAccess ? centerReferralScopeWhere(centerId, centerAccess) : {};
+    const centerBranchId = typeof centerScopeWhere.centerBranchId === 'string' ? centerScopeWhere.centerBranchId : undefined;
+    const radiologistUserId = (centerScopeWhere.radiologist as { is?: { userId?: string } } | undefined)?.is?.userId;
     const status = req.query.status ? String(req.query.status).toUpperCase() : undefined;
     const priority = req.query.priority ? String(req.query.priority).toUpperCase() : undefined;
     const allowedStatuses = new Set(['SENT', 'ACCEPTED', 'SCHEDULED', 'PATIENT_ARRIVED', 'IN_PROGRESS', 'COMPLETED', 'REVIEWED', 'DELIVERED']);
@@ -1029,7 +1035,9 @@ diagnosticsRouter.get('/centers/:id/worklist', async (req: AuthRequest, res) => 
     const roleKeys = await activePartnerRoleKeys(req.user);
     const canReadClinical = req.user?.role === 'SUPERADMIN' || canReadDiagnosticCenterClinicalDetail(roleKeys);
     const canReadFinance = req.user?.role === 'SUPERADMIN' || partnerRoleKeysHavePermission(roleKeys, 'billing.read');
-    const data = await svc.getDiagnosticCenterWorklist(centerId, { status, priority, search: search || undefined, limit, offset });
+    const data = await svc.getDiagnosticCenterWorklist(centerId, {
+      status, priority, search: search || undefined, limit, offset, centerBranchId, radiologistUserId,
+    });
     const items = data.items.map((item: any) => {
       const financeSafe = canReadFinance ? item : redactPartnerReferralFinancials(item);
       return canReadClinical ? financeSafe : { ...financeSafe, patientName: 'Пациент' };
