@@ -74,7 +74,7 @@ describe('dental laboratory material authorization', () => {
     expect(receiveRoute).toContain('id: materialId, labId: membership.labId, active: true');
   });
 
-  it('allows only assigned technicians or managers to consume against their own lab order', () => {
+  it('allows only organization-wide managers or assigned technicians to consume against their own lab order', () => {
     const route = routes.slice(routes.indexOf("labPlatformRouter.post('/orders/:id/material-consumptions'"), routes.indexOf("labPlatformRouter.post('/orders/:id/material-consumptions/:consumptionId/reversal'"));
     expect(route).toContain('isLabTechnicianRole(membership.role)');
     expect(route).toContain('labMemberOrderReadScope');
@@ -82,6 +82,8 @@ describe('dental laboratory material authorization', () => {
     expect(route).toContain('meta.technicianId !== req.user!.id');
     expect(route).toContain('labOrderId: orderId');
     expect(authorization).toContain('files: { path: [\'meta\', \'technicianId\'], equals: input.userId }');
+    expect(frontend).toContain('canReadMaterials && <DentalLabMaterialsTab');
+    expect(frontend).toContain('canManage={canManageServices}');
     expect(frontend).toContain('canConsume={canConsumeMaterials}');
     expect(frontend).toContain('resolveDentalLabRoleCapabilities(memberRole)');
     expect(frontend).toContain('canConsumeMaterials');
@@ -122,7 +124,7 @@ describe('dental laboratory material authorization', () => {
 
   it('exposes the material workspace through the canonical role menu without changing service price or commission accounting', () => {
     expect(workspaceNavigation).toContain("item('materials', 'Материалы', '/diagnostics/lab?workspace=dental-lab&tab=materials', 'diagnostics')");
-    expect(frontend).toContain("effectiveTab === 'materials' && <DentalLabMaterialsTab");
+    expect(frontend).toContain("effectiveTab === 'materials' && canReadMaterials && <DentalLabMaterialsTab");
     expect(api).toContain('receiveDentalLabMaterialLot');
     expect(api).toContain('consumeDentalLabOrderMaterial');
     expect(materialUi).toContain('Партии с истёкшим сроком годности');
