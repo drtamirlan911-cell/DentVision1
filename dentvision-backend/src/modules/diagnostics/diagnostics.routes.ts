@@ -2026,7 +2026,28 @@ diagnosticsRouter.delete('/referral-files/:id', async (req: AuthRequest, res) =>
     } satisfies ApiResponse);
   }
 });
-diagnosticsRouter.post('/referrals/:id/comments', requireReferralAccess(true), async (req: AuthRequest, res) => { try { const text = String(req.body?.text || '').trim(); if (!text) return res.status(400).json({ ok: false, error: 'Комментарий не может быть пустым' }); return res.status(201).json({ ok: true, data: await svc.addComment(req.params.id, req.user!.id, text) } satisfies ApiResponse); } catch (e: any) { return res.status(400).json({ ok: false, error: e.message } satisfies ApiResponse); } });
+diagnosticsRouter.post('/referrals/:id/comments', requireReferralAccess(true), async (req: AuthRequest, res) => {
+  try {
+    const text = String(req.body?.text || '').trim();
+    if (!text) return res.status(400).json({ ok: false, error: 'Комментарий не может быть пустым' });
+    const referral = await prisma.referral.findUnique({
+      where: { id: String(req.params.id) },
+      select: { centerId: true, labId: true },
+    });
+    if (!referral) return res.status(404).json({ ok: false, error: 'Направление не найдено' });
+    if (referral.centerId && sameOrgContext(req.user, 'DiagnosticCenter', referral.centerId)) {
+      const access = await resolveCenterBookingAccess(req.user, referral.centerId);
+      if (!access || (!access.permissions.includes('diagnostics.write') && !access.permissions.includes('*'))) {
+        return res.status(403).json({ ok: false, error: 'Добавление комментариев требует diagnostics.write' });
+      }
+    } else if (referral.labId && sameOrgContext(req.user, 'Laboratory', referral.labId)) {
+      if (!(await hasPartnerScopedPermission(req.user, 'lab.write'))) {
+        return res.status(403).json({ ok: false, error: 'Добавление комментариев требует lab.write' });
+      }
+    }
+    return res.status(201).json({ ok: true, data: await svc.addComment(req.params.id, req.user!.id, text) } satisfies ApiResponse);
+  } catch (e: any) { return res.status(400).json({ ok: false, error: e.message } satisfies ApiResponse); }
+});
 diagnosticsRouter.get('/dashboard', async (req: AuthRequest, res) => {
   try {
     const q = req.query as Record<string, string | undefined>;
