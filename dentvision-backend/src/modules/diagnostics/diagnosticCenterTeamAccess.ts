@@ -33,7 +33,7 @@ export function resolveDiagnosticCenterTeamBranchId(
   context: DiagnosticCenterTeamBranchContext,
 ): string | null | undefined {
   const normalized = roleKeys
-    .map((roleKey) => String(roleKey ?? '').trim().replace(/\\./g, '_').toUpperCase())
+    .map((roleKey) => String(roleKey ?? '').trim().replace(/\./g, '_').toUpperCase())
     .filter(Boolean);
   const definitions = normalized
     .map((key) => PARTNER_ROLE_BY_KEY[key])
