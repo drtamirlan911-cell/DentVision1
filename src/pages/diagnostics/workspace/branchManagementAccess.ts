@@ -27,6 +27,6 @@ export function resolveBranchManagementRoleKey(activeWorkspaceRoleKey: unknown, 
  * Keep the UI aligned with that policy; staff.manage alone is insufficient.
  */
 export function canChangeOrganizationMemberRoles(roleKey: unknown): boolean {
-  const normalized = String(roleKey ?? '').trim().toLowerCase().replace(/\\./g, '_');
+  const normalized = String(roleKey ?? '').trim().toLowerCase().replace(/\./g, '_');
   return ['owner', 'org_owner', 'diagnostic_owner', 'medical_lab_owner', 'dental_lab_owner'].includes(normalized);
 }
