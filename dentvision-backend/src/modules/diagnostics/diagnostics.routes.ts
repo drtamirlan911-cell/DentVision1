@@ -1772,8 +1772,8 @@ diagnosticsRouter.post('/centers/:id/cashier/collect', async (req: AuthRequest, 
       ok: true,
       data: updatedReferral ? redactPartnerReferralForList(updatedReferral, {
         canReadClinical: false,
-        canReadFinance: true,
-        canReadFiles: false,
+        canReadFinance: await hasPartnerScopedPermission(req.user, 'billing.read'),
+        canReadFiles: await hasPartnerScopedPermission(req.user, 'files.read'),
       }) : null,
     } satisfies ApiResponse);
   } catch (e: any) { return res.status(400).json({ ok: false, error: e.message } satisfies ApiResponse); }
