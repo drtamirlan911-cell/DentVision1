@@ -194,6 +194,20 @@ describe('organization role scope policy', () => {
 });
 
 
+describe('PLATFORM_OWNER global IAM boundary', () => {
+  const source = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/iam/iam.routes.ts'), 'utf8');
+
+  it('keeps platform owners out of organization and partner IAM mutations', () => {
+    expect(source).toContain("req.user?.role === 'PLATFORM_OWNER'");
+    expect(source).toContain("code: 'PLATFORM_OWNER_GLOBAL_SCOPE_ONLY'");
+    expect(source).toContain("req.method === 'GET' && ['/permissions', '/types', '/me/contexts'].includes(req.path)");
+  });
+
+  it('does not expose tenant contexts to a global platform owner', () => {
+    expect(source).toContain("return res.json({ ok: true, data: { contexts: [] } } satisfies ApiResponse)");
+  });
+});
+
 describe('IAM partner context archive and legacy branch protection', () => {
   const source = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/iam/iam.routes.ts'), 'utf8');
 
