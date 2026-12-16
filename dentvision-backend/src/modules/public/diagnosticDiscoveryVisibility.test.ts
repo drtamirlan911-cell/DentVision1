@@ -52,7 +52,7 @@ describe('public diagnostic acquisition route contracts', () => {
     const bookingStart = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/order'");
     const bookingEnd = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/order/:id/status'", bookingStart);
     const booking = BOOKING_ROUTES.slice(bookingStart, bookingEnd);
-    expect(booking).toContain('const requestedBranchId = String(body.branchId ||').toBeTruthy();
+    expect(booking).toContain('const requestedBranchId = String(body.branchId ||');
     expect(booking).toContain('resolvePublicCenterBookingBranch(centerId, requestedBranchId)');
     expect(booking).toContain('branchId: branchResolution.branchId');
   });
