@@ -1,3 +1,46 @@
+# Current implementation and verification log — 2026-12-16
+
+## Active candidate — PR #369
+
+- Repository: `drtamirlan911-cell/DentVision1`
+- Branch: `fix/diagnostic-workspace-team-scope-20261216`
+- Base: `main` at `c1fd82ac697537e358726b82b05950559dedc6b7`
+- Implementation checkpoint before this documentation refresh: `18735df7a4abb6981593c6704c7667dff5a7d49a`
+- The active branch contains the original diagnostic-center staff/branch-scope work plus the hardening described below. No direct write or merge to `main` was made.
+
+### Diagnostic-center branch isolation
+
+- Added a shared resolver for the IDs visible to a center user. Organization owners retain organization scope; radiologists retain assigned-case scope; branch users are restricted to referral IDs mapped to bookings in their active branch or assigned to active operators/radiologists with active membership in that branch.
+- Explicit referral-to-booking mapping takes precedence. A referral already mapped to another branch is not made visible by an unrelated staff assignment.
+- Legacy unlinked referrals fall back to a branch only when the diagnostic center has exactly one active branch. In multi-branch centers, an unlinked referral is not exposed until it is explicitly mapped or assigned to active staff in that branch.
+- Applied the same allow-list to worklist list, detail and assignee mutation endpoints; service queries filter by the allow-list and an empty list remains empty.
+- Added backend route-contract coverage and an E2E scenario with two active center branches, checking positive access for the assigned operator and 404/omission for the other branch.
+
+### CI database setup
+
+- Core E2E logs on the previous candidate showed PostgreSQL `42P01`: relation `diagnostic_booking_referrals` did not exist. The table is created by `20260911_diagnostic_booking_referral_link/migration.sql` and is deliberately raw SQL rather than a Prisma model.
+- Added that migration to the CI E2E database setup after the diagnostic-center booking/encounter schema step.
+
+### Platform-owner BI boundary
+
+- Ported the narrow fix from stale PR #367 into this candidate rather than merging its unrelated accumulated diff.
+- `requireBiDashboardAccess` now returns 403 for `PLATFORM_OWNER` on the clinic BI dashboard. Clinic OWNER still resolves `bi.clinic`, and SUPERADMIN retains the explicit permission middleware bypass. Dedicated aggregate platform endpoints continue through their explicit platform guard.
+- Replaced the old test that allowed the platform-owner exception with regression coverage for the deny boundary and the allowed OWNER/SUPERADMIN cases.
+
+### Verification record
+
+- Previous candidate `262d669148628de1dfde50e35c72820fcc7816e1`: backend TypeScript/lint, frontend lint and unit tests passed; Quality Gate and RB-034 passed.
+- Core E2E on that previous candidate: 276 passed, 5 skipped, 1 failed. The single failure was the branch operator's referral detail returning 500 because the test database lacked `diagnostic_booking_referrals`; backend logs explicitly reported PostgreSQL `42P01`. The workflow migration step and stronger branch-specific E2E coverage were added after that run.
+- No green CI, RB-034 or Preview status is claimed for implementation checkpoint `18735df7a4abb6981593c6704c7667dff5a7d49a`; re-run and inspect all required checks on the final exact HEAD.
+- Vercel Preview was previously rate-limited by the daily free deployment cap. An older successful preview is not evidence for the current candidate.
+- `main` remains unchanged. PR #355 and `backup/pr355-preserve-20261212` remain preserved.
+
+### Release decision
+
+**Not release-approved.** Wait for exact-HEAD verification and complete visual/manual checks of the clinic, diagnostic-center, laboratory and platform-owner workspaces before merge.
+
+---
+
 # Current implementation and verification log — 2026-12-15
 
 ## Super Admin and ecosystem support control plane — PR #364
