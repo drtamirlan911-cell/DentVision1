@@ -417,6 +417,16 @@ async function hasPartnerScopedPermission(
 ): Promise<boolean> {
   if (!user) return false;
   if (user.role === 'SUPERADMIN') return true;
+
+  // Diagnostic-center permissions must come from the active context resolver,
+  // not just the user's base role. This preserves per-user grants and denies.
+  if (String((user as any).organizationType || '').toUpperCase() === 'DIAGNOSTIC_CENTER') {
+    const centerId = String((user as any).organizationOriginalId || user.organizationId || '');
+    if (!centerId) return false;
+    const access = await resolveCenterBookingAccess(user, centerId);
+    return Boolean(access && (access.permissions.includes(permission) || access.permissions.includes('*')));
+  }
+
   return partnerRoleKeysHavePermission(await activePartnerRoleKeys(user), permission);
 }
 
