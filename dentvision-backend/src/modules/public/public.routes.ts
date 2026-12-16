@@ -90,7 +90,36 @@ publicRouter.get('/diagnostics/discover', discoveryLimiter, async (req, res) => 
       .slice(0, limit)
       .map((center) => ({ ...center, studies: center.studies.slice(0, 12) }));
 
-    return res.json({ ok: true, data: { centers: data, query: { city: city || null, q: q || null, category: category || null } } });
+    // Expose only active branch labels and IDs needed for customer self-booking.
+    // Resolve them through the canonical center organization, not user context.
+    const organizations = data.length ? await prisma.organization.findMany({
+      where: {
+        type: 'DIAGNOSTIC_CENTER',
+        originalType: 'DiagnosticCenter',
+        originalId: { in: data.map((center) => center.id) },
+        archivedAt: null,
+      },
+      select: { id: true, originalId: true },
+    }) : [];
+    const organizationIdByCenter = new Map(organizations.map((organization) => [organization.originalId, organization.id]));
+    const branchRows = organizations.length ? await prisma.branch.findMany({
+      where: { organizationId: { in: organizations.map((organization) => organization.id) }, active: true },
+      select: { id: true, organizationId: true, name: true, city: true, isDefault: true },
+      orderBy: [{ isDefault: 'desc' }, { name: 'asc' }],
+    }) : [];
+    const branchesByOrganization = new Map<string, typeof branchRows>();
+    for (const branch of branchRows) {
+      const rows = branchesByOrganization.get(branch.organizationId) || [];
+      rows.push(branch);
+      branchesByOrganization.set(branch.organizationId, rows);
+    }
+    const publicCenters = data.map((center) => ({
+      ...center,
+      branches: (branchesByOrganization.get(organizationIdByCenter.get(center.id) || '') || [])
+        .map(({ id, name, city: branchCity, isDefault }) => ({ id, name, city: branchCity, isDefault })),
+    }));
+
+    return res.json({ ok: true, data: { centers: publicCenters, query: { city: city || null, q: q || null, category: category || null } } });
   } catch (error) {
     console.error('[Public] diagnostics discovery', error);
     return res.status(500).json({ ok: false, error: 'Не удалось выполнить поиск диагностических центров' });
