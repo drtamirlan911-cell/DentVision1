@@ -24,6 +24,7 @@ import { authorizeDiagnosticCenterStatusTransition, canReadDiagnosticCenterClini
 import { parseDicomPart10Metadata } from './dicomMetadata.js';
 import { listSettlements, paySettlement, type SettlementOwnerType } from './settlement.service.js';
 import { resolveActivePartnerSettlementScope, settlementBelongsToActiveScope } from './settlementAccess.js';
+import { canManageDiagnosticCenterTeamRoleKeys } from './diagnosticCenterTeamAccess.js';
 
 export async function claimReferralPaid(referralId: string, data: { paid: boolean; paidAt?: Date; cost?: number }): Promise<boolean> { const result = await (prisma as any).referral.updateMany({ where: { id: referralId, paid: false }, data }); return result.count === 1; }
 
@@ -101,9 +102,7 @@ async function canManagePartnerCatalog(user: AuthRequest['user']): Promise<boole
 async function canManageDiagnosticCenterTeam(user: AuthRequest['user']): Promise<boolean> {
   if (!user) return false;
   if (user.role === 'SUPERADMIN') return true;
-  return (await activePartnerRoleKeys(user)).some((key) =>
-    /(?:^|_)(OWNER|ADMIN|MANAGER|DIRECTOR)$/.test(key.toUpperCase()),
-  );
+  return canManageDiagnosticCenterTeamRoleKeys(await activePartnerRoleKeys(user));
 }
 async function hasClinicScopedPermission(
   user: AuthRequest['user'],
