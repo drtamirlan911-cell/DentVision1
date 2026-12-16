@@ -81,6 +81,19 @@ export function canAssignPlatformScope(userRole: string): boolean {
 export const iamRouter = Router();
 iamRouter.use(authenticate);
 
+// Platform owners operate through the platform console, never a clinic or partner IAM scope.
+iamRouter.use((req: AuthRequest, res, next) => {
+  if (req.user?.role === 'PLATFORM_OWNER'
+    && !(req.method === 'GET' && ['/permissions', '/types', '/me/contexts'].includes(req.path))) {
+    return res.status(403).json({
+      ok: false,
+      error: 'Владелец платформы не имеет доступа к управлению организациями и их сотрудниками',
+      code: 'PLATFORM_OWNER_GLOBAL_SCOPE_ONLY',
+    } satisfies ApiResponse);
+  }
+  return next();
+});
+
 iamRouter.get('/permissions', async (req: AuthRequest, res) => {
   const role = req.user?.role;
   try {
@@ -105,6 +118,9 @@ iamRouter.get('/types', async (_req: AuthRequest, res) => {
 
 iamRouter.get('/me/contexts', async (req: AuthRequest, res) => {
   try {
+    if (req.user?.role === 'PLATFORM_OWNER') {
+      return res.json({ ok: true, data: { contexts: [] } } satisfies ApiResponse);
+    }
     const userId = req.user!.id;
     const [memberships, supplierMemberships, lecturer, diagnosticCenterMemberships, laboratoryMemberships] = await Promise.all([
       prisma.clinicMember.findMany({ where: { userId }, select: { id: true, role: true, clinicId: true, joinedAt: true, clinic: { select: { id: true, name: true, plan: true, logo: true } } }, orderBy: { joinedAt: 'asc' } }),
