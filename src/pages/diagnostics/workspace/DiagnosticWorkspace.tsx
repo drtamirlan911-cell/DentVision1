@@ -401,7 +401,13 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
           </div>}
           {activeTab === 'services' && <ServicesTab config={config} orgId={orgId} />}
           {activeTab === 'payments' && <PaymentsTab config={config} orgId={orgId} />}
-          {activeTab === 'team' && <TeamTab config={config} orgId={teamOrganizationId} />}
+          {activeTab === 'team' && (
+            <TeamTab
+              config={config}
+              orgId={teamOrganizationId}
+              centerId={kind === 'CENTER' ? ownOrgId : undefined}
+            />
+          )}
         </>
       )}
     </motion.div>
