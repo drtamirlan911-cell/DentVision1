@@ -405,6 +405,18 @@ async function grantDiagnosticsAccessInTransaction(
     create: { id: uid(), personId: person.id, roleId: dbRole.id, scopeType: 'organization', scopeId: org.id, scopeKey },
   });
 
+  // A radiologist must have an active center profile as soon as the role is
+  // granted. The profile is the resource-assignment identity used by worklist
+  // scoping; creating it only when assigned to the first referral blocks a new
+  // radiologist from opening their own workspace.
+  if (type === 'DiagnosticCenter' && normalizedRole === 'radiologist') {
+    await db.radiologist.upsert({
+      where: { centerId_userId: { centerId: entityId, userId } },
+      update: { active: true },
+      create: { centerId: entityId, userId, specialty: 'Diagnostic imaging' },
+    });
+  }
+
   const normalizedRoleKey = roleKey.toUpperCase();
   const partnerRoleKey = normalizedRoleKey === 'DIAGNOSTIC_RADIOLOGIST'
     ? 'RADIOLOGIST'
