@@ -148,7 +148,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
       return
     }
     if (isOwnOrg && ownOrgId) { setOrgId(ownOrgId); return }
-  }, [contextualOrgId, contextualOrgAuthorized, isOwnOrg, ownOrgId, orgId, isSuperadmin])
+  }, [activeWorkspace?.organizationId, contextualOrgId, contextualOrgAuthorized, isOwnOrg, ownOrgId, orgId, isSuperadmin])
 
   // Membership in another organization does not activate that context.
   // Diagnostic API access is available only in the active authorized context;
