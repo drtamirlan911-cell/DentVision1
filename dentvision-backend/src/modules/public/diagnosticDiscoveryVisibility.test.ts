@@ -42,6 +42,36 @@ describe('public diagnostic acquisition route contracts', () => {
     expect(route).not.toContain('prisma.diagnosticCenter.findFirst');
   });
 
+  it('publishes only active branch choices and accepts a validated branch selection', () => {
+    const start = PUBLIC_ROUTES.indexOf("publicRouter.get('/diagnostics/discover'");
+    const end = PUBLIC_ROUTES.indexOf("publicRouter.get('/clinic/:clinicId'", start);
+    const route = PUBLIC_ROUTES.slice(start, end);
+    expect(route).toContain("originalType: 'DiagnosticCenter'");
+    expect(route).toContain("where: { organizationId: { in: organizations.map((organization) => organization.id) }, active: true }");
+    expect(route).toContain('branches: (branchesByOrganization.get');
+    const bookingStart = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/order'");
+    const bookingEnd = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/order/:id/status'", bookingStart);
+    const booking = BOOKING_ROUTES.slice(bookingStart, bookingEnd);
+    expect(booking).toContain('const requestedBranchId = String(body.branchId ||').toBeTruthy();
+    expect(booking).toContain('resolvePublicCenterBookingBranch(centerId, requestedBranchId)');
+    expect(booking).toContain('branchId: branchResolution.branchId');
+  });
+
+  it('serializes public and reception booking creation with a shared transactional slot lock', () => {
+    const publicStart = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/order'");
+    const walkInStart = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/center/:centerId/bookings/walk-in'");
+    const inboxStart = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings'", walkInStart);
+    const publicBooking = BOOKING_ROUTES.slice(publicStart, BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/order/:id/status'", publicStart));
+    const walkIn = BOOKING_ROUTES.slice(walkInStart, inboxStart);
+    const lock = 'pg_advisory_xact_lock(hashtextextended';
+    expect(publicBooking).toContain(lock);
+    expect(walkIn).toContain(lock);
+    expect(publicBooking).toContain("diagnostics-booking:");
+    expect(walkIn).toContain("diagnostics-booking:");
+    expect(publicBooking).toContain("return { kind: 'conflict' as const }");
+    expect(walkIn).toContain("return { kind: 'conflict' as const }");
+  });
+
   it('keeps public diagnostic status lookup data-minimized and sends the phone only in the POST body', () => {
     const start = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.post('/diagnostics/order/:id/status'");
     const end = BOOKING_ROUTES.indexOf("publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings/catalog'", start);
