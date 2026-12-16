@@ -1,35 +1,66 @@
 import { describe, expect, it } from 'vitest';
-import { canManageDiagnosticCenterTeamRoleKeys } from './diagnosticCenterTeamAccess.js';
+import {
+  canManageDiagnosticCenterTeamRoleKeys,
+  resolveDiagnosticCenterTeamBranchId,
+} from './diagnosticCenterTeamAccess.js';
 
 describe('diagnostic-centre team management role aliases', () => {
   it.each([
-    'owner',
-    'diagnostic_owner',
-    'diagnostic.owner',
-    'diagnostic_admin',
-    'diagnostic.admin',
-    'diagnostic_manager',
-    'diagnostic.manager',
-    'diagnostic_director',
-    'diagnostic.director',
+    'owner', 'diagnostic_owner', 'diagnostic.owner',
+    'diagnostic_admin', 'diagnostic.admin',
+    'diagnostic_manager', 'diagnostic.manager',
+    'diagnostic_director', 'diagnostic.director',
   ])('allows organization managers using the %s role key', (role) => {
     expect(canManageDiagnosticCenterTeamRoleKeys([role])).toBe(true);
   });
 
   it.each([
-    'diagnostic_finance',
-    'diagnostic.finance',
-    'diagnostic_radiologist',
-    'diagnostic.radiologist',
-    'radiology_technician',
-    'diagnostic_reception',
-    'diagnostic.quality',
+    'diagnostic_finance', 'diagnostic.finance',
+    'diagnostic_radiologist', 'diagnostic.radiologist',
+    'radiology_technician', 'diagnostic_reception', 'diagnostic.quality',
   ])('does not grant team administration to %s', (role) => {
     expect(canManageDiagnosticCenterTeamRoleKeys([role])).toBe(false);
   });
 
-  it('evaluates only the roles supplied by the active organization', () => {
+  it('evaluates only roles supplied by the active organization', () => {
     expect(canManageDiagnosticCenterTeamRoleKeys(['diagnostic_finance', 'diagnostic.manager'])).toBe(true);
     expect(canManageDiagnosticCenterTeamRoleKeys(['diagnostic_finance'])).toBe(false);
+  });
+});
+
+describe('diagnostic-centre team branch scope', () => {
+  const selectedBranch = {
+    branchId: 'branch-a',
+    assignedBranchId: 'branch-a',
+    branchIds: ['branch-a', 'branch-b'],
+  };
+
+  it('restricts diagnostic managers to the selected assigned branch', () => {
+    expect(resolveDiagnosticCenterTeamBranchId(['diagnostic_manager'], selectedBranch)).toBe('branch-a');
+    expect(resolveDiagnosticCenterTeamBranchId(['diagnostic.manager'], selectedBranch)).toBe('branch-a');
+    expect(resolveDiagnosticCenterTeamBranchId(['manager'], selectedBranch)).toBe('branch-a');
+  });
+
+  it('does not widen a branch manager when they also hold finance or quality roles', () => {
+    expect(resolveDiagnosticCenterTeamBranchId(['diagnostic_manager', 'diagnostic_finance'], selectedBranch)).toBe('branch-a');
+    expect(resolveDiagnosticCenterTeamBranchId(['diagnostic_manager', 'diagnostic_quality'], selectedBranch)).toBe('branch-a');
+  });
+
+  it('keeps organization-wide leadership at organization scope', () => {
+    expect(resolveDiagnosticCenterTeamBranchId(['diagnostic_owner'], selectedBranch)).toBeUndefined();
+    expect(resolveDiagnosticCenterTeamBranchId(['diagnostic_admin'], selectedBranch)).toBeUndefined();
+    expect(resolveDiagnosticCenterTeamBranchId(['diagnostic_manager', 'diagnostic_owner'], selectedBranch)).toBeUndefined();
+    expect(resolveDiagnosticCenterTeamBranchId(['org_admin'], selectedBranch)).toBeUndefined();
+  });
+
+  it('fails closed for unknown roles and missing or unassigned branches', () => {
+    expect(resolveDiagnosticCenterTeamBranchId(['diagnostic_finance'], selectedBranch)).toBeNull();
+    expect(resolveDiagnosticCenterTeamBranchId(['diagnostic_manager'], {
+      branchIds: ['branch-a', 'branch-b'],
+    })).toBeNull();
+    expect(resolveDiagnosticCenterTeamBranchId(['diagnostic_manager'], {
+      branchId: 'branch-c',
+      branchIds: ['branch-a', 'branch-b'],
+    })).toBeNull();
   });
 });
