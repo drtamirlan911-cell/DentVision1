@@ -81,7 +81,7 @@ export default function ReferralForm() {
     patientPhone: initialPatientPhone, patientEmail: '', pregnancy: false, allergies: '', specialNotes: '',
     studyType: 'CBCT', studyCategory: 'CBCT', complaints: '', preliminaryDx: '', studyGoal: '',
     commentForDoctor: '', commentForLab: '', priority: 'NORMAL',
-    centerId: '', labId: '',
+    centerId: '', centerBranchId: '', labId: '',
   });
 
   const update = (key: string, value: any) => setForm(f => ({ ...f, [key]: value }));
@@ -208,6 +208,37 @@ export default function ReferralForm() {
   });
   const centerStudies = useMemo(() => ((centerStudiesData?.data || []) as any[]).filter((s: any) => s.active), [centerStudiesData]);
 
+  const { data: centerBranchesData, isLoading: centerBranchesLoading, isError: centerBranchesError, refetch: refetchCenterBranches } = useQuery({
+    queryKey: ['diagnostics', 'center-branches', form.centerId],
+    queryFn: () => api.getDiagnosticCenterBranches(form.centerId),
+    enabled: !!form.centerId && category === '3D',
+    staleTime: 60_000,
+  });
+  const centerBranches = useMemo(
+    () => ((centerBranchesData?.data || centerBranchesData || []) as any[]).filter((branch: any) => branch.active !== false),
+    [centerBranchesData],
+  );
+  const centerDefaultBranches = useMemo(() => centerBranches.filter((branch: any) => branch.isDefault), [centerBranches]);
+  const centerBranchNeedsSelection = centerBranches.length > 1
+    && centerDefaultBranches.length !== 1
+    && !form.centerBranchId;
+
+  useEffect(() => {
+    if (!form.centerId) {
+      if (form.centerBranchId) setForm((current) => ({ ...current, centerBranchId: '' }));
+      return;
+    }
+    if (form.centerBranchId && centerBranches.some((branch: any) => branch.id === form.centerBranchId)) return;
+    const nextBranchId = centerDefaultBranches.length === 1
+      ? centerDefaultBranches[0].id
+      : centerBranches.length === 1
+        ? centerBranches[0].id
+        : '';
+    if (form.centerBranchId !== nextBranchId) {
+      setForm((current) => ({ ...current, centerBranchId: nextBranchId }));
+    }
+  }, [form.centerId, form.centerBranchId, centerBranches, centerDefaultBranches]);
+
   const { data: labTestsData } = useQuery({
     queryKey: queryKeys.diagnostics.labPricing(form.labId),
     queryFn: () => api.getDiagnosticsLabPricing(form.labId),
@@ -254,6 +285,10 @@ export default function ReferralForm() {
     }
     if (!form.patientName.trim()) { toast.warn('Введите имя пациента'); return; }
     if (!form.studyType) { toast.warn('Выберите тип исследования'); return; }
+    if (form.centerId && centerBranchNeedsSelection) {
+      toast.warn('Выберите филиал диагностического центра для направления');
+      return;
+    }
 
     const payload = {
       patientId: initialPatientId || undefined,
@@ -277,6 +312,7 @@ export default function ReferralForm() {
       commentForLab: form.commentForLab || undefined,
       priority: form.priority as any,
       centerId: form.centerId || undefined,
+      centerBranchId: form.centerBranchId || undefined,
       labId: form.labId || undefined,
       anatomicalSites: teeth.length > 0 ? { teeth } : undefined,
     };
@@ -352,10 +388,44 @@ export default function ReferralForm() {
             <h2 className="text-sm font-bold text-txt-primary">Диагностический центр</h2>
           </div>
           {centers.length > 0 ? (
-            <Select label="Центр" value={form.centerId} onChange={e => { update('centerId', e.target.value); update('studyType', ''); update('studyCategory', ''); }}
+            <Select label="Центр" value={form.centerId} onChange={e => {
+              setForm(current => ({ ...current, centerId: e.target.value, centerBranchId: '', studyType: '', studyCategory: '' }));
+            }}
               options={[{ value: '', label: 'Не выбран' }, ...centers]} />
           ) : (
             <p className="text-xs text-txt-muted italic">Нет доступных центров. Добавьте центр через SuperAdmin или регистрацию.</p>
+          )}
+          {!!form.centerId && centerBranchesLoading && (
+            <p className="mt-2 text-xs text-txt-muted">Загружаем филиалы выбранного центра…</p>
+          )}
+          {!!form.centerId && centerBranchesError && (
+            <QueryError what="филиалы диагностического центра" onRetry={() => void refetchCenterBranches()} />
+          )}
+          {!!form.centerId && !centerBranchesLoading && !centerBranchesError && centerBranches.length > 0 && (
+            <div className="mt-3 space-y-1.5">
+              <Select
+                label="Филиал диагностического центра"
+                value={form.centerBranchId}
+                onChange={event => update('centerBranchId', event.target.value)}
+                placeholder="Выберите филиал"
+                options={[
+                  { value: '', label: 'Выберите филиал' },
+                  ...centerBranches.map((branch: any) => ({
+                    value: branch.id,
+                    label: `${branch.name}${branch.city ? ` — ${branch.city}` : ''}${branch.isDefault ? ' · Основной' : ''}`,
+                  })),
+                ]}
+              />
+              {centerBranchNeedsSelection && (
+                <p className="text-xs text-error">У центра несколько филиалов без единственного основного. Для направления обязателен явный выбор.</p>
+              )}
+              {centerBranches.length === 1 && (
+                <p className="text-xs text-txt-muted">Для направления автоматически выбран единственный активный филиал.</p>
+              )}
+            </div>
+          )}
+          {!!form.centerId && !centerBranchesLoading && !centerBranchesError && centerBranches.length === 0 && (
+            <p className="mt-2 text-xs text-txt-muted">У центра пока нет активных филиалов. Направление будет принято на уровне центра.</p>
           )}
         </Card>
       )}
