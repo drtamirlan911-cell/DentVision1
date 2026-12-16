@@ -316,6 +316,13 @@ describe('diagnostics route contract', () => {
     expect(modalityRoute).toContain('resolveDiagnosticCenterReferralIds(centerId, centerAccess)');
     expect(modalityRoute.indexOf('scopedReferralIds.includes(referralId)')).toBeLessThan(modalityRoute.indexOf('prisma.referral.update'));
 
+    const cashierStart = source.indexOf("diagnosticsRouter.post('/centers/:id/cashier/collect'");
+    const cashierEnd = source.indexOf("diagnosticsRouter.delete('/referrals/:id'", cashierStart);
+    const cashierRoute = source.slice(cashierStart, cashierEnd);
+    expect(cashierRoute).toContain('resolveCenterBookingAccess(req.user, centerId)');
+    expect(cashierRoute).toContain('resolveDiagnosticCenterReferralIds(centerId, centerAccess)');
+    expect(cashierRoute.indexOf('scopedReferralIds.includes(referralId)')).toBeLessThan(cashierRoute.indexOf('prisma.referral.updateMany'));
+
     const fileDeleteStart = source.indexOf("diagnosticsRouter.delete('/referral-files/:id'");
     const fileDeleteEnd = source.indexOf("diagnosticsRouter.post('/referrals/:id/comments'", fileDeleteStart);
     const fileDeleteRoute = source.slice(fileDeleteStart, fileDeleteEnd);
