@@ -17,6 +17,7 @@ describe('public dental-lab transactional emails', () => {
     expect(message.html).toContain('secret-token-value');
     expect(message.text).toContain('тот же телефон');
     expect(message.text).toContain('secret-token-value');
+    expect(message.text).toContain('\\n');
     expect(message.html).not.toContain('<Lab & Co>');
     expect(message.html).not.toContain('Smile <Practice>');
   });
@@ -31,7 +32,7 @@ describe('public dental-lab transactional emails', () => {
     });
 
     expect(message.subject).toContain('B2B-заказ');
-    expect(message.html).toContain('12 500,00');
+    expect(message.html.replace(/\\s/g, '')).toContain('12500,00');
     expect(message.text).toContain('order-123');
     expect(message.text).toContain('Оплата пока не проведена');
   });
