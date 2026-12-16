@@ -15,7 +15,7 @@ describe('public dental-lab transactional emails', () => {
     expect(message.html).toContain('Smile &lt;Practice&gt;');
     expect(message.html).toContain('inquiry-123');
     expect(message.html).toContain('secret-token-value');
-    expect(message.text).toContain('тот же телефон');
+    expect(message.text).toContain('тот же номер телефона');
     expect(message.text).toContain('secret-token-value');
     expect(message.text).toContain('\n');
     expect(message.html).not.toContain('<Lab & Co>');
