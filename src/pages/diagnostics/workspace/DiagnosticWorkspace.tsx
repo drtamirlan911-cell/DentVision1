@@ -396,25 +396,29 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
             </div>
           )}
 
-          {activeTab === 'worklist' && kind === 'CENTER' && <WorklistTab config={config} orgId={orgId} />}
-          {activeTab === 'modalities' && kind === 'CENTER' && <ModalitiesTab config={config} orgId={orgId} />}
-          {activeTab === 'online-bookings' && kind === 'CENTER' && <OnlineBookingsTab centerId={orgId} />}
-          {activeTab === 'cashier' && <CashierTab config={config} orgId={orgId} />}
-          {activeTab === 'referrals' && (
-            <ReferralsTab config={config} orgId={orgId} phaseFilter={phaseFilter} onClearPhase={() => setPhaseFilter(null)} />
-          )}
-          {activeTab === 'finance' && <div className="space-y-4">
-            <DiagnosticSettlements />
-            {partnerBillingOrganizationId && <PartnerBranchSubscriptionBilling key={partnerBillingOrganizationId} organizationId={partnerBillingOrganizationId} canReadBilling={canReadPartnerBilling} canManageBilling={canManagePartnerBilling} />}
-          </div>}
-          {activeTab === 'services' && <ServicesTab config={config} orgId={orgId} />}
-          {activeTab === 'payments' && <PaymentsTab config={config} orgId={orgId} />}
-          {activeTab === 'team' && (
-            <TeamTab
-              config={config}
-              orgId={teamOrganizationId}
-              centerId={kind === 'CENTER' ? (ownOrgId || orgId) : undefined}
-            />
+          {availableTabIds.includes(activeTab) && (
+            <>
+              {activeTab === 'worklist' && kind === 'CENTER' && <WorklistTab config={config} orgId={orgId} />}
+              {activeTab === 'modalities' && kind === 'CENTER' && <ModalitiesTab config={config} orgId={orgId} />}
+              {activeTab === 'online-bookings' && kind === 'CENTER' && <OnlineBookingsTab centerId={orgId} />}
+              {activeTab === 'cashier' && <CashierTab config={config} orgId={orgId} />}
+              {activeTab === 'referrals' && (
+                <ReferralsTab config={config} orgId={orgId} phaseFilter={phaseFilter} onClearPhase={() => setPhaseFilter(null)} />
+              )}
+              {activeTab === 'finance' && <div className="space-y-4">
+                <DiagnosticSettlements />
+                {partnerBillingOrganizationId && <PartnerBranchSubscriptionBilling key={partnerBillingOrganizationId} organizationId={partnerBillingOrganizationId} canReadBilling={canReadPartnerBilling} canManageBilling={canManagePartnerBilling} />}
+              </div>}
+              {activeTab === 'services' && <ServicesTab config={config} orgId={orgId} />}
+              {activeTab === 'payments' && <PaymentsTab config={config} orgId={orgId} />}
+              {activeTab === 'team' && (
+                <TeamTab
+                  config={config}
+                  orgId={teamOrganizationId}
+                  centerId={kind === 'CENTER' ? (ownOrgId || orgId) : undefined}
+                />
+              )}
+            </>
           )}
         </>
       )}
