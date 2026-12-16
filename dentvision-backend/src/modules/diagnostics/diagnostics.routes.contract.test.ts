@@ -260,7 +260,7 @@ describe('diagnostics route contract', () => {
     expect(route).toContain('resolveCenterBookingAccess(req.user, centerId)');
     expect(route).toContain('resolveDiagnosticCenterTeamBranchId(roleKeys');
     expect(route).toContain("if (branchId === null)");
-    expect(route).toContain("hasPartnerScopedPermission(req.user, 'staff.read')");
+    expect(route).toContain("centerAccess!.permissions.includes('staff.read')");
     expect(route).toContain('branchMemberships:');
     expect(route).toContain('branch: { is: { active: true, organizationId } }');
     expect(route).toContain('userId: { in: branchUserIds }');
@@ -279,8 +279,8 @@ describe('diagnostics route contract', () => {
     expect(route).toContain('resolveCenterBookingAccess(req.user, centerId)');
     expect(route).toContain('resolveDiagnosticCenterTeamBranchId(roleKeys');
     expect(route).toContain("if (branchId === null)");
-    expect(route).toContain("hasPartnerScopedPermission(req.user, 'staff.read')");
-    expect(route).toContain("hasPartnerScopedPermission(req.user, 'diagnostics.write')");
+    expect(route).toContain("centerAccess!.permissions.includes('staff.read')");
+    expect(route).toContain("centerAccess!.permissions.includes('diagnostics.write')");
     expect(route).toContain('FOR UPDATE');
     expect(route).toContain('tx.diagnosticCenterMember.findFirst');
     expect(route).toContain('tx.personRole.findFirst');
