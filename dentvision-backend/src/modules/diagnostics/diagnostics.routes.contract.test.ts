@@ -155,7 +155,9 @@ describe('diagnostics route contract', () => {
     const helperStart = source.indexOf('async function canManageDiagnosticCenterCatalog');
     const helperEnd = source.indexOf('async function hasDiagnosticCenterPermission', helperStart);
     const helper = source.slice(helperStart, helperEnd);
-    expect(helper).toContain('canManageDiagnosticCenterTeam(user)');
+    expect(helper).toContain('canManageDiagnosticCenterCatalogRoleKeys(roleKeys)');
+    expect(helper).toContain('activePartnerRoleKeys(user)');
+    expect(helper).not.toContain('canManageDiagnosticCenterTeam(user)');
     expect(helper).toContain("hasDiagnosticCenterPermission(user, centerId, 'diagnostics.manage')");
     expect(helper.indexOf('canManageDiagnosticCenterTeam')).toBeLessThan(helper.indexOf('hasDiagnosticCenterPermission'));
   });
