@@ -298,6 +298,30 @@ describe('diagnostics route contract', () => {
     expect(listService).toContain('if (opts.referralIds !== undefined) where.id = { in: opts.referralIds };');
   });
 
+  it('enforces effective permissions for diagnostic-center catalog, worklist equipment and payment mutations', () => {
+    const pricingStart = source.indexOf("diagnosticsRouter.patch('/centers/:id/pricing'");
+    const laboratoryPricingStart = source.indexOf("diagnosticsRouter.patch('/laboratories/:id/pricing'", pricingStart);
+    const centerPricingRoutes = source.slice(pricingStart, laboratoryPricingStart);
+    expect(centerPricingRoutes).toContain("hasDiagnosticCenterPermission(req.user, String(req.params.id), 'diagnostics.manage')");
+
+    const modalityCatalogStart = source.indexOf("diagnosticsRouter.post('/centers/:id/modalities'");
+    const laboratoryTestsStart = source.indexOf("diagnosticsRouter.get('/laboratories/:id/tests'", modalityCatalogStart);
+    const centerModalityCatalogRoutes = source.slice(modalityCatalogStart, laboratoryTestsStart);
+    expect(centerModalityCatalogRoutes).toContain("hasDiagnosticCenterPermission(req.user, centerId, 'diagnostics.manage')");
+
+    const worklistModalityStart = source.indexOf("diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/modality'");
+    const worklistModalityEnd = source.indexOf("diagnosticsRouter.get('/centers/:id/modalities'", worklistModalityStart);
+    const worklistModalityRoute = source.slice(worklistModalityStart, worklistModalityEnd);
+    expect(worklistModalityRoute).toContain("centerAccess.permissions.includes('diagnostics.write')");
+    expect(worklistModalityRoute).toContain('hasPartnerManagementSuffix(worklistManagerRoles, false)');
+
+    const paymentStart = source.indexOf("diagnosticsRouter.post('/centers/:id/cashier/collect'");
+    const paymentEnd = source.indexOf("diagnosticsRouter.post('/laboratories/:id/cashier/collect'", paymentStart);
+    const paymentRoute = source.slice(paymentStart, paymentEnd);
+    expect(paymentRoute).toContain("centerAccess.permissions.includes('diagnostics.read')");
+    expect(paymentRoute).toContain("centerAccess.permissions.includes('billing.manage')");
+  });
+
   it('applies diagnostic-center branch scope to direct referral and file operations', () => {
     const accessStart = source.indexOf('export function requireReferralAccess');
     const accessEnd = source.indexOf('export async function authorizeReferralListScope', accessStart);
