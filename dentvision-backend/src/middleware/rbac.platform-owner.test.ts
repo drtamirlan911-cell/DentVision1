@@ -10,6 +10,9 @@ import { requireBiDashboardAccess, requireClinicBiAccess, requireMinRole, requir
 
 function request(role: string, organizationId?: string) {
   return {
+    method: 'GET',
+    path: '/bi',
+    body: {},
     user: {
       id: 'test-user',
       role,
