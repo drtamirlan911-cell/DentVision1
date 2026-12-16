@@ -1001,8 +1001,8 @@ diagnosticsRouter.get('/centers/:id/worklist/staff', async (req: AuthRequest, re
     const centerAccess = req.user?.role === 'SUPERADMIN'
       ? null
       : await resolveCenterBookingAccess(req.user, centerId);
-    if (req.user?.role !== 'SUPERADMIN' && (!centerAccess || centerAccess.scope === 'assigned')) {
-      return res.status(403).json({ ok: false, error: 'Нет активного филиального доступа к команде центра' });
+    if (req.user?.role !== 'SUPERADMIN' && !centerAccess) {
+      return res.status(403).json({ ok: false, error: 'Нет активного контекста диагностического центра' });
     }
     if (req.user?.role !== 'SUPERADMIN' && !centerAccess!.permissions.includes('staff.read')) {
       return res.status(403).json({ ok: false, error: 'Нет эффективного разрешения staff.read для списка команды центра' });
@@ -1125,8 +1125,8 @@ diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/assignees', asy
     const centerAccess = req.user?.role === 'SUPERADMIN'
       ? null
       : await resolveCenterBookingAccess(req.user, centerId);
-    if (req.user?.role !== 'SUPERADMIN' && (!centerAccess || centerAccess.scope === 'assigned')) {
-      return res.status(403).json({ ok: false, error: 'Нет активного филиального доступа для назначения сотрудников' });
+    if (req.user?.role !== 'SUPERADMIN' && !centerAccess) {
+      return res.status(403).json({ ok: false, error: 'Нет активного контекста диагностического центра' });
     }
     if (req.user?.role !== 'SUPERADMIN' && !centerAccess!.permissions.includes('staff.read')) {
       return res.status(403).json({ ok: false, error: 'Нет эффективного разрешения staff.read для назначения сотрудников' });
