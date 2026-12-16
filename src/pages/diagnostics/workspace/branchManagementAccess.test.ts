@@ -80,13 +80,14 @@ describe('canRemoveOrganizationMembers', () => {
 
 describe('canManageDiagnosticEquipmentCatalog', () => {
   it.each([
-    'DIAGNOSTIC_OWNER', 'DIAGNOSTIC_ADMIN', 'DIAGNOSTIC_MANAGER',
-    'OWNER', 'ADMIN', 'MANAGER', 'ORG_OWNER', 'ORG_ADMIN',
+    'DIAGNOSTIC_OWNER', 'DIAGNOSTIC_ADMIN', 'DIAGNOSTIC_DIRECTOR',
+    'OWNER', 'ADMIN', 'DIRECTOR', 'ORG_OWNER', 'ORG_ADMIN',
   ])('allows an authorized center management role with diagnostics.manage: %s', (role) => {
     expect(canManageDiagnosticEquipmentCatalog(role, true)).toBe(true);
   });
 
   it.each([
+    'DIAGNOSTIC_MANAGER', 'MANAGER', 'ORG_MANAGER',
     'RADIOLOGIST', 'DIAGNOSTIC_QUALITY', 'DIAGNOSTIC_FINANCE',
     'DIAGNOSTIC_OPERATOR', 'PLATFORM_OWNER', 'platform_admin', '', null, undefined,
   ])('denies clinical, finance and platform roles from catalog administration: %s', (role) => {
