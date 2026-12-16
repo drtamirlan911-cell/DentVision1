@@ -320,7 +320,7 @@ test.describe('Ecosystem support API', () => {
       });
       expect(finalDisable.status()).toBe(200);
       const finalAccessAfterDisable = await newAdminContext.get('/api/admin/stats', { headers: auth(finalToken) });
-      expect(finalAccessAfterDisable.status()).toBe(403);
+      expect(finalAccessAfterDisable.status()).toBe(401);
     } finally {
       await newAdminContext.dispose();
     }
