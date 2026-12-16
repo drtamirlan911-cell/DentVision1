@@ -118,10 +118,11 @@ export function TeamTab({ config, orgId, centerId }: TabProps) {
     if (!inviteRoleOptions.some((option) => option.value === role)) setRole(defaultInviteRole)
   }, [inviteRoleOptions, defaultInviteRole, role])
 
+  // Centre roster APIs use the legacy center ID; IAM and branch APIs keep
+  // the canonical organization ID. Reuse the exact key for reads and mutations.
+  const centerStaffQueryKey = ['diagnostics', 'center-worklist-staff', centerId || orgId] as const
   const centerStaffQuery = useQuery({
-    // This endpoint is keyed by the legacy DiagnosticCenter ID, not the
-    // canonical Organization ID passed to TeamTab for invitations/branches.
-    queryKey: ['diagnostics', 'center-worklist-staff', centerId],
+    queryKey: centerStaffQueryKey,
     queryFn: () => api.getDiagnosticCenterWorklistStaff(centerId as string),
     enabled: Boolean(centerId && isDiagnosticCenter && iam.hasPermission('staff.read')),
     retry: false,
@@ -214,7 +215,7 @@ export function TeamTab({ config, orgId, centerId }: TabProps) {
     mutationFn: ({ userId, nextRole }: { userId: string; nextRole: string }) =>
       api.updateOrganizationMemberRole(userId, nextRole),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['diagnostics', 'center-worklist-staff', orgId] })
+      queryClient.invalidateQueries({ queryKey: centerStaffQueryKey })
       queryClient.invalidateQueries({ queryKey: ['dental-lab', 'team', orgId] })
       queryClient.invalidateQueries({ queryKey: ['medical-lab', 'team', orgId] })
       toast.success('Роль сотрудника обновлена')
@@ -225,7 +226,7 @@ export function TeamTab({ config, orgId, centerId }: TabProps) {
   const removeMemberMutation = useMutation({
     mutationFn: (userId: string) => api.removeOrganizationMember(userId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['diagnostics', 'center-worklist-staff', orgId] })
+      queryClient.invalidateQueries({ queryKey: centerStaffQueryKey })
       queryClient.invalidateQueries({ queryKey: ['dental-lab', 'team', orgId] })
       queryClient.invalidateQueries({ queryKey: ['medical-lab', 'team', orgId] })
       toast.success('Сотрудник удалён из организации')
