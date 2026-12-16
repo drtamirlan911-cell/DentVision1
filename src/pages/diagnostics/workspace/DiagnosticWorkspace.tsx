@@ -33,6 +33,7 @@ import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBr
 import { TeamTab } from './TeamTab'
 import { WorklistTab } from './WorklistTab'
 import { ModalitiesTab } from './ModalitiesTab'
+import { canManageDiagnosticEquipmentCatalog } from './branchManagementAccess'
 import { OrganizationOnboarding } from '@/components/OrganizationOnboarding'
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart'
 
@@ -101,7 +102,9 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
   const canManageBilling = isSuperadmin || iam.hasPermission('billing.manage')
   const canReadPartnerBilling = isSuperadmin || canReadFinance || iam.hasPermission('billing.manage') || iam.hasPermission('finance.manage')
   const canManagePartnerBilling = isSuperadmin || iam.hasPermission('billing.manage') || iam.hasPermission('finance.manage')
-  const canManageCatalog = isSuperadmin || iam.hasPermission(kind === 'CENTER' ? 'diagnostics.manage' : 'lab.manage')
+  const canManageCatalog = kind === 'CENTER'
+    ? canManageDiagnosticEquipmentCatalog(activeWorkspace?.roleKey, iam.hasPermission('diagnostics.manage'), isSuperadmin)
+    : isSuperadmin || iam.hasPermission('lab.manage')
   const canReadTeam = isSuperadmin || iam.hasPermission('staff.read')
   const isOwnOrg = resolveDiagnosticsWorkspaceKind(activeScopeType) === kind
   const ownOrgId = activeWorkspace && isOwnOrg ? activeWorkspace.scopeId : ''
