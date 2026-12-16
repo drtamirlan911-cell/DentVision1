@@ -258,6 +258,7 @@ describe('diagnostics route contract', () => {
     expect(route).toContain('activePartnerRoleKeys(req.user)');
     expect(route).toContain('canManageDiagnosticCenterTeamRoleKeys(roleKeys)');
     expect(route).toContain('resolveCenterBookingAccess(req.user, centerId)');
+    expect(route).not.toContain("centerAccess.scope === 'assigned'");
     expect(route).toContain('resolveDiagnosticCenterTeamBranchId(roleKeys');
     expect(route).toContain("if (branchId === null)");
     expect(route).toContain("centerAccess!.permissions.includes('staff.read')");
