@@ -258,9 +258,16 @@ publicDiagnosticsBookingRouter.post('/diagnostics/order', limiter, async (req, r
     if (!center) return res.status(404).json({ ok: false, error: 'Диагностический центр не найден или не принимает публичные заявки' });
     const study = center.studies.find((candidate) => candidate.id === studyId);
     if (!study) return res.status(404).json({ ok: false, error: 'Исследование недоступно в выбранном центре' });
-    const branchResolution = await resolvePublicCenterBookingBranch(centerId);
+    const requestedBranchId = String(body.branchId || '').trim() || undefined;
+    const branchResolution = await resolvePublicCenterBookingBranch(centerId, requestedBranchId);
     if (branchResolution.ok === false) {
-      return res.status(409).json({ ok: false, error: 'Для центра с несколькими филиалами необходимо назначить основной филиал для публичной записи', code: branchResolution.reason });
+      return res.status(409).json({
+        ok: false,
+        error: branchResolution.reason === 'BRANCH_REQUIRED'
+          ? 'Выберите филиал диагностического центра для записи'
+          : 'Выбранный филиал больше недоступен',
+        code: branchResolution.reason,
+      });
     }
 
     const dayStart = new Date(`${date}T00:00:00.000Z`);
@@ -270,36 +277,45 @@ publicDiagnosticsBookingRouter.post('/diagnostics/order', limiter, async (req, r
       return res.status(400).json({ ok: false, error: 'Нельзя выбрать прошедшую дату' });
     }
 
-    const conflict = await prisma.diagnosticBooking.findFirst({
-      where: {
-        centerId,
-        branchId: branchResolution.branchId,
-        date: { gte: dayStart, lte: dayEnd },
-        time,
-        status: { in: ['pending', 'confirmed', 'in_progress'] },
-      },
-      select: { id: true },
+    const slotLockKey = `diagnostics-booking:${centerId}:${branchResolution.branchId || 'unassigned'}:${date}:${time}`;
+    const bookingOutcome = await prisma.$transaction(async (tx) => {
+      // Serialize competing public and reception requests for this exact slot.
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${slotLockKey}, 0))`;
+      const conflict = await tx.diagnosticBooking.findFirst({
+        where: {
+          centerId,
+          branchId: branchResolution.branchId,
+          date: { gte: dayStart, lte: dayEnd },
+          time,
+          status: { in: ['pending', 'confirmed', 'in_progress'] },
+        },
+        select: { id: true },
+      });
+      if (conflict) return { kind: 'conflict' as const };
+      const row = await tx.diagnosticBooking.create({
+        data: {
+          id: uid(),
+          centerId,
+          studyId,
+          patientName,
+          patientPhone,
+          date: dayStart,
+          time,
+          durationMin: study.durationMin,
+          notes,
+          status: 'pending',
+          source: 'PUBLIC_ONLINE',
+          branchId: branchResolution.branchId,
+          priceMinorSnapshot: parseTengeToMinor(String(study.price ?? 0)),
+          privacyNoticeAcceptedAt: new Date(),
+        },
+      });
+      return { kind: 'created' as const, row };
     });
-    if (conflict) return res.status(409).json({ ok: false, error: 'Это время уже занято. Выберите другое.' });
-
-    const row = await prisma.diagnosticBooking.create({
-      data: {
-        id: uid(),
-        centerId,
-        studyId,
-        patientName,
-        patientPhone,
-        date: dayStart,
-        time,
-        durationMin: study.durationMin,
-        notes,
-        status: 'pending',
-        source: 'PUBLIC_ONLINE',
-        branchId: branchResolution.branchId,
-        priceMinorSnapshot: parseTengeToMinor(String(study.price ?? 0)),
-        privacyNoticeAcceptedAt: new Date(),
-      },
-    });
+    if (bookingOutcome.kind === 'conflict') {
+      return res.status(409).json({ ok: false, error: 'Это время уже занято. Выберите другое.' });
+    }
+    const row = bookingOutcome.row;
 
     await emit('diagnostics.booking.created', {
       centerId,
@@ -449,19 +465,21 @@ publicDiagnosticsBookingRouter.post('/diagnostics/center/:centerId/bookings/walk
       return res.status(400).json({ ok: false, error: 'Нельзя зарегистрировать визит на прошедшую дату' });
     }
     const visitEnd = new Date(visitDate.getTime() + 24 * 60 * 60 * 1000 - 1);
-    const conflict = await prisma.diagnosticBooking.findFirst({
-      where: {
-        centerId,
-        branchId: branchResolution.branchId,
-        date: { gte: visitDate, lte: visitEnd },
-        time,
-        status: { in: ['pending', 'confirmed', 'in_progress'] },
-      },
-      select: { id: true },
-    });
-    if (conflict) return res.status(409).json({ ok: false, error: 'Это время уже занято в выбранном филиале' });
-
+    const slotLockKey = `diagnostics-booking:${centerId}:${branchResolution.branchId || 'unassigned'}:${date}:${time}`;
     const created = await prisma.$transaction(async (tx) => {
+      // Share the same slot lock as public self-booking to prevent double allocation.
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${slotLockKey}, 0))`;
+      const conflict = await tx.diagnosticBooking.findFirst({
+        where: {
+          centerId,
+          branchId: branchResolution.branchId,
+          date: { gte: visitDate, lte: visitEnd },
+          time,
+          status: { in: ['pending', 'confirmed', 'in_progress'] },
+        },
+        select: { id: true },
+      });
+      if (conflict) return { kind: 'conflict' as const };
       const row = await tx.diagnosticBooking.create({
         data: {
           id: uid(),
@@ -482,8 +500,11 @@ publicDiagnosticsBookingRouter.post('/diagnostics/center/:centerId/bookings/walk
         },
       });
       const encounter = await ensureDirectDiagnosticEncounter(tx, row, req.user!.id);
-      return { row, encounter };
+      return { kind: 'created' as const, row, encounter };
     });
+    if (created.kind === 'conflict') {
+      return res.status(409).json({ ok: false, error: 'Это время уже занято в выбранном филиале' });
+    }
     const { row, encounter } = created;
 
     await emit('diagnostics.booking.created', {
