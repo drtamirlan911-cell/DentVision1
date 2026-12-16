@@ -9,7 +9,7 @@
 
 import { Router } from 'express';
 import { authenticate } from '../../middleware/auth.js';
-import { requireBiDashboardAccess, requireClinicBiAccess, requirePermission } from '../../middleware/rbac.js';
+import { requireBiDashboardAccess, requireClinicBiAccess, requirePermission, requireSuperadmin } from '../../middleware/rbac.js';
 import { loadClinicAccess, blockClinicWrites } from '../../middleware/planGate.js';
 import {
   getMRR,
@@ -219,7 +219,7 @@ biRouter.get('/partner-economics', requirePermission('bi.platform'), async (req:
 // NETWORK BI — superadmin only (multi-clinic aggregation)
 // ═══════════════════════════════════════════════════════════════
 
-biRouter.get('/iin-coverage', requirePermission('bi.platform'), async (_req: AuthRequest, res) => {
+biRouter.get('/iin-coverage', requireSuperadmin, async (_req: AuthRequest, res) => {
   try {
     return res.json({ ok: true, data: await getIinCoverage() } satisfies ApiResponse);
   } catch (error) {
@@ -228,7 +228,7 @@ biRouter.get('/iin-coverage', requirePermission('bi.platform'), async (_req: Aut
   }
 });
 
-biRouter.get('/network', requirePermission('bi.network'), async (_req: AuthRequest, res) => {
+biRouter.get('/network', requireSuperadmin, async (_req: AuthRequest, res) => {
   try {
     const data = await getNetworkBI();
     return res.json({ ok: true, data } satisfies ApiResponse);
