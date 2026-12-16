@@ -250,6 +250,27 @@ describe('diagnostics route contract', () => {
   });
 
 
+  it('scopes diagnostic referral worklists, details and assignment mutations to the active branch', () => {
+    const worklistStart = source.indexOf("diagnosticsRouter.get('/centers/:id/worklist'");
+    const detailStart = source.indexOf("diagnosticsRouter.get('/centers/:centerId/worklist/:referralId'");
+    const assignStart = source.indexOf("diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/assignees'");
+    const modalityStart = source.indexOf("diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/modality'", assignStart);
+    const worklistRoute = source.slice(worklistStart, detailStart);
+    const detailRoute = source.slice(detailStart, assignStart);
+    const assignRoute = source.slice(assignStart, modalityStart);
+
+    expect(worklistRoute).toContain('resolveCenterBookingAccess(req.user, centerId)');
+    expect(worklistRoute).toContain('resolveDiagnosticCenterReferralIds(centerId, centerAccess)');
+    expect(worklistRoute).toContain('referralIds');
+    expect(detailRoute).toContain('resolveDiagnosticCenterReferralIds(centerId, centerAccess)');
+    expect(detailRoute.indexOf('scopedReferralIds.includes(referralId)')).toBeLessThan(detailRoute.indexOf('svc.getReferral(referralId)'));
+    expect(assignRoute).toContain('resolveDiagnosticCenterReferralIds(centerId, centerAccess)');
+    expect(assignRoute.indexOf('scopedReferralIds.includes(referralId)')).toBeLessThan(assignRoute.indexOf('prisma.$transaction'));
+    expect(source).toContain('booking."branch_id" = ${access.branchId}');
+    expect(source).toContain('link."referral_id"');
+    expect(serviceSource).toContain('if (opts.referralIds !== undefined) where.id = { in: opts.referralIds };');
+  });
+
   it('lists center personnel only to managers in the active diagnostic-center context', () => {
     const start = source.indexOf("diagnosticsRouter.get('/centers/:id/worklist/staff'");
     const end = source.indexOf("diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/assignees'", start);
