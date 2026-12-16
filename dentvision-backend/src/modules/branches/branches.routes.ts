@@ -85,6 +85,8 @@ function serialize(row: BranchRow) {
 }
 function isOrganizationBranchManagerRole(role: string): boolean {
   const normalized = String(role || '').trim().toLowerCase();
+  // Platform governance roles never inherit tenant branch ownership by suffix.
+  if (normalized.startsWith('platform_')) return false;
   return ['owner', 'org_owner', 'admin', 'org_admin'].includes(normalized)
     || /_(owner|admin)$/.test(normalized);
 }
