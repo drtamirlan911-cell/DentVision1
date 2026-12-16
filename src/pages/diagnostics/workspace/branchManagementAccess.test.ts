@@ -6,20 +6,21 @@ describe('canManageOrganizationBranches', () => {
     'SUPERADMIN', 'owner', 'org_owner', 'admin', 'org_admin',
     'DIAGNOSTIC_OWNER', 'DIAGNOSTIC_ADMIN',
     'MEDICAL_LAB_ADMIN', 'DENTAL_LAB_ADMIN',
-  ])('allows owner/admin roles with staff management permission: %s', (role) => {
+    'diagnostic_finance,diagnostic_admin',
+  ])('allows organization owner/admin roles with staff management permission: %s', (role) => {
     expect(canManageOrganizationBranches(role, true)).toBe(true);
   });
 
   it.each([
     'diagnostic_manager', 'DIAGNOSTIC_MANAGER', 'manager', 'radiologist',
     'medical_lab_manager', 'dental_lab_manager', 'diagnostic_finance',
-    'PLATFORM_OWNER', '', null, undefined,
+    'diagnostic_finance,diagnostic_manager', 'PLATFORM_OWNER', '', null, undefined,
   ])('denies non-owner/admin roles even when a permission is present: %s', (role) => {
     expect(canManageOrganizationBranches(role, true)).toBe(false);
   });
 
   it.each(['OWNER', 'ADMIN', 'DIAGNOSTIC_ADMIN', 'DIAGNOSTIC_OWNER'])
-    ('denies compatibility roles without staff management permission: %s', (role) => {
+    ('denies role-compatible identities without staff management permission: %s', (role) => {
       expect(canManageOrganizationBranches(role, false)).toBe(false);
     });
 });
