@@ -85,13 +85,14 @@ describe('dotted laboratory role navigation compatibility', () => {
     expect(groups.map((group) => group.id)).toEqual(['medical-lab-finance'])
   })
 
-  it('keeps branch-scoped dental managers away from organization finance and shared inventory', () => {
+  it('keeps branch-scoped dental managers on production and team workflows without organization pricing, finance or shared inventory', () => {
     const items = getWorkspaceNavigationGroups('DENTAL_LAB', 'dental_lab.manager').flatMap((group) => group.items)
-    expect(items.map((item) => item.id)).toContain('board')
-    expect(items.map((item) => item.id)).toContain('team')
-    expect(items.map((item) => item.id)).toContain('services')
-    expect(items.map((item) => item.id)).not.toContain('materials')
-    expect(items.map((item) => item.id)).not.toContain('finance')
+    const ids = items.map((item) => item.id)
+    expect(ids).toContain('board')
+    expect(ids).toContain('team')
+    expect(ids).not.toContain('services')
+    expect(ids).not.toContain('materials')
+    expect(ids).not.toContain('finance')
   })
 
   it('keeps organization-scoped dental administrators read-only in finance navigation', () => {
