@@ -305,13 +305,21 @@ export function requireReferralAccess(includeCenterLab = false) {
         if (referral.centerId && sameOrgContext(req.user, 'DiagnosticCenter', referral.centerId)) {
           const centerAccess = await resolveCenterBookingAccess(req.user, referral.centerId);
           if (!centerAccess) return res.status(403).json({ ok: false, error: 'Нет активного контекста диагностического центра' });
+          if (!centerAccess.permissions.includes('diagnostics.read') && !centerAccess.permissions.includes('*')) {
+            return res.status(403).json({ ok: false, error: 'Доступ к направлениям центра требует diagnostics.read' });
+          }
           const scopedReferralIds = await resolveDiagnosticCenterReferralIds(referral.centerId, centerAccess);
           if (scopedReferralIds && !scopedReferralIds.includes(String(id))) {
             return res.status(404).json({ ok: false, error: 'Направление не найдено в активном филиале центра' });
           }
           return next();
         }
-        if (referral.labId && sameOrgContext(req.user, 'Laboratory', referral.labId)) return next();
+        if (referral.labId && sameOrgContext(req.user, 'Laboratory', referral.labId)) {
+          if (!(await hasPartnerScopedPermission(req.user, 'lab.read'))) {
+            return res.status(403).json({ ok: false, error: 'Доступ к направлениям лаборатории требует lab.read' });
+          }
+          return next();
+        }
       }
       return res.status(403).json({ ok: false, error: 'Нет доступа к направлению' });
     } catch {
