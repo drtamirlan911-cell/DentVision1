@@ -347,6 +347,31 @@ async function canReadCenterClinicalFiles(user: AuthRequest['user'], centerId?: 
   return Boolean(access?.permissions.includes('files.read'));
 }
 
+async function resolveCenterReferralScopeForUser(
+  user: AuthRequest['user'],
+  centerId: string,
+  access: Awaited<ReturnType<typeof resolveCenterBookingAccess>> | null,
+): Promise<Record<string, unknown> | null> {
+  if (user?.role === 'SUPERADMIN') return { centerId };
+  if (!user || !access || !access.permissions.includes('diagnostics.read')) return null;
+
+  // A manager's personnel/operational scope must not be widened by an
+  // additional organization-wide finance role or narrowed by a radiologist
+  // assignment role. Only an explicit diagnostic owner/admin is organization-wide.
+  const roleKeys = await activePartnerRoleKeys(user);
+  if (canManageDiagnosticCenterTeamRoleKeys(roleKeys)) {
+    const branchId = resolveDiagnosticCenterTeamBranchId(roleKeys, {
+      branchId: user.branchId,
+      assignedBranchId: user.assignedBranchId,
+      branchIds: user.branchIds,
+    });
+    if (branchId === null) return null;
+    return branchId ? { centerId, centerBranchId: branchId } : { centerId };
+  }
+
+  return centerReferralScopeWhere(centerId, access);
+}
+
 async function canAccessCenterReferralInScope(
   user: AuthRequest['user'],
   referral: { centerId?: string | null; centerBranchId?: string | null; radiologistId?: string | null },
@@ -354,17 +379,21 @@ async function canAccessCenterReferralInScope(
   if (user?.role === 'SUPERADMIN') return true;
   if (!user || !referral.centerId || !sameOrgContext(user, 'DiagnosticCenter', referral.centerId)) return false;
   const access = await resolveCenterBookingAccess(user, referral.centerId);
-  if (!access || !access.permissions.includes('diagnostics.read')) return false;
-  const scopeWhere = centerReferralScopeWhere(referral.centerId, access);
-  if (access.scope === 'organization') return true;
-  if (access.scope === 'branch') return referral.centerBranchId === access.branchId
-    && scopeWhere.centerBranchId === access.branchId;
-  if (!referral.radiologistId) return false;
-  const assigned = await prisma.radiologist.findFirst({
-    where: { id: referral.radiologistId, centerId: referral.centerId, userId: user.id, active: true },
-    select: { id: true },
-  });
-  return Boolean(assigned);
+  const scopeWhere = await resolveCenterReferralScopeForUser(user, referral.centerId, access);
+  if (!scopeWhere) return false;
+  if (typeof scopeWhere.centerBranchId === 'string') {
+    return referral.centerBranchId === scopeWhere.centerBranchId;
+  }
+  const radiologistScope = scopeWhere.radiologist as { is?: { userId?: string } } | undefined;
+  if (radiologistScope?.is?.userId) {
+    if (!referral.radiologistId) return false;
+    const assigned = await prisma.radiologist.findFirst({
+      where: { id: referral.radiologistId, centerId: referral.centerId, userId: radiologistScope.is.userId, active: true },
+      select: { id: true },
+    });
+    return Boolean(assigned);
+  }
+  return true;
 }
 
 
@@ -1027,7 +1056,12 @@ diagnosticsRouter.get('/centers/:id/worklist', async (req: AuthRequest, res) => 
     if (req.user?.role !== 'SUPERADMIN' && (!centerAccess || !centerAccess.permissions.includes('diagnostics.read'))) {
       return res.status(403).json({ ok: false, error: 'Рабочая очередь доступна только сотрудникам с правом diagnostics.read в активном контексте центра.' } satisfies ApiResponse);
     }
-    const centerScopeWhere = centerAccess ? centerReferralScopeWhere(centerId, centerAccess) : {};
+    const centerScopeWhere = req.user?.role === 'SUPERADMIN'
+      ? {}
+      : await resolveCenterReferralScopeForUser(req.user, centerId, centerAccess);
+    if (!centerScopeWhere) {
+      return res.status(403).json({ ok: false, error: 'Нет активного филиального или персонального доступа к рабочей очереди' } satisfies ApiResponse);
+    }
     const centerBranchId = typeof centerScopeWhere.centerBranchId === 'string' ? centerScopeWhere.centerBranchId : undefined;
     const radiologistUserId = (centerScopeWhere.radiologist as { is?: { userId?: string } } | undefined)?.is?.userId;
     const status = req.query.status ? String(req.query.status).toUpperCase() : undefined;
@@ -1498,9 +1532,14 @@ diagnosticsRouter.get('/referrals', async (req: AuthRequest, res) => {
       && (!centerAccess || !centerAccess.permissions.includes('diagnostics.read'))) {
       return res.status(403).json({ ok: false, error: 'Нет доступа к направлениям центра в активном филиале' } satisfies ApiResponse);
     }
-    const centerScopeWhere = scope.centerId && centerAccess
-      ? centerReferralScopeWhere(scope.centerId, centerAccess)
+    const centerScopeWhere = scope.centerId
+      ? req.user?.role === 'SUPERADMIN'
+        ? {}
+        : await resolveCenterReferralScopeForUser(req.user, scope.centerId, centerAccess)
       : {};
+    if (scope.centerId && !centerScopeWhere) {
+      return res.status(403).json({ ok: false, error: 'Нет активного филиального или персонального доступа к направлениям центра' } satisfies ApiResponse);
+    }
     const centerBranchId = typeof centerScopeWhere.centerBranchId === 'string' ? centerScopeWhere.centerBranchId : undefined;
     const radiologistUserId = (centerScopeWhere.radiologist as { is?: { userId?: string } } | undefined)?.is?.userId;
     const canReadPatient = scope.clinicId
@@ -2096,9 +2135,14 @@ diagnosticsRouter.get('/dashboard', async (req: AuthRequest, res) => {
       && (!centerAccess || !centerAccess.permissions.includes('diagnostics.read'))) {
       return res.status(403).json({ ok: false, error: 'Нет доступа к сводке центра в активном филиале' } satisfies ApiResponse);
     }
-    const centerScopeWhere = requestedScope.centerId && centerAccess
-      ? centerReferralScopeWhere(requestedScope.centerId, centerAccess)
+    const centerScopeWhere = requestedScope.centerId
+      ? req.user?.role === 'SUPERADMIN'
+        ? {}
+        : await resolveCenterReferralScopeForUser(req.user, requestedScope.centerId, centerAccess)
       : {};
+    if (requestedScope.centerId && !centerScopeWhere) {
+      return res.status(403).json({ ok: false, error: 'Нет активного филиального или персонального доступа к сводке центра' } satisfies ApiResponse);
+    }
     const centerBranchId = typeof centerScopeWhere.centerBranchId === 'string' ? centerScopeWhere.centerBranchId : undefined;
     const radiologistUserId = (centerScopeWhere.radiologist as { is?: { userId?: string } } | undefined)?.is?.userId;
     const stats = await svc.getDashboardStats({
