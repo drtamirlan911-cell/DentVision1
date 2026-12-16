@@ -20,7 +20,8 @@ describe('Dental Laboratory Finance Hub and payout boundaries', () => {
     const route = routes.slice(start, end);
     expect(start).toBeGreaterThanOrEqual(0);
     expect(route).toContain('resolveLab(req)');
-    expect(route).toContain('canLabManageFinance(membership.role)');
+    expect(route).toContain('canLabReadFinance(membership.role)');
+    expect(route).toContain('canRequestPayout: canLabManageFinance(membership.role)');
     expect(route).toContain("getOrCreateWallet('PARTNER', membership.labId)");
     expect(route).toContain('availableBalanceMinor(wallet.id)');
     expect(route).toContain('where: { walletId: wallet.id }');
@@ -48,9 +49,10 @@ describe('Dental Laboratory Finance Hub and payout boundaries', () => {
 
   it('isolates finance permissions from production and logistics roles', () => {
     expect(authorization).toContain('export function canLabManageFinance');
-    expect(authorization).toContain('LAB_MANAGER_ROLES.has(normalized) || LAB_FINANCE_ROLES.has(normalized)');
+    expect(authorization).toContain('export function canLabReadFinance');
+    expect(authorization).toContain('LAB_ORGANIZATION_WIDE_ROLES.has(normalized) || LAB_FINANCE_ROLES.has(normalized)');
     expect(authorization).toContain("const LAB_FINANCE_ROLES = new Set(['lab_finance', 'finance', 'accountant'])");
-    expect(authorization).toContain('return LAB_MANAGER_ROLES.has(normalized) || LAB_FINANCE_ROLES.has(normalized)');
+    expect(authorization).toContain("['owner', 'director', 'lab_manager'].includes(normalized) || LAB_FINANCE_ROLES.has(normalized)");
   });
 
   it('notifies only members of the laboratory partner wallet when payout state changes', () => {
@@ -73,7 +75,7 @@ describe('Dental Laboratory Finance Hub and payout boundaries', () => {
     expect(api).toContain("getLabPlatformFinance = () => request<LabPlatformFinance>('/finance')");
     expect(api).toContain("requestLabPlatformPayout = (amount: string)");
     expect(workspaceNavigation).toContain("item('finance', 'Счета и выплаты', '/diagnostics/lab?workspace=dental-lab&tab=finance', 'diagnostics')");
-    expect(ui).toContain("effectiveTab === 'finance' && canManageFinance");
+    expect(ui).toContain("effectiveTab === 'finance' && (!canReadFinance");
     expect(ui).toContain('function payoutAmountToMinor(value: string): bigint | null');
     expect(ui).toContain('BigInt(finance.data.availableBalanceMinor)');
     expect(ui).not.toContain('Number(finance.data.availableBalanceMinor)');

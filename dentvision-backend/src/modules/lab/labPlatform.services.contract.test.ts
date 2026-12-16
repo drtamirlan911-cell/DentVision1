@@ -19,7 +19,7 @@ describe('dental laboratory service catalogue contract', () => {
   it('scopes catalogue management to active laboratory manager roles', () => {
     const create = routes.slice(routes.indexOf("labPlatformRouter.post('/services'"), routes.indexOf("labPlatformRouter.patch('/services/:id'"));
     expect(create).toContain('resolveLab(req)');
-    expect(create).toContain('isLabManagerRole(membership.role)');
+    expect(create).toContain('isLabOrganizationWideRole(membership.role)');
     expect(create).toContain('membership.labId');
     expect(routes).toContain("labPlatformRouter.get('/available-laboratories/:id/services'");
   });

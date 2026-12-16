@@ -68,9 +68,9 @@ describe('dental laboratory material authorization', () => {
     expect(readRoute).toContain('resolveLab(req)');
     expect(readRoute).toContain('where: { labId: membership.labId');
     expect(readRoute).toContain('...(manager ? { unitCostMinor: lot.unitCostMinor.toString(), currency: lot.currency } : {})');
-    expect(createRoute).toContain('isLabManagerRole(membership.role)');
+    expect(createRoute).toContain('isLabOrganizationWideRole(membership.role)');
     expect(createRoute).toContain('labId: membership.labId');
-    expect(receiveRoute).toContain('isLabManagerRole(membership.role)');
+    expect(receiveRoute).toContain('isLabOrganizationWideRole(membership.role)');
     expect(receiveRoute).toContain('id: materialId, labId: membership.labId, active: true');
   });
 
@@ -112,7 +112,7 @@ describe('dental laboratory material authorization', () => {
 
   it('restricts reversal to managers and restores only the exact source lot', () => {
     const route = routes.slice(routes.indexOf("labPlatformRouter.post('/orders/:id/material-consumptions/:consumptionId/reversal'"), routes.indexOf("labPlatformRouter.get('/dashboard'"));
-    expect(route).toContain('isLabManagerRole(membership.role)');
+    expect(route).toContain('isLabOrganizationWideRole(membership.role)');
     expect(route).toContain('FOR UPDATE');
     expect(route).toContain('remainingQuantityMilli: { increment: row.quantityMilli }');
     expect(route).toContain('reversedByUserId: req.user!.id');
