@@ -23,10 +23,16 @@ describe('branch route authorization contract', () => {
   });
   it('applies effective staff permissions to legacy clinic branch reads and writes', () => {
     expect(source).toContain('requireStaffRead = false, isSuperadmin = false');
-    expect(source).toContain('resolveUserPermissions(userId, clinicOrganizationId, member.role)');
+    expect(source).toContain('resolveUserPermissions(userId, expectedOrganizationId, member.role)');
     expect(source).toContain('Нет эффективного разрешения staff.write');
     expect(source).toContain('Нет эффективного разрешения staff.read');
     expect(source).toContain('canReadAllClinicBranches');
+  });
+  it('uses an isolated synthetic scope for legacy clinics without an organization', () => {
+    expect(source).toContain("const expectedOrganizationId = clinicOrganizationId ?? `legacy:${clinicId}`");
+    expect(source).toContain('resolveUserPermissions(userId, expectedOrganizationId, member.role)');
+    expect(source).toContain("const permissionScopeId = resolvedOrganizationId ?? `legacy:${clinicId}`");
+    expect(source).not.toContain('resolveUserPermissions(req.user!.id, resolvedOrganizationId, member.role)');
   });
   it('requires effective billing.read for branch billing quotes', () => {
     expect(source).toContain("billingPermissions.has('billing.read')");
