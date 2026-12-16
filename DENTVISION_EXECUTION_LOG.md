@@ -5,36 +5,37 @@
 - Repository: `drtamirlan911-cell/DentVision1`
 - Branch: `fix/diagnostic-workspace-team-scope-20261216`
 - Base: `main` at `c1fd82ac697537e358726b82b05950559dedc6b7`
-- Implementation checkpoint before this documentation refresh: `f07e4e834ef1f3fd21cd660dc2af54326424f386`
+- Implementation checkpoint before this documentation update: `998949124350d364afdd22d05a35a7e04f6daf7c`
 - No direct commit or merge to `main`.
 
-### Diagnostic-center branch data boundary
+### Diagnostic-center data isolation
 
-- Branch authorization is centralized through `resolveDiagnosticCenterReferralIds`. The helper deliberately does not use `Referral.branchId`, because that is the originating clinic's branch, not the diagnostic center's branch.
-- Explicit `diagnostic_booking_referrals` → `diagnostic_bookings.branch_id` mapping is authoritative. A referral already linked to a different branch does not become visible through an unrelated staff assignment.
-- Legacy unlinked referrals in multi-branch centers are available only through active assigned operators/radiologists who are members of the selected center branch. A fallback for unassigned/unlinked legacy referrals exists only when exactly one active branch exists.
-- Organization-scope owners/finance keep organization-wide visibility; radiologists retain assigned-case scope; branch staff receive an explicit ID allow-list. Empty arrays remain deny-all.
-- The same allow-list is used for worklist lists and details, general referral catalogue, dashboard totals and recent items, assignment changes, equipment assignment, and cashier payment collection.
-- `requireReferralAccess(true)` now checks the center allow-list before allowing file upload/download, comments, result signing and amendment. Direct referral-file deletion also checks the selected branch before allowing center deletion.
-- Backend route contracts verify these route boundaries and service query filters. E2E adds a second active branch and checks that it cannot read the first branch's referral, see it in worklist/catalog/dashboard, reassign it, or comment on it.
+- `resolveDiagnosticCenterReferralIds` is the shared allow-list source. It uses the explicit `diagnostic_booking_referrals` → `diagnostic_bookings.branch_id` mapping first. A referral linked to a different branch cannot become visible through unrelated staff assignment.
+- For legacy unlinked referrals in multi-branch centers, visibility requires an active assigned operator/radiologist who has active membership in the selected branch. A referral with neither a booking link nor an assigned branch member is visible through the legacy fallback only when the center has exactly one active branch.
+- The clinic's `Referral.branchId` is intentionally not used for diagnostic-center scoping.
+- The allow-list covers the worklist and detail, general referral catalogue, dashboard aggregates/recent rows, assignment and equipment changes, direct referral detail/status/payment, comments, file operations, result sign/amend, and cashier collection.
+- The shared referral middleware enforces both active-center membership and effective `diagnostics.read`; laboratory direct access requires `lab.read`. Branch isolation runs before the route handler.
+- Center helper permission checks now read the effective permissions returned by `resolveCenterBookingAccess`, rather than relying only on static role aliases. Catalog write requires `diagnostics.manage`; worklist equipment mutation requires management role + `diagnostics.write`; payment collection requires `diagnostics.read` + `billing.manage`; comments require `diagnostics.write` / `lab.write`. Center equipment inventory requires `diagnostics.read`.
+- The partner finance response remains redacted; monetary fields depend on `billing.read`, clinical fields remain hidden from operational/cashier users.
 
-### CI migration and previous failure
+### E2E and database setup
 
-- Previous exact-head E2E reported 276 passed, 5 skipped, 1 failed. Backend logs showed PostgreSQL `42P01`: `diagnostic_booking_referrals` did not exist in the isolated E2E database.
-- The bridge is created by raw SQL migration `20260911_diagnostic_booking_referral_link`, which is not represented as a Prisma model. CI now applies that migration after the diagnostic-center booking/encounter schema step.
+- The two-branch E2E scenario creates a second branch manager, switches that user into the branch context and asserts that a referral assigned to the original branch is absent from worklist/catalog/dashboard and rejected by direct detail, status, assignment, modality, comment, mark-paid and cashier collection operations.
+- A branch manager lacking `diagnostics.manage` is explicitly denied equipment catalog creation.
+- The prior E2E candidate reported 276 passed, 5 skipped, 1 failed. The sole failure was PostgreSQL `42P01` for missing `diagnostic_booking_referrals` in the isolated E2E database. CI now applies `20260911_diagnostic_booking_referral_link/migration.sql` before E2E.
+- Route contracts cover branch allow-list enforcement, effective permissions and service filters.
 
 ### Platform-owner BI boundary
 
-- Narrow fix from stale PR #367 is included here instead of merging its accumulated changes.
-- `PLATFORM_OWNER` receives 403 from tenant-scoped `/api/bi/dashboard`. Clinic OWNER permission resolution and SUPERADMIN access are covered by tests; platform aggregate routes remain behind explicit platform guards.
+- The focused fix from stale PR #367 was ported rather than merging its accumulated diff.
+- `PLATFORM_OWNER` receives 403 from tenant-scoped `/api/bi/dashboard`; clinic OWNER and SUPERADMIN have positive regression coverage. Platform aggregate routes retain their separate platform guard.
 
-### Verification record
+### Verification record and release state
 
-- Earlier candidate `262d669148628de1dfde50e35c72820fcc7816e1`: backend TypeScript/lint, frontend lint, unit tests, Quality Gate and RB-034 passed; E2E had one migration-setup failure described above.
-- Candidate `3a3d42c484f5064da82104d13bc766d5e0c5a3c7`: backend lint, frontend lint, Quality Gate and RB-034 passed; unit tests and E2E were running. The subsequent branch-scope changes supersede this SHA, so its checks do not verify the current branch.
-- Current exact HEAD has changed further with catalogue/dashboard, file/comment, modality and cashier scope enforcement. Re-run CI, Quality Gate and RB-034 and inspect them on the exact final SHA.
-- Vercel Preview was rate-limited by the daily free deployment cap. No current visual Preview verification is claimed.
-- `main` has not been modified. PR #355 and its `backup/pr355-preserve-20261212` branch remain preserved.
+- Earlier commits showed green Quality Gate / RB-034, but they were superseded by later changes and do not certify the current HEAD.
+- Current exact HEAD `998949124350d364afdd22d05a35a7e04f6daf7c`: CI, Quality Gate and RB-034 have started; final conclusions are pending. Do not merge based on previous SHA results.
+- Vercel Preview is blocked by the daily free deployment cap (`api-deployments-free-per-day`). No visual verification for the current HEAD is claimed until a fresh Preview can be created and inspected.
+- `main` is unchanged. PR #355 remains merged and `backup/pr355-preserve-20261212` is retained.
 
 ### Release decision
 

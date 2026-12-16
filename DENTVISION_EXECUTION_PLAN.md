@@ -5,31 +5,30 @@
 **Repository:** `drtamirlan911-cell/DentVision1`  
 **Active branch:** `fix/diagnostic-workspace-team-scope-20261216` → `main`  
 **Main baseline:** `c1fd82ac697537e358726b82b05950559dedc6b7`  
-**Implementation checkpoint before this documentation refresh:** `f07e4e834ef1f3fd21cd660dc2af54326424f386`.
+**Implementation checkpoint before this documentation update:** `998949124350d364afdd22d05a35a7e04f6daf7c`.
 
-No new branch was created. PR #355 is merged with backup preserved; PR #364 is merged. PR #367 is stale and must not be merged wholesale; its narrow platform-owner BI restriction is included here.
+No direct changes have been made to `main`. PR #355 is merged with backup preserved; #364 is merged. PR #367 is stale; only its narrow platform-owner BI guard was ported.
 
-## Completed in this candidate
+## Completed in PR #369
 
-- Reused one server-side referral allow-list based on center access scope. Organization owners keep organization scope; radiologists keep assigned-case scope; branch roles use explicit booking/referral branch links or active operator/radiologist memberships in the selected branch; only a one-active-branch center receives legacy unlinked fallback.
-- Applied the allow-list to the worklist, direct referral detail, general referral catalogue and dashboard aggregates/recent referrals.
-- Applied it before assignee, modality and cashier collection mutations.
-- Extended `requireReferralAccess(true)` so files, comments, result signing and amendment routes cannot bypass the active diagnostic-center branch.
-- Applied it to direct referral-file deletion.
-- Added E2E coverage for a second branch being denied direct detail, worklist, catalogue, dashboard, assignee mutation and comments. Added route-contract coverage for modality, cashier, direct file operations and list/dashboard service filters.
-- CI applies `20260911_diagnostic_booking_referral_link/migration.sql` to the isolated E2E database.
-- `PLATFORM_OWNER` is denied tenant-scoped clinic BI; OWNER/SUPERADMIN remain covered by positive tests.
+- Centralized the diagnostic-center referral allow-list. Explicit booking/referral branch mapping is authoritative; active operator/radiologist branch membership governs legacy unlinked referrals in multi-branch centers; single-active-branch legacy fallback preserves compatibility; empty lists deny all.
+- Applied the same allow-list across worklist, direct detail/status/payment, referral catalogue, dashboard totals/recent records, assignee and modality updates, comments, clinical file upload/download/delete, result signing/amendment and cashier collection.
+- Extended `requireReferralAccess(true)` to require effective `diagnostics.read` for diagnostic-center referrals and `lab.read` for laboratory referrals, in addition to tenant and branch checks.
+- Diagnostic-center permission helpers now resolve effective active-context permissions, so individual grants/denies are respected. Catalog mutation requires `diagnostics.manage`; equipment assignment requires `diagnostics.write` and a management role; cashier payment requires `diagnostics.read` plus `billing.manage`; comments require `diagnostics.write` / `lab.write`.
+- The E2E fixture creates a second branch manager and verifies that foreign-branch records are not returned and cannot be read, reassigned, commented on, paid or changed through equipment/status routes. It also verifies that a manager lacking `diagnostics.manage` cannot mutate the equipment catalog.
+- CI applies raw migration `20260911_diagnostic_booking_referral_link` to the isolated E2E database.
+- The narrow platform-owner security fix denies `PLATFORM_OWNER` the tenant-clinic BI dashboard without granting it clinic BI capabilities.
 
 ## Required verification gates
 
-1. Inspect CI on the final exact PR HEAD: backend/frontend lint, TypeScript, unit tests, complete E2E and the browser, UX, mobile, role/context and visual gates.
-2. Confirm the new two-branch E2E passes, including list/detail/catalog/dashboard, comment, assignment and no cross-branch data exposure. Check cash collection and modality route contracts.
-3. Confirm Quality Gate and RB-034 on the final exact HEAD; a green result on an earlier SHA is not sufficient.
-4. Verify a Preview for the final HEAD. If Vercel remains rate-limited by the daily free deployment cap, record the external release blocker; do not claim visual verification.
-5. Reconcile generated system map/index if required by changed route surfaces.
-6. Merge only after all exact-head checks are green and manual review of clinic, diagnostic-center, laboratory and platform-owner workspaces is complete.
+1. Complete CI on the final exact PR HEAD: backend lint/TypeScript, frontend lint, unit tests and full core E2E; inspect job logs for any failure.
+2. Complete Quality Gate and RB-034 on that same exact HEAD. Earlier SHA successes do not count.
+3. Confirm the two-branch E2E and permission-regression tests pass, including direct routes, dashboard/catalog filters, comment, assignment, equipment and payment paths.
+4. Verify Preview and manually inspect clinic, diagnostic-center, laboratory and platform-owner workspaces. Vercel is currently rate-limited by the daily free deployment cap; record this as an external release blocker until Preview is available.
+5. Confirm route map/system index is not stale after the route changes.
+6. Merge only after all exact-head checks and manual review are clean; never force-update or remove the #355 preservation branch.
 
-**Current state:** implementation is committed to PR #369; exact-head verification after the latest branch-scope changes is pending. This is not a release-ready declaration.
+**Current state:** code is committed to PR #369. Exact-head CI, Quality Gate and RB-034 are running; this is not a release-ready declaration.
 
 ---
 
