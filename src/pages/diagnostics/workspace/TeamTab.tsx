@@ -12,6 +12,7 @@ import { ConfirmModal } from '@/components/ui/ds/Modal'
 import { useIam } from '@/iam'
 import * as api from '@/utils/api'
 import { MemberAccessDialog } from '@/components/team/MemberAccessDialog'
+import { splitStaffDisplayName } from './staffName'
 
 import type { TabProps } from './types'
 
@@ -142,7 +143,7 @@ export function TeamTab({ config, orgId, centerId }: TabProps) {
   const activeStaffQuery = isDiagnosticCenter ? centerStaffQuery : isDentalLab ? dentalLabTeamQuery : medicalLabTeamQuery
   const staffData = activeStaffQuery.data || []
   const staff = staffData.map((member: any) => {
-    const nameParts = String(member.name || '').trim().split(/\\s+/).filter(Boolean)
+    const nameParts = splitStaffDisplayName(member.name)
     return {
       ...member,
       userId: member.userId || member.id,
