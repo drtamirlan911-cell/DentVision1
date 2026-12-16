@@ -238,7 +238,14 @@ test.describe('Ecosystem support API', () => {
       headers: auth(platformOwner.token),
     });
     expect(ownerAggregateMrr.status()).toBe(200);
-    const ownerClinicBi = await platformOwner.context.get('/api/bi/dashboard', {
+    const ownerPlatformDashboard = await platformOwner.context.get('/api/bi/dashboard', {
+      headers: auth(platformOwner.token),
+    });
+    expect(ownerPlatformDashboard.status()).toBe(200);
+    const ownerPlatformDashboardBody = await ownerPlatformDashboard.json();
+    expect((ownerPlatformDashboardBody.data ?? ownerPlatformDashboardBody).mode).toBe('platform');
+
+    const ownerClinicBi = await platformOwner.context.get('/api/bi/clinic', {
       headers: auth(platformOwner.token),
     });
     expect(ownerClinicBi.status()).toBe(403);

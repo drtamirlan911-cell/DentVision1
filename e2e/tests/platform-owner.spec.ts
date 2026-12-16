@@ -93,7 +93,14 @@ test.describe('Platform Owner governance boundary', () => {
     });
     expect(ownerQualityScan.status()).toBe(200);
 
-    const ownerClinicBi = await owner.context.get('/api/bi/dashboard', {
+    const ownerPlatformDashboard = await owner.context.get('/api/bi/dashboard', {
+      headers: auth(owner.token),
+    });
+    expect(ownerPlatformDashboard.status()).toBe(200);
+    const ownerPlatformDashboardBody = await ownerPlatformDashboard.json();
+    expect((ownerPlatformDashboardBody.data ?? ownerPlatformDashboardBody).mode).toBe('platform');
+
+    const ownerClinicBi = await owner.context.get('/api/bi/clinic', {
       headers: auth(owner.token),
     });
     expect(ownerClinicBi.status()).toBe(403);
