@@ -13,6 +13,7 @@ import { useIam } from '@/iam'
 import * as api from '@/utils/api'
 import { MemberAccessDialog } from '@/components/team/MemberAccessDialog'
 import { splitStaffDisplayName } from './staffName'
+import { canManageOrganizationBranches } from './branchManagementAccess'
 
 import type { TabProps } from './types'
 
@@ -80,7 +81,8 @@ export function TeamTab({ config, orgId, centerId }: TabProps) {
   const toast = useToast()
   const queryClient = useQueryClient()
   const iam = useIam()
-  const canManageBranches = iam.hasPermission('staff.write') || iam.hasPermission('staff.manage')
+  // Branch membership endpoints deliberately reserve organization-wide branch administration for owners/admins.
+  const canManageBranches = canManageOrganizationBranches(iam.role)
   const canManageInvitations = canManageBranches
   const canManageStaffRoles = iam.hasPermission('staff.manage')
   const [role, setRole] = useState('operator')
@@ -147,8 +149,8 @@ export function TeamTab({ config, orgId, centerId }: TabProps) {
     return {
       ...member,
       userId: member.userId || member.id,
-      firstName: member.firstName || nameParts[0] || '',
-      lastName: member.lastName || nameParts.slice(1).join(' '),
+      firstName: member.firstName || nameParts.firstName,
+      lastName: member.lastName || nameParts.lastName,
     }
   }).filter((member: any) => Boolean(member.userId))
   const staffLoading = activeStaffQuery.isLoading
