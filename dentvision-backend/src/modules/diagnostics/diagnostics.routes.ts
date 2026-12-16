@@ -341,6 +341,27 @@ async function canReadCenterClinicalFiles(user: AuthRequest['user'], centerId?: 
   return hasPartnerScopedPermission(user, 'files.read');
 }
 
+async function canAccessCenterReferralInScope(
+  user: AuthRequest['user'],
+  referral: { centerId?: string | null; centerBranchId?: string | null; radiologistId?: string | null },
+): Promise<boolean> {
+  if (user?.role === 'SUPERADMIN') return true;
+  if (!user || !referral.centerId || !sameOrgContext(user, 'DiagnosticCenter', referral.centerId)) return false;
+  const access = await resolveCenterBookingAccess(user, referral.centerId);
+  if (!access || !access.permissions.includes('diagnostics.read')) return false;
+  const scopeWhere = centerReferralScopeWhere(referral.centerId, access);
+  if (access.scope === 'organization') return true;
+  if (access.scope === 'branch') return referral.centerBranchId === access.branchId
+    && scopeWhere.centerBranchId === access.branchId;
+  if (!referral.radiologistId) return false;
+  const assigned = await prisma.radiologist.findFirst({
+    where: { id: referral.radiologistId, centerId: referral.centerId, userId: user.id, active: true },
+    select: { id: true },
+  });
+  return Boolean(assigned);
+}
+
+
 async function canReadClinicDiagnosticFiles(
   user: AuthRequest['user'],
   referral: { clinicId: string; branchId?: string | null; doctorId?: string | null },
