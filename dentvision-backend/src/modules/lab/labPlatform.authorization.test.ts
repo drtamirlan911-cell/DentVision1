@@ -94,7 +94,12 @@ describe('Dental Lab role boundaries', () => {
         { files: { path: ['meta', 'laboratoryId'], equals: 'lab-1' } },
         { OR: [
           { branchId: { in: ['branch-1', 'branch-2'] } },
-          { patient: { branchId: { in: ['branch-1', 'branch-2'] } } },
+          {
+            AND: [
+              { branchId: null },
+              { patient: { branchId: { in: ['branch-1', 'branch-2'] } } },
+            ],
+          },
         ] },
       ],
     });

@@ -105,7 +105,12 @@ export function labMemberOrderReadScope(input: { role: unknown; userId: string; 
         { files: labOrder },
         { OR: [
           { branchId: { in: [...branchIds] } },
-          { patient: { branchId: { in: [...branchIds] } } },
+          {
+            AND: [
+              { branchId: null },
+              { patient: { branchId: { in: [...branchIds] } } },
+            ],
+          },
         ] },
       ],
     };
