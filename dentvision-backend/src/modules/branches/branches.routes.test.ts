@@ -35,7 +35,7 @@ describe('branch route authorization contract', () => {
   it('limits organization branch directory to effective staff.read or assigned branches', () => {
     expect(source).toContain("effectivePermissions.has('staff.read')");
     expect(source).toContain('isOrganizationBranchManagerRole(roleKey) && hasStaffRead');
-    expect(source).toContain('canReadAllBranches OR "id" = ANY');
+    expect(source).toContain('canReadAllBranches} OR "id" = ANY');
     expect(source).toContain('assignedBranchIds');
   });
   it('enforces effective staff permissions for organization branch operations', () => {
