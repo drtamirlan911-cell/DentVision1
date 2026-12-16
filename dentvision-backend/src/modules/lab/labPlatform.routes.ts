@@ -364,11 +364,11 @@ labPlatformRouter.get('/available-laboratories/:id/services', requirePermission(
 labPlatformRouter.get('/services', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !canLabMemberReadOrders(membership.role) || isLabLogisticsRole(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Каталог услуг доступен производственным и управляющим ролям лаборатории' } satisfies ApiResponse);
+    if (!membership || !isLabOrganizationWideRole(membership.role)) {
+      return res.status(403).json({ ok: false, error: 'Общий каталог услуг и цены доступны только ролям уровня всей лаборатории' } satisfies ApiResponse);
     }
     const services = await prisma.dentalLabService.findMany({
-      where: { labId: membership.labId, ...(isLabOrganizationWideRole(membership.role) ? {} : { active: true }) },
+      where: { labId: membership.labId },
       orderBy: [{ active: 'desc' }, { category: 'asc' }, { name: 'asc' }],
     });
     return res.json({ ok: true, data: services } satisfies ApiResponse);
