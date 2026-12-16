@@ -174,6 +174,13 @@ export async function resolveAuthContext(
   // preference. Omitted preference selects the default workspace; clearContext
   // must return a global token without falling back to any membership.
   if (preferred?.clearContext) return {};
+  // Platform ownership is a global identity, not a clinic/partner membership.
+  // Never rehydrate a retained legacy or canonical tenant claim for this role.
+  const persistedUser = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { role: true },
+  });
+  if (String(persistedUser?.role || '').toUpperCase() === 'PLATFORM_OWNER') return {};
   if (preferred?.supplierId && preferred?.organizationOriginalId
     && preferred.supplierId !== preferred.organizationOriginalId) return {};
 
