@@ -44,6 +44,13 @@ describe('branch route authorization contract', () => {
     expect(source).toContain('canReadAllBranches} OR "id" = ANY');
     expect(source).toContain('assignedBranchIds');
   });
+  it('requires effective staff.read before opening a branch workspace', () => {
+    const start = source.indexOf("branchesRouter.post('/:id/workspace'");
+    const end = source.indexOf("branchesRouter.get('/:id/members'", start);
+    const route = source.slice(start, end);
+    expect(route).toContain('branch.organization_id, branch, false, true');
+    expect(route).toContain('branch.clinic_id, branch, false, true');
+  });
   it('keeps the explicit Super Admin branch bypass separate from partner IAM overrides', () => {
     expect(source).toContain('isSuperadmin = false');
     expect(source).toContain("new Set(isSuperadmin ? ['*'] : await resolveUserPermissions(userId, organizationId, role))");
