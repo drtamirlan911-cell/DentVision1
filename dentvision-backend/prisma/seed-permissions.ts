@@ -186,6 +186,13 @@ async function seedE2EPartnerFixtures() {
         update: { role: diagnosticMembershipRole },
         create: { id: randomUUID(), centerId: diagnosticCenter.id, userId: user.id, role: diagnosticMembershipRole },
       });
+      if (fixture.role === 'radiologist') {
+        await prisma.radiologist.upsert({
+          where: { centerId_userId: { centerId: diagnosticCenter.id, userId: user.id } },
+          update: { active: true },
+          create: { centerId: diagnosticCenter.id, userId: user.id, specialty: 'Diagnostic imaging' },
+        });
+      }
     }
 
     if (fixture.organizationType === 'LABORATORY') {
