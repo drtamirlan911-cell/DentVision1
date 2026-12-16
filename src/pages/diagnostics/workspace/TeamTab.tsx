@@ -14,6 +14,7 @@ import * as api from '@/utils/api'
 import { MemberAccessDialog } from '@/components/team/MemberAccessDialog'
 import { splitStaffDisplayName } from './staffName'
 import { canManageOrganizationBranches } from './branchManagementAccess'
+import { useAuthStore } from '@/store/auth.store'
 
 import type { TabProps } from './types'
 
@@ -81,9 +82,14 @@ export function TeamTab({ config, orgId, centerId }: TabProps) {
   const toast = useToast()
   const queryClient = useQueryClient()
   const iam = useIam()
-  // Branch membership endpoints deliberately reserve organization-wide branch administration for owners/admins.
+  // Use the canonical partner role key, not the legacy compatibility enum (e.g. diagnostic_finance → ADMIN).
+  const activeWorkspaceRoleKey = useAuthStore((state) => state.activeWorkspace?.roleKey)
+  const branchManagementRoleKey = String(iam.role).toUpperCase() === 'SUPERADMIN'
+    ? iam.role
+    : activeWorkspaceRoleKey || iam.role
+  // Branch membership endpoints reserve organization-wide branch administration for owners/admins.
   const canManageBranches = canManageOrganizationBranches(
-    iam.role,
+    branchManagementRoleKey,
     iam.hasPermission('staff.write') || iam.hasPermission('staff.manage'),
   )
   const canManageInvitations = canManageBranches
