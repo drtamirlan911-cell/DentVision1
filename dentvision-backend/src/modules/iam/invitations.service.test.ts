@@ -36,8 +36,6 @@ vi.mock('../diagnostics/diagnostics.service.js', () => ({ grantDiagnosticsAccess
 vi.mock('../../lib/resolvePermissions.js', () => ({ resolveUserPermissions: resolveUserPermissionsMock }));
 vi.mock('../../lib/syncMembership.js', () => ({ syncPersonFromSupplierMember }));
 
-import { resolveUserPermissions } from '../../lib/resolvePermissions.js';
-
 import {
   acceptInvitation,
   canManageMembers,
