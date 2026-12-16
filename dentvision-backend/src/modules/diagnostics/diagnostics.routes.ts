@@ -1132,11 +1132,15 @@ diagnosticsRouter.get('/centers/:centerId/worklist/:referralId', async (req: Aut
     if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId)) {
       return res.status(403).json({ ok: false, error: 'Нет доступа к карточке исследования центра' });
     }
+    const roleKeys = req.user?.role === 'SUPERADMIN' ? [] : await activePartnerRoleKeys(req.user);
+    if (req.user?.role !== 'SUPERADMIN' && !canReadDiagnosticCenterClinicalDetail(roleKeys)) {
+      return res.status(403).json({ ok: false, error: 'Карточка исследования доступна только уполномоченным клиническим и операционным сотрудникам центра.' });
+    }
     const centerAccess = req.user?.role === 'SUPERADMIN'
       ? null
       : await resolveCenterBookingAccess(req.user, centerId);
-    if (req.user?.role !== 'SUPERADMIN' && !centerAccess?.permissions.includes('medical.read')) {
-      return res.status(403).json({ ok: false, error: 'Медицинские данные направления доступны только сотрудникам с эффективным правом medical.read.' });
+    if (req.user?.role !== 'SUPERADMIN' && !centerAccess?.permissions.includes('diagnostics.read')) {
+      return res.status(403).json({ ok: false, error: 'Нет эффективного права diagnostics.read для карточки исследования' });
     }
     const referral = await prisma.referral.findFirst({ where: { id: referralId, centerId } });
     if (!referral) return res.status(404).json({ ok: false, error: 'Исследование не найдено в очереди этого центра' });
