@@ -430,6 +430,16 @@ async function hasPartnerScopedPermission(
   return partnerRoleKeysHavePermission(await activePartnerRoleKeys(user), permission);
 }
 
+async function canManageDiagnosticCenterCatalog(
+  user: AuthRequest['user'],
+  centerId: string,
+): Promise<boolean> {
+  // diagnostics.manage is also held by clinical quality/radiology roles.
+  // Catalogue/pricing writes additionally require an organization management role.
+  return await canManageDiagnosticCenterTeam(user)
+    && await hasDiagnosticCenterPermission(user, centerId, 'diagnostics.manage');
+}
+
 async function hasDiagnosticCenterPermission(
   user: AuthRequest['user'],
   centerId: string,
@@ -960,7 +970,7 @@ diagnosticsRouter.get('/lab-tests', async (req: AuthRequest, res) => {
 diagnosticsRouter.patch('/centers/:id/pricing', async (req: AuthRequest, res) => {
   try {
     if (!sameOrgContext(req.user, 'DiagnosticCenter', req.params.id)) return res.status(403).json({ ok: false, error: 'Нет доступа к центру' });
-    if (!(await hasDiagnosticCenterPermission(req.user, String(req.params.id), 'diagnostics.manage'))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для управления услугами' });
+    if (!(await canManageDiagnosticCenterCatalog(req.user, String(req.params.id)))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для управления услугами' });
     const studies = Array.isArray(req.body?.studies) ? req.body.studies : [];
     const ids = studies.map((x: any) => String(x?.id || '')).filter(Boolean);
     if (!ids.length) return res.json({ ok: true, data: [] } satisfies ApiResponse);
@@ -975,7 +985,7 @@ diagnosticsRouter.patch('/centers/:id/pricing', async (req: AuthRequest, res) =>
 diagnosticsRouter.post('/centers/:id/pricing', async (req: AuthRequest, res) => {
   try {
     if (!sameOrgContext(req.user, 'DiagnosticCenter', req.params.id)) return res.status(403).json({ ok: false, error: 'Нет доступа к центру' });
-    if (!(await hasDiagnosticCenterPermission(req.user, String(req.params.id), 'diagnostics.manage'))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для управления услугами' });
+    if (!(await canManageDiagnosticCenterCatalog(req.user, String(req.params.id)))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для управления услугами' });
     const name = String(req.body?.name || '').trim();
     const category = String(req.body?.category || '').toUpperCase();
     if (!name || !category) return res.status(400).json({ ok: false, error: 'Название и категория обязательны' });
@@ -1037,7 +1047,7 @@ diagnosticsRouter.post('/centers/:id/modalities', async (req: AuthRequest, res) 
   try {
     const centerId = String(req.params.id);
     if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId)) return res.status(403).json({ ok: false, error: 'Нет доступа к оборудованию центра' });
-    if (!(await hasDiagnosticCenterPermission(req.user, centerId, 'diagnostics.manage'))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для управления оборудованием' });
+    if (!(await canManageDiagnosticCenterCatalog(req.user, centerId))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для управления оборудованием' });
     const name = String(req.body?.name || '').trim();
     const kind = String(req.body?.kind || '').trim().toUpperCase();
     const aeTitle = String(req.body?.aeTitle || '').trim().toUpperCase();
@@ -1066,7 +1076,7 @@ diagnosticsRouter.patch('/centers/:id/modalities/:modalityId', async (req: AuthR
     const centerId = String(req.params.id);
     const modalityId = String(req.params.modalityId);
     if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId)) return res.status(403).json({ ok: false, error: 'Нет доступа к оборудованию центра' });
-    if (!(await hasDiagnosticCenterPermission(req.user, centerId, 'diagnostics.manage'))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для управления оборудованием' });
+    if (!(await canManageDiagnosticCenterCatalog(req.user, centerId))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для управления оборудованием' });
     const patch: Record<string, unknown> = {};
     if ('name' in req.body) patch.name = String(req.body.name || '').trim();
     if ('kind' in req.body) patch.kind = String(req.body.kind || '').trim().toUpperCase();
