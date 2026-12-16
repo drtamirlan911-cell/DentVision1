@@ -181,7 +181,7 @@ export function getPartnerWorkspaceNavigationGroups(
           item('board', 'Производственная доска', '/diagnostics/lab?workspace=dental-lab', 'diagnostics'),
           item('priority', 'Мои приоритетные задачи', '/diagnostics/lab?workspace=dental-lab&tab=priority', 'diagnostics'),
           ...(access.canReadMaterials ? [item('materials', 'Материалы', '/diagnostics/lab?workspace=dental-lab&tab=materials', 'diagnostics')] : []),
-          item('services', 'Услуги и цены', '/diagnostics/lab?workspace=dental-lab&tab=services', 'diagnostics'),
+          ...(access.canManageServices ? [item('services', 'Услуги и цены', '/diagnostics/lab?workspace=dental-lab&tab=services', 'diagnostics')] : []),
         ]))
       }
       if (access.canPerformQc) {
