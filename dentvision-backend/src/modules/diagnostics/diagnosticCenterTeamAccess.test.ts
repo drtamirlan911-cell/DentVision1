@@ -82,3 +82,25 @@ describe('diagnostic-centre team branch scope', () => {
     })).toBeNull();
   });
 });
+
+describe('diagnostic-center catalog management roles', () => {
+  it.each([
+    'DIAGNOSTIC_OWNER', 'DIAGNOSTIC_ADMIN', 'DIAGNOSTIC_DIRECTOR',
+    'OWNER', 'ADMIN', 'DIRECTOR', 'ORG_OWNER', 'ORG_ADMIN', 'ORG_DIRECTOR',
+  ])('allows organization-wide center leadership: %s', (role) => {
+    expect(canManageDiagnosticCenterCatalogRoleKeys([role])).toBe(true);
+  });
+
+  it.each([
+    'DIAGNOSTIC_MANAGER', 'MANAGER', 'ORG_MANAGER',
+    'RADIOLOGIST', 'DIAGNOSTIC_QUALITY', 'DIAGNOSTIC_FINANCE',
+    'DIAGNOSTIC_OPERATOR', 'PLATFORM_OWNER',
+  ])('denies branch and specialist roles from the global catalogue: %s', (role) => {
+    expect(canManageDiagnosticCenterCatalogRoleKeys([role])).toBe(false);
+  });
+
+  it('does not let a branch manager widen access through a combined role set', () => {
+    expect(canManageDiagnosticCenterCatalogRoleKeys(['DIAGNOSTIC_MANAGER', 'DIAGNOSTIC_FINANCE'])).toBe(false);
+    expect(canManageDiagnosticCenterCatalogRoleKeys(['DIAGNOSTIC_MANAGER', 'DIAGNOSTIC_ADMIN'])).toBe(true);
+  });
+});
