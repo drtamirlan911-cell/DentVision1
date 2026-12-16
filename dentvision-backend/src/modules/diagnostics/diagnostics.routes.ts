@@ -1445,6 +1445,15 @@ diagnosticsRouter.get('/referrals', async (req: AuthRequest, res) => {
     }
     const branchIds = await referralListBranchIds(req.user, scope.clinicId);
     if (scope.clinicId && branchIds && branchIds.length === 0) return res.status(403).json({ ok: false, error: 'Нет доступа к филиалам клиники' });
+    let centerReferralIds: string[] | undefined;
+    if (scope.centerId && req.user?.role !== 'SUPERADMIN') {
+      const centerAccess = await resolveCenterBookingAccess(req.user, scope.centerId);
+      if (!centerAccess) return res.status(403).json({ ok: false, error: 'Нет активного контекста диагностического центра' });
+      if (!centerAccess.permissions.includes('diagnostics.read')) {
+        return res.status(403).json({ ok: false, error: 'Нет эффективного разрешения diagnostics.read для каталога направлений центра' });
+      }
+      centerReferralIds = await resolveDiagnosticCenterReferralIds(scope.centerId, centerAccess);
+    }
     const canReadPatient = scope.clinicId
       ? await hasClinicScopedPermission(req.user, scope.clinicId, 'patients.read')
       : undefined;
@@ -1462,6 +1471,7 @@ diagnosticsRouter.get('/referrals', async (req: AuthRequest, res) => {
       patientId: q.patientId,
       search: q.search,
       branchIds,
+      ...(centerReferralIds !== undefined ? { referralIds: centerReferralIds } : {}),
       limit: q.limit ? Math.min(Number(q.limit) || 50, 100) : 50,
       offset: q.offset ? Math.max(Number(q.offset) || 0, 0) : 0,
     });
@@ -1976,9 +1986,19 @@ diagnosticsRouter.get('/dashboard', async (req: AuthRequest, res) => {
     if (branchIds !== undefined && branchIds.length === 0) {
       return res.status(403).json({ ok: false, error: 'Нет доступа к филиалам клиники' } satisfies ApiResponse);
     }
+    let centerReferralIds: string[] | undefined;
+    if (requestedScope.centerId && req.user?.role !== 'SUPERADMIN') {
+      const centerAccess = await resolveCenterBookingAccess(req.user, requestedScope.centerId);
+      if (!centerAccess) return res.status(403).json({ ok: false, error: 'Нет активного контекста диагностического центра' });
+      if (!centerAccess.permissions.includes('diagnostics.read')) {
+        return res.status(403).json({ ok: false, error: 'Нет эффективного разрешения diagnostics.read для сводки центра' });
+      }
+      centerReferralIds = await resolveDiagnosticCenterReferralIds(requestedScope.centerId, centerAccess);
+    }
     const stats = await svc.getDashboardStats({
       ...requestedScope,
       ...(branchIds !== undefined ? { branchIds } : {}),
+      ...(centerReferralIds !== undefined ? { referralIds: centerReferralIds } : {}),
     });
     const isPartnerScope = Boolean(q.centerId || q.labId);
     const isClinicScope = Boolean(requestedScope.clinicId && !requestedScope.centerId && !requestedScope.labId);
