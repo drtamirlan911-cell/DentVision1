@@ -100,6 +100,11 @@ describe('diagnostic-center catalog management roles', () => {
     expect(canManageDiagnosticCenterCatalogRoleKeys([role])).toBe(false);
   });
 
+  it('normalizes dotted legacy organization role aliases', () => {
+    expect(canManageDiagnosticCenterCatalogRoleKeys(['diagnostic.owner'])).toBe(true);
+    expect(canManageDiagnosticCenterCatalogRoleKeys(['diagnostic.manager'])).toBe(false);
+  });
+
   it('does not let a branch manager widen access through a combined role set', () => {
     expect(canManageDiagnosticCenterCatalogRoleKeys(['DIAGNOSTIC_MANAGER', 'DIAGNOSTIC_FINANCE'])).toBe(false);
     expect(canManageDiagnosticCenterCatalogRoleKeys(['DIAGNOSTIC_MANAGER', 'DIAGNOSTIC_ADMIN'])).toBe(true);
