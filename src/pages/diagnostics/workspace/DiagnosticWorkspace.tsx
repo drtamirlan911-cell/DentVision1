@@ -405,7 +405,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
             <TeamTab
               config={config}
               orgId={teamOrganizationId}
-              centerId={kind === 'CENTER' ? ownOrgId : undefined}
+              centerId={kind === 'CENTER' ? (ownOrgId || orgId) : undefined}
             />
           )}
         </>
