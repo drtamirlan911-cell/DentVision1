@@ -16,6 +16,10 @@ describe('branch route authorization contract', () => {
     expect(source).toContain("from '../../lib/branchAuthorization.js'");
     expect(source).toContain('authorizeMemberBranch'); expect(source).toContain('mutation = false');
   });
+  it('keeps platform governance roles out of organization branch administration', () => {
+    expect(source).toContain("if (normalized.startsWith('platform_')) return false");
+    expect(source).toContain("return ['owner', 'org_owner', 'admin', 'org_admin'].includes(normalized)");
+  });
   it('keeps manager/assigned roles fail-closed for branch mutations', () => {
     expect(source).toContain("case 'MANAGER':"); expect(source).toContain("case 'DOCTOR':");
     expect(source).toContain("case 'ASSISTANT':");
