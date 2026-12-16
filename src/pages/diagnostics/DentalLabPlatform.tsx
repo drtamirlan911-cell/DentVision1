@@ -19,7 +19,7 @@ import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail'
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { MemberAccessDialog } from '@/components/team/MemberAccessDialog';
 import { useIam } from '@/iam';
-import { hasDentalLabRole, resolveDentalLabRoleCapabilities, resolveDentalLabRoleLabel, shouldLoadDentalLabProductionDashboard } from '@/lib/dentalLabWorkspaceRole';
+import { getDentalLabAvailableTabs, hasDentalLabRole, resolveDentalLabRoleCapabilities, resolveDentalLabRoleLabel, resolveDentalLabWorkspaceRole, shouldLoadDentalLabProductionDashboard } from '@/lib/dentalLabWorkspaceRole';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
 import { DENTAL_LAB_BOARD_STAGES, getVisibleDentalLabBoardStages } from '@/lib/dentalLabBoard';
 
@@ -329,7 +329,7 @@ export default function DentalLabPlatform() {
   });
   // Backend membershipRole is a compatibility fallback, never an upgrade over
   // the active scoped role selected by IAM.
-  const memberRole = [workspaceRoleScope, dashboard.data?.membershipRole].filter(Boolean).join(',').toLowerCase();
+  const memberRole = resolveDentalLabWorkspaceRole(workspaceRoleScope, dashboard.data?.membershipRole);
   const {
     canManageQc,
     canPerformQc,
@@ -342,15 +342,7 @@ export default function DentalLabPlatform() {
     canConsumeMaterials,
     canReadOrders,
   } = resolveDentalLabRoleCapabilities(memberRole);
-  const availableTabIds = [
-    ...(canReadProduction ? ['board', 'priority', 'services'] : []),
-    ...(canReadMaterials ? ['materials'] : []),
-    ...(canReadOrders ? ['direct_orders'] : []),
-    ...(canPerformQc ? ['quality'] : []),
-    ...(canManageQc ? ['team', 'inquiries'] : []),
-    ...(canManageShipping ? ['shipping'] : []),
-    ...(canReadFinance ? ['finance'] : []),
-  ]
+  const availableTabIds = getDentalLabAvailableTabs(memberRole)
   const fallbackTab = canPerformQc && !canManageQc ? 'quality'
     : canReadProduction ? 'board'
       : canReadFinance ? 'finance'
@@ -577,7 +569,7 @@ export default function DentalLabPlatform() {
         {(orders.data || []).filter((order) => order.status === 'ready' || order.status === 'delivered').map((order) => <OrderCard key={order.id} order={order} workspaceCacheScope={workspaceCacheScope} canManageQc={canManageQc} canPerformQc={canPerformQc} canManageShipping={canManageShipping} canManageFinance={canManageFinance} invoiceBusy={invoiceMutation.isPending} onIssueInvoice={(id) => invoiceMutation.mutate(id)} canAssignTechnician={canManageQc} canViewDetails={canManageQc || canReadProduction} technicians={technicians} assignmentBusy={technicianMutation.isPending} onAssignTechnician={(id, technicianId) => technicianMutation.mutate({ id, technicianId })} qcBusy={qcMutation.isPending} remakeBusy={remakeMutation.isPending} shipmentBusy={shipmentMutation.isPending} deliveryBusy={deliveryMutation.isPending} onQc={(id, checks, note) => qcMutation.mutate({ id, checks, note })} onRemakeDecision={(id, decision, note) => remakeMutation.mutate({ id, decision, note })} onStatus={(id, status) => statusMutation.mutate({ id, status })} onDispatch={(id, body) => shipmentMutation.mutate({ id, body })} onConfirmDelivery={(id, body) => deliveryMutation.mutate({ id, body })} />)}
         {!(orders.data || []).some((order) => order.status === 'ready' || order.status === 'delivered') && <Card padding="lg"><p className="text-sm text-txt-muted">Нет заказов, ожидающих отправки, самовывоза или подтверждения вручения.</p></Card>}
       </div>}
-      {effectiveTab === 'services' && <DentalLabServicesTab canManage={canManageServices} cacheScope={workspaceCacheScope} />}
+      {effectiveTab === 'services' && canManageServices && <DentalLabServicesTab canManage={canManageServices} cacheScope={workspaceCacheScope} />}
       {effectiveTab === 'inquiries' && canManageQc && <DentalLabInquiriesTab cacheScope={workspaceCacheScope} />}
       {effectiveTab === 'direct_orders' && canReadOrders && <DentalLabDirectOrdersTab cacheScope={workspaceCacheScope} canAssignTechnician={canManageQc} canViewCommercials={canManageQc} />}
       {effectiveTab === 'materials' && canReadMaterials && <DentalLabMaterialsTab canManage={canManageServices} canConsume={canConsumeMaterials} cacheScope={workspaceCacheScope} />}
