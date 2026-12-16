@@ -109,6 +109,7 @@ publicRouter.get('/diagnostics/discover', discoveryLimiter, async (req, res) => 
     }) : [];
     const branchesByOrganization = new Map<string, typeof branchRows>();
     for (const branch of branchRows) {
+      if (!branch.organizationId) continue;
       const rows = branchesByOrganization.get(branch.organizationId) || [];
       rows.push(branch);
       branchesByOrganization.set(branch.organizationId, rows);
