@@ -74,7 +74,7 @@ const DIAGNOSTIC_CATALOG_MANAGER_ROLE_KEYS = new Set([
 /** Only organization-wide diagnostic leadership may mutate the center-wide catalogue/pricing. */
 export function canManageDiagnosticCenterCatalogRoleKeys(roleKeys: readonly unknown[]): boolean {
   return roleKeys.some((roleKey) => {
-    const normalized = String(roleKey ?? '').trim().replace(/\\./g, '_').toUpperCase();
+    const normalized = String(roleKey ?? '').trim().replace(/\./g, '_').toUpperCase();
     return DIAGNOSTIC_CATALOG_MANAGER_ROLE_KEYS.has(normalized);
   });
 }
