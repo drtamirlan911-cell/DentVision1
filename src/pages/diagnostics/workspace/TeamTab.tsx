@@ -82,7 +82,10 @@ export function TeamTab({ config, orgId, centerId }: TabProps) {
   const queryClient = useQueryClient()
   const iam = useIam()
   // Branch membership endpoints deliberately reserve organization-wide branch administration for owners/admins.
-  const canManageBranches = canManageOrganizationBranches(iam.role)
+  const canManageBranches = canManageOrganizationBranches(
+    iam.role,
+    iam.hasPermission('staff.write') || iam.hasPermission('staff.manage'),
+  )
   const canManageInvitations = canManageBranches
   const canManageStaffRoles = iam.hasPermission('staff.manage')
   const [role, setRole] = useState('operator')
