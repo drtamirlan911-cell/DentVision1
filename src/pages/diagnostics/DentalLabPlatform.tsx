@@ -18,6 +18,7 @@ import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBr
 import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { MemberAccessDialog } from '@/components/team/MemberAccessDialog';
+import { useIam } from '@/iam';
 import { hasDentalLabRole, resolveDentalLabRoleCapabilities, resolveDentalLabRoleLabel, shouldLoadDentalLabProductionDashboard } from '@/lib/dentalLabWorkspaceRole';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
 import { DENTAL_LAB_BOARD_STAGES, getVisibleDentalLabBoardStages } from '@/lib/dentalLabBoard';
@@ -307,6 +308,8 @@ export default function DentalLabPlatform() {
   const [accessMember, setAccessMember] = useState<{ id: string; role?: string; firstName: string; lastName: string; email: string } | null>(null);
 
   const qc = useQueryClient();
+  const iam = useIam();
+  const canManageTeamAccess = iam.hasPermission('staff.manage');
   const context = useEcosystemUrlContext();
   const { activeWorkspace } = useAuth();
   // Billing identity and cached permissions follow only the selected workspace.
@@ -317,7 +320,7 @@ export default function DentalLabPlatform() {
   // roles do not have lab.read and must not request the production dashboard.
   const scopedAccess = resolveDentalLabRoleCapabilities(workspaceRoleScope);
   const dashboardEnabled = shouldLoadDentalLabProductionDashboard(workspaceRoleScope);
-  const financeOnly = scopedAccess.canManageFinance && !dashboardEnabled;
+  const financeOnly = scopedAccess.canReadFinance && !dashboardEnabled;
   const dashboard = useQuery({
     queryKey: ['lab-platform', workspaceCacheScope, 'dashboard'],
     queryFn: getLabPlatformDashboard,
@@ -331,22 +334,26 @@ export default function DentalLabPlatform() {
     canManageQc,
     canPerformQc,
     canManageShipping,
+    canReadFinance,
     canManageFinance,
+    canManageServices,
+    canReadMaterials,
     canReadProduction,
     canConsumeMaterials,
     canReadOrders,
   } = resolveDentalLabRoleCapabilities(memberRole);
   const availableTabIds = [
-    ...(canReadProduction ? ['board', 'priority', 'materials'] : []),
+    ...(canReadProduction ? ['board', 'priority', 'services'] : []),
+    ...(canReadMaterials ? ['materials'] : []),
     ...(canReadOrders ? ['direct_orders'] : []),
     ...(canPerformQc ? ['quality'] : []),
-    ...(canManageQc ? ['team', 'services', 'inquiries'] : []),
+    ...(canManageQc ? ['team', 'inquiries'] : []),
     ...(canManageShipping ? ['shipping'] : []),
-    ...(canManageFinance ? ['finance'] : []),
+    ...(canReadFinance ? ['finance'] : []),
   ]
   const fallbackTab = canPerformQc && !canManageQc ? 'quality'
     : canReadProduction ? 'board'
-      : canManageFinance ? 'finance'
+      : canReadFinance ? 'finance'
         : canManageShipping ? 'shipping'
           : availableTabIds[0] || 'board'
   const availableTabSignature = availableTabIds.join('|')
@@ -364,18 +371,19 @@ export default function DentalLabPlatform() {
     }
   }, [requestedTab, availableTabSignature, fallbackTab, dashboardEnabled, dashboard.isLoading, dashboard.isError, dashboard.data, searchParams, setSearchParams])
 
-  const effectiveTab = !canReadProduction && tab === 'board' && canManageFinance ? 'finance'
+  const effectiveTab = !canReadProduction && tab === 'board' && canReadFinance ? 'finance'
     : !canReadProduction && tab === 'board' && canManageShipping ? 'shipping'
-    : (tab === 'finance' && !canManageFinance)
-      || (['team', 'services', 'inquiries'].includes(tab) && !canManageQc)
+    : (tab === 'finance' && !canReadFinance)
+      || (['team', 'inquiries'].includes(tab) && !canManageQc)
+      || (tab === 'services' && !canReadProduction)
       || (tab === 'quality' && !canPerformQc)
-      || (tab === 'materials' && !canReadProduction)
+      || (tab === 'materials' && !canReadMaterials)
       || (tab === 'direct_orders' && !canReadOrders)
       || (tab === 'shipping' && !canManageShipping)
       || (['board', 'priority'].includes(tab) && !canReadProduction) ? 'board' : tab;
   const orders = useQuery({ queryKey: ['lab-platform', workspaceCacheScope, 'orders', filter], queryFn: () => getLabPlatformOrders(filter), enabled: canReadOrders, refetchInterval: 30_000 });
   const team = useQuery({ queryKey: ['lab-platform', workspaceCacheScope, 'team'], queryFn: getLabPlatformTeam, enabled: canManageQc && (effectiveTab === 'team' || ['board', 'priority'].includes(effectiveTab)) });
-  const finance = useQuery({ queryKey: ['lab-platform', workspaceCacheScope, 'finance'], queryFn: getLabPlatformFinance, enabled: effectiveTab === 'finance' && canManageFinance, refetchInterval: 30_000 });
+  const finance = useQuery({ queryKey: ['lab-platform', workspaceCacheScope, 'finance'], queryFn: getLabPlatformFinance, enabled: effectiveTab === 'finance' && canReadFinance, refetchInterval: 30_000 });
   const statusMutation = useMutation({ mutationFn: ({ id, status }: { id: string; status: string }) => updateLabPlatformOrderStatus(id, status), onSuccess: () => { qc.invalidateQueries({ queryKey: ['lab-platform', workspaceCacheScope] }); } });
   const technicianMutation = useMutation({
     mutationFn: ({ id, technicianId }: { id: string; technicianId: string | null }) => assignLabTechnician(id, technicianId),
@@ -453,7 +461,7 @@ export default function DentalLabPlatform() {
       { id: 'inquiries', label: 'Прямые запросы', icon: <Inbox size={14} /> },
     ] : []),
     ...(canManageShipping ? [{ id: 'shipping', label: 'Выдача и доставка', icon: <Truck size={14} /> }] : []),
-    ...(canManageFinance ? [{ id: 'finance', label: 'Финансы', icon: <Wallet size={14} /> }] : []),
+    ...(canReadFinance ? [{ id: 'finance', label: 'Финансы', icon: <Wallet size={14} /> }] : []),
   ];
   const roleGuide = !canReadProduction && canManageFinance
     ? {
@@ -493,7 +501,7 @@ export default function DentalLabPlatform() {
   return (
     <div className="max-w-full space-y-6 overflow-x-hidden p-4 sm:p-6">
       {context.patientId || context.caseId ? <EcosystemRelationRail node="lab-order" title="Клинический контекст заказа" patientId={context.patientId} caseId={context.caseId} branchId={context.branchId} organizationId={context.organizationId} /> : null}
-      <PageHeader title={d.lab.name} subtitle="Зуботехническая лаборатория · заказы, производство, контроль качества и выдача" icon={<FlaskConical size={22} />} actions={<Button size="sm" variant="ghost" onClick={() => { if (dashboardEnabled) dashboard.refetch(); if (canReadOrders) orders.refetch(); if (effectiveTab === 'finance' && canManageFinance) finance.refetch(); }}><RefreshCw size={15} /> Обновить</Button>} />
+      <PageHeader title={d.lab.name} subtitle="Зуботехническая лаборатория · заказы, производство, контроль качества и выдача" icon={<FlaskConical size={22} />} actions={<Button size="sm" variant="ghost" onClick={() => { if (dashboardEnabled) dashboard.refetch(); if (canReadOrders) orders.refetch(); if (effectiveTab === 'finance' && canReadFinance) finance.refetch(); }}><RefreshCw size={15} /> Обновить</Button>} />
       <WorkspaceRoleStart
         compact
         roleLabel={roleGuide.role}
@@ -569,10 +577,10 @@ export default function DentalLabPlatform() {
         {(orders.data || []).filter((order) => order.status === 'ready' || order.status === 'delivered').map((order) => <OrderCard key={order.id} order={order} workspaceCacheScope={workspaceCacheScope} canManageQc={canManageQc} canPerformQc={canPerformQc} canManageShipping={canManageShipping} canManageFinance={canManageFinance} invoiceBusy={invoiceMutation.isPending} onIssueInvoice={(id) => invoiceMutation.mutate(id)} canAssignTechnician={canManageQc} canViewDetails={canManageQc || canReadProduction} technicians={technicians} assignmentBusy={technicianMutation.isPending} onAssignTechnician={(id, technicianId) => technicianMutation.mutate({ id, technicianId })} qcBusy={qcMutation.isPending} remakeBusy={remakeMutation.isPending} shipmentBusy={shipmentMutation.isPending} deliveryBusy={deliveryMutation.isPending} onQc={(id, checks, note) => qcMutation.mutate({ id, checks, note })} onRemakeDecision={(id, decision, note) => remakeMutation.mutate({ id, decision, note })} onStatus={(id, status) => statusMutation.mutate({ id, status })} onDispatch={(id, body) => shipmentMutation.mutate({ id, body })} onConfirmDelivery={(id, body) => deliveryMutation.mutate({ id, body })} />)}
         {!(orders.data || []).some((order) => order.status === 'ready' || order.status === 'delivered') && <Card padding="lg"><p className="text-sm text-txt-muted">Нет заказов, ожидающих отправки, самовывоза или подтверждения вручения.</p></Card>}
       </div>}
-      {effectiveTab === 'services' && <DentalLabServicesTab canManage={canManageQc} cacheScope={workspaceCacheScope} />}
+      {effectiveTab === 'services' && <DentalLabServicesTab canManage={canManageServices} cacheScope={workspaceCacheScope} />}
       {effectiveTab === 'inquiries' && canManageQc && <DentalLabInquiriesTab cacheScope={workspaceCacheScope} />}
-      {effectiveTab === 'direct_orders' && canReadOrders && <DentalLabDirectOrdersTab cacheScope={workspaceCacheScope} canAssignTechnician={canManageQc} canViewCommercials={canManageFinance} />}
-      {effectiveTab === 'materials' && <DentalLabMaterialsTab canManage={canManageQc} canConsume={canConsumeMaterials} cacheScope={workspaceCacheScope} />}
+      {effectiveTab === 'direct_orders' && canReadOrders && <DentalLabDirectOrdersTab cacheScope={workspaceCacheScope} canAssignTechnician={canManageQc} canViewCommercials={canManageQc} />}
+      {effectiveTab === 'materials' && canReadMaterials && <DentalLabMaterialsTab canManage={canManageServices} canConsume={canConsumeMaterials} cacheScope={workspaceCacheScope} />}
       {effectiveTab === 'team' && <div className="space-y-3">
         <Card padding="md">
           <div className="divide-y divide-bdr-subtle">
@@ -584,7 +592,7 @@ export default function DentalLabPlatform() {
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge variant="outline">{member.role || 'Сотрудник'}</Badge>
-                  {String(member.role || '').toLowerCase() !== 'owner' && (
+                  {canManageTeamAccess && !hasDentalLabRole(member.role, 'owner') && (
                     <Button size="xs" variant="secondary" className="min-h-10" onClick={() => setAccessMember(member)}>
                       <ShieldCheck size={14} /> Права
                     </Button>
@@ -602,8 +610,8 @@ export default function DentalLabPlatform() {
           memberName={[accessMember?.firstName, accessMember?.lastName].filter(Boolean).join(' ') || accessMember?.email || 'Сотрудник'}
         />
       </div>}
-      {effectiveTab === 'finance' && (!canManageFinance
-        ? <Card padding="lg"><p className="text-sm text-txt-muted">Финансовый раздел доступен владельцу, менеджеру или назначенному сотруднику финслужбы.</p></Card>
+      {effectiveTab === 'finance' && (!canReadFinance
+        ? <Card padding="lg"><p className="text-sm text-txt-muted">Финансовый раздел недоступен этой роли.</p></Card>
         : finance.isLoading
           ? <Card padding="lg"><div className="h-28 animate-pulse rounded-xl bg-surface-2" /></Card>
           : finance.isError
@@ -616,14 +624,18 @@ export default function DentalLabPlatform() {
                 <Card padding="md"><p className="text-xs text-txt-muted">Комиссия DentVision</p><p className="mt-2 text-xl font-semibold text-txt-primary">{formatMinor(finance.data.economics.totals.commissionMinor)}</p></Card>
               </div>
               <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
-                <Card padding="md" className="space-y-3">
-                  <div><h3 className="text-sm font-semibold text-txt-primary">Запрос выплаты</h3><p className="mt-1 text-xs text-txt-muted">Сумма резервируется на время рассмотрения. Проводка выполняется только после статуса «Выплачена».</p></div>
-                  <label className="block space-y-1 text-xs text-txt-secondary">Сумма, ₸
-                    <input type="number" min="0.01" step="0.01" value={payoutAmount} onChange={(event) => setPayoutAmount(event.target.value)} placeholder="Например, 50000" className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
-                  </label>
-                  {payoutMutation.isError && <p className="text-xs text-error">{payoutMutation.error instanceof Error ? payoutMutation.error.message : 'Не удалось создать заявку'}</p>}
-                  <Button size="sm" className="w-full" loading={payoutMutation.isPending} disabled={payoutMutation.isPending || payoutAmountMinor === null || payoutAmountMinor <= 0n || payoutAmountMinor > BigInt(finance.data.availableBalanceMinor)} onClick={() => payoutMutation.mutate()}>Запросить выплату</Button>
-                </Card>
+                {canManageFinance && finance.data.canRequestPayout ? (
+                  <Card padding="md" className="space-y-3">
+                    <div><h3 className="text-sm font-semibold text-txt-primary">Запрос выплаты</h3><p className="mt-1 text-xs text-txt-muted">Сумма резервируется на время рассмотрения. Проводка выполняется только после статуса «Выплачена».</p></div>
+                    <label className="block space-y-1 text-xs text-txt-secondary">Сумма, ₸
+                      <input type="number" min="0.01" step="0.01" value={payoutAmount} onChange={(event) => setPayoutAmount(event.target.value)} placeholder="Например, 50000" className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
+                    </label>
+                    {payoutMutation.isError && <p className="text-xs text-error">{payoutMutation.error instanceof Error ? payoutMutation.error.message : 'Не удалось создать заявку'}</p>}
+                    <Button size="sm" className="w-full" loading={payoutMutation.isPending} disabled={payoutMutation.isPending || payoutAmountMinor === null || payoutAmountMinor <= 0n || payoutAmountMinor > BigInt(finance.data.availableBalanceMinor)} onClick={() => payoutMutation.mutate()}>Запросить выплату</Button>
+                  </Card>
+                ) : (
+                  <Card padding="md"><p className="text-sm text-txt-muted">Просмотр расчётов доступен. Для запроса выплаты требуется отдельное право billing.manage.</p></Card>
+                )}
                 <Card padding="md" className="space-y-3">
                   <h3 className="text-sm font-semibold text-txt-primary">Заявки на выплату</h3>
                   <div className="divide-y divide-bdr-subtle">
@@ -649,10 +661,10 @@ export default function DentalLabPlatform() {
               </Card>
             </div>)}
 
-      {effectiveTab === 'finance' && canManageFinance && billingOrganizationId && (
+      {effectiveTab === 'finance' && canReadFinance && billingOrganizationId && (
         <PartnerBranchSubscriptionBilling
           organizationId={billingOrganizationId}
-          canReadBilling={canManageFinance}
+          canReadBilling={canReadFinance}
           canManageBilling={canManageFinance}
         />
       )}
