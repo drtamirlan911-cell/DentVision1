@@ -55,6 +55,8 @@ describe('public diagnostic acquisition route contracts', () => {
     expect(booking).toContain('const requestedBranchId = String(body.branchId ||');
     expect(booking).toContain('resolvePublicCenterBookingBranch(centerId, requestedBranchId)');
     expect(booking).toContain('branchId: branchResolution.branchId');
+    expect(PUBLIC_UI_SOURCE).toContain('branchId: branchId || undefined');
+    expect(PUBLIC_UI_SOURCE).toContain('value={branchId}');
   });
 
   it('serializes public and reception booking creation with a shared transactional slot lock', () => {
@@ -68,6 +70,8 @@ describe('public diagnostic acquisition route contracts', () => {
     expect(walkIn).toContain(lock);
     expect(publicBooking).toContain("diagnostics-booking:");
     expect(walkIn).toContain("diagnostics-booking:");
+    expect(publicBooking).toContain('hasDiagnosticBookingTimeConflict(occupiedSlots, time, study.durationMin)');
+    expect(walkIn).toContain('hasDiagnosticBookingTimeConflict(occupiedSlots, time, study.durationMin)');
     expect(publicBooking).toContain("return { kind: 'conflict' as const }");
     expect(walkIn).toContain("return { kind: 'conflict' as const }");
   });
