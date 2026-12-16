@@ -44,9 +44,13 @@ describe('dental laboratory dispatch and proof-of-delivery contract', () => {
     expect(delivery).toContain('tx.dentalLabShipment.findFirst');
     for (const route of [dispatch, delivery]) {
       expect(route).toContain('canLabManageShipment(membership.role)');
-      expect(route).toContain("path: ['meta', 'laboratoryId'], equals: membership.labId");
+      expect(route).toContain('labOrderScopeForMember(membership.role');
+      expect(route).toContain('where: { id: orderId, ...orderScope }');
       expect(route).toContain('FOR UPDATE');
     }
+    expect(routes).toContain('function labOrderScopeForMember(');
+    expect(routes).toContain('resolveLabActiveBranchIds(');
+    expect(authorization).toContain("const labOrder = { path: ['meta', 'laboratoryId'], equals: input.labId }");
     expect(dispatch).toContain("method === 'COURIER' ? 'dispatched' : 'ready_for_pickup'");
     expect(delivery).toContain("status: 'delivered'");
     expect(delivery).toContain('isSecureLabEvidenceUrl(proofUrl)');
