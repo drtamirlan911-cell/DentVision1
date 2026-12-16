@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hasDentalLabRole, resolveDentalLabRoleCapabilities, resolveDentalLabRoleLabel, shouldLoadDentalLabProductionDashboard } from './dentalLabWorkspaceRole'
+import { getDentalLabAvailableTabs, hasDentalLabRole, resolveDentalLabRoleCapabilities, resolveDentalLabRoleLabel, resolveDentalLabWorkspaceRole, shouldLoadDentalLabProductionDashboard } from './dentalLabWorkspaceRole'
 
 describe('dental-lab role capabilities', () => {
   it('maps canonical owner and manager roles to the full management workspace', () => {
@@ -117,6 +117,30 @@ describe('dental-lab role capabilities', () => {
   })
 })
 
+
+  it('keeps service pricing behind organization-scoped management, including direct URL tabs', () => {
+    expect(getDentalLabAvailableTabs('dental_lab_owner')).toContain('services');
+    expect(getDentalLabAvailableTabs('dental_lab_admin')).toContain('services');
+
+    for (const role of [
+      'dental_lab_manager',
+      'dental_lab.manager',
+      'dental_technician',
+      'cad_designer',
+      'ceramist',
+      'orthodontic_technician',
+      'lab_coordinator',
+      'qc_specialist',
+      'courier',
+    ]) {
+      expect(getDentalLabAvailableTabs(role), role).not.toContain('services');
+    }
+  });
+
+  it('never upgrades the active IAM role from the legacy dashboard membership role', () => {
+    expect(resolveDentalLabWorkspaceRole('dental_technician', 'dental_lab_owner')).toBe('dental_technician');
+    expect(resolveDentalLabWorkspaceRole('', 'dental_lab_owner')).toBe('dental_lab_owner');
+  });
 
 describe('dental laboratory role labels', () => {
   it.each([
