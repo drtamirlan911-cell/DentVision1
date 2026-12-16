@@ -281,7 +281,7 @@ publicDiagnosticsBookingRouter.post('/diagnostics/order', limiter, async (req, r
     const slotLockKey = `diagnostics-booking:${centerId}:${branchResolution.branchId || 'unassigned'}:${date}`;
     const bookingOutcome = await prisma.$transaction(async (tx) => {
       // Serialize the selected branch/day so interval-overlapping studies cannot race.
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${slotLockKey}, 0))`;
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${slotLockKey}, 0)) IS NULL AS locked`;
       const occupiedSlots = await tx.diagnosticBooking.findMany({
         where: {
           centerId,
@@ -470,7 +470,7 @@ publicDiagnosticsBookingRouter.post('/diagnostics/center/:centerId/bookings/walk
     const slotLockKey = `diagnostics-booking:${centerId}:${branchResolution.branchId || 'unassigned'}:${date}`;
     const created = await prisma.$transaction(async (tx) => {
       // Share the branch/day lock with public self-booking and check full duration overlap.
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${slotLockKey}, 0))`;
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${slotLockKey}, 0)) IS NULL AS locked`;
       const occupiedSlots = await tx.diagnosticBooking.findMany({
         where: {
           centerId,
