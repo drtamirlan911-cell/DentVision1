@@ -64,7 +64,7 @@ export function WorklistTab({ orgId }: TabProps) {
   const [amendConclusion, setAmendConclusion] = useState('')
   const [amendReason, setAmendReason] = useState('')
 
-  const role = String(activeWorkspace?.roleKey || activeWorkspace?.role || user?.role || '').toLowerCase()
+  const role = String(activeWorkspace?.roleKey || activeWorkspace?.role || user?.role || '').trim().toLowerCase().replace(/^diagnostic\./, 'diagnostic_')
   const canManage = user?.role === 'superadmin' || roleCanManage(role)
   const canSchedule = canManage || SCHEDULING_ROLES.includes(role)
   const canAcquire = canManage || ACQUISITION_ROLES.includes(role)
