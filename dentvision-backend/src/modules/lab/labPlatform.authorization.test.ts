@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canLabManageFinance, canLabManageShipment, canLabMemberChangeStatus, canLabMemberReadOrders, isDentalLabWorkspaceOrganizationSettings, isLabManagerRole, isLabQualityRole, isLabTechnicianRole, labMemberOrderReadScope, validateLabQualityControl, validateLabRemakeRequestReason, validateLabRemakeDecision } from './labPlatform.authorization.js';
+import { canLabManageFinance, canLabManageShipment, canLabMemberChangeStatus, canLabMemberReadOrders, canLabReadFinance, isDentalLabWorkspaceOrganizationSettings, isLabManagerRole, isLabOrganizationWideRole, isLabQualityRole, isLabTechnicianRole, labMemberOrderReadScope, validateLabQualityControl, validateLabRemakeRequestReason, validateLabRemakeDecision } from './labPlatform.authorization.js';
 
 describe('Dental Lab vertical boundary', () => {
   it('allows an explicitly typed dental laboratory before public verification completes', () => {
@@ -74,12 +74,29 @@ describe('Dental Lab role boundaries', () => {
     expect(canLabMemberChangeStatus({ role: 'viewer', userId: 'viewer-1', assignedTechnicianId: 'tech-1', nextStatus: 'in_progress' })).toBe(false);
   });
 
-  it('scopes production reads to assigned orders for technicians and to the lab for managers', () => {
+  it('keeps organization managers on the lab-wide queue and branch managers inside assigned branches', () => {
     expect(canLabMemberReadOrders('owner')).toBe(true);
+    expect(canLabMemberReadOrders('manager')).toBe(true);
     expect(canLabMemberReadOrders('technician')).toBe(true);
     expect(canLabMemberReadOrders('lab_finance')).toBe(false);
+    expect(isLabOrganizationWideRole('owner')).toBe(true);
+    expect(isLabOrganizationWideRole('admin')).toBe(true);
+    expect(isLabOrganizationWideRole('manager')).toBe(false);
     expect(labMemberOrderReadScope({ role: 'owner', userId: 'owner-1', labId: 'lab-1' })).toEqual({
       files: { path: ['meta', 'laboratoryId'], equals: 'lab-1' },
+    });
+    expect(labMemberOrderReadScope({ role: 'admin', userId: 'admin-1', labId: 'lab-1' })).toEqual({
+      files: { path: ['meta', 'laboratoryId'], equals: 'lab-1' },
+    });
+    expect(labMemberOrderReadScope({ role: 'manager', userId: 'manager-1', labId: 'lab-1' })).toBeNull();
+    expect(labMemberOrderReadScope({ role: 'manager', userId: 'manager-1', labId: 'lab-1', branchIds: ['branch-1', 'branch-2'] })).toEqual({
+      AND: [
+        { files: { path: ['meta', 'laboratoryId'], equals: 'lab-1' } },
+        { OR: [
+          { branchId: { in: ['branch-1', 'branch-2'] } },
+          { patient: { branchId: { in: ['branch-1', 'branch-2'] } } },
+        ] },
+      ],
     });
     expect(labMemberOrderReadScope({ role: 'technician', userId: 'tech-1', labId: 'lab-1' })).toEqual({
       AND: [
@@ -143,14 +160,18 @@ describe('Dental Lab QC validation', () => {
 
 
 describe('Dental Lab finance permissions', () => {
-  it('allows management and specifically assigned finance members', () => {
-    for (const role of ['owner', 'admin', 'manager', 'director', 'lab_manager', 'lab_finance', 'finance', 'accountant']) {
-      expect(canLabManageFinance(role), role).toBe(true);
+  it('allows organization-wide roles and assigned finance staff to read the company finance dashboard', () => {
+    for (const role of ['owner', 'admin', 'director', 'lab_manager', 'lab_finance', 'finance', 'accountant']) {
+      expect(canLabReadFinance(role), role).toBe(true);
     }
+    expect(canLabReadFinance('manager')).toBe(false);
   });
 
-  it('denies production, logistics, clinic and unknown roles', () => {
-    for (const role of ['technician', 'dental_technician', 'cad_designer', 'courier', 'logistics', 'viewer', 'clinic_owner', null]) {
+  it('allows only billing managers and assigned finance staff to issue invoices and request payouts', () => {
+    for (const role of ['owner', 'director', 'lab_manager', 'lab_finance', 'finance', 'accountant']) {
+      expect(canLabManageFinance(role), role).toBe(true);
+    }
+    for (const role of ['admin', 'manager', 'technician', 'dental_technician', 'cad_designer', 'courier', 'logistics', 'viewer', 'clinic_owner', null]) {
       expect(canLabManageFinance(role), String(role)).toBe(false);
     }
   });

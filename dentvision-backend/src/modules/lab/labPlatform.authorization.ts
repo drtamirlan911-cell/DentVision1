@@ -21,6 +21,11 @@ export function isLabManagerRole(role: unknown): boolean {
   return LAB_MANAGER_ROLES.has(String(role || '').trim().toLowerCase());
 }
 
+/** Roles with organization-wide authority in the canonical partner registry. */
+export function isLabOrganizationWideRole(role: unknown): boolean {
+  return LAB_ORGANIZATION_WIDE_ROLES.has(String(role || '').trim().toLowerCase());
+}
+
 export function isLabTechnicianRole(role: unknown): boolean {
   return LAB_TECHNICIAN_ROLES.has(String(role || '').trim().toLowerCase());
 }
@@ -43,10 +48,15 @@ export function canLabManageShipment(role: unknown): boolean {
   return LAB_MANAGER_ROLES.has(normalized) || LAB_LOGISTICS_ROLES.has(normalized);
 }
 
-/** Finance is isolated from production; only managers and assigned finance roles can view/request payouts. */
+/** Billing readers may inspect organization-level finance, but only billing managers may issue invoices or request payouts. */
+export function canLabReadFinance(role: unknown): boolean {
+  const normalized = String(role || '').trim().toLowerCase();
+  return LAB_ORGANIZATION_WIDE_ROLES.has(normalized) || LAB_FINANCE_ROLES.has(normalized);
+}
+
 export function canLabManageFinance(role: unknown): boolean {
   const normalized = String(role || '').trim().toLowerCase();
-  return LAB_MANAGER_ROLES.has(normalized) || LAB_FINANCE_ROLES.has(normalized);
+  return ['owner', 'director', 'lab_manager'].includes(normalized) || LAB_FINANCE_ROLES.has(normalized);
 }
 
 /** Managers read the organization queue; production roles read assigned work only. */
@@ -70,14 +80,18 @@ export function canLabMemberReadOrders(role: unknown): boolean {
 /** A technician's order queries include both the lab and assigned-user scope. */
 export function labMemberOrderReadScope(input: { role: unknown; userId: string; labId: string; branchIds?: readonly string[] }): Record<string, unknown> | null {
   const labOrder = { path: ['meta', 'laboratoryId'], equals: input.labId };
-  if (isLabManagerRole(input.role) || isLabQualityRole(input.role)) return { files: labOrder };
-  if (isLabCoordinatorRole(input.role)) {
+  const role = String(input.role || '').trim().toLowerCase();
+  if (LAB_ORGANIZATION_WIDE_ROLES.has(role) || isLabQualityRole(role)) return { files: labOrder };
+  if (isLabManagerRole(role) || isLabCoordinatorRole(role)) {
     const branchIds = (input.branchIds || []).filter(Boolean);
     if (branchIds.length === 0) return null;
     return {
       AND: [
         { files: labOrder },
-        { patient: { branchId: { in: [...branchIds] } } },
+        { OR: [
+          { branchId: { in: [...branchIds] } },
+          { patient: { branchId: { in: [...branchIds] } } },
+        ] },
       ],
     };
   }
