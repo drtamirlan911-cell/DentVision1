@@ -1138,6 +1138,9 @@ diagnosticsRouter.get('/centers/:centerId/worklist/:referralId', async (req: Aut
     }
     const referral = await prisma.referral.findFirst({ where: { id: referralId, centerId } });
     if (!referral) return res.status(404).json({ ok: false, error: 'Исследование не найдено в очереди этого центра' });
+    if (!(await canAccessCenterReferralInScope(req.user, referral))) {
+      return res.status(403).json({ ok: false, error: 'Нет доступа к филиалу или назначенному исследованию центра' });
+    }
     const canReadClinical = req.user?.role === 'SUPERADMIN'
       || await hasPartnerScopedPermission(req.user, 'medical.read');
     const canReadFinance = req.user?.role === 'SUPERADMIN'
@@ -1218,9 +1221,11 @@ diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/assignees', asy
       await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "referrals" WHERE "id"=${referralId} AND "centerId"=${centerId} FOR UPDATE`;
       const referral = await tx.referral.findFirst({
         where: { id: referralId, centerId },
-        select: { id: true, status: true, operatorId: true, radiologistId: true },
+        select: { id: true, status: true, operatorId: true, radiologistId: true, centerBranchId: true },
       });
       if (!referral) return { kind: 'not_found' as const };
+      if (branchId && referral.centerBranchId !== branchId) return { kind: 'outside_branch' as const };
+      if (!referral.centerBranchId) return { kind: 'center_branch_required' as const };
       if (!['SENT', 'ACCEPTED', 'SCHEDULED', 'PATIENT_ARRIVED', 'IN_PROGRESS'].includes(String(referral.status))) {
         return { kind: 'invalid_status' as const };
       }
@@ -1244,12 +1249,12 @@ diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/assignees', asy
             },
             select: { id: true },
           });
-          const branchAssignment = branchId ? await tx.person.findFirst({
+          const branchAssignment = referral.centerBranchId ? await tx.person.findFirst({
             where: {
               organizationId,
               userId: operatorUserId,
               branchMemberships: {
-                some: { branchId, active: true, branch: { is: { active: true, organizationId } } },
+                some: { branchId: referral.centerBranchId, active: true, branch: { is: { active: true, organizationId } } },
               },
             },
             select: { id: true },
@@ -1280,12 +1285,12 @@ diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/assignees', asy
             },
             select: { id: true },
           });
-          const branchAssignment = branchId ? await tx.person.findFirst({
+          const branchAssignment = referral.centerBranchId ? await tx.person.findFirst({
             where: {
               organizationId,
               userId: radiologistUserId,
               branchMemberships: {
-                some: { branchId, active: true, branch: { is: { active: true, organizationId } } },
+                some: { branchId: referral.centerBranchId, active: true, branch: { is: { active: true, organizationId } } },
               },
             },
             select: { id: true },
@@ -1315,6 +1320,8 @@ diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/assignees', asy
     });
 
     if (result.kind === 'not_found') return res.status(404).json({ ok: false, error: 'Исследование не найдено в очереди этого центра' });
+    if (result.kind === 'outside_branch') return res.status(403).json({ ok: false, error: 'Нельзя назначать сотрудников на исследование другого филиала' });
+    if (result.kind === 'center_branch_required') return res.status(409).json({ ok: false, error: 'Сначала назначьте направлению филиал диагностического центра' });
     if (result.kind === 'invalid_status') return res.status(409).json({ ok: false, error: 'Назначить сотрудников можно после принятия направления и до его выдачи' });
     if (result.kind === 'invalid_operator') return res.status(400).json({ ok: false, error: 'Оператор должен быть активным сотрудником этого центра с ролью operator' });
     if (result.kind === 'invalid_radiologist') return res.status(400).json({ ok: false, error: 'Рентгенолог должен быть активным сотрудником этого центра с ролью radiologist' });
@@ -1331,8 +1338,11 @@ diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/modality', asyn
     const referralId = String(req.params.referralId);
     if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId)) return res.status(403).json({ ok: false, error: 'Нет доступа к рабочей очереди центра' });
     if (!(await canManagePartnerCatalog(req.user))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для назначения оборудования' });
-    const referral = await prisma.referral.findFirst({ where: { id: referralId, centerId }, select: { id: true } });
+    const referral = await prisma.referral.findFirst({ where: { id: referralId, centerId }, select: { id: true, centerBranchId: true } });
     if (!referral) return res.status(404).json({ ok: false, error: 'Исследование не найдено в очереди этого центра' });
+    if (!(await canAccessCenterReferralInScope(req.user, referral))) {
+      return res.status(403).json({ ok: false, error: 'Нет доступа к филиалу исследования' });
+    }
     const modalityId = req.body?.modalityId ? String(req.body.modalityId) : null;
     if (modalityId) {
       const modality = await prisma.diagnosticModality.findFirst({ where: { id: modalityId, centerId, status: 'active' }, select: { id: true } });
