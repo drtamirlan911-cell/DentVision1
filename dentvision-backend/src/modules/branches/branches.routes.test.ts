@@ -21,6 +21,12 @@ describe('branch route authorization contract', () => {
     expect(source).toContain("return ['owner', 'org_owner', 'admin', 'org_admin'].includes(normalized)");
     expect(source).toContain("String(member.role_key || '').toLowerCase().startsWith('platform_')");
   });
+  it('limits organization branch directory to effective staff.read or assigned branches', () => {
+    expect(source).toContain("effectivePermissions.has('staff.read')");
+    expect(source).toContain('isOrganizationBranchManagerRole(roleKey) && hasStaffRead');
+    expect(source).toContain('canReadAllBranches OR "id" = ANY');
+    expect(source).toContain('assignedBranchIds');
+  });
   it('enforces effective staff permissions for organization branch operations', () => {
     expect(source).toContain("import { resolveUserPermissions } from '../../lib/resolvePermissions.js'");
     expect(source).toContain("permissions.has('staff.write') || permissions.has('staff.manage')");
