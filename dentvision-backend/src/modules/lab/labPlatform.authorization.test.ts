@@ -126,7 +126,15 @@ describe('Dental Lab role boundaries', () => {
     expect(labMemberOrderReadScope({ role: 'lab_coordinator', userId: 'coord-1', labId: 'lab-1', branchIds: ['branch-1', 'branch-2'] })).toEqual({
       AND: [
         { files: { path: ['meta', 'laboratoryId'], equals: 'lab-1' } },
-        { patient: { branchId: { in: ['branch-1', 'branch-2'] } } },
+        { OR: [
+          { branchId: { in: ['branch-1', 'branch-2'] } },
+          {
+            AND: [
+              { branchId: null },
+              { patient: { branchId: { in: ['branch-1', 'branch-2'] } } },
+            ],
+          },
+        ] },
       ],
     });
     expect(canLabMemberChangeStatus({ role: 'lab_coordinator', userId: 'coord-1', nextStatus: 'in_progress' })).toBe(true);
