@@ -38,6 +38,11 @@ describe('branch route authorization contract', () => {
     expect(source).toContain('canReadAllBranches} OR "id" = ANY');
     expect(source).toContain('assignedBranchIds');
   });
+  it('keeps the explicit Super Admin branch bypass separate from partner IAM overrides', () => {
+    expect(source).toContain('isSuperadmin = false');
+    expect(source).toContain("new Set(isSuperadmin ? ['*'] : await resolveUserPermissions(userId, organizationId, role))");
+    expect(source).toContain("req.user?.role === 'SUPERADMIN'");
+  });
   it('enforces effective staff permissions for organization branch operations', () => {
     expect(source).toContain("import { resolveUserPermissions } from '../../lib/resolvePermissions.js'");
     expect(source).toContain("permissions.has('staff.write') || permissions.has('staff.manage')");
