@@ -276,6 +276,33 @@ describe('diagnostics route contract', () => {
     expect(serviceSource).toContain('if (opts.referralIds !== undefined) where.id = { in: opts.referralIds };');
   });
 
+  it('applies diagnostic-center branch scope to direct referral and file operations', () => {
+    const accessStart = source.indexOf('export function requireReferralAccess');
+    const accessEnd = source.indexOf('export async function authorizeReferralListScope', accessStart);
+    const accessMiddleware = source.slice(accessStart, accessEnd);
+    expect(accessMiddleware).toContain('resolveCenterBookingAccess(req.user, referral.centerId)');
+    expect(accessMiddleware).toContain('resolveDiagnosticCenterReferralIds(referral.centerId, centerAccess)');
+    expect(accessMiddleware.indexOf('scopedReferralIds.includes(String(id))')).toBeLessThan(accessMiddleware.indexOf('return next();'));
+
+    const modalityStart = source.indexOf("diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/modality'");
+    const modalityEnd = source.indexOf("diagnosticsRouter.get('/centers/:id/modalities'", modalityStart);
+    const modalityRoute = source.slice(modalityStart, modalityEnd);
+    expect(modalityRoute).toContain('resolveCenterBookingAccess(req.user, centerId)');
+    expect(modalityRoute).toContain('resolveDiagnosticCenterReferralIds(centerId, centerAccess)');
+    expect(modalityRoute.indexOf('scopedReferralIds.includes(referralId)')).toBeLessThan(modalityRoute.indexOf('prisma.referral.update'));
+
+    const fileDeleteStart = source.indexOf("diagnosticsRouter.delete('/referral-files/:id'");
+    const fileDeleteEnd = source.indexOf("diagnosticsRouter.post('/referrals/:id/comments'", fileDeleteStart);
+    const fileDeleteRoute = source.slice(fileDeleteStart, fileDeleteEnd);
+    expect(fileDeleteRoute).toContain('resolveCenterBookingAccess(req.user, String(referral.centerId))');
+    expect(fileDeleteRoute).toContain('centerReferralIds.includes(file.referralId)');
+
+    expect(source).toContain("diagnosticsRouter.post('/referrals/:id/comments', requireReferralAccess(true)");
+    expect(source).toContain("diagnosticsRouter.post('/referrals/:id/files/upload', requireReferralAccess(true)");
+    expect(source).toContain("diagnosticsRouter.post('/referrals/:id/results/sign', requireReferralAccess(true)");
+    expect(source).toContain("diagnosticsRouter.post('/referrals/:id/results/amend', requireReferralAccess(true)");
+  });
+
   it('lists center personnel only to managers in the active diagnostic-center context', () => {
     const start = source.indexOf("diagnosticsRouter.get('/centers/:id/worklist/staff'");
     const end = source.indexOf("diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/assignees'", start);
