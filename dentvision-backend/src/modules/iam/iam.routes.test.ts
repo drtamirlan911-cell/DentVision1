@@ -271,6 +271,18 @@ describe('organization member access policy API', () => {
     expect(source).toContain('existingExpiry !== requestedExpiry');
   });
 
+  it('requires effective scoped management permission before allowing member access policy editing', () => {
+    const start = source.indexOf('async function canManageMemberAccess');
+    const end = source.indexOf('async function findOrganizationPerson', start);
+    const gate = source.slice(start, end);
+    expect(gate.indexOf("if (user.role === 'SUPERADMIN') return true")).toBeGreaterThanOrEqual(0);
+    expect(gate.indexOf('resolveUserPermissions(')).toBeLessThan(gate.indexOf('return scopedPermissions.includes'));
+    expect(gate).not.toContain('canManageRolesFor(');
+    expect(gate).toContain("organizationType === 'EMPLOYER') return scopedPermissions.includes('jobs.manage')");
+    expect(gate).toContain("organizationType === 'SUPPLIER_COMPANY') return scopedPermissions.includes('supplier.manage')");
+    expect(gate).toContain("scopedPermissions.includes('staff.write') || scopedPermissions.includes('staff.manage')");
+  });
+
   it('enforces explicit DENY before inherited action permissions can satisfy the route', () => {
     expect(rbacSource).toContain('resolveUserPermissionPolicy');
     expect(rbacSource).toContain('denied.has(key)');
