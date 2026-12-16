@@ -940,6 +940,67 @@ test.describe('Partner operational lifecycle', () => {
       radiologist: { user: { id: centerRadiologistId } },
     });
 
+    // A second active branch must not inherit this referral merely because
+    // it belongs to the same diagnostic center. The existing assignment to the
+    // first branch's operator remains the authorized branch boundary.
+    const secondaryBranch = await prisma.branch.create({
+      data: {
+        id: randomUUID(),
+        organizationId: centerOrganization!.id,
+        code: `E2E-${randomUUID().slice(0, 8)}`,
+        name: 'E2E Secondary Diagnostic Branch',
+        city: 'Тараз',
+        active: true,
+        isDefault: false,
+      },
+    });
+    const secondaryOperatorUser = await createTestUser({
+      email: `diagnostic-operator-secondary-${randomUUID()}@test.dentvision`,
+      firstName: 'E2E',
+      lastName: 'Secondary Operator',
+      role: 'STUDENT' as any,
+    });
+    const secondaryOperatorInvite = await api.post(`${BASE}/api/iam/invitations`, {
+      headers: auth(centerOwnerToken),
+      data: { organizationId: centerOrganization!.id, role: 'operator', email: secondaryOperatorUser.email },
+    });
+    expect(secondaryOperatorInvite.status(), await secondaryOperatorInvite.text()).toBe(201);
+    const secondaryOperatorCode = (await secondaryOperatorInvite.json()).data.code;
+    const secondaryOperatorBaseToken = await login(api, secondaryOperatorUser.email);
+    const secondaryOperatorJoin = await api.post(`${BASE}/api/iam/join-by-invite`, {
+      headers: auth(secondaryOperatorBaseToken),
+      data: { code: secondaryOperatorCode },
+    });
+    expect(secondaryOperatorJoin.status(), await secondaryOperatorJoin.text()).toBe(201);
+    const secondaryOperatorPerson = await prisma.person.findFirst({
+      where: { userId: secondaryOperatorUser.id, organizationId: centerOrganization!.id },
+      select: { id: true },
+    });
+    expect(secondaryOperatorPerson?.id).toBeTruthy();
+    await prisma.branchMember.deleteMany({ where: { personId: secondaryOperatorPerson!.id } });
+    await prisma.branchMember.create({
+      data: { id: randomUUID(), personId: secondaryOperatorPerson!.id, branchId: secondaryBranch.id, active: true },
+    });
+    const secondaryContextsRes = await api.get(`${BASE}/api/iam/me/contexts`, {
+      headers: auth(secondaryOperatorBaseToken),
+    });
+    expect(secondaryContextsRes.status()).toBe(200);
+    const secondaryContexts = (await secondaryContextsRes.json()).data?.contexts || [];
+    const secondaryContext = secondaryContexts.find(
+      (item: any) => item.scopeType === 'DIAGNOSTIC_CENTER' && item.organizationId === centerOrganization!.id,
+    );
+    expect(secondaryContext?.roleKey).toBe('diagnostic_operator');
+    const secondarySwitch = await api.post(`${BASE}/api/iam/switch-context`, {
+      headers: auth(secondaryOperatorBaseToken),
+      data: {
+        scopeType: secondaryContext.scopeType,
+        scopeId: secondaryContext.scopeId,
+        branchId: secondaryBranch.id,
+      },
+    });
+    expect(secondarySwitch.status(), await secondarySwitch.text()).toBe(200);
+    const secondaryOperatorToken = (await secondarySwitch.json()).data.accessToken as string;
+
     const operatorOperationalDetail = await api.get(
       `${BASE}/api/diagnostics/centers/${centerId}/worklist/${referral.id}`,
       { headers: auth(operatorScopedToken) },
@@ -957,6 +1018,25 @@ test.describe('Partner operational lifecycle', () => {
       canReadClinical: false,
       canReadFiles: true,
     });
+
+    const secondaryBranchCannotReadReferral = await api.get(
+      `${BASE}/api/diagnostics/centers/${centerId}/worklist/${referral.id}`,
+      { headers: auth(secondaryOperatorToken) },
+    );
+    expect(secondaryBranchCannotReadReferral.status()).toBe(404);
+    const secondaryBranchWorklist = await api.get(
+      `${BASE}/api/diagnostics/centers/${centerId}/worklist`,
+      { headers: auth(secondaryOperatorToken) },
+    );
+    expect(secondaryBranchWorklist.status()).toBe(200);
+    expect((await secondaryBranchWorklist.json()).data.items).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: referral.id })]),
+    );
+    const secondaryBranchCannotReassignReferral = await api.patch(
+      `${BASE}/api/diagnostics/centers/${centerId}/worklist/${referral.id}/assignees`,
+      { headers: auth(secondaryOperatorToken), data: { operatorUserId: secondaryOperatorUser.id } },
+    );
+    expect(secondaryBranchCannotReassignReferral.status()).toBe(404);
 
     const radiologistClinicalDetail = await api.get(
       `${BASE}/api/diagnostics/centers/${centerId}/worklist/${referral.id}`,
