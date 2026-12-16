@@ -1,17 +1,21 @@
-# Current release decision — 2026-12-15
+# Current release decision — 2026-12-16
 
-## Exact PR merge-candidate verification
+## Active candidate and exact-head status — PR #369
 
-- PR #364 source HEAD `e50926da61b1709960db259f133cc5f90fdbafd2`; tested merge candidate `ea0eec13dd4dc6a32d05e0695b1c80936833912c` from `refs/pull/364/merge`, based on main `9a60b707f431a69fb8964f8b419cf49c4e80a903`.
-- **CI 49358103068: SUCCESS.** 446 unit test files / 4,450 tests passed; frontend/backend lint, build, TypeScript, Prisma, project index, command-center audit and System Map validation passed.
-- **E2E:** core 272/5 skipped; auth 9; UX 4; Mobile Design 19/5 skipped; Role/Context 177/287 intentionally skipped; Visual Agent 147; Business Owner 11; Organization Owner 8; CLI smoke and visual release validation passed. Zero unique failure signatures. Extra role viewport skips are covered by the responsive/visual matrices; exhaustive route/role authorization remains on role-1280, with critical responsive paths on tablet 820/mobile 390.
-- **Quality Gate 49358103099: PASS. RB-034 49358103101: PASS. Vercel Preview: PASS.**
-- **Google OAuth:** CI intentionally omits `VITE_GOOGLE_CLIENT_ID` and tests password-based authentication. Do not add a dummy ID or reintroduce the old GitHub Actions variable requirement. Live Google sign-in/signup remains separate Vercel Production/Preview and Google Cloud origin acceptance.
-- **Dependency audit OPEN:** root 28 findings (15 high, 13 moderate); backend 8 findings (6 high, 2 moderate). No blind `npm audit fix --force`, Prisma downgrade or Vite major upgrade.
-- **Marketplace refund safety:** generic `/api/payments/:id/refund` and the underlying service reject new `order/shop_order` refunds until platform adjudication maps approved return quantities to exact supplier/platform sale rows. Exact retries of a previously committed refund are still replayed by the original idempotency key. PAY-009/PAY-010 assert 409 for new full/partial requests, paid status and no new refund ledger row. Supplier return requests and responses remain evidence only; they do not move money.
-- **Release NOT READY.** RB-029 PHI lifecycle/key rotation/retention/deletion/encrypted backup-restore; RB-031 WebKit/CORS/WebSocket; RB-033 branch protection/required checks; RB-035 complete access matrix; legal/EDS/fiscal; provider/Kaspi/webhook reconciliation; DICOM/PACS/LIS; Android hardware; staging restore; full clinic/partner financial and operational journeys remain open.
-- #355 is merged and `backup/pr355-preserve-20261212` is preserved; #363/#365 are closed unmerged; #364 is open, mergeable and unmerged. `main` was not modified.
+- Canonical repository: `drtamirlan911-cell/DentVision1`; active branch `fix/diagnostic-workspace-team-scope-20261216` → `main`; source checkpoint before this update: `c1aeb73bc47e4c6178462a1021036d9261348ab0`.
+- PR #355 and #364 are merged; #355 recovery ref remains preserved. PR #367 is stale and is not merged wholesale. PR #369 remains open / mergeable; `main` is unchanged.
+- Delivered in the current candidate: diagnostic-center branch allow-list across read/mutation surfaces; employee-name whitespace fix; owner/admin + staff permission gate for organization-wide branch controls; deny-first tab mounting; exact `diagnostics.manage` equipment controls; explicit Super Admin-only guard on `/bi/network` and `/bi/iin-coverage`; Platform Owner / Super Admin separation tests.
+- CI, Quality Gate and RB-034 were started on exact source SHA `c1aeb73bc47e4c6178462a1021036d9261348ab0` but were not all complete at checkpoint. Ancestor green results do not certify the current source SHA; the documentation commit requires a fresh exact-head run.
+- Vercel Preview remains unavailable due the daily free build/deployment cap. No current visual acceptance is claimed.
+- **Decision: NOT READY.** Keep PR #369 open. No release blocker is closed by this source slice.
 
+## Independent release blockers remain OPEN / PARTIAL
+
+RB-029 PHI lifecycle/key rotation/retention/deletion/encrypted backup-restore; RB-031 WebKit/CORS/WebSocket; RB-033 branch protection/required checks; RB-035 complete route × role × tenant × organization × clinic × branch × assignment × session × mutation matrix; approved staging restore; Kazakhstan legal/EDS; official payment-provider/Kaspi/webhook reconciliation; fiscal/tax; DICOM/PACS/LIS; physical Android/device acceptance; and complete clinic/partner financial and operational lifecycles remain open or unverified.
+
+---
+
+# Historical release decision — 2026-12-15
 ## Academy learner entitlement and purchase refund — implemented, end-to-end acceptance partial
 
 - **Owner access control:** both responsive Academy learner lists expose suspend/restore. The API requires an Academy-owner context, scopes the enrollment through its course's Academy, requires a reason (8–400 characters), and compare-and-sets enrollment/course/user/status/expiry in a serializable transaction. Audit event records the action and reason. Payment, paid amount, progress, assessments and certificates are unchanged.
