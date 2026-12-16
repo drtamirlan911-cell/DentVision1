@@ -1963,7 +1963,15 @@ diagnosticsRouter.delete('/referral-files/:id', async (req: AuthRequest, res) =>
     if (!file) return res.status(404).json({ ok: false, error: 'Файл не найден' });
     const referral = await prisma.referral.findUnique({
       where: { id: file.referralId },
-      select: { clinicId: true, branchId: true, doctorId: true, centerId: true, labId: true },
+      select: {
+        clinicId: true,
+        branchId: true,
+        doctorId: true,
+        centerId: true,
+        centerBranchId: true,
+        radiologistId: true,
+        labId: true,
+      },
     });
     if (!referral) return res.status(404).json({ ok: false, error: 'Направление файла не найдено' });
 
@@ -1974,7 +1982,8 @@ diagnosticsRouter.delete('/referral-files/:id', async (req: AuthRequest, res) =>
     const centerActor = Boolean(referral.centerId)
       && sameOrgContext(req.user, 'DiagnosticCenter', String(referral.centerId));
     const centerClinicalAccess = centerActor && await canReadCenterClinicalFiles(req.user, referral.centerId);
-    const centerAllowed = Boolean(centerClinicalAccess)
+    const centerScopeAllowed = centerActor && await canAccessCenterReferralInScope(req.user, referral);
+    const centerAllowed = Boolean(centerClinicalAccess && centerScopeAllowed)
       && (file.uploadedBy === req.user!.id || await canManageDiagnosticCenterTeam(req.user));
     const labActor = Boolean(referral.labId) && sameOrgContext(req.user, 'Laboratory', String(referral.labId));
     const labClinicalAccess = labActor && await canReadReferralClinicalFiles(req.user, referral);
