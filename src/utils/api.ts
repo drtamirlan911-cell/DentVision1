@@ -1065,6 +1065,12 @@ export async function assignDiagnosticCenterWorklistStaff(centerId: string, refe
     { method: 'PATCH', body: JSON.stringify(data) },
   );
 }
+export async function assignDiagnosticReferralCenterBranch(centerId: string, referralId: string, centerBranchId?: string): Promise<any> {
+  return apiRequest(
+    '/api/diagnostics/centers/' + encodeURIComponent(centerId) + '/worklist/' + encodeURIComponent(referralId) + '/branch',
+    { method: 'PATCH', body: JSON.stringify({ centerBranchId }) },
+  );
+}
 export async function getDiagnosticCenterWorklistReferralDetail(centerId: string, referralId: string): Promise<any> {
   return apiRequest('/api/diagnostics/centers/' + encodeURIComponent(centerId) + '/worklist/' + encodeURIComponent(referralId));
 }
