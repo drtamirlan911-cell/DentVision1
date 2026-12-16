@@ -30,3 +30,22 @@ export function canChangeOrganizationMemberRoles(roleKey: unknown): boolean {
   const normalized = String(roleKey ?? '').trim().toLowerCase().replace(/\./g, '_');
   return ['owner', 'org_owner', 'diagnostic_owner', 'medical_lab_owner', 'dental_lab_owner'].includes(normalized);
 }
+
+
+/**
+ * Only an organization owner/admin can remove partner team members.
+ * Platform SUPERADMIN can issue invitations but is not implicitly a member.
+ */
+export function canRemoveOrganizationMembers(roleKeys: unknown): boolean {
+  const normalizedRoles = String(roleKeys ?? '')
+    .split(',')
+    .map((role) => role.trim().toLowerCase().replace(/\./g, '_'))
+    .filter(Boolean);
+  const removableBy = new Set([
+    'owner', 'org_owner', 'admin', 'org_admin',
+    'diagnostic_owner', 'diagnostic_admin',
+    'medical_lab_owner', 'medical_lab_admin',
+    'dental_lab_owner', 'dental_lab_admin',
+  ]);
+  return normalizedRoles.some((role) => removableBy.has(role));
+}
