@@ -184,7 +184,7 @@ export function requireReferralAccess(includeCenterLab = false) {
       if (!id) return res.status(400).json({ ok: false, error: 'Referral ID required' });
       const referral = await (prisma as any).referral.findUnique({
         where: { id },
-        select: { clinicId: true, branchId: true, doctorId: true, centerId: true, labId: true },
+        select: { clinicId: true, branchId: true, doctorId: true, centerId: true, centerBranchId: true, radiologistId: true, labId: true },
       });
       if (!referral) return res.status(404).json({ ok: false, error: 'Referral not found' });
       const isWriteRequest = !['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase());
@@ -206,7 +206,12 @@ export function requireReferralAccess(includeCenterLab = false) {
         return next();
       }
       if (includeCenterLab) {
-        if (referral.centerId && sameOrgContext(req.user, 'DiagnosticCenter', referral.centerId)) return next();
+        if (referral.centerId && sameOrgContext(req.user, 'DiagnosticCenter', referral.centerId)) {
+          if (!(await canAccessCenterReferralInScope(req.user, referral))) {
+            return res.status(403).json({ ok: false, error: 'Нет доступа к филиалу или назначенному исследованию центра' });
+          }
+          return next();
+        }
         if (referral.labId && sameOrgContext(req.user, 'Laboratory', referral.labId)) return next();
       }
       return res.status(403).json({ ok: false, error: 'Нет доступа к направлению' });
