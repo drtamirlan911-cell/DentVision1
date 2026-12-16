@@ -150,14 +150,13 @@ export function requirePermission(...keys: (PermissionKey | string)[]) {
 }
 
 /**
- * Read-only aggregate BI dashboard access.
- *
- * PLATFORM_OWNER is allowed this single aggregate overview endpoint; it is not
- * granted bi.read, clinic BI, or AI CFO access by this exception. Other roles
- * continue through the normal bi.clinic permission resolver.
+ * Clinic BI dashboard access is tenant-scoped. Platform owners use the
+ * dedicated aggregate BI endpoints and must not inherit clinic analytics.
  */
 export function requireBiDashboardAccess(req: AuthRequest, res: Response, next: NextFunction) {
-  if (req.user?.role === 'PLATFORM_OWNER') return next();
+  if (req.user?.role === 'PLATFORM_OWNER') {
+    return res.status(403).json({ ok: false, error: 'Платформенный владелец не имеет доступа к клинической BI-панели' });
+  }
   return requirePermission('bi.clinic')(req, res, next);
 }
 
