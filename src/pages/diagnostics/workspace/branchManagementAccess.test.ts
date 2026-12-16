@@ -6,15 +6,20 @@ describe('canManageOrganizationBranches', () => {
     'SUPERADMIN', 'owner', 'org_owner', 'admin', 'org_admin',
     'DIAGNOSTIC_OWNER', 'DIAGNOSTIC_ADMIN',
     'MEDICAL_LAB_ADMIN', 'DENTAL_LAB_ADMIN',
-  ])('allows organization-level administrators: %s', (role) => {
-    expect(canManageOrganizationBranches(role)).toBe(true);
+  ])('allows owner/admin roles with staff management permission: %s', (role) => {
+    expect(canManageOrganizationBranches(role, true)).toBe(true);
   });
 
   it.each([
     'diagnostic_manager', 'DIAGNOSTIC_MANAGER', 'manager', 'radiologist',
     'medical_lab_manager', 'dental_lab_manager', 'diagnostic_finance',
     'PLATFORM_OWNER', '', null, undefined,
-  ])('does not expose organization branch administration to %s', (role) => {
-    expect(canManageOrganizationBranches(role)).toBe(false);
+  ])('denies non-owner/admin roles even when a permission is present: %s', (role) => {
+    expect(canManageOrganizationBranches(role, true)).toBe(false);
   });
+
+  it.each(['OWNER', 'ADMIN', 'DIAGNOSTIC_ADMIN', 'DIAGNOSTIC_OWNER'])
+    ('denies compatibility roles without staff management permission: %s', (role) => {
+      expect(canManageOrganizationBranches(role, false)).toBe(false);
+    });
 });
