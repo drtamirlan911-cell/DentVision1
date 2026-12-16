@@ -21,6 +21,17 @@ describe('branch route authorization contract', () => {
     expect(source).toContain("return ['owner', 'org_owner', 'admin', 'org_admin'].includes(normalized)");
     expect(source).toContain("String(member.role_key || '').toLowerCase().startsWith('platform_')");
   });
+  it('applies effective staff permissions to legacy clinic branch reads and writes', () => {
+    expect(source).toContain('requireStaffRead = false, isSuperadmin = false');
+    expect(source).toContain('resolveUserPermissions(userId, clinicOrganizationId, member.role)');
+    expect(source).toContain('Нет эффективного разрешения staff.write');
+    expect(source).toContain('Нет эффективного разрешения staff.read');
+    expect(source).toContain('canReadAllClinicBranches');
+  });
+  it('requires effective billing.read for branch billing quotes', () => {
+    expect(source).toContain("billingPermissions.has('billing.read')");
+    expect(source).toContain('Нет эффективного разрешения billing.read');
+  });
   it('limits organization branch directory to effective staff.read or assigned branches', () => {
     expect(source).toContain("effectivePermissions.has('staff.read')");
     expect(source).toContain('isOrganizationBranchManagerRole(roleKey) && hasStaffRead');
