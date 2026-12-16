@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   canChangeOrganizationMemberRoles,
   canManageOrganizationBranches,
+  canRemoveOrganizationMembers,
   resolveBranchManagementRoleKey,
 } from './branchManagementAccess';
 
@@ -55,5 +56,23 @@ describe('canChangeOrganizationMemberRoles', () => {
     'diagnostic_manager', 'diagnostic_finance', 'SUPERADMIN', 'PLATFORM_OWNER', '', null, undefined,
   ])('denies non-owner roles from changing partner member roles: %s', (role) => {
     expect(canChangeOrganizationMemberRoles(role)).toBe(false);
+  });
+});
+
+describe('canRemoveOrganizationMembers', () => {
+  it.each([
+    'owner', 'org_owner', 'admin', 'org_admin',
+    'diagnostic_owner', 'diagnostic_admin',
+    'medical_lab_owner', 'medical_lab_admin',
+    'dental_lab_owner', 'dental_lab_admin',
+  ])('allows organization owners and admins to remove team members: %s', (role) => {
+    expect(canRemoveOrganizationMembers(role)).toBe(true);
+  });
+
+  it.each([
+    'diagnostic_manager', 'diagnostic_finance', 'diagnostic_radiologist',
+    'SUPERADMIN', 'PLATFORM_OWNER', '', null, undefined,
+  ])('does not grant team removal to non-member/platform roles: %s', (role) => {
+    expect(canRemoveOrganizationMembers(role)).toBe(false);
   });
 });
