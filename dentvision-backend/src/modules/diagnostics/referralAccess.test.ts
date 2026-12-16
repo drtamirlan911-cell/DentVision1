@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { referralFindUnique, assertOrgAccess, assertClinicOrgAccess, queryRaw, resolveClinicBranchAccess, resolveClinicAccess, resolveOrganizationIdForClinic, resolveUserPermissions } = vi.hoisted(() => ({
+const { referralFindUnique, assertOrgAccess, assertClinicOrgAccess, queryRaw, resolveClinicBranchAccess, resolveClinicAccess, resolveOrganizationIdForClinic, resolveUserPermissions, personRoleFindMany, resolveCenterBookingAccess } = vi.hoisted(() => ({
   referralFindUnique: vi.fn(),
   assertOrgAccess: vi.fn(),
   assertClinicOrgAccess: vi.fn(),
@@ -9,14 +9,21 @@ const { referralFindUnique, assertOrgAccess, assertClinicOrgAccess, queryRaw, re
   resolveClinicAccess: vi.fn(),
   resolveOrganizationIdForClinic: vi.fn(),
   resolveUserPermissions: vi.fn(),
+  personRoleFindMany: vi.fn(),
+  resolveCenterBookingAccess: vi.fn(),
 }));
 
 vi.mock('../../lib/prisma.js', () => ({
-  default: { referral: { findUnique: referralFindUnique }, $queryRaw: queryRaw },
+  default: {
+    referral: { findUnique: referralFindUnique },
+    personRole: { findMany: personRoleFindMany },
+    $queryRaw: queryRaw,
+  },
 }));
 vi.mock('../../lib/orgContext.js', () => ({ assertOrgAccess, assertClinicOrgAccess, resolveClinicAccess, resolveOrganizationIdForClinic }));
 vi.mock('../../lib/clinicBranchAccess.js', () => ({ resolveClinicBranchAccess }));
 vi.mock('../../lib/resolvePermissions.js', () => ({ resolveUserPermissions }));
+vi.mock('../public/diagnosticCenterBookingAccess.js', () => ({ resolveCenterBookingAccess }));
 
 import { authorizeReferralListScope, redactPartnerDashboardStats, redactPartnerReferralForList, requireReferralAccess } from './diagnostics.routes.js';
 
@@ -26,6 +33,13 @@ beforeEach(() => {
   resolveClinicAccess.mockResolvedValue({ role: 'DOCTOR' });
   resolveOrganizationIdForClinic.mockResolvedValue('org-1');
   resolveUserPermissions.mockResolvedValue(['diagnostics.read']);
+  personRoleFindMany.mockResolvedValue([]);
+  resolveCenterBookingAccess.mockResolvedValue({
+    scope: 'organization',
+    organizationId: 'center-1',
+    roleKeys: ['DIAGNOSTIC_OWNER'],
+    permissions: ['diagnostics.read'],
+  });
   resolveClinicBranchAccess.mockResolvedValue({
     roleScope: 'ASSIGNED',
     branchId: 'branch-1',
@@ -91,8 +105,25 @@ describe('requireReferralAccess middleware', () => {
     const res = mockRes(); const next = vi.fn(); await requireReferralAccess(true)(req, res, next);
     expect(next).not.toHaveBeenCalled(); expect(res.status).toHaveBeenCalledWith(403);
   });
+
+  it('denies center staff when the effective scoped policy lacks diagnostics.read', async () => {
+    referralFindUnique.mockResolvedValueOnce(referral);
+    resolveCenterBookingAccess.mockResolvedValueOnce({
+      scope: 'organization',
+      organizationId: 'center-1',
+      roleKeys: ['DIAGNOSTIC_OWNER'],
+      permissions: [],
+    });
+    const req: any = { method: 'GET', params: { id: 'r1' }, user: { id: 'center-staff', role: 'DOCTOR', organizationType: 'DIAGNOSTIC_CENTER', organizationId: 'center-1' } };
+    const res = mockRes(); const next = vi.fn();
+    await requireReferralAccess(true)(req, res, next);
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(403);
+  });
   it('admits the executing lab staff when includeCenterLab is true', async () => {
-    referralFindUnique.mockResolvedValueOnce({ ...referral, centerId: null, labId: 'lab-1' }); assertClinicOrgAccess.mockResolvedValueOnce(false);
+    referralFindUnique.mockResolvedValueOnce({ ...referral, centerId: null, labId: 'lab-1' });
+    personRoleFindMany.mockResolvedValueOnce([{ role: { key: 'MEDICAL_LAB_TECHNICIAN' } }]);
+    assertClinicOrgAccess.mockResolvedValueOnce(false);
     const req: any = { method: 'GET', params: { id: 'r1' }, user: { id: 'lab-staff', role: 'LAB', organizationType: 'LABORATORY', organizationId: 'lab-1' } };
     const res = mockRes(); const next = vi.fn(); await requireReferralAccess(true)(req, res, next);
     expect(next).toHaveBeenCalledOnce();
