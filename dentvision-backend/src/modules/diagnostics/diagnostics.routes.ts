@@ -2018,8 +2018,10 @@ diagnosticsRouter.delete('/referral-files/:id', async (req: AuthRequest, res) =>
     const centerReferralInScope = req.user?.role === 'SUPERADMIN'
       || Boolean(centerAccess && (!centerReferralIds || centerReferralIds.includes(file.referralId)));
     const centerClinicalAccess = centerActor && await canReadCenterClinicalFiles(req.user, referral.centerId);
+    const canManageOtherCenterFiles = await canManageDiagnosticCenterTeam(req.user)
+      && await hasPartnerScopedPermission(req.user, 'files.write');
     const centerAllowed = centerReferralInScope && Boolean(centerClinicalAccess)
-      && (file.uploadedBy === req.user!.id || await canManageDiagnosticCenterTeam(req.user));
+      && (file.uploadedBy === req.user!.id || canManageOtherCenterFiles);
     const labActor = Boolean(referral.labId) && sameOrgContext(req.user, 'Laboratory', String(referral.labId));
     const labClinicalAccess = labActor && await canReadReferralClinicalFiles(req.user, referral);
     const labAllowed = Boolean(labClinicalAccess)
