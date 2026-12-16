@@ -1710,10 +1710,19 @@ diagnosticsRouter.post('/centers/:id/cashier/collect', async (req: AuthRequest, 
   try {
     if (!sameOrgContext(req.user, 'DiagnosticCenter', req.params.id)) return res.status(403).json({ ok: false, error: 'Нет доступа к центру' });
     if (!(await canManagePartnerBilling(req.user))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для приёма оплаты' });
+    const centerId = String(req.params.id);
+    const centerAccess = await resolveCenterBookingAccess(req.user, centerId);
+    if (!centerAccess) return res.status(403).json({ ok: false, error: 'Нет активного контекста диагностического центра' });
     const referralId = String(req.body?.referralId || '');
     const cost = Number(req.body?.cost);
     const platformFee = undefined;
     if (!referralId || !Number.isFinite(cost) || cost <= 0) return res.status(400).json({ ok: false, error: 'Некорректные данные оплаты' });
+    if (centerAccess.scope !== 'organization') {
+      const scopedReferralIds = await resolveDiagnosticCenterReferralIds(centerId, centerAccess);
+      if (scopedReferralIds && !scopedReferralIds.includes(referralId)) {
+        return res.status(404).json({ ok: false, error: 'Направление не найдено в активном филиале центра' });
+      }
+    }
     const referral = await prisma.referral.findUnique({ where: { id: referralId }, select: { id: true, centerId: true, labId: true } });
     if (!referral || referral.centerId !== req.params.id) return res.status(404).json({ ok: false, error: 'Направление центра не найдено' });
     const claimed = await prisma.referral.updateMany({ where: { id: referralId, paid: false }, data: { cost, paid: true, paidAt: new Date() } });
