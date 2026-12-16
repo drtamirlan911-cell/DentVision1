@@ -63,6 +63,7 @@ export function WorklistTab({ orgId }: TabProps) {
   const [amendReportText, setAmendReportText] = useState('')
   const [amendConclusion, setAmendConclusion] = useState('')
   const [amendReason, setAmendReason] = useState('')
+  const [selectedCenterBranchId, setSelectedCenterBranchId] = useState('')
 
   const role = String(activeWorkspace?.roleKey || activeWorkspace?.role || user?.role || '').trim().toLowerCase().replace(/^diagnostic\./, 'diagnostic_')
   const canManage = user?.role === 'superadmin' || roleCanManage(role)
@@ -101,6 +102,20 @@ export function WorklistTab({ orgId }: TabProps) {
     enabled: Boolean(orgId && canManage && selectedReferralId),
     staleTime: 30_000,
   })
+  const centerBranchesQuery = useQuery({
+    queryKey: ['diagnostics', 'center-branches', orgId],
+    queryFn: () => api.getDiagnosticCenterBranches(orgId),
+    enabled: Boolean(orgId && canManage && selectedReferralId),
+    staleTime: 60_000,
+  })
+  const centerBranches = centerBranchesQuery.data?.data || centerBranchesQuery.data || []
+  const defaultCenterBranches = centerBranches.filter((branch: any) => branch.isDefault)
+  const suggestedCenterBranchId = String(
+    activeWorkspace?.branchId
+    || user?.branchId
+    || (defaultCenterBranches.length === 1 ? defaultCenterBranches[0].id : centerBranches.length === 1 ? centerBranches[0].id : ''),
+  )
+  const branchSelectionValue = selectedCenterBranchId || suggestedCenterBranchId
 
   const rows = useMemo(() => worklistQuery.data?.data?.items || worklistQuery.data?.items || [], [worklistQuery.data])
   const modalities = modalitiesQuery.data?.data || modalitiesQuery.data || []
@@ -153,6 +168,15 @@ export function WorklistTab({ orgId }: TabProps) {
       refresh()
     },
     onError: (error: Error) => toast.error(error.message || 'Не удалось назначить сотрудников'),
+  })
+  const centerBranchAssignmentMutation = useMutation({
+    mutationFn: () => api.assignDiagnosticReferralCenterBranch(orgId, String(selectedReferralId), branchSelectionValue || undefined),
+    onSuccess: () => {
+      toast.success('Филиал направления назначен')
+      setSelectedCenterBranchId('')
+      refresh()
+    },
+    onError: (error: Error) => toast.error(error.message || 'Не удалось назначить филиал направления'),
   })
 
   const signMutation = useMutation({
@@ -335,6 +359,54 @@ export function WorklistTab({ orgId }: TabProps) {
                   {STATUS_LABEL[referral.status] || referral.status}
                 </Badge>
               </div>
+
+              {canManage && !referral.centerBranchId && (
+                <div className="rounded-xl border border-warning/30 bg-surface-2 p-3 space-y-3">
+                  <div>
+                    <p className="text-xs font-semibold text-txt-primary">Филиал диагностического центра не назначен</p>
+                    <p className="mt-1 text-[11px] text-txt-muted">Для корректного распределения сотрудников и ограничения доступа выберите филиал, где будет выполнено исследование.</p>
+                  </div>
+                  {centerBranchesQuery.isLoading ? (
+                    <Skeleton className="h-10" />
+                  ) : centerBranchesQuery.isError ? (
+                    <QueryError what="филиалы центра" onRetry={() => centerBranchesQuery.refetch()} />
+                  ) : centerBranches.length === 0 ? (
+                    <p className="text-xs text-txt-muted">У центра нет активных филиалов. Сначала создайте филиал в настройках организации.</p>
+                  ) : (
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                      <label className="min-w-0 flex-1 space-y-1 text-xs text-txt-secondary">
+                        Филиал для исследования
+                        <select
+                          value={branchSelectionValue}
+                          onChange={(event) => setSelectedCenterBranchId(event.target.value)}
+                          className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary"
+                        >
+                          <option value="">Выберите филиал</option>
+                          {centerBranches.map((branch: any) => (
+                            <option key={branch.id} value={branch.id}>
+                              {branch.name}{branch.city ? ` — ${branch.city}` : ''}{branch.isDefault ? ' · Основной' : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <Button
+                        className="min-h-11"
+                        disabled={!branchSelectionValue || centerBranchAssignmentMutation.isPending}
+                        loading={centerBranchAssignmentMutation.isPending}
+                        onClick={() => centerBranchAssignmentMutation.mutate()}
+                      >
+                        Назначить филиал
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {canManage && referral.centerBranchId && (
+                <div className="rounded-lg border border-bdr-subtle bg-surface-2 px-3 py-2">
+                  <p className="text-xs text-txt-secondary">Филиал исследования: <span className="font-semibold text-txt-primary">{referral.centerBranch?.name || referral.centerBranchId}</span></p>
+                </div>
+              )}
 
               {canManage && (
                 <div className="rounded-xl border border-bdr-subtle bg-surface-2 p-3">
