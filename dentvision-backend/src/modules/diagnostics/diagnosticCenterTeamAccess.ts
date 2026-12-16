@@ -1,3 +1,5 @@
+import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
+
 /**
  * Canonical and legacy diagnostic-centre memberships may use either
  * diagnostic_admin or diagnostic.admin. Normalize the namespace delimiter
@@ -10,8 +12,6 @@ export function canManageDiagnosticCenterTeamRoleKeys(roleKeys: readonly unknown
   });
 }
 
-
-import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
 
 export interface DiagnosticCenterTeamBranchContext {
   branchId?: string | null;
