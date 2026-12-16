@@ -356,15 +356,17 @@ export function TeamTab({ config, orgId, centerId }: TabProps) {
                           </select>
                         </>
                       )}
-                      <Button
-                        size="xs"
-                        variant="secondary"
-                        className="min-h-10"
-                        onClick={() => setAccessMember(member)}
-                        aria-label={`Настроить права сотрудника ${member.firstName} ${member.lastName}`}
-                      >
-                        <ShieldCheck size={14} /> Права
-                      </Button>
+                      {iam.hasPermission('staff.manage') && (
+                        <Button
+                          size="xs"
+                          variant="secondary"
+                          className="min-h-10"
+                          onClick={() => setAccessMember(member)}
+                          aria-label={`Настроить права сотрудника ${member.firstName} ${member.lastName}`}
+                        >
+                          <ShieldCheck size={14} /> Права
+                        </Button>
+                      )}
                       {canRemoveMembers && (canChangeMemberRoles || String(member.role).toLowerCase() !== 'admin') && (
                         <Button
                           size="xs"
