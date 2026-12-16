@@ -175,7 +175,7 @@ The component derives finance read/manage capabilities from the server's medical
 |---|---|---|---|
 | `dental_lab_owner` | Laboratory owner | Production, QC, staff, shipping, materials, finance and settings | Covered |
 | `dental_lab_admin` | Laboratory administrator | Operational and permitted management tabs | No dedicated browser profile |
-| `dental_lab_manager` | Branch production manager | Production, QC, team/assignments, shipping and finance via explicit lab role policy | Unit navigation / capability coverage; no browser profile |
+| `dental_lab_manager` | Branch production manager | Branch-scoped production, QC, team/assignments and shipping; finance, service pricing and organization-wide materials require separate explicit access | Unit navigation / capability coverage; no browser profile |
 | `lab_coordinator` | Clinic communication / order coordinator | Branch-visible orders, coordination and bounded status changes | No dedicated browser profile |
 | `dental_technician` | Assigned production technician | Assigned work and permitted production status transitions | Covered |
 | `cad_designer` | Assigned digital design | Assigned design / production work | No dedicated browser profile |
