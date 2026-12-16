@@ -1491,16 +1491,34 @@ diagnosticsRouter.post('/referrals', async (req: AuthRequest, res) => {
       doctorId = candidateDoctorId;
     }
 
+    let centerBranchId: string | null = null;
     if (body.centerId) {
-      const center = await svc.getCenter(String(body.centerId));
+      const centerId = String(body.centerId);
+      const center = await svc.getCenter(centerId);
       if (!center) return res.status(404).json({ ok: false, error: 'Диагностический центр не найден' });
+      const branchResolution = await resolvePublicCenterBookingBranch(
+        centerId,
+        body.centerBranchId ? String(body.centerBranchId) : undefined,
+      );
+      if (!branchResolution.ok) {
+        return res.status(400).json({
+          ok: false,
+          error: branchResolution.reason === 'BRANCH_REQUIRED'
+            ? 'Выберите филиал диагностического центра для направления'
+            : 'Выбранный филиал не относится к активным филиалам диагностического центра',
+          code: branchResolution.reason === 'BRANCH_REQUIRED' ? 'CENTER_BRANCH_REQUIRED' : 'CENTER_BRANCH_INVALID',
+        } satisfies ApiResponse);
+      }
+      centerBranchId = branchResolution.branchId;
+    } else if (body.centerBranchId) {
+      return res.status(400).json({ ok: false, error: 'Филиал центра можно указывать только вместе с centerId' });
     }
     if (body.labId) {
       const lab = await svc.getLaboratory(String(body.labId));
       if (!lab) return res.status(404).json({ ok: false, error: 'Лаборатория не найдена' });
     }
 
-    const data = { ...body, clinicId, patientId, branchId: targetBranchId, doctorId };
+    const data = { ...body, clinicId, patientId, branchId: targetBranchId, centerBranchId, doctorId };
     delete data.id;
     delete data.status;
     delete data.cost;
