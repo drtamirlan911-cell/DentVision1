@@ -331,6 +331,8 @@ describe('diagnostics route contract', () => {
     const accessEnd = source.indexOf('export async function authorizeReferralListScope', accessStart);
     const accessMiddleware = source.slice(accessStart, accessEnd);
     expect(accessMiddleware).toContain('resolveCenterBookingAccess(req.user, referral.centerId)');
+    expect(accessMiddleware).toContain("centerAccess.permissions.includes('diagnostics.read')");
+    expect(accessMiddleware).toContain("hasPartnerScopedPermission(req.user, 'lab.read')");
     expect(accessMiddleware).toContain('resolveDiagnosticCenterReferralIds(referral.centerId, centerAccess)');
     const scopedAccessCheck = accessMiddleware.indexOf('scopedReferralIds.includes(String(id))');
     const centerScopedNext = accessMiddleware.indexOf('return next();', scopedAccessCheck);
