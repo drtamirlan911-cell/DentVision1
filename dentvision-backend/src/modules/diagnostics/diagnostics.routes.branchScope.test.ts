@@ -117,3 +117,68 @@ describe('clinic diagnostics response redaction', () => {
     expect(route).toContain('redactPartnerDashboardStats(stats, clinicAccess!)');
   });
 });
+
+
+describe('diagnostic-center referral branch isolation', () => {
+  it('keeps the center branch separate from the clinic-owned referral branch', () => {
+    const accessStart = source.indexOf('async function canAccessCenterReferralInScope');
+    const accessEnd = source.indexOf('async function', accessStart + 20);
+    const access = source.slice(accessStart, accessEnd);
+    expect(source).toContain('centerBranchId: true');
+    expect(access).toContain('resolveCenterReferralScopeForUser');
+    expect(access).toContain('referral.centerBranchId === scopeWhere.centerBranchId');
+    expect(access).toContain('radiologistScope.is.userId');
+    expect(source).toContain('centerBranchId: referral.centerBranchId');
+    expect(source).not.toContain('where.centerBranchId = opts.branchIds');
+  });
+
+  it('uses one effective mixed-role resolver for queue, list, dashboard and direct referral access', () => {
+    expect(source).toContain('async function resolveCenterReferralScopeForUser');
+    expect(source).toContain('resolveDiagnosticCenterTeamBranchId(roleKeys');
+    expect(source).toContain('canManageDiagnosticCenterTeamRoleKeys(roleKeys)');
+    const queueStart = source.indexOf("diagnosticsRouter.get('/centers/:id/worklist'");
+    const queueEnd = source.indexOf("diagnosticsRouter.get('/centers/:id/worklist/staff'", queueStart);
+    expect(source.slice(queueStart, queueEnd)).toContain('resolveCenterReferralScopeForUser');
+    const listStart = source.indexOf("diagnosticsRouter.get('/referrals'");
+    const listEnd = source.indexOf("diagnosticsRouter.post('/referrals'", listStart);
+    expect(source.slice(listStart, listEnd)).toContain('resolveCenterReferralScopeForUser');
+    const dashboardStart = source.indexOf("diagnosticsRouter.get('/dashboard'");
+    const dashboardEnd = source.indexOf("diagnosticsRouter.post('/referrals/:id/ai-result'", dashboardStart);
+    expect(source.slice(dashboardStart, dashboardEnd)).toContain('resolveCenterReferralScopeForUser');
+    expect(source).toContain('canAccessCenterReferralInScope(req.user, referral)');
+  });
+
+  it('binds a new clinic referral to a validated receiving-center branch without overwriting the clinic branch', () => {
+    const start = source.indexOf("diagnosticsRouter.post('/referrals'");
+    const end = source.indexOf("diagnosticsRouter.get('/referrals/:id'", start);
+    const createRoute = source.slice(start, end);
+    expect(createRoute).toContain('resolvePublicCenterBookingBranch');
+    expect(createRoute).toContain('body.centerBranchId');
+    expect(createRoute).toContain('centerBranchId, doctorId');
+    expect(createRoute).toContain('branchId: targetBranchId');
+  });
+
+  it('allows only safe one-time assignment of a legacy referral center branch', () => {
+    const start = source.indexOf("diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/branch'");
+    const end = source.indexOf("diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/assignees'", start);
+    const route = source.slice(start, end);
+    expect(route).toContain('resolvePublicCenterBookingBranch');
+    expect(route).toContain('centerBranchId: null');
+    expect(route).toContain("if (referral.centerBranchId) return { kind: 'already_assigned' as const }");
+    expect(route).toContain('referral.operatorId || referral.radiologistId');
+    expect(route).toContain('diagnostics.referral.center_branch.assign');
+  });
+
+  it('scopes cashier and file actions to effective financial or clinical permissions', () => {
+    const cashierStart = source.indexOf("diagnosticsRouter.post('/centers/:id/cashier/collect'");
+    const cashierEnd = source.indexOf("diagnosticsRouter.post('/laboratories/:id/cashier/collect'", cashierStart);
+    const cashier = source.slice(cashierStart, cashierEnd);
+    expect(cashier).toContain("centerAccess?.permissions.includes('billing.manage')");
+    expect(cashier).not.toContain('canAccessCenterReferralInScope');
+    const fileStart = source.indexOf("diagnosticsRouter.delete('/referral-files/:id'");
+    const fileEnd = source.indexOf("diagnosticsRouter.post('/referrals/:id/comments'", fileStart);
+    const file = source.slice(fileStart, fileEnd);
+    expect(file).toContain('canAccessCenterReferralInScope(req.user, referral)');
+    expect(file).toContain('canReadCenterClinicalFiles(req.user, referral.centerId)');
+  });
+});
