@@ -5,39 +5,40 @@
 - Repository: `drtamirlan911-cell/DentVision1`
 - Branch: `fix/diagnostic-workspace-team-scope-20261216`
 - Base: `main` at `c1fd82ac697537e358726b82b05950559dedc6b7`
-- Implementation checkpoint before this documentation refresh: `18735df7a4abb6981593c6704c7667dff5a7d49a`
-- The active branch contains the original diagnostic-center staff/branch-scope work plus the hardening described below. No direct write or merge to `main` was made.
+- Implementation checkpoint before this documentation refresh: `f07e4e834ef1f3fd21cd660dc2af54326424f386`
+- No direct commit or merge to `main`.
 
-### Diagnostic-center branch isolation
+### Diagnostic-center branch data boundary
 
-- Added a shared resolver for the IDs visible to a center user. Organization owners retain organization scope; radiologists retain assigned-case scope; branch users are restricted to referral IDs mapped to bookings in their active branch or assigned to active operators/radiologists with active membership in that branch.
-- Explicit referral-to-booking mapping takes precedence. A referral already mapped to another branch is not made visible by an unrelated staff assignment.
-- Legacy unlinked referrals fall back to a branch only when the diagnostic center has exactly one active branch. In multi-branch centers, an unlinked referral is not exposed until it is explicitly mapped or assigned to active staff in that branch.
-- Applied the same allow-list to worklist list, detail and assignee mutation endpoints; service queries filter by the allow-list and an empty list remains empty.
-- Added backend route-contract coverage and an E2E scenario with two active center branches, checking positive access for the assigned operator and 404/omission for the other branch.
+- Branch authorization is centralized through `resolveDiagnosticCenterReferralIds`. The helper deliberately does not use `Referral.branchId`, because that is the originating clinic's branch, not the diagnostic center's branch.
+- Explicit `diagnostic_booking_referrals` → `diagnostic_bookings.branch_id` mapping is authoritative. A referral already linked to a different branch does not become visible through an unrelated staff assignment.
+- Legacy unlinked referrals in multi-branch centers are available only through active assigned operators/radiologists who are members of the selected center branch. A fallback for unassigned/unlinked legacy referrals exists only when exactly one active branch exists.
+- Organization-scope owners/finance keep organization-wide visibility; radiologists retain assigned-case scope; branch staff receive an explicit ID allow-list. Empty arrays remain deny-all.
+- The same allow-list is used for worklist lists and details, general referral catalogue, dashboard totals and recent items, assignment changes, equipment assignment, and cashier payment collection.
+- `requireReferralAccess(true)` now checks the center allow-list before allowing file upload/download, comments, result signing and amendment. Direct referral-file deletion also checks the selected branch before allowing center deletion.
+- Backend route contracts verify these route boundaries and service query filters. E2E adds a second active branch and checks that it cannot read the first branch's referral, see it in worklist/catalog/dashboard, reassign it, or comment on it.
 
-### CI database setup
+### CI migration and previous failure
 
-- Core E2E logs on the previous candidate showed PostgreSQL `42P01`: relation `diagnostic_booking_referrals` did not exist. The table is created by `20260911_diagnostic_booking_referral_link/migration.sql` and is deliberately raw SQL rather than a Prisma model.
-- Added that migration to the CI E2E database setup after the diagnostic-center booking/encounter schema step.
+- Previous exact-head E2E reported 276 passed, 5 skipped, 1 failed. Backend logs showed PostgreSQL `42P01`: `diagnostic_booking_referrals` did not exist in the isolated E2E database.
+- The bridge is created by raw SQL migration `20260911_diagnostic_booking_referral_link`, which is not represented as a Prisma model. CI now applies that migration after the diagnostic-center booking/encounter schema step.
 
 ### Platform-owner BI boundary
 
-- Ported the narrow fix from stale PR #367 into this candidate rather than merging its unrelated accumulated diff.
-- `requireBiDashboardAccess` now returns 403 for `PLATFORM_OWNER` on the clinic BI dashboard. Clinic OWNER still resolves `bi.clinic`, and SUPERADMIN retains the explicit permission middleware bypass. Dedicated aggregate platform endpoints continue through their explicit platform guard.
-- Replaced the old test that allowed the platform-owner exception with regression coverage for the deny boundary and the allowed OWNER/SUPERADMIN cases.
+- Narrow fix from stale PR #367 is included here instead of merging its accumulated changes.
+- `PLATFORM_OWNER` receives 403 from tenant-scoped `/api/bi/dashboard`. Clinic OWNER permission resolution and SUPERADMIN access are covered by tests; platform aggregate routes remain behind explicit platform guards.
 
 ### Verification record
 
-- Previous candidate `262d669148628de1dfde50e35c72820fcc7816e1`: backend TypeScript/lint, frontend lint and unit tests passed; Quality Gate and RB-034 passed.
-- Core E2E on that previous candidate: 276 passed, 5 skipped, 1 failed. The single failure was the branch operator's referral detail returning 500 because the test database lacked `diagnostic_booking_referrals`; backend logs explicitly reported PostgreSQL `42P01`. The workflow migration step and stronger branch-specific E2E coverage were added after that run.
-- No green CI, RB-034 or Preview status is claimed for implementation checkpoint `18735df7a4abb6981593c6704c7667dff5a7d49a`; re-run and inspect all required checks on the final exact HEAD.
-- Vercel Preview was previously rate-limited by the daily free deployment cap. An older successful preview is not evidence for the current candidate.
-- `main` remains unchanged. PR #355 and `backup/pr355-preserve-20261212` remain preserved.
+- Earlier candidate `262d669148628de1dfde50e35c72820fcc7816e1`: backend TypeScript/lint, frontend lint, unit tests, Quality Gate and RB-034 passed; E2E had one migration-setup failure described above.
+- Candidate `3a3d42c484f5064da82104d13bc766d5e0c5a3c7`: backend lint, frontend lint, Quality Gate and RB-034 passed; unit tests and E2E were running. The subsequent branch-scope changes supersede this SHA, so its checks do not verify the current branch.
+- Current exact HEAD has changed further with catalogue/dashboard, file/comment, modality and cashier scope enforcement. Re-run CI, Quality Gate and RB-034 and inspect them on the exact final SHA.
+- Vercel Preview was rate-limited by the daily free deployment cap. No current visual Preview verification is claimed.
+- `main` has not been modified. PR #355 and its `backup/pr355-preserve-20261212` branch remain preserved.
 
 ### Release decision
 
-**Not release-approved.** Wait for exact-HEAD verification and complete visual/manual checks of the clinic, diagnostic-center, laboratory and platform-owner workspaces before merge.
+**Not release-approved.** Require exact-head CI/E2E, Quality Gate, RB-034, Preview and manual workspace checks before merge.
 
 ---
 
