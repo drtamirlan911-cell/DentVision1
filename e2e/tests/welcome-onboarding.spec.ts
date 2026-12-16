@@ -12,6 +12,13 @@ async function login(page: Page) {
   await expect(page).toHaveURL(/\/ai(?:$|[?#])/, { timeout: 20000 });
 }
 
+async function expectNoNotFoundPage(page: Page) {
+  const visibleText = await page.locator('body').innerText();
+  // Check an actual not-found marker, not the digit sequence "404" inside
+  // generated organization names or timestamps (for example 1797404750350).
+  expect(visibleText).not.toMatch(/\\b404\\b|\\bnot found\\b|страница не найдена/i);
+}
+
 test.describe('Welcome real-click and self-service organization onboarding', () => {
   test('WELCOME-001: every primary Welcome action performs a real navigation', async ({ page }) => {
     const homeButtons = [
@@ -33,7 +40,7 @@ test.describe('Welcome real-click and self-service organization onboarding', () 
       const currentUrl = new URL(page.url());
       const currentPath = currentUrl.pathname + currentUrl.search;
       expect(currentPath).toMatch(target);
-      await expect(page.locator('body')).not.toContainText('404');
+      await expectNoNotFoundPage(page);
     }
   });
 
@@ -69,7 +76,7 @@ test.describe('Welcome real-click and self-service organization onboarding', () 
     await page.getByLabel('Город *').fill('Тараз');
     await page.getByRole('button', { name: 'Создать и открыть workspace' }).click();
     await expect(page).toHaveURL(/\/diagnostics\/center(?:$|[?#])/, { timeout: 20000 });
-    await expect(page.locator('body')).not.toContainText('404');
+    await expectNoNotFoundPage(page);
   });
 
   test('WELCOME-004: authenticated owner creates a medical laboratory and lands in medical workspace', async ({ page }) => {
@@ -80,7 +87,7 @@ test.describe('Welcome real-click and self-service organization onboarding', () 
     await page.getByLabel('Город *').fill('Тараз');
     await page.getByRole('button', { name: 'Создать и открыть workspace' }).click();
     await expect(page).toHaveURL(/\/diagnostics\/lab\?workspace=medical-lab/, { timeout: 20000 });
-    await expect(page.locator('body')).not.toContainText('404');
+    await expectNoNotFoundPage(page);
   });
 
   test('WELCOME-005: authenticated owner creates a dental laboratory and lands in dental workspace', async ({ page }) => {
@@ -91,7 +98,7 @@ test.describe('Welcome real-click and self-service organization onboarding', () 
     await page.getByLabel('Город *').fill('Тараз');
     await page.getByRole('button', { name: 'Создать и открыть workspace' }).click();
     await expect(page).toHaveURL(/\/diagnostics\/lab(?:$|[?#])(?!.*workspace=medical-lab)/, { timeout: 20000 });
-    await expect(page.locator('body')).not.toContainText('404');
+    await expectNoNotFoundPage(page);
   });
 
   test('WELCOME-006: authenticated owner creates a clinic and lands in CRM workspace', async ({ page }) => {
@@ -102,7 +109,7 @@ test.describe('Welcome real-click and self-service organization onboarding', () 
     await page.getByLabel('Город').fill('Тараз');
     await page.getByRole('button', { name: 'Создать клинику', exact: true }).click();
     await expect(page).toHaveURL(/\/crm\/schedule/, { timeout: 20000 });
-    await expect(page.locator('body')).not.toContainText('404');
+    await expectNoNotFoundPage(page);
   });
 
   test('WELCOME-007: new dental-lab owner creates only the selected partner workspace', async ({ page }) => {
@@ -118,7 +125,7 @@ test.describe('Welcome real-click and self-service organization onboarding', () 
     await page.getByRole('checkbox').check();
     await page.getByRole('button', { name: 'Создать аккаунт и рабочее пространство' }).click();
     await expect(page).toHaveURL(/\/diagnostics\/lab\?workspace=dental-lab/, { timeout: 30000 });
-    await expect(page.locator('body')).not.toContainText('404');
+    await expectNoNotFoundPage(page);
   });
 
   test('WELCOME-008: new medical-lab owner lands directly in the medical-lab workspace', async ({ page }) => {
@@ -134,7 +141,7 @@ test.describe('Welcome real-click and self-service organization onboarding', () 
     await page.getByRole('checkbox').check();
     await page.getByRole('button', { name: 'Создать аккаунт и рабочее пространство' }).click();
     await expect(page).toHaveURL(/\/diagnostics\/lab\?workspace=medical-lab/, { timeout: 30000 });
-    await expect(page.locator('body')).not.toContainText('404');
+    await expectNoNotFoundPage(page);
   });
 
   test('WELCOME-009: clinic employees are sent to invitation acceptance, not organization registration', async ({ page }) => {
