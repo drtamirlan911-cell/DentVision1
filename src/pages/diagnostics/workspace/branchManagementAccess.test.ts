@@ -14,7 +14,7 @@ describe('canManageOrganizationBranches', () => {
   it.each([
     'diagnostic_manager', 'DIAGNOSTIC_MANAGER', 'manager', 'radiologist',
     'medical_lab_manager', 'dental_lab_manager', 'diagnostic_finance',
-    'diagnostic_finance,diagnostic_manager', 'PLATFORM_OWNER', '', null, undefined,
+    'diagnostic_finance,diagnostic_manager', 'PLATFORM_OWNER', 'PLATFORM_ADMIN', '', null, undefined,
   ])('denies non-owner/admin roles even when a permission is present: %s', (role) => {
     expect(canManageOrganizationBranches(role, true)).toBe(false);
   });
