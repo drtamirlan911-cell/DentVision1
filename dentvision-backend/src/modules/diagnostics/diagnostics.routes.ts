@@ -517,7 +517,8 @@ async function canWriteReferralClinicalFiles(
   if (!user) return false;
   if (user.role === 'SUPERADMIN') return true;
   if (referral.centerId && sameOrgContext(user, 'DiagnosticCenter', referral.centerId)) {
-    return hasPartnerScopedPermission(user, 'files.write');
+    const access = await resolveCenterBookingAccess(user, referral.centerId);
+    return Boolean(access?.permissions.includes('files.write'));
   }
   if (referral.labId && sameOrgContext(user, 'Laboratory', referral.labId)) {
     return hasPartnerScopedPermission(user, 'files.write');
@@ -532,7 +533,8 @@ async function canReadReferralMedicalDetail(
   if (!user) return false;
   if (user.role === 'SUPERADMIN') return true;
   if (referral.centerId && sameOrgContext(user, 'DiagnosticCenter', referral.centerId)) {
-    return hasPartnerScopedPermission(user, 'medical.read');
+    const access = await resolveCenterBookingAccess(user, referral.centerId);
+    return Boolean(access?.permissions.includes('medical.read'));
   }
   if (referral.labId && sameOrgContext(user, 'Laboratory', referral.labId)) {
     return hasPartnerScopedPermission(user, 'medical.read');
@@ -1702,13 +1704,22 @@ diagnosticsRouter.get('/referrals/:id', requireReferralAccess(true), async (req:
     const data = await svc.getReferral(req.params.id);
     if (!data) return res.status(404).json({ ok: false, error: 'Referral not found' });
     const isPartnerScope = Boolean(scope.centerId || scope.labId);
-    const access = isPartnerScope
+    const centerAccess = scope.centerId && req.user?.role !== 'SUPERADMIN'
+      ? await resolveCenterBookingAccess(req.user, scope.centerId)
+      : null;
+    const access = scope.centerId
       ? {
           canReadClinical: true,
-          canReadFinance: await hasPartnerScopedPermission(req.user, 'billing.read'),
-          canReadFiles: await hasPartnerScopedPermission(req.user, 'files.read'),
+          canReadFinance: req.user?.role === 'SUPERADMIN' || Boolean(centerAccess?.permissions.includes('billing.read')),
+          canReadFiles: req.user?.role === 'SUPERADMIN' || Boolean(centerAccess?.permissions.includes('files.read')),
         }
-      : { canReadClinical: true, canReadFinance: true, canReadFiles: true };
+      : isPartnerScope
+        ? {
+            canReadClinical: true,
+            canReadFinance: await hasPartnerScopedPermission(req.user, 'billing.read'),
+            canReadFiles: await hasPartnerScopedPermission(req.user, 'files.read'),
+          }
+        : { canReadClinical: true, canReadFinance: true, canReadFiles: true };
     return res.json({
       ok: true,
       data: redactPartnerReferralForList(data, access),
