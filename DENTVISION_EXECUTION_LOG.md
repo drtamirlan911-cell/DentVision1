@@ -3,43 +3,43 @@
 ## Active candidate — PR #369
 
 - Repository: `drtamirlan911-cell/DentVision1`
-- Branch: `fix/diagnostic-workspace-team-scope-20261216`
-- Base: `main` at `c1fd82ac697537e358726b82b05950559dedc6b7`
-- Implementation checkpoint before this documentation update: `998949124350d364afdd22d05a35a7e04f6daf7c`
-- No direct commit or merge to `main`.
+- Branch: `fix/diagnostic-workspace-team-scope-20261216` → `main`
+- Main baseline: `c1fd82ac697537e358726b82b05950559dedc6b7`
+- Code checkpoint before this documentation update: `c1aeb73bc47e4c6178462a1021036d9261348ab0`
+- PR #355 and PR #364 are merged; `backup/pr355-preserve-20261212` is preserved. PR #367 is not to be merged wholesale. No direct commit or merge to `main`.
 
-### Diagnostic-center data isolation
+### Diagnostic-center branch/resource isolation
 
-- `resolveDiagnosticCenterReferralIds` is the shared allow-list source. It uses the explicit `diagnostic_booking_referrals` → `diagnostic_bookings.branch_id` mapping first. A referral linked to a different branch cannot become visible through unrelated staff assignment.
-- For legacy unlinked referrals in multi-branch centers, visibility requires an active assigned operator/radiologist who has active membership in the selected branch. A referral with neither a booking link nor an assigned branch member is visible through the legacy fallback only when the center has exactly one active branch.
-- The clinic's `Referral.branchId` is intentionally not used for diagnostic-center scoping.
-- The allow-list covers the worklist and detail, general referral catalogue, dashboard aggregates/recent rows, assignment and equipment changes, direct referral detail/status/payment, comments, file operations, result sign/amend, and cashier collection.
-- The shared referral middleware enforces both active-center membership and effective `diagnostics.read`; laboratory direct access requires `lab.read`. Branch isolation runs before the route handler.
-- Center helper permission checks now read the effective permissions returned by `resolveCenterBookingAccess`, rather than relying only on static role aliases. Catalog write requires `diagnostics.manage`; worklist equipment mutation requires management role + `diagnostics.write`; payment collection requires `diagnostics.read` + `billing.manage`; comments require `diagnostics.write` / `lab.write`. Center equipment inventory requires `diagnostics.read`.
-- The partner finance response remains redacted; monetary fields depend on `billing.read`, clinical fields remain hidden from operational/cashier users.
+- `resolveDiagnosticCenterReferralIds` is the shared allow-list source. Explicit `diagnostic_booking_referrals` → `diagnostic_bookings.branch_id` mapping is authoritative; assigned active branch staff controls legacy unlinked referrals in multi-branch centers; one-active-branch fallback is retained. The originating clinic's `Referral.branchId` is not used as the center branch key.
+- The same allow-list is applied to worklist, direct details/status/payments, referral catalogue, dashboard counts/recent rows, assignee and modality updates, comments, file operations, result sign/amend and cashier collection.
+- Effective IAM permissions include personal ALLOW/DENY. Catalog write requires `diagnostics.manage`; worklist equipment assignment requires the relevant role plus `diagnostics.write`; cashier payment requires `diagnostics.read` + `billing.manage`; comments require `diagnostics.write` / `lab.write`.
+- Two-branch E2E coverage checks foreign-branch omission/denial across read and mutation routes. CI applies `20260911_diagnostic_booking_referral_link` to the isolated E2E database.
 
-### E2E and database setup
+### Team cabinet and tab authorization corrections
 
-- The two-branch E2E scenario creates a second branch manager, switches that user into the branch context and asserts that a referral assigned to the original branch is absent from worklist/catalog/dashboard and rejected by direct detail, status, assignment, modality, comment, mark-paid and cashier collection operations.
-- A branch manager lacking `diagnostics.manage` is explicitly denied equipment catalog creation.
-- The prior E2E candidate reported 276 passed, 5 skipped, 1 failed. The sole failure was PostgreSQL `42P01` for missing `diagnostic_booking_referrals` in the isolated E2E database. CI now applies `20260911_diagnostic_booking_referral_link/migration.sql` before E2E.
-- Route contracts cover branch allow-list enforcement, effective permissions and service filters.
+- Added `staffName.ts` and tests: first/last names now split with `/\s+/`, whitespace is normalized, compound surnames are retained, and empty/single-token names are handled.
+- Added `branchManagementAccess.ts` and tests. Organization-wide branch management requires canonical owner/admin role AND a staff-management permission. Legacy compatibility `iam.role` alone is not trusted; active workspace `roleKey` is preferred. `platform_*` roles are excluded; `SUPERADMIN` remains separately recognized.
+- Branch managers retain their branch-scoped operational visibility but do not see organization-wide branch membership/invitation controls that backend owner/admin routes reject.
+- `DiagnosticWorkspace` now mounts tab bodies only if the current active tab is in `availableTabIds`. A forbidden deep link cannot briefly mount its protected query/UI while the fallback effect is still pending.
+- `ModalitiesTab` writes now require `diagnostics.manage`, matching backend equipment POST/PATCH enforcement; role-name suffixes no longer grant misleading controls.
 
-### Platform-owner BI boundary
+### Platform-owner / Super Admin boundary
 
-- The focused fix from stale PR #367 was ported rather than merging its accumulated diff.
-- `PLATFORM_OWNER` receives 403 from tenant-scoped `/api/bi/dashboard`; clinic OWNER and SUPERADMIN have positive regression coverage. Platform aggregate routes retain their separate platform guard.
+- `PLATFORM_OWNER` is a governance identity, not a clinic or Super Admin operator. It may access the aggregate oversight dashboard and platform-admin account governance, but not clinic BI, ordinary clinic/user/support operations, or Super Admin actions.
+- The BI route comment designated `/network` and `/iin-coverage` as Super Admin-only, while the old `bi.platform` / `bi.network` alias collapsed to `admin.read`, which PLATFORM_OWNER also holds. Both routes now use explicit `requireSuperadmin`.
+- Added a regression case proving both clinic OWNER and PLATFORM_OWNER are denied by `requireSuperadmin`. Existing coverage retains the positive platform-owner aggregate dashboard and denies clinic BI.
+- Admin route review: aggregate `/stats` and platform-admin governance are separately guarded; clinic CRUD, ordinary user management and support operations require the Super Admin operator role.
 
-### Verification record and release state
+### Exact-head verification and deployment
 
-- Earlier commits showed green Quality Gate / RB-034, but they were superseded by later changes and do not certify the current HEAD.
-- Current exact HEAD `998949124350d364afdd22d05a35a7e04f6daf7c`: CI, Quality Gate and RB-034 have started; final conclusions are pending. Do not merge based on previous SHA results.
-- Vercel Preview is blocked by the daily free deployment cap (`api-deployments-free-per-day`). No visual verification for the current HEAD is claimed until a fresh Preview can be created and inspected.
-- `main` is unchanged. PR #355 remains merged and `backup/pr355-preserve-20261212` is retained.
+- Source checkpoint before this documentation update: `c1aeb73bc47e4c6178462a1021036d9261348ab0`. CI, Quality Gate and RB-034 were started for this commit after the latest code/test changes. At the last read, CI was pending/in progress and RB-034/Quality Gate had started; no final all-green CI/E2E result is claimed.
+- Previous Quality Gate and RB-034 green checks on ancestor SHA `4f63b417a4aee7af2a372feb9a18f2ea21b74a2e` are historical only; they do not certify `c1aeb73bc47e4c6178462a1021036d9261348ab0`.
+- Vercel Preview was blocked by the account's daily free deployment build limit (`api-deployments-free-per-day`). No visual verification for the current source checkpoint is claimed.
+- This documentation update changes the HEAD. Rerun CI, Quality Gate, RB-034 and Preview on the resulting exact SHA; inspect every failed job log before considering merge.
 
 ### Release decision
 
-**Not release-approved.** Require exact-head CI/E2E, Quality Gate, RB-034, Preview and manual workspace checks before merge.
+**Not release-approved.** PR #369 remains open and `main` is unchanged. RB-029 PHI/key lifecycle/backup-restore, RB-031 WebKit/CORS/WebSocket, RB-033 branch protection, RB-035 complete role/tenant/branch/session matrix, staging restore, legal/EDS, official provider/Kaspi acceptance, DICOM/PACS/LIS, physical Android and full partner commercial settlements remain separate release gates. No production/staging data, PHI, secrets, payment provider or production deployment was changed.
 
 ---
 
