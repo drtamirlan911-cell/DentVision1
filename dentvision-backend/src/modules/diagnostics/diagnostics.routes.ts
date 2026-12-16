@@ -1206,17 +1206,24 @@ diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/branch', async 
     )) {
       return res.status(403).json({ ok: false, error: 'Недостаточно эффективных прав для назначения филиала направлению' });
     }
-    if (centerAccess?.scope === 'assigned') {
-      return res.status(403).json({ ok: false, error: 'Рентгенолог может работать только с назначенными исследованиями' });
+    const teamBranchId = req.user?.role === 'SUPERADMIN'
+      ? undefined
+      : resolveDiagnosticCenterTeamBranchId(roleKeys, {
+          branchId: req.user?.branchId,
+          assignedBranchId: req.user?.assignedBranchId,
+          branchIds: req.user?.branchIds,
+        });
+    if (teamBranchId === null) {
+      return res.status(403).json({ ok: false, error: 'Выберите назначенный филиал для управления командой центра' });
     }
 
     const requestedBranchId = String(req.body?.centerBranchId || '').trim();
     let branchId: string | null;
-    if (centerAccess?.scope === 'branch') {
-      if (requestedBranchId && requestedBranchId !== centerAccess.branchId) {
+    if (teamBranchId) {
+      if (requestedBranchId && requestedBranchId !== teamBranchId) {
         return res.status(403).json({ ok: false, error: 'Управляющий может назначать направления только в свой филиал' });
       }
-      branchId = centerAccess.branchId;
+      branchId = teamBranchId;
     } else {
       const resolution = await resolvePublicCenterBookingBranch(centerId, requestedBranchId || undefined);
       if (!resolution.ok) {
