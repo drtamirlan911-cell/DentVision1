@@ -1270,3 +1270,10 @@ The E2E workflow omitted this build-time variable. The correction now reads the 
 - This leaves tenant isolation dependent on API/server scoping without a second database enforcement layer. A missing predicate or future BOLA regression could cross organization boundaries; this check did not demonstrate an actual exploit.
 - The live Render API runtime credential has not been independently identified; the Neon catalog principal is not assumed to be the API runtime role. Verify it safely through credential metadata without printing secrets.
 - Do not add generic policies to all tables. Build a table ownership/tenant matrix, sanitize a staging database, use a least-privilege non-owner runtime role, author table-specific USING/WITH CHECK policies, test direct SQL and API cross-tenant positive/negative cases, and plan rollback before production rollout. RB-041 remains OPEN / P0.
+
+
+### 2026-12-17 — P1: dependency advisory backlog (RB-042)
+
+- CI npm audit JSON: root workspace 29 findings (1 critical, 14 high, 14 moderate); backend 10 (6 high, 4 moderate). These are package-level reports from the lockfiles in run 50077000348 and need revalidation on final candidate HEAD.
+- Highest-priority findings include Vite <=6.4.5 (critical; npm reports Vite 8.4.4 major remediation), DOMPurify <=3.4.18, React Router/react-router-dom 7.18.4, Multer <=2.4.0, Zod <4.6.6, Prisma config/Effect, and transitive parser/build/test packages. Reachability differs: Vite is dev tooling, whereas Multer and other packages are used in runtime/backend paths.
+- No mass npm audit fix or direct/overrides/lockfile edit was made. Use isolated compatible upgrades with exact tests. Vite/Prisma major upgrades require dedicated migration/compatibility proof. Track as RB-042 / P1 until high/critical production-reachable advisories are eliminated or explicitly accepted.
