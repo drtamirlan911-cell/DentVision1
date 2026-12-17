@@ -1,5 +1,15 @@
 # Current release decision — 2026-12-16
 
+## 2026-12-17 — RB-041 Production database has no row-level security policies
+
+- **Status: OPEN / P0.** Verified by read-only PostgreSQL system-catalog queries against the current Neon primary branch. No application/business records were selected or modified.
+- **Measured result:** 206 public ordinary/partitioned tables; 0 with relrowsecurity=true; 0 with relforcerowsecurity=true; 0 rows in pg_policies for schema public. The database connection role used for this catalog check was neondb_owner, whose rolbypassrls=true attribute is enabled.
+- **Important qualification:** this establishes that the current public schema has no RLS defense-in-depth. The catalog probe does not establish which exact credential the live Render API uses; runtime DB principal, connection pooling and grants must be independently verified without revealing secrets.
+- **Impact:** tenant isolation currently depends on application/API authorization and query scoping alone. A future missing tenant predicate, unscoped service or IDOR/BOLA defect could expose or mutate another organization's records; there is no database policy layer to independently deny such access. No specific exploit or unauthorized read was demonstrated by this read-only audit.
+- **Safe remediation boundary:** do not enable RLS indiscriminately on all 206 tables or change the production database role during this audit. Build a verified table-to-tenant ownership map, classify public/system vs tenant-owned tables and cross-tenant reference tables, create an isolated approved staging environment with sanitized data, introduce a least-privilege non-owner runtime role, add RLS policies with explicit USING and WITH CHECK, test positive and negative cross-tenant cases through both API and direct SQL, then plan a monitored reversible rollout with owner/admin recovery paths.
+- **Acceptance:** no commercial release until RB-041 has a reviewed policy matrix, staging proof across all tenant-bearing tables, runtime principal proof, direct SQL/API negative tests, restore/rollback and operational sign-off.
+
+
 ## 2026-12-17 — RB-040 supplier workspace visual acceptance evidence
 
 - **Status: OPEN / P2 verification gap.** The candidate now adds supplier owner/manager/seller to the same specialist partner acceptance matrix used for diagnostic and laboratory workspaces. Close only after exact-head E2E passes and actual screenshots are visually reviewed at desktop, tablet and mobile widths.
