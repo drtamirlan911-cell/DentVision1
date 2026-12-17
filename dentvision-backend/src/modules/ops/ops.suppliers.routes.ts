@@ -98,10 +98,10 @@ opsSuppliersRouter.post('/:id/status', async (req: AuthRequest, res) => {
       const allowed = STATUS_TRANSITIONS[existing.status] || [];
       if (!allowed.includes(target)) return { kind: 'invalid_transition' as const, from: existing.status };
 
-      if (existing.status === 'documents_review' && target === 'verified') {
+      if (target === 'verified') {
         const documents = await tx.supplierDocument.findMany({
           where: { supplierId: existing.id },
-          select: { verified: true },
+          select: { verified: true, type: true, url: true },
         });
         if (!areSupplierDocumentsVerified(documents)) return { kind: 'documents_unverified' as const };
       }

@@ -426,7 +426,7 @@ opsHubRouter.post('/automations/advance-supplier-reviews', async (req: AuthReque
           if (!supplier || supplier.status !== 'documents_review') return false;
           const documents = await tx.supplierDocument.findMany({
             where: { supplierId: candidate.id },
-            select: { verified: true },
+            select: { verified: true, type: true, url: true },
           });
           if (!areSupplierDocumentsVerified(documents)) return false;
           await tx.supplier.update({

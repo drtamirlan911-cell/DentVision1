@@ -28,8 +28,9 @@ describe('platform supplier document verification contract', () => {
   });
 
   it('blocks direct status promotion until every submitted supplier document is verified', () => {
-    expect(supplierOpsRoutes).toContain("existing.status === 'documents_review' && target === 'verified'");
+    expect(supplierOpsRoutes).toContain("target === 'verified'");
     expect(supplierOpsRoutes).toContain('areSupplierDocumentsVerified(documents)');
+    expect(supplierOpsRoutes).toContain('select: { verified: true, type: true, url: true }');
     expect(supplierOpsRoutes).toContain("'SUPPLIER_DOCUMENTS_NOT_VERIFIED'");
   });
 
@@ -37,6 +38,7 @@ describe('platform supplier document verification contract', () => {
     expect(supplierOpsRoutes).toContain('FOR UPDATE');
     expect(opsHubRoutes).toContain('FOR UPDATE');
     expect(opsHubRoutes).toContain('await tx.supplierDocument.findMany');
+    expect(opsHubRoutes).toContain('select: { verified: true, type: true, url: true }');
   });
 
   it('makes the one-click queue skip suppliers with any unverified document', () => {
