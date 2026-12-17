@@ -515,6 +515,92 @@ organizationsRouter.delete('/:id', async (req: AuthRequest, res) => {
   }
 });
 
+// Partner members also use this lookup; register it before the platform-only router guard.
+organizationsRouter.get('/partner-lab-workspace', async (req: AuthRequest, res) => {
+  try {
+    const lookupId = String(req.query.organizationId || '').trim();
+    if (!lookupId) {
+      return res.status(400).json({ ok: false, error: 'organizationId обязателен' } satisfies ApiResponse);
+    }
+
+    const organizationSelect = { id: true, originalId: true, type: true, settings: true } as const;
+    const canonicalOrganization = await prisma.organization.findFirst({
+      where: { id: lookupId, type: 'LABORATORY', archivedAt: null },
+      select: organizationSelect,
+    });
+    let organization = canonicalOrganization;
+    if (!organization) {
+      const legacyOrganizations = await prisma.organization.findMany({
+        where: {
+          type: 'LABORATORY',
+          originalType: 'Laboratory',
+          originalId: lookupId,
+          archivedAt: null,
+        },
+        select: organizationSelect,
+        take: 2,
+      });
+      if (legacyOrganizations.length > 1) {
+        return res.status(409).json({ ok: false, error: 'Не удалось однозначно определить лабораторию по старому идентификатору' } satisfies ApiResponse);
+      }
+      organization = legacyOrganizations[0] || null;
+    }
+    if (!organization) {
+      return res.status(404).json({ ok: false, error: 'Лаборатория не найдена' } satisfies ApiResponse);
+    }
+
+    // Platform Super Admin may inspect a selected catalogue workspace without
+    // switching the signed-in user's active organization context.
+    if (req.user?.role !== 'SUPERADMIN') {
+      const requestedContextId = String(
+        req.user?.organizationId ||
+        req.header('X-DentVision-Organization-Id') ||
+        req.header('X-DentVision-Workspace-Id') ||
+        '',
+      ).trim();
+      if (requestedContextId !== organization.id) {
+        return res.status(403).json({ ok: false, error: 'Активный контекст не соответствует лаборатории' } satisfies ApiResponse);
+      }
+
+      const [person, legacyMember] = await Promise.all([
+        currentOrganizationPerson(req.user!.id, organization.id),
+        organization.originalId
+          ? prisma.laboratoryMember.findFirst({
+              where: { labId: organization.originalId, userId: req.user!.id },
+              select: { userId: true },
+            })
+          : Promise.resolve(null),
+      ]);
+      if (!person?.organization || person.organization.id !== organization.id) {
+        if (!legacyMember) {
+          return res.status(403).json({ ok: false, error: 'Нет доступа к настройкам лаборатории' } satisfies ApiResponse);
+        }
+      }
+    }
+
+    const sourceSettings = organization.settings && typeof organization.settings === 'object' && !Array.isArray(organization.settings)
+      ? organization.settings as Record<string, unknown>
+      : {};
+    const laboratoryType = String(sourceSettings.laboratoryType || '').trim().toUpperCase();
+    const selfServiceType = String(sourceSettings.selfServiceType || '').trim().toUpperCase();
+
+    // Expose only the two public discriminator fields needed by the Team tab.
+    return res.json({
+      ok: true,
+      data: {
+        organization: {
+          id: organization.id,
+          type: organization.type,
+          settings: { laboratoryType, selfServiceType },
+        },
+      },
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[organizations] partner lab workspace settings error:', error);
+    return res.status(500).json({ ok: false, error: 'Не удалось определить тип лаборатории' } satisfies ApiResponse);
+  }
+});
+
 organizationsRouter.use(requireSuperadmin);
 
 // Platform recovery path for an accidentally archived organization. Only the
@@ -650,91 +736,6 @@ organizationsRouter.get('/platform/partner-workspaces', requireSuperadmin, async
   } catch (error) {
     console.error('[organizations] platform partner workspace catalogue error:', error);
     return res.status(500).json({ ok: false, error: 'Не удалось загрузить каталог партнёрских организаций' } satisfies ApiResponse);
-  }
-});
-
-organizationsRouter.get('/partner-lab-workspace', async (req: AuthRequest, res) => {
-  try {
-    const lookupId = String(req.query.organizationId || '').trim();
-    if (!lookupId) {
-      return res.status(400).json({ ok: false, error: 'organizationId обязателен' } satisfies ApiResponse);
-    }
-
-    const organizationSelect = { id: true, originalId: true, type: true, settings: true } as const;
-    const canonicalOrganization = await prisma.organization.findFirst({
-      where: { id: lookupId, type: 'LABORATORY', archivedAt: null },
-      select: organizationSelect,
-    });
-    let organization = canonicalOrganization;
-    if (!organization) {
-      const legacyOrganizations = await prisma.organization.findMany({
-        where: {
-          type: 'LABORATORY',
-          originalType: 'Laboratory',
-          originalId: lookupId,
-          archivedAt: null,
-        },
-        select: organizationSelect,
-        take: 2,
-      });
-      if (legacyOrganizations.length > 1) {
-        return res.status(409).json({ ok: false, error: 'Не удалось однозначно определить лабораторию по старому идентификатору' } satisfies ApiResponse);
-      }
-      organization = legacyOrganizations[0] || null;
-    }
-    if (!organization) {
-      return res.status(404).json({ ok: false, error: 'Лаборатория не найдена' } satisfies ApiResponse);
-    }
-
-    // Platform Super Admin may inspect a selected catalogue workspace without
-    // switching the signed-in user's active organization context.
-    if (req.user?.role !== 'SUPERADMIN') {
-      const requestedContextId = String(
-        req.user?.organizationId ||
-        req.header('X-DentVision-Organization-Id') ||
-        req.header('X-DentVision-Workspace-Id') ||
-        '',
-      ).trim();
-      if (requestedContextId !== organization.id) {
-        return res.status(403).json({ ok: false, error: 'Активный контекст не соответствует лаборатории' } satisfies ApiResponse);
-      }
-
-      const [person, legacyMember] = await Promise.all([
-        currentOrganizationPerson(req.user!.id, organization.id),
-        organization.originalId
-          ? prisma.laboratoryMember.findFirst({
-              where: { labId: organization.originalId, userId: req.user!.id },
-              select: { userId: true },
-            })
-          : Promise.resolve(null),
-      ]);
-      if (!person?.organization || person.organization.id !== organization.id) {
-        if (!legacyMember) {
-          return res.status(403).json({ ok: false, error: 'Нет доступа к настройкам лаборатории' } satisfies ApiResponse);
-        }
-      }
-    }
-
-    const sourceSettings = organization.settings && typeof organization.settings === 'object' && !Array.isArray(organization.settings)
-      ? organization.settings as Record<string, unknown>
-      : {};
-    const laboratoryType = String(sourceSettings.laboratoryType || '').trim().toUpperCase();
-    const selfServiceType = String(sourceSettings.selfServiceType || '').trim().toUpperCase();
-
-    // Expose only the two public discriminator fields needed by the Team tab.
-    return res.json({
-      ok: true,
-      data: {
-        organization: {
-          id: organization.id,
-          type: organization.type,
-          settings: { laboratoryType, selfServiceType },
-        },
-      },
-    } satisfies ApiResponse);
-  } catch (error) {
-    console.error('[organizations] partner lab workspace settings error:', error);
-    return res.status(500).json({ ok: false, error: 'Не удалось определить тип лаборатории' } satisfies ApiResponse);
   }
 });
 
