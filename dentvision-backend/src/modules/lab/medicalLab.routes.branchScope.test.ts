@@ -108,6 +108,8 @@ describe('medical lab branch isolation contract', () => {
     const end = source.indexOf("medicalLabLifecycleRouter.get('/finance'", start);
     const teamRoute = source.slice(start, end);
     expect(teamRoute).toContain("isPartnerOrganizationOwnerRole(assignment.role.key, 'MEDICAL_LAB')");
+    expect(teamRoute).toContain('canonicalAssignedUserIds.add(userId)');
+    expect(teamRoute).toContain('canonicalAssignedUserIds.has(member.userId)');
     expect(teamRoute).toContain('isOwner: canonicalOwnerUserIds.has(member.userId)');
     expect(teamRoute).toContain('role: member.role');
   });
