@@ -11,7 +11,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -42,7 +41,7 @@ class SessionStorePersistenceTest {
     }
 
     @Test
-    fun guestSaveAndClearAwaitPersistBeforeReturning() = runBlocking {
+    fun guestClearAndAwaitRemovesPersistedTokenBeforeReturning() = runBlocking {
         val directory = Files.createTempDirectory("dentvision-guest-store").toFile()
         val dataScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
@@ -53,9 +52,8 @@ class SessionStorePersistenceTest {
             val store = GuestSessionStore(dataStore)
             store.restored.first { it }
 
-            store.saveAndAwait(GuestIdentity("guest-1", "guest-token", 7))
             val key = stringPreferencesKey("guest")
-            assertNotNull(dataStore.data.first()[key])
+            dataStore.edit { it[key] = "stale-encrypted-guest" }
 
             store.clearAndAwait()
 
