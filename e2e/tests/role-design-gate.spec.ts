@@ -138,12 +138,13 @@ const SPECIALIST_PARTNER_ROLES: readonly (Role & {
   forbiddenSidebarLabels?: string[];
   deniedTabPath?: string;
   workspaceHeading?: string;
+  evidencePath?: string;
   teamPath?: string;
   teamHeading?: string;
 })[] = [
-  { id: 'supplier-owner', email: 'supplier-owner@test.com', label: 'Владелец', family: 'supplier', pages: [...AUTHENTICATED_BASE_PAGES, 'supplier', 'shop', 'profile'], mustNotContain: [], entry: /supplier/, home: '/supplier?tab=sales', primarySidebarLabel: 'Заказы клиник', workspaceHeading: 'Кабинет поставщика', teamPath: '/supplier?tab=team', teamHeading: 'Команда компании' },
-  { id: 'supplier-manager', email: 'supplier-manager@test.com', label: 'Управляющий', family: 'supplier', pages: [...AUTHENTICATED_BASE_PAGES, 'supplier', 'shop', 'profile'], mustNotContain: [], entry: /supplier/, home: '/supplier?tab=sales', primarySidebarLabel: 'Заказы клиник', workspaceHeading: 'Кабинет поставщика', forbiddenSidebarLabels: ['Команда сотрудников'], deniedTabPath: '/supplier?tab=team' },
-  { id: 'supplier-seller', email: 'supplier-seller@test.com', label: 'Продавец', family: 'supplier', pages: [...AUTHENTICATED_BASE_PAGES, 'supplier', 'shop', 'profile'], mustNotContain: [], entry: /supplier/, home: '/supplier?tab=sales', primarySidebarLabel: 'Заказы клиник', workspaceHeading: 'Кабинет поставщика', forbiddenSidebarLabels: ['Команда сотрудников', 'Финансы и выплаты', 'Зоны доставки'], deniedTabPath: '/supplier?tab=finance' },
+  { id: 'supplier-owner', email: 'supplier-owner@test.com', label: 'Владелец', family: 'supplier', pages: [...AUTHENTICATED_BASE_PAGES, 'supplier', 'shop', 'profile'], mustNotContain: [], entry: /supplier/, home: '/supplier', evidencePath: '/supplier?tab=sales', primarySidebarLabel: 'Заказы клиник', workspaceHeading: 'Кабинет поставщика', teamPath: '/supplier?tab=team', teamHeading: 'Команда компании' },
+  { id: 'supplier-manager', email: 'supplier-manager@test.com', label: 'Управляющий', family: 'supplier', pages: [...AUTHENTICATED_BASE_PAGES, 'supplier', 'shop', 'profile'], mustNotContain: [], entry: /supplier/, home: '/supplier', evidencePath: '/supplier?tab=sales', primarySidebarLabel: 'Заказы клиник', workspaceHeading: 'Кабинет поставщика', forbiddenSidebarLabels: ['Команда сотрудников'], deniedTabPath: '/supplier?tab=team' },
+  { id: 'supplier-seller', email: 'supplier-seller@test.com', label: 'Продавец', family: 'supplier', pages: [...AUTHENTICATED_BASE_PAGES, 'supplier', 'shop', 'profile'], mustNotContain: [], entry: /supplier/, home: '/supplier', evidencePath: '/supplier?tab=sales', primarySidebarLabel: 'Заказы клиник', workspaceHeading: 'Кабинет поставщика', forbiddenSidebarLabels: ['Команда сотрудников', 'Финансы и выплаты', 'Зоны доставки'], deniedTabPath: '/supplier?tab=finance' },
 
   { id: 'diagnostic-admin', email: 'diagnostic-admin@test.com', label: 'Администратор диагностического центра', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-results', 'diagnostics-calendar', 'diagnostics-statistics', 'diagnostics-settings', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=worklist', primarySidebarLabel: 'Рабочая очередь', forbiddenSidebarLabels: ['Касса'], teamPath: '/diagnostics/workspace?tab=team', teamHeading: 'Сотрудники центра' },
   { id: 'diagnostic-manager', email: 'diagnostic-manager@test.com', label: 'Управляющий диагностического центра', family: 'diagnostic', pages: [...AUTHENTICATED_BASE_PAGES, 'diagnostics', 'diagnostics-referrals', 'diagnostics-results', 'diagnostics-calendar', 'diagnostics-statistics', 'profile'], mustNotContain: [], entry: /diagnostics/, home: '/diagnostics/center?tab=worklist', primarySidebarLabel: 'Рабочая очередь', forbiddenSidebarLabels: ['Настройки центра', 'Касса'], teamPath: '/diagnostics/workspace?tab=team', teamHeading: 'Сотрудники центра' },
@@ -1593,6 +1594,16 @@ test.describe('Specialist partner workspace role acceptance', () => {
       await navigateWithDocumentBoundary(page, BASE_URL + role.home, { waitUntil: 'domcontentloaded', timeout: 30000 });
       await waitForRouteReady(page, role, role.home);
       await waitForRouteActivity(page, role.id, role.home);
+      const evidencePath = role.evidencePath || role.home;
+      if (evidencePath !== role.home) {
+        await navigateWithDocumentBoundary(page, BASE_URL + evidencePath, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        await waitForRouteReady(page, role, evidencePath);
+        await waitForRouteActivity(page, role.id, evidencePath);
+        if (role.workspaceHeading) {
+          await expect(page.getByRole('heading', { name: role.workspaceHeading, exact: true })).toBeVisible({ timeout: 10000 });
+        }
+      }
+
       const evidenceDir = path.join(VISUAL_EVIDENCE_ROOT, 'partner-specialists', role.id);
       await fs.mkdir(evidenceDir, { recursive: true });
       await page.screenshot({ path: path.join(evidenceDir, 'role-' + info.project.name + '.png'), fullPage: true });
