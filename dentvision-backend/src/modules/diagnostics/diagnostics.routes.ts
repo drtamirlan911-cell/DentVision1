@@ -1152,6 +1152,26 @@ diagnosticsRouter.get('/centers/:id/worklist/staff', async (req: AuthRequest, re
     if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId)) {
       return res.status(403).json({ ok: false, error: 'Нет доступа к команде диагностического центра' });
     }
+    let organizationId = String(req.user?.organizationId || '').trim();
+    if (req.user?.role === 'SUPERADMIN') {
+      const selectedOrganization = await prisma.organization.findFirst({
+        where: {
+          type: 'DIAGNOSTIC_CENTER',
+          originalType: 'DiagnosticCenter',
+          originalId: centerId,
+          archivedAt: null,
+        },
+        select: { id: true },
+      });
+      const activeCenter = await prisma.diagnosticCenter.findFirst({
+        where: { id: centerId, active: true },
+        select: { id: true },
+      });
+      if (!selectedOrganization || !activeCenter) {
+        return res.status(404).json({ ok: false, error: 'Активный диагностический центр не найден' });
+      }
+      organizationId = selectedOrganization.id;
+    }
     const roleKeys = req.user?.role === 'SUPERADMIN' ? [] : await activePartnerRoleKeys(req.user);
     if (req.user?.role !== 'SUPERADMIN' && !canManageDiagnosticCenterTeamRoleKeys(roleKeys)) {
       return res.status(403).json({ ok: false, error: 'Состав команды доступен только владельцу и менеджерам центра' });
@@ -1206,13 +1226,14 @@ diagnosticsRouter.get('/centers/:id/worklist/staff', async (req: AuthRequest, re
       include: { user: { select: { id: true, firstName: true, lastName: true, email: true } } },
       orderBy: [{ role: 'asc' }, { createdAt: 'asc' }],
     });
-    const organizationId = String(req.user?.organizationId || '').trim();
     const memberUserIds = members.map((member) => member.userId).filter(Boolean);
     const canonicalAssignedUserIds = new Set<string>();
     const canonicalOwnerUserIds = new Set<string>();
     if (organizationId && memberUserIds.length) {
       const canonicalAssignments = await prisma.personRole.findMany({
         where: {
+          scopeType: 'organization',
+          scopeId: organizationId,
           person: { organizationId, userId: { in: memberUserIds } },
         },
         select: {
