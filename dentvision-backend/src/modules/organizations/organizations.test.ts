@@ -360,3 +360,41 @@ describe('selected partner laboratory workspace lookup', () => {
     expect(teamTab).not.toContain('queryFn: api.getMyOrganization');
   });
 });
+
+
+describe('Super Admin partner workspace catalogue', () => {
+  it('lists every active partner center/lab independently of public ecosystem visibility', async () => {
+    const fs = await import('node:fs/promises');
+    const organizationRoutes = await fs.readFile(
+      resolve(process.cwd(), 'dentvision-backend/src/modules/organizations/organizations.routes.ts'),
+      'utf8',
+    );
+    const workspacePage = await fs.readFile(
+      resolve(process.cwd(), 'src/pages/diagnostics/workspace/DiagnosticWorkspace.tsx'),
+      'utf8',
+    );
+    const api = await fs.readFile(
+      resolve(process.cwd(), 'src/utils/api.ts'),
+      'utf8',
+    );
+
+    const routeStart = organizationRoutes.indexOf("organizationsRouter.get('/platform/partner-workspaces'");
+    const routeEnd = organizationRoutes.indexOf("organizationsRouter.get('/partner-lab-workspace'", routeStart);
+    expect(routeStart).toBeGreaterThan(-1);
+    expect(routeEnd).toBeGreaterThan(routeStart);
+    const catalogueRoute = organizationRoutes.slice(routeStart, routeEnd);
+
+    expect(catalogueRoute).toContain('requireSuperadmin');
+    expect(catalogueRoute).toContain("['DIAGNOSTIC_CENTER', 'LABORATORY']");
+    expect(catalogueRoute).toContain('archivedAt: null');
+    expect(catalogueRoute).toContain("active: true");
+    expect(catalogueRoute).toContain('organizationId: organization.id');
+    expect(catalogueRoute).not.toContain('ecosystemVisible');
+    expect(catalogueRoute).not.toContain('subscription');
+
+    expect(api).toContain('/api/organizations/platform/partner-workspaces?type=');
+    expect(workspacePage).toContain('api.getSuperadminPartnerWorkspaces');
+    expect(workspacePage).toContain('organizationId: org.organizationId');
+    expect(workspacePage).toContain('selectedCatalogWorkspace?.organizationId');
+  });
+});
