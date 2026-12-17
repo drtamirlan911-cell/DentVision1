@@ -68,7 +68,9 @@ describe('dental-lab canonical owner roster contract', () => {
     expect(teamRoute).toContain("assignment.scopeType === 'organization'");
     expect(teamRoute).toContain('assignment.scopeId === organizationId');
     expect(teamRoute).toContain('canonicalAssignedUserIds.has(m.userId)');
-    expect(teamRoute).toContain('isOwner: canonicalOwnerUserIds.has(m.userId)');
+    expect(teamRoute).toContain('canonicalAssignedUserIds.has(m.userId)');
+    expect(teamRoute).toContain('canonicalOwnerUserIds.has(m.userId)');
+    expect(teamRoute).toContain(": String(m.role).toLowerCase() === 'owner'");
     expect(teamRoute).toContain('role: m.role');
   });
 });
