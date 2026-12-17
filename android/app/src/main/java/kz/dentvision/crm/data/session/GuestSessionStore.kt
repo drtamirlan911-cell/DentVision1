@@ -32,7 +32,9 @@ data class GuestIdentity(
  * не вложенные друг в друга состояния (`session == null` для гостя, как и
  * раньше), а `guestToken` нужен `AuthInterceptor` синхронно, тем же приёмом.
  */
-class GuestSessionStore(private val context: Context) {
+class GuestSessionStore(private val dataStore: DataStore<Preferences>) {
+
+    constructor(context: Context) : this(context.guestDataStore)
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -45,7 +47,7 @@ class GuestSessionStore(private val context: Context) {
 
     init {
         scope.launch {
-            val stored = context.guestDataStore.data.first()[KEY_GUEST]
+            val stored = dataStore.data.first()[KEY_GUEST]
             _identity.value = stored?.let { SecureCipher.decrypt(it) }?.let {
                 runCatching { json.decodeFromString<GuestIdentity>(it) }.getOrNull()
             }
@@ -60,6 +62,11 @@ class GuestSessionStore(private val context: Context) {
         scope.launch { persist(identity) }
     }
 
+    suspend fun saveAndAwait(identity: GuestIdentity) {
+        _identity.value = identity
+        persist(identity)
+    }
+
     fun setAiRequestsLeft(n: Int) {
         val current = _identity.value ?: return
         val updated = current.copy(aiRequestsLeft = n.coerceAtLeast(0))
@@ -69,13 +76,16 @@ class GuestSessionStore(private val context: Context) {
 
     fun clear() {
         _identity.value = null
-        scope.launch {
-            context.guestDataStore.edit { it.remove(KEY_GUEST) }
-        }
+        scope.launch { dataStore.edit { it.remove(KEY_GUEST) } }
+    }
+
+    suspend fun clearAndAwait() {
+        _identity.value = null
+        dataStore.edit { it.remove(KEY_GUEST) }
     }
 
     private suspend fun persist(identity: GuestIdentity) {
-        context.guestDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs[KEY_GUEST] = SecureCipher.encrypt(json.encodeToString(GuestIdentity.serializer(), identity))
         }
     }
