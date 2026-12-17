@@ -4,6 +4,7 @@ import {
   canManageOrganizationBranches,
   canManageDiagnosticEquipmentCatalog,
   canRemoveOrganizationMembers,
+  isOrganizationAdministratorRole,
   resolveBranchManagementRoleKey,
 } from './branchManagementAccess';
 
@@ -62,6 +63,20 @@ describe('canChangeOrganizationMemberRoles', () => {
   ])('denies non-owner roles from changing partner member roles: %s', (role) => {
     expect(canChangeOrganizationMemberRoles(role)).toBe(false);
   });
+});
+
+describe('isOrganizationAdministratorRole', () => {
+  it.each([
+    'admin', 'org_admin', 'diagnostic_admin', 'medical_lab_admin', 'dental_lab_admin',
+    'diagnostic.admin', 'medical_lab.admin', 'dental_lab.admin',
+  ])('recognizes the canonical and legacy administrator alias: %s', (role) => {
+    expect(isOrganizationAdministratorRole(role)).toBe(true);
+  });
+
+  it.each(['owner', 'manager', 'diagnostic_manager', 'medical_lab_manager', 'quality', 'SUPERADMIN', '', null, undefined])(
+    'does not classify non-administrator roles as admin: %s',
+    (role) => expect(isOrganizationAdministratorRole(role)).toBe(false),
+  );
 });
 
 describe('canRemoveOrganizationMembers', () => {
