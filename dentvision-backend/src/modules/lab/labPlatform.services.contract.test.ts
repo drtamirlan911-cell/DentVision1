@@ -72,3 +72,25 @@ describe('dental-lab canonical owner roster contract', () => {
 });
 
 });
+
+
+describe('dental-lab team roster access contract', () => {
+  it('honors personal staff.read DENY before returning the team roster', () => {
+    const start = routes.indexOf("labPlatformRouter.get('/team'");
+    const end = routes.indexOf("labPlatformRouter.post('/assign'", start);
+    const teamRoute = routes.slice(start, end);
+    expect(teamRoute).toContain('resolveUserPermissionPolicy(req.user.id, organizationId)');
+    expect(teamRoute).toContain("permissionPolicy.denied.includes('staff.read')");
+    expect(teamRoute).toContain('isLabManagerRole(membership.role)');
+  });
+
+  it('filters branch managers to active branches in the authenticated organization', () => {
+    const start = routes.indexOf("labPlatformRouter.get('/team'");
+    const end = routes.indexOf("labPlatformRouter.post('/assign'", start);
+    const teamRoute = routes.slice(start, end);
+    expect(teamRoute).toContain('activeLabBranchIdsForRequest(req)');
+    expect(teamRoute).toContain('branchMemberships:');
+    expect(teamRoute).toContain('branchId: { in: branchIds }');
+    expect(teamRoute).toContain('branch: { is: { active: true, organizationId } }');
+  });
+});
