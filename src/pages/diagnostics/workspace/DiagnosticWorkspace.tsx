@@ -121,7 +121,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
     queryFn: () => api.getSuperadminPartnerWorkspaces(kind === 'CENTER' ? 'DIAGNOSTIC_CENTER' : 'LABORATORY'),
     enabled: !isOwnOrg && isSuperadmin,
   })
-  const catalogue = catalogueData?.data || catalogueData || []
+  const catalogue = catalogueData || []
 
   const pickable = isSuperadmin
     ? catalogue.map((org: any) => ({
