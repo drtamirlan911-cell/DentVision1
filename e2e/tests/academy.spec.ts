@@ -258,6 +258,25 @@ test.describe('Academy / Course Workflow', () => {
   });
 
   test('ACADEMY-010: invited lecturer cannot mutate the Academy registry', async () => {
+    const ownerAccount = await prisma.user.findUniqueOrThrow({
+      where: { email: OWNER.email },
+      select: { id: true },
+    });
+    const ownerLecturerBefore = await prisma.lecturer.findUnique({
+      where: { userId: ownerAccount.id },
+      select: { id: true },
+    });
+    expect(ownerLecturerBefore).toBeNull();
+    const selfAttachAttempt = await api.post(`${BASE_URL}/api/lecturer/register`, {
+      headers: auth(ownerToken),
+      data: { academyId: 'security-test-foreign-academy-id' },
+    });
+    expect(selfAttachAttempt.status()).toBe(403);
+    expect(await prisma.lecturer.findUnique({
+      where: { userId: ownerAccount.id },
+      select: { id: true },
+    })).toBeNull();
+
     const login = await api.post(`${BASE_URL}/api/auth/login`, {
       data: { email: 'lecturer@test.com', password: 'Test1234!' },
     });
