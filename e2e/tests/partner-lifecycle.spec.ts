@@ -340,6 +340,11 @@ test.describe('Partner operational lifecycle', () => {
     const medicalFinance = await createMedicalLabRole('finance', 'medical_lab_finance');
     medicalLabFinanceToken = medicalFinance.token;
 
+    const medicalLabTeam = await api.get(`${BASE}/api/lab-orders/medical-laboratory/team`, { headers: auth(labOwnerToken) });
+    expect(medicalLabTeam.status(), await medicalLabTeam.text()).toBe(200);
+    const medicalLabTeamRows = (await medicalLabTeam.json()).data || [];
+    expect(medicalLabTeamRows.some((member: any) => member.userId === labOwnerId && member.isOwner === true)).toBe(true);
+
     const dentalLabOwner = await createTestUser({ email: `dental-lab-owner-${Date.now()}@test.dentvision`, firstName: 'Dental Lab', lastName: 'Owner' });
     const dentalLabBaseToken = await login(api, dentalLabOwner.email);
     const dentalLabOnboard = await api.post(`${BASE}/api/organizations/self-service`, {
@@ -904,6 +909,7 @@ test.describe('Partner operational lifecycle', () => {
       expect.objectContaining({ userId: operatorUser.id, role: 'operator' }),
       expect.objectContaining({ userId: centerRadiologistId, role: 'radiologist' }),
     ]));
+    expect(staffRows.some((member: any) => member.isOwner === true)).toBe(true);
 
     const radiologistCannotReadFullStaffList = await api.get(
       `${BASE}/api/diagnostics/centers/${centerId}/worklist/staff`,
@@ -2289,7 +2295,9 @@ test.describe('Partner operational lifecycle', () => {
 
     const team = await api.get(`${BASE}/api/lab-orders/platform/team`, { headers: auth(dentalLabOwnerToken) });
     expect(team.status()).toBe(200);
-    expect((await team.json()).data.some((member: any) => member.id === dentalTechnicianId)).toBe(true);
+    const dentalLabTeamRows = (await team.json()).data || [];
+    expect(dentalLabTeamRows.some((member: any) => member.id === dentalTechnicianId)).toBe(true);
+    expect(dentalLabTeamRows.some((member: any) => member.isOwner === true)).toBe(true);
 
     const technician = await api.patch(`${BASE}/api/lab-orders/platform/orders/${order.id}/technician`, {
       headers: auth(dentalLabOwnerToken),
