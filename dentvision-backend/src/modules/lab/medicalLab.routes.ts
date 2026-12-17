@@ -732,25 +732,63 @@ medicalLabLifecycleRouter.post('/direct-intakes/:id/status', async (req: AuthReq
 
 medicalLabLifecycleRouter.get('/team', async (req: AuthRequest, res) => {
   try {
-    const labId = await resolveLaboratoryScopeId(req.user);
-    const roleKeys = await resolveMedicalLabRoleKeys(req.user);
-    const permissionPolicy = req.user?.organizationId
-      ? await resolveUserPermissionPolicy(req.user.id, req.user.organizationId)
-      : { permissions: [], denied: [] };
-    if (
-      !labId
-      || !medicalLabRoleAllows(roleKeys, 'staff.read')
-      || permissionPolicy.denied.includes('staff.read')
-    ) {
-      return res.status(403).json({ ok: false, error: 'Состав команды доступен сотрудникам с эффективным правом staff.read' } satisfies ApiResponse);
+    const requestedOrganizationId = String(req.query.organizationId || '').trim();
+    const isPlatformTarget = req.user?.role === 'SUPERADMIN' && Boolean(requestedOrganizationId);
+    let organizationId = '';
+    let labId: string | null = null;
+    let teamScope: ReturnType<typeof resolveMedicalLabTeamAccessScope> = { kind: 'denied' };
+
+    if (isPlatformTarget) {
+      const organization = await prisma.organization.findFirst({
+        where: {
+          id: requestedOrganizationId,
+          type: 'LABORATORY',
+          originalType: 'Laboratory',
+          archivedAt: null,
+        },
+        select: { id: true, originalId: true, settings: true },
+      });
+      const settings = organization?.settings && typeof organization.settings === 'object' && !Array.isArray(organization.settings)
+        ? organization.settings as Record<string, unknown>
+        : {};
+      if (!organization?.originalId || String(settings.laboratoryType || '').trim().toUpperCase() !== 'MEDICAL_LAB') {
+        return res.status(404).json({ ok: false, error: 'Медицинская лаборатория не найдена' } satisfies ApiResponse);
+      }
+      const activeLaboratory = await prisma.laboratory.findFirst({
+        where: { id: organization.originalId, active: true },
+        select: { id: true },
+      });
+      if (!activeLaboratory) return res.status(404).json({ ok: false, error: 'Медицинская лаборатория не найдена' } satisfies ApiResponse);
+      organizationId = organization.id;
+      labId = activeLaboratory.id;
+      teamScope = { kind: 'organization' };
+    } else {
+      if (requestedOrganizationId && requestedOrganizationId !== String(req.user?.organizationId || '').trim()) {
+        return res.status(403).json({ ok: false, error: 'Запрошенная организация не совпадает с активным контекстом' } satisfies ApiResponse);
+      }
+      labId = await resolveLaboratoryScopeId(req.user);
+      organizationId = String(req.user?.organizationId || '').trim();
+      const roleKeys = await resolveMedicalLabRoleKeys(req.user);
+      const permissionPolicy = organizationId && req.user?.id
+        ? await resolveUserPermissionPolicy(req.user.id, organizationId)
+        : { permissions: [], denied: [] };
+      if (
+        !labId
+        || !medicalLabRoleAllows(roleKeys, 'staff.read')
+        || !permissionPolicy.permissions.includes('staff.read')
+        || permissionPolicy.denied.includes('staff.read')
+      ) {
+        return res.status(403).json({ ok: false, error: 'Состав команды доступен сотрудникам с эффективным правом staff.read' } satisfies ApiResponse);
+      }
+
+      const activeBranchId = await resolveActiveMedicalLabBranchId(req.user, labId);
+      teamScope = resolveMedicalLabTeamAccessScope(roleKeys, activeBranchId);
+      if (teamScope.kind === 'denied') {
+        return res.status(403).json({ ok: false, error: 'Состав команды доступен только владельцу, администратору или управляющему филиала с активным филиалом' } satisfies ApiResponse);
+      }
     }
 
-    const activeBranchId = await resolveActiveMedicalLabBranchId(req.user, labId);
-    const teamScope = resolveMedicalLabTeamAccessScope(roleKeys, activeBranchId);
-    if (teamScope.kind === 'denied') {
-      return res.status(403).json({ ok: false, error: 'Состав команды доступен только владельцу, администратору или управляющему филиала с активным филиалом' } satisfies ApiResponse);
-    }
-
+    if (!labId || !organizationId) return res.status(404).json({ ok: false, error: 'Медицинская лаборатория не найдена' } satisfies ApiResponse);
     const members = await prisma.laboratoryMember.findMany({
       where: { labId },
       include: {
@@ -760,7 +798,7 @@ medicalLabLifecycleRouter.get('/team', async (req: AuthRequest, res) => {
       },
     });
     let visibleMembers = members;
-    if (teamScope.kind === 'branch') {
+    if (!isPlatformTarget && teamScope.kind === 'branch') {
       const organizationId = String(req.user?.organizationId || '').trim();
       if (!organizationId) {
         return res.status(403).json({ ok: false, error: 'Не найден активный контекст организации лаборатории' } satisfies ApiResponse);
