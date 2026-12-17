@@ -14,9 +14,8 @@ export function safeSupplierDocumentUrl(value: unknown): string | null {
       || hostname.endsWith('.local')
       || hostname.endsWith('.internal')
       || hostname.endsWith('.lan')
-      || /^\\d{1,3}(\\.\\d{1,3}){3}$/.test(hostname)
-      || /^\\[[0-9a-f:]+\\]$/i.test(hostname)
       || /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)
+      || /^\[[0-9a-f:]+\]$/i.test(hostname)
     ) return null;
     return url.toString();
   } catch {
