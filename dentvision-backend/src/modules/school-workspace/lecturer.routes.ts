@@ -25,22 +25,29 @@ lecturerRouter.use(authenticate);
 lecturerRouter.post('/register', async (req: AuthRequest, res) => {
   try {
     const userId = req.user!.id;
+    const requestedAcademyId = String(req.body?.academyId ?? '').trim();
+    if (requestedAcademyId) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Подключение к академии возможно только по приглашению владельца',
+        code: 'ACADEMY_INVITATION_REQUIRED',
+      } satisfies ApiResponse);
+    }
     const existing = await prisma.lecturer.findUnique({ where: { userId } });
     if (existing) {
       return res.json({ ok: true, data: existing } satisfies ApiResponse);
     }
-    const academyId = typeof req.body?.academyId === 'string' ? req.body.academyId : null;
     const lecturer = await prisma.lecturer.create({
       data: {
         id: uid(),
         userId,
         level: 'new',
         bio: typeof req.body?.bio === 'string' ? req.body.bio : null,
-        academyId,
+        academyId: null,
       },
     });
     await getOrCreateWallet('LECTURER', lecturer.id).catch(() => null);
-    await syncPersonFromLecturer(lecturer.id, userId, academyId);
+    await syncPersonFromLecturer(lecturer.id, userId, null);
     return res.status(201).json({ ok: true, data: lecturer } satisfies ApiResponse);
   } catch (error) {
     console.error('Lecturer register error:', error);
