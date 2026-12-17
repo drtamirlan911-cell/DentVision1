@@ -457,6 +457,20 @@ describe('diagnostics route contract', () => {
     expect(route).toContain('lastName: member.user.lastName');
   });
 
+  it('lets Super Admin read the selected active center roster using its canonical organization scope', () => {
+    const start = source.indexOf("diagnosticsRouter.get('/centers/:id/worklist/staff'");
+    const end = source.indexOf("diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/assignees'", start);
+    const route = source.slice(start, end);
+    expect(route).toContain("req.user?.role === 'SUPERADMIN'");
+    expect(route).toContain("originalType: 'DiagnosticCenter'");
+    expect(route).toContain('originalId: centerId');
+    expect(route).toContain('archivedAt: null');
+    expect(route).toContain('active: true');
+    expect(route).toContain('organizationId = selectedOrganization.id');
+    expect(route).toContain("scopeType: 'organization'");
+    expect(route).toContain('scopeId: organizationId');
+  });
+
   it('assigns only center members with a matching organization-scoped IAM role', () => {
     const start = source.indexOf("diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/assignees'");
     const end = source.indexOf("diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/modality'", start);
