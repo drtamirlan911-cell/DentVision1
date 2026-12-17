@@ -777,7 +777,8 @@ describe('diagnostics route contract', () => {
     expect(route).toContain("isPartnerOrganizationOwnerRole(assignment.role.key, 'DIAGNOSTIC_CENTER')");
     expect(route).toContain('isOwner: canonicalOwnerUserIds.has(member.userId)');
     expect(route).toContain('role: member.role');
-    expect(teamUi).toContain('!member.isOwner');
+    expect(teamUi).toContain("canManageInvitations && !member.isOwner && member.role !== 'owner'");
+    expect(teamUi).toContain('canManageBranches && !member.isOwner');
   });
 
 });
