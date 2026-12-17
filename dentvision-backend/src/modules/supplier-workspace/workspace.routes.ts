@@ -16,6 +16,7 @@ import { areAllSupplierShipmentsDelivered, orderHasSupplierLine, resolveOrderSup
 import { parseSupplierProductInput } from './supplierProductInput.js';
 import { planSupplierPromotionReplacement } from './supplierPromotionReplacement.js';
 import { parseSupplierDocumentInput } from './supplierDocument.js';
+import { getChangedSupplierIdentityFields } from './supplierProfilePolicy.js';
 import { SUPPLIER_WORKSPACE_PROFILE_SELECT } from '../suppliers/supplierPublicProjection.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -178,20 +179,56 @@ supplierWorkspaceRouter.get('/me', async (req: AuthRequest, res) => {
 
 supplierWorkspaceRouter.patch('/me', requireSupplierWrite, async (req: AuthRequest, res) => {
   const b = req.body || {};
-  const supplier = await prisma.supplier.update({
-    where: { id: req.user!.supplierId },
-    data: {
-      ...(b.name !== undefined && { name: b.name }),
-      ...(b.bin !== undefined && { bin: b.bin || null }),
-      ...(b.legalAddress !== undefined && { legalAddress: b.legalAddress || null }),
-      ...(b.city !== undefined && { city: b.city || null }),
-      ...(b.contactPerson !== undefined && { contactPerson: b.contactPerson || null }),
-      ...(b.phone !== undefined && { phone: b.phone || null }),
-      ...(b.email !== undefined && { email: b.email || null }),
-    },
-    select: SUPPLIER_WORKSPACE_PROFILE_SELECT,
-  });
-  return res.json({ ok: true, data: supplier } satisfies ApiResponse);
+  try {
+    const supplierId = req.user!.supplierId!;
+    const result = await prisma.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe<Array<{ id: string }>>(
+        'SELECT "id" FROM "suppliers" WHERE "id" = $1 FOR UPDATE',
+        supplierId,
+      );
+      const current = await tx.supplier.findUnique({
+        where: { id: supplierId },
+        select: { id: true, status: true, name: true, bin: true, legalAddress: true, contactPerson: true },
+      });
+      if (!current) return { kind: 'not_found' as const };
+
+      const changedIdentityFields = getChangedSupplierIdentityFields(current, b);
+      if (current.status !== 'pending' && changedIdentityFields.length > 0) {
+        return { kind: 'identity_locked' as const, fields: changedIdentityFields };
+      }
+
+      const supplier = await tx.supplier.update({
+        where: { id: supplierId },
+        data: {
+          ...(b.name !== undefined && { name: String(b.name).trim() }),
+          ...(b.bin !== undefined && { bin: b.bin || null }),
+          ...(b.legalAddress !== undefined && { legalAddress: b.legalAddress || null }),
+          ...(b.city !== undefined && { city: b.city || null }),
+          ...(b.contactPerson !== undefined && { contactPerson: b.contactPerson || null }),
+          ...(b.phone !== undefined && { phone: b.phone || null }),
+          ...(b.email !== undefined && { email: b.email || null }),
+        },
+        select: SUPPLIER_WORKSPACE_PROFILE_SELECT,
+      });
+      return { kind: 'updated' as const, supplier };
+    });
+
+    if (result.kind === 'not_found') {
+      return res.status(404).json({ ok: false, error: 'Поставщик не найден' } satisfies ApiResponse);
+    }
+    if (result.kind === 'identity_locked') {
+      return res.status(409).json({
+        ok: false,
+        code: 'SUPPLIER_LEGAL_IDENTITY_LOCKED',
+        fields: result.fields,
+        error: 'Юридические данные нельзя менять после отправки документов на проверку. Обратитесь в поддержку платформы для изменения данных и повторной проверки.',
+      } satisfies ApiResponse);
+    }
+    return res.json({ ok: true, data: result.supplier } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[supplier-workspace] profile update failed:', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось сохранить профиль компании' } satisfies ApiResponse);
+  }
 });
 
 // Supplier legal/compliance documents are deliberately limited to company owners and managers.

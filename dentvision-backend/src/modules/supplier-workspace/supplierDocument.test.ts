@@ -81,3 +81,17 @@ describe('supplier document route authorization and ownership', () => {
     expect(workspaceSource).toContain('rel="noopener noreferrer"');
   });
 });
+
+
+describe('supplier profile legal-identity lock contract', () => {
+  it('locks supplier identity fields when review is no longer pending', () => {
+    const profileRoute = routeSource.slice(
+      routeSource.indexOf("supplierWorkspaceRouter.patch('/me'"),
+      routeSource.indexOf("// Supplier legal/compliance documents"),
+    );
+    expect(profileRoute).toContain('getChangedSupplierIdentityFields(current, b)');
+    expect(profileRoute).toContain("current.status !== 'pending'");
+    expect(profileRoute).toContain("'SUPPLIER_LEGAL_IDENTITY_LOCKED'");
+    expect(profileRoute).toContain('FOR UPDATE');
+  });
+});
