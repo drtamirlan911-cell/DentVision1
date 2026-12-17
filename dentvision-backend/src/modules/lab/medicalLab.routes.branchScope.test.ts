@@ -56,7 +56,7 @@ describe('medical lab branch isolation contract', () => {
 
   it('exposes the team directory only through the active laboratory staff.read capability', () => {
     expect(source).toContain("medicalLabLifecycleRouter.get('/team'");
-    expect(source).toContain("requireMedicalLabCapability(req.user, 'staff.read')");
+    expect(source).toContain("medicalLabRoleAllows(roleKeys, 'staff.read')");
     expect(source).toContain('prisma.laboratoryMember.findMany');
     expect(source).toContain('firstName: member.user.firstName');
     expect(source).toContain('userId: member.userId');
@@ -70,10 +70,16 @@ describe('medical lab branch isolation contract', () => {
     const teamStart = source.indexOf("medicalLabLifecycleRouter.get('/team'");
     const teamEnd = source.indexOf("medicalLabLifecycleRouter.get('/finance'", teamStart);
     const teamRoute = source.slice(teamStart, teamEnd);
-    expect(teamRoute).toContain("requireMedicalLabCapability(req.user, 'staff.read')");
+    expect(teamRoute).toContain("medicalLabRoleAllows(roleKeys, 'staff.read')");
     expect(teamRoute).toContain('resolveLaboratoryScopeId(req.user)');
+    expect(teamRoute).toContain('resolveMedicalLabTeamAccessScope(roleKeys, activeBranchId)');
+    expect(teamRoute).toContain("scope.kind === 'branch'");
+    expect(teamRoute).toContain('branchMemberships: {');
+    expect(teamRoute).toContain('branchId: teamScope.branchId');
+    expect(teamRoute).toContain('branch: { is: { active: true, organizationId } }');
     expect(teamRoute).toContain('where: { labId }');
     expect(teamRoute).toContain('include: {');
+    expect(teamRoute).not.toContain('resolveMedicalLabOrderAccessScope');
     expect(teamRoute).not.toContain('req.query.labId');
     expect(teamRoute).not.toContain('req.body.labId');
   });
