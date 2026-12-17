@@ -3751,3 +3751,13 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - Category-scoped campaigns are preserved rather than being retired because one product is explicitly listed; supplier-wide campaigns are not altered by a product-specific replacement.
 - A campaign is deactivated only when the selected product was its sole product target and it has no category target.
 - Added a pure replacement planner and unit coverage for single-product, multi-product, category and supplier-wide scopes. All updates remain in the same Prisma transaction as the new campaign and cashback rule.
+
+
+## 2026-12-17 — Academy lecturer authorization boundary (P0)
+
+- Identified a cross-organization privilege escalation: invitation-created Academy `lecturer` PersonRole inherited `academy.manage`, while Academy registry and lecturer verification mutations were guarded only by that permission and were not bound to the active Academy. A second path let self-registration supply an arbitrary `academyId` and materialize the same scoped membership without an invitation.
+- Created isolated branch `security/academy-lecturer-permission-boundary-20261217` from main `c1fd82ac697537e358726b82b05950559dedc6b7`; preserved PR #369/#370 stack and the #355 recovery branch untouched.
+- Implemented the least-privilege correction: existing lecturer role remains, but is limited to `academy.read`; self-registration rejects a requested Academy before profile/wallet creation and can create only an independent lecturer profile. The explicit Academy invitation process and Academy-owner team workflows are preserved. Existing permission seeding removes stale grants on the next approved application start; it was not run against production during this audit.
+- Added a resolver unit test, backend contract tests for role/registration/invitation/registry guards and E2E negative tests for an invited lecturer attempting Academy registry and lecturer-verification mutations.
+- Draft PR #371: https://github.com/drtamirlan911-cell/DentVision1/pull/371; source HEAD `1ea43c947217145abb7bf230ad7a74a37f5c27f9`. At log time CI/Quality Gate were running; the change is not accepted as verified until all exact-head gates complete and review is satisfied.
+- No production data, schema, secrets, deploys, `main`, SUPERADMIN, PLATFORM_OWNER or #355 artifacts were modified.
