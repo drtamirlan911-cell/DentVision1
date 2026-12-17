@@ -30,6 +30,8 @@ describe('project index source extraction', () => {
     const source = `
       router.get('/patients', handler);
       router.post('/patients', handler);
+      await tx.user.delete({ where: { id: 'u1' } });
+      await prisma.patient.findMany({ where: { id: 'p1' } });
     `;
 
     expect(extractBackendRoutesFromSource(
