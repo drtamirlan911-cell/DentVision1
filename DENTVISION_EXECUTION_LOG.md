@@ -3842,3 +3842,11 @@ Latest source/documentation SHA before this log commit: `05d85e67cd82439bbde0147
 - Manually inspected existing E2E visual artifact `visual-evidence-roles-50060536977.zip`. The `roles/supplier-owner/role-1280.png`, `supplier-manager`, `supplier-seller` and even partner owner role screenshots showed the DentVision AI landing page, not the partner operational workspace. Supplier team lifecycle and route-level tab permissions were tested, but actual supplier workspace screen evidence was missing from the specialist partner visual set.
 - Extended `e2e/tests/role-design-gate.spec.ts` with the supplier owner, manager and seller in the specialist partner matrix. It opens `/supplier?tab=sales`, asserts the real `Кабинет поставщика` heading, checks owner team and role-denied team/finance/delivery tabs, and captures desktop 1280, tablet 820 and mobile 390 evidence. Tracked RB-040 / P2 until the new exact-head run passes and screenshots are reviewed.
 - No production data or deployed UI was touched.
+
+
+## 2026-12-17 — Production RLS baseline (P0 / RB-041)
+
+- Rechecked Neon primary branch using read-only pg_class / pg_namespace / pg_policies / pg_roles system catalogs only: 206 public ordinary/partitioned tables, no RLS-enabled or FORCE-RLS tables, no public RLS policies. Catalog connection principal was neondb_owner with BYPASSRLS=true.
+- Qualification: this check proves the current schema has no RLS policy layer, but it does not prove which credential the live Render API uses. That runtime principal and its grants still need safe verification; no credentials or environment secret values were read into the audit.
+- No business tables, patient/partner records or PHI were queried; no production data, role, schema, migration or deployment was changed.
+- Added RB-041 / P0 to docs/RELEASE_BLOCKERS.md. Do not bulk-enable RLS. Required safe path: table/tenant ownership matrix, sanitized staging, least-privilege non-owner runtime role, table-specific USING/WITH CHECK policy design, direct-SQL/API tenant-crossing tests, rollback and monitored release.
