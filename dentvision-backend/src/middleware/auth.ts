@@ -331,30 +331,21 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
   }
 }
 
-export function optionalAuth(req: AuthRequest, _res: Response, next: NextFunction) {
+export async function optionalAuth(req: AuthRequest, res: Response, next: NextFunction) {
+  const header = req.headers.authorization;
+  const token = header?.startsWith('Bearer ') ? header.slice(7) : req.cookies?.accessToken || '';
+  if (!token) return next();
+
+  // Optional means a request may omit credentials; it does not mean a supplied
+  // authenticated token may bypass session revocation, account deactivation or
+  // canonical tenant/branch hydration. Ignore malformed/expired tokens as
+  // anonymous, but route every valid token through the same full verifier as
+  // protected routes. This is especially important for AI routes, which accept
+  // guest tokens but can also read patient data for authenticated staff.
   try {
-    const header = req.headers.authorization;
-    const token = header?.startsWith('Bearer ') ? header.slice(7) : req.cookies?.accessToken || '';
-    if (token) {
-      const payload = verifyAccessToken(token);
-      const email = String(payload.email || '');
-      const guestByEmail = isGuestEmail(email);
-      const roleUpper = String(payload.role || '').toUpperCase();
-      const isGuest = guestByEmail || roleUpper === 'GUEST' || (payload.isGuest === true && (!email || guestByEmail));
-      req.user = {
-        id: payload.sub, email, role: payload.role, firstName: '', lastName: '',
-        clinicId: isGuest ? undefined : payload.clinicId,
-        supplierId: isGuest ? undefined : payload.supplierId,
-        supplierRole: isGuest ? undefined : payload.supplierRole,
-        lecturerId: isGuest ? undefined : payload.lecturerId,
-        organizationId: isGuest ? undefined : payload.organizationId,
-        organizationOriginalId: isGuest ? undefined : payload.organizationOriginalId,
-        organizationType: isGuest ? undefined : payload.organizationType,
-        personType: isGuest ? undefined : payload.personType,
-        branchId: isGuest ? undefined : payload.branchId,
-        isGuest,
-      };
-    }
-  } catch { /* anonymous */ }
-  next();
+    verifyAccessToken(token);
+  } catch {
+    return next();
+  }
+  return authenticate(req, res, next);
 }
