@@ -82,15 +82,17 @@ export function TeamTab({ config, orgId, centerId }: TabProps) {
   const toast = useToast()
   const queryClient = useQueryClient()
   const iam = useIam()
+  const isPlatformSuperadmin = String(iam.role || '').trim().toUpperCase() === 'SUPERADMIN'
   // Use only the canonical role assigned in this active partner workspace.
   // The global/legacy IAM role can be broader and is not a safe fallback.
   const activeWorkspaceRoleKey = useAuthStore((state) => state.activeWorkspace?.roleKey)
-  const branchManagementRoleKey = resolveBranchManagementRoleKey(activeWorkspaceRoleKey, iam.role)
+  const branchManagementRoleKey = resolveBranchManagementRoleKey(activeWorkspaceRoleKey)
   const canManageBranches = canManageOrganizationBranches(
     branchManagementRoleKey,
     iam.hasPermission('staff.write') || iam.hasPermission('staff.manage'),
   )
-  const canManageInvitations = canManageBranches
+  const canManageInvitations = isPlatformSuperadmin || canManageBranches
+  const canManageMemberPermissions = canManageBranches
   const canChangeMemberRoles = canChangeOrganizationMemberRoles(activeWorkspaceRoleKey)
   const canRemoveMembers = canRemoveOrganizationMembers(activeWorkspaceRoleKey)
   const [role, setRole] = useState('operator')
@@ -357,7 +359,7 @@ export function TeamTab({ config, orgId, centerId }: TabProps) {
                           </select>
                         </>
                       )}
-                      {(iam.hasPermission('staff.write') || iam.hasPermission('staff.manage')) && (
+                      {canManageMemberPermissions && (
                         <Button
                           size="xs"
                           variant="secondary"
