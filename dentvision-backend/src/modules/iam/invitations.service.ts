@@ -227,8 +227,9 @@ export async function canManageInvitations(
   org: { id: string; type: string; originalId: string | null; settings?: unknown; archivedAt?: Date | null },
   isSuperadmin = false,
 ): Promise<boolean> {
-  if (isSuperadmin) return true;
+  // Archived organizations remain immutable even for platform governance.
   if (org.archivedAt) return false;
+  if (isSuperadmin) return true;
 
   const organizationType = String(org.type || '').toUpperCase();
   const family = organizationType === 'DIAGNOSTIC_CENTER'
