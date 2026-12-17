@@ -39,7 +39,7 @@ describe('platform supplier document verification contract', () => {
   });
 
   it('makes the one-click queue skip suppliers with any unverified document', () => {
-    expect(opsHubRoutes).toContain('areSupplierDocumentsVerified(supplier.documents)');
+    expect(opsHubRoutes).toContain('areSupplierDocumentsVerified(documents)');
     expect(opsHubRoutes).toContain('skippedUnverified');
     expect(opsHubRoutes).toContain('FOR UPDATE');
   });
