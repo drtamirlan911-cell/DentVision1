@@ -54,4 +54,16 @@ describe('dental-lab remake response boundary', () => {
     expect(route).toContain('createNotificationForClinic');
     expect(route).toContain("type: 'lab.remake.decision'");
   });
+
+describe('dental-lab canonical owner roster contract', () => {
+  it('marks canonical dental-lab owners without changing the legacy role field', () => {
+    const start = routes.indexOf("labPlatformRouter.get('/team'");
+    const end = routes.indexOf("labPlatformRouter.post('/assign'", start);
+    const teamRoute = routes.slice(start, end);
+    expect(teamRoute).toContain("isPartnerOrganizationOwnerRole(assignment.role.key, 'DENTAL_LAB')");
+    expect(teamRoute).toContain('isOwner: canonicalOwnerUserIds.has(m.userId)');
+    expect(teamRoute).toContain('role: m.role');
+  });
+});
+
 });
