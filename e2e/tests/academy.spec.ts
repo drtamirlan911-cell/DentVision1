@@ -290,6 +290,15 @@ test.describe('Academy / Course Workflow', () => {
     });
     expect(ownProfile.status()).toBe(200);
 
+    const lecturerDirectory = await api.get(`${BASE_URL}/api/lecturers`, {
+      headers: auth(lecturerToken),
+    });
+    expect(lecturerDirectory.status()).toBe(403);
+    const lecturerDetails = await api.get(BASE_URL + '/api/lecturers/' + lecturer.id, {
+      headers: auth(lecturerToken),
+    });
+    expect(lecturerDetails.status()).toBe(403);
+
     // Empty/unknown targets prove the deny boundary without changing business records.
     const createAcademy = await api.post(`${BASE_URL}/api/academies`, {
       headers: auth(lecturerToken),
