@@ -35,7 +35,8 @@ describe('Academy lecturer privilege boundary', () => {
     expect(invitations).toContain("export const ACADEMY_INVITE_ROLES = ['lecturer'] as const");
     expect(invitations).toContain("organization.type === 'ACADEMY') role = 'lecturer'");
     expect(invitations).toContain('syncPersonFromLecturer(lecturer.id, account.id, entityId, tx)');
-    expect(invitations).toContain('invitationUpdateMany');
+    expect(invitations).toContain('await tx.organizationInvitation.updateMany');
+    expect(invitations).toContain('where: { code, usedAt: null, revokedAt: null }');
   });
 
   it('keeps Academy registry mutations behind the platform governance permission', () => {
