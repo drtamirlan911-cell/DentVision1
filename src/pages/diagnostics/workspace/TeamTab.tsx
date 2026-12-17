@@ -13,7 +13,7 @@ import { useIam } from '@/iam'
 import * as api from '@/utils/api'
 import { MemberAccessDialog } from '@/components/team/MemberAccessDialog'
 import { splitStaffDisplayName } from './staffName'
-import { canManageOrganizationBranches, canChangeOrganizationMemberRoles, canRemoveOrganizationMembers, resolveBranchManagementRoleKey } from './branchManagementAccess'
+import { canManageOrganizationBranches, canChangeOrganizationMemberRoles, canRemoveOrganizationMembers, isOrganizationAdministratorRole, resolveBranchManagementRoleKey } from './branchManagementAccess'
 import { useAuthStore } from '@/store/auth.store'
 
 import type { TabProps } from './types'
@@ -367,7 +367,7 @@ export function TeamTab({ config, orgId, centerId }: TabProps) {
                           <ShieldCheck size={14} /> Права
                         </Button>
                       )}
-                      {canRemoveMembers && (canChangeMemberRoles || String(member.role).toLowerCase() !== 'admin') && (
+                      {canRemoveMembers && (canChangeMemberRoles || !isOrganizationAdministratorRole(member.role)) && (
                         <Button
                           size="xs"
                           variant="danger"
