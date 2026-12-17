@@ -10,6 +10,7 @@ import { syncPersonFromSupplierMember } from '../../lib/syncMembership.js';
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
 import { writeAuditLog } from '../compliance/audit.service.js';
 import { areSupplierDocumentsVerified } from './supplierDocumentVerification.js';
+import { parseSupplierDocumentInput } from '../supplier-workspace/supplierDocument.js';
 
 /**
  * Hidden platform ops — supplier governance.
@@ -162,9 +163,12 @@ opsSuppliersRouter.patch('/:id/documents/:documentId/verification', async (req: 
 
       const document = await tx.supplierDocument.findFirst({
         where: { id: documentId, supplierId },
-        select: { id: true, type: true, verified: true },
+        select: { id: true, type: true, url: true, verified: true },
       });
       if (!document) return { kind: 'document_not_found' as const };
+      if (verified && !parseSupplierDocumentInput({ type: document.type, url: document.url }).ok) {
+        return { kind: 'unsafe_document' as const };
+      }
       if (document.verified === verified) return { kind: 'unchanged' as const, document };
 
       const updated = await tx.supplierDocument.update({
@@ -186,6 +190,7 @@ opsSuppliersRouter.patch('/:id/documents/:documentId/verification', async (req: 
     if (result.kind === 'supplier_not_found') return res.status(404).json({ ok: false, error: 'Поставщик не найден' } satisfies ApiResponse);
     if (result.kind === 'document_not_found') return res.status(404).json({ ok: false, error: 'Документ не найден у этого поставщика' } satisfies ApiResponse);
     if (result.kind === 'not_in_review') return res.status(409).json({ ok: false, error: 'Проверка документов доступна только в статусе documents_review' } satisfies ApiResponse);
+    if (result.kind === 'unsafe_document') return res.status(409).json({ ok: false, code: 'SUPPLIER_DOCUMENT_URL_UNSAFE', error: 'Нельзя подтвердить документ с небезопасной или неподдерживаемой ссылкой' } satisfies ApiResponse);
     return res.json({ ok: true, data: { id: result.document.id, type: result.document.type, verified: result.document.verified } } satisfies ApiResponse);
   } catch (error) {
     console.error('[ops/suppliers] document verification failed:', safeErrorKind(error));
