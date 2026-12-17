@@ -927,6 +927,20 @@ test.describe('Partner operational lifecycle', () => {
     ]));
     expect(staffRows.some((member: any) => member.isOwner === true)).toBe(true);
 
+    const superadminCenterStaffList = await api.get(
+      `${BASE}/api/diagnostics/centers/${fixtureCenterId}/worklist/staff`,
+      { headers: auth(superadminToken) },
+    );
+    expect(superadminCenterStaffList.status(), await superadminCenterStaffList.text()).toBe(200);
+    const superadminCenterStaffRows = (await superadminCenterStaffList.json()).data || [];
+    expect(superadminCenterStaffRows.some((member: any) => member.isOwner === true)).toBe(true);
+
+    const foreignCenterStaffList = await api.get(
+      `${BASE}/api/diagnostics/centers/${fixtureCenterId}/worklist/staff`,
+      { headers: auth(ownerToken) },
+    );
+    expect(foreignCenterStaffList.status()).toBe(403);
+
     const radiologistCannotReadFullStaffList = await api.get(
       `${BASE}/api/diagnostics/centers/${centerId}/worklist/staff`,
       { headers: auth(centerRadiologistToken) },
