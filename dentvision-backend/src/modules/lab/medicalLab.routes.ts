@@ -731,8 +731,18 @@ medicalLabLifecycleRouter.post('/direct-intakes/:id/status', async (req: AuthReq
 medicalLabLifecycleRouter.get('/team', async (req: AuthRequest, res) => {
   try {
     const labId = await resolveLaboratoryScopeId(req.user);
-    if (!labId || !(await requireMedicalLabCapability(req.user, 'staff.read'))) {
+    const roleKeys = await resolveMedicalLabRoleKeys(req.user);
+    if (!labId || !medicalLabRoleAllows(roleKeys, 'staff.read')) {
       return res.status(403).json({ ok: false, error: 'Состав команды доступен сотрудникам с правом staff.read' } satisfies ApiResponse);
+    }
+
+    // The team directory follows the same organization/branch/assigned scope
+    // as medical-lab orders. A branch manager must never receive the full
+    // laboratory roster merely because the role grants staff.read.
+    const activeBranchId = await resolveActiveMedicalLabBranchId(req.user, labId);
+    const scope = resolveMedicalLabOrderAccessScope(roleKeys, activeBranchId);
+    if (scope.kind === 'denied' || scope.kind === 'assigned') {
+      return res.status(403).json({ ok: false, error: 'Список команды доступен только в пределах организации или выбранного филиала' } satisfies ApiResponse);
     }
 
     const members = await prisma.laboratoryMember.findMany({
@@ -743,9 +753,35 @@ medicalLabLifecycleRouter.get('/team', async (req: AuthRequest, res) => {
         },
       },
     });
+    let visibleMembers = members;
+    if (scope.kind === 'branch') {
+      const organizationId = String(req.user?.organizationId || '').trim();
+      if (!organizationId) {
+        return res.status(403).json({ ok: false, error: 'Не найден активный контекст организации лаборатории' } satisfies ApiResponse);
+      }
+      const branchPeople = await prisma.person.findMany({
+        where: {
+          organizationId,
+          userId: { in: members.map((member) => member.userId) },
+          branchMemberships: {
+            some: {
+              branchId: scope.branchId,
+              active: true,
+              branch: { is: { active: true, organizationId } },
+            },
+          },
+        },
+        select: { userId: true },
+      });
+      const allowedUserIds = new Set(
+        branchPeople.map((person) => person.userId).filter((userId): userId is string => Boolean(userId)),
+      );
+      visibleMembers = members.filter((member) => allowedUserIds.has(member.userId));
+    }
+
     return res.json({
       ok: true,
-      data: members.map((member) => ({
+      data: visibleMembers.map((member) => ({
         id: member.userId,
         userId: member.userId,
         role: member.role,
