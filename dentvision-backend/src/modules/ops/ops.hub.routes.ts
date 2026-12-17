@@ -369,33 +369,44 @@ opsHubRouter.post('/automations/advance-supplier-reviews', async (req: AuthReque
     // PENDING with ≥1 document → DOCUMENTS_REVIEW; DOCUMENTS_REVIEW → VERIFIED (ops one-click batch)
     const pending = await prisma.supplier.findMany({
       where: { status: 'pending' },
-      include: { _count: { select: { documents: true } } },
+      select: { id: true },
     });
-    const toReview = pending.filter((s) => s._count.documents > 0);
-    // One statement per batch, not one per supplier: this is a one-click queue
-    // over every pending supplier on the platform, and the per-row loop meant
-    // as many round-trips as there are suppliers. Events stay per-supplier —
-    // they carry the id — but they are published from rows already in memory,
-    // so they cost nothing extra.
-    if (toReview.length) {
-      await prisma.supplier.updateMany({
-        where: { id: { in: toReview.map((s) => s.id) } },
-        data: { status: 'documents_review' },
-      });
-      for (const s of toReview) {
-        publish('supplier.status_changed', {
-          supplierId: s.id,
-          status: 'documents_review',
-          from: 'pending',
-          to: 'documents_review',
-          userId: req.user?.id,
+    const reviewedIds: string[] = [];
+    for (const candidate of pending) {
+      const movedToReview = await prisma.$transaction(async (tx) => {
+        await tx.$queryRawUnsafe<Array<{ id: string }>>(
+          'SELECT "id" FROM "suppliers" WHERE "id" = $1 FOR UPDATE',
+          candidate.id,
+        );
+        const supplier = await tx.supplier.findUnique({
+          where: { id: candidate.id },
+          select: { status: true },
         });
-      }
+        if (!supplier || supplier.status !== 'pending') return false;
+        const documentCount = await tx.supplierDocument.count({ where: { supplierId: candidate.id } });
+        if (documentCount === 0) return false;
+        await tx.supplier.update({
+          where: { id: candidate.id },
+          data: { status: 'documents_review' },
+        });
+        return true;
+      });
+      if (movedToReview) reviewedIds.push(candidate.id);
     }
-    const advanced = toReview.length;
+    for (const supplierId of reviewedIds) {
+      publish('supplier.status_changed', {
+        supplierId,
+        status: 'documents_review',
+        from: 'pending',
+        to: 'documents_review',
+        userId: req.user?.id,
+      });
+    }
+    const advanced = reviewedIds.length;
 
     const autoVerify = req.body?.verify === true || req.body?.verifyReviewed === true;
     let verified = 0;
+    let skippedUnverified = 0;
     if (autoVerify) {
       const reviewed = await prisma.supplier.findMany({
         where: { status: 'documents_review' },
@@ -436,11 +447,12 @@ opsHubRouter.post('/automations/advance-supplier-reviews', async (req: AuthReque
         });
       }
       verified = verifiedIds.length;
+      skippedUnverified = reviewed.length - verifiedIds.length;
     }
 
     return res.json({
       ok: true,
-      data: { advancedToReview: advanced, verified, skippedNoDocs: pending.length - toReview.length, skippedUnverified: autoVerify ? Math.max(0, (await prisma.supplier.count({ where: { status: 'documents_review' } })) - verified) : 0 },
+      data: { advancedToReview: advanced, verified, skippedNoDocs: pending.length - toReview.length, skippedUnverified },
     } satisfies ApiResponse);
   } catch (error) {
     console.error('[ops/automations suppliers]', error);

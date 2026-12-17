@@ -1767,11 +1767,16 @@ function ProfileTab({ me, canWrite, token, onSaved }: { me: any; canWrite: boole
                       ) : (
                         <span className="px-2 text-xs text-txt-muted">Ссылка недоступна</span>
                       )}
-                      <Button size="sm" variant="ghost" className="min-h-11" loading={deletingDocumentId === document.id} disabled={Boolean(deletingDocumentId)} onClick={() => void removeDocument(document)}>Удалить</Button>
+                      <Button size="sm" variant="ghost" className="min-h-11" loading={deletingDocumentId === document.id}
+                        disabled={Boolean(deletingDocumentId) || String(me.status).toLowerCase() !== 'pending'}
+                        onClick={() => void removeDocument(document)}>Удалить</Button>
                     </div>
                   </div>
                 ))}
               </div>
+            )}
+            {String(me.status).toLowerCase() !== 'pending' && documents.length > 0 && (
+              <p className="text-xs text-txt-muted">После отправки документов на проверку их удаление заблокировано. Для замены документа обратитесь в поддержку платформы.</p>
             )}
           </>
         ) : (

@@ -219,8 +219,8 @@ supplierWorkspaceRouter.post('/documents', requireSupplierWrite, async (req: Aut
   try {
     const supplierId = req.user!.supplierId!;
     const result = await prisma.$transaction(async (tx) => {
-      await tx.$queryRawUnsafe<Array<{ id: string; status: string }>>(
-        'SELECT "id", "status" FROM "suppliers" WHERE "id" = $1 FOR UPDATE',
+      await tx.$queryRawUnsafe<Array<{ id: string }>>(
+        'SELECT "id" FROM "suppliers" WHERE "id" = $1 FOR UPDATE',
         supplierId,
       );
       const supplier = await tx.supplier.findUnique({ where: { id: supplierId }, select: { status: true } });
