@@ -920,7 +920,7 @@ iamRouter.patch('/members/:userId/role', async (req: AuthRequest, res) => {
     const actorIsOwner = actorOwnerState.hasCanonicalAssignments
       ? actorOwnerState.isOwner
       : String(actor?.role || '').toLowerCase() === ownerRole;
-    if (!actor || !actorIsOwner) {
+    if ((!actor && !actorOwnerState.hasCanonicalAssignments) || !actorIsOwner) {
       return res.status(403).json({ ok: false, error: 'Изменять роли сотрудников может только владелец организации' } satisfies ApiResponse);
     }
     const roleManagementPermission = organization.type === 'EMPLOYER' ? 'jobs.manage' : 'staff.manage';
@@ -946,7 +946,7 @@ iamRouter.patch('/members/:userId/role', async (req: AuthRequest, res) => {
       const actorIsOwnerInTransaction = actorOwnerStateInTransaction.hasCanonicalAssignments
         ? actorOwnerStateInTransaction.isOwner
         : String(actorInTransaction?.role || '').toLowerCase() === ownerRole;
-      if (!actorInTransaction || !actorIsOwnerInTransaction) return { kind: 'forbidden' as const };
+      if ((!actorInTransaction && !actorOwnerStateInTransaction.hasCanonicalAssignments) || !actorIsOwnerInTransaction) return { kind: 'forbidden' as const };
       const target = await findPartnerMemberRole(tx, organization, targetUserId);
       if (!target) return { kind: 'not_found' as const };
       const targetOwnerState = await getPartnerTeamManagerRoleState(tx, organization, targetUserId);
@@ -1029,7 +1029,7 @@ iamRouter.delete('/members/:userId', async (req: AuthRequest, res) => {
       const actorCanManageTeam = actorManagerState.hasCanonicalAssignments
         ? actorManagerState.canManageTeam
         : (employerOwner ? actorRole === 'employer_owner' : ['owner', 'admin'].includes(actorRole));
-      if (!actor || !actorCanManageTeam) return { kind: 'forbidden' as const };
+      if ((!actor && !actorManagerState.hasCanonicalAssignments) || !actorCanManageTeam) return { kind: 'forbidden' as const };
       const target = await findPartnerMemberRole(tx, organization, targetUserId);
       if (!target) return { kind: 'not_found' as const };
       const ownerRole = employerOwner ? 'employer_owner' : 'owner';
