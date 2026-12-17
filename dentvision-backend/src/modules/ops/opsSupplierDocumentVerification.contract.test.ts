@@ -15,6 +15,7 @@ describe('platform supplier document verification contract', () => {
   it('requires a boolean review result and scopes document lookup to the requested supplier', () => {
     expect(supplierOpsRoutes).toContain("typeof verified !== 'boolean'");
     expect(supplierOpsRoutes).toContain('where: { id: documentId, supplierId }');
+    expect(supplierOpsRoutes).toContain('FOR UPDATE');
     expect(supplierOpsRoutes).toContain("supplier.status !== 'documents_review'");
   });
 
@@ -28,6 +29,12 @@ describe('platform supplier document verification contract', () => {
     expect(supplierOpsRoutes).toContain("existing.status === 'documents_review' && target === 'verified'");
     expect(supplierOpsRoutes).toContain('areSupplierDocumentsVerified(documents)');
     expect(supplierOpsRoutes).toContain("'SUPPLIER_DOCUMENTS_NOT_VERIFIED'");
+  });
+
+  it('serializes status promotion and batch verification against document changes', () => {
+    expect(supplierOpsRoutes).toContain('FOR UPDATE');
+    expect(opsHubRoutes).toContain('FOR UPDATE');
+    expect(opsHubRoutes).toContain('await tx.supplierDocument.findMany');
   });
 
   it('makes the one-click queue skip suppliers with any unverified document', () => {

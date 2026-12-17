@@ -83,43 +83,55 @@ opsSuppliersRouter.post('/:id/status', async (req: AuthRequest, res) => {
     if (!target || !(target in STATUS_TRANSITIONS)) {
       return res.status(400).json({ ok: false, error: 'Некорректный статус' } satisfies ApiResponse);
     }
-    const existing = await prisma.supplier.findUnique({ where: { id: req.params.id as string } });
-    if (!existing) return res.status(404).json({ ok: false, error: 'Not found' } satisfies ApiResponse);
-    if (existing.status === target) {
-      return res.json({ ok: true, data: existing } satisfies ApiResponse);
+
+    const transition = await prisma.$transaction(async (tx) => {
+      const supplierId = String(req.params.id || '');
+      await tx.$queryRawUnsafe<Array<{ id: string }>>(
+        'SELECT "id" FROM "suppliers" WHERE "id" = $1 FOR UPDATE',
+        supplierId,
+      );
+      const existing = await tx.supplier.findUnique({ where: { id: supplierId } });
+      if (!existing) return { kind: 'not_found' as const };
+      if (existing.status === target) return { kind: 'unchanged' as const, supplier: existing };
+      const allowed = STATUS_TRANSITIONS[existing.status] || [];
+      if (!allowed.includes(target)) return { kind: 'invalid_transition' as const, from: existing.status };
+
+      if (existing.status === 'documents_review' && target === 'verified') {
+        const documents = await tx.supplierDocument.findMany({
+          where: { supplierId: existing.id },
+          select: { verified: true },
+        });
+        if (!areSupplierDocumentsVerified(documents)) return { kind: 'documents_unverified' as const };
+      }
+
+      const supplier = await tx.supplier.update({
+        where: { id: existing.id },
+        data: { status: target },
+      });
+      return { kind: 'updated' as const, supplier, from: existing.status };
+    });
+
+    if (transition.kind === 'not_found') return res.status(404).json({ ok: false, error: 'Not found' } satisfies ApiResponse);
+    if (transition.kind === 'invalid_transition') {
+      return res.status(409).json({ ok: false, error: `Недопустимый переход: ${transition.from} → ${target}` } satisfies ApiResponse);
     }
-    const allowed = STATUS_TRANSITIONS[existing.status] || [];
-    if (!allowed.includes(target)) {
+    if (transition.kind === 'documents_unverified') {
       return res.status(409).json({
         ok: false,
-        error: `Недопустимый переход: ${existing.status} → ${target}`,
+        code: 'SUPPLIER_DOCUMENTS_NOT_VERIFIED',
+        error: 'Нельзя подтвердить компанию, пока каждый документ не проверен платформой',
       } satisfies ApiResponse);
     }
-    if (existing.status === 'documents_review' && target === 'verified') {
-      const documents = await prisma.supplierDocument.findMany({
-        where: { supplierId: existing.id },
-        select: { verified: true },
+    if (transition.kind === 'updated') {
+      publish('supplier.status_changed', {
+        supplierId: transition.supplier.id,
+        from: transition.from,
+        to: target,
+        status: target,
+        userId: req.user?.id,
       });
-      if (!areSupplierDocumentsVerified(documents)) {
-        return res.status(409).json({
-          ok: false,
-          code: 'SUPPLIER_DOCUMENTS_NOT_VERIFIED',
-          error: 'Нельзя подтвердить компанию, пока каждый документ не проверен платформой',
-        } satisfies ApiResponse);
-      }
     }
-    const supplier = await prisma.supplier.update({
-      where: { id: existing.id },
-      data: { status: target },
-    });
-    publish('supplier.status_changed', {
-      supplierId: supplier.id,
-      from: existing.status,
-      to: target,
-      status: target,
-      userId: req.user?.id,
-    });
-    return res.json({ ok: true, data: supplier } satisfies ApiResponse);
+    return res.json({ ok: true, data: transition.supplier } satisfies ApiResponse);
   } catch (error) {
     console.error('Ops supplier status error:', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Ошибка' } satisfies ApiResponse);
@@ -136,18 +148,17 @@ opsSuppliersRouter.patch('/:id/documents/:documentId/verification', async (req: 
     const supplierId = String(req.params.id || '');
     const documentId = String(req.params.documentId || '');
     const result = await prisma.$transaction(async (tx) => {
+      // Serialize document verification against status promotion and supplier document changes.
+      await tx.$queryRawUnsafe<Array<{ id: string }>>(
+        'SELECT "id" FROM "suppliers" WHERE "id" = $1 FOR UPDATE',
+        supplierId,
+      );
       const supplier = await tx.supplier.findUnique({
         where: { id: supplierId },
         select: { id: true, status: true },
       });
       if (!supplier) return { kind: 'supplier_not_found' as const };
       if (supplier.status !== 'documents_review') return { kind: 'not_in_review' as const };
-
-      // Serialize document verification against other review actions for this company.
-      await tx.$queryRawUnsafe<Array<{ id: string }>>(
-        'SELECT "id" FROM "suppliers" WHERE "id" = $1 FOR UPDATE',
-        supplierId,
-      );
 
       const document = await tx.supplierDocument.findFirst({
         where: { id: documentId, supplierId },

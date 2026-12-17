@@ -399,25 +399,43 @@ opsHubRouter.post('/automations/advance-supplier-reviews', async (req: AuthReque
     if (autoVerify) {
       const reviewed = await prisma.supplier.findMany({
         where: { status: 'documents_review' },
-        include: { documents: { select: { verified: true } } },
+        select: { id: true },
       });
-      const ready = reviewed.filter((supplier) => areSupplierDocumentsVerified(supplier.documents));
-      if (ready.length) {
-        await prisma.supplier.updateMany({
-          where: { id: { in: ready.map((supplier) => supplier.id) }, status: 'documents_review' },
-          data: { status: 'verified' },
-        });
-        for (const supplier of ready) {
-          publish('supplier.status_changed', {
-            supplierId: supplier.id,
-            status: 'verified',
-            from: 'documents_review',
-            to: 'verified',
-            userId: req.user?.id,
+      const verifiedIds: string[] = [];
+      for (const candidate of reviewed) {
+        const approved = await prisma.$transaction(async (tx) => {
+          await tx.$queryRawUnsafe<Array<{ id: string }>>(
+            'SELECT "id" FROM "suppliers" WHERE "id" = $1 FOR UPDATE',
+            candidate.id,
+          );
+          const supplier = await tx.supplier.findUnique({
+            where: { id: candidate.id },
+            select: { status: true },
           });
-        }
+          if (!supplier || supplier.status !== 'documents_review') return false;
+          const documents = await tx.supplierDocument.findMany({
+            where: { supplierId: candidate.id },
+            select: { verified: true },
+          });
+          if (!areSupplierDocumentsVerified(documents)) return false;
+          await tx.supplier.update({
+            where: { id: candidate.id },
+            data: { status: 'verified' },
+          });
+          return true;
+        });
+        if (approved) verifiedIds.push(candidate.id);
       }
-      verified = ready.length;
+      for (const supplierId of verifiedIds) {
+        publish('supplier.status_changed', {
+          supplierId,
+          status: 'verified',
+          from: 'documents_review',
+          to: 'verified',
+          userId: req.user?.id,
+        });
+      }
+      verified = verifiedIds.length;
     }
 
     return res.json({

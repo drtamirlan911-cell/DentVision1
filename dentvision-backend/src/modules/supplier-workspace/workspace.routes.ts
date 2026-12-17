@@ -218,7 +218,15 @@ supplierWorkspaceRouter.post('/documents', requireSupplierWrite, async (req: Aut
 
   try {
     const supplierId = req.user!.supplierId!;
-    const doc = await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe<Array<{ id: string; status: string }>>(
+        'SELECT "id", "status" FROM "suppliers" WHERE "id" = $1 FOR UPDATE',
+        supplierId,
+      );
+      const supplier = await tx.supplier.findUnique({ where: { id: supplierId }, select: { status: true } });
+      if (!supplier) return { kind: 'supplier_not_found' as const };
+      if (!['pending', 'documents_review'].includes(supplier.status)) return { kind: 'profile_locked' as const };
+
       const created = await tx.supplierDocument.create({
         data: { supplierId, type: parsed.data.type, url: parsed.data.url },
         select: { id: true, type: true, url: true, verified: true, createdAt: true },
@@ -231,9 +239,11 @@ supplierWorkspaceRouter.post('/documents', requireSupplierWrite, async (req: Aut
         details: { supplierId, type: created.type },
         ip: req.ip || req.socket?.remoteAddress,
       }, tx);
-      return created;
+      return { kind: 'created' as const, document: created };
     });
-    return res.status(201).json({ ok: true, data: doc } satisfies ApiResponse);
+    if (result.kind === 'supplier_not_found') return res.status(404).json({ ok: false, error: 'Поставщик не найден' } satisfies ApiResponse);
+    if (result.kind === 'profile_locked') return res.status(409).json({ ok: false, error: 'Документы компании нельзя изменить после подтверждения. Обратитесь в поддержку.' } satisfies ApiResponse);
+    return res.status(201).json({ ok: true, data: result.document } satisfies ApiResponse);
   } catch (error) {
     console.error('[supplier-workspace] document create failed:', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось добавить документ компании' } satisfies ApiResponse);
@@ -249,11 +259,19 @@ supplierWorkspaceRouter.delete('/documents/:documentId', requireSupplierWrite, a
   try {
     const supplierId = req.user!.supplierId!;
     const result = await prisma.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe<Array<{ id: string; status: string }>>(
+        'SELECT "id", "status" FROM "suppliers" WHERE "id" = $1 FOR UPDATE',
+        supplierId,
+      );
+      const supplier = await tx.supplier.findUnique({ where: { id: supplierId }, select: { status: true } });
+      if (!supplier) return { kind: 'supplier_not_found' as const };
+      if (supplier.status !== 'pending') return { kind: 'review_locked' as const };
+
       const document = await tx.supplierDocument.findFirst({
         where: { id: documentId, supplierId },
         select: { id: true, type: true },
       });
-      if (!document) return null;
+      if (!document) return { kind: 'document_not_found' as const };
 
       const removed = await tx.supplierDocument.deleteMany({
         where: { id: document.id, supplierId },
@@ -268,11 +286,13 @@ supplierWorkspaceRouter.delete('/documents/:documentId', requireSupplierWrite, a
         details: { supplierId, type: document.type },
         ip: req.ip || req.socket?.remoteAddress,
       }, tx);
-      return document;
+      return { kind: 'removed' as const, document };
     });
 
-    if (!result) return res.status(404).json({ ok: false, error: 'Документ не найден в этой компании' } satisfies ApiResponse);
-    return res.json({ ok: true, data: { id: result.id, removed: true } } satisfies ApiResponse);
+    if (result.kind === 'supplier_not_found') return res.status(404).json({ ok: false, error: 'Поставщик не найден' } satisfies ApiResponse);
+    if (result.kind === 'document_not_found') return res.status(404).json({ ok: false, error: 'Документ не найден в этой компании' } satisfies ApiResponse);
+    if (result.kind === 'review_locked') return res.status(409).json({ ok: false, error: 'Во время проверки документы нельзя удалять. Дождитесь решения платформы.' } satisfies ApiResponse);
+    return res.json({ ok: true, data: { id: result.document.id, removed: true } } satisfies ApiResponse);
   } catch (error) {
     console.error('[supplier-workspace] document removal failed:', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось удалить документ компании' } satisfies ApiResponse);
