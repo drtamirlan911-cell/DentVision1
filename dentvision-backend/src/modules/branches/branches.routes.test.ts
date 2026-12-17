@@ -7,6 +7,18 @@ describe('branch route authorization contract', () => {
   it('uses organization-aware branch persistence fields', () => {
     expect(source).toContain('organization_id'); expect(source).toContain('clinic_id'); expect(source).toContain('organizationId');
   });
+  it('resolves a unique legacy partner entity ID to the canonical Organization before listing branches', () => {
+    const start = source.indexOf("branchesRouter.get('/',");
+    const end = source.indexOf("branchesRouter.", start + 1);
+    const route = source.slice(start, end);
+    expect(route).toContain('prisma.organization.findUnique({');
+    expect(route).toContain('where: { originalId: organizationId, archivedAt: null }');
+    expect(route).toContain('if (legacyOrganizations.length > 1)');
+    expect(route).toContain('organizationMembership(req.user!.id, resolvedOrganizationId)');
+    expect(route).toContain('resolveUserPermissions(req.user!.id, resolvedOrganizationId, roleKey)');
+    expect(route).toContain('WHERE "organization_id" = ${resolvedOrganizationId}');
+  });
+
   it('uses every universal branch assignment instead of only the first branch', () => {
     expect(source).toContain('req.user?.branchIds ?? []');
     expect(source).toContain('ANY');
