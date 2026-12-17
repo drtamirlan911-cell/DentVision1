@@ -97,6 +97,7 @@ test.describe('Partner operational lifecycle', () => {
   let medicalLabOriginalEcosystemVisible: boolean | null = null;
   let dentalLabOwnerToken = '';
   let fixtureDentalLabId = '';
+  let fixtureDentalLabOrganizationId = '';
   let fixtureAlternativeDentalLabId = '';
   let alternativeDentalLabOwnerToken = '';
   let dentalTechnicianId = '';
@@ -345,6 +346,20 @@ test.describe('Partner operational lifecycle', () => {
     const medicalLabTeamRows = (await medicalLabTeam.json()).data || [];
     expect(medicalLabTeamRows.some((member: any) => member.userId === labOwnerId && member.isOwner === true)).toBe(true);
 
+    const superadminMedicalLabTeam = await api.get(
+      `${BASE}/api/lab-orders/medical-laboratory/team?organizationId=${encodeURIComponent(fixtureLabOrganizationId)}`,
+      { headers: auth(superadminToken) },
+    );
+    expect(superadminMedicalLabTeam.status(), await superadminMedicalLabTeam.text()).toBe(200);
+    const superadminMedicalLabRows = (await superadminMedicalLabTeam.json()).data || [];
+    expect(superadminMedicalLabRows.some((member: any) => member.userId === labOwnerId && member.isOwner === true)).toBe(true);
+
+    const foreignMedicalLabTeam = await api.get(
+      `${BASE}/api/lab-orders/medical-laboratory/team?organizationId=${encodeURIComponent(fixtureLabOrganizationId)}`,
+      { headers: auth(ownerToken) },
+    );
+    expect(foreignMedicalLabTeam.status()).toBe(403);
+
     const dentalLabOwner = await createTestUser({ email: `dental-lab-owner-${Date.now()}@test.dentvision`, firstName: 'Dental Lab', lastName: 'Owner' });
     const dentalLabBaseToken = await login(api, dentalLabOwner.email);
     const dentalLabOnboard = await api.post(`${BASE}/api/organizations/self-service`, {
@@ -361,6 +376,7 @@ test.describe('Partner operational lifecycle', () => {
     expect(dentalLabClaims.role).toBe('DENTAL_LAB_OWNER');
     expect(dentalLabClaims.organizationType).toBe('LABORATORY');
     expect(dentalLabClaims.organizationId).toBeTruthy();
+    fixtureDentalLabOrganizationId = dentalLabClaims.organizationId!;
     // Synthetic E2E database only: mirror the canonical approved state after
     // owner and platform signatures. Production approval remains enforced by
     // the organization verification endpoint and its published legal documents.
@@ -2298,6 +2314,21 @@ test.describe('Partner operational lifecycle', () => {
     const dentalLabTeamRows = (await team.json()).data || [];
     expect(dentalLabTeamRows.some((member: any) => member.id === dentalTechnicianId)).toBe(true);
     expect(dentalLabTeamRows.some((member: any) => member.isOwner === true)).toBe(true);
+
+    const superadminDentalLabTeam = await api.get(
+      `${BASE}/api/lab-orders/platform/team?organizationId=${encodeURIComponent(fixtureDentalLabOrganizationId)}`,
+      { headers: auth(superadminToken) },
+    );
+    expect(superadminDentalLabTeam.status(), await superadminDentalLabTeam.text()).toBe(200);
+    const superadminDentalLabRows = (await superadminDentalLabTeam.json()).data || [];
+    expect(superadminDentalLabRows.some((member: any) => member.id === dentalTechnicianId)).toBe(true);
+    expect(superadminDentalLabRows.some((member: any) => member.isOwner === true)).toBe(true);
+
+    const foreignDentalLabTeam = await api.get(
+      `${BASE}/api/lab-orders/platform/team?organizationId=${encodeURIComponent(fixtureDentalLabOrganizationId)}`,
+      { headers: auth(ownerToken) },
+    );
+    expect(foreignDentalLabTeam.status()).toBe(403);
 
     const technician = await api.patch(`${BASE}/api/lab-orders/platform/orders/${order.id}/technician`, {
       headers: auth(dentalLabOwnerToken),
