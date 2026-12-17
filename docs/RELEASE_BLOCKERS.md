@@ -1,5 +1,17 @@
 # Current release decision — 2026-12-15
 
+
+## 2026-12-17 — RB-038 Academy lecturer cross-organization privilege escalation
+
+- **Status: OPEN / P0.** Remediation is proposed in draft PR #371, branch `security/academy-lecturer-permission-boundary-20261217`, exact HEAD `1ea43c947217145abb7bf230ad7a74a37f5c27f9`. Do not close this blocker or deploy the fix until exact-head backend tests, E2E, Quality Gate and release review pass.
+- **Root cause:** Academy invitation acceptance attaches an organization-scoped PersonRole `lecturer`; the seeded `lecturer` role included `academy.manage`. Academy registry create/update/delete and lecturer level/verification APIs required only that permission and did not bind the target Academy or Lecturer to the caller's active Academy. A lecturer invited to one Academy could therefore perform platform-wide registry operations against unrelated Academies and lecturers.
+- **Second entry point:** `POST /api/lecturer/register` accepted a caller-supplied `academyId` and created the lecturer profile plus scoped PersonRole through `syncPersonFromLecturer`, bypassing the Academy owner's invitation flow.
+- **Proposed fix:** keep the existing lecturer role but reduce its seeded permission list to `academy.read`; the existing permission reconciliation deletes stale `academy.manage` role-permission links. Reject any non-empty caller-supplied Academy ID before profile/wallet writes and create independent self-registered profiles with `academyId: null`. Keep the explicit owner invitation flow and owner-specific Academy team routes intact.
+- **Role boundary:** `SUPERADMIN` retains the global wildcard and platform registry governance. `PLATFORM_OWNER` remains a distinct role; neither role nor any Academy owner role is deleted or merged by this change.
+- **Tests added:** scoped permission resolver unit test; backend source-contract tests for lecturer role, invitation acceptance and self-registration; E2E negative checks that the seeded invited lecturer retains access to their own lecturer profile but is denied Academy create/update and lecturer-level verification. E2E uses empty/unknown targets to avoid changing business records.
+- **Safety:** no production DB seed, migration, business-data mutation, deployment or secret change was executed. Once approved and deployed, the normal backend permission seeder is expected to revoke the stale role grant; verify role-permission counts and a negative production-safe authorization probe during the release window.
+
+
 ## Exact PR merge-candidate verification
 
 - PR #364 source HEAD `e50926da61b1709960db259f133cc5f90fdbafd2`; tested merge candidate `ea0eec13dd4dc6a32d05e0695b1c80936833912c` from `refs/pull/364/merge`, based on main `9a60b707f431a69fb8964f8b419cf49c4e80a903`.
