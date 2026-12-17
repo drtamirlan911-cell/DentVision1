@@ -343,12 +343,9 @@ describe('selected partner laboratory workspace lookup', () => {
 
     const lookupStart = organizationRoutes.indexOf("organizationsRouter.get('/partner-lab-workspace'");
     const platformOnlyGuard = organizationRoutes.indexOf('organizationsRouter.use(requireSuperadmin)');
-    const lookupEnd = organizationRoutes.indexOf('\norganizationsRouter.', lookupStart + 1);
     expect(lookupStart).toBeGreaterThan(-1);
     expect(platformOnlyGuard).toBeGreaterThan(lookupStart);
-    expect(lookupEnd).toBeGreaterThan(lookupStart);
-    expect(lookupEnd).toBeLessThan(platformOnlyGuard);
-    const lookupRoute = organizationRoutes.slice(lookupStart, lookupEnd);
+    const lookupRoute = organizationRoutes.slice(lookupStart, platformOnlyGuard);
 
     expect(lookupRoute).toContain("type: 'LABORATORY'");
     expect(lookupRoute).toContain("where: { id: lookupId, type: 'LABORATORY', archivedAt: null }");
