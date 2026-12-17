@@ -1,5 +1,13 @@
 # Current release decision — 2026-12-16
 
+## 2026-12-17 — RB-040 supplier workspace visual acceptance evidence
+
+- **Status: OPEN / P2 verification gap.** The candidate now adds supplier owner/manager/seller to the same specialist partner acceptance matrix used for diagnostic and laboratory workspaces. Close only after exact-head E2E passes and actual screenshots are visually reviewed at desktop, tablet and mobile widths.
+- **Root cause:** the general role screenshot test navigated authenticated supplier users back to the DentVision AI landing page before capturing `roles/supplier-*/role-*.png`. Supplier delivery authorization was tested separately, and supplier backend team/payout/returns have contract coverage, but no dedicated actual supplier workspace screenshot was part of the specialist partner artifact set.
+- **Correction:** `e2e/tests/role-design-gate.spec.ts` now opens `/supplier?tab=sales` for owner, manager and seller; asserts the real `Кабинет поставщика` heading; checks team/finance/delivery navigation boundaries; visits the owner team screen; and writes role-specific screenshots/runtime evidence on desktop 1280, tablet 820 and mobile 390.
+- **Acceptance:** inspect the produced evidence; verify there is no horizontal overflow, clipped primary action, inaccessible mobile drawer, console/API error or unauthorized tab rendering. Existing supplier end-to-end lifecycle and contract tests remain required.
+
+
 ## 2026-12-17 — RB-039 Academy lecturer directory/document disclosure
 
 - **Status: OPEN / P1.** The read endpoints have been restricted in the integrated candidate PR #370; exact-head backend and E2E verification is pending.
