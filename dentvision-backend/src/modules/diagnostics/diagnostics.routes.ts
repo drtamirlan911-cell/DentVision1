@@ -1213,6 +1213,8 @@ diagnosticsRouter.get('/centers/:id/worklist/staff', async (req: AuthRequest, re
     if (organizationId && memberUserIds.length) {
       const canonicalAssignments = await prisma.personRole.findMany({
         where: {
+          scopeType: 'organization',
+          scopeId: organizationId,
           person: { organizationId, userId: { in: memberUserIds } },
         },
         select: {
