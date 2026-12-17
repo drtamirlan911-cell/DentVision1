@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { areSupplierDocumentsVerified } from './supplierDocumentVerification.js';
 
-const validDocument = (overrides: Record<string, unknown> = {}) => ({
+type TestDocument = { verified: boolean; type: string; url: string };
+
+const validDocument = (overrides: Partial<TestDocument> = {}): TestDocument => ({
   verified: true,
   type: 'registration_certificate',
   url: 'https://files.example.kz/company/registration.pdf',
