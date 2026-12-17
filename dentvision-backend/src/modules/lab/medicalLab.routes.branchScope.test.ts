@@ -86,6 +86,20 @@ describe('medical lab branch isolation contract', () => {
     expect(teamRoute).not.toContain('req.body.labId');
   });
 
+  it('allows Super Admin to read only the selected active medical laboratory roster', () => {
+    const teamStart = source.indexOf("medicalLabLifecycleRouter.get('/team'");
+    const teamEnd = source.indexOf("medicalLabLifecycleRouter.get('/assignment-candidates'", teamStart);
+    const teamRoute = source.slice(teamStart, teamEnd);
+    expect(teamRoute).toContain("req.user?.role === 'SUPERADMIN'");
+    expect(teamRoute).toContain('id: requestedOrganizationId');
+    expect(teamRoute).toContain("type: 'LABORATORY'");
+    expect(teamRoute).toContain("originalType: 'Laboratory'");
+    expect(teamRoute).toContain("settings.laboratoryType || '').trim().toUpperCase() !== 'MEDICAL_LAB'");
+    expect(teamRoute).toContain('teamScope = { kind: \'organization\' }');
+    expect(teamRoute).toContain('active: true');
+    expect(teamRoute).toContain("permissionPolicy.denied.includes('staff.read')");
+  });
+
   it('exposes medical-lab finance only through the active laboratory role capabilities', () => {
     expect(source).toContain("medicalLabLifecycleRouter.get('/capabilities'");
     expect(source).toContain("medicalLabLifecycleRouter.get('/finance'");
