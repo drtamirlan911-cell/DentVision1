@@ -91,3 +91,45 @@ The inventory classifies every table as requiring manual review; it never propos
 **Verification qualification:** the earlier exact-head `e7f1dae` CI run was cancelled while E2E was still running because newer commits superseded it; frontend lint, backend lint, build, Quality Gate, RB-034 and the automatic Android CI job completed successfully on that SHA. This does not certify the new RLS files; their exact-head checks are queued on the current PR head and must finish before the slice is accepted.
 
 **RB-041 remains OPEN / P0.** Runtime role identity, restricted role and separate migration URL, transaction-local context propagation, the full 206-table ownership sign-off, table-specific policies, direct-SQL positive/negative tests, staging rehearsal and controlled rollout remain outstanding. `main` remains unchanged; PR #355 and its backup remain preserved.
+
+
+## 2026-12-18 — supplier document governance and marketplace privacy hardening
+
+**Current work branch:** PR #370, `audit/commercial-readiness-20261217`.  
+**Current code checkpoint before this documentation update:** `60508601822f5e9b7d404da9cff42270fcd2397b`.  
+**Production changes:** none. `main` remains unchanged.
+
+### Delivered in the supplier workflow
+
+1. Added a company document registry in the supplier profile. Only active supplier owners/managers can list, add, or remove entries. Seller-role UI shows no document URLs or mutation controls; API also enforces the role, so hiding the UI is not the security boundary.
+2. Document types are allow-listed (`registration_certificate`, `tax_certificate`, `bank_details`, `license`, `contract`, `other`). URLs must be concrete HTTPS resources, without embedded credentials, localhost/local/intranet hosts, or IP-address hosts. The parser does not fetch a submitted URL. Browser rendering applies the same link restrictions and opens in a new tab with `noopener noreferrer`.
+3. Removed document URLs from the shared `GET /api/supplier/me` response. List/add/delete responses are scoped to the active supplier ID. Create/remove operations write audit events without placing the URL itself in the audit payload.
+4. Added a SUPERADMIN-only Platform Ops document-review action. The reviewer opens a document link and explicitly marks each entry verified/unverified. These actions write audit events.
+5. Both direct status promotion and the bulk auto-review path require at least one document, every document explicitly verified, and every stored document still passing the current type/URL validator. The same rule applies to all paths that attempt to move a supplier into `verified`, including resume from `suspended`.
+6. Supplier document review, verification, status promotion, and document add/remove serialize on the supplier row inside a transaction. After `documents_review` begins, owners/managers cannot delete documents; new documents can be added but must also be reviewed. After verification starts/completes, legal identity fields are locked.
+7. Legal identity fields (`name`, BIN, legal address, contact person) may change only while status is `pending`. Unchanged form submissions remain allowed during review, and operational contact/city fields remain separate. This prevents reviewed evidence from silently becoming stale.
+8. Fixed Platform Ops enum normalization: Prisma supplier statuses are lower-case, while the hidden ops UI uses uppercase display keys. The UI normalizes data for rendering and the API serializes transition payloads back to lower-case. The server normalizes request values as a defensive boundary.
+9. Replaced marketplace supplier list/detail and shop supplier discovery with explicit Prisma field projections. Public responses omit legal identity, bank details, delivery credentials, members and documents; the marketplace directory lists only active, verified/official-partner suppliers. The Platform Ops detail route remains separately protected.
+10. Added read-only public/workspace projections, parser/URL tests, verification-gate tests, legal identity policy tests, Platform Ops contract tests, and E2E role acceptance for owner/manager/seller document visibility.
+
+### Storage limitation — not represented as completed upload
+
+Render service environment metadata currently shows no `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, or `S3_ENDPOINT` variables. Therefore this slice is a protected registry of externally hosted HTTPS document links, **not a binary PDF/image upload feature**. No S3 environment values were created or changed. A real upload flow still requires configured object storage, private bucket ACL, server-issued upload/download URLs, content-type/size validation, malware scanning, retention policy and staging acceptance.
+
+### Verification status at this checkpoint
+
+The current exact-head CI was still running when this document was updated. Earlier pre-supplier commit `b38d1553c72a3010b591406b566f61ee787a9ff9` passed frontend lint, backend lint, TypeScript/build, Unit Tests, E2E, Quality Gate and RB-034, but that result does **not** certify the newer supplier document/security changes. For the supplier changes, accept only the newest exact-head run after this documentation commit. Do not merge based on the older green run.
+
+### Still open
+
+- RB-041 database tenant isolation remains P0/open: 206 tables have no RLS; runtime DB role remains unverified; no staging branch; no role split, table-by-table RLS, direct SQL negative matrix or staging rehearsal has been deployed.
+- RB-035 full authorization matrix remains open.
+- RB-042 dependency vulnerabilities remain open; use compatibility-tested updates, not blanket major upgrades.
+- Branch protection/governance RB-033 remains open.
+- WebKit/CORS/WebSocket evidence and production role grant verification remain open.
+- Supplier binary upload remains open because S3 is not configured.
+- Supplier legal verification still requires real platform review of the external document content; URL syntax alone is not proof of authenticity.
+- Full operational acceptance remains outstanding for payments/Kaspi, fiscal/legal flows, DICOM/PACS/LIS integrations, refunds/payouts and recovery/backup.
+- Android APK/device acceptance remains excluded by the user.
+
+**Decision:** PR #370 remains open and unmerged. Do not merge to `main` until current exact-head CI/E2E are green and the open P0 release blockers are explicitly closed. PR #355 remains preserved on its recovery branch.
