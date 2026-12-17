@@ -769,4 +769,15 @@ describe('diagnostics route contract', () => {
     expect(worklistUi).toContain('amendDiagnosticResult');
   });
 
+
+  it('exposes canonical diagnostic-center ownership in the scoped team roster', () => {
+    const start = source.indexOf("diagnosticsRouter.get('/centers/:id/worklist/staff'");
+    const end = source.indexOf("\n});", start);
+    const route = source.slice(start, end);
+    expect(route).toContain("isPartnerOrganizationOwnerRole(assignment.role.key, 'DIAGNOSTIC_CENTER')");
+    expect(route).toContain('isOwner: canonicalOwnerUserIds.has(member.userId)');
+    expect(route).toContain('role: member.role');
+    expect(teamUi).toContain('!member.isOwner');
+  });
+
 });
