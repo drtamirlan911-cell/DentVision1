@@ -32,6 +32,12 @@ export function canChangeOrganizationMemberRoles(roleKey: unknown): boolean {
 }
 
 
+/** Canonical partner admin role aliases are equivalent to legacy `admin` in row actions. */
+export function isOrganizationAdministratorRole(roleKey: unknown): boolean {
+  const normalized = String(roleKey ?? '').trim().toLowerCase().replace(/\./g, '_');
+  return normalized === 'admin' || normalized === 'org_admin' || /_admin$/.test(normalized);
+}
+
 /**
  * Only an organization owner/admin can remove partner team members.
  * Platform SUPERADMIN can issue invitations but is not implicitly a member.
