@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isMedicalLabAssignmentRole, medicalLabAssignmentRoleForWorkspaceRole, medicalLabRoleAllows, medicalLabCanManageFinance, medicalLabEffectiveCapabilities, medicalLabOrderAcceptsPayment, medicalLabRolesForWorkspace, resolveMedicalLabDirectIntakeScope, resolveMedicalLabOrderAccessScope, selectUniqueMedicalLabMembershipId } from './medicalLabAccess.js';
+import { isMedicalLabAssignmentRole, medicalLabAssignmentRoleForWorkspaceRole, medicalLabRoleAllows, medicalLabCanManageFinance, medicalLabEffectiveCapabilities, medicalLabOrderAcceptsPayment, medicalLabRolesForWorkspace, resolveMedicalLabDirectIntakeScope, resolveMedicalLabOrderAccessScope, resolveMedicalLabTeamAccessScope, selectUniqueMedicalLabMembershipId } from './medicalLabAccess.js';
 
 describe('medical laboratory scoped role capabilities', () => {
   it('applies individual finance ALLOW and DENY overrides after the role baseline', () => {
@@ -98,6 +98,37 @@ describe('medical laboratory scoped role capabilities', () => {
     expect(medicalLabRoleAllows(['OWNER', 'LAB', 'doctor'], 'result.verify')).toBe(false);
     expect(medicalLabRolesForWorkspace(['MEDICAL_LAB_TECHNICIAN', 'doctor', 'medical_lab_technician']))
       .toEqual(['medical_lab_technician']);
+  });
+});
+
+describe('medical laboratory team directory scope', () => {
+  it('grants the full roster only to owner and admin roles', () => {
+    expect(resolveMedicalLabTeamAccessScope(['medical_lab_owner'], null)).toEqual({ kind: 'organization' });
+    expect(resolveMedicalLabTeamAccessScope(['medical_lab_admin'], 'branch-a')).toEqual({ kind: 'organization' });
+  });
+
+  it('limits a manager to the selected active branch', () => {
+    expect(resolveMedicalLabTeamAccessScope(['medical_lab_manager'], 'branch-a'))
+      .toEqual({ kind: 'branch', branchId: 'branch-a' });
+    expect(resolveMedicalLabTeamAccessScope(['medical_lab_manager'], null)).toEqual({ kind: 'denied' });
+  });
+
+  it('does not let a quality role widen a branch manager roster', () => {
+    expect(resolveMedicalLabTeamAccessScope(['medical_lab_manager', 'medical_lab_quality'], 'branch-a'))
+      .toEqual({ kind: 'branch', branchId: 'branch-a' });
+  });
+
+  it('keeps assigned specialists and non-manager roles out of the team directory', () => {
+    for (const role of ['medical_lab_quality', 'medical_lab_finance', 'medical_lab_validator', 'medical_lab_doctor', 'medical_lab_technician']) {
+      expect(resolveMedicalLabTeamAccessScope([role], 'branch-a')).toEqual({ kind: 'denied' });
+    }
+  });
+
+  it('normalizes dotted role aliases before resolving team scope', () => {
+    expect(medicalLabRolesForWorkspace(['MEDICAL_LAB.MANAGER', 'medical_lab.quality']))
+      .toEqual(['medical_lab_manager', 'medical_lab_quality']);
+    expect(resolveMedicalLabTeamAccessScope(['medical_lab.manager'], 'branch-a'))
+      .toEqual({ kind: 'branch', branchId: 'branch-a' });
   });
 });
 
