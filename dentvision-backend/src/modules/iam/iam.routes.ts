@@ -778,8 +778,14 @@ async function getActiveManageablePartnerOrganization(req: AuthRequest, res: any
         || effectivePermissions.includes('staff.manage');
     }
   }
+  if (allowed && organization.type === 'EMPLOYER' && req.user!.role !== 'SUPERADMIN') {
+    const effectivePermissions = await resolveUserPermissions(req.user!.id, organization.id);
+    allowed = effectivePermissions.includes('*') || effectivePermissions.includes('jobs.manage');
+  }
   if (!allowed) {
-    res.status(403).json({ ok: false, error: 'Управлять сотрудниками может только владелец или администратор организации с разрешением staff.write' } satisfies ApiResponse);
+    res.status(403).json({ ok: false, error: organization.type === 'EMPLOYER'
+      ? 'Управлять командой работодателя можно только с эффективным разрешением jobs.manage'
+      : 'Управлять сотрудниками может только владелец или администратор организации с разрешением staff.write' } satisfies ApiResponse);
     return null;
   }
   return organization;
@@ -917,15 +923,18 @@ iamRouter.patch('/members/:userId/role', async (req: AuthRequest, res) => {
     if (!actor || !actorIsOwner) {
       return res.status(403).json({ ok: false, error: 'Изменять роли сотрудников может только владелец организации' } satisfies ApiResponse);
     }
-    if (organization.type !== 'EMPLOYER') {
-      const actorPermissions = await resolveUserPermissions(
-        req.user!.id,
-        organization.id,
-        actorOwnerState.hasCanonicalAssignments ? undefined : String(actor?.role || '').trim().toUpperCase(),
-      );
-      if (!actorPermissions.includes('*') && !actorPermissions.includes('staff.manage')) {
-        return res.status(403).json({ ok: false, error: 'Для изменения ролей требуется эффективное право staff.manage' } satisfies ApiResponse);
-      }
+    const roleManagementPermission = organization.type === 'EMPLOYER' ? 'jobs.manage' : 'staff.manage';
+    const actorPermissions = await resolveUserPermissions(
+      req.user!.id,
+      organization.id,
+      organization.type === 'EMPLOYER' || actorOwnerState.hasCanonicalAssignments
+        ? undefined
+        : String(actor?.role || '').trim().toUpperCase(),
+    );
+    if (!actorPermissions.includes('*') && !actorPermissions.includes(roleManagementPermission)) {
+      return res.status(403).json({ ok: false, error: organization.type === 'EMPLOYER'
+        ? 'Для изменения ролей работодателя требуется эффективное право jobs.manage'
+        : 'Для изменения ролей требуется эффективное право staff.manage' } satisfies ApiResponse);
     }
     if (!isOrganizationMemberRoleAllowed(organization, requestedRole)) {
       return res.status(400).json({ ok: false, error: 'Эта роль не поддерживается данным типом организации' } satisfies ApiResponse);
