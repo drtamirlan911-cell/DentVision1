@@ -1,7 +1,7 @@
 # Все версии закреплены явно. Ничего экспериментального: только стабильные
 # релизы Android Gradle Plugin, Kotlin, Compose, Retrofit и OkHttp.
 [versions]
-agp = "8.7.3"
+agp = "8.12.2"
 kotlin = "2.0.21"
 coreKtx = "1.13.1"
 lifecycle = "2.8.7"
