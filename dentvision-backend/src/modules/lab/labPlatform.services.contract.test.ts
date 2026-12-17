@@ -61,6 +61,8 @@ describe('dental-lab canonical owner roster contract', () => {
     const end = routes.indexOf("labPlatformRouter.post('/assign'", start);
     const teamRoute = routes.slice(start, end);
     expect(teamRoute).toContain("isPartnerOrganizationOwnerRole(assignment.role.key, 'DENTAL_LAB')");
+    expect(teamRoute).toContain('canonicalAssignedUserIds.add(userId)');
+    expect(teamRoute).toContain('canonicalAssignedUserIds.has(m.userId)');
     expect(teamRoute).toContain('isOwner: canonicalOwnerUserIds.has(m.userId)');
     expect(teamRoute).toContain('role: m.role');
   });
