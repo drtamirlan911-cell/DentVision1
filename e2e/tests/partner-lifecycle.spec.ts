@@ -954,6 +954,24 @@ test.describe('Partner operational lifecycle', () => {
         isDefault: false,
       },
     });
+    // Super Admin selects a diagnostic centre from the legacy catalogue ID,
+    // while branch records are keyed by the canonical Organization ID.
+    const legacyIdBranchDirectory = await api.get(
+      `${BASE}/api/branches?organizationId=${encodeURIComponent(centerId)}`,
+      { headers: auth(superadminToken) },
+    );
+    expect(legacyIdBranchDirectory.status(), await legacyIdBranchDirectory.text()).toBe(200);
+    const legacyIdBranches = (await legacyIdBranchDirectory.json()).data || [];
+    expect(legacyIdBranches.map((branch: any) => branch.id)).toContain(secondaryBranch.id);
+
+    const canonicalIdBranchDirectory = await api.get(
+      `${BASE}/api/branches?organizationId=${encodeURIComponent(centerOrganization!.id)}`,
+      { headers: auth(superadminToken) },
+    );
+    expect(canonicalIdBranchDirectory.status(), await canonicalIdBranchDirectory.text()).toBe(200);
+    const canonicalIdBranches = (await canonicalIdBranchDirectory.json()).data || [];
+    expect(canonicalIdBranches.map((branch: any) => branch.id)).toContain(secondaryBranch.id);
+
     const secondaryManagerUser = await createTestUser({
       email: `diagnostic-manager-secondary-${randomUUID()}@test.dentvision`,
       firstName: 'E2E',
