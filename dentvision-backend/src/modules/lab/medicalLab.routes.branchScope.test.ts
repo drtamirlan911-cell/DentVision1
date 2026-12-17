@@ -68,7 +68,7 @@ describe('medical lab branch isolation contract', () => {
 
   it('scopes the team directory to the active laboratory and staff.read role', () => {
     const teamStart = source.indexOf("medicalLabLifecycleRouter.get('/team'");
-    const teamEnd = source.indexOf("medicalLabLifecycleRouter.get('/finance'", teamStart);
+    const teamEnd = source.indexOf("medicalLabLifecycleRouter.get('/assignment-candidates'", teamStart);
     const teamRoute = source.slice(teamStart, teamEnd);
     expect(teamRoute).toContain("medicalLabRoleAllows(roleKeys, 'staff.read')");
     expect(teamRoute).toContain('resolveUserPermissionPolicy(req.user.id, req.user.organizationId)');
@@ -107,7 +107,7 @@ describe('medical lab branch isolation contract', () => {
 
   it('marks canonical medical-lab owners in the visible team roster', () => {
     const start = source.indexOf("medicalLabLifecycleRouter.get('/team'");
-    const end = source.indexOf("medicalLabLifecycleRouter.get('/finance'", start);
+    const end = source.indexOf("medicalLabLifecycleRouter.get('/assignment-candidates'", start);
     const teamRoute = source.slice(start, end);
     expect(teamRoute).toContain("isPartnerOrganizationOwnerRole(assignment.role.key, 'MEDICAL_LAB')");
     expect(teamRoute).toContain('canonicalAssignedUserIds.add(userId)');
@@ -115,7 +115,9 @@ describe('medical lab branch isolation contract', () => {
     expect(teamRoute).toContain("assignment.scopeType === 'organization'");
     expect(teamRoute).toContain('assignment.scopeId === organizationId');
     expect(teamRoute).toContain('canonicalAssignedUserIds.has(member.userId)');
-    expect(teamRoute).toContain('isOwner: canonicalOwnerUserIds.has(member.userId)');
+    expect(teamRoute).toContain('canonicalAssignedUserIds.has(member.userId)');
+    expect(teamRoute).toContain('canonicalOwnerUserIds.has(member.userId)');
+    expect(teamRoute).toContain(": String(member.role).toLowerCase() === 'owner'");
     expect(teamRoute).toContain('role: member.role');
   });
 
