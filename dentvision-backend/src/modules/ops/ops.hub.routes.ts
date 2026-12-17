@@ -452,7 +452,7 @@ opsHubRouter.post('/automations/advance-supplier-reviews', async (req: AuthReque
 
     return res.json({
       ok: true,
-      data: { advancedToReview: advanced, verified, skippedNoDocs: pending.length - toReview.length, skippedUnverified },
+      data: { advancedToReview: advanced, verified, skippedNoDocs: pending.length - advanced, skippedUnverified },
     } satisfies ApiResponse);
   } catch (error) {
     console.error('[ops/automations suppliers]', error);
