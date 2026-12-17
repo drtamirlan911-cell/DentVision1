@@ -467,8 +467,9 @@ describe('diagnostics route contract', () => {
     expect(route).toContain('archivedAt: null');
     expect(route).toContain('active: true');
     expect(route).toContain('organizationId = selectedOrganization.id');
-    expect(route).toContain("scopeType: 'organization'");
-    expect(route).toContain('scopeId: organizationId');
+    expect(route).toContain('scopeType: true');
+    expect(route).toContain('scopeId: true');
+    expect(route).toContain('person: { organizationId, userId: { in: memberUserIds } }');
   });
 
   it('assigns only center members with a matching organization-scoped IAM role', () => {
