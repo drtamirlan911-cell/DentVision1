@@ -759,14 +759,17 @@ async function getActiveManageablePartnerOrganization(req: AuthRequest, res: any
     res.status(403).json({ ok: false, error: 'Активная организация не совпадает с контекстом сотрудника' } satisfies ApiResponse);
     return null;
   }
+  // Platform Super Admin is explicitly allowed to manage the team in the
+  // selected, already-validated partner organization. Do not let an unrelated
+  // canonical partner membership shadow this platform-level capability.
   const canonicalManagerState = await getPartnerTeamManagerRoleState(prisma, organization, req.user!.id);
   let allowed = false;
-  if (canonicalManagerState.hasCanonicalAssignments) {
+  if (req.user!.role === 'SUPERADMIN') {
+    allowed = true;
+  } else if (canonicalManagerState.hasCanonicalAssignments) {
     const effectivePermissions = await resolveUserPermissions(req.user!.id, organization.id);
     allowed = canonicalManagerState.canManageTeam
       && (effectivePermissions.includes('*') || effectivePermissions.includes('staff.write') || effectivePermissions.includes('staff.manage'));
-  } else if (req.user!.role === 'SUPERADMIN') {
-    allowed = true;
   } else {
     allowed = await canManageMembers(req.user!.id, organization, false);
     if (allowed && ['DIAGNOSTIC_CENTER', 'LABORATORY'].includes(organizationType)) {
