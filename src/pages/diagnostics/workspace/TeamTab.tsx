@@ -110,7 +110,7 @@ export function TeamTab({ config, orgId, centerId }: TabProps) {
   const isDiagnosticCenter = config.kind === 'CENTER'
   const organizationQuery = useQuery({
     queryKey: ['organizations', 'me', 'team-invite-role-family', orgId],
-    queryFn: api.getMyOrganization,
+    queryFn: () => api.getPartnerLabWorkspace(orgId),
     enabled: Boolean(orgId && !isDiagnosticCenter),
     retry: false,
   })
