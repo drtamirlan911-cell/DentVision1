@@ -8,7 +8,7 @@ import { uid } from '../../lib/helpers.js';
 import { resolveClinicAccess } from '../../lib/orgContext.js';
 import { resolveClinicAccess as resolveClinicSubscriptionAccess } from '../billing/planEntitlements.js';
 import { attachWorkspaceBranchHints, buildWorkspaceContexts, roleLabelFor, shouldAttachMemberPartnerBranchHint, userRoleForPartnerRole } from './contexts.js';
-import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
+import { PARTNER_ROLE_BY_KEY, isPartnerOrganizationOwnerRole, type PartnerRoleFamily } from '../../lib/roleAccessRegistry.js';
 import { grantDiagnosticsAccess } from '../diagnostics/diagnostics.service.js';
 import type { ScopeType } from './contexts.js';
 import {
@@ -18,6 +18,7 @@ import {
   createInvitation,
   rejectInvitation,
   isOrganizationMemberRoleAllowed,
+  laboratoryTypeFromSettings,
   EMPLOYER_INVITE_ROLES,
 } from './invitations.service.js';
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
@@ -795,6 +796,34 @@ async function findPartnerMemberRole(client: typeof prisma | Prisma.TransactionC
   return null;
 }
 
+/** Canonical partner ownership is authoritative when present; legacy owner rows remain a fallback only. */
+async function getPartnerOwnerRoleState(
+  client: typeof prisma | Prisma.TransactionClient,
+  organization: { id: string; type: string; settings?: unknown },
+  userId: string,
+): Promise<{ hasCanonicalAssignments: boolean; isOwner: boolean }> {
+  const organizationType = String(organization.type || '').toUpperCase();
+  const family: PartnerRoleFamily | null = organizationType === 'DIAGNOSTIC_CENTER'
+    ? 'DIAGNOSTIC_CENTER'
+    : organizationType === 'LABORATORY'
+      ? (laboratoryTypeFromSettings(organization.settings) === 'DENTAL_LAB' ? 'DENTAL_LAB' : 'MEDICAL_LAB')
+      : null;
+  if (!family) return { hasCanonicalAssignments: false, isOwner: false };
+
+  const assignments = await client.personRole.findMany({
+    where: {
+      scopeType: 'organization',
+      scopeId: organization.id,
+      person: { userId, organizationId: organization.id },
+    },
+    select: { role: { select: { key: true } } },
+  });
+  return {
+    hasCanonicalAssignments: assignments.length > 0,
+    isOwner: assignments.some((assignment) => isPartnerOrganizationOwnerRole(assignment.role?.key, family)),
+  };
+}
+
 
 iamRouter.get('/members', async (req: AuthRequest, res) => {
   try {
@@ -862,8 +891,18 @@ iamRouter.patch('/members/:userId/role', async (req: AuthRequest, res) => {
 
     const ownerRole = organization.type === 'EMPLOYER' ? 'employer_owner' : 'owner';
     const actor = await findPartnerMemberRole(prisma, organization, req.user!.id);
-    if (!actor || String(actor.role).toLowerCase() !== ownerRole) {
+    const actorOwnerState = await getPartnerOwnerRoleState(prisma, organization, req.user!.id);
+    const actorIsOwner = actorOwnerState.hasCanonicalAssignments
+      ? actorOwnerState.isOwner
+      : String(actor?.role || '').toLowerCase() === ownerRole;
+    if (!actor || !actorIsOwner) {
       return res.status(403).json({ ok: false, error: 'Изменять роли сотрудников может только владелец организации' } satisfies ApiResponse);
+    }
+    if (actorOwnerState.hasCanonicalAssignments) {
+      const actorPermissions = await resolveUserPermissions(req.user!.id, organization.id);
+      if (!actorPermissions.includes('*') && !actorPermissions.includes('staff.manage')) {
+        return res.status(403).json({ ok: false, error: 'Для изменения ролей требуется эффективное право staff.manage' } satisfies ApiResponse);
+      }
     }
     if (!isOrganizationMemberRoleAllowed(organization, requestedRole)) {
       return res.status(400).json({ ok: false, error: 'Эта роль не поддерживается данным типом организации' } satisfies ApiResponse);
@@ -871,10 +910,18 @@ iamRouter.patch('/members/:userId/role', async (req: AuthRequest, res) => {
 
     const outcome = await prisma.$transaction(async (tx) => {
       const actorInTransaction = await findPartnerMemberRole(tx, organization, req.user!.id);
-      if (!actorInTransaction || String(actorInTransaction.role).toLowerCase() !== ownerRole) return { kind: 'forbidden' as const };
+      const actorOwnerStateInTransaction = await getPartnerOwnerRoleState(tx, organization, req.user!.id);
+      const actorIsOwnerInTransaction = actorOwnerStateInTransaction.hasCanonicalAssignments
+        ? actorOwnerStateInTransaction.isOwner
+        : String(actorInTransaction?.role || '').toLowerCase() === ownerRole;
+      if (!actorInTransaction || !actorIsOwnerInTransaction) return { kind: 'forbidden' as const };
       const target = await findPartnerMemberRole(tx, organization, targetUserId);
       if (!target) return { kind: 'not_found' as const };
-      if (String(target.role).toLowerCase() === ownerRole) return { kind: 'protected_owner' as const };
+      const targetOwnerState = await getPartnerOwnerRoleState(tx, organization, targetUserId);
+      const targetIsOwner = targetOwnerState.hasCanonicalAssignments
+        ? targetOwnerState.isOwner
+        : String(target.role).toLowerCase() === ownerRole;
+      if (targetIsOwner) return { kind: 'protected_owner' as const };
 
       if (organization.type === 'EMPLOYER') {
         if (!target.personId) return { kind: 'not_found' as const };
