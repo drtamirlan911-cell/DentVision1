@@ -3835,3 +3835,11 @@ Latest source/documentation SHA before this log commit: `05d85e67cd82439bbde0147
 - Qualification: this check proves the current schema has no RLS policy layer, but it does not prove which credential the live Render API uses. That runtime principal and its grants still need safe verification; no credentials or environment secret values were read into the audit.
 - No business tables, patient/partner records or PHI were queried; no production data, role, schema, migration or deployment was changed.
 - Added RB-041 / P0 to docs/RELEASE_BLOCKERS.md. Do not bulk-enable RLS. Required safe path: table/tenant ownership matrix, sanitized staging, least-privilege non-owner runtime role, table-specific USING/WITH CHECK policy design, direct-SQL/API tenant-crossing tests, rollback and monitored release.
+
+
+## 2026-12-17 — Dependency vulnerability triage (RB-042)
+
+- Read CI npm audit JSON artifacts from run 50077000348. Root workspace: 29 package findings (1 critical, 14 high, 14 moderate). Backend workspace: 10 findings (6 high, 4 moderate).
+- Notable direct dependencies: root Vite <=6.4.5 (critical, remediation reported as major 8.4.4), DOMPurify <=3.4.18 (high), react-router/react-router-dom 7.18.4 (high), happy-dom <=21.0.3 (high); backend Multer <=2.4.0 (high), Zod <4.6.6 (high), Prisma config/Effect (high), body-parser (high), Nodemailer <10.1.4 (moderate), qs (moderate). Reports also show transitive brace-expansion, browserslist, js-yaml, ws, source-map-js, minimatch and semver advisories.
+- No mass npm audit fix or package-lock mutation was performed. Vite and Prisma require major compatibility review; upgrades must be isolated and tested against plugins, React Router route behavior, Prisma schema generation/migrations, upload and email flows.
+- Added RB-042 / P1 to RELEASE_BLOCKERS. Audit counts are from an ancestor CI run; final exact-head reports are still required. No production data, packages or deployments were modified.
