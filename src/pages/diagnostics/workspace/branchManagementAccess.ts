@@ -3,7 +3,7 @@ export function canManageOrganizationBranches(roleKeys: unknown, hasStaffManagem
   if (!hasStaffManagementPermission) return false;
   const normalizedRoles = String(roleKeys ?? '')
     .split(',')
-    .map((role) => role.trim().toLowerCase())
+    .map((role) => role.trim().toLowerCase().replace(/\./g, '_'))
     .filter(Boolean);
   return normalizedRoles.some((role) => {
     if (role.startsWith('platform_')) return false;
