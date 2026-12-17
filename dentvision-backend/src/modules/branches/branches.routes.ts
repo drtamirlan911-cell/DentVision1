@@ -85,7 +85,7 @@ function serialize(row: BranchRow) {
   return { id: row.id, organizationId: row.organization_id, clinicId: row.clinic_id, code: row.code, name: row.name, city: row.city, address: row.address, phone: row.phone, active: row.active, isDefault: row.is_default, settings: row.settings, createdAt: row.created_at, updatedAt: row.updated_at };
 }
 function isOrganizationBranchManagerRole(role: string): boolean {
-  const normalized = String(role || '').trim().toLowerCase();
+  const normalized = String(role || '').trim().toLowerCase().replace(/\./g, '_');
   // Platform governance roles never inherit tenant branch ownership by suffix.
   if (normalized.startsWith('platform_')) return false;
   return ['owner', 'org_owner', 'admin', 'org_admin'].includes(normalized)
