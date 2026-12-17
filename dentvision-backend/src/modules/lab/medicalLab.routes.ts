@@ -829,8 +829,6 @@ medicalLabLifecycleRouter.get('/team', async (req: AuthRequest, res) => {
     if (organizationId && visibleUserIds.length) {
       const canonicalAssignments = await prisma.personRole.findMany({
         where: {
-          scopeType: 'organization',
-          scopeId: organizationId,
           person: { organizationId, userId: { in: visibleUserIds } },
         },
         select: {
