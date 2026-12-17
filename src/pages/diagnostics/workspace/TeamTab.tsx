@@ -332,7 +332,7 @@ export function TeamTab({ config, orgId, centerId }: TabProps) {
                     <p className="text-sm font-medium text-txt-primary">{member.firstName} {member.lastName}</p>
                     <p className="text-xs text-txt-muted">{member.email}</p>
                   </div>
-                  <Badge variant="outline">{ROLE_LABELS[member.role] || member.role}</Badge>
+                  <Badge variant="outline">{member.isOwner ? 'Владелец' : ROLE_LABELS[member.role] || member.role}</Badge>
                   {canManageInvitations && !member.isOwner && member.role !== 'owner' && (
                     <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                       {canChangeMemberRoles && (
