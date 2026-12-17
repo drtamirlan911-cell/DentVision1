@@ -1,3 +1,5 @@
+import { isIP } from 'node:net';
+
 const SUPPLIER_DOCUMENT_TYPES = new Set([
   'registration_certificate',
   'tax_certificate',
@@ -42,7 +44,15 @@ export function parseSupplierDocumentInput(input: unknown): SupplierDocumentPars
       return { ok: false, error: 'Ссылка должна вести на конкретный документ, а не на главную страницу сервиса' };
     }
     const hostname = parsed.hostname.toLowerCase();
-    if (hostname === 'localhost' || hostname.endsWith('.localhost') || hostname.endsWith('.local')) {
+    const normalizedHostname = hostname.startsWith('[') && hostname.endsWith(']') ? hostname.slice(1, -1) : hostname;
+    if (
+      hostname === 'localhost'
+      || hostname.endsWith('.localhost')
+      || hostname.endsWith('.local')
+      || hostname.endsWith('.internal')
+      || hostname.endsWith('.lan')
+      || isIP(normalizedHostname) !== 0
+    ) {
       return { ok: false, error: 'Локальные адреса не принимаются' };
     }
     return { ok: true, data: { type, url: parsed.toString() } };

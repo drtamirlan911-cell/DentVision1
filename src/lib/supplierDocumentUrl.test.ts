@@ -15,6 +15,8 @@ describe('safe supplier document links', () => {
     'https://localhost/document.pdf',
     'https://files.local/document.pdf',
     'https://127.0.0.1/document.pdf',
+    'https://[::1]/document.pdf',
+    'https://files.internal/document.pdf',
     'https://files.example.kz',
     'not a url',
   ])('rejects unsafe or non-document URL %s', (url) => {

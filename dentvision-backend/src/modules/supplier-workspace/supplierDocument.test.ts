@@ -28,6 +28,9 @@ describe('supplier document input', () => {
     [{ type: 'license', url: 'javascript:alert(1)' }],
     [{ type: 'license', url: 'https://user:pass@files.example.kz/document.pdf' }],
     [{ type: 'license', url: 'https://localhost/document.pdf' }],
+    [{ type: 'license', url: 'https://192.168.1.10/document.pdf' }],
+    [{ type: 'license', url: 'https://[::1]/document.pdf' }],
+    [{ type: 'license', url: 'https://files.internal/document.pdf' }],
     [{ type: 'license', url: 'https://files.example.kz' }],
     [{ type: 'license', url: 'https://files.example.kz/' + 'a'.repeat(2050) }],
   ])('rejects unsupported or unsafe payload %j', (payload) => {
