@@ -13,7 +13,7 @@ import { assertClinicOrgAccess, assertOrgAccess, resolveClinicAccess, resolveOrg
 import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js';
 import { resolveUserPermissions } from '../../lib/resolvePermissions.js';
 import { CLINIC_ROLE_BY_KEY } from '../../lib/clinicRoleAccessRegistry.js';
-import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
+import { PARTNER_ROLE_BY_KEY, isPartnerOrganizationOwnerRole } from '../../lib/roleAccessRegistry.js';
 import { resolveClinicAccess as resolveClinicSubscriptionAccess } from '../billing/planEntitlements.js';
 import { IinValidationError } from '../../lib/patientIin.js';
 import { canAccessReferralBranch, isActiveClinicContext, resolveReferralBranchId } from '../../lib/diagnosticReferralBranchPolicy.js';
@@ -1206,12 +1206,32 @@ diagnosticsRouter.get('/centers/:id/worklist/staff', async (req: AuthRequest, re
       include: { user: { select: { id: true, firstName: true, lastName: true, email: true } } },
       orderBy: [{ role: 'asc' }, { createdAt: 'asc' }],
     });
+    const organizationId = String(req.user?.organizationId || '').trim();
+    const memberUserIds = members.map((member) => member.userId).filter(Boolean);
+    const canonicalOwnerUserIds = new Set<string>();
+    if (organizationId && memberUserIds.length) {
+      const canonicalAssignments = await prisma.personRole.findMany({
+        where: {
+          scopeType: 'organization',
+          scopeId: organizationId,
+          person: { organizationId, userId: { in: memberUserIds } },
+        },
+        select: { person: { select: { userId: true } }, role: { select: { key: true } } },
+      });
+      for (const assignment of canonicalAssignments) {
+        const userId = assignment.person.userId;
+        if (userId && isPartnerOrganizationOwnerRole(assignment.role.key, 'DIAGNOSTIC_CENTER')) {
+          canonicalOwnerUserIds.add(userId);
+        }
+      }
+    }
     return res.json({
       ok: true,
       data: members.map((member) => ({
         id: member.id,
         userId: member.userId,
         role: member.role,
+        isOwner: canonicalOwnerUserIds.has(member.userId) || String(member.role).toLowerCase() === 'owner',
         firstName: member.user.firstName,
         lastName: member.user.lastName,
         email: member.user.email,
