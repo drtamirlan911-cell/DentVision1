@@ -1242,3 +1242,36 @@ PR #364 extends the walk-in enquiry path into a controlled partner-owned laborat
 - The Render `dentvision-api` service has both `GOOGLE_CLIENT_ID` and `VITE_GOOGLE_CLIENT_ID` keys, but the Vite client ID must also be present in the Vercel frontend project's build environment (Production and Preview as required) and in the GitHub repository variable for CI. A variable on the Render backend does not inject a value into a separate Vercel frontend build.
 - Exact client-ID values are public OAuth identifiers, but no value was copied or invented. The Vercel frontend environment was not readable in this session, so production Vercel configuration is not yet confirmed. After connecting Vercel, verify the key's presence and apply the exact same Web OAuth client ID that the backend verifies as `GOOGLE_CLIENT_ID`; do not expose or invent a client secret for the ID-token flow.
 - Re-run browser UI/visual gates and inspect the deployed login and registration pages after the variable is configured. Google signin and Google signup must both render the official Google Identity Services button. A screenshot without it is not accepted as complete.
+
+
+## Current continuation checkpoint — 2026-12-17
+
+Repository: `drtamirlan911-cell/DentVision1`
+Active implementation branch: `fix/diagnostic-workspace-team-scope-20261216`
+Active PR: [#369](https://github.com/drtamirlan911-cell/DentVision1/pull/369) — Fix diagnostic partner team scope and branch-limited staff access.
+Source snapshot before this checkpoint: `05d85e67cd82439bbde0147a29c84ede7d8d770e`
+Current `main` snapshot: `c1fd82ac697537e358726b82b05950559dedc6b7`
+
+### Completed in this continuation
+
+- Corrected branch-directory tenant resolution: `/api/branches?organizationId=...` accepts the canonical Organization ID or a unique active vertical entity ID through `Organization.originalId`. Ambiguous aliases fail closed with HTTP 409. Membership authorization, effective permissions and SQL filtering all use the resolved canonical Organization ID.
+- Added regression coverage for legacy/canonical branch-directory IDs, including an E2E Super Admin scenario that checks the same branch through both identifiers.
+- Normalized dotted partner-role aliases consistently (literal dot to underscore) in IAM and medical-laboratory role resolution.
+- Tightened partner team mutation rights: diagnostic centers and laboratories use effective `staff.write` / `staff.manage`; employer team mutation and role changes use `jobs.manage`. Canonical owner/admin state takes precedence over stale legacy membership roles.
+- Aligned team-roster visibility across all partner verticals. Diagnostic-center staff reads use effective `staff.read` and active branch membership; medical-lab managers see only members of their selected active branch; dental-lab managers are scoped to active branches in the authenticated organization.
+- Explicit personal `DENY staff.read` is enforced by medical-lab and dental-lab roster endpoints. Branch filters verify the related Branch record is still active and belongs to the same organization.
+- Medical-lab team visibility is intentionally narrower than order visibility: only medical-lab owner/admin receive the organization roster; medical-lab manager receives the selected branch roster; a quality role does not widen manager visibility; assigned specialist roles are denied.
+- Canonical owner detection is restricted to organization-scoped `PersonRole` records for the current organization. Team UI shows the canonical owner label and suppresses role/removal/branch-assignment actions for the owner row.
+- Added unit and route-contract coverage for branch roster scope, personal denial, dotted role aliases, canonical owner precedence, and employer-specific permissions.
+
+### Current validation and release status
+
+This checkpoint records implementation, not release approval. GitHub Actions has been re-triggered repeatedly as the branch received parallel commits; only check results attached to the latest branch SHA count. Confirm current CI/E2E, Quality Gate and RB-034 before merging. A Vercel Preview exists for this branch, but visually verify the exact latest SHA, especially the complete Team tab at desktop and mobile sizes. Do not treat the preview comment check as a successful build or manual UI acceptance.
+
+Release remains **NOT READY** until exact-HEAD checks pass, partner roles/branch workflows are manually inspected, and the remaining external/integration gates in the release checklist are closed. No production deployment or merge is authorized by this checkpoint.
+
+### Preservation rules
+
+- Do not modify or delete `backup/pr355-preserve-20261212` or the preserved PR #355 work.
+- Keep `main` unchanged until the release gates and manual acceptance are complete.
+- Continue on PR #369 unless a repository cross-check proves a different active implementation branch is required.

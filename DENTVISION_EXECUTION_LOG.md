@@ -3796,3 +3796,25 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - Category-scoped campaigns are preserved rather than being retired because one product is explicitly listed; supplier-wide campaigns are not altered by a product-specific replacement.
 - A campaign is deactivated only when the selected product was its sole product target and it has no category target.
 - Added a pure replacement planner and unit coverage for single-product, multi-product, category and supplier-wide scopes. All updates remain in the same Prisma transaction as the new campaign and cashback rule.
+
+
+## 2026-12-17 — PR #369 partner team / branch-scope continuation
+
+Working branch: `fix/diagnostic-workspace-team-scope-20261216` (source snapshot `05d85e67cd82439bbde0147a29c84ede7d8d770e`). PR #369 remains the active review surface; `main` snapshot at the time of this checkpoint is `c1fd82ac697537e358726b82b05950559dedc6b7`.
+
+### Implementation changes
+
+1. Branch-list ID compatibility: resolve unique active `Organization.originalId` aliases to canonical Organization IDs before authorization and branch query. Return 409 for ambiguous alias matches. Added unit/contract coverage and a partner lifecycle E2E check for both legacy and canonical IDs.
+2. Partner role aliases: normalize dotted keys with a literal-dot regex; add coverage for values such as `medical_lab.manager` and diagnostic aliases.
+3. IAM: owner/admin management is based on canonical partner roles plus effective permission policy. Diagnostic/lab team changes require the appropriate `staff.*` capability; employer changes require `jobs.manage`. Role changes remain owner-only. Legacy fallbacks must respect effective permissions and personal DENY overrides.
+4. Medical-lab team roster: use explicit roster scope separate from order scope. Owner/admin receive organization visibility; manager requires one selected active branch and only sees active branch members; quality roles do not widen this scope; assigned/non-manager roles are denied. Enforce personal `DENY staff.read`.
+5. Dental-lab team roster: require authorized manager membership, reject explicit `DENY staff.read`, require active organization context, and scope branch-manager roster to active branch memberships whose Branch is active and belongs to the same Organization.
+6. Diagnostic-center roster: preserve active-context permission check and selected branch filtering; canonical owner precedence only considers PersonRole entries scoped to the active Organization.
+7. Canonical owner presentation: API marks canonical owners; UI labels the owner correctly and hides role/removal/branch-assignment actions for that row. The legacy role field is retained for compatibility.
+8. Regression tests cover the branch alias resolver, role alias normalization, manager/quality scope combinations, personal staff.read DENY, active branch membership, canonical owner scope, employer jobs.manage and the shared team UI owner label.
+
+### Validation state at checkpoint
+
+Latest source/documentation SHA before this log commit: `05d85e67cd82439bbde0147a29c84ede7d8d770e`. GitHub checks for active commits have been observed queued/in progress while agents continue to push to the same branch. No green result should be carried forward from an older SHA. Re-check exact-HEAD status after this commit. Preview needs to be rebuilt/rechecked for exact HEAD; no manual visual acceptance is recorded here.
+
+**Release decision: NOT READY.** No merge to `main`, no production deploy. Preserve PR #355 and `backup/pr355-preserve-20261212`.

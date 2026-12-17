@@ -1829,3 +1829,17 @@ Continue on `drtamirlan911-cell/DentVision1`, branch `feat/supplier-delivery-zon
 - Treat provider timeout or local persistence failure after remote creation as `UNKNOWN`, not as failed/expired. Preserve the idempotency key and pending row, suppress duplicate QR issuance, block confirmation in both production and sandbox until provider reconciliation, and expose a visible operator/customer-facing reconciliation state.
 - Never lazily expire unresolved `CREATING`/`UNKNOWN` provider intents because absence of a locally stored provider ID does not prove the provider did not capture funds. Provider reconciliation and webhook replay remain a release blocker.
 - For direct medical-lab orders, payable status and every per-test immutable price snapshot are revalidated inside the same row-lock transaction; cancellation is blocked while a pending QR intent exists.
+
+
+## Active implementation plan — 2026-12-17 (supersedes older PR #364 checkpoint)
+
+**Working target:** `drtamirlan911-cell/DentVision1`, branch `fix/diagnostic-workspace-team-scope-20261216`, PR [#369](https://github.com/drtamirlan911-cell/DentVision1/pull/369). Do not merge until the latest commit SHA has green CI, full E2E, Quality Gate and RB-034, and the actual preview has passed desktop/mobile manual inspection.
+
+1. **Identity and branch resolution:** keep canonical Organization IDs separate from vertical legacy entity IDs; preserve the unique `originalId` resolver and fail closed on ambiguity. Verify both IDs through the branch-directory API.
+2. **Partner team authorization:** enforce current organization-scoped roles, effective `staff.read/write/manage`, explicit personal DENY precedence, and `jobs.manage` for employer team mutations. Never infer the active workspace role from a broader global/legacy role.
+3. **Branch isolation:** diagnostic center, medical-lab and dental-lab team rosters must be scoped to active memberships in active branches of the authenticated organization. Quality/assigned roles must not widen manager scope.
+4. **Owner safety and UI parity:** resolve canonical owners only from organization-scoped PersonRole assignments; show the owner label and hide actions that could remove, re-role or reassign the owner. Ensure controls offered by the UI are accepted by the corresponding API.
+5. **Validation:** run the full CI/E2E/quality/RB-034 set against the exact current HEAD; inspect test failures rather than relying on earlier SHA results. Open the current SHA's Vercel preview, check desktop 1440px and mobile 390px, all TeamTab states, branch selection, invite/role/removal dialogs, errors/loading/empty states.
+6. **Remaining release gates:** reconcile the outstanding DICOM/PACS/LIS, payment/Kaspi, EDS/legal, Android/device and release-checklist gates recorded elsewhere in this plan. Do not call the product release-ready while any required gate is unverified.
+
+**Preservation:** `main` remains unchanged; preserve `backup/pr355-preserve-20261212` and PR #355. No force-push, no merge, no production deployment as part of this checkpoint.
