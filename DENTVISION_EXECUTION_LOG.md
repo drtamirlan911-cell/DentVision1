@@ -3827,3 +3827,11 @@ Latest source/documentation SHA before this log commit: `05d85e67cd82439bbde0147
 - Added a scoped permission resolver unit test, backend contract tests and E2E negative coverage for invited lecturers attempting Academy registry/verification mutations. The E2E probes are non-mutating (empty/unknown targets).
 - This P0 is tracked as RB-038. The source fix is now in PR #370's integration branch; exact-head CI, E2E, Quality Gate and Vercel Preview must rerun after the integrated patch. PR #371 remains a separate fallback copy while combined validation is pending.
 - No production data, schema, secrets, deployments, `main`, SUPERADMIN, PLATFORM_OWNER or #355 recovery artifacts were changed.
+
+
+## 2026-12-17 — Academy lecturer directory read authorization (P1)
+
+- Found that authenticated-only `GET /api/lecturers` and `GET /api/lecturers/:id` returned lecturer emails and ExpertVerification document URLs. The only identified client is the operational Superadmin Academy screen.
+- Added `requirePermission('academy.manage')` to both routes. This preserves operational SUPERADMIN access and does not grant Academy registry access to PLATFORM_OWNER or organization-scoped lecturers.
+- Added backend source-contract assertions and extended E2E ACADEMY-010: lecturer self-profile remains accessible, while directory and detail reads must return 403. No production data or document was read or changed.
+- Tracked as RB-039 / P1 in RELEASE_BLOCKERS. Awaiting exact integrated HEAD CI/E2E before closure.
