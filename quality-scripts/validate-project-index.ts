@@ -115,7 +115,7 @@ if (Array.isArray(webRoutes)) {
       errors.push('routes.json contains a malformed web route record.');
       continue;
     }
-    if (/(?:\\.test|\\.spec)\\./i.test(route.source) || /(?:^|\\/)e2e(?:\\/|$)/i.test(route.source)) {
+    if (/(?:\.test|\.spec)\./i.test(route.source) || /(?:^|\/)e2e(?:\/|$)/i.test(route.source)) {
       errors.push(`Web route inventory contains a test source: ${route.source}`);
     }
   }
@@ -126,7 +126,7 @@ if (Array.isArray(backendRoutes)) {
       errors.push('routes.json contains a malformed backend route record.');
       continue;
     }
-    if (!/(?:\\.routes\\.(?:ts|js)$|(?:^|\\/)compatRouter\\.(?:ts|js)$)/.test(route.source)) {
+    if (!/(?:\.routes\.(?:ts|js)$|(?:^|\/)compatRouter\.(?:ts|js)$|dentvision-backend\/src\/app\.ts$)/.test(route.source)) {
       errors.push(`Backend route inventory contains a non-router source: ${route.source}`);
     }
   }
