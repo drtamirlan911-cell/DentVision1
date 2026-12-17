@@ -136,7 +136,7 @@ export function TeamTab({ config, orgId, centerId }: TabProps) {
 
   // Centre roster APIs use the legacy center ID; IAM and branch APIs keep
   // the canonical organization ID. Reuse the exact key for reads and mutations.
-  const canReadTeamRoster = iam.role === 'SUPERADMIN' || iam.hasPermission('staff.read')
+  const canReadTeamRoster = isPlatformSuperadmin || iam.hasPermission('staff.read')
   const centerStaffQueryKey = ['diagnostics', 'center-worklist-staff', centerId || orgId] as const
   const centerStaffQuery = useQuery({
     queryKey: centerStaffQueryKey,
