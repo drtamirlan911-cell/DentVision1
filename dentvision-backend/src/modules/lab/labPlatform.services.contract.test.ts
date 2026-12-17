@@ -62,6 +62,8 @@ describe('dental-lab canonical owner roster contract', () => {
     const teamRoute = routes.slice(start, end);
     expect(teamRoute).toContain("isPartnerOrganizationOwnerRole(assignment.role.key, 'DENTAL_LAB')");
     expect(teamRoute).toContain('canonicalAssignedUserIds.add(userId)');
+    expect(teamRoute).toContain("scopeType: 'organization'");
+    expect(teamRoute).toContain('scopeId: organizationId');
     expect(teamRoute).toContain('person: { organizationId, userId: { in: visibleUserIds } }');
     expect(teamRoute).toContain("assignment.scopeType === 'organization'");
     expect(teamRoute).toContain('assignment.scopeId === organizationId');
