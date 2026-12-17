@@ -247,7 +247,6 @@ if (container) {
                 <Route path="medical-lab/analytics" element={<Navigate to="/analytics" replace />} />
                 <Route path="medical-lab/settings" element={<Navigate to="/settings" replace />} />
 
-                <Route path="dental-lab" element={<RequireWorkspaceScope scopeType="LABORATORY"><Suspense fallback={<PageLoader />}><LabDashboard /></Suspense></RequireWorkspaceScope>} />
                 <Route path="dental-lab/today" element={<Navigate to="/dental-lab" replace />} />
                 <Route path="dental-lab/inbox" element={<Navigate to="/dental-lab" replace />} />
                 <Route path="dental-lab/cases" element={<Navigate to="/dental-lab" replace />} />
