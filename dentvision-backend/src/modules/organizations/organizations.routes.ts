@@ -660,17 +660,28 @@ organizationsRouter.get('/partner-lab-workspace', async (req: AuthRequest, res) 
       return res.status(400).json({ ok: false, error: 'organizationId обязателен' } satisfies ApiResponse);
     }
 
-    const organization = await prisma.organization.findFirst({
-      where: {
-        type: 'LABORATORY',
-        archivedAt: null,
-        OR: [
-          { id: lookupId },
-          { originalType: 'Laboratory', originalId: lookupId },
-        ],
-      },
-      select: { id: true, originalId: true, type: true, settings: true },
+    const organizationSelect = { id: true, originalId: true, type: true, settings: true } as const;
+    const canonicalOrganization = await prisma.organization.findFirst({
+      where: { id: lookupId, type: 'LABORATORY', archivedAt: null },
+      select: organizationSelect,
     });
+    let organization = canonicalOrganization;
+    if (!organization) {
+      const legacyOrganizations = await prisma.organization.findMany({
+        where: {
+          type: 'LABORATORY',
+          originalType: 'Laboratory',
+          originalId: lookupId,
+          archivedAt: null,
+        },
+        select: organizationSelect,
+        take: 2,
+      });
+      if (legacyOrganizations.length > 1) {
+        return res.status(409).json({ ok: false, error: 'Не удалось однозначно определить лабораторию по старому идентификатору' } satisfies ApiResponse);
+      }
+      organization = legacyOrganizations[0] || null;
+    }
     if (!organization) {
       return res.status(404).json({ ok: false, error: 'Лаборатория не найдена' } satisfies ApiResponse);
     }
