@@ -1,5 +1,17 @@
 # Current release decision — 2026-12-16
 
+## 2026-12-17 — RB-042 Dependency vulnerability backlog
+
+- **Status: OPEN / P1 (dependency security); Critical toolchain finding requires immediate triage.** Findings were read from CI's JSON npm audit artifacts, not inferred from a text summary.
+- **Root workspace:** 29 vulnerable package records — 1 critical, 14 high, 14 moderate.
+- **Backend workspace:** 10 vulnerable package records — 6 high, 4 moderate.
+- **Critical:** Vite is resolved at or below 6.4.5; the recorded advisory includes network-exposed development-server and path-handling risks. npm reports its available remediation as a Vite 8.4.4 major upgrade.
+- **High-risk direct runtime dependencies include:** DOMPurify (root, <=3.4.18; template/sanitization bypass advisories), React Router / react-router-dom (7.18.4; denial-of-service and prototype pollution advisories), Multer (backend, <=2.4.0; pending async fileFilter DoS), Zod (backend version below 4.6.6; constrained-collection memory exhaustion), and Nodemailer (backend below 10.1.4; address-parser recipient parsing issues). Other transitive findings include brace-expansion, browserslist, js-yaml, happy-dom, ws, source-map-js, body-parser, qs, semver and Prisma's Effect config dependency.
+- **Remediation decision:** no mass npm audit fix was executed. The report proposes major-version changes for Vite and Prisma; blind overrides can break Vite plugins, React Router route data/loading behavior, Prisma generation/migrations, file upload contracts and email delivery. Patch compatible runtime dependencies first in isolated commits, then evaluate Vite/Prisma majors with dedicated compatibility branches and regression suites.
+- **Acceptance:** regenerated root/backend audit reports must show zero critical/high production-reachable advisories or a documented exception with reachability analysis, compensating controls and signed release approval. Verify lockfile reproducibility, lint, typecheck, unit/API/E2E, build and preview on exact HEAD.
+- **Evidence caveat:** audit report reflects the lockfiles used by CI run 50077000348 (ancestor candidate SHA), not the newer candidate HEAD. Re-run on final HEAD before closure. No dependency or production change was made by this report review.
+
+
 ## 2026-12-17 — RB-041 Production database has no row-level security policies
 
 - **Status: OPEN / P0.** Verified by read-only PostgreSQL system-catalog queries against the current Neon primary branch. No application/business records were selected or modified.
