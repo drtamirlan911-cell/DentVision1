@@ -28,6 +28,20 @@ describe('partner team role mutation authorization contract', () => {
     expect(route).toContain("kind: 'protected_owner'");
   });
 
+  it('requires jobs.manage for employer team mutations instead of borrowing staff permissions', () => {
+    const gateStart = source.indexOf('async function getActiveManageablePartnerOrganization');
+    const gateEnd = source.indexOf('async function findPartnerMemberRole', gateStart);
+    const gate = source.slice(gateStart, gateEnd);
+    expect(gate).toContain("organization.type === 'EMPLOYER' && req.user!.role !== 'SUPERADMIN'");
+    expect(gate).toContain("effectivePermissions.includes('jobs.manage')");
+
+    const roleStart = source.indexOf("iamRouter.patch('/members/:userId/role'");
+    const roleEnd = source.indexOf("iamRouter.delete('/members/:userId'", roleStart);
+    const roleRoute = source.slice(roleStart, roleEnd);
+    expect(roleRoute).toContain("organization.type === 'EMPLOYER' ? 'jobs.manage' : 'staff.manage'");
+    expect(roleRoute).toContain('actorPermissions.includes(roleManagementPermission)');
+  });
+
   it('protects canonical owners and administrators during team removal', () => {
     const start = source.indexOf("iamRouter.delete('/members/:userId'");
     const end = source.indexOf("iamRouter.", start + 20);
