@@ -247,6 +247,16 @@ describe('IAM partner context archive and legacy branch protection', () => {
     expect(source).toContain('await auditFromReq(req, {');
   });
 
+  it('keeps the Super Admin team-management bypass ahead of canonical partner membership checks', () => {
+    const start = source.indexOf('async function getActiveManageablePartnerOrganization');
+    const end = source.indexOf('async function findPartnerMemberRole', start);
+    const gate = source.slice(start, end);
+    const superAdminGate = gate.indexOf("if (req.user!.role === 'SUPERADMIN') {");
+    const canonicalGate = gate.indexOf('else if (canonicalManagerState.hasCanonicalAssignments)');
+    expect(superAdminGate).toBeGreaterThanOrEqual(0);
+    expect(canonicalGate).toBeGreaterThan(superAdminGate);
+  });
+
 });
 
 
