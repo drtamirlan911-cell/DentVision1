@@ -781,6 +781,7 @@ describe('diagnostics route contract', () => {
     expect(route).toContain('role: member.role');
     expect(teamUi).toContain("canManageInvitations && !member.isOwner && member.role !== 'owner'");
     expect(teamUi).toContain('canManageBranches && !member.isOwner');
+    expect(teamUi).toContain("member.isOwner ? 'Владелец' : ROLE_LABELS[member.role] || member.role");
   });
 
 });
