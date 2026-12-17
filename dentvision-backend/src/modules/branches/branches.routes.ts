@@ -317,7 +317,26 @@ branchesRouter.get('/', async (req: AuthRequest, res) => {
   const organizationId = String(req.query.organizationId || (clinicId ? '' : req.user?.organizationId || ''));
   try {
     if (organizationId) {
-      const member = await organizationMembership(req.user!.id, organizationId);
+      // Partner catalogues expose their legacy vertical entity ID, while branch
+      // records are owned by the canonical Organization ID. Resolve that alias
+      // before authorization and querying; never guess when originalId collides.
+      const exactOrganization = await prisma.organization.findUnique({
+        where: { id: organizationId },
+        select: { id: true },
+      });
+      let resolvedOrganizationId = exactOrganization?.id || organizationId;
+      if (!exactOrganization) {
+        const legacyOrganizations = await prisma.organization.findMany({
+          where: { originalId: organizationId, archivedAt: null },
+          select: { id: true },
+          take: 2,
+        });
+        if (legacyOrganizations.length > 1) {
+          return res.status(409).json({ ok: false, error: 'Не удалось однозначно определить организацию для списка филиалов' });
+        }
+        if (legacyOrganizations.length === 1) resolvedOrganizationId = legacyOrganizations[0].id;
+      }
+      const member = await organizationMembership(req.user!.id, resolvedOrganizationId);
       if (!member) return res.status(403).json({ ok: false, error: 'Вы не являетесь участником этой организации' });
       if (String(member.role_key || '').toLowerCase().startsWith('platform_')) {
         return res.status(403).json({ ok: false, error: 'Платформенная роль не управляет филиалами организации' });
@@ -326,7 +345,7 @@ branchesRouter.get('/', async (req: AuthRequest, res) => {
       const effectivePermissions = new Set(
         req.user?.role === 'SUPERADMIN'
           ? ['*']
-          : await resolveUserPermissions(req.user!.id, organizationId, roleKey),
+          : await resolveUserPermissions(req.user!.id, resolvedOrganizationId, roleKey),
       );
       const hasStaffRead = effectivePermissions.has('*')
         || effectivePermissions.has('staff.read')
@@ -341,7 +360,7 @@ branchesRouter.get('/', async (req: AuthRequest, res) => {
         SELECT "id", "organization_id", "clinic_id", "code", "name", "city", "address", "phone", "active",
           "isDefault" AS is_default, "settings", "created_at" AS created_at, "updated_at" AS updated_at
         FROM "branches"
-        WHERE "organization_id" = ${organizationId}
+        WHERE "organization_id" = ${resolvedOrganizationId}
           AND (${canReadAllBranches} OR "id" = ANY(${assignedBranchIds}::text[]))
         ORDER BY "isDefault" DESC, "created_at" ASC
       `;
