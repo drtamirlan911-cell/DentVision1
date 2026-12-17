@@ -11,6 +11,8 @@ describe('partner team role mutation authorization contract', () => {
     expect(source).toContain('canonicalManagerState.hasCanonicalAssignments');
     expect(source).toContain("effectivePermissions.includes('staff.write')");
     expect(source).toContain("effectivePermissions.includes('staff.manage')");
+    expect(source).toContain('const legacyActor = await findPartnerMemberRole(prisma, organization, req.user!.id)');
+    expect(source).toContain('resolveUserPermissions(req.user!.id, organization.id, legacyRole)');
   });
 
   it('keeps role changes owner-only and requires effective staff.manage for canonical owners', () => {
