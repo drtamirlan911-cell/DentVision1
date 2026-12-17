@@ -323,3 +323,40 @@ describe('organization soft archive and trial contracts', () => {
     expect(restoreRoute).not.toContain('prisma.clinic.update');
     expect(restoreRoute).not.toContain('prisma.patient.delete');
   });
+
+
+describe('selected partner laboratory workspace lookup', () => {
+  it('resolves canonical or legacy laboratory IDs without changing the Super Admin context', async () => {
+    const fs = await import('node:fs/promises');
+    const organizationRoutes = await fs.readFile(
+      resolve(process.cwd(), 'dentvision-backend/src/modules/organizations/organizations.routes.ts'),
+      'utf8',
+    );
+    const teamTab = await fs.readFile(
+      resolve(process.cwd(), 'src/pages/diagnostics/workspace/TeamTab.tsx'),
+      'utf8',
+    );
+    const api = await fs.readFile(
+      resolve(process.cwd(), 'src/utils/api.ts'),
+      'utf8',
+    );
+
+    const lookupStart = organizationRoutes.indexOf("organizationsRouter.get('/partner-lab-workspace'");
+    const lookupEnd = organizationRoutes.indexOf("organizationsRouter.get('/:id'", lookupStart);
+    expect(lookupStart).toBeGreaterThan(-1);
+    expect(lookupEnd).toBeGreaterThan(lookupStart);
+    const lookupRoute = organizationRoutes.slice(lookupStart, lookupEnd);
+
+    expect(lookupRoute).toContain("type: 'LABORATORY'");
+    expect(lookupRoute).toContain("{ id: lookupId }");
+    expect(lookupRoute).toContain("{ originalType: 'Laboratory', originalId: lookupId }");
+    expect(lookupRoute).toContain("req.user?.role !== 'SUPERADMIN'");
+    expect(lookupRoute).toContain('requestedContextId !== organization.id');
+    expect(lookupRoute).toContain('currentOrganizationPerson(req.user!.id, organization.id)');
+    expect(lookupRoute).toContain("settings: { laboratoryType, selfServiceType }");
+
+    expect(api).toContain('/api/organizations/partner-lab-workspace?organizationId=');
+    expect(teamTab).toContain('queryFn: () => api.getPartnerLabWorkspace(orgId)');
+    expect(teamTab).not.toContain('queryFn: api.getMyOrganization');
+  });
+});
