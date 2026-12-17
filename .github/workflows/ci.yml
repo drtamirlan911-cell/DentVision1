@@ -430,6 +430,16 @@ jobs:
           retention-days: 7
           compression-level: 1
 
+      - name: Checkpoint upload — partner workspace visual evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-evidence-partners-${{ github.run_id }}
+          path: e2e/visual-evidence/${{ github.run_id }}/partner-specialists/
+          if-no-files-found: ignore
+          retention-days: 7
+          compression-level: 1
+
       - name: Run Visual Agent eyes/hands across all ecosystem roles
         id: visual_agent
         # Continue after failed tests, but never run a new suite after workflow cancellation.
@@ -550,6 +560,7 @@ jobs:
             echo "=== Evidence footprint (top 3 files per directory) ==="
             profile_dir responsive "e2e/visual-evidence/$GITHUB_RUN_ID/responsive"
             profile_dir roles "e2e/visual-evidence/$GITHUB_RUN_ID/roles"
+            profile_dir partner-specialists "e2e/visual-evidence/$GITHUB_RUN_ID/partner-specialists"
             profile_dir visual-agent "e2e/visual-evidence/$GITHUB_RUN_ID/visual-agent"
             profile_dir test-results e2e/test-results
             profile_dir html-reports playwright-report
