@@ -71,7 +71,7 @@ describe('medical lab branch isolation contract', () => {
     const teamEnd = source.indexOf("medicalLabLifecycleRouter.get('/assignment-candidates'", teamStart);
     const teamRoute = source.slice(teamStart, teamEnd);
     expect(teamRoute).toContain("medicalLabRoleAllows(roleKeys, 'staff.read')");
-    expect(teamRoute).toContain('resolveUserPermissionPolicy(req.user.id, req.user.organizationId)');
+    expect(teamRoute).toContain('await resolveUserPermissionPolicy(req.user.id, organizationId)');
     expect(teamRoute).toContain("permissionPolicy.denied.includes('staff.read')");
     expect(teamRoute).toContain('resolveLaboratoryScopeId(req.user)');
     expect(teamRoute).toContain('resolveMedicalLabTeamAccessScope(roleKeys, activeBranchId)');
@@ -136,7 +136,6 @@ describe('medical lab branch isolation contract', () => {
     expect(teamRoute).toContain("assignment.scopeType === 'organization'");
     expect(teamRoute).toContain('assignment.scopeId === organizationId');
     expect(teamRoute).toContain('canonicalAssignedUserIds.has(member.userId)');
-    expect(teamRoute).toContain('canonicalAssignedUserIds.has(member.userId)');
     expect(teamRoute).toContain('canonicalOwnerUserIds.has(member.userId)');
     expect(teamRoute).toContain(": String(member.role).toLowerCase() === 'owner'");
     expect(teamRoute).toContain('role: member.role');
@@ -151,7 +150,7 @@ describe('medical lab branch isolation contract', () => {
     expect(teamRoute).toContain("id: requestedOrganizationId");
     expect(teamRoute).toContain("type: 'LABORATORY'");
     expect(teamRoute).toContain("originalType: 'Laboratory'");
-    expect(teamRoute).toContain("settings.laboratoryType || '').trim().toUpperCase() !== 'MEDICAL_LAB'");
+    expect(teamRoute).toContain("settings.laboratoryType || settings.selfServiceType || '').trim().toUpperCase() !== 'MEDICAL_LAB'");
     expect(teamRoute).toContain("requestedOrganizationId !== String(req.user?.organizationId || '').trim()");
     expect(teamRoute).toContain("!isPlatformTarget && teamScope.kind === 'branch'");
   });
