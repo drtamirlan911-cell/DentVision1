@@ -348,8 +348,11 @@ describe('selected partner laboratory workspace lookup', () => {
     const lookupRoute = organizationRoutes.slice(lookupStart, lookupEnd);
 
     expect(lookupRoute).toContain("type: 'LABORATORY'");
-    expect(lookupRoute).toContain("{ id: lookupId }");
-    expect(lookupRoute).toContain("{ originalType: 'Laboratory', originalId: lookupId }");
+    expect(lookupRoute).toContain("where: { id: lookupId, type: 'LABORATORY', archivedAt: null }");
+    expect(lookupRoute).toContain("originalType: 'Laboratory'");
+    expect(lookupRoute).toContain('originalId: lookupId');
+    expect(lookupRoute).toContain('if (legacyOrganizations.length > 1)');
+    expect(lookupRoute).toContain('status(409)');
     expect(lookupRoute).toContain("req.user?.role !== 'SUPERADMIN'");
     expect(lookupRoute).toContain('requestedContextId !== organization.id');
     expect(lookupRoute).toContain('currentOrganizationPerson(req.user!.id, organization.id)');
