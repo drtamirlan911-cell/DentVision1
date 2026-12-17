@@ -81,7 +81,7 @@ opsSuppliersRouter.get('/:id', async (req: AuthRequest, res) => {
 
 opsSuppliersRouter.post('/:id/status', async (req: AuthRequest, res) => {
   try {
-    const target = req.body?.status as SupplierStatus | undefined;
+    const target = String(req.body?.status || '').trim().toLowerCase() as SupplierStatus;
     if (!target || !(target in STATUS_TRANSITIONS)) {
       return res.status(400).json({ ok: false, error: 'Некорректный статус' } satisfies ApiResponse);
     }

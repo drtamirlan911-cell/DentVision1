@@ -12,6 +12,7 @@ import { PageHeader } from '@/components/ui/ds/StatCard'
 import { useToast } from '@/components/ui/ds/Toast'
 import * as api from '@/utils/api'
 import { safeSupplierDocumentUrl } from '@/lib/supplierDocumentUrl'
+import { normalizeSupplierOpsStatus, supplierDocumentsReadyForVerification } from '@/lib/supplierOps'
 
 const OPS_KEY_SESSION = 'dv_ops_key'
 
@@ -100,7 +101,7 @@ export default function PlatformOpsCommandCenter() {
   const loadSuppliers = useCallback(async () => {
     const data = await api.opsListSuppliers()
     const list = Array.isArray(data) ? data : (data?.data || [])
-    setSuppliers(Array.isArray(list) ? list : [])
+    setSuppliers(Array.isArray(list) ? list.map((supplier: any) => ({ ...supplier, status: normalizeSupplierOpsStatus(supplier.status) })) : [])
   }, [])
 
   const refresh = useCallback(async () => {
@@ -414,11 +415,7 @@ export default function PlatformOpsCommandCenter() {
                       variant={next === 'VERIFIED' || next === 'OFFICIAL_PARTNER' ? 'primary' : 'secondary'}
                       disabled={
                         busy === `st-${s.id}-${next}`
-                        || (next === 'VERIFIED' && !(
-                          Array.isArray(s.documents)
-                          && s.documents.length > 0
-                          && s.documents.every((document: { verified?: boolean }) => document.verified === true)
-                        ))
+                        || (next === 'VERIFIED' && !supplierDocumentsReadyForVerification(s.documents))
                       }
                       onClick={() => run(`st-${s.id}-${next}`, async () => { await api.opsSetSupplierStatus(s.id, next) }, `Статус → ${SUPPLIER_LABEL[next]}`)}>
                       → {SUPPLIER_LABEL[next] || next}
