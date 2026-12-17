@@ -260,7 +260,8 @@ export async function canManageInvitations(
       select: { role: { select: { key: true } } },
     });
     const hasCanonicalOrganizationManager = assignments.some((assignment) => {
-      const definition = PARTNER_ROLE_BY_KEY[String(assignment.role?.key || '').toUpperCase()];
+      const roleKey = String(assignment.role?.key || '').trim().replace(/\./g, '_').toUpperCase();
+      const definition = PARTNER_ROLE_BY_KEY[roleKey];
       return definition?.family === family
         && definition.defaultScope === 'ORGANIZATION'
         && (definition.permissions.includes('staff.write') || definition.permissions.includes('staff.manage'));
