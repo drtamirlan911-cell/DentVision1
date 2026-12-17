@@ -33,13 +33,22 @@ describe('RLS ownership inventory classification', () => {
   it('requires both discriminator and identifier for polymorphic scope candidates', () => {
     const result = classifyScope(row({
       columns: [
-        { name: 'scopeType', dataType: 'text' },
-        { name: 'scopeId', dataType: 'text' },
+        { name: 'ownerType', dataType: 'text' },
+        { name: 'ownerId', dataType: 'text' },
       ],
     }));
 
     expect(result.classification).toBe('POLYMORPHIC_SCOPE_CANDIDATE');
-    expect(result.candidateColumns).toEqual(['scopeType', 'scopeId']);
+    expect(result.candidateColumns).toEqual(['ownerType', 'ownerId']);
+  });
+
+  it('does not treat a standalone ownerId as a verified tenant key', () => {
+    const result = classifyScope(row({
+      columns: [{ name: 'ownerId', dataType: 'text' }],
+    }));
+
+    expect(result.classification).toBe('NO_SCOPE_METADATA_REVIEW');
+    expect(result.reviewRequired).toBe(true);
   });
 
   it('does not mistake user ownership for organization isolation', () => {
@@ -81,11 +90,18 @@ describe('RLS ownership inventory classification', () => {
     expect(result.reviewRequired).toBe(true);
   });
 
-  it('reports RLS and policy coverage without claiming tenant protection', () => {
+  it('reports RLS coverage and the observed runtime principal separately', () => {
     const report = buildRlsInventoryReport([
       row({ tableName: 'patients', columns: [{ name: 'clinicId', dataType: 'text' }] }),
       row({ tableName: 'users', columns: [{ name: 'email', dataType: 'text' }] }),
-    ]);
+    ], {
+      currentUser: 'dentvision_runtime',
+      sessionUser: 'dentvision_runtime',
+      isSuperuser: false,
+      bypassesRls: false,
+      canCreateRoles: false,
+      canCreateDatabases: false,
+    });
 
     expect(report.summary).toMatchObject({
       tableCount: 2,
@@ -94,6 +110,12 @@ describe('RLS ownership inventory classification', () => {
       policyCount: 0,
       distinctOwnerRoles: 1,
       tablesRequiringManualReview: 2,
+      tablesWithDirectScopeKeyCandidates: 1,
+      tablesWithoutForeignKeys: 2,
+    });
+    expect(report.runtimePrincipal).toMatchObject({
+      currentUser: 'dentvision_runtime',
+      bypassesRls: false,
     });
     expect(report.safety).toContain('not approved RLS predicates');
     expect(report.tables.map((item) => item.classification)).toEqual([
