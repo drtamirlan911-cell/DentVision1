@@ -3,7 +3,7 @@
 ## Active candidate — PR #369
 
 - Repository: `drtamirlan911-cell/DentVision1`
-- Branch: `fix/diagnostic-workspace-team-scope-20261216` → `main`
+- Integrated release candidate: PR #370, branch `audit/commercial-readiness-20261217` → `main`
 - Main baseline: `c1fd82ac697537e358726b82b05950559dedc6b7`
 - Code checkpoint before this documentation update: `c1aeb73bc47e4c6178462a1021036d9261348ab0`
 - PR #355 and PR #364 are merged; `backup/pr355-preserve-20261212` is preserved. PR #367 is not to be merged wholesale. No direct commit or merge to `main`.
@@ -3835,3 +3835,10 @@ Latest source/documentation SHA before this log commit: `05d85e67cd82439bbde0147
 - Added `requirePermission('academy.manage')` to both routes. This preserves operational SUPERADMIN access and does not grant Academy registry access to PLATFORM_OWNER or organization-scoped lecturers.
 - Added backend source-contract assertions and extended E2E ACADEMY-010: lecturer self-profile remains accessible, while directory and detail reads must return 403. No production data or document was read or changed.
 - Tracked as RB-039 / P1 in RELEASE_BLOCKERS. Awaiting exact integrated HEAD CI/E2E before closure.
+
+
+## 2026-12-17 — Supplier workspace visual acceptance coverage (P2)
+
+- Manually inspected existing E2E visual artifact `visual-evidence-roles-50060536977.zip`. The `roles/supplier-owner/role-1280.png`, `supplier-manager`, `supplier-seller` and even partner owner role screenshots showed the DentVision AI landing page, not the partner operational workspace. Supplier team lifecycle and route-level tab permissions were tested, but actual supplier workspace screen evidence was missing from the specialist partner visual set.
+- Extended `e2e/tests/role-design-gate.spec.ts` with the supplier owner, manager and seller in the specialist partner matrix. It opens `/supplier?tab=sales`, asserts the real `Кабинет поставщика` heading, checks owner team and role-denied team/finance/delivery tabs, and captures desktop 1280, tablet 820 and mobile 390 evidence. Tracked RB-040 / P2 until the new exact-head run passes and screenshots are reviewed.
+- No production data or deployed UI was touched.
