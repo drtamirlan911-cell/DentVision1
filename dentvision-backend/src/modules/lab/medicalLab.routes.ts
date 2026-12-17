@@ -751,7 +751,7 @@ medicalLabLifecycleRouter.get('/team', async (req: AuthRequest, res) => {
       const settings = organization?.settings && typeof organization.settings === 'object' && !Array.isArray(organization.settings)
         ? organization.settings as Record<string, unknown>
         : {};
-      if (!organization?.originalId || String(settings.laboratoryType || '').trim().toUpperCase() !== 'MEDICAL_LAB') {
+      if (!organization?.originalId || String(settings.laboratoryType || settings.selfServiceType || '').trim().toUpperCase() !== 'MEDICAL_LAB') {
         return res.status(404).json({ ok: false, error: 'Медицинская лаборатория не найдена' } satisfies ApiResponse);
       }
       const activeLaboratory = await prisma.laboratory.findFirst({
