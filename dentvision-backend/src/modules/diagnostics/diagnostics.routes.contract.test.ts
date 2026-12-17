@@ -782,7 +782,9 @@ describe('diagnostics route contract', () => {
     expect(route).toContain("assignment.scopeType === 'organization'");
     expect(route).toContain('assignment.scopeId === organizationId');
     expect(route).toContain('canonicalAssignedUserIds.has(member.userId)');
-    expect(route).toContain('isOwner: canonicalOwnerUserIds.has(member.userId)');
+    expect(route).toContain('isOwner: canonicalAssignedUserIds.has(member.userId)');
+    expect(route).toContain('? canonicalOwnerUserIds.has(member.userId)');
+    expect(route).toContain(": String(member.role).toLowerCase() === 'owner'");
     expect(route).toContain('role: member.role');
     expect(teamUi).toContain("canManageInvitations && !member.isOwner && member.role !== 'owner'");
     expect(teamUi).toContain('canManageBranches && !member.isOwner');
