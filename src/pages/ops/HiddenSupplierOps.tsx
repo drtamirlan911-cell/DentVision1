@@ -399,6 +399,9 @@ export default function PlatformOpsCommandCenter() {
                     <p className="text-sm font-semibold text-txt-primary truncate">{s.name}</p>
                     <p className="text-xs text-txt-muted mt-0.5">
                       {s.email || '—'} · members {s._count?.members ?? s.members?.length ?? 0}
+                      {s._count?.documents > 0 && (
+                        <> · документы {Array.isArray(s.documents) ? s.documents.filter((document: { verified?: boolean }) => document.verified === true).length : 0}/{s._count.documents} проверено</>
+                      )}
                     </p>
                   </div>
                   <Badge variant={s.status === 'VERIFIED' || s.status === 'OFFICIAL_PARTNER' ? 'success' : 'gold'}>
@@ -409,7 +412,14 @@ export default function PlatformOpsCommandCenter() {
                   {(SUPPLIER_FLOW[s.status] || []).map((next) => (
                     <Button key={next} size="sm" className="min-h-11"
                       variant={next === 'VERIFIED' || next === 'OFFICIAL_PARTNER' ? 'primary' : 'secondary'}
-                      disabled={busy === `st-${s.id}-${next}`}
+                      disabled={
+                        busy === `st-${s.id}-${next}`
+                        || (next === 'VERIFIED' && !(
+                          Array.isArray(s.documents)
+                          && s.documents.length > 0
+                          && s.documents.every((document: { verified?: boolean }) => document.verified === true)
+                        ))
+                      }
                       onClick={() => run(`st-${s.id}-${next}`, async () => { await api.opsSetSupplierStatus(s.id, next) }, `Статус → ${SUPPLIER_LABEL[next]}`)}>
                       → {SUPPLIER_LABEL[next] || next}
                     </Button>

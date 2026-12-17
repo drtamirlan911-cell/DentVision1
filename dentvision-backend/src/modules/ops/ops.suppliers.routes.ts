@@ -49,6 +49,7 @@ opsSuppliersRouter.get('/', async (req: AuthRequest, res) => {
         include: {
           _count: { select: { products: true, documents: true, members: true } },
           members: { select: { userId: true, role: true, createdAt: true } },
+          documents: { select: { verified: true } },
         },
       }),
       prisma.supplier.count({ where }),

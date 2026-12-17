@@ -9,6 +9,7 @@ describe('platform supplier document verification contract', () => {
   it('restricts document verification to the authenticated SUPERADMIN platform-ops router', () => {
     expect(supplierOpsRoutes).toContain('opsSuppliersRouter.use(authenticate)');
     expect(supplierOpsRoutes).toContain('opsSuppliersRouter.use(requirePlatformOps)');
+    expect(supplierOpsRoutes).toContain('documents: { select: { verified: true } }');
     expect(supplierOpsRoutes).toContain("opsSuppliersRouter.patch('/:id/documents/:documentId/verification'");
   });
 
