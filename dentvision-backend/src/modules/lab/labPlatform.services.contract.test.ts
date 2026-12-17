@@ -65,6 +65,9 @@ describe('dental-lab canonical owner roster contract', () => {
     expect(teamRoute).toContain('scopeType: true');
     expect(teamRoute).toContain('scopeId: true');
     expect(teamRoute).toContain('person: { organizationId, userId: { in: visibleUserIds } }');
+    expect(teamRoute).toContain('scopeType: true');
+    expect(teamRoute).toContain('scopeId: true');
+    expect(teamRoute).not.toContain("scopeType: 'organization',\\n          scopeId: organizationId");
     expect(teamRoute).toContain("assignment.scopeType === 'organization'");
     expect(teamRoute).toContain('assignment.scopeId === organizationId');
     expect(teamRoute).toContain('canonicalAssignedUserIds.has(m.userId)');
