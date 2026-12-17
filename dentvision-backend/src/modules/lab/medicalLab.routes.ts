@@ -734,8 +734,15 @@ medicalLabLifecycleRouter.get('/team', async (req: AuthRequest, res) => {
   try {
     const labId = await resolveLaboratoryScopeId(req.user);
     const roleKeys = await resolveMedicalLabRoleKeys(req.user);
-    if (!labId || !medicalLabRoleAllows(roleKeys, 'staff.read')) {
-      return res.status(403).json({ ok: false, error: 'Состав команды доступен сотрудникам с правом staff.read' } satisfies ApiResponse);
+    const permissionPolicy = req.user?.organizationId
+      ? await resolveUserPermissionPolicy(req.user.id, req.user.organizationId)
+      : { permissions: [], denied: [] };
+    if (
+      !labId
+      || !medicalLabRoleAllows(roleKeys, 'staff.read')
+      || permissionPolicy.denied.includes('staff.read')
+    ) {
+      return res.status(403).json({ ok: false, error: 'Состав команды доступен сотрудникам с эффективным правом staff.read' } satisfies ApiResponse);
     }
 
     const activeBranchId = await resolveActiveMedicalLabBranchId(req.user, labId);
