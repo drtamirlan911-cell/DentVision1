@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   getPersonalWorkspaceHomeTarget,
@@ -756,5 +758,17 @@ describe('diagnostic manager team navigation', () => {
   it('shows the staff section to diagnostic managers who have staff.read', () => {
     const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', 'diagnostic_manager').flatMap((group) => group.items)
     expect(items.some((item) => item.id === 'team' && item.path === '/diagnostics/workspace?tab=team')).toBe(true)
+  })
+})
+
+
+describe('canonical dental-lab route compatibility', () => {
+  it('keeps the legacy root route as a single redirect to the scoped laboratory workspace', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/index.tsx'), 'utf8')
+    const matches = [...source.matchAll(/<Route path="dental-lab"[^>]*>/g)]
+
+    expect(matches).toHaveLength(1)
+    expect(matches[0]?.[0]).toContain('Navigate to="/diagnostics/lab?workspace=dental-lab"')
+    expect(source).toContain('<Route path="lab" element={<RequireWorkspaceScope scopeType="LABORATORY">')
   })
 })
