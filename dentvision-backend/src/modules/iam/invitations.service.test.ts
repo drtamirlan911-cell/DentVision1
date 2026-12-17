@@ -374,6 +374,26 @@ describe('canManageMembers', () => {
     expect(await canManageInvitations('u1', dentalLab)).toBe(true);
   });
 
+  it.each(['DIAGNOSTIC.OWNER', 'diagnostic.admin'])(
+    'recognizes the legacy dotted organization manager alias %s for invitations',
+    async (roleKey) => {
+      centerFindFirst.mockResolvedValue({ role: 'owner' });
+      personRoleFindMany.mockResolvedValue([{ role: { key: roleKey } }]);
+      resolveUserPermissionsMock.mockResolvedValue(['diagnostics.read', 'staff.write']);
+
+      expect(await canManageInvitations('u1', CENTER_ORG)).toBe(true);
+      expect(resolveUserPermissionsMock).toHaveBeenCalledWith('u1', 'org-1', undefined);
+    },
+  );
+
+  it('does not widen dotted branch-manager aliases to organization invitation access', async () => {
+    centerFindFirst.mockResolvedValue({ role: 'owner' });
+    personRoleFindMany.mockResolvedValue([{ role: { key: 'diagnostic.manager' } }]);
+
+    expect(await canManageInvitations('u1', CENTER_ORG)).toBe(false);
+    expect(resolveUserPermissionsMock).not.toHaveBeenCalled();
+  });
+
   it('requires effective staff.write when a legacy diagnostic owner creates invitations', async () => {
     centerFindFirst.mockResolvedValue({ role: 'owner' });
     resolveUserPermissionsMock.mockResolvedValue(['diagnostics.read', 'staff.write']);
