@@ -809,14 +809,14 @@ async function getPartnerTeamManagerRoleState(
   client: typeof prisma | Prisma.TransactionClient,
   organization: { id: string; type: string; settings?: unknown },
   userId: string,
-): Promise<{ hasCanonicalAssignments: boolean; isOwner: boolean }> {
+): Promise<{ hasCanonicalAssignments: boolean; isOwner: boolean; canManageTeam: boolean }> {
   const organizationType = String(organization.type || '').toUpperCase();
   const family: PartnerRoleFamily | null = organizationType === 'DIAGNOSTIC_CENTER'
     ? 'DIAGNOSTIC_CENTER'
     : organizationType === 'LABORATORY'
       ? (laboratoryTypeFromSettings(organization.settings) === 'DENTAL_LAB' ? 'DENTAL_LAB' : 'MEDICAL_LAB')
       : null;
-  if (!family) return { hasCanonicalAssignments: false, isOwner: false };
+  if (!family) return { hasCanonicalAssignments: false, isOwner: false, canManageTeam: false };
 
   const assignments = await client.personRole.findMany({
     where: {
