@@ -7,7 +7,7 @@ export function canManageOrganizationBranches(roleKeys: unknown, hasStaffManagem
     .filter(Boolean);
   return normalizedRoles.some((role) => {
     if (role.startsWith('platform_')) return false;
-    return ['superadmin', 'owner', 'org_owner', 'admin', 'org_admin'].includes(role)
+    return ['owner', 'org_owner', 'admin', 'org_admin'].includes(role)
       || /_(owner|admin)$/.test(role);
   });
 }
@@ -17,8 +17,9 @@ export function canManageOrganizationBranches(roleKeys: unknown, hasStaffManagem
  * A legacy/global IAM role is not proof of the role in the active partner
  * workspace. Only the canonical workspace role may grant partner controls.
  */
-export function resolveBranchManagementRoleKey(activeWorkspaceRoleKey: unknown, systemRole: unknown): string {
-  if (String(systemRole ?? '').trim().toUpperCase() === 'SUPERADMIN') return 'SUPERADMIN';
+export function resolveBranchManagementRoleKey(activeWorkspaceRoleKey: unknown): string {
+  // Platform governance is not organization membership. Branch actions need
+  // a canonical owner/admin role in the selected partner workspace.
   return String(activeWorkspaceRoleKey ?? '').trim();
 }
 
