@@ -11,6 +11,7 @@ import { getOrCreateWallet } from '../finance/finance.service.js';
 import { availableBalanceMinor, requestPayout, PayoutError } from '../finance/payout.service.js';
 import { getPartnerEconomicsTransparency } from '../finance/partner-economics.service.js';
 import { assertClinicOrgAccess } from '../../lib/orgContext.js';
+import { isPartnerOrganizationOwnerRole } from '../../lib/roleAccessRegistry.js';
 import { resolveUserPermissionPolicy } from '../../lib/resolvePermissions.js';
 import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js';
 import { resolveClinicAccess as resolveClinicSubscriptionAccess } from '../billing/planEntitlements.js';
@@ -777,12 +778,33 @@ medicalLabLifecycleRouter.get('/team', async (req: AuthRequest, res) => {
       visibleMembers = members.filter((member) => allowedUserIds.has(member.userId));
     }
 
+    const organizationId = String(req.user?.organizationId || '').trim();
+    const visibleUserIds = visibleMembers.map((member) => member.userId).filter(Boolean);
+    const canonicalOwnerUserIds = new Set<string>();
+    if (organizationId && visibleUserIds.length) {
+      const canonicalAssignments = await prisma.personRole.findMany({
+        where: {
+          scopeType: 'organization',
+          scopeId: organizationId,
+          person: { organizationId, userId: { in: visibleUserIds } },
+        },
+        select: { person: { select: { userId: true } }, role: { select: { key: true } } },
+      });
+      for (const assignment of canonicalAssignments) {
+        const userId = assignment.person.userId;
+        if (userId && isPartnerOrganizationOwnerRole(assignment.role.key, 'MEDICAL_LAB')) {
+          canonicalOwnerUserIds.add(userId);
+        }
+      }
+    }
+
     return res.json({
       ok: true,
       data: visibleMembers.map((member) => ({
         id: member.userId,
         userId: member.userId,
         role: member.role,
+        isOwner: canonicalOwnerUserIds.has(member.userId) || String(member.role).toLowerCase() === 'owner',
         firstName: member.user.firstName,
         lastName: member.user.lastName,
         email: member.user.email,
