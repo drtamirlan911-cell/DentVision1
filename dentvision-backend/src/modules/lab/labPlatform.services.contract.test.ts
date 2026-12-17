@@ -84,6 +84,7 @@ describe('dental-lab team roster access contract', () => {
     const end = routes.indexOf("labPlatformRouter.post('/assign'", start);
     const teamRoute = routes.slice(start, end);
     expect(teamRoute).toContain('resolveUserPermissionPolicy(req.user.id, organizationId)');
+    expect(teamRoute).toContain("permissionPolicy.permissions.includes('staff.read')");
     expect(teamRoute).toContain("permissionPolicy.denied.includes('staff.read')");
     expect(teamRoute).toContain('isLabManagerRole(membership.role)');
   });
