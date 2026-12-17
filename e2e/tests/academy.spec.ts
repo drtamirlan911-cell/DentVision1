@@ -299,6 +299,34 @@ test.describe('Academy / Course Workflow', () => {
     });
     expect(lecturerDetails.status()).toBe(403);
 
+    const ownerLogin = await api.post(`${BASE_URL}/api/auth/login`, {
+      data: { email: 'platform-owner@test.com', password: 'Test1234!' },
+    });
+    const ownerLoginText = await ownerLogin.text();
+    expect(ownerLogin.status(), ownerLoginText).toBe(200);
+    const platformOwnerToken = JSON.parse(ownerLoginText).data?.accessToken;
+    expect(platformOwnerToken).toBeTruthy();
+    const ownerDirectory = await api.get(`${BASE_URL}/api/lecturers`, {
+      headers: auth(platformOwnerToken),
+    });
+    expect(ownerDirectory.status()).toBe(403);
+
+    const superadminLogin = await api.post(`${BASE_URL}/api/auth/login`, {
+      data: { email: 'superadmin@test.com', password: 'Test1234!' },
+    });
+    const superadminLoginText = await superadminLogin.text();
+    expect(superadminLogin.status(), superadminLoginText).toBe(200);
+    const superadminToken = JSON.parse(superadminLoginText).data?.accessToken;
+    expect(superadminToken).toBeTruthy();
+    const superadminDirectory = await api.get(`${BASE_URL}/api/lecturers`, {
+      headers: auth(superadminToken),
+    });
+    expect(superadminDirectory.status()).toBe(200);
+    const superadminDetails = await api.get(`${BASE_URL}/api/lecturers/${lecturer.id}`, {
+      headers: auth(superadminToken),
+    });
+    expect(superadminDetails.status()).toBe(200);
+
     // Empty/unknown targets prove the deny boundary without changing business records.
     const createAcademy = await api.post(`${BASE_URL}/api/academies`, {
       headers: auth(lecturerToken),
