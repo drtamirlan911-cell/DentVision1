@@ -1153,3 +1153,77 @@ The system has materially advanced but the existence of cabinets and intake scre
 The official Google button had not been removed from either authentication page. Both login and registration import the same `GoogleSignInButton`; the shared component returns `null` when the Vite build does not contain `VITE_GOOGLE_CLIENT_ID`. The reviewed CI screenshot visibly lacked both the button and its divider, so the user-facing defect is confirmed.
 
 The E2E workflow omitted this build-time variable. The correction now reads the public client ID from the GitHub Actions repository variable and stops the browser build early when that variable is missing. The Render API environment contains relevant Google key names, but backend service variables do not configure a separately built Vercel frontend. Vercel Production and Preview values remain unverified and must be checked before claiming the live website is restored. No dummy OAuth ID was added; backend ID-token validation remains authoritative.
+
+
+---
+
+## 2026-12-17 — Full commercial-readiness audit checkpoint
+
+### Control point and repository state
+
+- Canonical repository: `drtamirlan911-cell/DentVision1`; default branch: `main`.
+- Main SHA at audit start: `c1fd82ac697537e358726b82b05950559dedc6b7`.
+- Audit work branch: `audit/commercial-readiness-20261217`, created from the exact PR #369 head `4403ae7b5213f6b859a16c18dcc1fea383ad25f2`. This preserves the in-flight diagnostic-team work as the audit baseline without rewriting its branch.
+- PR #369 remains open and unmerged. On its exact SHA, Quality Gate and RB-034 passed; CI is still running. Frontend lint, backend lint, TypeScript/build, project-index generation/validation and System Map generation/validation passed; unit tests and browser E2E have not completed. Vercel Preview status is a build-rate-limit failure, not a successful preview.
+- PR #367 is open but currently reports a merge conflict. Do not merge it wholesale or treat its older base as the current integration candidate; review its intended BI boundary changes against the current branch before deciding whether to transplant anything.
+- PR #355 is merged. The recovery branch `backup/pr355-preserve-20261212` exists and is preserved. Do not delete or rewrite it.
+- Main branch metadata reports `protected=false` and required status-check enforcement disabled. This is a release-governance blocker; repository settings could not be changed through the available GitHub actions in this audit session.
+- The uploaded ZIP snapshot has a July 2026 archive timestamp and is not a trustworthy representation of the current December 2026 main/PR state. The live GitHub repository and exact branch SHAs are authoritative.
+
+### Architecture and inventory — facts versus generated estimates
+
+- The current repository tree contains 2,403 files. It includes a React/Vite web application, Express/Prisma backend, Android application, PostgreSQL schema/migrations, E2E suite, quality scripts, legal/compliance material and product/domain specifications.
+- The checked-in generated index currently reports 167 web routes, 732 backend routes, 14 roles, 105 workspaces and 334 test files. These numbers must not be treated as a complete route/role/workspace inventory: the generator is regex-based and has confirmed false positives and omissions.
+- Direct inspection of `src/index.tsx` finds 257 React Router `<Route>` declarations and 254 distinct path strings. Three path strings are declared more than once (`dental-lab`, `laboratories`, `settings`); their role/alias intent still needs explicit adjudication rather than assuming they are defects.
+- Confirmed project-index defects:
+  - Web extraction scans generic `path=` and `to=` attributes across TSX/JSX, including tests and navigation links, instead of only actual route declarations. The generated list includes `/patient-portal` from `src/components/ui/ds/Button.test.tsx`.
+  - Backend extraction scans every `.get/.post/.put/.patch/.delete` call under the backend, including non-router helpers/tests. The generated list includes `retry-after` from `providerFetch.ts` and `model` from `transcription.test.ts`.
+  - Workspace extraction treats any identifier ending in Workspace/Clinic/Organization as a workspace; the list contains helper names such as `activateClinic`, `hasClinic` and `activeWorkspace`.
+  - Role extraction uses a short hard-coded token list. It reports 14 labels but misses the 28 canonical partner role definitions in `roleAccessRegistry.ts`; the Prisma `UserRole` enum separately contains 12 global role values. The generated 14 is not a valid total role count or role certification.
+- These are P2 audit-tooling defects. Correct the generator and add regression tests before using generated inventories as release evidence.
+
+### Initial security and authorization findings
+
+- **P0 — RB-029 PHI lifecycle remains OPEN.** `Patient.medicalHistory` is a JSON column. Current source has structured-history encryption helpers, versioned field-encryption/keyring support, and guarded backfill tooling. Legacy plaintext reads remain supported for migration compatibility. There is no approved staging inventory/count report, executed staging backfill, deployed key/reader rollout evidence, exception disposition, verified encrypted backup/restore, rollback rehearsal or formal operator/security sign-off. Source code and dry-run safeguards are not operational proof. Do not connect to or mutate staging/production data, run the backfill, rotate keys or change encryption configuration without an approved target, backup/restore plan, rollback, owner approval and exact runbook.
+- **P0 — RB-035 full authorization certification remains OPEN/PARTIAL.** The release contract requires route × role × tenant × organization × clinic × branch × assigned-resource × session-state × mutation allow/deny evidence. Existing role registries and unit tests are substantial but do not prove all route/resource combinations or revoked/expired-session behavior. Continue with negative API tests and exact E2E evidence; do not infer safety from hidden UI controls.
+- **P1 — RB-033 release governance remains OPEN.** Main is not protected and required checks are not enforced. This audit session can inspect the setting but cannot safely change repository protection with the available GitHub tool surface. A repository administrator must configure required checks/reviews and verify the resulting settings.
+- Platform Owner and Super Admin remain separate identities/capabilities in the current RBAC source. Super Admin retains the operational platform role; Platform Owner is a governance identity and must not inherit tenant clinic privileges by role rank. Do not collapse these roles or remove SUPERADMIN.
+- The role contract separates clinic, diagnostic-centre, medical-lab, dental-lab and other partner scopes. The 28 partner definitions include organization-, branch- and assigned-work scopes. Each route still needs verification against effective permissions, branch membership, resource ownership and resource state.
+- Current auth middleware requires an active session for non-guest authenticated users. This is source evidence only; session revocation/expiry, organization switching and all negative API cases remain part of RB-035.
+
+### Navigation and UX findings
+
+- The canonical desktop navigation implementation is `EcosystemSidebar`; mobile navigation is `BottomNav`. `SuperAppSidebar` is a deprecated compatibility re-export, not a second independent implementation.
+- The navigation code uses the active workspace role and scoped IAM state, with one global workspace selector and compact mobile navigation. This is directionally consistent with the design-system contract.
+- Historical visual artifacts from 2026-12-09 recorded duplicate partner navigation layers and an empty dental-lab content pane on an ancestor SHA. They are defect signals only, not proof that the current branch still has those defects.
+- No current exact-head authenticated browser screenshots have been reviewed yet. The current PR #369 E2E browser stages are still pending; Vercel Preview is unavailable because of the build-rate-limit failure. Therefore desktop/tablet/mobile visual acceptance is NOT claimed.
+- Next manual visual pass must cover clinic owner/admin/doctor/reception/cashier, diagnostic owner/manager/operator/radiologist/finance, medical-lab owner/technician/validator/finance, dental-lab owner/technician/QC/finance, supplier owner/employee, academy owner/lecturer/student, employer owner/recruiter/viewer, patient and platform owner/Super Admin. Inspect direct links, denied destinations, return navigation, loading/empty/error states and 390/820/1440/short-landscape layouts.
+
+### Commercial workflow readiness
+
+- The release blockers document explicitly keeps independent partner acquisition and full partner lifecycles OPEN/PARTIAL. Direct intake or a visible workspace is not a complete commercial journey.
+- Diagnostic centers still need production modality acquisition/DICOM-PACS, complete patient result/history access, receipts/fiscal documents and customer payment/refund/cancellation reconciliation.
+- Medical laboratories still need analyzer/LIS integration, customer payment/receipt/refund and persistent customer history.
+- Dental laboratories still need external practice history, secure CAD/CAM exchange, dispatch/tracking/proof, invoice/tax, customer payment/refund and receivable/payout settlement.
+- Supplier marketplace still needs platform-adjudicated line/quantity returns, exact multi-seller ledger allocation, shipping/commission reversals, chargeback/fiscal/webhook reconciliation; delivery remains preview-only and DentCash redemption remains paused.
+- Academy and employer still need complete independently acquired commercial/operational lifecycles and settlement/entitlement evidence.
+- These gaps are not safe to close by inventing policy. Resolve missing commercial rules against the canonical partner economics and domain contracts before implementing money-moving transitions.
+
+### Prioritized audit execution queue
+
+1. P0: complete the read-only PHI schema/reader/writer/derivative inventory and RB-029 evidence plan. No database access or backfill without approval.
+2. P0: build the RB-035 role × route × resource × branch × session × mutation negative matrix; fix confirmed API authorization defects with tests.
+3. P1: reconcile open PR #367's BI boundary against the current Platform Owner governance contract; do not transplant its patch blindly because the current shared dashboard explicitly supports a separate aggregate mode.
+4. P1: obtain repository-admin branch protection and required-check enforcement.
+5. P1: finish exact-head CI/E2E on the current integration baseline and review every failure artifact.
+6. P2: correct project-index route/role/workspace extraction and add generator tests.
+7. P2: perform authenticated visual acceptance of all role workspaces and fix confirmed navigation/design defects.
+8. P2: close each partner lifecycle from acquisition through operation, notification, customer outcome, finance/receipt/refund, settlement and audit.
+9. P3: performance, accessibility and cosmetic refinement after P0/P1 controls are stable.
+
+### Audit acceptance rules
+
+- Every finding must include evidence, affected roles/routes/data scope, severity, root cause, fix, regression test and exact-head verification.
+- Historical CI/screenshots are never current acceptance evidence. Every new commit requires new exact-head checks.
+- No production/staging data, PHI, secrets, live payment, key rotation, legal signature or production deployment was accessed or modified in this checkpoint.
+- Overall release decision remains **NOT READY**. No cabinet, role family, business process or release gate is certified by this initial inventory.
