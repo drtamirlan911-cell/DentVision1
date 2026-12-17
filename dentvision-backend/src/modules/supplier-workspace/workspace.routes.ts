@@ -220,8 +220,7 @@ supplierWorkspaceRouter.patch('/me', requireSupplierWrite, async (req: AuthReque
       return res.status(409).json({
         ok: false,
         code: 'SUPPLIER_LEGAL_IDENTITY_LOCKED',
-        fields: result.fields,
-        error: 'Юридические данные нельзя менять после отправки документов на проверку. Обратитесь в поддержку платформы для изменения данных и повторной проверки.',
+        error: `Юридические данные нельзя менять после отправки документов на проверку. Изменённые поля: ${result.fields.join(', ')}. Обратитесь в поддержку платформы для изменения данных и повторной проверки.`,
       } satisfies ApiResponse);
     }
     return res.json({ ok: true, data: result.supplier } satisfies ApiResponse);
@@ -249,7 +248,7 @@ supplierWorkspaceRouter.get('/documents', requireSupplierWrite, async (req: Auth
 
 supplierWorkspaceRouter.post('/documents', requireSupplierWrite, async (req: AuthRequest, res) => {
   const parsed = parseSupplierDocumentInput(req.body);
-  if (!parsed.ok) {
+  if ('error' in parsed) {
     return res.status(400).json({ ok: false, error: parsed.error, code: 'SUPPLIER_DOCUMENT_INVALID' } satisfies ApiResponse);
   }
 

@@ -315,7 +315,7 @@ suppliersRouter.delete('/:id/members/:userId', requirePermission('supplier.manag
 
 suppliersRouter.post('/:id/documents', requirePermission('supplier.manage'), requirePlatformOps, async (req: AuthRequest, res) => {
   const parsed = parseSupplierDocumentInput(req.body);
-  if (!parsed.ok) return res.status(400).json({ ok: false, error: parsed.error, code: 'SUPPLIER_DOCUMENT_INVALID' } satisfies ApiResponse);
+  if ('error' in parsed) return res.status(400).json({ ok: false, error: parsed.error, code: 'SUPPLIER_DOCUMENT_INVALID' } satisfies ApiResponse);
 
   try {
     const supplierId = String(req.params.id || '');
