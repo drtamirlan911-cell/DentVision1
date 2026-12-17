@@ -7,6 +7,7 @@ import { requireSuperadmin } from '../../middleware/rbac.js';
 import { AuthRequest } from '../../types/index.js';
 import { uid, paginate, paginatedResponse } from '../../lib/helpers.js';
 import { resolveSupplierCity } from '../../lib/kzCities.js';
+import { SUPPLIER_SHOP_SELECT } from '../suppliers/supplierPublicProjection.js';
 import { assertOrgAccess, resolveAnyClinicMembership } from '../../lib/orgContext.js';
 import { productCreateSchema, productUpdateSchema, productDataFromBody } from './shop.schemas.js';
 import { reserveIdempotencyKey, completeIdempotencyKey, deleteIdempotencyKey } from '../../lib/idempotency.js';
