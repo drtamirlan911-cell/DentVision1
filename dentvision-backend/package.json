@@ -27,7 +27,8 @@
     "db:seed:e2e": "tsx prisma/seed-e2e.ts && tsx prisma/seed-permissions.ts && tsx prisma/seed-e2e-branches.ts && tsx prisma/normalize-e2e-catalog.ts && tsx prisma/seed-e2e-referral-branch.ts",
     "prestart": "tsx prisma/recover-failed-migrations.ts",
     "db:backfill:medical-history": "tsx prisma/backfill-medical-history.ts",
-    "db:backfill:ai-admin-external-user-id": "tsx prisma/backfill-ai-admin-external-user-id.ts"
+    "db:backfill:ai-admin-external-user-id": "tsx prisma/backfill-ai-admin-external-user-id.ts",
+    "db:audit:rls": "tsx src/scripts/rlsInventory.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
