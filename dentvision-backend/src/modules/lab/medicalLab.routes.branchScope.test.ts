@@ -75,7 +75,7 @@ describe('medical lab branch isolation contract', () => {
     expect(teamRoute).toContain("permissionPolicy.denied.includes('staff.read')");
     expect(teamRoute).toContain('resolveLaboratoryScopeId(req.user)');
     expect(teamRoute).toContain('resolveMedicalLabTeamAccessScope(roleKeys, activeBranchId)');
-    expect(teamRoute).toContain("scope.kind === 'branch'");
+    expect(teamRoute).toContain("teamScope.kind === 'branch'");
     expect(teamRoute).toContain('branchMemberships: {');
     expect(teamRoute).toContain('branchId: teamScope.branchId');
     expect(teamRoute).toContain('branch: { is: { active: true, organizationId } }');
