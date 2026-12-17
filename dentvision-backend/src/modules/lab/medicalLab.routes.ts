@@ -792,17 +792,24 @@ medicalLabLifecycleRouter.get('/team', async (req: AuthRequest, res) => {
     if (organizationId && visibleUserIds.length) {
       const canonicalAssignments = await prisma.personRole.findMany({
         where: {
-          scopeType: 'organization',
-          scopeId: organizationId,
           person: { organizationId, userId: { in: visibleUserIds } },
         },
-        select: { person: { select: { userId: true } }, role: { select: { key: true } } },
+        select: {
+          scopeType: true,
+          scopeId: true,
+          person: { select: { userId: true } },
+          role: { select: { key: true } },
+        },
       });
       for (const assignment of canonicalAssignments) {
         const userId = assignment.person.userId;
         if (!userId) continue;
         canonicalAssignedUserIds.add(userId);
-        if (isPartnerOrganizationOwnerRole(assignment.role.key, 'MEDICAL_LAB')) {
+        if (
+          assignment.scopeType === 'organization'
+          && assignment.scopeId === organizationId
+          && isPartnerOrganizationOwnerRole(assignment.role.key, 'MEDICAL_LAB')
+        ) {
           canonicalOwnerUserIds.add(userId);
         }
       }
