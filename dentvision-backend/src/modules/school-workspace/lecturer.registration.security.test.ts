@@ -39,6 +39,11 @@ describe('Academy lecturer privilege boundary', () => {
     expect(invitations).toContain('where: { code, usedAt: null, revokedAt: null }');
   });
 
+  it('restricts lecturer email and verification-document reads to platform registry governance', () => {
+    expect(academyRoutes).toContain("lecturersRouter.get('/', requirePermission('academy.manage')");
+    expect(academyRoutes).toContain("lecturersRouter.get('/:id', requirePermission('academy.manage')");
+  });
+
   it('keeps Academy registry mutations behind the platform governance permission', () => {
     expect(academyRoutes).toContain("academiesRouter.post('/', requirePermission('academy.manage')");
     expect(academyRoutes).toContain("academiesRouter.patch('/:id', requirePermission('academy.manage')");
