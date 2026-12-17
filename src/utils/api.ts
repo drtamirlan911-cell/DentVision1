@@ -25,6 +25,7 @@ import type {
 } from '../types';
 import { normalizeAlertTone } from './alertTone';
 import { API_URL } from './apiOrigin';
+import { serializeSupplierOpsStatus } from '../lib/supplierOps';
 import { beginWorkspaceRequest, getActiveWorkspaceContext, isWorkspaceRequestCurrent, setActiveWorkspaceContext } from '@/lib/workspaceContext';
 
 // ─── Token Management ───
