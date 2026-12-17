@@ -765,8 +765,18 @@ async function getActiveManageablePartnerOrganization(req: AuthRequest, res: any
     const effectivePermissions = await resolveUserPermissions(req.user!.id, organization.id);
     allowed = canonicalManagerState.canManageTeam
       && (effectivePermissions.includes('*') || effectivePermissions.includes('staff.write') || effectivePermissions.includes('staff.manage'));
+  } else if (req.user!.role === 'SUPERADMIN') {
+    allowed = true;
   } else {
-    allowed = await canManageMembers(req.user!.id, organization, req.user!.role === 'SUPERADMIN');
+    allowed = await canManageMembers(req.user!.id, organization, false);
+    if (allowed && ['DIAGNOSTIC_CENTER', 'LABORATORY'].includes(organizationType)) {
+      const legacyActor = await findPartnerMemberRole(prisma, organization, req.user!.id);
+      const legacyRole = String(legacyActor?.role || '').trim().toUpperCase();
+      const effectivePermissions = await resolveUserPermissions(req.user!.id, organization.id, legacyRole);
+      allowed = effectivePermissions.includes('*')
+        || effectivePermissions.includes('staff.write')
+        || effectivePermissions.includes('staff.manage');
+    }
   }
   if (!allowed) {
     res.status(403).json({ ok: false, error: 'Управлять сотрудниками может только владелец или администратор организации с разрешением staff.write' } satisfies ApiResponse);
