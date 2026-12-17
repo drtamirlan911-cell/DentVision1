@@ -123,7 +123,7 @@ export const PARTNER_ROLE_KEYS = PARTNER_ROLE_DEFINITIONS.map((definition) => de
 
 /** A canonical partner owner is the organization-scoped owner role for that exact vertical. */
 export function isPartnerOrganizationOwnerRole(roleKey: unknown, family: PartnerRoleFamily): boolean {
-  const normalized = String(roleKey ?? '').trim().replace(/\\./g, '_').toUpperCase();
+  const normalized = String(roleKey ?? '').trim().replace(/\./g, '_').toUpperCase();
   const definition = PARTNER_ROLE_BY_KEY[normalized];
   return definition?.family === family
     && definition.defaultScope === 'ORGANIZATION'
