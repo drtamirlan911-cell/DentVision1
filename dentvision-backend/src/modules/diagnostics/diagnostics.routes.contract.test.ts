@@ -472,7 +472,11 @@ describe('diagnostics route contract', () => {
     expect(route).toContain('person: { organizationId, userId: { in: memberUserIds } }');
     expect(route).toContain('scopeType: true');
     expect(route).toContain('scopeId: true');
-    expect(route).not.toContain("scopeType: 'organization',\\n          scopeId: organizationId");
+    const queryStart = route.indexOf('const canonicalAssignments = await prisma.personRole.findMany');
+    const queryEnd = route.indexOf('for (const assignment of canonicalAssignments)', queryStart);
+    const assignmentQuery = route.slice(queryStart, queryEnd);
+    expect(assignmentQuery).not.toContain("scopeType: 'organization'");
+    expect(assignmentQuery).not.toContain('scopeId: organizationId');
   });
 
   it('assigns only center members with a matching organization-scoped IAM role', () => {
