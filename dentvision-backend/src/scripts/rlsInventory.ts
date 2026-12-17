@@ -12,6 +12,15 @@ export type RlsInventoryRow = {
   foreignKeys: CatalogForeignKey[];
 };
 
+export type RuntimePrincipalSnapshot = {
+  currentUser: string;
+  sessionUser: string;
+  isSuperuser: boolean;
+  bypassesRls: boolean;
+  canCreateRoles: boolean;
+  canCreateDatabases: boolean;
+};
+
 export type ScopeClassification =
   | 'DIRECT_TENANT_KEY_CANDIDATE'
   | 'POLYMORPHIC_SCOPE_CANDIDATE'
@@ -153,7 +162,29 @@ export async function readRlsInventory(client: PrismaClient): Promise<RlsInvento
   }));
 }
 
-export function buildRlsInventoryReport(rows: RlsInventoryRow[]) {
+export async function readRuntimePrincipal(client: PrismaClient): Promise<RuntimePrincipalSnapshot> {
+  const [principal] = await client.$queryRaw<Array<{
+    currentUser: string;
+    sessionUser: string;
+    isSuperuser: boolean;
+    bypassesRls: boolean;
+    canCreateRoles: boolean;
+    canCreateDatabases: boolean;
+  }>>`SELECT
+    current_user AS "currentUser",
+    session_user AS "sessionUser",
+    role_row.rolsuper AS "isSuperuser",
+    role_row.rolbypassrls AS "bypassesRls",
+    role_row.rolcreaterole AS "canCreateRoles",
+    role_row.rolcreatedb AS "canCreateDatabases"
+  FROM pg_roles role_row
+  WHERE role_row.rolname = current_user`;
+
+  if (!principal) throw new Error('Unable to resolve current PostgreSQL principal from pg_roles.');
+  return principal;
+}
+
+export function buildRlsInventoryReport(rows: RlsInventoryRow[], runtimePrincipal: RuntimePrincipalSnapshot | null = null) {
   const classes = rows.map((row) => {
     const scope = classifyScope(row);
     return {
@@ -180,7 +211,13 @@ export function buildRlsInventoryReport(rows: RlsInventoryRow[]) {
       policyCount: rows.reduce((sum, row) => sum + row.policyCount, 0),
       distinctOwnerRoles: new Set(rows.map((row) => row.ownerRole)).size,
       tablesRequiringManualReview: classes.filter((row) => row.reviewRequired).length,
+      tablesWithDirectScopeKeyCandidates: classes.filter((row) =>
+        row.classification === 'DIRECT_TENANT_KEY_CANDIDATE'
+        || row.classification === 'POLYMORPHIC_SCOPE_CANDIDATE'
+      ).length,
+      tablesWithoutForeignKeys: rows.filter((row) => row.foreignKeys.length === 0 && row.tableName !== '_prisma_migrations').length,
     },
+    runtimePrincipal,
     tables: classes,
   };
 }
@@ -192,8 +229,11 @@ async function main() {
 
   const client = new PrismaClient({ log: ['error'] });
   try {
-    const rows = await readRlsInventory(client);
-    process.stdout.write(JSON.stringify(buildRlsInventoryReport(rows), null, 2) + '\\n');
+    const [rows, runtimePrincipal] = await Promise.all([
+      readRlsInventory(client),
+      readRuntimePrincipal(client),
+    ]);
+    process.stdout.write(JSON.stringify(buildRlsInventoryReport(rows, runtimePrincipal), null, 2) + '\\n');
   } finally {
     await client.$disconnect();
   }
