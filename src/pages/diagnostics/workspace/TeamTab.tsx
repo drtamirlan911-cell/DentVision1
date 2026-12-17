@@ -333,7 +333,7 @@ export function TeamTab({ config, orgId, centerId }: TabProps) {
                     <p className="text-xs text-txt-muted">{member.email}</p>
                   </div>
                   <Badge variant="outline">{ROLE_LABELS[member.role] || member.role}</Badge>
-                  {canManageInvitations && member.role !== 'owner' && (
+                  {canManageInvitations && !member.isOwner && member.role !== 'owner' && (
                     <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                       {canChangeMemberRoles && (
                         <>
@@ -382,7 +382,7 @@ export function TeamTab({ config, orgId, centerId }: TabProps) {
                       )}
                     </div>
                   )}
-                  {canManageBranches && (
+                  {canManageBranches && !member.isOwner && (
                     <div className="w-full space-y-2 rounded-lg bg-surface-1 p-3 sm:max-w-[420px]">
                       <p className="text-xs font-medium text-txt-secondary">Доступ к филиалам</p>
                       {branchesQuery.isPending || (activeBranches.length > 0 && branchMembershipsQuery.isPending) ? (
