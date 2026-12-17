@@ -605,6 +605,54 @@ organizationsRouter.get('/', async (req: AuthRequest, res) => {
   }
 });
 
+organizationsRouter.get('/platform/partner-workspaces', requireSuperadmin, async (req: AuthRequest, res) => {
+  try {
+    const requestedType = String(req.query.type || '').trim().toUpperCase();
+    if (!['DIAGNOSTIC_CENTER', 'LABORATORY'].includes(requestedType)) {
+      return res.status(400).json({ ok: false, error: 'type должен быть DIAGNOSTIC_CENTER или LABORATORY' } satisfies ApiResponse);
+    }
+    const originalType = requestedType === 'DIAGNOSTIC_CENTER' ? 'DiagnosticCenter' : 'Laboratory';
+    const organizations = await prisma.organization.findMany({
+      where: {
+        type: requestedType,
+        originalType,
+        originalId: { not: null },
+        archivedAt: null,
+      },
+      select: { id: true, name: true, originalId: true },
+      orderBy: { name: 'asc' },
+    });
+    const entityIds = organizations
+      .map((organization) => organization.originalId)
+      .filter((id): id is string => Boolean(id));
+    const entities = requestedType === 'DIAGNOSTIC_CENTER'
+      ? await prisma.diagnosticCenter.findMany({
+          where: { id: { in: entityIds }, active: true },
+          select: { id: true, name: true, city: true },
+        })
+      : await prisma.laboratory.findMany({
+          where: { id: { in: entityIds }, active: true },
+          select: { id: true, name: true, city: true },
+        });
+    const entityById = new Map(entities.map((entity) => [entity.id, entity]));
+    const data = organizations.flatMap((organization) => {
+      const entityId = organization.originalId;
+      const entity = entityId ? entityById.get(entityId) : undefined;
+      if (!entity || !entityId) return [];
+      return [{
+        id: entity.id,
+        organizationId: organization.id,
+        name: organization.name || entity.name,
+        city: entity.city || null,
+      }];
+    });
+    return res.json({ ok: true, data } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[organizations] platform partner workspace catalogue error:', error);
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить каталог партнёрских организаций' } satisfies ApiResponse);
+  }
+});
+
 organizationsRouter.get('/partner-lab-workspace', async (req: AuthRequest, res) => {
   try {
     const lookupId = String(req.query.organizationId || '').trim();
