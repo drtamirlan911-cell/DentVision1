@@ -28,7 +28,9 @@ private val Context.sessionDataStore: DataStore<Preferences> by preferencesDataS
  *
  * Выход стирает всё: и запись на диске, и копию в памяти.
  */
-class SessionStore(private val context: Context) {
+class SessionStore(private val dataStore: DataStore<Preferences>) {
+
+    constructor(context: Context) : this(context.sessionDataStore)
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -42,7 +44,7 @@ class SessionStore(private val context: Context) {
 
     init {
         scope.launch {
-            val stored = context.sessionDataStore.data.first()[KEY_SESSION]
+            val stored = dataStore.data.first()[KEY_SESSION]
             _session.value = stored?.let { SecureCipher.decrypt(it) }?.let {
                 runCatching { json.decodeFromString<Session>(it) }.getOrNull()
             }
@@ -56,6 +58,12 @@ class SessionStore(private val context: Context) {
     fun save(session: Session) {
         _session.value = session
         scope.launch { persist(session) }
+    }
+
+    /** Persist before returning when the caller is completing login/context switch. */
+    suspend fun saveAndAwait(session: Session) {
+        _session.value = session
+        persist(session)
     }
 
     /**
@@ -75,13 +83,23 @@ class SessionStore(private val context: Context) {
 
     fun clear() {
         _session.value = null
-        scope.launch {
-            context.sessionDataStore.edit { it.remove(KEY_SESSION) }
-        }
+        scope.launch { dataStore.edit { it.remove(KEY_SESSION) } }
+    }
+
+    /** Durable logout: the caller does not finish until the persisted token is gone. */
+    suspend fun clearAndAwait() {
+        _session.value = null
+        dataStore.edit { it.remove(KEY_SESSION) }
+    }
+
+    /** For OkHttp's synchronous Authenticator thread; never call from the main thread. */
+    fun clearBlocking() {
+        _session.value = null
+        runBlocking { dataStore.edit { it.remove(KEY_SESSION) } }
     }
 
     private suspend fun persist(session: Session) {
-        context.sessionDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs[KEY_SESSION] = SecureCipher.encrypt(json.encodeToString(Session.serializer(), session))
         }
     }
