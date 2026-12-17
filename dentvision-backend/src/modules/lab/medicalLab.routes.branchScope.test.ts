@@ -111,6 +111,9 @@ describe('medical lab branch isolation contract', () => {
     const teamRoute = source.slice(start, end);
     expect(teamRoute).toContain("isPartnerOrganizationOwnerRole(assignment.role.key, 'MEDICAL_LAB')");
     expect(teamRoute).toContain('canonicalAssignedUserIds.add(userId)');
+    expect(teamRoute).toContain('person: { organizationId, userId: { in: visibleUserIds } }');
+    expect(teamRoute).toContain("assignment.scopeType === 'organization'");
+    expect(teamRoute).toContain('assignment.scopeId === organizationId');
     expect(teamRoute).toContain('canonicalAssignedUserIds.has(member.userId)');
     expect(teamRoute).toContain('isOwner: canonicalOwnerUserIds.has(member.userId)');
     expect(teamRoute).toContain('role: member.role');
