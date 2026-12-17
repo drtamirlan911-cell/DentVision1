@@ -71,6 +71,8 @@ describe('medical lab branch isolation contract', () => {
     const teamEnd = source.indexOf("medicalLabLifecycleRouter.get('/finance'", teamStart);
     const teamRoute = source.slice(teamStart, teamEnd);
     expect(teamRoute).toContain("medicalLabRoleAllows(roleKeys, 'staff.read')");
+    expect(teamRoute).toContain('resolveUserPermissionPolicy(req.user.id, req.user.organizationId)');
+    expect(teamRoute).toContain("permissionPolicy.denied.includes('staff.read')");
     expect(teamRoute).toContain('resolveLaboratoryScopeId(req.user)');
     expect(teamRoute).toContain('resolveMedicalLabTeamAccessScope(roleKeys, activeBranchId)');
     expect(teamRoute).toContain("scope.kind === 'branch'");
