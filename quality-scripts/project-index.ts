@@ -23,7 +23,7 @@ function textFiles(): string[] {
 }
 
 function rel(file: string): string {
-  return path.relative(root, file).replaceAll(path.sep, '/');
+  return path.relative(root, file).split(path.sep).join('/');
 }
 
 function read(file: string): string {
