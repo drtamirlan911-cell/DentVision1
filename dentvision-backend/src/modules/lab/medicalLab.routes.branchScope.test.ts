@@ -94,7 +94,7 @@ describe('medical lab branch isolation contract', () => {
     expect(teamRoute).toContain('id: requestedOrganizationId');
     expect(teamRoute).toContain("type: 'LABORATORY'");
     expect(teamRoute).toContain("originalType: 'Laboratory'");
-    expect(teamRoute).toContain("settings.laboratoryType || '').trim().toUpperCase() !== 'MEDICAL_LAB'");
+    expect(teamRoute).toContain("settings.laboratoryType || settings.selfServiceType || '').trim().toUpperCase() !== 'MEDICAL_LAB'");
     expect(teamRoute).toContain('teamScope = { kind: \'organization\' }');
     expect(teamRoute).toContain('active: true');
     expect(teamRoute).toContain("permissionPolicy.denied.includes('staff.read')");
