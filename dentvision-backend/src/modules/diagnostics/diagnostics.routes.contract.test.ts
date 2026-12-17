@@ -470,6 +470,9 @@ describe('diagnostics route contract', () => {
     expect(route).toContain('scopeType: true');
     expect(route).toContain('scopeId: true');
     expect(route).toContain('person: { organizationId, userId: { in: memberUserIds } }');
+    expect(route).toContain('scopeType: true');
+    expect(route).toContain('scopeId: true');
+    expect(route).not.toContain("scopeType: 'organization',\\n          scopeId: organizationId");
   });
 
   it('assigns only center members with a matching organization-scoped IAM role', () => {
