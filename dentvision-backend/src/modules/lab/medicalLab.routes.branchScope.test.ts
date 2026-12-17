@@ -128,7 +128,11 @@ describe('medical lab branch isolation contract', () => {
     expect(teamRoute).toContain('person: { organizationId, userId: { in: visibleUserIds } }');
     expect(teamRoute).toContain('scopeType: true');
     expect(teamRoute).toContain('scopeId: true');
-    expect(teamRoute).not.toContain("scopeType: 'organization',\\n          scopeId: organizationId");
+    const queryStart = teamRoute.indexOf('const canonicalAssignments = await prisma.personRole.findMany');
+    const queryEnd = teamRoute.indexOf('for (const assignment of canonicalAssignments)', queryStart);
+    const assignmentQuery = teamRoute.slice(queryStart, queryEnd);
+    expect(assignmentQuery).not.toContain("scopeType: 'organization'");
+    expect(assignmentQuery).not.toContain('scopeId: organizationId');
     expect(teamRoute).toContain("assignment.scopeType === 'organization'");
     expect(teamRoute).toContain('assignment.scopeId === organizationId');
     expect(teamRoute).toContain('canonicalAssignedUserIds.has(member.userId)');
