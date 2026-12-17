@@ -1,5 +1,15 @@
 # Current release decision — 2026-12-16
 
+## 2026-12-17 — RB-039 Academy lecturer directory/document disclosure
+
+- **Status: OPEN / P1.** The read endpoints have been restricted in the integrated candidate PR #370; exact-head backend and E2E verification is pending.
+- **Root cause:** `GET /api/lecturers` and `GET /api/lecturers/:id` previously required authentication only. Both returned lecturer account email and `ExpertVerification` records including document URLs, although the only identified consumer is the operational Superadmin Academy management screen. Academy owners, invited lecturers and unrelated authenticated users do not need platform-wide registry data.
+- **Correction:** both read endpoints now require `academy.manage`, matching the operational Academy registry/verification mutation boundary. The Academy tab remains available to SUPERADMIN; PLATFORM_OWNER remains a separate governance role and is not given this operational permission.
+- **Regression coverage:** backend route-contract assertions verify both GET guards. Academy E2E now asserts an invited lecturer can read their own lecturer profile, but receives 403 for the directory and lecturer detail endpoints. Exact-head CI/E2E must pass before closing this blocker.
+- **Impact statement:** code review confirms exposure of user email and verification-document URL metadata to authenticated callers; no evidence of actual unauthorized access or PHI disclosure was established in this audit.
+
+
+
 ## 2026-12-17 — RB-038 Academy lecturer cross-organization privilege escalation
 
 - **Status: OPEN / P0.** The remediation is now incorporated into the integrated candidate PR #370 on branch `audit/commercial-readiness-20261217`. The candidate includes #369 and the Academy privilege correction; all CI, E2E, Quality Gate and Preview checks must rerun on the final combined HEAD before acceptance.
