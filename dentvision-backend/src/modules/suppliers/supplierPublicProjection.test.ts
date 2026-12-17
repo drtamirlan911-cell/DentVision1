@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   SUPPLIER_MARKETPLACE_SELECT,
+  SUPPLIER_SHOP_SELECT,
   SUPPLIER_WORKSPACE_PROFILE_SELECT,
 } from './supplierPublicProjection.js';
 
@@ -25,6 +26,16 @@ describe('supplier response data projections', () => {
     expect(keys).not.toContain('members');
   });
 
+  it('keeps the shop discovery query on a narrow public projection', () => {
+    const keys = Object.keys(SUPPLIER_SHOP_SELECT);
+    expect(keys).toContain('city');
+    expect(keys).toContain('deliveryZones');
+    expect(keys).not.toContain('bankDetails');
+    expect(keys).not.toContain('documents');
+    expect(keys).not.toContain('deliveryConfig');
+    expect(keys).not.toContain('commissionRate');
+  });
+
   it('keeps the active supplier profile free of banking and delivery credentials', () => {
     const keys = Object.keys(SUPPLIER_WORKSPACE_PROFILE_SELECT);
     expect(keys).toContain('bin');
@@ -37,6 +48,9 @@ describe('supplier response data projections', () => {
 
   it('uses the public projection for authenticated marketplace list and detail routes', () => {
     expect(suppliersRoutes).toContain('select: SUPPLIER_MARKETPLACE_SELECT');
+    expect(suppliersRoutes).toContain('isActive: true');
+    expect(suppliersRoutes).toContain('SupplierStatus.verified');
+    expect(suppliersRoutes).toContain('SupplierStatus.official_partner');
     expect(suppliersRoutes).not.toContain('include: { documents: true');
     expect(suppliersRoutes).not.toContain('_count: { select: { products: true, documents: true } }');
   });
@@ -56,5 +70,6 @@ describe('supplier response data projections', () => {
       shopRoutes.indexOf('// ─── PRODUCT PRESETS'),
     );
     expect(publicSupplierRoute).not.toContain('legalAddress: s.legalAddress');
+    expect(publicSupplierRoute).toContain('select: SUPPLIER_SHOP_SELECT');
   });
 });

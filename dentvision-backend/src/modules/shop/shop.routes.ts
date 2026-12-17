@@ -1127,14 +1127,7 @@ shopRouter.get('/suppliers', async (req, res) => {
             }
           : {}),
       },
-      include: {
-        _count: { select: { products: true } },
-        deliveryZones: {
-          where: { isActive: true },
-          orderBy: [{ cost: 'asc' }, { name: 'asc' }],
-          select: { name: true, cities: true, cost: true, freeFrom: true, estimatedDays: true },
-        },
-      },
+      select: SUPPLIER_SHOP_SELECT,
       orderBy: { name: 'asc' },
       take: 100,
     });

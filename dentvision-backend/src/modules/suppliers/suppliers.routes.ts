@@ -36,10 +36,12 @@ suppliersRouter.get('/', async (req: AuthRequest, res) => {
     const page = parseInt(req.query.page as string) || 1;
     const limit = Math.min(parseInt(req.query.limit as string) || 50, 200);
     const { skip, take } = paginate(page, limit);
-    const { status, kind, search } = req.query as Record<string, string | undefined>;
+    const { kind, search } = req.query as Record<string, string | undefined>;
 
-    const where: Record<string, unknown> = {};
-    if (status) where.status = status;
+    const where: Record<string, unknown> = {
+      isActive: true,
+      status: { in: [SupplierStatus.verified, SupplierStatus.official_partner] },
+    };
     if (kind) where.kind = kind;
     if (search) where.name = { contains: search, mode: 'insensitive' as const };
 
@@ -188,8 +190,12 @@ suppliersRouter.post('/register', async (req: AuthRequest, res) => {
 
 suppliersRouter.get('/:id', async (req: AuthRequest, res) => {
   try {
-    const supplier = await prisma.supplier.findUnique({
-      where: { id: req.params.id as string },
+    const supplier = await prisma.supplier.findFirst({
+      where: {
+        id: req.params.id as string,
+        isActive: true,
+        status: { in: [SupplierStatus.verified, SupplierStatus.official_partner] },
+      },
       select: SUPPLIER_MARKETPLACE_SELECT,
     });
     if (!supplier) return res.status(404).json({ ok: false, error: 'Поставщик не найден' } satisfies ApiResponse);

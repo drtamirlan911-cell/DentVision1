@@ -29,6 +29,22 @@ export const SUPPLIER_MARKETPLACE_SELECT = {
  * Financial credentials and object-storage URLs are served by separate,
  * narrowly-authorized routes rather than this general profile response.
  */
+export const SUPPLIER_SHOP_SELECT = {
+  id: true,
+  name: true,
+  city: true,
+  legalAddress: true,
+  status: true,
+  rating: true,
+  reviewCount: true,
+  _count: { select: { products: true } },
+  deliveryZones: {
+    where: { isActive: true },
+    orderBy: [{ cost: 'asc' }, { name: 'asc' }],
+    select: { name: true, cities: true, cost: true, freeFrom: true, estimatedDays: true },
+  },
+} satisfies Prisma.SupplierSelect;
+
 export const SUPPLIER_WORKSPACE_PROFILE_SELECT = {
   id: true,
   name: true,
