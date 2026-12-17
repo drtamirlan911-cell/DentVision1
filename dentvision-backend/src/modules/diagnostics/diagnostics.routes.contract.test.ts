@@ -775,6 +775,8 @@ describe('diagnostics route contract', () => {
     const end = source.indexOf("\n});", start);
     const route = source.slice(start, end);
     expect(route).toContain("isPartnerOrganizationOwnerRole(assignment.role.key, 'DIAGNOSTIC_CENTER')");
+    expect(route).toContain('canonicalAssignedUserIds.add(userId)');
+    expect(route).toContain('canonicalAssignedUserIds.has(member.userId)');
     expect(route).toContain('isOwner: canonicalOwnerUserIds.has(member.userId)');
     expect(route).toContain('role: member.role');
     expect(teamUi).toContain("canManageInvitations && !member.isOwner && member.role !== 'owner'");
