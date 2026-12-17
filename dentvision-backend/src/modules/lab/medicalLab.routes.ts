@@ -736,13 +736,19 @@ medicalLabLifecycleRouter.get('/team', async (req: AuthRequest, res) => {
       return res.status(403).json({ ok: false, error: 'Состав команды доступен сотрудникам с правом staff.read' } satisfies ApiResponse);
     }
 
-    // The team directory follows the same organization/branch/assigned scope
-    // as medical-lab orders. A branch manager must never receive the full
-    // laboratory roster merely because the role grants staff.read.
-    const activeBranchId = await resolveActiveMedicalLabBranchId(req.user, labId);
-    const scope = resolveMedicalLabOrderAccessScope(roleKeys, activeBranchId);
-    if (scope.kind === 'denied' || scope.kind === 'assigned') {
-      return res.status(403).json({ ok: false, error: 'Список команды доступен только в пределах организации или выбранного филиала' } satisfies ApiResponse);
+    // Team visibility is narrower than order visibility: quality roles may
+    // have organization-wide order scope but do not gain team-management scope.
+    // Only owner/admin roles see the full roster; a manager sees one active branch.
+    const hasOrganizationTeamScope = roleKeys.some((key) => ['medical_lab_owner', 'medical_lab_admin'].includes(key));
+    const hasBranchTeamScope = !hasOrganizationTeamScope && roleKeys.includes('medical_lab_manager');
+    if (!hasOrganizationTeamScope && !hasBranchTeamScope) {
+      return res.status(403).json({ ok: false, error: 'Список команды доступен только владельцу, администратору или управляющему филиала' } satisfies ApiResponse);
+    }
+    const activeBranchId = hasBranchTeamScope
+      ? await resolveActiveMedicalLabBranchId(req.user, labId)
+      : null;
+    if (hasBranchTeamScope && !activeBranchId) {
+      return res.status(403).json({ ok: false, error: 'Выберите активный филиал для просмотра команды' } satisfies ApiResponse);
     }
 
     const members = await prisma.laboratoryMember.findMany({
@@ -754,7 +760,7 @@ medicalLabLifecycleRouter.get('/team', async (req: AuthRequest, res) => {
       },
     });
     let visibleMembers = members;
-    if (scope.kind === 'branch') {
+    if (hasBranchTeamScope && activeBranchId) {
       const organizationId = String(req.user?.organizationId || '').trim();
       if (!organizationId) {
         return res.status(403).json({ ok: false, error: 'Не найден активный контекст организации лаборатории' } satisfies ApiResponse);
@@ -765,7 +771,7 @@ medicalLabLifecycleRouter.get('/team', async (req: AuthRequest, res) => {
           userId: { in: members.map((member) => member.userId) },
           branchMemberships: {
             some: {
-              branchId: scope.branchId,
+              branchId: activeBranchId,
               active: true,
               branch: { is: { active: true, organizationId } },
             },
