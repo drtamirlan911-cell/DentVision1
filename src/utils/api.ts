@@ -234,6 +234,9 @@ export async function switchWorkspace(scopeType: string, scopeId: string, branch
 }
 export interface OrganizationMe { organization: any; person: any; branches: any[] }
 export async function getMyOrganization(): Promise<OrganizationMe> { return apiRequest('/api/organizations/me'); }
+export async function getPartnerLabWorkspace(organizationId: string): Promise<any> {
+  return apiRequest(`/api/organizations/partner-lab-workspace?organizationId=${encodeURIComponent(organizationId)}`);
+}
 export async function updateMyOrganization(data: Record<string, unknown>): Promise<any> { return apiRequest('/api/organizations/me', { method: 'PATCH', body: JSON.stringify(data) }); }
 export async function submitMyOrganizationVerification(): Promise<any> { return apiRequest('/api/organizations/me/verification', { method: 'POST', body: JSON.stringify({}) }); }
 export async function listBranches(params: { organizationId?: string; clinicId?: string } = {}, signal?: AbortSignal): Promise<any[]> { const q = new URLSearchParams(); if (params.organizationId) q.set('organizationId', params.organizationId); if (params.clinicId) q.set('clinicId', params.clinicId); const res = await apiRequest(`/api/branches${q.toString() ? `?${q}` : ''}`, { signal }); return Array.isArray(res) ? res : (res?.data || []); }
