@@ -121,4 +121,18 @@ describe('medical lab branch isolation contract', () => {
     expect(teamRoute).toContain('role: member.role');
   });
 
+
+  it('allows Super Admin to inspect only an exact active medical-lab organization roster', () => {
+    const start = source.indexOf("medicalLabLifecycleRouter.get('/team'");
+    const end = source.indexOf("medicalLabLifecycleRouter.get('/assignment-candidates'", start);
+    const teamRoute = source.slice(start, end);
+    expect(teamRoute).toContain("req.user?.role === 'SUPERADMIN' && Boolean(requestedOrganizationId)");
+    expect(teamRoute).toContain("id: requestedOrganizationId");
+    expect(teamRoute).toContain("type: 'LABORATORY'");
+    expect(teamRoute).toContain("originalType: 'Laboratory'");
+    expect(teamRoute).toContain("settings.laboratoryType || '').trim().toUpperCase() !== 'MEDICAL_LAB'");
+    expect(teamRoute).toContain("requestedOrganizationId !== String(req.user?.organizationId || '').trim()");
+    expect(teamRoute).toContain("!isPlatformTarget && teamScope.kind === 'branch'");
+  });
+
 });
