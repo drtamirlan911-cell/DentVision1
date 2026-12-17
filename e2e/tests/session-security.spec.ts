@@ -55,7 +55,7 @@ test.describe('Session Security', () => {
     // pass the server-side session check before it can reach patient-aware tools.
     const ai = await request.post('/api/ai/query', {
       headers: auth(token),
-      data: { text: 'Проверка отзыва сессии' },
+      data: { query: 'Проверка отзыва сессии' },
     });
     expect(ai.status()).toBe(401);
   });
