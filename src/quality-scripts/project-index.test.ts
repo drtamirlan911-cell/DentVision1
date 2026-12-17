@@ -44,6 +44,12 @@ describe('project index source extraction', () => {
       'dentvision-backend/src/lib/providerFetch.ts',
     )).toEqual([]);
     expect(extractBackendRoutesFromSource(
+      "app.get('/api/health', handler);",
+      'dentvision-backend/src/app.ts',
+    )).toEqual([
+      { method: 'GET', path: '/api/health', source: 'dentvision-backend/src/app.ts' },
+    ]);
+    expect(extractBackendRoutesFromSource(
       "router.get('/fake');",
       'dentvision-backend/src/modules/patients/patients.routes.test.ts',
     )).toEqual([]);
