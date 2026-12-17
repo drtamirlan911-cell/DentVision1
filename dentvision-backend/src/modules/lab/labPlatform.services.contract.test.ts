@@ -89,6 +89,20 @@ describe('dental-lab team roster access contract', () => {
     expect(teamRoute).toContain('isLabManagerRole(membership.role)');
   });
 
+  it('allows Super Admin to read the selected active dental laboratory roster without changing context', () => {
+    const start = routes.indexOf("labPlatformRouter.get('/team'");
+    const end = routes.indexOf("labPlatformRouter.post('/assign'", start);
+    const teamRoute = routes.slice(start, end);
+    expect(teamRoute).toContain("req.user?.role === 'SUPERADMIN'");
+    expect(teamRoute).toContain('id: requestedOrganizationId');
+    expect(teamRoute).toContain("type: 'LABORATORY'");
+    expect(teamRoute).toContain("originalType: 'Laboratory'");
+    expect(teamRoute).toContain('isDentalLabWorkspaceOrganizationSettings(organization.settings)');
+    expect(teamRoute).toContain('membershipRole');
+    expect(teamRoute).toContain('isPlatformTarget');
+    expect(teamRoute).toContain('where: { id: organization.originalId, active: true }');
+  });
+
   it('filters branch managers to active branches in the authenticated organization', () => {
     const start = routes.indexOf("labPlatformRouter.get('/team'");
     const end = routes.indexOf("labPlatformRouter.post('/assign'", start);
