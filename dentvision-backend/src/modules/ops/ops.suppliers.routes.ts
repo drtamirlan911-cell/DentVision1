@@ -8,6 +8,8 @@ import { publish } from '../../lib/events.js';
 import { paginate, paginatedResponse } from '../../lib/helpers.js';
 import { syncPersonFromSupplierMember } from '../../lib/syncMembership.js';
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
+import { writeAuditLog } from '../compliance/audit.service.js';
+import { areSupplierDocumentsVerified } from './supplierDocumentVerification.js';
 
 /**
  * Hidden platform ops — supplier governance.
@@ -93,6 +95,19 @@ opsSuppliersRouter.post('/:id/status', async (req: AuthRequest, res) => {
         error: `Недопустимый переход: ${existing.status} → ${target}`,
       } satisfies ApiResponse);
     }
+    if (existing.status === 'documents_review' && target === 'verified') {
+      const documents = await prisma.supplierDocument.findMany({
+        where: { supplierId: existing.id },
+        select: { verified: true },
+      });
+      if (!areSupplierDocumentsVerified(documents)) {
+        return res.status(409).json({
+          ok: false,
+          code: 'SUPPLIER_DOCUMENTS_NOT_VERIFIED',
+          error: 'Нельзя подтвердить компанию, пока каждый документ не проверен платформой',
+        } satisfies ApiResponse);
+      }
+    }
     const supplier = await prisma.supplier.update({
       where: { id: existing.id },
       data: { status: target },
@@ -108,6 +123,62 @@ opsSuppliersRouter.post('/:id/status', async (req: AuthRequest, res) => {
   } catch (error) {
     console.error('Ops supplier status error:', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Ошибка' } satisfies ApiResponse);
+  }
+});
+
+opsSuppliersRouter.patch('/:id/documents/:documentId/verification', async (req: AuthRequest, res) => {
+  const verified = req.body?.verified;
+  if (typeof verified !== 'boolean') {
+    return res.status(400).json({ ok: false, error: 'Поле verified должно быть boolean' } satisfies ApiResponse);
+  }
+
+  try {
+    const supplierId = String(req.params.id || '');
+    const documentId = String(req.params.documentId || '');
+    const result = await prisma.$transaction(async (tx) => {
+      const supplier = await tx.supplier.findUnique({
+        where: { id: supplierId },
+        select: { id: true, status: true },
+      });
+      if (!supplier) return { kind: 'supplier_not_found' as const };
+      if (supplier.status !== 'documents_review') return { kind: 'not_in_review' as const };
+
+      // Serialize document verification against other review actions for this company.
+      await tx.$queryRawUnsafe<Array<{ id: string }>>(
+        'SELECT "id" FROM "suppliers" WHERE "id" = $1 FOR UPDATE',
+        supplierId,
+      );
+
+      const document = await tx.supplierDocument.findFirst({
+        where: { id: documentId, supplierId },
+        select: { id: true, type: true, verified: true },
+      });
+      if (!document) return { kind: 'document_not_found' as const };
+      if (document.verified === verified) return { kind: 'unchanged' as const, document };
+
+      const updated = await tx.supplierDocument.update({
+        where: { id: document.id },
+        data: { verified },
+        select: { id: true, type: true, verified: true, createdAt: true },
+      });
+      await writeAuditLog({
+        userId: req.user!.id,
+        action: verified ? 'supplier.document_verified' : 'supplier.document_unverified',
+        entity: 'supplier_document',
+        entityId: document.id,
+        details: { supplierId, type: document.type, verified },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+      return { kind: 'updated' as const, document: updated };
+    });
+
+    if (result.kind === 'supplier_not_found') return res.status(404).json({ ok: false, error: 'Поставщик не найден' } satisfies ApiResponse);
+    if (result.kind === 'document_not_found') return res.status(404).json({ ok: false, error: 'Документ не найден у этого поставщика' } satisfies ApiResponse);
+    if (result.kind === 'not_in_review') return res.status(409).json({ ok: false, error: 'Проверка документов доступна только в статусе documents_review' } satisfies ApiResponse);
+    return res.json({ ok: true, data: { id: result.document.id, type: result.document.type, verified: result.document.verified } } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[ops/suppliers] document verification failed:', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось сохранить результат проверки документа' } satisfies ApiResponse);
   }
 });
 

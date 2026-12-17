@@ -24,7 +24,8 @@ import SupplierTeamTab from './SupplierTeamTab';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { resolveSupplierWorkspaceRoleGuide } from '@/lib/supplierWorkspaceRoleGuide';
 import { getSupplierVerificationStatusLabel, isSupplierVerificationApproved } from '@/lib/supplierWorkspacePresentation';
-import { canAccessSupplierWorkspaceTab, isSupplierWorkspaceScope, resolveSupplierWorkspaceTab, type SupplierWorkspaceTab } from '@/lib/supplierWorkspaceNavigation';
+import { canAccessSupplierWorkspaceTab, isSupplierWorkspaceScope, resolveSupplierWorkspaceTab, type SupplierWorkspaceTab } from '@/lib/supplierWorkspaceNavigation'
+import { safeSupplierDocumentUrl } from '@/lib/supplierDocumentUrl';
 
 type TabId = SupplierWorkspaceTab
 type SupplierDisputeResponseType = 'ACKNOWLEDGE_RETURN_REQUEST' | 'CONTEST_RETURN_REQUEST'
@@ -1759,9 +1760,13 @@ function ProfileTab({ me, canWrite, token, onSaved }: { me: any; canWrite: boole
                       <p className="mt-1 text-xs text-txt-muted">{document.verified ? 'Проверен платформой' : 'Не проверен'}</p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <a href={document.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm text-dv-gold hover:bg-surface-2" aria-label="Открыть документ">
-                        <ExternalLink size={14} /> Открыть
-                      </a>
+                      {safeSupplierDocumentUrl(document.url) ? (
+                        <a href={safeSupplierDocumentUrl(document.url)!} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm text-dv-gold hover:bg-surface-2" aria-label="Открыть документ">
+                          <ExternalLink size={14} /> Открыть
+                        </a>
+                      ) : (
+                        <span className="px-2 text-xs text-txt-muted">Ссылка недоступна</span>
+                      )}
                       <Button size="sm" variant="ghost" className="min-h-11" loading={deletingDocumentId === document.id} disabled={Boolean(deletingDocumentId)} onClick={() => void removeDocument(document)}>Удалить</Button>
                     </div>
                   </div>

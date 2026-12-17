@@ -6,6 +6,7 @@ import { requirePlatformOps } from '../../middleware/platformOps.js';
 import { publish } from '../../lib/events.js';
 import { getOrCreateWallet } from '../finance/finance.service.js';
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
+import { areSupplierDocumentsVerified } from './supplierDocumentVerification.js';
 
 /**
  * Platform Ops Command Center API — hidden behind SUPERADMIN + ops key.
@@ -396,15 +397,19 @@ opsHubRouter.post('/automations/advance-supplier-reviews', async (req: AuthReque
     const autoVerify = req.body?.verify === true || req.body?.verifyReviewed === true;
     let verified = 0;
     if (autoVerify) {
-      const reviewed = await prisma.supplier.findMany({ where: { status: 'documents_review' } });
-      if (reviewed.length) {
+      const reviewed = await prisma.supplier.findMany({
+        where: { status: 'documents_review' },
+        include: { documents: { select: { verified: true } } },
+      });
+      const ready = reviewed.filter((supplier) => areSupplierDocumentsVerified(supplier.documents));
+      if (ready.length) {
         await prisma.supplier.updateMany({
-          where: { id: { in: reviewed.map((s) => s.id) } },
+          where: { id: { in: ready.map((supplier) => supplier.id) }, status: 'documents_review' },
           data: { status: 'verified' },
         });
-        for (const s of reviewed) {
+        for (const supplier of ready) {
           publish('supplier.status_changed', {
-            supplierId: s.id,
+            supplierId: supplier.id,
             status: 'verified',
             from: 'documents_review',
             to: 'verified',
@@ -412,12 +417,12 @@ opsHubRouter.post('/automations/advance-supplier-reviews', async (req: AuthReque
           });
         }
       }
-      verified = reviewed.length;
+      verified = ready.length;
     }
 
     return res.json({
       ok: true,
-      data: { advancedToReview: advanced, verified, skippedNoDocs: pending.length - toReview.length },
+      data: { advancedToReview: advanced, verified, skippedNoDocs: pending.length - toReview.length, skippedUnverified: autoVerify ? Math.max(0, (await prisma.supplier.count({ where: { status: 'documents_review' } })) - verified) : 0 },
     } satisfies ApiResponse);
   } catch (error) {
     console.error('[ops/automations suppliers]', error);
