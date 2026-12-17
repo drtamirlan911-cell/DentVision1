@@ -21,6 +21,12 @@ describe('branch route authorization contract', () => {
     expect(source).toContain("return ['owner', 'org_owner', 'admin', 'org_admin'].includes(normalized)");
     expect(source).toContain("String(member.role_key || '').toLowerCase().startsWith('platform_')");
   });
+  it('normalizes dotted organization owner/admin aliases but excludes platform aliases', () => {
+    expect(source).toContain("const normalized = String(role || '').trim().toLowerCase().replace(/\\./g, '_')");
+    expect(source).toContain("if (normalized.startsWith('platform_')) return false");
+    expect(source).toContain("|| /_(owner|admin)$/.test(normalized)");
+  });
+
   it('applies effective staff permissions to legacy clinic branch reads and writes', () => {
     expect(source).toContain('requireStaffRead = false, isSuperadmin = false');
     expect(source).toContain('resolveUserPermissions(userId, expectedOrganizationId, member.role)');
