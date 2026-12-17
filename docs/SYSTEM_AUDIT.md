@@ -1253,3 +1253,11 @@ The E2E workflow omitted this build-time variable. The correction now reads the 
 - **Impact:** a partner cannot reliably review or manage company documents from its operational cabinet even though a partial backend contract exists. This is a visible backend/UI parity gap, not proof that the API is unused elsewhere.
 - **Disposition:** not patched in this pass. A safe implementation needs the canonical document-type catalogue, supported upload/storage flow, signed URL policy, file access scope, replace/delete rules, expiry/renewal requirements and audit retention. Do not invent these business/legal rules or expose arbitrary document URLs as trusted files.
 - **Acceptance needed:** owner and authorized manager can upload/view/replace permitted documents; employees see only documents permitted by role; clinic/platform users see only explicitly shared documents; invalid MIME/size/URL, cross-supplier IDs and expired links are denied and audited.
+
+
+### 2026-12-17 — Main branch protection is disabled (P1 release governance)
+
+- GitHub branch metadata for `main` reports `protected: false` at the time of this audit. No required-check or review enforcement can therefore be assumed from branch protection.
+- **Impact:** an authorized maintainer can push or merge without mandatory CI, security review or an approval gate. This is a process-level risk independent of application RBAC.
+- **Disposition:** not changed from this code session; repository settings require an authorized GitHub administrator. Before commercial release, protect `main`, require PR reviews and the exact CI/Quality Gate/RB-034 checks, dismiss stale approvals on new commits, require conversation resolution, and restrict force pushes/deletions.
+- **No bypass:** all changes in this audit remain on the audit branch/PR; no direct write or force push to `main` was performed.
