@@ -58,7 +58,7 @@ export function medicalLabCanManageFinance(
 }
 
 export function medicalLabRolesForWorkspace(roleKeys: readonly string[]): string[] {
-  return Array.from(new Set(roleKeys.map((key) => String(key || '').trim().toLowerCase().replace(/\\./g, '_'))
+  return Array.from(new Set(roleKeys.map((key) => String(key || '').trim().toLowerCase().replace(/\./g, '_'))
     .filter((key) => Object.prototype.hasOwnProperty.call(ROLE_CAPABILITIES, key)))).sort();
 }
 
