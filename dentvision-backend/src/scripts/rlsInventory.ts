@@ -41,7 +41,7 @@ const DIRECT_TENANT_KEYS = new Set([
   'academyid', 'academy_id',
   'partnerid', 'partner_id',
   'employerorganizationid', 'employer_organization_id',
-  'ownerid', 'owner_id',
+  'companyid', 'company_id',
 ]);
 
 const normalized = (value: string) => value.toLowerCase();
@@ -59,10 +59,13 @@ export function classifyScope(row: Pick<RlsInventoryRow, 'columns' | 'foreignKey
     return { classification: 'DIRECT_TENANT_KEY_CANDIDATE', candidateColumns, reviewRequired: true };
   }
 
-  if (normalizedNames.has('scopetype') && normalizedNames.has('scopeid')) {
+  if (
+    (normalizedNames.has('scopetype') && normalizedNames.has('scopeid'))
+    || (normalizedNames.has('ownertype') && normalizedNames.has('ownerid'))
+  ) {
     return {
       classification: 'POLYMORPHIC_SCOPE_CANDIDATE',
-      candidateColumns: names.filter((name) => ['scopetype', 'scopeid'].includes(normalized(name))),
+      candidateColumns: names.filter((name) => ['scopetype', 'scopeid', 'ownertype', 'ownerid'].includes(normalized(name))),
       reviewRequired: true,
     };
   }
