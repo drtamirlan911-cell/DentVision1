@@ -1855,7 +1855,7 @@ labPlatformRouter.get('/team', async (req: AuthRequest, res) => {
       return res.status(403).json({ ok: false, error: 'Не подтверждён активный контекст зуботехнической лаборатории' } satisfies ApiResponse);
     }
     const permissionPolicy = await resolveUserPermissionPolicy(req.user.id, organizationId);
-    if (permissionPolicy.denied.includes('staff.read')) {
+    if (!permissionPolicy.permissions.includes('staff.read') || permissionPolicy.denied.includes('staff.read')) {
       return res.status(403).json({ ok: false, error: 'Нет эффективного разрешения staff.read для списка команды лаборатории' } satisfies ApiResponse);
     }
     const members = await prisma.laboratoryMember.findMany({ where: { labId: membership.labId }, include: { user: true } });
