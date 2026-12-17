@@ -57,7 +57,7 @@ export function extractBackendRoutesFromSource(source: string, name: string): { 
   const isHealthRouteModule = name.endsWith('dentvision-backend/src/app.ts');
   if (!name.includes('dentvision-backend/') || (!isRouteModule && !isHealthRouteModule)) return [];
   const routes: { method: string; path: string; source: string }[] = [];
-  const re = /\.(get|post|put|patch|delete|options|head)\s*\(\s*["'`]([^"'`]+)["'`]/g;
+  const re = /\b(?:[A-Za-z_$][\w$]*Router|router|app)\.(get|post|put|patch|delete|options|head)\s*\(\s*["'\x60]([^"'\x60]+)["'\x60]/g;
   for (const match of source.matchAll(re)) {
     routes.push({ method: match[1].toUpperCase(), path: match[2], source: name });
   }
