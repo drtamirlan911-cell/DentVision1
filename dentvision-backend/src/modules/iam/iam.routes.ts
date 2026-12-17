@@ -917,8 +917,12 @@ iamRouter.patch('/members/:userId/role', async (req: AuthRequest, res) => {
     if (!actor || !actorIsOwner) {
       return res.status(403).json({ ok: false, error: 'Изменять роли сотрудников может только владелец организации' } satisfies ApiResponse);
     }
-    if (actorOwnerState.hasCanonicalAssignments) {
-      const actorPermissions = await resolveUserPermissions(req.user!.id, organization.id);
+    if (organization.type !== 'EMPLOYER') {
+      const actorPermissions = await resolveUserPermissions(
+        req.user!.id,
+        organization.id,
+        actorOwnerState.hasCanonicalAssignments ? undefined : String(actor?.role || '').trim().toUpperCase(),
+      );
       if (!actorPermissions.includes('*') && !actorPermissions.includes('staff.manage')) {
         return res.status(403).json({ ok: false, error: 'Для изменения ролей требуется эффективное право staff.manage' } satisfies ApiResponse);
       }
