@@ -3818,3 +3818,12 @@ Working branch: `fix/diagnostic-workspace-team-scope-20261216` (source snapshot 
 Latest source/documentation SHA before this log commit: `05d85e67cd82439bbde0147a29c84ede7d8d770e`. GitHub checks for active commits have been observed queued/in progress while agents continue to push to the same branch. No green result should be carried forward from an older SHA. Re-check exact-HEAD status after this commit. Preview needs to be rebuilt/rechecked for exact HEAD; no manual visual acceptance is recorded here.
 
 **Release decision: NOT READY.** No merge to `main`, no production deploy. Preserve PR #355 and `backup/pr355-preserve-20261212`.
+
+
+## 2026-12-17 — Academy lecturer authorization boundary (P0)
+
+- Source review confirmed a cross-organization privilege escalation: invitation-created Academy `lecturer` PersonRole inherited `academy.manage`, while registry create/update/delete and lecturer verification APIs lacked target-Academy scoping. Self-service `POST /api/lecturer/register` also trusted a caller-supplied `academyId` and materialized a scoped membership without the invitation.
+- Implemented the correction on the integrated branch `audit/commercial-readiness-20261217`, which already contains the #369 partner-scope changes: the existing lecturer role is retained with only `academy.read`; self-registration rejects non-empty Academy IDs and otherwise creates an independent lecturer record. The owner-issued one-time invitation path and Academy-owner team endpoints are preserved. The normal permission seeder reconciles stale role grants, but was not run against production.
+- Added a scoped permission resolver unit test, backend contract tests and E2E negative coverage for invited lecturers attempting Academy registry/verification mutations. The E2E probes are non-mutating (empty/unknown targets).
+- This P0 is tracked as RB-038. The source fix is now in PR #370's integration branch; exact-head CI, E2E, Quality Gate and Vercel Preview must rerun after the integrated patch. PR #371 remains a separate fallback copy while combined validation is pending.
+- No production data, schema, secrets, deployments, `main`, SUPERADMIN, PLATFORM_OWNER or #355 recovery artifacts were changed.
