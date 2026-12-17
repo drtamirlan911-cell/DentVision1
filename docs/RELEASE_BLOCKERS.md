@@ -1,5 +1,17 @@
 # Current release decision — 2026-12-16
 
+## 2026-12-17 — RB-038 Academy lecturer cross-organization privilege escalation
+
+- **Status: OPEN / P0.** The remediation is now incorporated into the integrated candidate PR #370 on branch `audit/commercial-readiness-20261217`. The candidate includes #369 and the Academy privilege correction; all CI, E2E, Quality Gate and Preview checks must rerun on the final combined HEAD before acceptance.
+- **Root cause:** Academy invitation acceptance creates an organization-scoped PersonRole `lecturer`; the seeded `lecturer` role also carried `academy.manage`. Academy registry create/update/delete and lecturer level/verification endpoints checked only that permission and did not bind target IDs to the active Academy. This allowed an invited lecturer in one Academy to exercise registry governance against unrelated Academies and lecturers.
+- **Second entry point:** `POST /api/lecturer/register` accepted caller-supplied `academyId` and materialized the same organization-scoped role through `syncPersonFromLecturer`, bypassing owner invitation.
+- **Correction in candidate:** retain the existing `lecturer` role with only `academy.read`; existing permission reconciliation removes stale `academy.manage` links. Self-registration rejects a non-empty Academy ID before profile/wallet writes and only creates independent profiles with `academyId: null`. The explicit Academy invitation flow and owner-only team routes remain intact.
+- **Role boundary:** `SUPERADMIN` keeps the global wildcard; `PLATFORM_OWNER` remains distinct and retains its limited platform governance permissions. No role is removed or merged.
+- **Regression coverage:** organization-scoped permission resolver test; backend contract tests for lecturer role, invitation acceptance and self-registration; E2E verifies an invited lecturer can access their own profile but receives 403 for Academy create/update and lecturer-level verification. The E2E probes use empty or nonexistent targets and do not mutate business records.
+- **Safety:** no production DB seed, migration, business-data mutation, deployment or secret change was executed. Do not close RB-038 until the integrated candidate passes exact-head checks and the release applies the permission seeder; verify the resulting lecturer role grant and a negative authorization probe during controlled rollout.
+
+
+
 ## Active candidate and exact-head status — PR #369
 
 - Canonical repository: `drtamirlan911-cell/DentVision1`; active branch `fix/diagnostic-workspace-team-scope-20261216` → `main`; source checkpoint before this update: `c1aeb73bc47e4c6178462a1021036d9261348ab0`.
