@@ -58,7 +58,7 @@ private fun DentVisionRoot() {
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
-        ServiceLocator.api.sessionLost.collect { store.clear() }
+        ServiceLocator.api.sessionLost.collect { store.clearAndAwait() }
     }
 
     when {
