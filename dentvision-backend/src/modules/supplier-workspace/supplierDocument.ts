@@ -38,6 +38,9 @@ export function parseSupplierDocumentInput(input: unknown): SupplierDocumentPars
     if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) {
       return { ok: false, error: 'Документ должен открываться по безопасной HTTPS-ссылке без логина и пароля в адресе' };
     }
+    if (parsed.pathname === '/' || parsed.pathname.length < 2) {
+      return { ok: false, error: 'Ссылка должна вести на конкретный документ, а не на главную страницу сервиса' };
+    }
     const hostname = parsed.hostname.toLowerCase();
     if (hostname === 'localhost' || hostname.endsWith('.localhost') || hostname.endsWith('.local')) {
       return { ok: false, error: 'Локальные адреса не принимаются' };

@@ -1756,7 +1756,7 @@ function ProfileTab({ me, canWrite, token, onSaved }: { me: any; canWrite: boole
                   <div key={document.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-bdr-subtle p-3">
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium text-txt-primary">{documentTypes[document.type] || document.type}</p>
-                      <p className="mt-1 text-xs text-txt-muted">{document.verified ? 'Проверен платформой' : 'Ожидает проверки'}</p>
+                      <p className="mt-1 text-xs text-txt-muted">{document.verified ? 'Проверен платформой' : 'Не проверен'}</p>
                     </div>
                     <div className="flex items-center gap-2">
                       <a href={document.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm text-dv-gold hover:bg-surface-2" aria-label="Открыть документ">

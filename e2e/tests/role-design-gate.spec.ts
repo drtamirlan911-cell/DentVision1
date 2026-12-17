@@ -216,6 +216,44 @@ test.describe('Supplier delivery-zone management access', () => {
   });
 });
 
+test.describe('Supplier document registry access', () => {
+  test('only supplier owners and managers can view or manage company documents', async ({ page }, info) => {
+    test.skip(info.project.name !== 'role-1280', 'Supplier document role boundaries are verified once per CI run.');
+
+    for (const roleId of ['supplier-owner', 'supplier-manager']) {
+      const role = ROLES.find((candidate) => candidate.id === roleId);
+      expect(role, 'missing supplier role profile: ' + roleId).toBeDefined();
+      await login(page, role!.email);
+      await activatePartnerWorkspace(page, role!);
+
+      const profilePath = '/supplier?tab=profile';
+      await navigateWithDocumentBoundary(page, BASE_URL + profilePath, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await waitForRouteReady(page, role!, profilePath);
+      await waitForRouteActivity(page, roleId, profilePath);
+
+      await expect(page.getByRole('heading', { name: 'Документы компании', exact: true })).toBeVisible();
+      await expect(page.getByLabel('Тип документа')).toBeVisible();
+      await expect(page.getByLabel('HTTPS-ссылка на документ')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Добавить документ', exact: true })).toBeVisible();
+    }
+
+    const seller = ROLES.find((candidate) => candidate.id === 'supplier-seller');
+    expect(seller, 'missing supplier seller role profile').toBeDefined();
+    await login(page, seller!.email);
+    await activatePartnerWorkspace(page, seller!);
+
+    const profilePath = '/supplier?tab=profile';
+    await navigateWithDocumentBoundary(page, BASE_URL + profilePath, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await waitForRouteReady(page, seller!, profilePath);
+    await waitForRouteActivity(page, 'supplier-seller', profilePath);
+
+    await expect(page.getByRole('heading', { name: 'Документы компании', exact: true })).toBeVisible();
+    await expect(page.getByText('Реестр документов доступен владельцу и управляющему компании.')).toBeVisible();
+    await expect(page.getByLabel('HTTPS-ссылка на документ')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Добавить документ', exact: true })).toHaveCount(0);
+  });
+});
+
 test('request drain resets when the active SPA route changes', async ({ page }, info) => {
   test.skip(info.project.name !== 'role-1280', 'Request-ledger regression runs once per CI pipeline.');
 
