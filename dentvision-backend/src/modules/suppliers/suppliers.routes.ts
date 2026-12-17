@@ -10,6 +10,7 @@ import { paginate, paginatedResponse, uid } from '../../lib/helpers.js';
 import { ensureLegalTrustPackage } from '../legal/legal.trust.service.js';
 import { syncPersonFromSupplierMember, removePersonFromSupplierMember } from '../../lib/syncMembership.js';
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
+import { SUPPLIER_MARKETPLACE_SELECT } from './supplierPublicProjection.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Shop Governance — Suppliers (Phase 2, DENTVISION_V2_INTEGRATION_PLAN.md §5.1).
@@ -48,7 +49,7 @@ suppliersRouter.get('/', async (req: AuthRequest, res) => {
         skip,
         take,
         orderBy: { name: 'asc' },
-        include: { _count: { select: { products: true, documents: true } } },
+        select: SUPPLIER_MARKETPLACE_SELECT,
       }),
       prisma.supplier.count({ where }),
     ]);
@@ -189,7 +190,7 @@ suppliersRouter.get('/:id', async (req: AuthRequest, res) => {
   try {
     const supplier = await prisma.supplier.findUnique({
       where: { id: req.params.id as string },
-      include: { documents: true, _count: { select: { products: true } } },
+      select: SUPPLIER_MARKETPLACE_SELECT,
     });
     if (!supplier) return res.status(404).json({ ok: false, error: 'Поставщик не найден' } satisfies ApiResponse);
     return res.json({ ok: true, data: supplier } satisfies ApiResponse);

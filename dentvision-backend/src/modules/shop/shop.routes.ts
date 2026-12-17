@@ -1145,7 +1145,6 @@ shopRouter.get('/suppliers', async (req, res) => {
       ...publicRatingFields(s),
       product_count: s._count.products,
       city: resolveSupplierCity(s),
-      legalAddress: s.legalAddress,
       delivery_zones: s.deliveryZones.map((zone) => ({
         name: zone.name,
         cities: Array.isArray(zone.cities)

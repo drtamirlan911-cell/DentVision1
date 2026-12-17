@@ -16,6 +16,7 @@ import { areAllSupplierShipmentsDelivered, orderHasSupplierLine, resolveOrderSup
 import { parseSupplierProductInput } from './supplierProductInput.js';
 import { planSupplierPromotionReplacement } from './supplierPromotionReplacement.js';
 import { parseSupplierDocumentInput } from './supplierDocument.js';
+import { SUPPLIER_WORKSPACE_PROFILE_SELECT } from '../suppliers/supplierPublicProjection.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Supplier Workspace (self-service cabinet). All routes operate strictly on the
@@ -167,7 +168,7 @@ supplierWorkspaceRouter.delete('/team/:memberId', requireSupplierOwner, async (r
 supplierWorkspaceRouter.get('/me', async (req: AuthRequest, res) => {
   const supplier = await prisma.supplier.findUnique({
     where: { id: req.user!.supplierId },
-    include: { _count: { select: { products: true } } },
+    select: SUPPLIER_WORKSPACE_PROFILE_SELECT,
   });
   if (!supplier) {
     return res.status(404).json({ ok: false, error: 'Поставщик не найден' } satisfies ApiResponse);
@@ -188,6 +189,7 @@ supplierWorkspaceRouter.patch('/me', requireSupplierWrite, async (req: AuthReque
       ...(b.phone !== undefined && { phone: b.phone || null }),
       ...(b.email !== undefined && { email: b.email || null }),
     },
+    select: SUPPLIER_WORKSPACE_PROFILE_SELECT,
   });
   return res.json({ ok: true, data: supplier } satisfies ApiResponse);
 });
