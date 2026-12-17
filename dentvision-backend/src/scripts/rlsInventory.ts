@@ -236,7 +236,7 @@ async function main() {
       readRlsInventory(client),
       readRuntimePrincipal(client),
     ]);
-    process.stdout.write(JSON.stringify(buildRlsInventoryReport(rows, runtimePrincipal), null, 2) + '\\n');
+    process.stdout.write(JSON.stringify(buildRlsInventoryReport(rows, runtimePrincipal), null, 2) + '\n');
   } finally {
     await client.$disconnect();
   }
@@ -244,7 +244,7 @@ async function main() {
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
   main().catch((error) => {
-    process.stderr.write((error instanceof Error ? error.stack || error.message : String(error)) + '\\n');
+    process.stderr.write((error instanceof Error ? error.stack || error.message : String(error)) + '\n');
     process.exitCode = 1;
   });
 }
