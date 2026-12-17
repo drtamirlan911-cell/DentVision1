@@ -27,7 +27,8 @@ describe('Academy lecturer privilege boundary', () => {
     expect(route.indexOf('ACADEMY_INVITATION_REQUIRED')).toBeLessThan(route.indexOf('prisma.lecturer.create'));
     expect(route).toContain('academyId: null');
     expect(route).toContain('syncPersonFromLecturer(lecturer.id, userId, null)');
-    expect(route).not.toContain('req.body?.academyId');
+    expect(route).not.toContain('academyId: req.body');
+    expect(route).not.toContain('const academyId =');
   });
 
   it('preserves the explicit, one-time Academy invitation membership flow', () => {
