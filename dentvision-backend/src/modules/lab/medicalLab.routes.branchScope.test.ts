@@ -102,4 +102,14 @@ describe('medical lab branch isolation contract', () => {
     expect(payoutRoute).not.toContain('req.body.labId');
     expect(payoutRoute).not.toContain('req.body.ownerId');
   });
+
+  it('marks canonical medical-lab owners in the visible team roster', () => {
+    const start = source.indexOf("medicalLabLifecycleRouter.get('/team'");
+    const end = source.indexOf("medicalLabLifecycleRouter.get('/finance'", start);
+    const teamRoute = source.slice(start, end);
+    expect(teamRoute).toContain("isPartnerOrganizationOwnerRole(assignment.role.key, 'MEDICAL_LAB')");
+    expect(teamRoute).toContain('isOwner: canonicalOwnerUserIds.has(member.userId)');
+    expect(teamRoute).toContain('role: member.role');
+  });
+
 });
