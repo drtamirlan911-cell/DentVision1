@@ -332,6 +332,19 @@ describe('canManageMembers', () => {
 
 
 
+  it('does not allow Super Admin to invite into archived organizations', async () => {
+    const archivedOrganization = {
+      id: 'org-archived',
+      type: 'DIAGNOSTIC_CENTER',
+      originalId: 'center-archived',
+      archivedAt: new Date('2026-01-01T00:00:00.000Z'),
+    };
+
+    expect(await canManageInvitations('platform-admin', archivedOrganization, true)).toBe(false);
+    expect(centerFindFirst).not.toHaveBeenCalled();
+    expect(personRoleFindMany).not.toHaveBeenCalled();
+  });
+
   it('allows an organization-scoped medical-lab admin to manage invitations through staff.write', async () => {
     labFindFirst.mockResolvedValue(null);
     personRoleFindMany.mockResolvedValue([{ role: { key: 'MEDICAL_LAB_ADMIN' } }]);
