@@ -385,7 +385,7 @@ describe('Super Admin partner workspace catalogue', () => {
     );
 
     const routeStart = organizationRoutes.indexOf("organizationsRouter.get('/platform/partner-workspaces'");
-    const routeEnd = organizationRoutes.indexOf("organizationsRouter.get('/partner-lab-workspace'", routeStart);
+    const routeEnd = organizationRoutes.indexOf('\norganizationsRouter.get(', routeStart + 1);
     expect(routeStart).toBeGreaterThan(-1);
     expect(routeEnd).toBeGreaterThan(routeStart);
     const catalogueRoute = organizationRoutes.slice(routeStart, routeEnd);
