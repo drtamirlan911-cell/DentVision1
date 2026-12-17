@@ -86,15 +86,18 @@ export function TeamTab({ config, orgId, centerId }: TabProps) {
   // Use only the canonical role assigned in this active partner workspace.
   // The global/legacy IAM role can be broader and is not a safe fallback.
   const activeWorkspaceRoleKey = useAuthStore((state) => state.activeWorkspace?.roleKey)
+  const activeWorkspaceOrganizationId = useAuthStore((state) => state.activeWorkspace?.organizationId)
+  const isActiveWorkspaceTarget = Boolean(activeWorkspaceOrganizationId && activeWorkspaceOrganizationId === orgId)
+  const canReadPartnerTeam = isPlatformSuperadmin || iam.hasPermission('staff.read')
   const branchManagementRoleKey = resolveBranchManagementRoleKey(activeWorkspaceRoleKey)
-  const canManageBranches = canManageOrganizationBranches(
+  const canManageBranches = isActiveWorkspaceTarget && canManageOrganizationBranches(
     branchManagementRoleKey,
     iam.hasPermission('staff.write') || iam.hasPermission('staff.manage'),
   )
   const canManageInvitations = isPlatformSuperadmin || canManageBranches
   const canManageMemberPermissions = canManageBranches
-  const canChangeMemberRoles = canChangeOrganizationMemberRoles(activeWorkspaceRoleKey)
-  const canRemoveMembers = canRemoveOrganizationMembers(activeWorkspaceRoleKey)
+  const canChangeMemberRoles = isActiveWorkspaceTarget && canChangeOrganizationMemberRoles(activeWorkspaceRoleKey)
+  const canRemoveMembers = isActiveWorkspaceTarget && canRemoveOrganizationMembers(activeWorkspaceRoleKey)
   const [role, setRole] = useState('operator')
   const [accessMember, setAccessMember] = useState<any | null>(null)
   const [email, setEmail] = useState('')
