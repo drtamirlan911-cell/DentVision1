@@ -1261,3 +1261,12 @@ The E2E workflow omitted this build-time variable. The correction now reads the 
 - **Impact:** an authorized maintainer can push or merge without mandatory CI, security review or an approval gate. This is a process-level risk independent of application RBAC.
 - **Disposition:** not changed from this code session; repository settings require an authorized GitHub administrator. Before commercial release, protect `main`, require PR reviews and the exact CI/Quality Gate/RB-034 checks, dismiss stale approvals on new commits, require conversation resolution, and restrict force pushes/deletions.
 - **No bypass:** all changes in this audit remain on the audit branch/PR; no direct write or force push to `main` was performed.
+
+
+### 2026-12-17 — P0: production database has no RLS policy layer (RB-041)
+
+- Read-only Neon primary-branch catalog inspection found 206 public ordinary/partitioned tables, 0 RLS-enabled tables, 0 FORCE-RLS tables and 0 public RLS policies. The connection principal used for this catalog query was neondb_owner with BYPASSRLS=true.
+- The query touched only PostgreSQL system catalogs. No patient, clinic, supplier, payment or other business records were selected, and no production state was changed.
+- This leaves tenant isolation dependent on API/server scoping without a second database enforcement layer. A missing predicate or future BOLA regression could cross organization boundaries; this check did not demonstrate an actual exploit.
+- The live Render API runtime credential has not been independently identified; the Neon catalog principal is not assumed to be the API runtime role. Verify it safely through credential metadata without printing secrets.
+- Do not add generic policies to all tables. Build a table ownership/tenant matrix, sanitize a staging database, use a least-privilege non-owner runtime role, author table-specific USING/WITH CHECK policies, test direct SQL and API cross-tenant positive/negative cases, and plan rollback before production rollout. RB-041 remains OPEN / P0.
