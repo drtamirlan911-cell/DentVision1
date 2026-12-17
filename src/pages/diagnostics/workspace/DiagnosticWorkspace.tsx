@@ -108,26 +108,33 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
   const canReadTeam = isSuperadmin || iam.hasPermission('staff.read')
   const isOwnOrg = resolveDiagnosticsWorkspaceKind(activeScopeType) === kind
   const ownOrgId = activeWorkspace && isOwnOrg ? activeWorkspace.scopeId : ''
-  // Work queues use the vertical's legacy center/lab ID (scopeId), while team
-  // invitations and branch membership APIs require the canonical Organization ID.
-  // Keep these identifiers separate instead of passing scopeId to TeamTab.
-  const teamOrganizationId = activeWorkspace && isOwnOrg
-    ? String(activeWorkspace.organizationId || selectedDiagnosticContext?.organizationId || orgId)
-    : orgId
   const partnerBillingOrganizationId = activeWorkspace && isOwnOrg
     ? String(activeWorkspace.organizationId || '')
     : ''
 
+  // Super Admin needs a private platform catalogue, not the public ecosystem
+  // catalogue (which intentionally hides non-public partners and subscription
+  // restricted workspaces). Preserve the entity ID for work queues and the
+  // canonical organization ID for IAM, invitations and branch administration.
   const { data: catalogueData } = useQuery({
-    queryKey: ['diagnostics', 'orgs', kind],
-    queryFn: () => config.listOrganizations(),
+    queryKey: ['platform', 'partner-workspaces', kind],
+    queryFn: () => api.getSuperadminPartnerWorkspaces(kind === 'CENTER' ? 'DIAGNOSTIC_CENTER' : 'LABORATORY'),
     enabled: !isOwnOrg && isSuperadmin,
   })
   const catalogue = catalogueData?.data || catalogueData || []
 
   const pickable = isSuperadmin
-    ? catalogue.map((org: any) => ({ id: org.id, name: org.name, city: org.city }))
+    ? catalogue.map((org: any) => ({
+        id: org.id,
+        organizationId: org.organizationId,
+        name: org.name,
+        city: org.city,
+      }))
     : []
+  const selectedCatalogWorkspace = pickable.find((org: any) => org.id === orgId)
+  const teamOrganizationId = activeWorkspace && isOwnOrg
+    ? String(activeWorkspace.organizationId || selectedDiagnosticContext?.organizationId || orgId)
+    : String(selectedCatalogWorkspace?.organizationId || orgId)
 
   const contextualOrgId = ecosystem.organizationId
   const contextualOrgAuthorized =
