@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/ds/Button'
 import { Input } from '@/components/ui/ds/Input'
 import { Card, CardContent } from '@/components/ui/ds/Card'
 import { Badge } from '@/components/ui/ds/Badge'
-import { Modal } from '@/components/ui/ds/Modal'
+import { ConfirmModal, Modal } from '@/components/ui/ds/Modal'
 import { EmptyState } from '@/components/ui/ds/EmptyState'
 import { PageHeader } from '@/components/ui/ds/StatCard'
 import { PROFILE_PHOTO_ACCEPT, readImageAsDataUrl } from '@/lib/image-upload'
@@ -1631,6 +1631,7 @@ function ProfileTab({ me, canWrite, token, onSaved }: { me: any; canWrite: boole
   const [documentUrl, setDocumentUrl] = useState('')
   const [documentSaving, setDocumentSaving] = useState(false)
   const [deletingDocumentId, setDeletingDocumentId] = useState<string | null>(null)
+  const [documentToRemove, setDocumentToRemove] = useState<any>(null)
 
   useEffect(() => {
     let active = true
@@ -1678,7 +1679,6 @@ function ProfileTab({ me, canWrite, token, onSaved }: { me: any; canWrite: boole
   }
 
   const removeDocument = async (document: any) => {
-    if (!window.confirm('Удалить документ из реестра компании?')) return
     setDeletingDocumentId(String(document.id))
     try {
       await api.supplierWs.deleteDocument(token, String(document.id))
@@ -1769,7 +1769,7 @@ function ProfileTab({ me, canWrite, token, onSaved }: { me: any; canWrite: boole
                       )}
                       <Button size="sm" variant="ghost" className="min-h-11" loading={deletingDocumentId === document.id}
                         disabled={Boolean(deletingDocumentId) || String(me.status).toLowerCase() !== 'pending'}
-                        onClick={() => void removeDocument(document)}>Удалить</Button>
+                        onClick={() => setDocumentToRemove(document)}>Удалить</Button>
                     </div>
                   </div>
                 ))}
@@ -1783,6 +1783,18 @@ function ProfileTab({ me, canWrite, token, onSaved }: { me: any; canWrite: boole
           <p className="rounded-xl border border-bdr-subtle p-4 text-sm text-txt-muted">Реестр документов доступен владельцу и управляющему компании.</p>
         )}
       </section>
+      <ConfirmModal
+        open={Boolean(documentToRemove)}
+        onClose={() => setDocumentToRemove(null)}
+        onConfirm={() => {
+          if (documentToRemove) void removeDocument(documentToRemove)
+          setDocumentToRemove(null)
+        }}
+        title="Удалить документ компании?"
+        message={`${documentToRemove ? documentTypes[documentToRemove.type] || 'Документ' : 'Документ'} будет удалён из реестра компании. Запись о действии сохранится в журнале безопасности.`}
+        confirmLabel="Да, удалить документ"
+        variant="danger"
+      />
     </div>
   )
 }
