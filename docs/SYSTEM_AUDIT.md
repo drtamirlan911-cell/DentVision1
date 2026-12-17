@@ -1174,7 +1174,7 @@ The E2E workflow omitted this build-time variable. The correction now reads the 
 
 - The current repository tree contains 2,403 files. It includes a React/Vite web application, Express/Prisma backend, Android application, PostgreSQL schema/migrations, E2E suite, quality scripts, legal/compliance material and product/domain specifications.
 - The checked-in generated index currently reports 167 web routes, 732 backend routes, 14 roles, 105 workspaces and 334 test files. These numbers must not be treated as a complete route/role/workspace inventory: the generator is regex-based and has confirmed false positives and omissions.
-- Direct inspection of `src/index.tsx` finds 257 React Router `<Route>` declarations and 254 distinct path strings. Three path strings are declared more than once (`dental-lab`, `laboratories`, `settings`); their role/alias intent still needs explicit adjudication rather than assuming they are defects.
+- Direct inspection of `src/index.tsx` at the initial checkpoint found 257 React Router `<Route>` declarations and 254 distinct path strings. The apparent repeated relative values `laboratories` and `settings` belong to different parent routes (`/laboratories` vs `/diagnostics/laboratories`, `/settings` vs `/diagnostics/settings`) and are not full-path collisions. The third repeated value, `dental-lab`, was a real same-parent collision and has now been removed; the current candidate has 256 declarations and 253 distinct path strings.
 - Confirmed project-index defects:
   - Web extraction scans generic `path=` and `to=` attributes across TSX/JSX, including tests and navigation links, instead of only actual route declarations. The generated list includes `/patient-portal` from `src/components/ui/ds/Button.test.tsx`.
   - Backend extraction scans every `.get/.post/.put/.patch/.delete` call under the backend, including non-router helpers/tests. The generated list includes `retry-after` from `providerFetch.ts` and `model` from `transcription.test.ts`.
@@ -1227,3 +1227,12 @@ The E2E workflow omitted this build-time variable. The correction now reads the 
 - Historical CI/screenshots are never current acceptance evidence. Every new commit requires new exact-head checks.
 - No production/staging data, PHI, secrets, live payment, key rotation, legal signature or production deployment was accessed or modified in this checkpoint.
 - Overall release decision remains **NOT READY**. No cabinet, role family, business process or release gate is certified by this initial inventory.
+
+
+### 2026-12-17 — Confirmed route collision fixed
+
+- **Finding (P2):** `src/index.tsx` declared the same root child route `dental-lab` twice. The first declaration redirected to the canonical `/diagnostics/lab?workspace=dental-lab`; a later declaration attempted to render `LabDashboard` directly. This created an ambiguous duplicate route and made the later route unreachable under React Router's sibling ranking.
+- **Root cause:** the old direct cabinet path remained after the laboratory cabinet was consolidated under the scoped `/diagnostics/lab` route. All current workspace-home resolution and role navigation already point to the canonical scoped route.
+- **Correction:** removed the duplicate direct-render declaration. The legacy `/dental-lab` URL remains as a single redirect to the canonical laboratory workspace, which is protected by `RequireWorkspaceScope(scopeType="LABORATORY")`.
+- **Regression test:** `src/lib/workspaceNavigation.test.ts` now asserts there is exactly one `dental-lab` route, that it redirects to the canonical scoped route, and that the canonical route retains the laboratory scope guard.
+- **Verification:** source-level post-edit inspection confirms one `dental-lab` declaration. Unit/CI and browser navigation acceptance on the exact candidate SHA are still pending; this is not yet marked fully verified.
