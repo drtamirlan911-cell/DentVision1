@@ -10,7 +10,7 @@ import {
 
 describe('canManageOrganizationBranches', () => {
   it.each([
-    'SUPERADMIN', 'owner', 'org_owner', 'admin', 'org_admin',
+    'owner', 'org_owner', 'admin', 'org_admin',
     'DIAGNOSTIC_OWNER', 'DIAGNOSTIC_ADMIN',
     'MEDICAL_LAB_ADMIN', 'DENTAL_LAB_ADMIN',
     'diagnostic.owner', 'diagnostic.admin', 'medical_lab.admin', 'dental_lab.admin',
@@ -23,7 +23,7 @@ describe('canManageOrganizationBranches', () => {
     'diagnostic_manager', 'DIAGNOSTIC_MANAGER', 'manager', 'radiologist',
     'medical_lab_manager', 'dental_lab_manager', 'diagnostic_finance',
     'diagnostic_finance,diagnostic_manager', 'diagnostic.manager', 'medical_lab.manager',
-    'PLATFORM_OWNER', 'PLATFORM_ADMIN', 'platform.owner', 'platform.admin', '', null, undefined,
+    'SUPERADMIN', 'PLATFORM_OWNER', 'PLATFORM_ADMIN', 'platform.owner', 'platform.admin', '', null, undefined,
   ])('denies non-owner/admin roles even when a permission is present: %s', (role) => {
     expect(canManageOrganizationBranches(role, true)).toBe(false);
   });
@@ -35,16 +35,20 @@ describe('canManageOrganizationBranches', () => {
 
 describe('resolveBranchManagementRoleKey', () => {
   it('uses the active workspace role instead of a broader global compatibility role', () => {
-    expect(resolveBranchManagementRoleKey('diagnostic_finance', 'ADMIN')).toBe('diagnostic_finance');
+    expect(resolveBranchManagementRoleKey('diagnostic_finance')).toBe('diagnostic_finance');
   });
 
   it('fails closed when the active workspace role has not loaded', () => {
-    expect(resolveBranchManagementRoleKey(undefined, 'ADMIN')).toBe('');
-    expect(resolveBranchManagementRoleKey(null, 'PLATFORM_OWNER')).toBe('');
+    expect(resolveBranchManagementRoleKey(undefined)).toBe('');
+    expect(resolveBranchManagementRoleKey(null)).toBe('');
   });
 
-  it('preserves the dedicated Super Admin platform context', () => {
-    expect(resolveBranchManagementRoleKey(undefined, 'SUPERADMIN')).toBe('SUPERADMIN');
+  it('does not convert global Super Admin into partner branch membership', () => {
+    expect(resolveBranchManagementRoleKey(undefined)).toBe('');
+  });
+
+  it('preserves an explicit canonical partner role in a selected workspace', () => {
+    expect(resolveBranchManagementRoleKey('diagnostic.owner')).toBe('diagnostic.owner');
   });
 });
 
