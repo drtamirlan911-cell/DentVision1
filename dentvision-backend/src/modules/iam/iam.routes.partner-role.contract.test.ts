@@ -23,9 +23,9 @@ describe('partner team role mutation authorization contract', () => {
     expect(route).toContain('actorOwnerState.isOwner');
     expect(route).toContain("const roleManagementPermission = organization.type === 'EMPLOYER' ? 'jobs.manage' : 'staff.manage'");
     expect(route).toContain('actorPermissions.includes(roleManagementPermission)');
-    expect(route).toContain("organization.type === 'EMPLOYER' || actorOwnerState.hasCanonicalAssignments");
-    expect(route).toContain("organization.type === 'EMPLOYER' || actorOwnerState.hasCanonicalAssignments");
-    expect(route).toContain("actorOwnerState.hasCanonicalAssignments ? undefined");
+    expect(route).toContain("organization.type === 'EMPLOYER' || actorOwnerState.hasCanonicalAssignments\n        ? undefined");
+    expect(route).toContain("if ((!actor && !actorOwnerState.hasCanonicalAssignments) || !actorIsOwner)");
+    expect(route).toContain("if ((!actorInTransaction && !actorOwnerStateInTransaction.hasCanonicalAssignments) || !actorIsOwnerInTransaction)");
     expect(route).toContain("String(actor?.role || '').trim().toUpperCase()");
     expect(route).toContain('actorOwnerStateInTransaction.isOwner');
     expect(route).toContain('targetOwnerState.isOwner');
