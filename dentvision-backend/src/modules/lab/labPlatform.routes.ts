@@ -1870,6 +1870,7 @@ labPlatformRouter.get('/team', async (req: AuthRequest, res) => {
     }
     const organizationId = String(req.user?.organizationId || '').trim();
     const visibleUserIds = visibleMembers.map((member) => member.userId).filter(Boolean);
+    const canonicalAssignedUserIds = new Set<string>();
     const canonicalOwnerUserIds = new Set<string>();
     if (organizationId && visibleUserIds.length) {
       const canonicalAssignments = await prisma.personRole.findMany({
@@ -1882,7 +1883,9 @@ labPlatformRouter.get('/team', async (req: AuthRequest, res) => {
       });
       for (const assignment of canonicalAssignments) {
         const userId = assignment.person.userId;
-        if (userId && isPartnerOrganizationOwnerRole(assignment.role.key, 'DENTAL_LAB')) {
+        if (!userId) continue;
+        canonicalAssignedUserIds.add(userId);
+        if (isPartnerOrganizationOwnerRole(assignment.role.key, 'DENTAL_LAB')) {
           canonicalOwnerUserIds.add(userId);
         }
       }
@@ -1892,7 +1895,9 @@ labPlatformRouter.get('/team', async (req: AuthRequest, res) => {
       data: visibleMembers.map((m: any) => ({
         id: m.userId,
         role: m.role,
-        isOwner: canonicalOwnerUserIds.has(m.userId) || String(m.role).toLowerCase() === 'owner',
+        isOwner: canonicalAssignedUserIds.has(m.userId)
+          ? canonicalOwnerUserIds.has(m.userId)
+          : String(m.role).toLowerCase() === 'owner',
         firstName: m.user.firstName,
         lastName: m.user.lastName,
         email: m.user.email,
