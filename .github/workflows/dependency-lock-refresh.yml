@@ -28,6 +28,11 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
+      - name: Upgrade npm Arborist for lockfile resolution
+        run: |
+          npm install --global npm@11
+          node --version
+          npm --version
       - name: Regenerate root lockfile
         shell: bash
         run: |
