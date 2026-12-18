@@ -96,7 +96,9 @@ export function WorklistTab({ orgId }: TabProps) {
   const staffQuery = useQuery({
     queryKey: ['diagnostics', 'center-worklist-staff', orgId],
     queryFn: () => api.getDiagnosticCenterWorklistStaff(orgId),
-    enabled: Boolean(orgId && canManage),
+    // Employee lists are only consumed by the assignee controls inside an
+    // opened referral. Avoid a background request for every worklist visit.
+    enabled: Boolean(orgId && canManage && selectedReferralId),
     staleTime: 30_000,
   })
 

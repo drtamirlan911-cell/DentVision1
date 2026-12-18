@@ -180,7 +180,9 @@ export const IntelligenceLayout: React.FC = () => {
             </button>
             <LanguageSwitcher />
             <AlertDropdown alerts={[]} isOpen={alertOpen} setIsOpen={setAlertOpen} />
-            <DentCashHeaderChip />
+            {/* The wallet remains available from Profile; keep the compact mobile header
+                focused on workspace, context, language and notification controls. */}
+            {!isMobile && <DentCashHeaderChip />}
           </div>
         </header>
         <main className="relative min-h-[calc(100vh-4rem)] pb-[calc(var(--dv-bottomnav-height,3.5rem)+var(--dv-safe-bottom))] md:pb-0">

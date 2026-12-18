@@ -11,6 +11,7 @@ import { getOrCreateWallet } from '../finance/finance.service.js';
 import { availableBalanceMinor, requestPayout, PayoutError } from '../finance/payout.service.js';
 import { getPartnerEconomicsTransparency } from '../finance/partner-economics.service.js';
 import { assertClinicOrgAccess } from '../../lib/orgContext.js';
+import { isPartnerOrganizationOwnerRole } from '../../lib/roleAccessRegistry.js';
 import { resolveUserPermissionPolicy } from '../../lib/resolvePermissions.js';
 import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js';
 import { resolveClinicAccess as resolveClinicSubscriptionAccess } from '../billing/planEntitlements.js';
@@ -23,6 +24,7 @@ import {
   medicalLabRolesForWorkspace,
   resolveMedicalLabDirectIntakeScope,
   resolveMedicalLabOrderAccessScope,
+  resolveMedicalLabTeamAccessScope,
   selectUniqueMedicalLabMembershipId,
   type MedicalLabAssignmentRole,
   type MedicalLabCapability,
@@ -730,11 +732,63 @@ medicalLabLifecycleRouter.post('/direct-intakes/:id/status', async (req: AuthReq
 
 medicalLabLifecycleRouter.get('/team', async (req: AuthRequest, res) => {
   try {
-    const labId = await resolveLaboratoryScopeId(req.user);
-    if (!labId || !(await requireMedicalLabCapability(req.user, 'staff.read'))) {
-      return res.status(403).json({ ok: false, error: 'Состав команды доступен сотрудникам с правом staff.read' } satisfies ApiResponse);
+    const requestedOrganizationId = String(req.query.organizationId || '').trim();
+    const isPlatformTarget = req.user?.role === 'SUPERADMIN' && Boolean(requestedOrganizationId);
+    let organizationId = '';
+    let labId: string | null = null;
+    let teamScope: ReturnType<typeof resolveMedicalLabTeamAccessScope> = { kind: 'denied' };
+
+    if (isPlatformTarget) {
+      const organization = await prisma.organization.findFirst({
+        where: {
+          id: requestedOrganizationId,
+          type: 'LABORATORY',
+          originalType: 'Laboratory',
+          archivedAt: null,
+        },
+        select: { id: true, originalId: true, settings: true },
+      });
+      const settings = organization?.settings && typeof organization.settings === 'object' && !Array.isArray(organization.settings)
+        ? organization.settings as Record<string, unknown>
+        : {};
+      if (!organization?.originalId || String(settings.laboratoryType || settings.selfServiceType || '').trim().toUpperCase() !== 'MEDICAL_LAB') {
+        return res.status(404).json({ ok: false, error: 'Медицинская лаборатория не найдена' } satisfies ApiResponse);
+      }
+      const activeLaboratory = await prisma.laboratory.findFirst({
+        where: { id: organization.originalId, active: true },
+        select: { id: true },
+      });
+      if (!activeLaboratory) return res.status(404).json({ ok: false, error: 'Медицинская лаборатория не найдена' } satisfies ApiResponse);
+      organizationId = organization.id;
+      labId = activeLaboratory.id;
+      teamScope = { kind: 'organization' };
+    } else {
+      if (requestedOrganizationId && requestedOrganizationId !== String(req.user?.organizationId || '').trim()) {
+        return res.status(403).json({ ok: false, error: 'Запрошенная организация не совпадает с активным контекстом' } satisfies ApiResponse);
+      }
+      labId = await resolveLaboratoryScopeId(req.user);
+      organizationId = String(req.user?.organizationId || '').trim();
+      const roleKeys = await resolveMedicalLabRoleKeys(req.user);
+      const permissionPolicy = organizationId && req.user?.id
+        ? await resolveUserPermissionPolicy(req.user.id, organizationId)
+        : { permissions: [], denied: [] };
+      if (
+        !labId
+        || !medicalLabRoleAllows(roleKeys, 'staff.read')
+        || !permissionPolicy.permissions.includes('staff.read')
+        || permissionPolicy.denied.includes('staff.read')
+      ) {
+        return res.status(403).json({ ok: false, error: 'Состав команды доступен сотрудникам с эффективным правом staff.read' } satisfies ApiResponse);
+      }
+
+      const activeBranchId = await resolveActiveMedicalLabBranchId(req.user, labId);
+      teamScope = resolveMedicalLabTeamAccessScope(roleKeys, activeBranchId);
+      if (teamScope.kind === 'denied') {
+        return res.status(403).json({ ok: false, error: 'Состав команды доступен только владельцу, администратору или управляющему филиала с активным филиалом' } satisfies ApiResponse);
+      }
     }
 
+    if (!labId || !organizationId) return res.status(404).json({ ok: false, error: 'Медицинская лаборатория не найдена' } satisfies ApiResponse);
     const members = await prisma.laboratoryMember.findMany({
       where: { labId },
       include: {
@@ -743,12 +797,70 @@ medicalLabLifecycleRouter.get('/team', async (req: AuthRequest, res) => {
         },
       },
     });
+    let visibleMembers = members;
+    if (!isPlatformTarget && teamScope.kind === 'branch') {
+      const organizationId = String(req.user?.organizationId || '').trim();
+      if (!organizationId) {
+        return res.status(403).json({ ok: false, error: 'Не найден активный контекст организации лаборатории' } satisfies ApiResponse);
+      }
+      const branchPeople = await prisma.person.findMany({
+        where: {
+          organizationId,
+          userId: { in: members.map((member) => member.userId) },
+          branchMemberships: {
+            some: {
+              branchId: teamScope.branchId,
+              active: true,
+              branch: { is: { active: true, organizationId } },
+            },
+          },
+        },
+        select: { userId: true },
+      });
+      const allowedUserIds = new Set(
+        branchPeople.map((person) => person.userId).filter((userId): userId is string => Boolean(userId)),
+      );
+      visibleMembers = members.filter((member) => allowedUserIds.has(member.userId));
+    }
+
+    const visibleUserIds = visibleMembers.map((member) => member.userId).filter(Boolean);
+    const canonicalAssignedUserIds = new Set<string>();
+    const canonicalOwnerUserIds = new Set<string>();
+    if (organizationId && visibleUserIds.length) {
+      const canonicalAssignments = await prisma.personRole.findMany({
+        where: {
+          person: { organizationId, userId: { in: visibleUserIds } },
+        },
+        select: {
+          scopeType: true,
+          scopeId: true,
+          person: { select: { userId: true } },
+          role: { select: { key: true } },
+        },
+      });
+      for (const assignment of canonicalAssignments) {
+        const userId = assignment.person.userId;
+        if (!userId) continue;
+        canonicalAssignedUserIds.add(userId);
+        if (
+          assignment.scopeType === 'organization'
+          && assignment.scopeId === organizationId
+          && isPartnerOrganizationOwnerRole(assignment.role.key, 'MEDICAL_LAB')
+        ) {
+          canonicalOwnerUserIds.add(userId);
+        }
+      }
+    }
+
     return res.json({
       ok: true,
-      data: members.map((member) => ({
+      data: visibleMembers.map((member) => ({
         id: member.userId,
         userId: member.userId,
         role: member.role,
+        isOwner: canonicalAssignedUserIds.has(member.userId)
+          ? canonicalOwnerUserIds.has(member.userId)
+          : String(member.role).toLowerCase() === 'owner',
         firstName: member.user.firstName,
         lastName: member.user.lastName,
         email: member.user.email,

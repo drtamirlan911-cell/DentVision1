@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const {
   centerFindFirst, labFindFirst, personRoleFindMany, personRoleFindFirst, supplierMemberFindFirst, supplierMemberCreate,
   invitationFindUnique, invitationUpdateMany, organizationFindUnique, invitationCreate,
-  grantDiagnosticsAccess, syncPersonFromSupplierMember, transaction,
+  grantDiagnosticsAccess, syncPersonFromSupplierMember, transaction, resolveUserPermissionsMock,
 } = vi.hoisted(() => ({
   centerFindFirst: vi.fn(),
   labFindFirst: vi.fn(),
@@ -16,6 +16,7 @@ const {
   organizationFindUnique: vi.fn(),
   invitationCreate: vi.fn(),
   grantDiagnosticsAccess: vi.fn(),
+  resolveUserPermissionsMock: vi.fn(),
   syncPersonFromSupplierMember: vi.fn(),
   transaction: vi.fn(),
 }));
@@ -32,6 +33,7 @@ vi.mock('../../lib/prisma.js', () => ({
   },
 }));
 vi.mock('../diagnostics/diagnostics.service.js', () => ({ grantDiagnosticsAccess }));
+vi.mock('../../lib/resolvePermissions.js', () => ({ resolveUserPermissions: resolveUserPermissionsMock }));
 vi.mock('../../lib/syncMembership.js', () => ({ syncPersonFromSupplierMember }));
 
 import {
@@ -66,6 +68,8 @@ beforeEach(() => {
   organizationFindUnique.mockReset();
   invitationCreate.mockReset();
   grantDiagnosticsAccess.mockReset();
+  resolveUserPermissionsMock.mockReset();
+  resolveUserPermissionsMock.mockResolvedValue([]);
   syncPersonFromSupplierMember.mockReset();
   transaction.mockReset();
   grantDiagnosticsAccess.mockResolvedValue(true);
@@ -328,9 +332,23 @@ describe('canManageMembers', () => {
 
 
 
+  it('does not allow Super Admin to invite into archived organizations', async () => {
+    const archivedOrganization = {
+      id: 'org-archived',
+      type: 'DIAGNOSTIC_CENTER',
+      originalId: 'center-archived',
+      archivedAt: new Date('2026-01-01T00:00:00.000Z'),
+    };
+
+    expect(await canManageInvitations('platform-admin', archivedOrganization, true)).toBe(false);
+    expect(centerFindFirst).not.toHaveBeenCalled();
+    expect(personRoleFindMany).not.toHaveBeenCalled();
+  });
+
   it('allows an organization-scoped medical-lab admin to manage invitations through staff.write', async () => {
     labFindFirst.mockResolvedValue(null);
     personRoleFindMany.mockResolvedValue([{ role: { key: 'MEDICAL_LAB_ADMIN' } }]);
+    resolveUserPermissionsMock.mockResolvedValue(['lab.read', 'staff.read', 'staff.write']);
     const lab = {
       id: 'org-medical',
       type: 'LABORATORY',
@@ -365,7 +383,85 @@ describe('canManageMembers', () => {
     expect(await canManageInvitations('u1', dentalLab)).toBe(false);
 
     personRoleFindMany.mockResolvedValue([{ role: { key: 'DENTAL_LAB_ADMIN' } }]);
+    resolveUserPermissionsMock.mockResolvedValue(['common.read', 'staff.read', 'staff.write']);
     expect(await canManageInvitations('u1', dentalLab)).toBe(true);
+  });
+
+  it.each(['DIAGNOSTIC.OWNER', 'diagnostic.admin'])(
+    'recognizes the legacy dotted organization manager alias %s for invitations',
+    async (roleKey) => {
+      centerFindFirst.mockResolvedValue({ role: 'owner' });
+      personRoleFindMany.mockResolvedValue([{ role: { key: roleKey } }]);
+      resolveUserPermissionsMock.mockResolvedValue(['diagnostics.read', 'staff.write']);
+
+      expect(await canManageInvitations('u1', CENTER_ORG)).toBe(true);
+      expect(resolveUserPermissionsMock).toHaveBeenCalledWith('u1', 'org-1', undefined);
+    },
+  );
+
+  it('does not widen dotted branch-manager aliases to organization invitation access', async () => {
+    centerFindFirst.mockResolvedValue({ role: 'owner' });
+    personRoleFindMany.mockResolvedValue([{ role: { key: 'diagnostic.manager' } }]);
+
+    expect(await canManageInvitations('u1', CENTER_ORG)).toBe(false);
+    expect(resolveUserPermissionsMock).not.toHaveBeenCalled();
+  });
+
+  it('requires effective staff.write when a legacy diagnostic owner creates invitations', async () => {
+    centerFindFirst.mockResolvedValue({ role: 'owner' });
+    resolveUserPermissionsMock.mockResolvedValue(['diagnostics.read', 'staff.write']);
+    expect(await canManageInvitations('u1', CENTER_ORG)).toBe(true);
+    expect(resolveUserPermissionsMock).toHaveBeenCalledWith('u1', 'org-1', 'OWNER');
+  });
+
+  it('honours a personal DENY that removes staff.write from a legacy diagnostic owner', async () => {
+    centerFindFirst.mockResolvedValue({ role: 'owner' });
+    resolveUserPermissionsMock.mockResolvedValue(['diagnostics.read', 'staff.read']);
+    expect(await canManageInvitations('u1', CENTER_ORG)).toBe(false);
+  });
+
+  it('lets canonical organization admins invite only when effective staff.write survives', async () => {
+    centerFindFirst.mockResolvedValue(null);
+    personRoleFindMany.mockResolvedValue([{ role: { key: 'DIAGNOSTIC_ADMIN' } }]);
+    resolveUserPermissionsMock.mockResolvedValue(['diagnostics.read', 'staff.write']);
+    expect(await canManageInvitations('u1', CENTER_ORG)).toBe(true);
+    expect(resolveUserPermissionsMock).toHaveBeenCalledWith('u1', 'org-1', undefined);
+  });
+
+  it('honours a personal DENY for a canonical organization admin invitation grant', async () => {
+    centerFindFirst.mockResolvedValue(null);
+    personRoleFindMany.mockResolvedValue([{ role: { key: 'DIAGNOSTIC_ADMIN' } }]);
+    resolveUserPermissionsMock.mockResolvedValue(['diagnostics.read', 'staff.read']);
+    expect(await canManageInvitations('u1', CENTER_ORG)).toBe(false);
+    expect(resolveUserPermissionsMock).toHaveBeenCalledWith('u1', 'org-1', undefined);
+  });
+
+  it('does not let a canonical branch manager inherit invitation authority from a stale legacy owner row', async () => {
+    centerFindFirst.mockResolvedValue({ role: 'owner' });
+    personRoleFindMany.mockResolvedValue([{ role: { key: 'DIAGNOSTIC_MANAGER' } }]);
+    resolveUserPermissionsMock.mockResolvedValue(['diagnostics.read', 'staff.read']);
+    expect(await canManageInvitations('u1', CENTER_ORG)).toBe(false);
+    expect(resolveUserPermissionsMock).not.toHaveBeenCalled();
+  });
+
+  it('does not let canonical quality or finance roles invite employees', async () => {
+    centerFindFirst.mockResolvedValue({ role: 'owner' });
+    personRoleFindMany.mockResolvedValue([{ role: { key: 'DIAGNOSTIC_QUALITY' } }]);
+    expect(await canManageInvitations('u1', CENTER_ORG)).toBe(false);
+    expect(resolveUserPermissionsMock).not.toHaveBeenCalled();
+
+    personRoleFindMany.mockResolvedValue([{ role: { key: 'DIAGNOSTIC_FINANCE' } }]);
+    expect(await canManageInvitations('u1', CENTER_ORG)).toBe(false);
+  });
+
+  it('requires effective staff.write for legacy laboratory administrators too', async () => {
+    labFindFirst.mockResolvedValue({ role: 'admin' });
+    resolveUserPermissionsMock.mockResolvedValue([]);
+    expect(await canManageInvitations('u1', {
+      id: 'org-lab', type: 'LABORATORY', originalId: 'lab-1',
+      settings: { laboratoryType: 'MEDICAL_LAB' },
+    })).toBe(false);
+    expect(resolveUserPermissionsMock).toHaveBeenCalledWith('u1', 'org-lab', 'ADMIN');
   });
 
   it('refuses an organization type with no membership table', async () => {

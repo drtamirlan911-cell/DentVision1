@@ -9,7 +9,7 @@
 
 import { Router } from 'express';
 import { authenticate } from '../../middleware/auth.js';
-import { requireBiDashboardAccess, requirePermission } from '../../middleware/rbac.js';
+import { requireBiDashboardAccess, requireClinicBiAccess, requirePermission, requireSuperadmin } from '../../middleware/rbac.js';
 import { loadClinicAccess, blockClinicWrites } from '../../middleware/planGate.js';
 import {
   getMRR,
@@ -219,7 +219,7 @@ biRouter.get('/partner-economics', requirePermission('bi.platform'), async (req:
 // NETWORK BI — superadmin only (multi-clinic aggregation)
 // ═══════════════════════════════════════════════════════════════
 
-biRouter.get('/iin-coverage', requirePermission('bi.platform'), async (_req: AuthRequest, res) => {
+biRouter.get('/iin-coverage', requireSuperadmin, async (_req: AuthRequest, res) => {
   try {
     return res.json({ ok: true, data: await getIinCoverage() } satisfies ApiResponse);
   } catch (error) {
@@ -228,7 +228,7 @@ biRouter.get('/iin-coverage', requirePermission('bi.platform'), async (_req: Aut
   }
 });
 
-biRouter.get('/network', requirePermission('bi.network'), async (_req: AuthRequest, res) => {
+biRouter.get('/network', requireSuperadmin, async (_req: AuthRequest, res) => {
   try {
     const data = await getNetworkBI();
     return res.json({ ok: true, data } satisfies ApiResponse);
@@ -242,7 +242,7 @@ biRouter.get('/network', requirePermission('bi.network'), async (_req: AuthReque
 // CLINIC BI — owner/admin/manager (single clinic data)
 // ═══════════════════════════════════════════════════════════════
 
-biRouter.get('/clinic', requirePermission('bi.clinic'), async (req: AuthRequest, res) => {
+biRouter.get('/clinic', requireClinicBiAccess, async (req: AuthRequest, res) => {
   try {
     const clinicId = req.user?.clinicId;
     if (!clinicId) {
@@ -256,7 +256,7 @@ biRouter.get('/clinic', requirePermission('bi.clinic'), async (req: AuthRequest,
   }
 });
 
-biRouter.get('/clinic/:clinicId', requirePermission('bi.clinic'), async (req: AuthRequest, res) => {
+biRouter.get('/clinic/:clinicId', requireClinicBiAccess, async (req: AuthRequest, res) => {
   try {
     const clinicId = String(req.params.clinicId);
     const isSuper = req.user?.role === 'SUPERADMIN';
@@ -292,7 +292,7 @@ biRouter.get('/saas-metrics/history', requirePermission('bi.platform'), async (r
   }
 });
 
-biRouter.get('/customer-metrics/:clinicId/history', requirePermission('bi.clinic'), async (req: AuthRequest, res) => {
+biRouter.get('/customer-metrics/:clinicId/history', requireClinicBiAccess, async (req: AuthRequest, res) => {
   try {
     const clinicId = String(req.params.clinicId);
     const isSuper = req.user?.role === 'SUPERADMIN';
@@ -334,7 +334,7 @@ biRouter.get('/snapshots', requirePermission('bi.platform'), async (req: AuthReq
 // AI CFO CHAT — available to all BI-authorized users
 // ═══════════════════════════════════════════════════════════════
 
-biRouter.post('/cfo/chat', requirePermission('bi.clinic'), async (req: AuthRequest, res) => {
+biRouter.post('/cfo/chat', requireClinicBiAccess, async (req: AuthRequest, res) => {
   try {
     const { question } = req.body;
     if (!question || typeof question !== 'string') {

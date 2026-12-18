@@ -238,11 +238,23 @@ describe('IAM partner context archive and legacy branch protection', () => {
     expect(source).toContain('getActiveManageablePartnerOrganization');
     expect(source).toContain('isOrganizationMemberRoleAllowed(organization, requestedRole)');
     expect(source).toContain("const ownerRole = organization.type === 'EMPLOYER' ? 'employer_owner' : 'owner'");
-    expect(source).toContain("String(actor.role).toLowerCase() !== ownerRole");
+    expect(source).toContain('const actorIsOwner = actorManagerState.hasCanonicalAssignments');
+    expect(source).toContain("actorRole === (employerOwner ? 'employer_owner' : 'owner')");
+    expect(source).toContain('const targetIsOwner = targetManagerState.hasCanonicalAssignments');
     expect(source).toContain("String(target.role).toLowerCase() === ownerRole");
     expect(source).toContain("organization.member_removed");
     expect(source).toContain("organization.member_role_changed");
     expect(source).toContain('await auditFromReq(req, {');
+  });
+
+  it('keeps the Super Admin team-management bypass ahead of canonical partner membership checks', () => {
+    const start = source.indexOf('async function getActiveManageablePartnerOrganization');
+    const end = source.indexOf('async function findPartnerMemberRole', start);
+    const gate = source.slice(start, end);
+    const superAdminGate = gate.indexOf("if (req.user!.role === 'SUPERADMIN') {");
+    const canonicalGate = gate.indexOf('else if (canonicalManagerState.hasCanonicalAssignments)');
+    expect(superAdminGate).toBeGreaterThanOrEqual(0);
+    expect(canonicalGate).toBeGreaterThan(superAdminGate);
   });
 
 });
@@ -269,6 +281,18 @@ describe('organization member access policy API', () => {
     expect(source).toContain('Для изменения ролей требуется право staff.manage');
     expect(source).toContain('existingAllowByKey');
     expect(source).toContain('existingExpiry !== requestedExpiry');
+  });
+
+  it('requires effective scoped management permission before allowing member access policy editing', () => {
+    const start = source.indexOf('async function canManageMemberAccess');
+    const end = source.indexOf('async function findOrganizationPerson', start);
+    const gate = source.slice(start, end);
+    expect(gate.indexOf("if (user.role === 'SUPERADMIN') return true")).toBeGreaterThanOrEqual(0);
+    expect(gate.indexOf('resolveUserPermissions(')).toBeLessThan(gate.indexOf('return scopedPermissions.includes'));
+    expect(gate).not.toContain('canManageRolesFor(');
+    expect(gate).toContain("organizationType === 'EMPLOYER') return scopedPermissions.includes('jobs.manage')");
+    expect(gate).toContain("organizationType === 'SUPPLIER_COMPANY') return scopedPermissions.includes('supplier.manage')");
+    expect(gate).toContain("scopedPermissions.includes('staff.write') || scopedPermissions.includes('staff.manage')");
   });
 
   it('enforces explicit DENY before inherited action permissions can satisfy the route', () => {

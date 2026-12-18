@@ -5,8 +5,8 @@
 ## Summary
 
 - Mounted routers: **72**
-- Unique route handlers: **813**
-- Registered HTTP routes after mount: **743**
+- Unique route handlers: **815**
+- Registered HTTP routes after mount: **745**
 - Routes without detected web/mobile consumer: **113**
 - Prisma models: **184**
 - Background jobs: **13**
@@ -80,7 +80,7 @@ Identity -> Active Workspace -> Organization -> Branch -> Role -> Permission -> 
 | /api/ai-admin/webhook | webhookGatewayRouter | 0 | 0 |
 | /api/ai-governance | aiGovernanceRouter | 3 | 1 |
 | /api/meta | metaRouter | 5 | 2 |
-| /api/organizations | organizationsRouter | 13 | 3 |
+| /api/organizations | organizationsRouter | 15 | 3 |
 | /api/persons | personsRouter | 5 | 0 |
 | /api/branches | branchesRouter | 10 | 0 |
 | /api/patient-portal/ai | aiPatientRouter | 4 | 0 |

@@ -1,3 +1,66 @@
+# Current execution order — 2026-12-18 — PR #369
+
+Active branch: `fix/diagnostic-workspace-team-scope-20261216` → `main`. Source SHA before this checkpoint: `fb035cf85bc1e2052a30318116f33871fd598987`. Main stays at `c1fd82ac697537e358726b82b05950559dedc6b7`. Continue only on this PR; keep #355 recovery ref preserved.
+
+## Completed slice
+- Compact mobile header no longer renders the DentCash chip; Profile remains the wallet entry point.
+- Visual Agent now fails when a visible header control extends past viewport bounds.
+- Exact source SHA passed frontend/backend lint, lint-test/unit/static, Quality Gate and RB-034. Core E2E, browser auth, Browser UX and Mobile Design passed. Role & Context was still running at checkpoint; don't claim whole E2E passed.
+- Preview deployment `dpl_FcjqFub47454mLvFmVRFtmipU9Hw` is READY for exact HEAD. Mobile artifact: 104 JSON, zero clipped reports and zero viewport-width violations.
+
+## Next execution order
+1. Finish Role & Context, Visual Agent, Business Owner, Organization Owner, CLI smoke and visual evidence validation on the resulting exact HEAD.
+2. Remediate committed-lockfile findings: DOMPurify 3.5.1, React Router 7.18.5, Multer 2.5.0 and compatible transitive patches; separately upgrade Vite, Happy DOM and backend Zod with full regression coverage.
+3. Resolve Prisma's exact-pinned Effect dependency via compatible Prisma or a tested override. Never accept Prisma 6.12.0 downgrade from npm audit.
+4. Re-run audit, lint, typecheck, Prisma generate, unit/browser gates and Preview after each dependency batch.
+5. Continue diagnostic-center DICOM/PACS, customer results/history, fiscal/payment/refund; medical-lab LIS/analyzer and customer payment/history; dental-lab account/files/dispatch/invoice/settlement; supplier adjudicated returns and seller settlement; Academy/employer independent lifecycles.
+6. Close RB-029/031/033/035, approved staging/restore, legal/EDS, Kaspi/provider, fiscal/tax, DICOM/PACS/LIS, Android device and operator acceptance.
+
+**Release: NOT READY. Merge rule: keep PR #369 open until exact-head, governance and manual acceptance gates pass.**
+
+# Current execution order — 2026-12-16
+
+## Active integration candidate — PR #369
+
+**Repository:** `drtamirlan911-cell/DentVision1`  
+**Active branch:** `fix/diagnostic-workspace-team-scope-20261216` → `main`  
+**Main baseline:** `c1fd82ac697537e358726b82b05950559dedc6b7`  
+**Source checkpoint before this documentation update:** `c1aeb73bc47e4c6178462a1021036d9261348ab0`.
+
+PR #355 and #364 are merged; the #355 recovery ref remains preserved. PR #367 is stale and is not to be merged wholesale. No direct `main` writes. Keep all current fixes on PR #369.
+
+## Delivered in this continuation
+
+- Diagnostic-center referral access is centralized on the booking-to-branch mapping and active branch membership, with fail-closed fallback for unassigned multi-branch legacy referrals.
+- The same branch allow-list protects worklist/catalog/dashboard, detail/status/payment, assignment/equipment, comments/files, result sign/amend and cashier routes.
+- Employee full-name parsing is whitespace-safe and has focused regression tests.
+- Branch-management controls require a canonical organization owner/admin identity plus staff-management permission; branch managers, finance/quality and platform-owner identities are excluded.
+- Workspace tab bodies are conditionally mounted only when permitted by the current IAM tab allow-list. Equipment writes require `diagnostics.manage`, matching the server.
+- `PLATFORM_OWNER` retains aggregate platform oversight and platform-admin governance, but clinic BI and Super Admin operational routes remain distinct. `/bi/network` and `/bi/iin-coverage` now explicitly require `SUPERADMIN`; the role-boundary regression test includes PLATFORM_OWNER.
+- Existing workspace-switch query cache clearing is reused; no redundant cache invalidation layer was introduced.
+
+## Verification state
+
+- CI, Quality Gate and RB-034 were started on exact source SHA `c1aeb73bc47e4c6178462a1021036d9261348ab0` before this documentation update; they were not all complete at checkpoint. Ancestor successes do not certify this source SHA.
+- Vercel Preview was blocked by the daily free deployment build limit. No manual visual acceptance is claimed.
+- This document update creates a new commit. Recheck all gates against the resulting exact SHA; do not merge based on ancestor runs.
+
+## Next execution order — one PR, release NOT READY
+
+1. Finish exact-head CI/E2E, Quality Gate and RB-034; inspect failed steps/logs and correct source/test failures.
+2. Obtain an exact-HEAD Vercel Preview and manually review desktop, tablet, mobile, diagnostic-center owner/admin/manager/operator/finance, laboratory and platform-owner workspaces. Confirm denied deep links render no forbidden data/actions.
+3. Continue the diagnostic-center customer lifecycle: consent-bound result/history access, DICOM/PACS acquisition/viewing, receipt/fiscal documents, payment/refund, partial-refund reconciliation, cancellation/reschedule/chargeback and direct-sale attribution.
+4. Continue medical-laboratory LIS/analyzer operations, independent QC/validation, patient result/payment/receipt/refund and durable customer history.
+5. Continue dental-laboratory external practice account/history, protected CAD/CAM files, dispatch proof, invoice/tax, customer payment/refund and receivable settlement/payout.
+6. Complete supplier adjudicated quantity-based returns/refunds, per-seller delivery allocation and immutable checkout price snapshots; keep DentCash redemption disabled until financial reconciliation is complete.
+7. Complete Academy/employer independent commercial lifecycles and the outstanding access/offboarding matrix.
+8. Close RB-029, RB-031, RB-033, RB-035, staging/restore, legal/EDS, payment-provider, fiscal/tax, DICOM/PACS/LIS, physical Android and operator acceptance gates.
+
+**Merge rule:** keep PR #369 open until all exact-head checks and manual review pass. Do not create another integration branch or move/delete `backup/pr355-preserve-20261212`.
+
+---
+
+
 # Current execution order — 2026-12-15
 
 ## Latest active candidate — single PR #364
@@ -1786,3 +1849,17 @@ Continue on `drtamirlan911-cell/DentVision1`, branch `feat/supplier-delivery-zon
 - Treat provider timeout or local persistence failure after remote creation as `UNKNOWN`, not as failed/expired. Preserve the idempotency key and pending row, suppress duplicate QR issuance, block confirmation in both production and sandbox until provider reconciliation, and expose a visible operator/customer-facing reconciliation state.
 - Never lazily expire unresolved `CREATING`/`UNKNOWN` provider intents because absence of a locally stored provider ID does not prove the provider did not capture funds. Provider reconciliation and webhook replay remain a release blocker.
 - For direct medical-lab orders, payable status and every per-test immutable price snapshot are revalidated inside the same row-lock transaction; cancellation is blocked while a pending QR intent exists.
+
+
+## Active implementation plan — 2026-12-17 (supersedes older PR #364 checkpoint)
+
+**Working target:** `drtamirlan911-cell/DentVision1`, branch `fix/diagnostic-workspace-team-scope-20261216`, PR [#369](https://github.com/drtamirlan911-cell/DentVision1/pull/369). Do not merge until the latest commit SHA has green CI, full E2E, Quality Gate and RB-034, and the actual preview has passed desktop/mobile manual inspection.
+
+1. **Identity and branch resolution:** keep canonical Organization IDs separate from vertical legacy entity IDs; preserve the unique `originalId` resolver and fail closed on ambiguity. Verify both IDs through the branch-directory API.
+2. **Partner team authorization:** enforce current organization-scoped roles, effective `staff.read/write/manage`, explicit personal DENY precedence, and `jobs.manage` for employer team mutations. Never infer the active workspace role from a broader global/legacy role.
+3. **Branch isolation:** diagnostic center, medical-lab and dental-lab team rosters must be scoped to active memberships in active branches of the authenticated organization. Quality/assigned roles must not widen manager scope.
+4. **Owner safety and UI parity:** resolve canonical owners only from organization-scoped PersonRole assignments; show the owner label and hide actions that could remove, re-role or reassign the owner. Ensure controls offered by the UI are accepted by the corresponding API.
+5. **Validation:** run the full CI/E2E/quality/RB-034 set against the exact current HEAD; inspect test failures rather than relying on earlier SHA results. Open the current SHA's Vercel preview, check desktop 1440px and mobile 390px, all TeamTab states, branch selection, invite/role/removal dialogs, errors/loading/empty states.
+6. **Remaining release gates:** reconcile the outstanding DICOM/PACS/LIS, payment/Kaspi, EDS/legal, Android/device and release-checklist gates recorded elsewhere in this plan. Do not call the product release-ready while any required gate is unverified.
+
+**Preservation:** `main` remains unchanged; preserve `backup/pr355-preserve-20261212` and PR #355. No force-push, no merge, no production deployment as part of this checkpoint.

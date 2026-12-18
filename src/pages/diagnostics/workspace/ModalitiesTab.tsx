@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useAuth } from '@/store/auth.store'
+import { useAuth, useAuthStore } from '@/store/auth.store'
+import { useIam } from '@/iam'
 import { Plus, Wrench } from 'lucide-react'
 import { Card } from '@/components/ui/ds/Card'
 import { Badge } from '@/components/ui/ds/Badge'
@@ -9,6 +10,7 @@ import { QueryError } from '@/components/ui/ds/QueryError'
 import { Skeleton } from '@/components/ui/ds/Skeleton'
 import { useToast } from '@/components/ui/ds/Toast'
 import * as api from '@/utils/api'
+import { canManageDiagnosticEquipmentCatalog } from './branchManagementAccess'
 import type { TabProps } from './types'
 
 type Draft = { name: string; kind: string; manufacturer: string; model: string; serialNumber: string; room: string; aeTitle: string; nextMaintenanceAt: string }
@@ -19,10 +21,17 @@ const STATES: Record<string, string> = { active: 'Работает', maintenance
 export function ModalitiesTab({ orgId }: TabProps) {
   const queryClient = useQueryClient()
   const toast = useToast()
-  const { activeWorkspace, user } = useAuth()
-  const role = String(activeWorkspace?.roleKey || activeWorkspace?.role || user?.role || '').toLowerCase()
-  const canManage = user?.role === 'superadmin'
-    || ['owner', 'admin', 'manager', 'director'].some((suffix) => role.endsWith(suffix))
+  const { user } = useAuth()
+  const iam = useIam()
+  const isSuperadmin = String(user?.platformRole || user?.role || '').toLowerCase() === 'superadmin'
+  const activeWorkspaceRoleKey = useAuthStore((state) => state.activeWorkspace?.roleKey)
+  // Match the backend role + scoped permission gate. Clinical quality/radiology
+  // roles may hold diagnostics.manage for clinical work, not catalog ownership.
+  const canManage = canManageDiagnosticEquipmentCatalog(
+    activeWorkspaceRoleKey,
+    iam.hasPermission('diagnostics.manage'),
+    isSuperadmin,
+  )
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<Draft>(EMPTY)
   const query = useQuery({

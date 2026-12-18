@@ -62,7 +62,9 @@ describe('diagnostics dashboard active branch filter', () => {
     const end = source.indexOf('// ─── Results ───', start);
     const dashboard = source.slice(start, end);
     expect(dashboard).toContain('branchIds?: string[]');
+    expect(dashboard).toContain('referralIds?: string[]');
     expect(dashboard).toContain('if (branchIds !== undefined) where.branchId = { in: branchIds }');
+    expect(dashboard).toContain('if (referralIds !== undefined) where.id = { in: referralIds }');
     expect(dashboard.match(/prisma\.referral\.count\(\{ where/g) || []).toHaveLength(5);
     expect(dashboard).toContain('prisma.referral.count({ where })');
     expect(dashboard).toContain('prisma.referral.findMany({ where, include: referralInclude');
@@ -74,6 +76,18 @@ describe('diagnostics dashboard active branch filter', () => {
       source.indexOf('// ─── Results ───', source.indexOf('export async function getDashboardStats')),
     );
     expect(dashboard).toContain('if (branchIds !== undefined) where.branchId = { in: branchIds }');
+  });
+});
+
+describe('diagnostic center referral list branch scope', () => {
+  it('applies the branch referral allow-list to both records and total count', () => {
+    const start = source.indexOf('export async function listReferrals');
+    const end = source.indexOf('export async function getReferral', start);
+    const list = source.slice(start, end);
+    expect(list).toContain('referralIds?: string[]');
+    expect(list).toContain('if (opts.referralIds !== undefined) where.id = { in: opts.referralIds };');
+    expect(list).toContain('prisma.referral.findMany({ where');
+    expect(list).toContain('prisma.referral.count({ where');
   });
 });
 

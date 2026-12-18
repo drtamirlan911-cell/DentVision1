@@ -234,6 +234,12 @@ export async function switchWorkspace(scopeType: string, scopeId: string, branch
 }
 export interface OrganizationMe { organization: any; person: any; branches: any[] }
 export async function getMyOrganization(): Promise<OrganizationMe> { return apiRequest('/api/organizations/me'); }
+export async function getPartnerLabWorkspace(organizationId: string): Promise<any> {
+  return apiRequest(`/api/organizations/partner-lab-workspace?organizationId=${encodeURIComponent(organizationId)}`);
+}
+export async function getSuperadminPartnerWorkspaces(type: 'DIAGNOSTIC_CENTER' | 'LABORATORY'): Promise<any[]> {
+  return apiRequest(`/api/organizations/platform/partner-workspaces?type=${encodeURIComponent(type)}`);
+}
 export async function updateMyOrganization(data: Record<string, unknown>): Promise<any> { return apiRequest('/api/organizations/me', { method: 'PATCH', body: JSON.stringify(data) }); }
 export async function submitMyOrganizationVerification(): Promise<any> { return apiRequest('/api/organizations/me/verification', { method: 'POST', body: JSON.stringify({}) }); }
 export async function listBranches(params: { organizationId?: string; clinicId?: string } = {}, signal?: AbortSignal): Promise<any[]> { const q = new URLSearchParams(); if (params.organizationId) q.set('organizationId', params.organizationId); if (params.clinicId) q.set('clinicId', params.clinicId); const res = await apiRequest(`/api/branches${q.toString() ? `?${q}` : ''}`, { signal }); return Array.isArray(res) ? res : (res?.data || []); }
@@ -1046,11 +1052,13 @@ export async function requestDiagnosticsSettlementPayment(settlementId: string):
   });
 }
 
-export async function getDentalLabTeam(): Promise<any[]> {
-  return apiRequest('/api/lab-orders/platform/team');
+export async function getDentalLabTeam(organizationId?: string): Promise<any[]> {
+  const query = organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : '';
+  return apiRequest(`/api/lab-orders/platform/team${query}`);
 }
-export async function getMedicalLabTeam(): Promise<any[]> {
-  return apiRequest('/api/lab-orders/medical-laboratory/team');
+export async function getMedicalLabTeam(organizationId?: string): Promise<any[]> {
+  const query = organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : '';
+  return apiRequest(`/api/lab-orders/medical-laboratory/team${query}`);
 }
 export async function getDiagnosticCenterWorklistStaff(centerId: string): Promise<any[]> {
   return apiRequest('/api/diagnostics/centers/' + encodeURIComponent(centerId) + '/worklist/staff');

@@ -1,3 +1,48 @@
+# Current implementation and verification log — 2026-12-16
+
+## Active candidate — PR #369
+
+- Repository: `drtamirlan911-cell/DentVision1`
+- Branch: `fix/diagnostic-workspace-team-scope-20261216` → `main`
+- Main baseline: `c1fd82ac697537e358726b82b05950559dedc6b7`
+- Code checkpoint before this documentation update: `c1aeb73bc47e4c6178462a1021036d9261348ab0`
+- PR #355 and PR #364 are merged; `backup/pr355-preserve-20261212` is preserved. PR #367 is not to be merged wholesale. No direct commit or merge to `main`.
+
+### Diagnostic-center branch/resource isolation
+
+- `resolveDiagnosticCenterReferralIds` is the shared allow-list source. Explicit `diagnostic_booking_referrals` → `diagnostic_bookings.branch_id` mapping is authoritative; assigned active branch staff controls legacy unlinked referrals in multi-branch centers; one-active-branch fallback is retained. The originating clinic's `Referral.branchId` is not used as the center branch key.
+- The same allow-list is applied to worklist, direct details/status/payments, referral catalogue, dashboard counts/recent rows, assignee and modality updates, comments, file operations, result sign/amend and cashier collection.
+- Effective IAM permissions include personal ALLOW/DENY. Catalog write requires `diagnostics.manage`; worklist equipment assignment requires the relevant role plus `diagnostics.write`; cashier payment requires `diagnostics.read` + `billing.manage`; comments require `diagnostics.write` / `lab.write`.
+- Two-branch E2E coverage checks foreign-branch omission/denial across read and mutation routes. CI applies `20260911_diagnostic_booking_referral_link` to the isolated E2E database.
+
+### Team cabinet and tab authorization corrections
+
+- Added `staffName.ts` and tests: first/last names now split with `/\s+/`, whitespace is normalized, compound surnames are retained, and empty/single-token names are handled.
+- Added `branchManagementAccess.ts` and tests. Organization-wide branch management requires canonical owner/admin role AND a staff-management permission. Legacy compatibility `iam.role` alone is not trusted; active workspace `roleKey` is preferred. `platform_*` roles are excluded; `SUPERADMIN` remains separately recognized.
+- Branch managers retain their branch-scoped operational visibility but do not see organization-wide branch membership/invitation controls that backend owner/admin routes reject.
+- `DiagnosticWorkspace` now mounts tab bodies only if the current active tab is in `availableTabIds`. A forbidden deep link cannot briefly mount its protected query/UI while the fallback effect is still pending.
+- `ModalitiesTab` writes now require `diagnostics.manage`, matching backend equipment POST/PATCH enforcement; role-name suffixes no longer grant misleading controls.
+
+### Platform-owner / Super Admin boundary
+
+- `PLATFORM_OWNER` is a governance identity, not a clinic or Super Admin operator. It may access the aggregate oversight dashboard and platform-admin account governance, but not clinic BI, ordinary clinic/user/support operations, or Super Admin actions.
+- The BI route comment designated `/network` and `/iin-coverage` as Super Admin-only, while the old `bi.platform` / `bi.network` alias collapsed to `admin.read`, which PLATFORM_OWNER also holds. Both routes now use explicit `requireSuperadmin`.
+- Added a regression case proving both clinic OWNER and PLATFORM_OWNER are denied by `requireSuperadmin`. Existing coverage retains the positive platform-owner aggregate dashboard and denies clinic BI.
+- Admin route review: aggregate `/stats` and platform-admin governance are separately guarded; clinic CRUD, ordinary user management and support operations require the Super Admin operator role.
+
+### Exact-head verification and deployment
+
+- Source checkpoint before this documentation update: `c1aeb73bc47e4c6178462a1021036d9261348ab0`. CI, Quality Gate and RB-034 were started for this commit after the latest code/test changes. At the last read, CI was pending/in progress and RB-034/Quality Gate had started; no final all-green CI/E2E result is claimed.
+- Previous Quality Gate and RB-034 green checks on ancestor SHA `4f63b417a4aee7af2a372feb9a18f2ea21b74a2e` are historical only; they do not certify `c1aeb73bc47e4c6178462a1021036d9261348ab0`.
+- Vercel Preview was blocked by the account's daily free deployment build limit (`api-deployments-free-per-day`). No visual verification for the current source checkpoint is claimed.
+- This documentation update changes the HEAD. Rerun CI, Quality Gate, RB-034 and Preview on the resulting exact SHA; inspect every failed job log before considering merge.
+
+### Release decision
+
+**Not release-approved.** PR #369 remains open and `main` is unchanged. RB-029 PHI/key lifecycle/backup-restore, RB-031 WebKit/CORS/WebSocket, RB-033 branch protection, RB-035 complete role/tenant/branch/session matrix, staging restore, legal/EDS, official provider/Kaspi acceptance, DICOM/PACS/LIS, physical Android and full partner commercial settlements remain separate release gates. No production/staging data, PHI, secrets, payment provider or production deployment was changed.
+
+---
+
 # Current implementation and verification log — 2026-12-15
 
 ## Super Admin and ecosystem support control plane — PR #364
@@ -3751,3 +3796,37 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - Category-scoped campaigns are preserved rather than being retired because one product is explicitly listed; supplier-wide campaigns are not altered by a product-specific replacement.
 - A campaign is deactivated only when the selected product was its sole product target and it has no category target.
 - Added a pure replacement planner and unit coverage for single-product, multi-product, category and supplier-wide scopes. All updates remain in the same Prisma transaction as the new campaign and cashback rule.
+
+
+## 2026-12-17 — PR #369 partner team / branch-scope continuation
+
+Working branch: `fix/diagnostic-workspace-team-scope-20261216` (source snapshot `05d85e67cd82439bbde0147a29c84ede7d8d770e`). PR #369 remains the active review surface; `main` snapshot at the time of this checkpoint is `c1fd82ac697537e358726b82b05950559dedc6b7`.
+
+### Implementation changes
+
+1. Branch-list ID compatibility: resolve unique active `Organization.originalId` aliases to canonical Organization IDs before authorization and branch query. Return 409 for ambiguous alias matches. Added unit/contract coverage and a partner lifecycle E2E check for both legacy and canonical IDs.
+2. Partner role aliases: normalize dotted keys with a literal-dot regex; add coverage for values such as `medical_lab.manager` and diagnostic aliases.
+3. IAM: owner/admin management is based on canonical partner roles plus effective permission policy. Diagnostic/lab team changes require the appropriate `staff.*` capability; employer changes require `jobs.manage`. Role changes remain owner-only. Legacy fallbacks must respect effective permissions and personal DENY overrides.
+4. Medical-lab team roster: use explicit roster scope separate from order scope. Owner/admin receive organization visibility; manager requires one selected active branch and only sees active branch members; quality roles do not widen this scope; assigned/non-manager roles are denied. Enforce personal `DENY staff.read`.
+5. Dental-lab team roster: require authorized manager membership, reject explicit `DENY staff.read`, require active organization context, and scope branch-manager roster to active branch memberships whose Branch is active and belongs to the same Organization.
+6. Diagnostic-center roster: preserve active-context permission check and selected branch filtering; canonical owner precedence only considers PersonRole entries scoped to the active Organization.
+7. Canonical owner presentation: API marks canonical owners; UI labels the owner correctly and hides role/removal/branch-assignment actions for that row. The legacy role field is retained for compatibility.
+8. Regression tests cover the branch alias resolver, role alias normalization, manager/quality scope combinations, personal staff.read DENY, active branch membership, canonical owner scope, employer jobs.manage and the shared team UI owner label.
+
+### Validation state at checkpoint
+
+Latest source/documentation SHA before this log commit: `05d85e67cd82439bbde0147a29c84ede7d8d770e`. GitHub checks for active commits have been observed queued/in progress while agents continue to push to the same branch. No green result should be carried forward from an older SHA. Re-check exact-HEAD status after this commit. Preview needs to be rebuilt/rechecked for exact HEAD; no manual visual acceptance is recorded here.
+
+**Release decision: NOT READY.** No merge to `main`, no production deploy. Preserve PR #355 and `backup/pr355-preserve-20261212`.
+
+
+## 2026-12-18 — Mobile header correction, exact-head evidence and security audit
+
+PR #369 / branch `fix/diagnostic-workspace-team-scope-20261216`; source SHA before this documentation checkpoint `fb035cf85bc1e2052a30318116f33871fd598987`.
+
+- Mobile header fix: hide DentCash chip in compact shell; wallet remains in Profile. Visual Agent now asserts visible header controls stay within viewport bounds.
+- Measured regression source: 390px viewport, previous chip x=392 / width 44px, while doc scrollWidth remained equal to viewport.
+- CI run `50356159707`: frontend/backend lint, lint-test/unit/static, Quality Gate and RB-034 success; core E2E, browser auth, Browser UX and Mobile Design success. Role & Context was still in progress; do not report whole E2E as passed.
+- Vercel Preview is READY on exact source SHA. Mobile artifact has 104 JSON files with zero clipping reports and zero viewport width violations.
+- Committed lockfile audit: root 29 findings (1 critical, 14 high, 14 moderate), backend 10 (6 high, 4 moderate). Key findings and remediation cautions are recorded in current checkpoint sections of DENTVISION_CONTEXT.md and docs/RELEASE_BLOCKERS.md.
+- No dependency version changes in this checkpoint. Do not apply Prisma 6.12.0 downgrade. Keep #369 open, main unchanged and #355 recovery ref preserved. No production/staging data, PHI, live payment or APK changed.
