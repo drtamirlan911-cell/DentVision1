@@ -17,9 +17,10 @@ interface TabsProps {
   size?: 'sm' | 'md'
   variant?: 'pill' | 'underline'
   wrap?: boolean
+  ariaLabel?: string
 }
 
-function Tabs({ tabs, active, onChange, className, size = 'md', variant = 'pill', wrap = false }: TabsProps) {
+function Tabs({ tabs, active, onChange, className, size = 'md', variant = 'pill', wrap = false, ariaLabel = 'Разделы — используйте горизонтальную прокрутку' }: TabsProps) {
   const underline = variant === 'underline'
   const scrollRef = useRef<HTMLDivElement>(null)
   const [scrollHints, setScrollHints] = useState({ left: false, right: false })
@@ -66,7 +67,7 @@ function Tabs({ tabs, active, onChange, className, size = 'md', variant = 'pill'
       >
         <div
           role="tablist"
-          aria-label={!wrap ? 'Разделы — используйте горизонтальную прокрутку' : undefined}
+          aria-label={!wrap ? ariaLabel : undefined}
           className={cn(
             wrap ? 'flex w-full min-w-0 flex-wrap items-center' : 'inline-flex min-w-max items-center',
             underline ? 'gap-0.5 sm:gap-1' : 'gap-1 rounded-xl bg-surface-2 p-1',
