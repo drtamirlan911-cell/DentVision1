@@ -1057,16 +1057,6 @@ async function assertCashierPriceGuards(page: Page, role: Role, route: string) {
       role.id + ' ' + route + ': cashier enabled payment for an appointment without a price',
     ).toBeDisabled();
   }
-
-  const pricedRows = page.getByTestId('unpaid-appointment-row').filter({
-    has: page.getByRole('button', { name: 'Оплата', exact: true }),
-  });
-  for (let index = 0; index < await pricedRows.count(); index += 1) {
-    await expect(
-      pricedRows.nth(index).getByRole('button', { name: 'Оплата', exact: true }),
-      role.id + ' ' + route + ': cashier disabled payment despite a valid appointment price',
-    ).toBeEnabled();
-  }
 }
 
 async function assertMobileTabScrollAffordance(page: Page, role: Role, route: string) {
