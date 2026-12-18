@@ -1060,24 +1060,22 @@ async function assertCashierPriceGuards(page: Page, role: Role, route: string) {
 }
 
 async function assertMobileTabScrollAffordance(page: Page, role: Role, route: string) {
-  const tablist = page.getByRole('tablist').first();
-  if (await tablist.count() === 0) return;
+  const overflowingTablists = await page.locator('[role="tablist"]').evaluateAll((elements) =>
+    elements.flatMap((element, index) => {
+      const scroller = element.parentElement as HTMLElement | null;
+      if (!scroller || scroller.scrollWidth <= scroller.clientWidth + 2) return [];
+      return [{ index }];
+    }),
+  );
+  if (overflowingTablists.length === 0) return;
 
-  const metrics = await tablist.evaluate((element) => {
-    const scroller = element.parentElement as HTMLElement | null;
-    if (!scroller) return null;
-    return {
-      clientWidth: scroller.clientWidth,
-      scrollWidth: scroller.scrollWidth,
-      scrollLeft: scroller.scrollLeft,
-    };
-  });
-  if (!metrics || metrics.scrollWidth <= metrics.clientWidth + 2) return;
+  const tablist = page.getByRole('tablist').nth(overflowingTablists[0].index);
+  const scrollWrapper = tablist.locator('xpath=../..');
+  const rightHint = scrollWrapper.getByTestId('tabs-scroll-hint-right');
+  const leftHint = scrollWrapper.getByTestId('tabs-scroll-hint-left');
 
   await expect(tablist, role.id + ' ' + route + ': overflowing tabs need an announced horizontal-scroll affordance')
     .toHaveAttribute('aria-label', /горизонтальную прокрутку/i);
-  const rightHint = page.getByTestId('tabs-scroll-hint-right').first();
-  const leftHint = page.getByTestId('tabs-scroll-hint-left').first();
   await expect(rightHint, role.id + ' ' + route + ': right scroll hint missing at the start').toBeVisible();
 
   await tablist.evaluate((element) => {
@@ -1346,7 +1344,7 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
           await inspectForms(page, role, route);
           await inspectDialogsAndMenus(page, role, route);
           await inspectVisualSemantics(page, role, route);
-          if (['/patient-portal', '/crm/cashier'].includes(new URL(route, BASE_URL).pathname)) {
+          if (['/patient-portal', '/crm/cashier', '/diagnostics/lab'].includes(new URL(route, BASE_URL).pathname)) {
             await assertMobileTabScrollAffordance(page, role, route);
           }
           if (new URL(route, BASE_URL).pathname === '/crm/cashier') {
