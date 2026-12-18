@@ -33,6 +33,7 @@ import { tg, fd, gid, today, PAY_METHODS, getClinicCurrency, TOOTH_NAMES } from 
 import { buildWaLink } from '../../utils/reminders'
 import { cn } from '../../lib/utils'
 import { isOnlineQrMethod } from '@/utils/payMethod'
+import { getAppointmentPaymentAmount } from '@/lib/appointmentPaymentAmount'
 import { extractPaymentQrUrl } from '@/utils/paymentQr'
 import { isClinicAccountantOnlyRole, isClinicCashierOnlyRole } from '@/lib/workspaceNavigation'
 import { useNavigate } from 'react-router-dom'
@@ -234,6 +235,11 @@ export default function Cashier() {
   const unpaidCount = unpaidAppointments.length
 
   const openPaymentModal = (appt: Appointment) => {
+    const amount = getAppointmentPaymentAmount(appt.servicePrice)
+    if (amount === null) {
+      showToast('Нельзя принять оплату: сначала укажите стоимость услуги в записи или прайсе.', 'warning')
+      return
+    }
     const patient = patients.find(p => p.id === appt.patientId)
     setPendingPay(null)
     setForm({
@@ -241,7 +247,7 @@ export default function Cashier() {
       patientId: appt.patientId || '',
       patientName: patient?.name || '',
       service: appt.serviceName || '',
-      amount: appt.servicePrice != null ? String(appt.servicePrice) : '',
+      amount: String(amount),
       paymentMethod: cashSettings.defaultMethod,
       appointmentId: appt.id,
       diagnosis: appt.diagnosis || '',
@@ -613,6 +619,7 @@ export default function Cashier() {
                     const patient = patients.find(p => p.id === appt.patientId)
                     const doctor = doctors.find(d => d.id === appt.doctorId)
                     const toothLabel = appt.toothNumber ? `Зуб ${appt.toothNumber}` : ''
+                    const payableAmount = getAppointmentPaymentAmount(appt.servicePrice)
                     return (
                       <motion.div
                         key={appt.id}
@@ -646,11 +653,16 @@ export default function Cashier() {
                           </div>
                         </div>
                         <div className="flex items-center justify-between sm:justify-end gap-3 flex-shrink-0 w-full sm:w-auto sm:ml-3">
-                          <span className="text-lg font-bold text-warning">{money(appt.servicePrice || 0)}</span>
+                          <span className={cn('text-sm sm:text-lg font-bold', payableAmount === null ? 'text-error' : 'text-warning')}>
+                            {payableAmount === null ? 'Цена не указана' : money(payableAmount)}
+                          </span>
                           <Button
                             size="sm"
                             icon={<CreditCard size={14} />}
                             className="min-h-11"
+                            disabled={payableAmount === null}
+                            title={payableAmount === null ? 'Сначала укажите положительную стоимость услуги' : undefined}
+                            aria-label={payableAmount === null ? 'Оплата недоступна: цена не указана' : 'Оплата'}
                             onClick={() => openPaymentModal(appt)}
                           >
                             Оплата
