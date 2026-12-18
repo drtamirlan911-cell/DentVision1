@@ -28,6 +28,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
+      # Use the npm 11 Arborist resolver consistently for both lockfile generation and audit repair.
       - name: Upgrade npm Arborist for lockfile resolution
         run: |
           npm install --global npm@11
