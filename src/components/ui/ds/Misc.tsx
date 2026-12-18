@@ -122,6 +122,7 @@ function Tabs({ tabs, active, onChange, className, size = 'md', variant = 'pill'
       {!wrap && scrollHints.left && (
         <span
           aria-hidden="true"
+          data-testid="tabs-scroll-hint-left"
           className="pointer-events-none absolute inset-y-0 left-0 z-10 flex w-7 items-center justify-start bg-gradient-to-r from-surface-0 via-surface-0/90 to-transparent pl-1 text-txt-muted sm:hidden"
         >
           <ChevronLeft size={14} />
@@ -130,6 +131,7 @@ function Tabs({ tabs, active, onChange, className, size = 'md', variant = 'pill'
       {!wrap && scrollHints.right && (
         <span
           aria-hidden="true"
+          data-testid="tabs-scroll-hint-right"
           className="pointer-events-none absolute inset-y-0 right-0 z-10 flex w-7 items-center justify-end bg-gradient-to-l from-surface-0 via-surface-0/90 to-transparent pr-1 text-txt-muted sm:hidden"
         >
           <ChevronRight size={14} />
