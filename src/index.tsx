@@ -245,7 +245,7 @@ if (container) {
                 <Route path="medical-lab/branches" element={<Navigate to="/settings" replace />} />
                 <Route path="medical-lab/finance" element={<Navigate to="/diagnostics/lab?workspace=medical-lab&tab=finance" replace />} />
                 <Route path="medical-lab/analytics" element={<Navigate to="/analytics" replace />} />
-                <Route path="medical-lab/settings" element={<Navigate to="/settings" replace />} />
+                <Route path="medical-lab/settings" element={<Navigate to="/diagnostics/settings" replace />} />
 
                 <Route path="dental-lab/today" element={<Navigate to="/dental-lab" replace />} />
                 <Route path="dental-lab/inbox" element={<Navigate to="/dental-lab" replace />} />
@@ -266,7 +266,7 @@ if (container) {
                 <Route path="dental-lab/finance" element={<Navigate to="/dental-lab" replace />} />
                 <Route path="dental-lab/analytics" element={<Navigate to="/dental-lab" replace />} />
                 <Route path="dental-lab/staff" element={<Navigate to="/dental-lab?tab=team" replace />} />
-                <Route path="dental-lab/settings" element={<Navigate to="/dental-lab" replace />} />
+                <Route path="dental-lab/settings" element={<Navigate to="/diagnostics/settings" replace />} />
 
                 <Route path="business/today" element={<Navigate to="/supplier" replace />} />
                 <Route path="business/catalog" element={<Navigate to="/shop" replace />} />
