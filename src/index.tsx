@@ -145,6 +145,12 @@ if (container) {
               <Route path="/register-diagnostics" element={<Suspense fallback={<PageLoader />}><DiagnosticsRegister /></Suspense>} />
               <Route path="/patient-portal" element={<Suspense fallback={<PageLoader />}><PatientPortal /></Suspense>} />
               <Route path="/my-clinics" element={<Suspense fallback={<PageLoader />}><MyClinics /></Suspense>} />
+              {/* Legacy partner paths are matched at the router root so they
+                  cannot be swallowed by the broad organization landing aliases. */}
+              <Route path="/medical-lab/results" element={<Navigate to="/diagnostics/lab?workspace=medical-lab&queue=quality" replace />} />
+              <Route path="/medical-lab/results/:resultId" element={<Navigate to="/diagnostics/lab?workspace=medical-lab&queue=quality" replace />} />
+              <Route path="/medical-lab/settings" element={<Navigate to="/diagnostics/settings" replace />} />
+              <Route path="/dental-lab/settings" element={<Navigate to="/diagnostics/settings" replace />} />
               <Route path="/" element={<IntelligenceLayout />}>
                 <Route index element={<Suspense fallback={<PageLoader />}><Welcome /></Suspense>} />
                 {/* Canonical Master Spec v5 aliases. These preserve the existing
@@ -234,8 +240,6 @@ if (container) {
                 <Route path="medical-lab/specimens" element={<Navigate to="/medical-lab" replace />} />
                 <Route path="medical-lab/worklist" element={<Navigate to="/medical-lab" replace />} />
                 <Route path="medical-lab/processing" element={<Navigate to="/medical-lab" replace />} />
-                <Route path="medical-lab/results" element={<Navigate to="/diagnostics/lab?workspace=medical-lab&queue=quality" replace />} />
-                <Route path="medical-lab/results/:resultId" element={<Navigate to="/diagnostics/lab?workspace=medical-lab&queue=quality" replace />} />
                 <Route path="medical-lab/clients" element={<Navigate to="/medical-lab" replace />} />
                 <Route path="medical-lab/tests" element={<Navigate to="/medical-lab" replace />} />
                 <Route path="medical-lab/panels" element={<Navigate to="/medical-lab" replace />} />
@@ -245,7 +249,6 @@ if (container) {
                 <Route path="medical-lab/branches" element={<Navigate to="/settings" replace />} />
                 <Route path="medical-lab/finance" element={<Navigate to="/diagnostics/lab?workspace=medical-lab&tab=finance" replace />} />
                 <Route path="medical-lab/analytics" element={<Navigate to="/analytics" replace />} />
-                <Route path="medical-lab/settings" element={<Navigate to="/diagnostics/settings" replace />} />
 
                 <Route path="dental-lab/today" element={<Navigate to="/dental-lab" replace />} />
                 <Route path="dental-lab/inbox" element={<Navigate to="/dental-lab" replace />} />
@@ -266,7 +269,6 @@ if (container) {
                 <Route path="dental-lab/finance" element={<Navigate to="/dental-lab" replace />} />
                 <Route path="dental-lab/analytics" element={<Navigate to="/dental-lab" replace />} />
                 <Route path="dental-lab/staff" element={<Navigate to="/dental-lab?tab=team" replace />} />
-                <Route path="dental-lab/settings" element={<Navigate to="/diagnostics/settings" replace />} />
 
                 <Route path="business/today" element={<Navigate to="/supplier" replace />} />
                 <Route path="business/catalog" element={<Navigate to="/shop" replace />} />
