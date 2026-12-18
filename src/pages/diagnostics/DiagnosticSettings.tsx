@@ -78,7 +78,7 @@ export default function DiagnosticSettings() {
       phone: organization.phone || '',
       email: organization.email || '',
     });
-  }, [organization?.id, organization?.updatedAt]);
+  }, [organization]);
 
   const saveOrganizationMutation = useMutation({
     mutationFn: () => api.updateMyOrganization({
