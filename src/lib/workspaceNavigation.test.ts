@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import {
   getPersonalWorkspaceHomeTarget,
   getWorkspaceHomeTarget,
-  getDiagnosticsSettingsRedirect,
   getWorkspaceNavigationGroups,
   getWorkspaceTypeLabel,
   isAcademyOwnerRole,
@@ -146,24 +145,15 @@ describe('receptionist workspace navigation', () => {
   })
 })
 
-describe('diagnostics settings deep-link routing', () => {
-  it('returns diagnostic-centre owners to their own operational workspace', () => {
-    expect(getDiagnosticsSettingsRedirect({ scopeType: 'DIAGNOSTIC_CENTER', roleKey: 'diagnostic_owner' }))
-      .toBe('/diagnostics/center?tab=worklist')
-  })
-
-  it('preserves the distinct medical and dental laboratory workspace context', () => {
-    expect(getDiagnosticsSettingsRedirect({ scopeType: 'LABORATORY', roleKey: 'medical_lab_owner' }))
-      .toBe('/diagnostics/lab?workspace=medical-lab')
-    expect(getDiagnosticsSettingsRedirect({ scopeType: 'LABORATORY', roleKey: 'dental_lab_owner' }))
-      .toBe('/diagnostics/lab?workspace=dental-lab')
-    expect(getDiagnosticsSettingsRedirect({ scopeType: 'LABORATORY', roleKey: 'laboratory_owner' }))
-      .toBe('/diagnostics/lab')
-  })
-
-  it('keeps clinic settings on the clinic-owned route', () => {
-    expect(getDiagnosticsSettingsRedirect({ scopeType: 'CLINIC', roleKey: 'clinic.owner' })).toBeNull()
-    expect(getDiagnosticsSettingsRedirect({ scopeType: null })).toBeNull()
+describe('partner diagnostics settings screen', () => {
+  it('renders the active organization profile instead of redirecting to a work queue', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/pages/diagnostics/DiagnosticSettings.tsx'), 'utf8')
+    expect(source).toContain('PARTNER_WORKSPACE_SCOPES')
+    expect(source).toContain('api.getMyOrganization()')
+    expect(source).toContain('api.updateMyOrganization(')
+    expect(source).toContain('Профиль организации')
+    expect(source).not.toContain('getDiagnosticsSettingsRedirect')
+    expect(source).not.toContain('<Navigate')
   })
 })
 
