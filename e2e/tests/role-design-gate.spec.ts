@@ -1049,6 +1049,26 @@ function expectedFinalRouteLocation(role: Role, route: string): string {
   return normalizedRouteLocation(requested.href);
 }
 
+async function assertCashierPriceGuards(page: Page, role: Role, route: string) {
+  const unpricedRows = page.getByTestId('unpaid-appointment-row').filter({ hasText: 'Цена не указана' });
+  for (let index = 0; index < await unpricedRows.count(); index += 1) {
+    await expect(
+      unpricedRows.nth(index).getByRole('button', { name: 'Оплата недоступна: цена не указана' }),
+      role.id + ' ' + route + ': cashier enabled payment for an appointment without a price',
+    ).toBeDisabled();
+  }
+
+  const pricedRows = page.getByTestId('unpaid-appointment-row').filter({
+    has: page.getByRole('button', { name: 'Оплата', exact: true }),
+  });
+  for (let index = 0; index < await pricedRows.count(); index += 1) {
+    await expect(
+      pricedRows.nth(index).getByRole('button', { name: 'Оплата', exact: true }),
+      role.id + ' ' + route + ': cashier disabled payment despite a valid appointment price',
+    ).toBeEnabled();
+  }
+}
+
 async function assertMobileTabScrollAffordance(page: Page, role: Role, route: string) {
   const tablist = page.getByRole('tablist').first();
   if (await tablist.count() === 0) return;
@@ -1338,6 +1358,9 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
           await inspectVisualSemantics(page, role, route);
           if (['/patient-portal', '/crm/cashier'].includes(new URL(route, BASE_URL).pathname)) {
             await assertMobileTabScrollAffordance(page, role, route);
+          }
+          if (new URL(route, BASE_URL).pathname === '/crm/cashier') {
+            await assertCashierPriceGuards(page, role, route);
           }
 
           if (
