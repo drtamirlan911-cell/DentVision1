@@ -638,3 +638,96 @@ jobs:
           retention-days: 3
 
 # CI restart marker: verify clean run
+
+# BEGIN TEMPORARY DEPENDENCY LOCKFILE REFRESH FOR PR #369
+  dependency-lock-refresh:
+    name: dependency-lock-refresh
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'fix/diagnostic-workspace-team-scope-20261216' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          token: ${{ github.token }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Update patched root dependencies and transitive lock entries
+        run: |
+          npm pkg set 'overrides.effect=3.22.1'
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --save dompurify@3.5.1 react-router-dom@7.18.5
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --save-dev vite@6.4.6 @vitejs/plugin-react@4.3.4 happy-dom@21.0.4
+          npm audit fix --package-lock-only --ignore-scripts --no-fund
+
+      - name: Update patched backend dependencies and transitive lock entries
+        working-directory: dentvision-backend
+        run: |
+          npm pkg set 'overrides.effect=3.22.1'
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --save multer@2.5.0 zod@4.6.6
+          npm audit fix --package-lock-only --ignore-scripts --no-fund
+
+      - name: Install the exact candidate lockfiles
+        run: |
+          npm ci
+          npm ci --prefix dentvision-backend
+
+      - name: Validate Prisma generation and application builds
+        run: |
+          npx prisma generate
+          npm run build
+          npm run typecheck
+          npx tsc --noEmit --project dentvision-backend/tsconfig.json
+
+      - name: Validate frontend and backend lint
+        run: |
+          npx eslint src/ --max-warnings 13
+          npx eslint dentvision-backend/src/ --max-warnings 73
+
+      - name: Run the complete unit test suite on patched dependencies
+        run: npm test
+
+      - name: Record candidate npm audits
+        if: always()
+        run: |
+          mkdir -p security-audit-candidate
+          npm audit --json > security-audit-candidate/root.json || true
+          (cd dentvision-backend && npm audit --json > ../security-audit-candidate/backend.json || true)
+          node -e "for (const f of ['security-audit-candidate/root.json','security-audit-candidate/backend.json']) { try { const r=require('./'+f); console.log(f, JSON.stringify(r.metadata?.vulnerabilities || {})); } catch (e) { console.error(f, e.message); } }"
+
+      - name: Upload dependency refresh evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-lock-refresh-evidence-${{ github.run_id }}
+          path: |
+            package.json
+            package-lock.json
+            dentvision-backend/package.json
+            dentvision-backend/package-lock.json
+            security-audit-candidate/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Commit verified dependency lockfile remediation
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git diff --check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json dentvision-backend/package.json dentvision-backend/package-lock.json
+          if git diff --cached --quiet; then
+            echo "No lockfile changes to commit."
+            exit 0
+          fi
+          git commit -m "fix(security): update vulnerable npm dependencies"
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push origin "HEAD:refs/heads/${GITHUB_HEAD_REF}"
+# END TEMPORARY DEPENDENCY LOCKFILE REFRESH FOR PR #369
