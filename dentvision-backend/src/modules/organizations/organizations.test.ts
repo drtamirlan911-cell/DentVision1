@@ -137,6 +137,25 @@ describe('organization branch physical schema contract', () => {
   });
 });
 
+describe('partner organization profile write access', () => {
+  it('requires the legal owner authority check before changing diagnostic-centre or laboratory identity', async () => {
+    const fs = await import('node:fs/promises');
+    const source = await fs.readFile(
+      resolve(process.cwd(), 'dentvision-backend/src/modules/organizations/organizations.routes.ts'),
+      'utf8',
+    );
+    const profileStart = source.indexOf("organizationsRouter.patch('/me'");
+    const profileEnd = source.indexOf("organizationsRouter.post('/me/legal'", profileStart);
+    const profileRoute = source.slice(profileStart, profileEnd);
+
+    expect(profileStart).toBeGreaterThan(-1);
+    expect(profileRoute).toContain("['DIAGNOSTIC_CENTER', 'LABORATORY'].includes(String(current.type || '').toUpperCase())");
+    expect(profileRoute).toContain('hasOrganizationLegalOwnerAuthority(req.user!.id, current.id, current.type)');
+    expect(profileRoute).toContain('ORGANIZATION_LEGAL_OWNER_REQUIRED');
+    expect(profileRoute.indexOf('hasOrganizationLegalOwnerAuthority')).toBeLessThan(profileRoute.indexOf('prisma.organization.update'));
+  });
+});
+
 describe('organization legal-signature authority', () => {
   it('grants legal owner authority only to the scoped founding-owner role for each organization type', () => {
     expect(organizationLegalOwnerRoleKeys('EMPLOYER')).toEqual(['employer_owner']);
