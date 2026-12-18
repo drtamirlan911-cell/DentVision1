@@ -6,6 +6,7 @@ on:
       - main
       - 'integrate/**'
       - 'feature/**'
+      - 'audit/dependency-remediation-20261218'
   pull_request:
     branches: [main]
 
