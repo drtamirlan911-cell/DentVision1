@@ -132,6 +132,30 @@ describe('partner workspace route authorization', () => {
     )).toBe(false)
   })
 
+  it.each([
+    ['MEDICAL_LAB', 'medical_lab_owner'],
+    ['MEDICAL_LABORATORY', 'medical_lab_admin'],
+    ['DENTAL_LAB', 'dental_lab_owner'],
+    ['DENTAL_LABORATORY', 'dental_lab_admin'],
+  ])('supports explicit laboratory scope aliases for %s / %s', (scopeType, roleKey) => {
+    expect(isScopedWorkspaceRouteAllowed(
+      'diagnostics-settings', scopeType, roleKey,
+      '/diagnostics/settings', '',
+    )).toBe(true)
+  })
+
+  it.each([
+    ['MEDICAL_LAB', 'dental_lab_owner'],
+    ['MEDICAL_LABORATORY', 'dental_lab_admin'],
+    ['DENTAL_LAB', 'medical_lab_owner'],
+    ['DENTAL_LABORATORY', 'medical_lab_admin'],
+  ])('rejects mismatched organization types for settings: %s / %s', (scopeType, roleKey) => {
+    expect(isScopedWorkspaceRouteAllowed(
+      'diagnostics-settings', scopeType, roleKey,
+      '/diagnostics/settings', '',
+    )).toBe(false)
+  })
+
   it('allows an employer cabinet only in employer or explicitly supported clinic context', () => {
     expect(isScopedWorkspaceRouteAllowed('employer', 'EMPLOYER')).toBe(true)
     expect(isScopedWorkspaceRouteAllowed('employer', 'CLINIC')).toBe(true)
