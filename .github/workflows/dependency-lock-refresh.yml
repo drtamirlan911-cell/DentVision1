@@ -28,13 +28,27 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - name: Regenerate root lockfile
-        run: npm install --package-lock-only --ignore-scripts
+        shell: bash
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --loglevel verbose || {
+            echo "Existing root lock graph failed; retrying with a clean lock resolution."
+            cp package-lock.json /tmp/root-package-lock.previous.json
+            rm -f package-lock.json
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund --loglevel verbose
+          }
       - name: Apply compatible root dependency security fixes
         continue-on-error: true
         run: npm audit fix --package-lock-only --ignore-scripts
       - name: Regenerate backend lockfile
+        shell: bash
         working-directory: dentvision-backend
-        run: npm install --package-lock-only --ignore-scripts
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --loglevel verbose || {
+            echo "Existing backend lock graph failed; retrying with a clean lock resolution."
+            cp package-lock.json /tmp/backend-package-lock.previous.json
+            rm -f package-lock.json
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund --loglevel verbose
+          }
       - name: Apply compatible backend dependency security fixes
         continue-on-error: true
         working-directory: dentvision-backend
