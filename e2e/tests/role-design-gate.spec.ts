@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { isExpectedOptionalReadNavigationCancellation } from '../helpers/expected-navigation-cancellation';
+import { isExpectedOptionalReadNavigationCancellation, isNonBlockingOptionalAiRead } from '../helpers/expected-navigation-cancellation';
 
 const BASE_URL = process.env.PLAYWRIGHT_UI_URL || 'http://127.0.0.1:3000';
 const API_BASE_URL = process.env.VITE_API_URL || 'http://127.0.0.1:3001';
@@ -730,6 +730,13 @@ function collectors(page: Page) {
       if (request.resourceType() === 'eventsource'
         || accept.includes('text/event-stream')
         || url.pathname === '/api/ai/query/stream') return;
+
+      // These two authenticated AI reads are explicitly optional UI hydration:
+      // AIConversationSync bounds them with AbortController and the page remains
+      // fully usable without them. Do not let them block route-idle detection.
+      // Their HTTP 4xx/5xx and unexpected network failures are still collected
+      // by the independent response/requestfailed listeners below.
+      if (isNonBlockingOptionalAiRead(request.method(), request.url(), API_BASE_URL)) return;
 
       const finiteApi = url.pathname.startsWith('/api/');
       const lazyModule = request.resourceType() === 'script' && url.origin === uiOrigin;
