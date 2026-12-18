@@ -663,17 +663,21 @@ jobs:
           npm pkg set 'overrides.effect=3.22.1'
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund --save dompurify@3.5.1 react-router-dom@7.18.5
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund --save-dev vite@6.4.6 @vitejs/plugin-react@4.3.4 happy-dom@21.0.4
-          npm update --package-lock-only --ignore-scripts --no-audit --no-fund
+          # npm 10.9.9 hits an Arborist edgesOut null error on audit fix/update
+          # with this large lockfile. Use current npm only for lockfile resolution.
+          npm install --global npm@12.2.3
+          npm audit fix --package-lock-only --ignore-scripts --no-fund
 
       - name: Update patched backend dependencies and transitive lock entries
         working-directory: dentvision-backend
         run: |
           npm pkg set 'overrides.effect=3.22.1'
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund --save multer@2.5.0 nodemailer@10.1.4 qs@6.16.1 zod@4.6.7
-          npm update --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm audit fix --package-lock-only --ignore-scripts --no-fund
 
-      - name: Install the exact candidate lockfiles
+      - name: Restore repository npm and install exact candidate lockfiles
         run: |
+          npm install --global npm@10.9.9
           npm ci
           npm ci --prefix dentvision-backend
 
