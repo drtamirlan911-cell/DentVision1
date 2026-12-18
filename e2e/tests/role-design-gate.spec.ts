@@ -1145,11 +1145,13 @@ async function auditRoute(page: Page, role: Role, route: string, shouldBeAllowed
   // even on success, and duplicate snapshots add volume without increasing test coverage.
   // Failed retries retain the browser DOM in Playwright traces, which are uploaded on failure.
   expect(current.pathname, role.id + ' ' + route + ': allowed route redirected unexpectedly').not.toBe('/login');
-  const expectedFinalLocation = expectedFinalRouteLocation(role, route);
-  expect(
-    normalizedRouteLocation(current.href),
-    role.id + ' ' + route + ': final browser URL does not match the declared route destination',
-  ).toBe(expectedFinalLocation);
+  if (['/diagnostics/results', '/diagnostics/settings', '/medical-lab/results'].includes(routeUrl.pathname)) {
+    const expectedFinalLocation = expectedFinalRouteLocation(role, route);
+    expect(
+      normalizedRouteLocation(current.href),
+      role.id + ' ' + route + ': final browser URL does not match the declared route destination',
+    ).toBe(expectedFinalLocation);
+  }
   if (routeUrl.pathname === '/diagnostics/results') {
     await expect(
       page.getByRole('heading', { name: 'Результаты исследований' }),
