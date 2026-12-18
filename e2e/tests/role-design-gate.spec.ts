@@ -380,7 +380,7 @@ function pageId(route: string, role?: Role): string | null {
   // CareerWorkspace is a personal, authenticated profile surface. It does not grant jobs.read/write/manage.
   if (p === '/career' || p.startsWith('/career/')) return 'profile';
   // The retired medical-lab results URL is retained as a tested alias for the
-  // canonical result-validation queue; it is not a separate page permission.
+  // owner-accessible quality-control queue; it is not a separate page permission.
   if (p === '/medical-lab/results' && role?.id === 'medical-lab-owner') return 'diagnostics';
   if (p === '/medical-lab/settings' && role?.family === 'medical-lab') return 'diagnostics-settings';
   if (p === '/dental-lab/settings' && role?.family === 'dental-lab') return 'diagnostics-settings';
