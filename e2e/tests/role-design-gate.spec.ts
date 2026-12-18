@@ -379,8 +379,8 @@ function pageId(route: string, role?: Role): string | null {
   const p = new URL(route, BASE_URL).pathname.replace(/\/$/,'') || '/';
   // CareerWorkspace is a personal, authenticated profile surface. It does not grant jobs.read/write/manage.
   if (p === '/career' || p.startsWith('/career/')) return 'profile';
-  // The retired medical-lab results URL is retained as a tested alias for the
-  // owner-accessible quality-control queue; it is not a separate page permission.
+  // The retired medical-lab results URL is retained as a root-level tested alias
+  // for the owner-accessible quality-control queue; it is not a separate page permission.
   if (p === '/medical-lab/results' && role?.id === 'medical-lab-owner') return 'diagnostics';
   if (p === '/medical-lab/settings' && role?.family === 'medical-lab') return 'diagnostics-settings';
   if (p === '/dental-lab/settings' && role?.family === 'dental-lab') return 'diagnostics-settings';
@@ -1046,6 +1046,15 @@ function expectedFinalRouteLocation(role: Role, route: string): string {
     return '/diagnostics/lab?queue=quality&workspace=medical-lab';
   }
 
+  // Partner result routes are role-aware: the global result list is not a
+  // universal landing page. Roles without that destination return to their
+  // own authorized work queue instead of loading another workspace's data.
+  if (requested.pathname === '/diagnostics/results') {
+    if (role.id === 'diagnostic-operator') return '/diagnostics/center?tab=worklist';
+    if (role.id === 'medical-lab-tech') return '/diagnostics/lab?workspace=medical-lab';
+    if (role.id === 'dental-technician') return '/diagnostics/lab?tab=priority&workspace=dental-lab';
+  }
+
   return normalizedRouteLocation(requested.href);
 }
 
@@ -1160,10 +1169,10 @@ async function auditRoute(page: Page, role: Role, route: string, shouldBeAllowed
       role.id + ' ' + route + ': final browser URL does not match the declared route destination',
     ).toBe(expectedFinalLocation);
   }
-  if (routeUrl.pathname === '/diagnostics/results') {
+  if (routeUrl.pathname === '/diagnostics/results' && current.pathname === '/diagnostics/results') {
     await expect(
       page.getByRole('heading', { name: 'Результаты исследований' }),
-      role.id + ' ' + route + ': results URL rendered a workspace queue instead of the results screen',
+      role.id + ' ' + route + ': authorized results route did not render the results screen',
     ).toBeVisible();
   }
 
