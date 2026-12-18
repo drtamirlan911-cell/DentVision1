@@ -33,9 +33,9 @@ export function isScopedWorkspaceRouteAllowed(
     || scope === 'DENTAL_LAB' || scope === 'DENTAL_LABORATORY'
   ) {
     if (!String(pageId || '').startsWith('diagnostics')) return false
-    // Organization profile is a governance action. Keep it available to the
-    // scoped founding owner even when the role's operational sidebar omits a
-    // separate settings item; non-owner staff continue to fail closed.
+    // Organization profile is a governance view. The scoped owner and
+    // organization admin may inspect it even when the operational sidebar
+    // omits a settings item; only the owner receives write controls.
     if (pageId === 'diagnostics-settings') {
       const scopedRole = String(roleKey || '').trim().toLowerCase()
       const canReadOrganizationSettings = scope === 'DIAGNOSTIC_CENTER'
