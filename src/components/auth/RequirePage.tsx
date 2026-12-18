@@ -36,10 +36,16 @@ export function isScopedWorkspaceRouteAllowed(
     // Organization profile is a governance action. Keep it available to the
     // scoped founding owner even when the role's operational sidebar omits a
     // separate settings item; non-owner staff continue to fail closed.
-    if (
-      pageId === 'diagnostics-settings' &&
-      /(^|[._-])owner($|[._-])/.test(String(roleKey || '').trim().toLowerCase())
-    ) return true
+    if (pageId === 'diagnostics-settings') {
+      const scopedRole = String(roleKey || '').trim().toLowerCase()
+      const canReadOrganizationSettings = scope === 'DIAGNOSTIC_CENTER'
+        ? ['diagnostic_owner', 'diagnostic_admin'].includes(scopedRole)
+        : [
+            'medical_lab_owner', 'medical_lab_admin',
+            'dental_lab_owner', 'dental_lab_admin',
+          ].includes(scopedRole)
+      if (canReadOrganizationSettings) return true
+    }
     // Receiving partner workspaces may process existing referrals, but referral creation is a clinic-side action.
     if (pageId === 'diagnostics-referral-create') return false
     const home = getWorkspaceHomeTarget({ scopeType: scope, roleKey })
