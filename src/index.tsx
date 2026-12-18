@@ -234,8 +234,8 @@ if (container) {
                 <Route path="medical-lab/specimens" element={<Navigate to="/medical-lab" replace />} />
                 <Route path="medical-lab/worklist" element={<Navigate to="/medical-lab" replace />} />
                 <Route path="medical-lab/processing" element={<Navigate to="/medical-lab" replace />} />
-                <Route path="medical-lab/results" element={<Navigate to="/diagnostics/lab?workspace=medical-lab&queue=validation" replace />} />
-                <Route path="medical-lab/results/:resultId" element={<Navigate to="/diagnostics/lab?workspace=medical-lab&queue=validation" replace />} />
+                <Route path="medical-lab/results" element={<Navigate to="/diagnostics/lab?workspace=medical-lab&queue=quality" replace />} />
+                <Route path="medical-lab/results/:resultId" element={<Navigate to="/diagnostics/lab?workspace=medical-lab&queue=quality" replace />} />
                 <Route path="medical-lab/clients" element={<Navigate to="/medical-lab" replace />} />
                 <Route path="medical-lab/tests" element={<Navigate to="/medical-lab" replace />} />
                 <Route path="medical-lab/panels" element={<Navigate to="/medical-lab" replace />} />
