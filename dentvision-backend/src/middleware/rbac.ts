@@ -162,14 +162,11 @@ export function requireClinicBiAccess(req: AuthRequest, res: Response, next: Nex
 }
 
 /**
- * The shared BI dashboard is explicitly dual-mode: clinic roles receive only
- * their own clinic's view, while platform roles receive the aggregate view.
- * The aggregate guard is not reused by clinic-specific endpoints.
+ * The shared /dashboard endpoint is tenant-clinic BI, not platform aggregate BI.
+ * Platform oversight must use separately authorized platform endpoints; a
+ * PLATFORM_OWNER account must never inherit clinic access from legacy context.
  */
 export function requireBiDashboardAccess(req: AuthRequest, res: Response, next: NextFunction) {
-  if (req.user?.role === 'PLATFORM_OWNER') {
-    return requirePlatformAdmin(req, res, next);
-  }
   return requireClinicBiAccess(req, res, next);
 }
 
