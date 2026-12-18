@@ -33,6 +33,13 @@ export function isScopedWorkspaceRouteAllowed(
     || scope === 'DENTAL_LAB' || scope === 'DENTAL_LABORATORY'
   ) {
     if (!String(pageId || '').startsWith('diagnostics')) return false
+    // Organization profile is a governance action. Keep it available to the
+    // scoped founding owner even when the role's operational sidebar omits a
+    // separate settings item; non-owner staff continue to fail closed.
+    if (
+      pageId === 'diagnostics-settings' &&
+      /(^|[._-])owner($|[._-])/.test(String(roleKey || '').trim().toLowerCase())
+    ) return true
     // Receiving partner workspaces may process existing referrals, but referral creation is a clinic-side action.
     if (pageId === 'diagnostics-referral-create') return false
     const home = getWorkspaceHomeTarget({ scopeType: scope, roleKey })
