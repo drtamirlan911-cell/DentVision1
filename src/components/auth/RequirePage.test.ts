@@ -107,6 +107,36 @@ describe('partner workspace route authorization', () => {
   it.each([
     ['DIAGNOSTIC_CENTER', 'diagnostic_owner'],
     ['DIAGNOSTIC_CENTER', 'diagnostic_admin'],
+    ['DIAGNOSTIC_CENTER', 'diagnostic_manager'],
+    ['DIAGNOSTIC_CENTER', 'radiologist'],
+    ['DIAGNOSTIC_CENTER', 'diagnostic_quality'],
+  ])('allows results only for diagnostic-center roles with an explicit results menu item: %s / %s', (scopeType, roleKey) => {
+    expect(isScopedWorkspaceRouteAllowed(
+      'diagnostics-results', scopeType, roleKey,
+      '/diagnostics/results', '',
+    )).toBe(true)
+  })
+
+  it.each([
+    ['DIAGNOSTIC_CENTER', 'diagnostic_operator'],
+    ['DIAGNOSTIC_CENTER', 'diagnostic_reception'],
+    ['LABORATORY', 'medical_lab_owner'],
+    ['LABORATORY', 'medical_lab_admin'],
+    ['LABORATORY', 'medical_lab_technician'],
+    ['LABORATORY', 'medical_lab_validator'],
+    ['LABORATORY', 'dental_lab_owner'],
+    ['LABORATORY', 'dental_lab_admin'],
+    ['LABORATORY', 'dental_technician'],
+  ])('does not grant the shared results screen without a partner menu entry: %s / %s', (scopeType, roleKey) => {
+    expect(isScopedWorkspaceRouteAllowed(
+      'diagnostics-results', scopeType, roleKey,
+      '/diagnostics/results', '',
+    )).toBe(false)
+  })
+
+  it.each([
+    ['DIAGNOSTIC_CENTER', 'diagnostic_owner'],
+    ['DIAGNOSTIC_CENTER', 'diagnostic_admin'],
     ['LABORATORY', 'medical_lab_owner'],
     ['LABORATORY', 'medical_lab_admin'],
     ['LABORATORY', 'dental_lab_owner'],
