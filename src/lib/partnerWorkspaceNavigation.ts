@@ -125,6 +125,13 @@ export function getPartnerWorkspaceNavigationGroups(
         ...(ownerRoles || cashierRoles ? [item('cashier', 'Касса', '/diagnostics/center?tab=cashier', 'diagnostics')] : []),
       ]))
     }
+    // Only the canonical founding-owner role may edit the organization's
+    // public identity and legal contact details.
+    if (tokens.includes('diagnostic_owner')) {
+      groups.push(group('diagnostic-governance', 'Организация', [
+        item('diagnostics-settings', 'Настройки организации', '/diagnostics/settings', 'diagnostics-settings'),
+      ]))
+    }
     return groups
   }
 
@@ -170,6 +177,11 @@ export function getPartnerWorkspaceNavigationGroups(
           item('team', 'Сотрудники лаборатории', '/diagnostics/workspace?tab=team', 'diagnostics'),
         ]))
       }
+      if (tokens.includes('medical_lab_owner')) {
+        groups.push(group('medical-lab-governance', 'Организация', [
+          item('diagnostics-settings', 'Настройки организации', '/diagnostics/settings', 'diagnostics-settings'),
+        ]))
+      }
       return groups
     }
 
@@ -210,6 +222,11 @@ export function getPartnerWorkspaceNavigationGroups(
       if (access.canReadFinance) {
         groups.push(group('dental-lab-finance', 'Финансы', [
           item('finance', 'Счета и выплаты', '/diagnostics/lab?workspace=dental-lab&tab=finance', 'diagnostics'),
+        ]))
+      }
+      if (tokens.includes('dental_lab_owner')) {
+        groups.push(group('dental-lab-governance', 'Организация', [
+          item('diagnostics-settings', 'Настройки организации', '/diagnostics/settings', 'diagnostics-settings'),
         ]))
       }
       return groups
