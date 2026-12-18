@@ -381,6 +381,19 @@ organizationsRouter.patch('/me', requireOrganizationClinicWritable, async (req: 
     const person = await currentOrganizationPerson(req.user!.id, requestedOrganizationId);
     if (!person?.organization) return res.status(404).json({ ok: false, error: 'У вас нет организации' });
     const current = person.organization;
+    // Partner organization identity is owner-governed. A member with access to
+    // operational settings must not be able to rename the tenant or change its
+    // official contact details by calling this endpoint directly.
+    if (
+      ['DIAGNOSTIC_CENTER', 'LABORATORY'].includes(String(current.type || '').toUpperCase()) &&
+      !(await hasOrganizationLegalOwnerAuthority(req.user!.id, current.id, current.type))
+    ) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Изменять профиль партнёрской организации может только её владелец',
+        code: 'ORGANIZATION_LEGAL_OWNER_REQUIRED',
+      });
+    }
     const body = req.body || {};
     const data = {
       name: body.name === undefined ? current.name : String(body.name).trim(),
