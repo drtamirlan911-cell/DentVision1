@@ -38,13 +38,17 @@ export function isScopedWorkspaceRouteAllowed(
     // omits a settings item; only the owner receives write controls.
     if (pageId === 'diagnostics-settings') {
       const scopedRole = String(roleKey || '').trim().toLowerCase()
-      const canReadOrganizationSettings = scope === 'DIAGNOSTIC_CENTER'
-        ? ['diagnostic_owner', 'diagnostic_admin'].includes(scopedRole)
-        : [
-            'medical_lab_owner', 'medical_lab_admin',
-            'dental_lab_owner', 'dental_lab_admin',
-          ].includes(scopedRole)
-      if (canReadOrganizationSettings) return true
+      const canReadDiagnosticSettings = scope === 'DIAGNOSTIC_CENTER'
+        && ['diagnostic_owner', 'diagnostic_admin'].includes(scopedRole)
+      const canReadMedicalLabSettings = [
+        'LABORATORY', 'MEDICAL_LAB', 'MEDICAL_LABORATORY',
+      ].includes(scope)
+        && ['medical_lab_owner', 'medical_lab_admin'].includes(scopedRole)
+      const canReadDentalLabSettings = [
+        'LABORATORY', 'DENTAL_LAB', 'DENTAL_LABORATORY',
+      ].includes(scope)
+        && ['dental_lab_owner', 'dental_lab_admin'].includes(scopedRole)
+      if (canReadDiagnosticSettings || canReadMedicalLabSettings || canReadDentalLabSettings) return true
     }
     // Receiving partner workspaces may process existing referrals, but referral creation is a clinic-side action.
     if (pageId === 'diagnostics-referral-create') return false
