@@ -734,6 +734,33 @@ describe('workspace type labels', () => {
 })
 
 
+describe('partner organization settings navigation', () => {
+  it.each([
+    ['DIAGNOSTIC_CENTER', 'diagnostic_owner'],
+    ['LABORATORY', 'medical_lab_owner'],
+    ['LABORATORY', 'dental_lab_owner'],
+  ])('shows organization settings to the legal owner of %s / %s', (scope, role) => {
+    const items = getWorkspaceNavigationGroups(scope, role).flatMap((entry) => entry.items)
+    expect(items.some((item) =>
+      item.id === 'diagnostics-settings'
+      && item.page === 'diagnostics-settings'
+      && item.path === '/diagnostics/settings',
+    )).toBe(true)
+  })
+
+  it.each([
+    ['DIAGNOSTIC_CENTER', 'diagnostic_admin'],
+    ['DIAGNOSTIC_CENTER', 'diagnostic_manager'],
+    ['LABORATORY', 'medical_lab_admin'],
+    ['LABORATORY', 'medical_lab_technician'],
+    ['LABORATORY', 'dental_lab_admin'],
+    ['LABORATORY', 'dental_technician'],
+  ])('does not show organization settings to non-owners %s / %s', (scope, role) => {
+    const items = getWorkspaceNavigationGroups(scope, role).flatMap((entry) => entry.items)
+    expect(items.some((item) => item.id === 'diagnostics-settings')).toBe(false)
+  })
+})
+
 describe('diagnostic partner settings navigation', () => {
   it.each(['diagnostic_owner', 'diagnostic_admin'])('does not expose clinic-only settings to %s', (role) => {
     const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', role).flatMap((entry) => entry.items)
