@@ -1043,7 +1043,7 @@ function expectedFinalRouteLocation(role: Role, route: string): string {
   }
 
   if (requested.pathname === '/medical-lab/results' && role.id === 'medical-lab-owner') {
-    return '/diagnostics/lab?workspace=medical-lab&queue=validation';
+    return '/diagnostics/lab?queue=validation&workspace=medical-lab';
   }
 
   return normalizedRouteLocation(requested.href);
