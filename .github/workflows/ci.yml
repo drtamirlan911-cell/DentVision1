@@ -532,6 +532,18 @@ jobs:
         if: ${{ !cancelled() && steps.browser_gates_ready.outcome == 'success' }}
         run: bash quality-scripts/run-e2e-gate.sh visual-release-gate npx tsx quality-scripts/visual-release-gate.ts
 
+      - name: Verify Playwright artifact redaction
+        id: redact_artifact_test
+        if: always()
+        run: python3 quality-scripts/test-redact-playwright-artifacts.py
+      - name: Redact authentication material from Playwright artifacts
+        id: redact_artifacts
+        if: always() && steps.redact_artifact_test.outcome == 'success'
+        run: >-
+          python3 quality-scripts/redact-playwright-artifacts.py
+          e2e/test-results playwright-report .playwright-cli
+          e2e-core.log e2e-gate-logs /tmp/backend.log /tmp/frontend.log
+
       - name: Generate bounded E2E artifact manifest
         if: always()
         run: |
@@ -611,7 +623,7 @@ jobs:
           retention-days: 3
 
       - name: Upload Playwright traces on failure
-        if: failure() && !cancelled()
+        if: failure() && !cancelled() && steps.redact_artifacts.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: playwright-traces-${{ github.run_id }}
@@ -620,7 +632,7 @@ jobs:
           retention-days: 3
 
       - name: Upload focused visual failure evidence
-        if: always()
+        if: always() && steps.redact_artifacts.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: visual-failure-evidence-${{ github.run_id }}
@@ -639,7 +651,7 @@ jobs:
         run: cat /tmp/frontend.log
       - name: Upload HTML reports and CLI snapshots on failure
         uses: actions/upload-artifact@v4
-        if: failure() && !cancelled()
+        if: failure() && !cancelled() && steps.redact_artifacts.outcome == 'success'
         with:
           name: playwright-artifacts-${{ github.run_id }}
           path: |
