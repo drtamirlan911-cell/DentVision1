@@ -1046,13 +1046,22 @@ function expectedFinalRouteLocation(role: Role, route: string): string {
     return '/diagnostics/lab?queue=quality&workspace=medical-lab';
   }
 
-  // Partner result routes are role-aware: the global result list is not a
-  // universal landing page. Roles without that destination return to their
-  // own authorized work queue instead of loading another workspace's data.
+  // Result access is scoped by the active partner menu, not by a global
+  // page grant inherited from the account. Diagnostic management/radiology/
+  // quality roles keep the result list; reception operators return to intake.
+  // Laboratory roles return to their own operational queue because their
+  // results/validation work is exposed from the lab pipeline, not this clinic
+  // result-list screen.
   if (requested.pathname === '/diagnostics/results') {
-    if (role.id === 'diagnostic-operator') return '/diagnostics/center?tab=worklist';
-    if (role.id === 'medical-lab-tech') return '/diagnostics/lab?workspace=medical-lab';
-    if (role.id === 'dental-technician') return '/diagnostics/lab?tab=priority&workspace=dental-lab';
+    if (role.family === 'medical-lab') return '/diagnostics/lab?workspace=medical-lab';
+    if (role.family === 'dental-lab') {
+      return role.id === 'dental-technician'
+        ? '/diagnostics/lab?tab=priority&workspace=dental-lab'
+        : '/diagnostics/lab?workspace=dental-lab';
+    }
+    if (['diagnostic-operator', 'diagnostic-reception'].includes(role.id)) {
+      return '/diagnostics/center?tab=worklist';
+    }
   }
 
   return normalizedRouteLocation(requested.href);
@@ -1164,10 +1173,15 @@ async function auditRoute(page: Page, role: Role, route: string, shouldBeAllowed
   expect(current.pathname, role.id + ' ' + route + ': allowed route redirected unexpectedly').not.toBe('/login');
   if (['/diagnostics/results', '/diagnostics/settings', '/medical-lab/results', '/medical-lab/settings', '/dental-lab/settings'].includes(routeUrl.pathname)) {
     const expectedFinalLocation = expectedFinalRouteLocation(role, route);
-    expect(
-      normalizedRouteLocation(current.href),
-      role.id + ' ' + route + ': final browser URL does not match the declared route destination',
+    await expect.poll(
+      () => normalizedRouteLocation(page.url()),
+      {
+        timeout: 7000,
+        intervals: [50, 100, 250, 500, 1000],
+        message: role.id + ' ' + route + ': route authorization did not settle on its declared destination',
+      },
     ).toBe(expectedFinalLocation);
+    current = new URL(page.url());
   }
   if (routeUrl.pathname === '/diagnostics/results' && current.pathname === '/diagnostics/results') {
     await expect(
