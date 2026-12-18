@@ -405,7 +405,32 @@ organizationsRouter.patch('/me', requireOrganizationClinicWritable, async (req: 
       contacts: body.contacts === undefined ? current.contacts : body.contacts,
     };
     if (!data.name) return res.status(400).json({ ok: false, error: 'Название организации обязательно' });
-    const updated = await prisma.organization.update({ where: { id: current.id }, data });
+    const updated = await prisma.$transaction(async (tx) => {
+      const organization = await tx.organization.update({ where: { id: current.id }, data });
+
+      // Diagnostic and laboratory workspaces still read several profile fields
+      // from their legacy operational tables. Keep both representations in sync
+      // atomically so the profile form and every workspace list show one identity.
+      if (current.type === 'DIAGNOSTIC_CENTER') {
+        if (current.originalType !== 'DiagnosticCenter' || !current.originalId) {
+          throw new Error('Не удалось связать профиль с диагностическим центром');
+        }
+        await tx.diagnosticCenter.update({
+          where: { id: current.originalId },
+          data: { name: data.name, address: data.address, phone: data.phone, email: data.email },
+        });
+      } else if (current.type === 'LABORATORY') {
+        if (current.originalType !== 'Laboratory' || !current.originalId) {
+          throw new Error('Не удалось связать профиль с лабораторией');
+        }
+        await tx.laboratory.update({
+          where: { id: current.originalId },
+          data: { name: data.name, address: data.address, phone: data.phone, email: data.email },
+        });
+      }
+
+      return organization;
+    });
     await auditFromReq(req, { action: 'organization.profile_updated', entity: 'organization', entityId: current.id });
     return res.json({ ok: true, data: updated } satisfies ApiResponse);
   } catch (error) {
