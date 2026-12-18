@@ -66,7 +66,7 @@ function Tabs({ tabs, active, onChange, className, size = 'md', variant = 'pill'
       >
         <div
           role="tablist"
-          aria-label={!wrap ? 'Разделы — доступна горизонтальная прокрутка' : undefined}
+          aria-label={!wrap ? 'Разделы — используйте горизонтальную прокрутку' : undefined}
           className={cn(
             wrap ? 'flex w-full min-w-0 flex-wrap items-center' : 'inline-flex min-w-max items-center',
             underline ? 'gap-0.5 sm:gap-1' : 'gap-1 rounded-xl bg-surface-2 p-1',
