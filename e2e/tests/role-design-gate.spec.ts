@@ -83,7 +83,7 @@ const ROUTES = [
   '/crm/schedule','/crm/patients','/crm/cashier','/crm/pricelist','/crm/lab','/crm/inventory','/crm/stock-rules','/crm/marketing','/crm/promotions','/crm/staff',
   '/crm/medical-card','/crm/icd10','/crm/visits','/crm/documents','/crm/reminders','/crm/workflow','/crm/dental-chart','/crm/treatment-plans','/crm/clinic-settings','/crm/billing','/crm/patient-inbox','/crm/integrations/messaging','/crm/finance',
   '/shop','/shop/checkout','/shop/orders','/shop/favorites','/shop/suppliers',
-  '/medical-lab/results','/diagnostics','/diagnostics/referrals','/diagnostics/referrals/new','/diagnostics/centers','/diagnostics/labs','/diagnostics/laboratories','/diagnostics/patients','/diagnostics/results','/diagnostics/calendar','/diagnostics/statistics','/diagnostics/settings','/diagnostics/center','/diagnostics/lab','/diagnostics/workspace','/diagnostics/center-dashboard','/diagnostics/lab-dashboard','/diagnostics/registrations','/diagnostics/registration-requests',
+  '/medical-lab/results','/medical-lab/settings','/dental-lab/settings','/diagnostics','/diagnostics/referrals','/diagnostics/referrals/new','/diagnostics/centers','/diagnostics/labs','/diagnostics/laboratories','/diagnostics/patients','/diagnostics/results','/diagnostics/calendar','/diagnostics/statistics','/diagnostics/settings','/diagnostics/center','/diagnostics/lab','/diagnostics/workspace','/diagnostics/center-dashboard','/diagnostics/lab-dashboard','/diagnostics/registrations','/diagnostics/registration-requests',
   '/school','/school/workspace','/academy/workspace','/school/course/e2e','/school/courses','/career','/career/applications','/career/invitations','/career/interviews','/career/offers','/career/resumes','/patient-portal',
 ] as const;
 
@@ -382,6 +382,8 @@ function pageId(route: string, role?: Role): string | null {
   // The retired medical-lab results URL is retained as a tested alias for the
   // canonical result-validation queue; it is not a separate page permission.
   if (p === '/medical-lab/results' && role?.id === 'medical-lab-owner') return 'diagnostics';
+  if (p === '/medical-lab/settings' && role?.family === 'medical-lab') return 'diagnostics-settings';
+  if (p === '/dental-lab/settings' && role?.family === 'dental-lab') return 'diagnostics-settings';
   // Partner labs use their canonical IAM page key, distinct from the clinic labs route.
   if (p === '/diagnostics/laboratories' && role?.pages.includes('diagnostics-laboratories') && !role.pages.includes('diagnostics-labs')) return 'diagnostics-laboratories';
   const map: Record<string,string> = {
@@ -1036,10 +1038,8 @@ function normalizedRouteLocation(value: string): string {
 function expectedFinalRouteLocation(role: Role, route: string): string {
   const requested = new URL(route, BASE_URL);
 
-  if (requested.pathname === '/diagnostics/settings') {
-    if (role.family === 'diagnostic') return '/diagnostics/center?tab=worklist';
-    if (role.family === 'medical-lab') return '/diagnostics/lab?workspace=medical-lab';
-    if (role.family === 'dental-lab') return '/diagnostics/lab?workspace=dental-lab';
+  if (requested.pathname === '/medical-lab/settings' || requested.pathname === '/dental-lab/settings') {
+    return '/diagnostics/settings';
   }
 
   if (requested.pathname === '/medical-lab/results' && role.id === 'medical-lab-owner') {
@@ -1153,7 +1153,7 @@ async function auditRoute(page: Page, role: Role, route: string, shouldBeAllowed
   // even on success, and duplicate snapshots add volume without increasing test coverage.
   // Failed retries retain the browser DOM in Playwright traces, which are uploaded on failure.
   expect(current.pathname, role.id + ' ' + route + ': allowed route redirected unexpectedly').not.toBe('/login');
-  if (['/diagnostics/results', '/diagnostics/settings', '/medical-lab/results'].includes(routeUrl.pathname)) {
+  if (['/diagnostics/results', '/diagnostics/settings', '/medical-lab/results', '/medical-lab/settings', '/dental-lab/settings'].includes(routeUrl.pathname)) {
     const expectedFinalLocation = expectedFinalRouteLocation(role, route);
     expect(
       normalizedRouteLocation(current.href),
@@ -1165,6 +1165,22 @@ async function auditRoute(page: Page, role: Role, route: string, shouldBeAllowed
       page.getByRole('heading', { name: 'Результаты исследований' }),
       role.id + ' ' + route + ': results URL rendered a workspace queue instead of the results screen',
     ).toBeVisible();
+  }
+
+  if (
+    ['/diagnostics/settings', '/medical-lab/settings', '/dental-lab/settings'].includes(routeUrl.pathname) &&
+    ['diagnostic', 'medical-lab', 'dental-lab'].includes(role.family)
+  ) {
+    await expect(
+      page.getByRole('heading', { name: 'Профиль организации' }),
+      role.id + ' ' + route + ': settings route must render organization settings, not the workspace queue',
+    ).toBeVisible();
+    const saveProfile = page.getByRole('button', { name: 'Сохранить профиль', exact: true });
+    if (role.id.endsWith('-owner')) {
+      await expect(saveProfile, role.id + ': owner must be able to save the organization profile').toBeEnabled();
+    } else {
+      await expect(saveProfile, role.id + ': non-owner must not be able to edit the organization profile').toBeDisabled();
+    }
   }
   await shellAudit(page, role, route);
   await inspectForms(page, role, route);
