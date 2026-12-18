@@ -83,7 +83,7 @@ const ROUTES = [
   '/crm/schedule','/crm/patients','/crm/cashier','/crm/pricelist','/crm/lab','/crm/inventory','/crm/stock-rules','/crm/marketing','/crm/promotions','/crm/staff',
   '/crm/medical-card','/crm/icd10','/crm/visits','/crm/documents','/crm/reminders','/crm/workflow','/crm/dental-chart','/crm/treatment-plans','/crm/clinic-settings','/crm/billing','/crm/patient-inbox','/crm/integrations/messaging','/crm/finance',
   '/shop','/shop/checkout','/shop/orders','/shop/favorites','/shop/suppliers',
-  '/diagnostics','/diagnostics/referrals','/diagnostics/referrals/new','/diagnostics/centers','/diagnostics/labs','/diagnostics/laboratories','/diagnostics/patients','/diagnostics/results','/diagnostics/calendar','/diagnostics/statistics','/diagnostics/settings','/diagnostics/center','/diagnostics/lab','/diagnostics/workspace','/diagnostics/center-dashboard','/diagnostics/lab-dashboard','/diagnostics/registrations','/diagnostics/registration-requests',
+  '/medical-lab/results','/diagnostics','/diagnostics/referrals','/diagnostics/referrals/new','/diagnostics/centers','/diagnostics/labs','/diagnostics/laboratories','/diagnostics/patients','/diagnostics/results','/diagnostics/calendar','/diagnostics/statistics','/diagnostics/settings','/diagnostics/center','/diagnostics/lab','/diagnostics/workspace','/diagnostics/center-dashboard','/diagnostics/lab-dashboard','/diagnostics/registrations','/diagnostics/registration-requests',
   '/school','/school/workspace','/academy/workspace','/school/course/e2e','/school/courses','/career','/career/applications','/career/invitations','/career/interviews','/career/offers','/career/resumes','/patient-portal',
 ] as const;
 
@@ -379,6 +379,9 @@ function pageId(route: string, role?: Role): string | null {
   const p = new URL(route, BASE_URL).pathname.replace(/\/$/,'') || '/';
   // CareerWorkspace is a personal, authenticated profile surface. It does not grant jobs.read/write/manage.
   if (p === '/career' || p.startsWith('/career/')) return 'profile';
+  // The retired medical-lab results URL is retained as a tested alias for the
+  // canonical result-validation queue; it is not a separate page permission.
+  if (p === '/medical-lab/results' && role?.id === 'medical-lab-owner') return 'diagnostics';
   // Partner labs use their canonical IAM page key, distinct from the clinic labs route.
   if (p === '/diagnostics/laboratories' && role?.pages.includes('diagnostics-laboratories') && !role.pages.includes('diagnostics-labs')) return 'diagnostics-laboratories';
   const map: Record<string,string> = {
@@ -1020,6 +1023,61 @@ async function waitForRouteReady(page: Page, role: Role, route: string) {
   }
 }
 
+function normalizedRouteLocation(value: string): string {
+  const url = new URL(value, BASE_URL);
+  const entries = [...url.searchParams.entries()].sort(([leftKey, leftValue], [rightKey, rightValue]) =>
+    leftKey.localeCompare(rightKey) || leftValue.localeCompare(rightValue),
+  );
+  const query = new URLSearchParams(entries).toString();
+  return url.pathname + (query ? '?' + query : '');
+}
+
+/** Documented route aliases: a successful render is not proof of the intended destination. */
+function expectedFinalRouteLocation(role: Role, route: string): string {
+  const requested = new URL(route, BASE_URL);
+
+  if (requested.pathname === '/diagnostics/settings') {
+    if (role.family === 'diagnostic') return '/diagnostics/center?tab=worklist';
+    if (role.family === 'medical-lab') return '/diagnostics/lab?workspace=medical-lab';
+    if (role.family === 'dental-lab') return '/diagnostics/lab?workspace=dental-lab';
+  }
+
+  if (requested.pathname === '/medical-lab/results' && role.id === 'medical-lab-owner') {
+    return '/diagnostics/lab?workspace=medical-lab&queue=validation';
+  }
+
+  return normalizedRouteLocation(requested.href);
+}
+
+async function assertMobileTabScrollAffordance(page: Page, role: Role, route: string) {
+  const tablist = page.getByRole('tablist').first();
+  if (await tablist.count() === 0) return;
+
+  const metrics = await tablist.evaluate((element) => {
+    const scroller = element.parentElement as HTMLElement | null;
+    if (!scroller) return null;
+    return {
+      clientWidth: scroller.clientWidth,
+      scrollWidth: scroller.scrollWidth,
+      scrollLeft: scroller.scrollLeft,
+    };
+  });
+  if (!metrics || metrics.scrollWidth <= metrics.clientWidth + 2) return;
+
+  await expect(tablist, role.id + ' ' + route + ': overflowing tabs need an announced horizontal-scroll affordance')
+    .toHaveAttribute('aria-label', /горизонтальную прокрутку/i);
+  const rightHint = page.getByTestId('tabs-scroll-hint-right').first();
+  const leftHint = page.getByTestId('tabs-scroll-hint-left').first();
+  await expect(rightHint, role.id + ' ' + route + ': right scroll hint missing at the start').toBeVisible();
+
+  await tablist.evaluate((element) => {
+    const scroller = element.parentElement as HTMLElement;
+    scroller.scrollLeft = scroller.scrollWidth;
+  });
+  await expect(leftHint, role.id + ' ' + route + ': left scroll hint missing after horizontal navigation').toBeVisible();
+  await expect(rightHint, role.id + ' ' + route + ': right hint should disappear at the end').toBeHidden();
+}
+
 async function auditRoute(page: Page, role: Role, route: string, shouldBeAllowed: boolean) {
   const expectedPath = new URL(BASE_URL + route).pathname;
   const routeUrl = new URL(route, BASE_URL);
@@ -1087,6 +1145,17 @@ async function auditRoute(page: Page, role: Role, route: string, shouldBeAllowed
   // even on success, and duplicate snapshots add volume without increasing test coverage.
   // Failed retries retain the browser DOM in Playwright traces, which are uploaded on failure.
   expect(current.pathname, role.id + ' ' + route + ': allowed route redirected unexpectedly').not.toBe('/login');
+  const expectedFinalLocation = expectedFinalRouteLocation(role, route);
+  expect(
+    normalizedRouteLocation(current.href),
+    role.id + ' ' + route + ': final browser URL does not match the declared route destination',
+  ).toBe(expectedFinalLocation);
+  if (routeUrl.pathname === '/diagnostics/results') {
+    await expect(
+      page.getByRole('heading', { name: 'Результаты исследований' }),
+      role.id + ' ' + route + ': results URL rendered a workspace queue instead of the results screen',
+    ).toBeVisible();
+  }
   await shellAudit(page, role, route);
   await inspectForms(page, role, route);
   await inspectDialogsAndMenus(page, role, route);
@@ -1265,6 +1334,9 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
           await inspectForms(page, role, route);
           await inspectDialogsAndMenus(page, role, route);
           await inspectVisualSemantics(page, role, route);
+          if (['/patient-portal', '/crm/cashier'].includes(new URL(route, BASE_URL).pathname)) {
+            await assertMobileTabScrollAffordance(page, role, route);
+          }
 
           if (
             role.id === 'dental-lab-owner'
