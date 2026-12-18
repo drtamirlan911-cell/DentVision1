@@ -1,3 +1,30 @@
+# Current release decision — 2026-12-18 — PR #369
+
+Source SHA before this documentation checkpoint: `fb035cf85bc1e2052a30318116f33871fd598987`. Active branch `fix/diagnostic-workspace-team-scope-20261216` → `main`. Base `main` stays at `c1fd82ac697537e358726b82b05950559dedc6b7`. PR #369 is OPEN / mergeable / unmerged. PR #355 and #364 are merged; backup `backup/pr355-preserve-20261212` remains preserved at `d2a00476834f6e45bd1cdcd8a4f5b8ac8ef3297b`.
+
+## Exact-head evidence
+- Frontend lint, backend lint, lint-test/unit/static, Quality Gate, RB-034: SUCCESS.
+- Core E2E, browser auth, Browser UX, Mobile Design: SUCCESS.
+- Role & Context was still running at the checkpoint; full E2E is NOT yet certified.
+- Vercel Preview deployment `dpl_FcjqFub47454mLvFmVRFtmipU9Hw` READY on exact source SHA.
+- 104 Mobile Design JSON evidence files: zero clipped-control reports and zero viewport-width violations.
+- Fixed mobile shell defect: previous DentCash chip was at x=392 with width44 at viewport390; compact shell now omits it, and Visual Agent enforces header viewport bounds.
+
+## Dependency security — OPEN
+Committed-lockfile audit run `50356159707`: root 29 findings (1 critical,14 high,14 moderate); backend 10 (6 high,4 moderate).
+- Vite 5.4.21 / GHSA-p4f5-76q4-ffq7 / CVE-2026-140097: patch Vite 6.4.6. Advisory is for exposed dev server; repo dev binds loopback, CI uses preview and production is static. Still remediate the lockfile.
+- DOMPurify 3.4.16 / GHSA-hrxw-jjj6-2g2j: target 3.5.1; review SAFE_FOR_TEMPLATES call sites.
+- Happy DOM 20.10.6 / GHSA-834v-8h66-3h79: target 21.0.4.
+- React Router DOM 7.18.4 / GHSA-2rq8-3rm6-2w8f: target 7.18.5; current client is Vite SPA, not SSR/RSC.
+- Multer 2.4.0 / GHSA-q7qp-rjg7-q26m: target 2.5.0. Current inspected fileFilter is synchronous; async-filter precondition not met.
+- Zod backend 3.25.76 and root transitive 4.4.3 / GHSA-mrhx-c7xc-m3w5: fixed from 4.6.6; backend migration is major.
+- Prisma 6.19.3 resolves Effect 3.21.0 / GHSA-7589-6fvf-x4pw. Effect fixed 3.22.1 but @prisma/config pins it. Do not downgrade Prisma to 6.12.0; test compatible override/release.
+No package versions changed. Remediation needs npm-generated locks and full exact-head verification.
+
+## Remaining independent blockers
+RB-029 PHI/key lifecycle/retention/deletion/encrypted backup-restore; RB-031 WebKit/CORS/WebSocket; RB-033 branch protection and required checks; RB-035 complete authorization matrix; staging restore; Kazakhstan legal/EDS; provider/Kaspi/webhook and fiscal/tax; DICOM/PACS/LIS; physical Android; complete clinic/partner commercial lifecycle.
+
+**Decision: NOT READY. Do not merge or deploy Production.**
 # Current release decision — 2026-12-16
 
 ## Active candidate and exact-head status — PR #369

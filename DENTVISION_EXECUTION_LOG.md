@@ -3818,3 +3818,15 @@ Working branch: `fix/diagnostic-workspace-team-scope-20261216` (source snapshot 
 Latest source/documentation SHA before this log commit: `05d85e67cd82439bbde0147a29c84ede7d8d770e`. GitHub checks for active commits have been observed queued/in progress while agents continue to push to the same branch. No green result should be carried forward from an older SHA. Re-check exact-HEAD status after this commit. Preview needs to be rebuilt/rechecked for exact HEAD; no manual visual acceptance is recorded here.
 
 **Release decision: NOT READY.** No merge to `main`, no production deploy. Preserve PR #355 and `backup/pr355-preserve-20261212`.
+
+
+## 2026-12-18 — Mobile header correction, exact-head evidence and security audit
+
+PR #369 / branch `fix/diagnostic-workspace-team-scope-20261216`; source SHA before this documentation checkpoint `fb035cf85bc1e2052a30318116f33871fd598987`.
+
+- Mobile header fix: hide DentCash chip in compact shell; wallet remains in Profile. Visual Agent now asserts visible header controls stay within viewport bounds.
+- Measured regression source: 390px viewport, previous chip x=392 / width 44px, while doc scrollWidth remained equal to viewport.
+- CI run `50356159707`: frontend/backend lint, lint-test/unit/static, Quality Gate and RB-034 success; core E2E, browser auth, Browser UX and Mobile Design success. Role & Context was still in progress; do not report whole E2E as passed.
+- Vercel Preview is READY on exact source SHA. Mobile artifact has 104 JSON files with zero clipping reports and zero viewport width violations.
+- Committed lockfile audit: root 29 findings (1 critical, 14 high, 14 moderate), backend 10 (6 high, 4 moderate). Key findings and remediation cautions are recorded in current checkpoint sections of DENTVISION_CONTEXT.md and docs/RELEASE_BLOCKERS.md.
+- No dependency version changes in this checkpoint. Do not apply Prisma 6.12.0 downgrade. Keep #369 open, main unchanged and #355 recovery ref preserved. No production/staging data, PHI, live payment or APK changed.

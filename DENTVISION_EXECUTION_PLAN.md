@@ -1,3 +1,23 @@
+# Current execution order — 2026-12-18 — PR #369
+
+Active branch: `fix/diagnostic-workspace-team-scope-20261216` → `main`. Source SHA before this checkpoint: `fb035cf85bc1e2052a30318116f33871fd598987`. Main stays at `c1fd82ac697537e358726b82b05950559dedc6b7`. Continue only on this PR; keep #355 recovery ref preserved.
+
+## Completed slice
+- Compact mobile header no longer renders the DentCash chip; Profile remains the wallet entry point.
+- Visual Agent now fails when a visible header control extends past viewport bounds.
+- Exact source SHA passed frontend/backend lint, lint-test/unit/static, Quality Gate and RB-034. Core E2E, browser auth, Browser UX and Mobile Design passed. Role & Context was still running at checkpoint; don't claim whole E2E passed.
+- Preview deployment `dpl_FcjqFub47454mLvFmVRFtmipU9Hw` is READY for exact HEAD. Mobile artifact: 104 JSON, zero clipped reports and zero viewport-width violations.
+
+## Next execution order
+1. Finish Role & Context, Visual Agent, Business Owner, Organization Owner, CLI smoke and visual evidence validation on the resulting exact HEAD.
+2. Remediate committed-lockfile findings: DOMPurify 3.5.1, React Router 7.18.5, Multer 2.5.0 and compatible transitive patches; separately upgrade Vite, Happy DOM and backend Zod with full regression coverage.
+3. Resolve Prisma's exact-pinned Effect dependency via compatible Prisma or a tested override. Never accept Prisma 6.12.0 downgrade from npm audit.
+4. Re-run audit, lint, typecheck, Prisma generate, unit/browser gates and Preview after each dependency batch.
+5. Continue diagnostic-center DICOM/PACS, customer results/history, fiscal/payment/refund; medical-lab LIS/analyzer and customer payment/history; dental-lab account/files/dispatch/invoice/settlement; supplier adjudicated returns and seller settlement; Academy/employer independent lifecycles.
+6. Close RB-029/031/033/035, approved staging/restore, legal/EDS, Kaspi/provider, fiscal/tax, DICOM/PACS/LIS, Android device and operator acceptance.
+
+**Release: NOT READY. Merge rule: keep PR #369 open until exact-head, governance and manual acceptance gates pass.**
+
 # Current execution order — 2026-12-16
 
 ## Active integration candidate — PR #369

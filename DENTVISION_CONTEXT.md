@@ -1,3 +1,39 @@
+# Current checkpoint — 2026-12-18 — DentVision1 / PR #369
+
+Canonical repo: `drtamirlan911-cell/DentVision1`. Continue only on PR #369, branch `fix/diagnostic-workspace-team-scope-20261216` → `main`. Main baseline: `c1fd82ac697537e358726b82b05950559dedc6b7`. Source HEAD for this checkpoint: `fb035cf85bc1e2052a30318116f33871fd598987`. PR #369 is OPEN / mergeable / unmerged. PR #355 and #364 are merged; preserve `backup/pr355-preserve-20261212` at `d2a00476834f6e45bd1cdcd8a4f5b8ac8ef3297b`.
+
+## Delivered mobile correction and exact-head evidence
+
+- Compact mobile shell omits `DentCashHeaderChip` from the top header; wallet access remains in Profile. Desktop and non-compact layouts retain the chip.
+- Root cause was measured at 390px: old button x=392, width=44px, while `document.scrollWidth` did not expose the clipping. Visual Agent now asserts visible header buttons/links/role-buttons stay within viewport bounds.
+- CI run `50356159707` on source SHA `fb035cf85bc1e2052a30318116f33871fd598987`: frontend lint, backend lint, lint-test/unit/static, Quality Gate and RB-034 all SUCCESS. Core E2E, browser auth, Browser UX and Mobile Design all SUCCESS.
+- At the time of this checkpoint, Role & Context was still running. Do not claim the full E2E pipeline passed until Role & Context, Visual Agent, Business Owner, Organization Owner, CLI smoke and final visual validation complete.
+- Vercel Preview `dpl_FcjqFub47454mLvFmVRFtmipU9Hw` is READY for exact source SHA `fb035cf85bc1e2052a30318116f33871fd598987`; `/login` returned HTTP 200.
+- Mobile Design artifact `17254001613` contains 104 JSON reports: zero non-empty clipping reports and zero viewport-width violations. Representative 390px AI and Diagnostics screenshots were inspected.
+- `main` and the #355 recovery ref were verified unchanged. No Production deployment, production/staging database, PHI, live payment or Android APK was touched.
+
+## Dependency security audit — committed lockfiles
+
+CI audit artifact `npm-audit-reports-50356159707`, generated from committed lockfiles at the source SHA above:
+- Root: **29 findings** — 1 critical, 14 high, 14 moderate.
+- Backend: **10 findings** — 6 high, 4 moderate.
+
+Key findings:
+- `vite@5.4.21`: critical GHSA-p4f5-76q4-ffq7 / CVE-2026-140097; Vite 6 fix starts at 6.4.6. Its exploit precondition is an exposed Vite development server. The repository's dev server binds to loopback and CI uses `vite preview`; Production serves a static build. This narrows exposure but does not close the locked dependency finding.
+- `dompurify@3.4.16`: GHSA-hrxw-jjj6-2g2j; fixed from 3.5.0, target 3.5.1. Review sanitizer call sites/config.
+- `happy-dom@20.10.6`: GHSA-834v-8h66-3h79; fixed at 21.0.4. Test dependency; retain strict untrusted HTML/module boundaries.
+- `react-router-dom@7.18.4`: GHSA-2rq8-3rm6-2w8f; fixed at 7.18.5. Advisory targets SSR route-discovery/RSC modes; this is a Vite SPA, but patch locked version.
+- Backend `multer@2.4.0`: GHSA-q7qp-rjg7-q26m; fixed at 2.5.0. Inspected upload route uses a synchronous `fileFilter`; its async-filter precondition is not present there. Apply compatible patch.
+- Backend `zod@3.25.76` and root transitive `zod@4.4.3`: GHSA-mrhx-c7xc-m3w5; fixed from 4.6.6. Backend v3→v4 is a major migration and requires schema/error-contract tests.
+- Prisma workspaces resolve `prisma@6.19.3`, `@prisma/config@6.19.3` and vulnerable `effect@3.21.0` (GHSA-7589-6fvf-x4pw; fixed in Effect 3.22.1). `@prisma/config` pins Effect exactly. Do **not** apply npm's suggested Prisma 6.12.0 downgrade; evaluate a compatible Prisma release or tested Effect override.
+- Other transitive findings include `brace-expansion`, `browserslist`, `js-yaml`, `nanoid`, `source-map-js`, `ws` and backend `body-parser`.
+
+No dependency versions or lockfiles were changed in this checkpoint. Remediation must regenerate lockfiles using npm and pass audit, lint, typecheck, Prisma generation, unit and full browser gates on one exact SHA.
+
+## Release decision
+
+**NOT READY.** RB-029 PHI/key/retention/deletion/encrypted backup-restore; RB-031 WebKit/CORS/WebSocket; RB-033 branch protection/required checks; RB-035 full role × tenant × organization × clinic × branch × assignment × session × mutation matrix; staging restore; Kazakhstan legal/EDS; payment/Kaspi/webhook and fiscal/tax reconciliation; DICOM/PACS/LIS; physical Android; and complete clinic/partner financial and operational lifecycles remain open. Keep PR #369 open and `main` unchanged.
+
 # Current continuation checkpoint — 2026-12-16 (DentVision1 / PR #369)
 
 - Canonical repository: `drtamirlan911-cell/DentVision1`. Continue only on PR **#369**, branch `fix/diagnostic-workspace-team-scope-20261216` → `main`. Main baseline: `c1fd82ac697537e358726b82b05950559dedc6b7`. Source checkpoint before this documentation update: `c1aeb73bc47e4c6178462a1021036d9261348ab0`.
