@@ -623,6 +623,7 @@ export default function Cashier() {
                     return (
                       <motion.div
                         key={appt.id}
+                        data-testid="unpaid-appointment-row"
                         initial={{ opacity: 0, y: 4 }}
                         animate={{ opacity: 1, y: 0 }}
                         className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 rounded-xl border border-warning/20 bg-warning/5 hover:bg-warning/8 transition-colors gap-3 sm:gap-0"
