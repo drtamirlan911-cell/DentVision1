@@ -7,6 +7,18 @@ describe('branch route authorization contract', () => {
   it('uses organization-aware branch persistence fields', () => {
     expect(source).toContain('organization_id'); expect(source).toContain('clinic_id'); expect(source).toContain('organizationId');
   });
+  it('resolves a unique legacy partner entity ID to the canonical Organization before listing branches', () => {
+    const start = source.indexOf("branchesRouter.get('/',");
+    const end = source.indexOf("branchesRouter.", start + 1);
+    const route = source.slice(start, end);
+    expect(route).toContain('prisma.organization.findUnique({');
+    expect(route).toContain('where: { originalId: organizationId, archivedAt: null }');
+    expect(route).toContain('if (legacyOrganizations.length > 1)');
+    expect(route).toContain('organizationMembership(req.user!.id, resolvedOrganizationId)');
+    expect(route).toContain('resolveUserPermissions(req.user!.id, resolvedOrganizationId, roleKey)');
+    expect(route).toContain('WHERE "organization_id" = ${resolvedOrganizationId}');
+  });
+
   it('uses every universal branch assignment instead of only the first branch', () => {
     expect(source).toContain('req.user?.branchIds ?? []');
     expect(source).toContain('ANY');
@@ -15,6 +27,58 @@ describe('branch route authorization contract', () => {
   it('routes mutations through the shared branch authorization layer', () => {
     expect(source).toContain("from '../../lib/branchAuthorization.js'");
     expect(source).toContain('authorizeMemberBranch'); expect(source).toContain('mutation = false');
+  });
+  it('keeps platform governance roles out of organization branch administration', () => {
+    expect(source).toContain("if (normalized.startsWith('platform_')) return false");
+    expect(source).toContain("return ['owner', 'org_owner', 'admin', 'org_admin'].includes(normalized)");
+    expect(source).toContain("String(member.role_key || '').toLowerCase().startsWith('platform_')");
+  });
+  it('normalizes dotted organization owner/admin aliases but excludes platform aliases', () => {
+    expect(source).toContain("const normalized = String(role || '').trim().toLowerCase().replace(/\\./g, '_')");
+    expect(source).toContain("if (normalized.startsWith('platform_')) return false");
+    expect(source).toContain("|| /_(owner|admin)$/.test(normalized)");
+  });
+
+  it('applies effective staff permissions to legacy clinic branch reads and writes', () => {
+    expect(source).toContain('requireStaffRead = false, isSuperadmin = false');
+    expect(source).toContain('resolveUserPermissions(userId, expectedOrganizationId, member.role)');
+    expect(source).toContain('Нет эффективного разрешения staff.write');
+    expect(source).toContain('Нет эффективного разрешения staff.read');
+    expect(source).toContain('canReadAllClinicBranches');
+  });
+  it('uses an isolated synthetic scope for legacy clinics without an organization', () => {
+    expect(source).toContain("const expectedOrganizationId = clinicOrganizationId ?? `legacy:${clinicId}`");
+    expect(source).toContain('resolveUserPermissions(userId, expectedOrganizationId, member.role)');
+    expect(source).toContain("const permissionScopeId = resolvedOrganizationId ?? `legacy:${clinicId}`");
+    expect(source).not.toContain('resolveUserPermissions(req.user!.id, resolvedOrganizationId, member.role)');
+  });
+  it('requires effective billing.read for branch billing quotes', () => {
+    expect(source).toContain("billingPermissions.has('billing.read')");
+    expect(source).toContain('Нет эффективного разрешения billing.read');
+  });
+  it('limits organization branch directory to effective staff.read or assigned branches', () => {
+    expect(source).toContain("effectivePermissions.has('staff.read')");
+    expect(source).toContain('isOrganizationBranchManagerRole(roleKey) && hasStaffRead');
+    expect(source).toContain('canReadAllBranches} OR "id" = ANY');
+    expect(source).toContain('assignedBranchIds');
+  });
+  it('requires effective staff.read before opening a branch workspace', () => {
+    const start = source.indexOf("branchesRouter.post('/:id/workspace'");
+    const end = source.indexOf("branchesRouter.get('/:id/members'", start);
+    const route = source.slice(start, end);
+    expect(route).toContain('branch.organization_id, branch, false, true');
+    expect(route).toContain('branch.clinic_id, branch, false, true');
+  });
+  it('keeps the explicit Super Admin branch bypass separate from partner IAM overrides', () => {
+    expect(source).toContain('isSuperadmin = false');
+    expect(source).toContain("new Set(isSuperadmin ? ['*'] : await resolveUserPermissions(userId, organizationId, role))");
+    expect(source).toContain("req.user?.role === 'SUPERADMIN'");
+  });
+  it('enforces effective staff permissions for organization branch operations', () => {
+    expect(source).toContain("import { resolveUserPermissions } from '../../lib/resolvePermissions.js'");
+    expect(source).toContain("permissions.has('staff.write') || permissions.has('staff.manage')");
+    expect(source).toContain("permissions.has('staff.read') || hasStaffWrite");
+    expect(source).toContain('false, true');
   });
   it('keeps manager/assigned roles fail-closed for branch mutations', () => {
     expect(source).toContain("case 'MANAGER':"); expect(source).toContain("case 'DOCTOR':");
@@ -27,8 +91,9 @@ describe('branch route authorization contract', () => {
   });
 
   it('does not silently expose every branch to scoped members', () => {
-    expect(source).toContain("member.role} IN ('OWNER', 'ADMIN')");
+    expect(source).toContain('canReadAllClinicBranches');
     expect(source).toContain('member.branch_id ??');
+    expect(source).toContain('assignedBranchIds');
   });
   it('returns userId for organization branch members so unassignment can target the same membership', () => {
     expect(source).toContain('p."userId" AS user_id');

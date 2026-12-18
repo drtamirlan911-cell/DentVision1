@@ -11,13 +11,22 @@ export type BranchResolution =
   | { ok: true; branchId: string | null }
   | { ok: false; reason: 'BRANCH_REQUIRED' | 'BRANCH_INVALID' };
 
+const BOOKING_ROLE_ALIASES: Readonly<Record<string, string>> = {
+  DIAGNOSTIC_RADIOLOGIST: 'RADIOLOGIST',
+  CENTER_RECEPTION: 'DIAGNOSTIC_RECEPTION',
+  RECEPTION: 'DIAGNOSTIC_RECEPTION',
+  RECEPTIONIST: 'DIAGNOSTIC_RECEPTION',
+  MODALITY_TECHNICIAN: 'RADIOLOGY_TECHNICIAN',
+};
 const ORGANIZATION_BOOKING_ROLES = new Set(['DIAGNOSTIC_OWNER', 'DIAGNOSTIC_ADMIN']);
 const BRANCH_BOOKING_ROLES = new Set(['DIAGNOSTIC_MANAGER', 'DIAGNOSTIC_OPERATOR', 'DIAGNOSTIC_RECEPTION', 'RADIOLOGY_TECHNICIAN']);
 const ASSIGNED_BOOKING_ROLES = new Set(['RADIOLOGIST']);
 const READ_ONLY_ORGANIZATION_ROLES = new Set(['DIAGNOSTIC_QUALITY']);
 
 export function resolveCenterBookingRoleScope(roleKeys: readonly string[]): 'organization' | 'branch' | 'assigned' | null {
-  const normalized = roleKeys.map((key) => String(key || '').trim().toUpperCase());
+  const normalized = roleKeys
+    .map((key) => String(key || '').trim().toUpperCase())
+    .map((key) => BOOKING_ROLE_ALIASES[key] || key);
   if (normalized.some((key) => ORGANIZATION_BOOKING_ROLES.has(key) && Boolean(PARTNER_ROLE_BY_KEY[key]?.permissions.includes('diagnostics.write')))) return 'organization';
   // Resource-assigned radiologists remain case-scoped even if a finance role
   // is also present. A combined role must not widen a clinical queue to center-wide.

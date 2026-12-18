@@ -39,4 +39,25 @@ test.describe('Session Security', () => {
     const bodyStill = await stillActive.json();
     expect((bodyStill.data || bodyStill).some((session: { id: string }) => session.id === sessionA)).toBeTruthy();
   });
+
+  test('SEC-SESSION-002: a revoked session cannot use optional-auth AI routes', async ({ request }) => {
+    const token = await login(request, USER_A);
+    const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
+    const sessionId = payload.sessionId as string;
+    expect(sessionId).toBeTruthy();
+
+    const expired = await request.post(`/api/compliance/sessions/${sessionId}/expire`, {
+      headers: auth(token),
+    });
+    expect(expired.ok()).toBeTruthy();
+
+    // AI routes accept guest sessions, but a valid-looking staff JWT must still
+    // pass the server-side session check before it can reach patient-aware tools.
+    const ai = await request.post('/api/ai/query', {
+      headers: auth(token),
+      data: { query: 'Проверка отзыва сессии' },
+    });
+    expect(ai.status()).toBe(401);
+  });
+
 });

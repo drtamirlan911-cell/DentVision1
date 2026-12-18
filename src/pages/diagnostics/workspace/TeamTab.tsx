@@ -12,6 +12,9 @@ import { ConfirmModal } from '@/components/ui/ds/Modal'
 import { useIam } from '@/iam'
 import * as api from '@/utils/api'
 import { MemberAccessDialog } from '@/components/team/MemberAccessDialog'
+import { splitStaffDisplayName } from './staffName'
+import { canManageOrganizationBranches, canChangeOrganizationMemberRoles, canRemoveOrganizationMembers, isOrganizationAdministratorRole, resolveBranchManagementRoleKey } from './branchManagementAccess'
+import { useAuthStore } from '@/store/auth.store'
 
 import type { TabProps } from './types'
 
@@ -75,13 +78,26 @@ function roleOptionForMember(role: string, isDiagnosticCenter: boolean, isDental
   return normalized
 }
 
-export function TeamTab({ config, orgId }: TabProps) {
+export function TeamTab({ config, orgId, centerId }: TabProps) {
   const toast = useToast()
   const queryClient = useQueryClient()
   const iam = useIam()
-  const canManageBranches = iam.hasPermission('staff.write') || iam.hasPermission('staff.manage')
-  const canManageInvitations = canManageBranches
-  const canManageStaffRoles = iam.hasPermission('staff.manage')
+  const isPlatformSuperadmin = String(iam.role || '').trim().toUpperCase() === 'SUPERADMIN'
+  // Use only the canonical role assigned in this active partner workspace.
+  // The global/legacy IAM role can be broader and is not a safe fallback.
+  const activeWorkspaceRoleKey = useAuthStore((state) => state.activeWorkspace?.roleKey)
+  const activeWorkspaceOrganizationId = useAuthStore((state) => state.activeWorkspace?.organizationId)
+  const isActiveWorkspaceTarget = Boolean(activeWorkspaceOrganizationId && activeWorkspaceOrganizationId === orgId)
+  const canReadPartnerTeam = isPlatformSuperadmin || iam.hasPermission('staff.read')
+  const branchManagementRoleKey = resolveBranchManagementRoleKey(activeWorkspaceRoleKey)
+  const canManageBranches = isActiveWorkspaceTarget && canManageOrganizationBranches(
+    branchManagementRoleKey,
+    iam.hasPermission('staff.write') || iam.hasPermission('staff.manage'),
+  )
+  const canManageInvitations = isPlatformSuperadmin || canManageBranches
+  const canManageMemberPermissions = canManageBranches
+  const canChangeMemberRoles = isActiveWorkspaceTarget && canChangeOrganizationMemberRoles(activeWorkspaceRoleKey)
+  const canRemoveMembers = isActiveWorkspaceTarget && canRemoveOrganizationMembers(activeWorkspaceRoleKey)
   const [role, setRole] = useState('operator')
   const [accessMember, setAccessMember] = useState<any | null>(null)
   const [email, setEmail] = useState('')
@@ -99,7 +115,7 @@ export function TeamTab({ config, orgId }: TabProps) {
   const isDiagnosticCenter = config.kind === 'CENTER'
   const organizationQuery = useQuery({
     queryKey: ['organizations', 'me', 'team-invite-role-family', orgId],
-    queryFn: api.getMyOrganization,
+    queryFn: () => api.getPartnerLabWorkspace(orgId),
     enabled: Boolean(orgId && !isDiagnosticCenter),
     retry: false,
   })
@@ -118,33 +134,37 @@ export function TeamTab({ config, orgId }: TabProps) {
     if (!inviteRoleOptions.some((option) => option.value === role)) setRole(defaultInviteRole)
   }, [inviteRoleOptions, defaultInviteRole, role])
 
+  // Centre roster APIs use the legacy center ID; IAM and branch APIs keep
+  // the canonical organization ID. Reuse the exact key for reads and mutations.
+  const canReadTeamRoster = canReadPartnerTeam
+  const centerStaffQueryKey = ['diagnostics', 'center-worklist-staff', centerId || orgId] as const
   const centerStaffQuery = useQuery({
-    queryKey: ['diagnostics', 'center-worklist-staff', orgId],
-    queryFn: () => api.getDiagnosticCenterWorklistStaff(orgId),
-    enabled: Boolean(orgId && isDiagnosticCenter && iam.hasPermission('staff.read')),
+    queryKey: centerStaffQueryKey,
+    queryFn: () => api.getDiagnosticCenterWorklistStaff(centerId as string),
+    enabled: Boolean(centerId && isDiagnosticCenter && canReadTeamRoster),
     retry: false,
   })
   const dentalLabTeamQuery = useQuery({
     queryKey: ['dental-lab', 'team', orgId],
-    queryFn: api.getDentalLabTeam,
-    enabled: Boolean(orgId && isDentalLab && iam.hasPermission('staff.read')),
+    queryFn: () => api.getDentalLabTeam(orgId),
+    enabled: Boolean(orgId && isDentalLab && canReadTeamRoster),
     retry: false,
   })
   const medicalLabTeamQuery = useQuery({
     queryKey: ['medical-lab', 'team', orgId],
-    queryFn: api.getMedicalLabTeam,
-    enabled: Boolean(orgId && isMedicalLab && iam.hasPermission('staff.read')),
+    queryFn: () => api.getMedicalLabTeam(orgId),
+    enabled: Boolean(orgId && isMedicalLab && canReadTeamRoster),
     retry: false,
   })
   const activeStaffQuery = isDiagnosticCenter ? centerStaffQuery : isDentalLab ? dentalLabTeamQuery : medicalLabTeamQuery
   const staffData = activeStaffQuery.data || []
   const staff = staffData.map((member: any) => {
-    const nameParts = String(member.name || '').trim().split(/\\s+/).filter(Boolean)
+    const nameParts = splitStaffDisplayName(member.name)
     return {
       ...member,
       userId: member.userId || member.id,
-      firstName: member.firstName || nameParts[0] || '',
-      lastName: member.lastName || nameParts.slice(1).join(' '),
+      firstName: member.firstName || nameParts.firstName,
+      lastName: member.lastName || nameParts.lastName,
     }
   }).filter((member: any) => Boolean(member.userId))
   const staffLoading = activeStaffQuery.isLoading
@@ -178,6 +198,7 @@ export function TeamTab({ config, orgId }: TabProps) {
       api.assignBranchMember(branchId, userId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['branches', 'diagnostic-center-memberships', orgId] })
+      queryClient.invalidateQueries({ queryKey: centerStaffQueryKey })
       toast.success('Сотрудник закреплён за филиалом')
     },
     onError: (e: any) => toast.error(e?.message || 'Не удалось закрепить сотрудника за филиалом'),
@@ -188,6 +209,7 @@ export function TeamTab({ config, orgId }: TabProps) {
       api.unassignBranchMember(branchId, userId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['branches', 'diagnostic-center-memberships', orgId] })
+      queryClient.invalidateQueries({ queryKey: centerStaffQueryKey })
       toast.success('Доступ к филиалу снят')
     },
     onError: (e: any) => toast.error(e?.message || 'Не удалось снять доступ к филиалу'),
@@ -212,7 +234,7 @@ export function TeamTab({ config, orgId }: TabProps) {
     mutationFn: ({ userId, nextRole }: { userId: string; nextRole: string }) =>
       api.updateOrganizationMemberRole(userId, nextRole),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['diagnostics', 'center-worklist-staff', orgId] })
+      queryClient.invalidateQueries({ queryKey: centerStaffQueryKey })
       queryClient.invalidateQueries({ queryKey: ['dental-lab', 'team', orgId] })
       queryClient.invalidateQueries({ queryKey: ['medical-lab', 'team', orgId] })
       toast.success('Роль сотрудника обновлена')
@@ -223,7 +245,7 @@ export function TeamTab({ config, orgId }: TabProps) {
   const removeMemberMutation = useMutation({
     mutationFn: (userId: string) => api.removeOrganizationMember(userId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['diagnostics', 'center-worklist-staff', orgId] })
+      queryClient.invalidateQueries({ queryKey: centerStaffQueryKey })
       queryClient.invalidateQueries({ queryKey: ['dental-lab', 'team', orgId] })
       queryClient.invalidateQueries({ queryKey: ['medical-lab', 'team', orgId] })
       toast.success('Сотрудник удалён из организации')
@@ -316,10 +338,10 @@ export function TeamTab({ config, orgId }: TabProps) {
                     <p className="text-sm font-medium text-txt-primary">{member.firstName} {member.lastName}</p>
                     <p className="text-xs text-txt-muted">{member.email}</p>
                   </div>
-                  <Badge variant="outline">{ROLE_LABELS[member.role] || member.role}</Badge>
-                  {canManageInvitations && member.role !== 'owner' && (
+                  <Badge variant="outline">{member.isOwner ? 'Владелец' : ROLE_LABELS[member.role] || member.role}</Badge>
+                  {canManageInvitations && !member.isOwner && member.role !== 'owner' && (
                     <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-                      {canManageStaffRoles && (
+                      {canChangeMemberRoles && (
                         <>
                           <label className="sr-only" htmlFor={`staff-role-${member.userId}`}>Роль сотрудника {member.firstName} {member.lastName}</label>
                           <select
@@ -340,16 +362,18 @@ export function TeamTab({ config, orgId }: TabProps) {
                           </select>
                         </>
                       )}
-                      <Button
-                        size="xs"
-                        variant="secondary"
-                        className="min-h-10"
-                        onClick={() => setAccessMember(member)}
-                        aria-label={`Настроить права сотрудника ${member.firstName} ${member.lastName}`}
-                      >
-                        <ShieldCheck size={14} /> Права
-                      </Button>
-                      {(canManageStaffRoles || String(member.role).toLowerCase() !== 'admin') && (
+                      {canManageMemberPermissions && (
+                        <Button
+                          size="xs"
+                          variant="secondary"
+                          className="min-h-10"
+                          onClick={() => setAccessMember(member)}
+                          aria-label={`Настроить права сотрудника ${member.firstName} ${member.lastName}`}
+                        >
+                          <ShieldCheck size={14} /> Права
+                        </Button>
+                      )}
+                      {canRemoveMembers && (canChangeMemberRoles || !isOrganizationAdministratorRole(member.role)) && (
                         <Button
                           size="xs"
                           variant="danger"
@@ -364,7 +388,7 @@ export function TeamTab({ config, orgId }: TabProps) {
                       )}
                     </div>
                   )}
-                  {canManageBranches && (
+                  {canManageBranches && !member.isOwner && (
                     <div className="w-full space-y-2 rounded-lg bg-surface-1 p-3 sm:max-w-[420px]">
                       <p className="text-xs font-medium text-txt-secondary">Доступ к филиалам</p>
                       {branchesQuery.isPending || (activeBranches.length > 0 && branchMembershipsQuery.isPending) ? (

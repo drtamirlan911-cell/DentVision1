@@ -54,7 +54,7 @@ class GuestRepository(
             }
         }
         val identity = GuestIdentity(response.guestId, response.token, response.aiRequestsLeft)
-        guestStore.save(identity)
+        guestStore.saveAndAwait(identity)
         return identity
     }
 
@@ -76,11 +76,11 @@ class GuestRepository(
         val result = apiCall {
             api.guest.convert(GuestConvertRequest(guestId = guestId, login = login, email = login, password = password, name = name))
         }
-        guestStore.save(GuestIdentity(guestId = guestId, guestToken = result.accessToken))
+        guestStore.saveAndAwait(GuestIdentity(guestId = guestId, guestToken = result.accessToken))
         val me = apiCall { api.auth.me() }
         val session = Session.from(me, result.accessToken, result.refreshToken)
-        sessionStore.save(session)
-        guestStore.clear()
+        sessionStore.saveAndAwait(session)
+        guestStore.clearAndAwait()
         return session
     }
 

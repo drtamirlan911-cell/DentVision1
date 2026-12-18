@@ -15,6 +15,9 @@ import { parseSupplierDeliveryZoneInput } from './supplierDeliveryZone.js';
 import { areAllSupplierShipmentsDelivered, orderHasSupplierLine, resolveOrderSupplierIds, canSupplierCancelBeforeDispatch } from './supplierOrderOwnership.js';
 import { parseSupplierProductInput } from './supplierProductInput.js';
 import { planSupplierPromotionReplacement } from './supplierPromotionReplacement.js';
+import { parseSupplierDocumentInput } from './supplierDocument.js';
+import { getChangedSupplierIdentityFields } from './supplierProfilePolicy.js';
+import { SUPPLIER_WORKSPACE_PROFILE_SELECT } from '../suppliers/supplierPublicProjection.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Supplier Workspace (self-service cabinet). All routes operate strictly on the
@@ -166,7 +169,7 @@ supplierWorkspaceRouter.delete('/team/:memberId', requireSupplierOwner, async (r
 supplierWorkspaceRouter.get('/me', async (req: AuthRequest, res) => {
   const supplier = await prisma.supplier.findUnique({
     where: { id: req.user!.supplierId },
-    include: { documents: true, _count: { select: { products: true } } },
+    select: SUPPLIER_WORKSPACE_PROFILE_SELECT,
   });
   if (!supplier) {
     return res.status(404).json({ ok: false, error: 'Поставщик не найден' } satisfies ApiResponse);
@@ -176,28 +179,160 @@ supplierWorkspaceRouter.get('/me', async (req: AuthRequest, res) => {
 
 supplierWorkspaceRouter.patch('/me', requireSupplierWrite, async (req: AuthRequest, res) => {
   const b = req.body || {};
-  const supplier = await prisma.supplier.update({
-    where: { id: req.user!.supplierId },
-    data: {
-      ...(b.name !== undefined && { name: b.name }),
-      ...(b.bin !== undefined && { bin: b.bin || null }),
-      ...(b.legalAddress !== undefined && { legalAddress: b.legalAddress || null }),
-      ...(b.city !== undefined && { city: b.city || null }),
-      ...(b.contactPerson !== undefined && { contactPerson: b.contactPerson || null }),
-      ...(b.phone !== undefined && { phone: b.phone || null }),
-      ...(b.email !== undefined && { email: b.email || null }),
-    },
-  });
-  return res.json({ ok: true, data: supplier } satisfies ApiResponse);
+  try {
+    const supplierId = req.user!.supplierId!;
+    const result = await prisma.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe<Array<{ id: string }>>(
+        'SELECT "id" FROM "suppliers" WHERE "id" = $1 FOR UPDATE',
+        supplierId,
+      );
+      const current = await tx.supplier.findUnique({
+        where: { id: supplierId },
+        select: { id: true, status: true, name: true, bin: true, legalAddress: true, contactPerson: true },
+      });
+      if (!current) return { kind: 'not_found' as const };
+
+      const changedIdentityFields = getChangedSupplierIdentityFields(current, b);
+      if (current.status !== 'pending' && changedIdentityFields.length > 0) {
+        return { kind: 'identity_locked' as const, fields: changedIdentityFields };
+      }
+
+      const supplier = await tx.supplier.update({
+        where: { id: supplierId },
+        data: {
+          ...(b.name !== undefined && { name: String(b.name).trim() }),
+          ...(b.bin !== undefined && { bin: b.bin || null }),
+          ...(b.legalAddress !== undefined && { legalAddress: b.legalAddress || null }),
+          ...(b.city !== undefined && { city: b.city || null }),
+          ...(b.contactPerson !== undefined && { contactPerson: b.contactPerson || null }),
+          ...(b.phone !== undefined && { phone: b.phone || null }),
+          ...(b.email !== undefined && { email: b.email || null }),
+        },
+        select: SUPPLIER_WORKSPACE_PROFILE_SELECT,
+      });
+      return { kind: 'updated' as const, supplier };
+    });
+
+    if (result.kind === 'not_found') {
+      return res.status(404).json({ ok: false, error: 'Поставщик не найден' } satisfies ApiResponse);
+    }
+    if (result.kind === 'identity_locked') {
+      return res.status(409).json({
+        ok: false,
+        code: 'SUPPLIER_LEGAL_IDENTITY_LOCKED',
+        error: `Юридические данные нельзя менять после отправки документов на проверку. Изменённые поля: ${result.fields.join(', ')}. Обратитесь в поддержку платформы для изменения данных и повторной проверки.`,
+      } satisfies ApiResponse);
+    }
+    return res.json({ ok: true, data: result.supplier } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[supplier-workspace] profile update failed:', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось сохранить профиль компании' } satisfies ApiResponse);
+  }
+});
+
+// Supplier legal/compliance documents are deliberately limited to company owners and managers.
+// The seller role must not receive document URLs through either /me or this resource.
+supplierWorkspaceRouter.get('/documents', requireSupplierWrite, async (req: AuthRequest, res) => {
+  try {
+    const documents = await prisma.supplierDocument.findMany({
+      where: { supplierId: req.user!.supplierId! },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      select: { id: true, type: true, url: true, verified: true, createdAt: true },
+    });
+    return res.json({ ok: true, data: documents } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[supplier-workspace] document list failed:', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить документы компании' } satisfies ApiResponse);
+  }
 });
 
 supplierWorkspaceRouter.post('/documents', requireSupplierWrite, async (req: AuthRequest, res) => {
-  const { type, url } = req.body || {};
-  if (!type || !url) {
-    return res.status(400).json({ ok: false, error: 'type и url обязательны' } satisfies ApiResponse);
+  const parsed = parseSupplierDocumentInput(req.body);
+  if ('error' in parsed) {
+    return res.status(400).json({ ok: false, error: parsed.error, code: 'SUPPLIER_DOCUMENT_INVALID' } satisfies ApiResponse);
   }
-  const doc = await prisma.supplierDocument.create({ data: { supplierId: req.user!.supplierId!, type, url } });
-  return res.status(201).json({ ok: true, data: doc } satisfies ApiResponse);
+
+  try {
+    const supplierId = req.user!.supplierId!;
+    const result = await prisma.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe<Array<{ id: string }>>(
+        'SELECT "id" FROM "suppliers" WHERE "id" = $1 FOR UPDATE',
+        supplierId,
+      );
+      const supplier = await tx.supplier.findUnique({ where: { id: supplierId }, select: { status: true } });
+      if (!supplier) return { kind: 'supplier_not_found' as const };
+      if (!['pending', 'documents_review'].includes(supplier.status)) return { kind: 'profile_locked' as const };
+
+      const created = await tx.supplierDocument.create({
+        data: { supplierId, type: parsed.data.type, url: parsed.data.url },
+        select: { id: true, type: true, url: true, verified: true, createdAt: true },
+      });
+      await writeAuditLog({
+        userId: req.user!.id,
+        action: 'supplier.document_added',
+        entity: 'supplier_document',
+        entityId: created.id,
+        details: { supplierId, type: created.type },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+      return { kind: 'created' as const, document: created };
+    });
+    if (result.kind === 'supplier_not_found') return res.status(404).json({ ok: false, error: 'Поставщик не найден' } satisfies ApiResponse);
+    if (result.kind === 'profile_locked') return res.status(409).json({ ok: false, error: 'Документы компании нельзя изменить после подтверждения. Обратитесь в поддержку.' } satisfies ApiResponse);
+    return res.status(201).json({ ok: true, data: result.document } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[supplier-workspace] document create failed:', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось добавить документ компании' } satisfies ApiResponse);
+  }
+});
+
+supplierWorkspaceRouter.delete('/documents/:documentId', requireSupplierWrite, async (req: AuthRequest, res) => {
+  const documentId = String(req.params.documentId || '').trim();
+  if (!documentId || documentId.length > 128) {
+    return res.status(400).json({ ok: false, error: 'Некорректный идентификатор документа' } satisfies ApiResponse);
+  }
+
+  try {
+    const supplierId = req.user!.supplierId!;
+    const result = await prisma.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe<Array<{ id: string; status: string }>>(
+        'SELECT "id", "status" FROM "suppliers" WHERE "id" = $1 FOR UPDATE',
+        supplierId,
+      );
+      const supplier = await tx.supplier.findUnique({ where: { id: supplierId }, select: { status: true } });
+      if (!supplier) return { kind: 'supplier_not_found' as const };
+      if (supplier.status !== 'pending') return { kind: 'review_locked' as const };
+
+      const document = await tx.supplierDocument.findFirst({
+        where: { id: documentId, supplierId },
+        select: { id: true, type: true },
+      });
+      if (!document) return { kind: 'document_not_found' as const };
+
+      const removed = await tx.supplierDocument.deleteMany({
+        where: { id: document.id, supplierId },
+      });
+      if (removed.count !== 1) throw new Error('SUPPLIER_DOCUMENT_DELETE_CONFLICT');
+
+      await writeAuditLog({
+        userId: req.user!.id,
+        action: 'supplier.document_removed',
+        entity: 'supplier_document',
+        entityId: document.id,
+        details: { supplierId, type: document.type },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+      return { kind: 'removed' as const, document };
+    });
+
+    if (result.kind === 'supplier_not_found') return res.status(404).json({ ok: false, error: 'Поставщик не найден' } satisfies ApiResponse);
+    if (result.kind === 'document_not_found') return res.status(404).json({ ok: false, error: 'Документ не найден в этой компании' } satisfies ApiResponse);
+    if (result.kind === 'review_locked') return res.status(409).json({ ok: false, error: 'Во время проверки документы нельзя удалять. Дождитесь решения платформы.' } satisfies ApiResponse);
+    return res.json({ ok: true, data: { id: result.document.id, removed: true } } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[supplier-workspace] document removal failed:', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось удалить документ компании' } satisfies ApiResponse);
+  }
 });
 
 supplierWorkspaceRouter.get('/dashboard', async (req: AuthRequest, res) => {

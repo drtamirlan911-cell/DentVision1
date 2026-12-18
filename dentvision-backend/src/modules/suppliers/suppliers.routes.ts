@@ -10,6 +10,9 @@ import { paginate, paginatedResponse, uid } from '../../lib/helpers.js';
 import { ensureLegalTrustPackage } from '../legal/legal.trust.service.js';
 import { syncPersonFromSupplierMember, removePersonFromSupplierMember } from '../../lib/syncMembership.js';
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
+import { SUPPLIER_MARKETPLACE_SELECT } from './supplierPublicProjection.js';
+import { parseSupplierDocumentInput } from '../supplier-workspace/supplierDocument.js';
+import { writeAuditLog } from '../compliance/audit.service.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Shop Governance — Suppliers (Phase 2, DENTVISION_V2_INTEGRATION_PLAN.md §5.1).
@@ -35,10 +38,12 @@ suppliersRouter.get('/', async (req: AuthRequest, res) => {
     const page = parseInt(req.query.page as string) || 1;
     const limit = Math.min(parseInt(req.query.limit as string) || 50, 200);
     const { skip, take } = paginate(page, limit);
-    const { status, kind, search } = req.query as Record<string, string | undefined>;
+    const { kind, search } = req.query as Record<string, string | undefined>;
 
-    const where: Record<string, unknown> = {};
-    if (status) where.status = status;
+    const where: Record<string, unknown> = {
+      isActive: true,
+      status: { in: [SupplierStatus.verified, SupplierStatus.official_partner] },
+    };
     if (kind) where.kind = kind;
     if (search) where.name = { contains: search, mode: 'insensitive' as const };
 
@@ -48,7 +53,7 @@ suppliersRouter.get('/', async (req: AuthRequest, res) => {
         skip,
         take,
         orderBy: { name: 'asc' },
-        include: { _count: { select: { products: true, documents: true } } },
+        select: SUPPLIER_MARKETPLACE_SELECT,
       }),
       prisma.supplier.count({ where }),
     ]);
@@ -187,9 +192,13 @@ suppliersRouter.post('/register', async (req: AuthRequest, res) => {
 
 suppliersRouter.get('/:id', async (req: AuthRequest, res) => {
   try {
-    const supplier = await prisma.supplier.findUnique({
-      where: { id: req.params.id as string },
-      include: { documents: true, _count: { select: { products: true } } },
+    const supplier = await prisma.supplier.findFirst({
+      where: {
+        id: req.params.id as string,
+        isActive: true,
+        status: { in: [SupplierStatus.verified, SupplierStatus.official_partner] },
+      },
+      select: SUPPLIER_MARKETPLACE_SELECT,
     });
     if (!supplier) return res.status(404).json({ ok: false, error: 'Поставщик не найден' } satisfies ApiResponse);
     return res.json({ ok: true, data: supplier } satisfies ApiResponse);
@@ -305,13 +314,38 @@ suppliersRouter.delete('/:id/members/:userId', requirePermission('supplier.manag
 });
 
 suppliersRouter.post('/:id/documents', requirePermission('supplier.manage'), requirePlatformOps, async (req: AuthRequest, res) => {
+  const parsed = parseSupplierDocumentInput(req.body);
+  if ('error' in parsed) return res.status(400).json({ ok: false, error: parsed.error, code: 'SUPPLIER_DOCUMENT_INVALID' } satisfies ApiResponse);
+
   try {
-    const { type, url } = req.body || {};
-    if (!type || !url) return res.status(400).json({ ok: false, error: 'type и url обязательны' } satisfies ApiResponse);
-    const supplier = await prisma.supplier.findUnique({ where: { id: req.params.id as string } });
-    if (!supplier) return res.status(404).json({ ok: false, error: 'Поставщик не найден' } satisfies ApiResponse);
-    const doc = await prisma.supplierDocument.create({ data: { supplierId: supplier.id, type, url } });
-    return res.status(201).json({ ok: true, data: doc } satisfies ApiResponse);
+    const supplierId = String(req.params.id || '');
+    const result = await prisma.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe<Array<{ id: string }>>(
+        'SELECT "id" FROM "suppliers" WHERE "id" = $1 FOR UPDATE',
+        supplierId,
+      );
+      const supplier = await tx.supplier.findUnique({ where: { id: supplierId }, select: { status: true } });
+      if (!supplier) return { kind: 'supplier_not_found' as const };
+      if (!['pending', 'documents_review'].includes(supplier.status)) return { kind: 'profile_locked' as const };
+
+      const doc = await tx.supplierDocument.create({
+        data: { supplierId, type: parsed.data.type, url: parsed.data.url },
+        select: { id: true, type: true, url: true, verified: true, createdAt: true },
+      });
+      await writeAuditLog({
+        userId: req.user!.id,
+        action: 'supplier.document_added_by_platform',
+        entity: 'supplier_document',
+        entityId: doc.id,
+        details: { supplierId, type: doc.type },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+      return { kind: 'created' as const, document: doc };
+    });
+
+    if (result.kind === 'supplier_not_found') return res.status(404).json({ ok: false, error: 'Поставщик не найден' } satisfies ApiResponse);
+    if (result.kind === 'profile_locked') return res.status(409).json({ ok: false, error: 'Документы нельзя менять после подтверждения поставщика' } satisfies ApiResponse);
+    return res.status(201).json({ ok: true, data: result.document } satisfies ApiResponse);
   } catch (error) {
     console.error('Supplier document error:', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Ошибка при добавлении документа' } satisfies ApiResponse);

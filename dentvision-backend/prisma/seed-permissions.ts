@@ -11,7 +11,8 @@ const LEGACY_ROLES: { key: string; name: string; description: string; permission
   { key: 'org_admin', name: 'Организация — администратор', description: 'Full access within one organization', permissionKeys: ROLE_PERMISSIONS['ADMIN'] },
   { key: 'nurse', name: 'Ассистент / Медсестра', description: 'Support clinical access', permissionKeys: ROLE_PERMISSIONS['ASSISTANT'] },
   { key: 'seller', name: 'Продавец (поставщик)', description: 'Supplier management access', permissionKeys: ['supplier.manage', 'shop.manage', 'shop.read', 'inventory.read'] },
-  { key: 'lecturer', name: 'Лектор', description: 'Platform-managed lecturer verification and Academy registry permissions', permissionKeys: ['academy.manage', 'academy.read'] },
+  // Academy membership is not platform-wide registry governance. Reconciliation below removes any stale academy.manage grant from existing lecturer assignments.
+  { key: 'lecturer', name: 'Лектор', description: 'Academy lecturer membership and read access; registry governance is reserved for SUPERADMIN', permissionKeys: ['academy.read'] },
   { key: 'academy_owner', name: 'Владелец академии', description: 'Owns one Academy workspace; management is checked against Academy.ownerId and active organization scope', permissionKeys: ['academy.read'] },
   { key: 'employer_owner', name: 'Работодатель — владелец', description: 'Owns employer workspace, vacancies and hiring pipeline', permissionKeys: [PERMISSIONS.JOBS_READ, PERMISSIONS.JOBS_WRITE, PERMISSIONS.JOBS_MANAGE] },
   { key: 'employer_recruiter', name: 'Работодатель — рекрутер', description: 'Manages assigned vacancies and candidate pipeline within the employer workspace', permissionKeys: [PERMISSIONS.JOBS_READ, PERMISSIONS.JOBS_WRITE] },
@@ -186,6 +187,13 @@ async function seedE2EPartnerFixtures() {
         update: { role: diagnosticMembershipRole },
         create: { id: randomUUID(), centerId: diagnosticCenter.id, userId: user.id, role: diagnosticMembershipRole },
       });
+      if (fixture.role === 'radiologist') {
+        await prisma.radiologist.upsert({
+          where: { centerId_userId: { centerId: diagnosticCenter.id, userId: user.id } },
+          update: { active: true },
+          create: { centerId: diagnosticCenter.id, userId: user.id, specialty: 'Diagnostic imaging' },
+        });
+      }
     }
 
     if (fixture.organizationType === 'LABORATORY') {

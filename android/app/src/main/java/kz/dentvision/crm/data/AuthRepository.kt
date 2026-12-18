@@ -17,7 +17,7 @@ class AuthRepository(
     suspend fun login(login: String, password: String): Session {
         val response = apiCall { api.auth.login(LoginRequest(email = login.trim(), password = password)) }
         val created = Session.from(response)
-        session.save(created)
+        session.saveAndAwait(created)
         return created
     }
 
@@ -28,6 +28,6 @@ class AuthRepository(
      */
     suspend fun logout() {
         runCatching { apiCall { api.auth.logout() } }
-        session.clear()
+        session.clearAndAwait()
     }
 }
