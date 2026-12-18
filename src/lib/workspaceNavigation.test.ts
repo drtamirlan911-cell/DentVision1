@@ -570,7 +570,8 @@ describe('role-aware workspace navigation', () => {
     const owner = getWorkspaceNavigationGroups('LABORATORY', 'medical_lab_owner').flatMap((entry) => entry.items)
     expect(technician.map((entry) => entry.id)).toEqual(['orders'])
     expect(finance.map((entry) => entry.id)).toEqual(['finance'])
-    expect(owner.map((entry) => entry.id)).toEqual(['orders', 'finance', 'team'])
+    expect(owner.map((entry) => entry.id)).toEqual(['orders', 'finance', 'team', 'diagnostics-settings'])
+    expect(owner.find((entry) => entry.id === 'diagnostics-settings')?.path).toBe('/diagnostics/settings')
   })
 
   it('exposes the shared staff workspace only to medical-lab management roles with staff.read', () => {
