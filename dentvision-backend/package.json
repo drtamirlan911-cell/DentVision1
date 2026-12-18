@@ -70,7 +70,6 @@
   "overrides": {
     "deepmerge-ts": "^8.0.2",
     "proxy-addr": "^2.0.8",
-    "qs": "^6.16.0",
-    "effect": "3.22.1"
+    "qs": "^6.16.0"
   }
 }
