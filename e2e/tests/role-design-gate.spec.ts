@@ -1043,7 +1043,7 @@ function expectedFinalRouteLocation(role: Role, route: string): string {
   }
 
   if (requested.pathname === '/medical-lab/results' && role.id === 'medical-lab-owner') {
-    return '/diagnostics/lab?queue=validation&workspace=medical-lab';
+    return '/diagnostics/lab?queue=quality&workspace=medical-lab';
   }
 
   return normalizedRouteLocation(requested.href);
@@ -1165,6 +1165,13 @@ async function auditRoute(page: Page, role: Role, route: string, shouldBeAllowed
       page.getByRole('heading', { name: 'Результаты исследований' }),
       role.id + ' ' + route + ': results URL rendered a workspace queue instead of the results screen',
     ).toBeVisible();
+  }
+
+  if (routeUrl.pathname === '/medical-lab/results' && role.id === 'medical-lab-owner') {
+    await expect(
+      page.getByRole('button', { name: /Контроль качества/ }),
+      role.id + ' ' + route + ': results deep link did not activate the quality-control queue',
+    ).toHaveAttribute('aria-pressed', 'true');
   }
 
   if (
