@@ -1,0 +1,63 @@
+name: Refresh dependency lockfiles
+
+on:
+  push:
+    branches:
+      - audit/dependency-remediation-20261218
+    paths:
+      - package.json
+      - dentvision-backend/package.json
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dependency-lock-refresh-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  refresh-lockfiles:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Regenerate root lockfile
+        run: npm install --package-lock-only --ignore-scripts
+      - name: Apply compatible root dependency security fixes
+        continue-on-error: true
+        run: npm audit fix --package-lock-only --ignore-scripts
+      - name: Regenerate backend lockfile
+        working-directory: dentvision-backend
+        run: npm install --package-lock-only --ignore-scripts
+      - name: Apply compatible backend dependency security fixes
+        continue-on-error: true
+        working-directory: dentvision-backend
+        run: npm audit fix --package-lock-only --ignore-scripts
+      - name: Summarize remaining root advisories
+        continue-on-error: true
+        run: |
+          npm audit --json > /tmp/root-audit.json || true
+          node -e "const a=require('/tmp/root-audit.json'); console.log('root npm audit:', JSON.stringify(a.metadata?.vulnerabilities || {}))"
+      - name: Summarize remaining backend advisories
+        continue-on-error: true
+        working-directory: dentvision-backend
+        run: |
+          npm audit --json > /tmp/backend-audit.json || true
+          node -e "const a=require('/tmp/backend-audit.json'); console.log('backend npm audit:', JSON.stringify(a.metadata?.vulnerabilities || {}))"
+      - name: Commit regenerated lockfiles
+        run: |
+          git add package-lock.json dentvision-backend/package-lock.json
+          if git diff --cached --quiet; then
+            echo "Lockfiles already match the updated manifests."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(deps): refresh security lockfiles"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
