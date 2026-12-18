@@ -66,7 +66,7 @@ def main() -> int:
         source_path = root / "source-snapshot.txt"
         source_path.write_bytes(source)
 
-        assert redactor.verify_path(root) == []
+        assert redactor.verify_path(root), 'test fixture must contain credentials before redaction'
         redactor.sanitize_path(root)
         assert redactor.verify_path(root) == []
 
