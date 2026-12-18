@@ -106,9 +106,12 @@ describe('partner workspace route authorization', () => {
 
   it.each([
     ['DIAGNOSTIC_CENTER', 'diagnostic_owner'],
+    ['DIAGNOSTIC_CENTER', 'diagnostic_admin'],
     ['LABORATORY', 'medical_lab_owner'],
+    ['LABORATORY', 'medical_lab_admin'],
     ['LABORATORY', 'dental_lab_owner'],
-  ])('allows the organization owner to open partner profile settings for %s / %s', (scopeType, roleKey) => {
+    ['LABORATORY', 'dental_lab_admin'],
+  ])('allows owners and organization admins to view partner profile settings for %s / %s', (scopeType, roleKey) => {
     expect(isScopedWorkspaceRouteAllowed(
       'diagnostics-settings', scopeType, roleKey,
       '/diagnostics/settings', '',
@@ -117,9 +120,12 @@ describe('partner workspace route authorization', () => {
 
   it.each([
     ['DIAGNOSTIC_CENTER', 'diagnostic_operator'],
+    ['DIAGNOSTIC_CENTER', 'diagnostic_manager'],
     ['LABORATORY', 'medical_lab_technician'],
+    ['LABORATORY', 'medical_lab_reception'],
     ['LABORATORY', 'dental_technician'],
-  ])('does not expose organization profile settings to non-owners %s / %s', (scopeType, roleKey) => {
+    ['LABORATORY', 'dental_lab_manager'],
+  ])('does not expose organization profile settings to operational staff %s / %s', (scopeType, roleKey) => {
     expect(isScopedWorkspaceRouteAllowed(
       'diagnostics-settings', scopeType, roleKey,
       '/diagnostics/settings', '',
