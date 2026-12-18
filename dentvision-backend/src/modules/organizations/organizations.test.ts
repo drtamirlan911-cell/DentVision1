@@ -152,7 +152,12 @@ describe('partner organization profile write access', () => {
     expect(profileRoute).toContain("['DIAGNOSTIC_CENTER', 'LABORATORY'].includes(String(current.type || '').toUpperCase())");
     expect(profileRoute).toContain('hasOrganizationLegalOwnerAuthority(req.user!.id, current.id, current.type)');
     expect(profileRoute).toContain('ORGANIZATION_LEGAL_OWNER_REQUIRED');
-    expect(profileRoute.indexOf('hasOrganizationLegalOwnerAuthority')).toBeLessThan(profileRoute.indexOf('prisma.organization.update'));
+    expect(profileRoute.indexOf('hasOrganizationLegalOwnerAuthority')).toBeLessThan(profileRoute.indexOf('prisma.$transaction'));
+    expect(profileRoute).toContain("current.originalType !== 'DiagnosticCenter'");
+    expect(profileRoute).toContain("tx.diagnosticCenter.update({");
+    expect(profileRoute).toContain("current.originalType !== 'Laboratory'");
+    expect(profileRoute).toContain("tx.laboratory.update({");
+    expect(profileRoute).toContain("data: { name: data.name, address: data.address, phone: data.phone, email: data.email }");
   });
 });
 
