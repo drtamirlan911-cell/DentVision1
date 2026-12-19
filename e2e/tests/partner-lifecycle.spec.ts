@@ -632,7 +632,6 @@ test.describe('Partner operational lifecycle', () => {
       data: {
         scopeType: clinicContext.scopeType,
         scopeId: clinicContext.scopeId,
-        branchId: branches[0].id,
       },
     });
     expect(switchedClinicContext.status(), await switchedClinicContext.text()).toBe(200);
