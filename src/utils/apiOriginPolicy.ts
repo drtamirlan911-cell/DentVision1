@@ -25,5 +25,5 @@ export function resolveApiOrigin(configuredUrl: string | undefined, isDevelopmen
     throw new Error('VITE_API_URL must use HTTPS for non-loopback hosts.');
   }
 
-  return configured.replace(/\\/+$/, '');
+  return configured.replace(/\/+$/, '');
 }
