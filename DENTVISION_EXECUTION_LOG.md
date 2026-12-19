@@ -3857,3 +3857,16 @@ PR #372 / branch audit/commercial-readiness-20261219.
 - Added the owner/Super Admin operational runbook and tracked the production acceptance as RB-043 / P0.
 - No Production environment, account, DB row, secret, migration or deployment was changed. No main-branch write or PR merge was performed.
 - Next: complete the remaining security/product block, then run one full exact-HEAD validation pass; do not use ancestor CI evidence.
+
+
+## 2026-12-19 — Partner access and cashier / settlement hardening
+
+PR #372 / `audit/commercial-readiness-20261219`.
+
+- Added service-level live branch-membership verification in medical-lab and diagnostic-center access resolvers. The shared auth middleware already reloads current active BranchMember rows and denies stale branch-scoped JWT context; these additional joins are a second enforcement layer. E2E now locks the existing-session revoke/restore behavior.
+- Made diagnostic referral payment marking atomic with audit creation. Conditional updates require the target partner and `paid=false`; concurrent/repeated collection cannot create another payment-state transition.
+- Removed full referral response from the lab cashier path in favor of partner redaction. Cashier patient identity now requires the separate `patients.read` permission; billing permissions alone do not expose the patient name or clinical result.
+- Added exact tenge/tiyn validation to all diagnostic referral payment-marking routes with `parseTengeToMinor`. Amounts with sub-tiyn precision are rejected before writes.
+- Replaced settlement gross conversion through JavaScript Number with direct Decimal-string parsing into BigInt minor units. Added unit coverage for decimal amounts and sub-tiyn rejection.
+- Added diagnostic route-contract assertions and E2E coverage for invalid fractional amounts, successful collection, audit record count, repeat-collection conflict, and redacted cashier output.
+- No production environment, real customer/partner data, PHI, external payment, deployment or main branch was changed. The branch remains a draft candidate; do not merge until exact-head CI/E2E and release gates pass.
