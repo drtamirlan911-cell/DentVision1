@@ -217,6 +217,9 @@ export const PERMISSIONS = {
   JOBS_READ: 'jobs.read',
   JOBS_WRITE: 'jobs.write',
   JOBS_MANAGE: 'jobs.manage',
+  SHOP_WRITE: 'shop.write',
+  SUPPLIER_ORDERS_READ: 'orders.read',
+  SUPPLIER_ORDERS_MANAGE: 'orders.manage',
 } as const;
 
 /**

@@ -55,6 +55,14 @@
 - Contract coverage was added for buyer-data projection, read/manage separation, fulfillment mutations and exact organization binding. No tests, lint, typecheck, build, E2E or CI were run, by request.
 - RB-035 and RB-041 remain OPEN / P0. Release remains **NOT READY** pending isolated route/tenant/RLS validation. No schema, production data, credentials, payments, deployment settings or `main` were changed.
 
+## 2026-12-20 — Supplier permission catalog and delegation UX
+
+- **Source status: IMPLEMENTED; verification pending.** Added `shop.write`, `orders.read` and `orders.manage` to the canonical `PERMISSIONS` registry. The existing permission seed reconciles every `Object.values(PERMISSIONS)` key into the IAM Permission table, so these capabilities become selectable in the current personal-permission matrix on the next approved seed rollout; no new role-wide grants are introduced by this registry addition.
+- Permission delegation retains least privilege: a manager who already has `orders.manage` can grant `orders.read`, but only an actor with `staff.manage` can grant a sensitive `*.manage` capability such as `orders.manage`. Owners can delegate the higher capability; DENY remains available to remove inherited rights.
+- The IAM dialog now presents the supplier-specific keys with human-readable labels and descriptions, distinguishing order PII viewing from shipment/status/return mutation.
+- Added focused permission-catalog and delegation-policy coverage. No seed, database, tests, lint, typecheck, build, E2E or CI were run. The next deployment/seed must be approved and performed on a controlled environment.
+- RB-035 and RB-041 remain OPEN / P0; release remains **NOT READY**.
+
 ## 2026-12-17 — RB-042 Dependency vulnerability backlog
 
 - **Status: OPEN / P1 (dependency security); Critical toolchain finding requires immediate triage.** Findings were read from CI's JSON npm audit artifacts, not inferred from a text summary.

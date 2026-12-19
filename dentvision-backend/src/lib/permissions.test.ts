@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { pagesForCaller, permissionsForRole, roleHasPermission } from '../lib/permissions.js';
+import { pagesForCaller, PERMISSIONS, permissionsForRole, roleHasPermission } from '../lib/permissions.js';
+
+describe('supplier workspace permission catalog', () => {
+  it('registers catalogue write and separate order read/manage keys for IAM overrides', () => {
+    expect(Object.values(PERMISSIONS)).toEqual(expect.arrayContaining([
+      'shop.write',
+      'orders.read',
+      'orders.manage',
+    ]));
+  });
+});
 
 describe('permissionsForRole', () => {
   it('SUPERADMIN gets wildcard', () => {
