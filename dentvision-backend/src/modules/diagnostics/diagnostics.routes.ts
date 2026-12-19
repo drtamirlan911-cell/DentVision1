@@ -1868,6 +1868,7 @@ diagnosticsRouter.post('/referrals/:id/mark-paid', requireReferralAccess(true), 
           canReadClinical: false,
           canReadFinance: await hasPartnerScopedPermission(req.user, 'billing.read'),
           canReadFiles: await hasPartnerScopedPermission(req.user, 'files.read'),
+          canReadPatient: await hasPartnerScopedPermission(req.user, 'patients.read'),
         }
       : { canReadClinical: true, canReadFinance: true, canReadFiles: true };
     return res.json({ ok: true, data: isPartnerReferral && data ? redactPartnerReferralForList(data, access) : data } satisfies ApiResponse);
@@ -1916,6 +1917,7 @@ diagnosticsRouter.post('/centers/:id/cashier/collect', async (req: AuthRequest, 
         canReadClinical: false,
         canReadFinance: await hasPartnerScopedPermission(req.user, 'billing.read'),
         canReadFiles: await hasPartnerScopedPermission(req.user, 'files.read'),
+          canReadPatient: await hasPartnerScopedPermission(req.user, 'patients.read'),
       }) : null,
     } satisfies ApiResponse);
   } catch (e: any) { return res.status(400).json({ ok: false, error: e.message } satisfies ApiResponse); }
@@ -1949,6 +1951,7 @@ diagnosticsRouter.post('/laboratories/:id/cashier/collect', async (req: AuthRequ
       canReadClinical: false,
       canReadFinance: await hasPartnerScopedPermission(req.user, 'billing.read'),
       canReadFiles: await hasPartnerScopedPermission(req.user, 'files.read'),
+          canReadPatient: await hasPartnerScopedPermission(req.user, 'patients.read'),
     }) : null;
     return res.json({ ok: true, data } satisfies ApiResponse);
   } catch (e: any) { return res.status(400).json({ ok: false, error: e.message } satisfies ApiResponse); }
