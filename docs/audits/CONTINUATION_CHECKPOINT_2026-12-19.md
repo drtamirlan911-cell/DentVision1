@@ -56,3 +56,10 @@ Next:
 ## Integration trigger note
 
 PR #372 now targets `main` as a draft replacement candidate for #370. This follow-up documentation commit triggers the repository CI workflow configured for pull requests into `main`; it does not merge or change `main`.
+
+
+## Additional authorization hardening — 2026-12-19
+
+- Review found a latent fail-open case in `requireMinRole('PLATFORM_OWNER')`: `PLATFORM_OWNER` is intentionally absent from the clinic role hierarchy, but the helper previously converted a missing required rank to `0`. For any authenticated non-platform role this made the comparison pass. Whether any active route invokes this exact minimum-role value still requires call-site inventory; the helper-level bypass itself was deterministic.
+- Fixed in commit `75644798c12932c6414eac660d67d3cd4ca72d95`: the PLATFORM_OWNER minimum is now exact-match only; all other identities, including SUPERADMIN, OWNER, ADMIN, MANAGER, DOCTOR and ASSISTANT, receive 403. Added parameterized regression coverage for those six roles while preserving the explicit PLATFORM_OWNER success test.
+- This does not grant or remove ordinary organization-owner rights and does not alter the existing separation between PLATFORM_OWNER and SUPERADMIN. Treat the authorization helper review as hardened in this branch; finish searching all call sites and test the real route boundaries before closing RB-035.
