@@ -132,11 +132,24 @@ async function resolveActiveMedicalLabBranchId(
   labId: string,
 ): Promise<string | null> {
   const branchId = String(user?.branchId || user?.assignedBranchId || '').trim();
-  if (!branchId || !user?.organizationId) return null;
+  const userId = String(user?.id || '').trim();
+  const organizationId = String(user?.organizationId || '').trim();
+  if (!branchId || !userId || !organizationId) return null;
+
+  // A branchId in a JWT is only a selected context, not a durable membership
+  // grant. Re-check the active BranchMember -> Person link on every request so
+  // disabling/removing an employee from a branch revokes existing tokens too.
   const rows = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
     `SELECT branch."id"
        FROM "branches" AS branch
        JOIN "organizations" AS organization ON organization."id" = branch."organization_id"
+       JOIN "branch_members" AS membership
+         ON membership."branchId" = branch."id"
+        AND membership."active" = true
+       JOIN "persons" AS person
+         ON person."id" = membership."personId"
+        AND person."userId" = $4
+        AND person."organization_id" = organization."id"
       WHERE branch."id" = $1
         AND branch."active" = true
         AND organization."id" = $2
@@ -145,8 +158,9 @@ async function resolveActiveMedicalLabBranchId(
         AND organization."archivedAt" IS NULL
       LIMIT 1`,
     branchId,
-    String(user.organizationId),
+    organizationId,
     labId,
+    userId,
   );
   return rows[0]?.id ?? null;
 }
