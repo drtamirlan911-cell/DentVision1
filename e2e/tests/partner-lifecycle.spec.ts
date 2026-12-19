@@ -717,6 +717,12 @@ test.describe('Partner operational lifecycle', () => {
     const referral = (await referralRes.json()).data;
     expect(referral.status).toBe('SENT');
 
+    const clinicCannotCollectAfterPartnerAssignment = await api.post(
+      `${BASE}/api/diagnostics/referrals/${referral.id}/mark-paid`,
+      { headers: auth(ownerToken), data: { cost: '1250.50' } },
+    );
+    expect(clinicCannotCollectAfterPartnerAssignment.status(), await clinicCannotCollectAfterPartnerAssignment.text()).toBe(403);
+
     // Diagnostic-center equipment is owned by the center, assigned only to its
     // own active equipment, and unavailable to clinics or non-manager staff.
     const modalityCreate = await api.post(`${BASE}/api/diagnostics/centers/${centerId}/modalities`, {
