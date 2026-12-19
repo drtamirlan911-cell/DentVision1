@@ -28,6 +28,14 @@
 - Focused invitation and UI contract coverage is being added in this implementation block. No tests, lint, typecheck, build, E2E or CI were run, by request.
 - RB-035 remains OPEN / P0 pending the full route × role × tenant × branch × session matrix. No schema, production data, credentials, payments, deployment settings or `main` changes were made. Release remains **NOT READY**.
 
+## 2026-12-20 — Supplier catalogue mutation authorization
+
+- **Source status: IMPLEMENTED; verification pending.** Supplier quick-add, product create, update and delete now require the canonical `shop.write` capability. A read-only seller can no longer mutate products merely because a supplierId is present in the token.
+- The shared middleware re-reads active SupplierMember membership on each request, checks supplier activation/suspension, validates any active Organization claim against the exact supplier, and loads personal ALLOW/DENY only for that organization. Legacy supplier contexts without a canonical Organization retain role baselines but cannot inherit cross-tenant overrides.
+- Authorization is fail-closed: revoked membership or foreign context receives 403; unavailable permission resolution receives 503. The same middleware does not trust supplierRole from a stale JWT.
+- Added focused middleware and route-contract coverage for owner/manager/seller policy, explicit ALLOW/DENY, foreign organization claims, disabled suppliers and failure behavior. No tests, lint, typecheck, build, E2E or CI were run, by request.
+- RB-035 remains OPEN / P0; final release remains **NOT READY** until the full role × route × tenant × branch × session matrix is executed in an isolated environment.
+
 ## 2026-12-17 — RB-042 Dependency vulnerability backlog
 
 - **Status: OPEN / P1 (dependency security); Critical toolchain finding requires immediate triage.** Findings were read from CI's JSON npm audit artifacts, not inferred from a text summary.

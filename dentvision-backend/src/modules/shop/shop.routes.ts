@@ -16,6 +16,7 @@ import { compensateDeterministicCheckoutFailure } from './checkout.compensation.
 import { cancelBuyerShopOrder } from './buyerOrderCancellation.js';
 import { canRequestMarketplaceReturn, normalizeMarketplaceReturnItems } from './marketplaceReturnRequest.js';
 import { assertCheckoutSupplierEligibility, isMarketplaceProductVisible, marketplaceSupplierVisibilityWhere, marketplacePromotionVisibilityWhere, verifiedSupplierRelationWhere, resolveAdminProductOwnership } from './supplierIntegrity.js';
+import { requireSupplierWorkspacePermission } from '../supplier-workspace/supplierPermission.middleware.js';
 import { parseCheckoutDeliveryZoneSelection, resolveCheckoutDeliveryQuote } from './checkoutDelivery.js';
 import { publicDeliveryFields, publicRatingFields } from './shopPublicFacts.js';
 import { resolveShopPromotionPrice } from './shopPromotionPricing.js';
@@ -1186,7 +1187,7 @@ shopRouter.get('/product-presets', async (req, res) => {
   }
 });
 
-shopRouter.post('/product-presets/quick-add', authenticate, async (req: AuthRequest, res) => {
+shopRouter.post('/product-presets/quick-add', authenticate, requireSupplierWorkspacePermission('shop.write'), async (req: AuthRequest, res) => {
   try {
     const supplierId = req.user?.supplierId;
     if (!supplierId) {
@@ -1466,7 +1467,7 @@ shopRouter.get('/products/:id/offers', optionalAuth, async (req, res) => {
   } catch (e) { res.status(500).json({ ok: false, error: 'Failed to load offers' }); }
 });
 
-shopRouter.post('/products', authenticate, async (req: AuthRequest, res) => {
+shopRouter.post('/products', authenticate, requireSupplierWorkspacePermission('shop.write'), async (req: AuthRequest, res) => {
   try {
     if (!req.user?.supplierId) { res.status(403).json({ ok: false, error: 'Только поставщик' }); return; }
     // Whitelist parse: previously `data: { supplierId: req.user.supplierId, ...req.body }`
@@ -1507,7 +1508,7 @@ shopRouter.post('/products', authenticate, async (req: AuthRequest, res) => {
   } catch (e) { res.status(500).json({ ok: false, error: 'Failed to create product' }); }
 });
 
-shopRouter.patch('/products/:id', authenticate, async (req: AuthRequest, res) => {
+shopRouter.patch('/products/:id', authenticate, requireSupplierWorkspacePermission('shop.write'), async (req: AuthRequest, res) => {
   try {
     const id = req.params.id as string;
     const product = await prisma.product.findUnique({ where: { id } });
@@ -1525,7 +1526,7 @@ shopRouter.patch('/products/:id', authenticate, async (req: AuthRequest, res) =>
   } catch (e) { res.status(500).json({ ok: false, error: 'Failed to update product' }); }
 });
 
-shopRouter.delete('/products/:id', authenticate, async (req: AuthRequest, res) => {
+shopRouter.delete('/products/:id', authenticate, requireSupplierWorkspacePermission('shop.write'), async (req: AuthRequest, res) => {
   try {
     const id = req.params.id as string;
     const product = await prisma.product.findUnique({ where: { id } });
