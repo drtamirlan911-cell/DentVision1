@@ -1990,8 +1990,8 @@ diagnosticsRouter.post('/laboratories/:id/cashier/collect', async (req: AuthRequ
     const referralId = String(req.body?.referralId || '');
     const cost = parseReferralCost(req.body?.cost, { allowZero: false });
     if (!referralId || cost === null) return res.status(400).json({ ok: false, error: 'Некорректные данные оплаты: сумма должна быть положительной и содержать не более двух знаков после запятой' });
-    const referral = await prisma.referral.findUnique({ where: { id: referralId }, select: { id: true, labId: true } });
-    if (!referral || referral.labId !== req.params.id) return res.status(404).json({ ok: false, error: 'Направление лаборатории не найдено' });
+    const existingReferral = await prisma.referral.findUnique({ where: { id: referralId }, select: { id: true, labId: true } });
+    if (!existingReferral || existingReferral.labId !== req.params.id) return res.status(404).json({ ok: false, error: 'Направление лаборатории не найдено' });
     const payment = await prisma.$transaction(async (tx) => {
       const claimed = await tx.referral.updateMany({
         where: { id: referralId, labId: req.params.id, paid: false },
