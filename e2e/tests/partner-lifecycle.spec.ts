@@ -1489,6 +1489,7 @@ test.describe('Partner operational lifecycle', () => {
     expect(cashierCollection.status(), JSON.stringify(cashierBody)).toBe(200);
     expect(cashierBody.data.id).toBe(referral.id);
     expect(cashierBody.data.patientId).toBeUndefined();
+    expect(cashierBody.data.patientName).toBeUndefined();
     expect(cashierBody.data.patientIin).toBeUndefined();
     expect(cashierBody.data.result).toBeUndefined();
 
