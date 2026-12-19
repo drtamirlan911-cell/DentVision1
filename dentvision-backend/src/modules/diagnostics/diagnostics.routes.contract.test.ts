@@ -445,6 +445,7 @@ describe('diagnostics route contract', () => {
     expect(markPaidRoute).toContain("action: 'diagnostics.referral.mark_paid'");
     expect(markPaidRoute).toContain("hasPartnerScopedPermission(req.user, 'patients.read')");
     expect(markPaidRoute).toContain("select: { clinicId: true, centerId: true, labId: true }");
+    expect(markPaidRoute).toContain('const isClinicOnlyReferral = !referralScope.centerId && !referralScope.labId;');
     expect(markPaidRoute).toContain("hasClinicScopedPermission(req.user, clinicId, 'billing.manage')");
     expect(markPaidRoute).toContain("hasClinicScopedPermission(req.user, clinicId, 'medical.read')");
     expect(markPaidRoute).toContain("hasClinicScopedPermission(req.user, clinicId, 'patients.read')");
