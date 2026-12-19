@@ -6,6 +6,7 @@ on:
       - main
       - 'integrate/**'
       - 'feature/**'
+      - 'audit/**'
   pull_request:
     branches: [main]
 
