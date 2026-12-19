@@ -52,3 +52,7 @@ Next:
 6. Continue P0 authorization and database isolation work only against sanitized staging with a confirmed least-privilege runtime identity.
 
 **Release decision: NOT READY.** PR #372 is a corrective draft, not a release approval.
+
+## Integration trigger note
+
+PR #372 now targets `main` as a draft replacement candidate for #370. This follow-up documentation commit triggers the repository CI workflow configured for pull requests into `main`; it does not merge or change `main`.
