@@ -7,6 +7,7 @@ import { uid } from '../../lib/helpers.js';
 import { serializeBigInt, tengeToMinor, parseTengeToMinor } from '../../lib/money.js';
 import { getOrCreateWallet } from '../finance/finance.service.js';
 import { requestPayout, PayoutError } from '../finance/payout.service.js';
+import { parsePayoutAmountMinor } from '../finance/payoutAmount.js';
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
 import { buildSupplierDashboard, buildSupplierInsights, getSupplierOrders, projectSupplierAnalyticsForRole, projectSupplierDashboardForRole } from './supplierDashboard.js';
 import { canTransitionOrder } from '../../lib/orderStatus.js';
@@ -1342,7 +1343,7 @@ supplierWorkspaceRouter.post('/payouts', requireSupplierWrite, async (req: AuthR
   }
   let minor: bigint;
   try {
-    minor = amountMinor !== undefined ? BigInt(amountMinor) : parseTengeToMinor(amount);
+    minor = amountMinor !== undefined ? parsePayoutAmountMinor(amountMinor) : parseTengeToMinor(amount);
   } catch {
     return res.status(400).json({ ok: false, error: 'Некорректная сумма' } satisfies ApiResponse);
   }
