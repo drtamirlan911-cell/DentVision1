@@ -1838,7 +1838,8 @@ diagnosticsRouter.post('/referrals/:id/mark-paid', requireReferralAccess(true), 
       && sameOrgContext(req.user, 'DiagnosticCenter', String(referralScope.centerId));
     const isLabContext = Boolean(referralScope.labId)
       && sameOrgContext(req.user, 'Laboratory', String(referralScope.labId));
-    const isClinicContext = !isCenterContext && !isLabContext && Boolean(clinicId)
+    const isClinicOnlyReferral = !referralScope.centerId && !referralScope.labId;
+    const isClinicContext = isClinicOnlyReferral && !isCenterContext && !isLabContext && Boolean(clinicId)
       && await hasClinicScopedPermission(req.user, clinicId, 'diagnostics.read');
 
     if (!isSuperadmin) {
