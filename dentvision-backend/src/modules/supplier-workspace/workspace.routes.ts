@@ -1,4 +1,6 @@
 import { safeErrorKind } from '../../lib/safeError.js';
+import { resolveUserPermissionOverrides } from '../../lib/resolvePermissions.js';
+import { canSupplierWorkspacePermission, type SupplierWorkspacePermission } from './supplierAccessPolicy.js';
 import { Router } from 'express';
 import type { Response, NextFunction } from 'express';
 import prisma from '../../lib/prisma.js';
@@ -54,31 +56,37 @@ async function requireSupplierContext(req: AuthRequest, res: Response, next: Nex
   }
 }
 
-function requireSupplierWrite(req: AuthRequest, res: Response, next: NextFunction) {
-  if (!['owner', 'manager'].includes(req.user?.supplierRole || '')) {
-    return res.status(403).json({ ok: false, error: 'Недостаточно прав в кабинете поставщика' } satisfies ApiResponse);
-  }
-  next();
+function requireSupplierPermission(permission: SupplierWorkspacePermission, message: string) {
+  return async (req: AuthRequest, res: Response, next: NextFunction) => {
+    try {
+      // Overrides are loaded only from the exact active Organization context.
+      // Legacy memberships without a canonical Organization retain their
+      // existing role baseline but cannot inherit another tenant's overrides.
+      const organizationId = String(req.user?.organizationId || '').trim();
+      const overrides = organizationId
+        ? await resolveUserPermissionOverrides(req.user!.id, organizationId)
+        : { allowed: [], denied: [] };
+
+      if (!canSupplierWorkspacePermission(req.user?.supplierRole, permission, overrides)) {
+        return res.status(403).json({ ok: false, error: message, code: 'SUPPLIER_PERMISSION_REQUIRED' } satisfies ApiResponse);
+      }
+      return next();
+    } catch (error) {
+      console.error('[supplier-workspace] permission resolution failed:', safeErrorKind(error));
+      return res.status(503).json({ ok: false, error: 'Не удалось проверить права доступа поставщика', code: 'SUPPLIER_PERMISSION_UNAVAILABLE' } satisfies ApiResponse);
+    }
+  };
 }
 
-function requireSupplierFinance(req: AuthRequest, res: Response, next: NextFunction) {
-  if (!['owner', 'manager'].includes(req.user?.supplierRole || '')) {
-    return res.status(403).json({ ok: false, error: 'Финансовый раздел доступен владельцу и управляющему поставщика' } satisfies ApiResponse);
-  }
-  next();
-}
-
-function requireSupplierOwner(req: AuthRequest, res: Response, next: NextFunction) {
-  if (req.user?.supplierRole !== 'owner') {
-    return res.status(403).json({ ok: false, error: 'Управлять командой компании может только владелец' } satisfies ApiResponse);
-  }
-  next();
-}
+const requireSupplierWrite = requireSupplierPermission('shop.write', 'Недостаточно прав для изменения данных компании поставщика');
+const requireSupplierBillingRead = requireSupplierPermission('billing.read', 'Финансовый раздел доступен только сотрудникам с правом просмотра финансов');
+const requireSupplierPayout = requireSupplierPermission('billing.manage', 'Недостаточно прав для управления выплатами поставщика');
+const requireSupplierTeamManage = requireSupplierPermission('staff.manage', 'Управление командой требует отдельного права staff.manage');
 
 supplierWorkspaceRouter.use(requireSupplierContext);
 
 // Team management uses the existing SupplierMember + Person graph.
-supplierWorkspaceRouter.get('/team', requireSupplierOwner, async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.get('/team', requireSupplierTeamManage, async (req: AuthRequest, res) => {
   try {
     const supplierId = req.user!.supplierId!;
     const memberships = await prisma.supplierMember.findMany({
@@ -112,7 +120,7 @@ supplierWorkspaceRouter.get('/team', requireSupplierOwner, async (req: AuthReque
   }
 });
 
-supplierWorkspaceRouter.delete('/team/:memberId', requireSupplierOwner, async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.delete('/team/:memberId', requireSupplierTeamManage, async (req: AuthRequest, res) => {
   const supplierId = req.user!.supplierId!;
   const memberId = String(req.params.memberId || '').trim();
   if (!memberId) return res.status(400).json({ ok: false, error: 'memberId обязателен' } satisfies ApiResponse);
@@ -1331,12 +1339,12 @@ supplierWorkspaceRouter.delete('/products/:id', requireSupplierWrite, async (req
   return res.json({ ok: true, data: { id: existing.id } } satisfies ApiResponse);
 });
 
-supplierWorkspaceRouter.get('/wallet', requireSupplierFinance, async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.get('/wallet', requireSupplierBillingRead, async (req: AuthRequest, res) => {
   const wallet = await getOrCreateWallet('SUPPLIER', req.user!.supplierId!);
   return res.json({ ok: true, data: serializeBigInt(wallet) } satisfies ApiResponse);
 });
 
-supplierWorkspaceRouter.post('/payouts', requireSupplierWrite, async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.post('/payouts', requireSupplierPayout, async (req: AuthRequest, res) => {
   const { amount, amountMinor } = req.body || {};
   if (amount === undefined && amountMinor === undefined) {
     return res.status(400).json({ ok: false, error: 'amount обязателен' } satisfies ApiResponse);

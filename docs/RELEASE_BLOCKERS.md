@@ -1,5 +1,15 @@
 # Current release decision — 2026-12-16
 
+## 2026-12-20 — Supplier workspace permission overrides
+
+- **Source status: IMPLEMENTED; verification pending.** Supplier write, finance-read, payout-management and team-management routes now use a single explicit permission policy rather than relying only on the coarse `owner/manager/seller` title.
+- Baselines remain backward-compatible: owner receives shop/finance/team administration; manager receives shop write and finance management but not team administration; seller remains read-only by default.
+- Active, unexpired personal ALLOW/DENY exceptions are loaded only for the authenticated request's exact organization scope. DENY is applied after baseline grants and ALLOW exceptions using the shared permission action hierarchy. No organization-scoped override is borrowed across supplier tenants.
+- Wallet visibility requires `billing.read`; requesting a payout requires `billing.manage`; team operations require `staff.manage`. An owner or authorized manager can grant a narrower capability to an employee through the existing personal-permission mechanism, while an explicit DENY removes inherited access.
+- Added focused policy tests for role baselines, scoped ALLOW, DENY precedence, the finance read/write boundary and unknown-role fail-closed behavior. Tests have not been run in this implementation block, by request.
+- Legacy supplier contexts without a canonical organization keep their existing member-role baseline and do not load personal overrides. They cannot inherit overrides from any other organization.
+- **RB-035 remains OPEN / P0** until the complete route × role × tenant × branch × session matrix is executed on an approved isolated environment. No schema, production data, secrets, payment-provider state or deployment settings were changed.
+
 ## 2026-12-17 — RB-042 Dependency vulnerability backlog
 
 - **Status: OPEN / P1 (dependency security); Critical toolchain finding requires immediate triage.** Findings were read from CI's JSON npm audit artifacts, not inferred from a text summary.

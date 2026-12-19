@@ -1,23 +1,12 @@
 import prisma from './prisma.js';
-import { permissionsForRole } from './permissions.js';
+import { permissionKeysBlockedBy, permissionsForRole } from './permissions.js';
 
 export interface ResolvedPermissionPolicy {
   permissions: string[];
   denied: string[];
 }
 
-const ACTIONS_SATISFYING: Record<string, string[]> = {
-  read: ['read', 'write', 'delete', 'manage'],
-  write: ['write', 'delete', 'manage'],
-  delete: ['delete', 'manage'],
-  manage: ['manage'],
-};
 
-function permissionKeysBlockedBy(permissionKey: string): string[] {
-  const [domain, action, extra] = permissionKey.split('.');
-  if (!domain || !action || extra) return [permissionKey];
-  return (ACTIONS_SATISFYING[action] || [action]).map((candidate) => `${domain}.${candidate}`);
-}
 
 export interface ScopedPermissionOverrides {
   allowed: string[];
