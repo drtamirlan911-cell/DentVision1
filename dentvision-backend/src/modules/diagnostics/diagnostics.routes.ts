@@ -1817,10 +1817,28 @@ diagnosticsRouter.post('/referrals/:id/mark-paid', requireReferralAccess(true), 
     }
     const cost = req.body?.cost === undefined ? undefined : Number(req.body.cost);
     if (cost !== undefined && (!Number.isFinite(cost) || cost < 0)) return res.status(400).json({ ok: false, error: 'Некорректная стоимость' });
-    const won = await claimReferralPaid(req.params.id, { paid: true, paidAt: new Date(), ...(cost !== undefined ? { cost } : {}),  });
-    if (!won) return res.status(409).json({ ok: false, error: 'Направление уже оплачено' });
-    const data = await prisma.referral.findUnique({ where: { id: req.params.id } });
     const isPartnerReferral = Boolean(referralScope.centerId || referralScope.labId);
+    const payment = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.referral.updateMany({
+        where: {
+          id: req.params.id,
+          paid: false,
+          ...(referralScope.centerId ? { centerId: referralScope.centerId } : {}),
+          ...(referralScope.labId ? { labId: referralScope.labId } : {}),
+        },
+        data: { paid: true, paidAt: new Date(), ...(cost !== undefined ? { cost } : {}) },
+      });
+      if (claimed.count !== 1) return { kind: 'already_paid' as const };
+      await auditFromReq(req, {
+        action: 'diagnostics.referral.mark_paid',
+        entity: 'referral',
+        entityId: req.params.id,
+        details: { centerId: referralScope.centerId, laboratoryId: referralScope.labId, cost: cost ?? null },
+      }, tx);
+      return { kind: 'paid' as const, data: await tx.referral.findUnique({ where: { id: req.params.id } }) };
+    });
+    if (payment.kind === 'already_paid') return res.status(409).json({ ok: false, error: 'Направление уже оплачено' });
+    const data = payment.data;
     const access = isPartnerReferral
       ? {
           canReadClinical: false,
@@ -1853,9 +1871,22 @@ diagnosticsRouter.post('/centers/:id/cashier/collect', async (req: AuthRequest, 
       || !(centerAccess.permissions.includes('billing.manage') || centerAccess.permissions.includes('*'))) {
       return res.status(403).json({ ok: false, error: 'Для приёма оплаты нужны права diagnostics.read и billing.manage' });
     }
-    const claimed = await prisma.referral.updateMany({ where: { id: referralId, paid: false }, data: { cost, paid: true, paidAt: new Date() } });
-    if (claimed.count !== 1) return res.status(409).json({ ok: false, error: 'Направление уже оплачено' });
-    const updatedReferral = await prisma.referral.findUnique({ where: { id: referralId } });
+    const payment = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.referral.updateMany({
+        where: { id: referralId, centerId, paid: false },
+        data: { cost, paid: true, paidAt: new Date() },
+      });
+      if (claimed.count !== 1) return { kind: 'already_paid' as const };
+      await auditFromReq(req, {
+        action: 'diagnostics.center.cashier.collect',
+        entity: 'referral',
+        entityId: referralId,
+        details: { centerId, cost },
+      }, tx);
+      return { kind: 'paid' as const, referral: await tx.referral.findFirst({ where: { id: referralId, centerId } }) };
+    });
+    if (payment.kind === 'already_paid') return res.status(409).json({ ok: false, error: 'Направление уже оплачено' });
+    const updatedReferral = payment.referral;
     return res.json({
       ok: true,
       data: updatedReferral ? redactPartnerReferralForList(updatedReferral, {
@@ -1875,9 +1906,28 @@ diagnosticsRouter.post('/laboratories/:id/cashier/collect', async (req: AuthRequ
     if (!referralId || !Number.isFinite(cost) || cost <= 0) return res.status(400).json({ ok: false, error: 'Некорректные данные оплаты' });
     const referral = await prisma.referral.findUnique({ where: { id: referralId }, select: { id: true, labId: true } });
     if (!referral || referral.labId !== req.params.id) return res.status(404).json({ ok: false, error: 'Направление лаборатории не найдено' });
-    const claimed = await prisma.referral.updateMany({ where: { id: referralId, paid: false }, data: { cost, paid: true, paidAt: new Date() } });
-    if (claimed.count !== 1) return res.status(409).json({ ok: false, error: 'Направление уже оплачено' });
-    return res.json({ ok: true, data: await prisma.referral.findUnique({ where: { id: referralId } }) } satisfies ApiResponse);
+    const payment = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.referral.updateMany({
+        where: { id: referralId, labId: req.params.id, paid: false },
+        data: { cost, paid: true, paidAt: new Date() },
+      });
+      if (claimed.count !== 1) return { kind: 'already_paid' as const };
+      await auditFromReq(req, {
+        action: 'diagnostics.laboratory.cashier.collect',
+        entity: 'referral',
+        entityId: referralId,
+        details: { laboratoryId: req.params.id, cost },
+      }, tx);
+      return { kind: 'paid' as const, referral: await tx.referral.findFirst({ where: { id: referralId, labId: req.params.id } }) };
+    });
+    if (payment.kind === 'already_paid') return res.status(409).json({ ok: false, error: 'Направление уже оплачено' });
+    const referral = payment.referral;
+    const data = referral ? redactPartnerReferralForList(referral, {
+      canReadClinical: false,
+      canReadFinance: await hasPartnerScopedPermission(req.user, 'billing.read'),
+      canReadFiles: await hasPartnerScopedPermission(req.user, 'files.read'),
+    }) : null;
+    return res.json({ ok: true, data } satisfies ApiResponse);
   } catch (e: any) { return res.status(400).json({ ok: false, error: e.message } satisfies ApiResponse); }
 });
 diagnosticsRouter.delete('/referrals/:id', requireReferralAccess(), async (req: AuthRequest, res) => { try { await svc.deleteReferral(req.params.id, req.user!.id); return res.json({ ok: true }); } catch (e: any) { return res.status(400).json({ ok: false, error: e.message } satisfies ApiResponse); } });
