@@ -441,6 +441,7 @@ describe('diagnostics route contract', () => {
     const markPaidRoute = source.slice(markPaidStart, markPaidEnd);
     expect(markPaidRoute).toContain('await prisma.$transaction');
     expect(markPaidRoute).toContain('tx.referral.updateMany');
+    expect(markPaidRoute).toContain('clinicId: referralScope.clinicId');
     expect(markPaidRoute).toContain("action: 'diagnostics.referral.mark_paid'");
     expect(markPaidRoute).toContain("hasPartnerScopedPermission(req.user, 'patients.read')");
     expect(markPaidRoute).toContain("select: { clinicId: true, centerId: true, labId: true }");
