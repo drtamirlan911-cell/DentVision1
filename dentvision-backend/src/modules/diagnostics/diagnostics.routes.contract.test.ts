@@ -58,6 +58,16 @@ const teamUi = readFileSync(
 );
 
 describe('diagnostics route contract', () => {
+  it('validates and rate-limits public partner registration before persistence', () => {
+    const start = source.indexOf("diagnosticsRouter.post('/register'");
+    const end = source.indexOf('diagnosticsRouter.use(authenticate)', start);
+    const registerRoute = source.slice(start, end);
+    expect(registerRoute).toContain('diagnosticRegistrationLimiter');
+    expect(registerRoute).toContain('parseDiagnosticRegistrationRequest(req.body)');
+    expect(registerRoute).toContain('if (!input)');
+    expect(registerRoute).not.toContain('...req.body');
+  });
+
   it('does not expose internal exceptions from the public partner registration endpoint', () => {
     const start = source.indexOf("diagnosticsRouter.post('/register'");
     const end = source.indexOf('diagnosticsRouter.use(authenticate)', start);

@@ -1,10 +1,12 @@
 import { safeErrorKind } from '../../lib/safeError.js';
 import { Router, type Request, type Response, type NextFunction } from 'express';
+import rateLimit from 'express-rate-limit';
 import multer from 'multer';
 import path from 'node:path';
 import { authenticate, optionalAuth } from '../../middleware/auth.js';
 import { requireSuperadmin } from '../../middleware/rbac.js';
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
+import { parseDiagnosticRegistrationRequest } from './diagnosticRegistrationInput.js';
 import { resolveReferralListScope } from './referral-list-scope.js';
 import * as svc from './diagnostics.service.js';
 import { isAcceptedFilePayload } from '../files/fileValidation.js';
@@ -27,6 +29,14 @@ import { listSettlements, paySettlement, type SettlementOwnerType } from './sett
 import { resolveActivePartnerSettlementScope, resolveSettlementPaymentPublicError, settlementBelongsToActiveScope } from './settlementAccess.js';
 import { canManageDiagnosticCenterCatalogRoleKeys, canManageDiagnosticCenterTeamRoleKeys, resolveDiagnosticCenterTeamBranchId } from './diagnosticCenterTeamAccess.js';
 import { resolveCenterBookingAccess } from '../public/diagnosticCenterBookingAccess.js';
+
+const diagnosticRegistrationLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { ok: false, error: 'Слишком много заявок. Попробуйте позже.' },
+});
 
 export async function claimReferralPaid(referralId: string, data: { paid: boolean; paidAt?: Date; cost?: number }): Promise<boolean> { const result = await (prisma as any).referral.updateMany({ where: { id: referralId, paid: false }, data }); return result.count === 1; }
 
@@ -725,9 +735,17 @@ export function redactPartnerDashboardStats<T extends { recent?: object[] }>(
   return { ...stats, recent } as T;
 }
 
-diagnosticsRouter.post('/register', optionalAuth, async (req: AuthRequest, res) => {
+diagnosticsRouter.post('/register', diagnosticRegistrationLimiter, optionalAuth, async (req: AuthRequest, res) => {
+  const input = parseDiagnosticRegistrationRequest(req.body);
+  if (!input) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Укажите тип партнёра, название и корректный телефон или email. Проверьте длину полей.',
+    } satisfies ApiResponse);
+  }
+
   try {
-    const data = await svc.createRegistrationRequest({ ...req.body, userId: (req.user as any)?.id });
+    const data = await svc.createRegistrationRequest({ ...input, userId: (req.user as any)?.id });
     return res.json({ ok: true, data } satisfies ApiResponse);
   } catch (error) {
     console.error('[diagnostics] public partner registration failed', safeErrorKind(error));
