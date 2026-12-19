@@ -404,6 +404,9 @@ describe('diagnostics route contract', () => {
     expect(cashierRoute).toContain('await auditFromReq(req');
     expect(cashierRoute).toContain('await prisma.$transaction');
     expect(cashierRoute).toContain("hasPartnerScopedPermission(req.user, 'patients.read')");
+    expect(cashierRoute).toContain('return res.status(500)');
+    expect(cashierRoute).toContain('safeErrorKind(error)');
+    expect(cashierRoute).not.toContain('e.message');
 
     const labCashierStart = source.indexOf("diagnosticsRouter.post('/laboratories/:id/cashier/collect'");
     const labCashierEnd = source.indexOf("diagnosticsRouter.delete('/referrals/:id'", labCashierStart);
@@ -414,6 +417,9 @@ describe('diagnostics route contract', () => {
     expect(labCashierRoute).toContain('redactPartnerReferralForList');
     expect(labCashierRoute).toContain('canReadClinical: false');
     expect(labCashierRoute).toContain("hasPartnerScopedPermission(req.user, 'patients.read')");
+    expect(labCashierRoute).toContain('return res.status(500)');
+    expect(labCashierRoute).toContain('safeErrorKind(error)');
+    expect(labCashierRoute).not.toContain('e.message');
 
     const markPaidStart = source.indexOf("diagnosticsRouter.post('/referrals/:id/mark-paid'");
     const markPaidEnd = source.indexOf("diagnosticsRouter.post('/centers/:id/cashier/collect'", markPaidStart);
@@ -422,6 +428,9 @@ describe('diagnostics route contract', () => {
     expect(markPaidRoute).toContain('tx.referral.updateMany');
     expect(markPaidRoute).toContain("action: 'diagnostics.referral.mark_paid'");
     expect(markPaidRoute).toContain("hasPartnerScopedPermission(req.user, 'patients.read')");
+    expect(markPaidRoute).toContain('return res.status(500)');
+    expect(markPaidRoute).toContain('safeErrorKind(error)');
+    expect(markPaidRoute).not.toContain('e.message');
 
     const fileDeleteStart = source.indexOf("diagnosticsRouter.delete('/referral-files/:id'");
     const fileDeleteEnd = source.indexOf("diagnosticsRouter.post('/referrals/:id/comments'", fileDeleteStart);
