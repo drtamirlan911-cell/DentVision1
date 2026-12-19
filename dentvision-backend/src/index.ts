@@ -1069,14 +1069,22 @@ async function main() {
     console.warn('[SEED] Products seed failed (non-fatal):', err);
   }
 
-  // Rename Scandonest -> Мепивакаин 3% без эпинефрина (idempotent, existing rows)
+  // Rename only DentVision's own legacy catalogue item. Never rewrite a
+  // partner product with the same old display name.
   try {
-    const renamed = await prisma.$executeRawUnsafe(
-      `UPDATE "products" SET name = 'Мепивакаин 3% без эпинефрина' WHERE name = 'Scandonest'`
-    );
-    if (renamed) console.log(`[SEED] Renamed ${renamed} Scandonest -> Мепивакаин 3% без эпинефрина`);
+    const dentVisionSupplier = await prisma.supplier.findFirst({
+      where: { name: 'DentVision' },
+      select: { id: true },
+    });
+    if (dentVisionSupplier) {
+      const renamed = await prisma.product.updateMany({
+        where: { name: 'Scandonest', supplierId: dentVisionSupplier.id },
+        data: { name: 'Мепивакаин 3% без эпинефрина' },
+      });
+      if (renamed.count) console.log(`[SEED] Renamed ${renamed.count} DentVision Scandonest product(s) -> Мепивакаин 3% без эпинефрина`);
+    }
   } catch (err) {
-    console.warn('[SEED] Product rename failed (non-fatal):', err);
+    console.warn('[SEED] DentVision product rename failed (non-fatal):', err);
   }
 
   // Backfill starter catalog for existing suppliers with no products yet.

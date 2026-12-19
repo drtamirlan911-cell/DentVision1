@@ -2,6 +2,7 @@ import prisma from '../src/lib/prisma.js';
 import { randomUUID } from 'node:crypto';
 import { PRODUCT_PRESETS } from '../src/modules/shop/product-presets.seed.js';
 import { CLINICAL_CASES } from '../src/modules/school/academyContent.js';
+import { createOnlySeedRecord, productPresetIdentityWhere } from './lib/create-only-seed.js';
 
 if (process.env.NODE_ENV !== 'production') {
   throw new Error('bootstrap-production-catalog.ts is production-only');
@@ -28,42 +29,54 @@ async function ensureMarketplaceCatalog() {
   }
 
   let created = 0;
-  let updated = 0;
+  let preserved = 0;
+  let duplicateIdentityGroups = 0;
   for (const preset of PRODUCT_PRESETS) {
     const categoryId = categories.get(preset.categoryQuery) ?? null;
-    const existing = await prisma.product.findFirst({
-      where: { name: preset.name, manufacturer: preset.manufacturer },
+    // ProductPreset.manufacturer is the country. Product.manufacturer stores
+    // the brand, while Product.country stores the country. Match the exact
+    // platform-owned identity and never overwrite an existing commercial row.
+    const identity = productPresetIdentityWhere(preset);
+    const existing = await prisma.product.findMany({
+      where: identity,
       select: { id: true },
+      take: 2,
     });
-    const data = {
-      name: preset.name,
-      brand: preset.brand,
-      category: preset.categoryQuery,
-      categoryId,
-      price: preset.avgPrice,
-      stock: 0,
-      minStock: 0,
-      description: preset.description,
-      unit: preset.unit,
-      tags: preset.tags,
-      specs: preset.specs,
-      manufacturer: preset.brand,
-      country: preset.manufacturer,
-      currency: 'KZT',
-      ownBrand: true,
-      isActive: true,
-    };
-    if (existing) {
-      await prisma.product.update({ where: { id: existing.id }, data });
-      updated += 1;
-    } else {
-      await prisma.product.create({ data: { id: randomUUID(), ...data } });
-      created += 1;
+    if (existing.length > 0) {
+      preserved += 1;
+      if (existing.length > 1) {
+        duplicateIdentityGroups += 1;
+        console.warn(`[BOOTSTRAP] Duplicate platform product identity preserved: ${preset.name}`);
+      }
+      continue;
     }
+
+    await prisma.product.create({
+      data: {
+        id: randomUUID(),
+        name: preset.name,
+        brand: preset.brand,
+        category: preset.categoryQuery,
+        categoryId,
+        price: preset.avgPrice,
+        stock: 0,
+        minStock: 0,
+        description: preset.description,
+        unit: preset.unit,
+        tags: preset.tags,
+        specs: preset.specs,
+        manufacturer: preset.brand,
+        country: preset.manufacturer,
+        currency: 'KZT',
+        ownBrand: true,
+        isActive: true,
+      },
+    });
+    created += 1;
   }
   const totalProducts = await prisma.product.count({ where: { isActive: true } });
   const totalCategories = await prisma.shopCategory.count({ where: { isActive: true } });
-  console.log(`[BOOTSTRAP] Marketplace catalog: +${created}, updated ${updated}, active products ${totalProducts}, active categories ${totalCategories}`);
+  console.log(`[BOOTSTRAP] Marketplace catalog: +${created}, preserved ${preserved}, duplicate identity groups ${duplicateIdentityGroups}, active products ${totalProducts}, active categories ${totalCategories}`);
 }
 
 async function ensureAcademy() {
@@ -109,36 +122,30 @@ async function ensureAcademy() {
   }
 
   let coursesCreated = 0;
+  let coursesPreserved = 0;
   for (const clinicalCase of CLINICAL_CASES) {
     const title = `Кейс: ${clinicalCase.title}`;
-    const existing = await prisma.course.findFirst({ where: { academyId: academy.id, title }, select: { id: true } });
-    const course = existing
-      ? await prisma.course.update({
-          where: { id: existing.id },
-          data: {
-            description: clinicalCase.description,
-            author: clinicalCase.author,
-            category: clinicalCase.category,
-            price: 0,
-            format: 'course',
-            meta: { source: 'DentVision Academy OS', caseId: clinicalCase.id, tags: clinicalCase.tags },
-          },
-          select: { id: true },
-        })
-      : await prisma.course.create({
-          data: {
-            id: randomUUID(),
-            title,
-            description: clinicalCase.description,
-            author: clinicalCase.author,
-            category: clinicalCase.category,
-            price: 0,
-            format: 'course',
-            academyId: academy.id,
-            meta: { source: 'DentVision Academy OS', caseId: clinicalCase.id, tags: clinicalCase.tags },
-          },
-          select: { id: true },
-        });
+    const existing = await prisma.course.findFirst({
+      where: { academyId: academy.id, title },
+      select: { id: true },
+    });
+    const seeded = await createOnlySeedRecord(existing, () => prisma.course.create({
+      data: {
+        id: randomUUID(),
+        title,
+        description: clinicalCase.description,
+        author: clinicalCase.author,
+        category: clinicalCase.category,
+        price: 0,
+        format: 'course',
+        academyId: academy.id,
+        meta: { source: 'DentVision Academy OS', caseId: clinicalCase.id, tags: clinicalCase.tags },
+      },
+      select: { id: true },
+    }));
+    const course = seeded.record;
+    if (seeded.created) coursesCreated += 1;
+    else coursesPreserved += 1;
 
     const lesson = await prisma.lesson.findFirst({ where: { courseId: course.id, title: 'Клинический разбор' }, select: { id: true } });
     if (!lesson) {
@@ -153,12 +160,11 @@ async function ensureAcademy() {
         },
       });
     }
-    if (!existing) coursesCreated += 1;
   }
 
   const totalCourses = await prisma.course.count({ where: { academyId: academy.id } });
   const totalAcademies = await prisma.academy.count();
-  console.log(`[BOOTSTRAP] Academy: ${academy.id}; organization ${organization.id}; courses +${coursesCreated}, academy courses ${totalCourses}, academies ${totalAcademies}`);
+  console.log(`[BOOTSTRAP] Academy: ${academy.id}; courses +${coursesCreated}, preserved ${coursesPreserved}, academy courses ${totalCourses}, academies ${totalAcademies}`);
 }
 
 async function main() {
