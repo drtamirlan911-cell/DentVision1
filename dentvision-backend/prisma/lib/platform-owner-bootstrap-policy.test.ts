@@ -9,6 +9,10 @@ const superadminBootstrapScript = readFileSync(
   resolve(process.cwd(), 'dentvision-backend/prisma/bootstrap-production-superadmin.ts'),
   'utf8',
 );
+const permissionSeedScript = readFileSync(
+  resolve(process.cwd(), 'dentvision-backend/prisma/seed-permissions.ts'),
+  'utf8',
+);
 
 describe('platform owner bootstrap identity boundary', () => {
   it('creates a new dedicated owner when no configured account or competing owner exists', () => {
@@ -97,6 +101,16 @@ describe('platform owner bootstrap identity boundary', () => {
     expect(bootstrapScript).not.toMatch(/data:\s*\{\s*role:\s*'PLATFORM_OWNER'/);
   });
 
+  it('skips owner conflicts before any owner account or role mutation', () => {
+    const skipGuard = bootstrapScript.indexOf("if (decision.action === 'skip')");
+    const userCreation = bootstrapScript.indexOf('await prisma.user.create');
+    const ownerRoleMutation = bootstrapScript.indexOf("const ownerRole = await prisma.role.upsert");
+
+    expect(skipGuard).toBeGreaterThanOrEqual(0);
+    expect(userCreation).toBeGreaterThan(skipGuard);
+    expect(ownerRoleMutation).toBeGreaterThan(skipGuard);
+  });
+
   it('does not assign Super Admin permissions to a configured platform owner', () => {
     const ownerCollisionGuard = superadminBootstrapScript.indexOf("if (existing.role === 'PLATFORM_OWNER')");
     const roleMutation = superadminBootstrapScript.indexOf("const role = await prisma.role.upsert");
@@ -105,5 +119,12 @@ describe('platform owner bootstrap identity boundary', () => {
     expect(roleMutation).toBeGreaterThan(ownerCollisionGuard);
     expect(superadminBootstrapScript).toContain('Super Admin assignment skipped');
     expect(superadminBootstrapScript).not.toContain('prisma.user.update');
+  });
+
+  it('keeps the SUPERADMIN system role and its platform permission graph in the permission seed', () => {
+    expect(permissionSeedScript).toContain('const SUPERADMIN_ROLE');
+    expect(permissionSeedScript).toContain("key: 'superadmin'");
+    expect(permissionSeedScript).toContain('permissionKeys: ALL_PERMISSIONS');
+    expect(permissionSeedScript).toContain('...SUPERADMIN_ROLE');
   });
 });
