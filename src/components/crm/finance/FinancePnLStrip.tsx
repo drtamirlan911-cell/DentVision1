@@ -24,6 +24,8 @@ export function FinancePnLStrip({ money, revenue, expenses, payroll, profit, deb
   return (
     <motion.div
       className={`grid grid-cols-2 ${showPayroll && showProfit ? 'lg:grid-cols-5' : showPayroll || showProfit ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-3 mb-5`}
+      data-loading={loading ? 'true' : undefined}
+      aria-busy={Boolean(loading)}
       variants={stagger}
       initial="hidden"
       animate="show"
