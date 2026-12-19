@@ -1872,7 +1872,10 @@ diagnosticsRouter.post('/referrals/:id/mark-paid', requireReferralAccess(true), 
         }
       : { canReadClinical: true, canReadFinance: true, canReadFiles: true };
     return res.json({ ok: true, data: isPartnerReferral && data ? redactPartnerReferralForList(data, access) : data } satisfies ApiResponse);
-  } catch (e: any) { return res.status(400).json({ ok: false, error: e.message } satisfies ApiResponse); }
+  } catch (error) {
+    console.error('[diagnostics] referral payment marking failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось записать оплату по направлению' } satisfies ApiResponse);
+  }
 });
 diagnosticsRouter.post('/centers/:id/cashier/collect', async (req: AuthRequest, res: any) => {
   try {
@@ -1920,7 +1923,10 @@ diagnosticsRouter.post('/centers/:id/cashier/collect', async (req: AuthRequest, 
           canReadPatient: await hasPartnerScopedPermission(req.user, 'patients.read'),
       }) : null,
     } satisfies ApiResponse);
-  } catch (e: any) { return res.status(400).json({ ok: false, error: e.message } satisfies ApiResponse); }
+  } catch (error) {
+    console.error('[diagnostics] center cashier payment failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось записать оплату в кассе центра' } satisfies ApiResponse);
+  }
 });
 diagnosticsRouter.post('/laboratories/:id/cashier/collect', async (req: AuthRequest, res: any) => {
   try {
@@ -1954,7 +1960,10 @@ diagnosticsRouter.post('/laboratories/:id/cashier/collect', async (req: AuthRequ
           canReadPatient: await hasPartnerScopedPermission(req.user, 'patients.read'),
     }) : null;
     return res.json({ ok: true, data } satisfies ApiResponse);
-  } catch (e: any) { return res.status(400).json({ ok: false, error: e.message } satisfies ApiResponse); }
+  } catch (error) {
+    console.error('[diagnostics] laboratory cashier payment failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось записать оплату в кассе лаборатории' } satisfies ApiResponse);
+  }
 });
 diagnosticsRouter.delete('/referrals/:id', requireReferralAccess(), async (req: AuthRequest, res) => { try { await svc.deleteReferral(req.params.id, req.user!.id); return res.json({ ok: true }); } catch (e: any) { return res.status(400).json({ ok: false, error: e.message } satisfies ApiResponse); } });
 diagnosticsRouter.get('/referrals/:id/files/:fileId/download-url', requireReferralAccess(true), async (req: AuthRequest, res) => {
