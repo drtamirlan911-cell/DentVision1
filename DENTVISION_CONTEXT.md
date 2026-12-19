@@ -1275,3 +1275,13 @@ Release remains **NOT READY** until exact-HEAD checks pass, partner roles/branch
 - Do not modify or delete `backup/pr355-preserve-20261212` or the preserved PR #355 work.
 - Keep `main` unchanged until the release gates and manual acceptance are complete.
 - Continue on PR #369 unless a repository cross-check proves a different active implementation branch is required.
+
+
+
+## 2026-12-19 — Current privileged identity bootstrap checkpoint
+
+Current candidate is PR #372 on audit/commercial-readiness-20261219. Production startup previously allowed an existing SUPERADMIN account configured as PLATFORM_OWNER_EMAIL to be promoted to PLATFORM_OWNER and lose its platform Super Admin PersonRole. That behavior contradicted the required owner/operator separation.
+
+Candidate code now uses a fail-closed policy: create a new dedicated PLATFORM_OWNER only when the email is unused and no competing owner exists; reuse only an active PLATFORM_OWNER with no platform-scoped SUPERADMIN assignment. All other identity collisions are logged and skipped without mutation. The owner bootstrap no longer updates an existing user's role and no longer deletes Super Admin PersonRole assignments. SUPERADMIN remains present and operational.
+
+Regression policy tests and a source contract assertion were added. Operational acceptance is tracked as RB-043 / P0 and documented in docs/audits/OWNER_SUPERADMIN_SEPARATION_2026-12-19.md. This candidate change has not been applied to Production; no Render environment values, accounts, production data, secrets or deployments were accessed or modified. Keep main unchanged and preserve the PR #355 recovery ref. Release remains NOT READY.
