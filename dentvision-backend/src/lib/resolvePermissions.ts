@@ -19,6 +19,71 @@ function permissionKeysBlockedBy(permissionKey: string): string[] {
   return (ACTIONS_SATISFYING[action] || [action]).map((candidate) => `${domain}.${candidate}`);
 }
 
+export interface ScopedPermissionOverrides {
+  allowed: string[];
+  denied: string[];
+}
+
+function permissionKeySatisfiedBy(grantedKey: string, requiredKey: string): boolean {
+  if (grantedKey === requiredKey) return true;
+  const [grantedDomain, grantedAction, grantedExtra] = grantedKey.split('.');
+  const [requiredDomain, requiredAction, requiredExtra] = requiredKey.split('.');
+  if (!grantedDomain || !grantedAction || grantedExtra || !requiredDomain || !requiredAction || requiredExtra) return false;
+  return grantedDomain === requiredDomain
+    && (ACTIONS_SATISFYING[requiredAction] || [requiredAction]).includes(grantedAction);
+}
+
+export function permissionAllowedWithOverrides(
+  requiredKey: string,
+  baseAllowed: boolean,
+  overrides: ScopedPermissionOverrides,
+): boolean {
+  // DENY is always applied after role grants and ALLOW exceptions.
+  if (overrides.denied.some((key) => permissionKeysBlockedBy(key).includes(requiredKey))) return false;
+  if (baseAllowed) return true;
+  return overrides.allowed.some((key) => permissionKeySatisfiedBy(key, requiredKey));
+}
+
+async function loadScopedPermissionOverrides(personId: string, scopeId: string): Promise<ScopedPermissionOverrides> {
+  const overrides = await prisma.personPermissionOverride.findMany({
+    where: {
+      personId,
+      scopeType: 'organization',
+      scopeId,
+      scopeKey: `organization:${scopeId}`,
+      OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+    },
+    include: { permission: { select: { key: true } } },
+  });
+  const allowed = new Set<string>();
+  const denied = new Set<string>();
+  for (const override of overrides || []) {
+    const key = String(override.permission?.key || '');
+    if (!key) continue;
+    if (String(override.effect).toUpperCase() === 'DENY') denied.add(key);
+    else if (String(override.effect).toUpperCase() === 'ALLOW') allowed.add(key);
+  }
+  return { allowed: [...allowed], denied: [...denied] };
+}
+
+/**
+ * Load only the active, unexpired personal ALLOW/DENY exceptions for one
+ * organization. Partner-domain role permissions remain defined by the
+ * canonical partner role registry; this helper overlays the exceptions.
+ */
+export async function resolveUserPermissionOverrides(
+  userId: string,
+  scopeId: string,
+): Promise<ScopedPermissionOverrides> {
+  if (!userId || !scopeId) return { allowed: [], denied: [] };
+  const person = await prisma.person.findFirst({
+    where: { userId, organizationId: scopeId },
+    select: { id: true },
+  });
+  if (!person?.id) return { allowed: [], denied: [] };
+  return loadScopedPermissionOverrides(person.id, scopeId);
+}
+
 /**
  * Resolve one user's permissions in one access context.
  * The organization role is the baseline; personal ALLOW/DENY exceptions are
@@ -89,27 +154,10 @@ export async function resolveUserPermissionPolicy(
     if (scopeId) {
       // A failure to read the override table propagates; silently dropping a
       // denial would restore broader permissions inherited from the role.
-      const overrides = await prisma.personPermissionOverride.findMany({
-        where: {
-          personId: person.id,
-          scopeType: 'organization',
-          scopeId,
-          scopeKey: `organization:${scopeId}`,
-          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-        },
-        include: { permission: { select: { key: true } } },
-      });
-      const allows: string[] = [];
-      const denials: string[] = [];
-      for (const override of overrides || []) {
-        const key = String(override.permission?.key || '');
-        if (!key) continue;
-        if (String(override.effect).toUpperCase() === 'DENY') denials.push(key);
-        else if (String(override.effect).toUpperCase() === 'ALLOW') allows.push(key);
-      }
-      for (const key of allows) permissions.add(key);
+      const overrides = await loadScopedPermissionOverrides(person.id, scopeId);
+      for (const key of overrides.allowed) permissions.add(key);
       // Denials are applied last so a narrower DENY wins over any higher ALLOW.
-      for (const key of denials) {
+      for (const key of overrides.denied) {
         for (const blockedKey of permissionKeysBlockedBy(key)) {
           permissions.delete(blockedKey);
           denied.add(blockedKey);
