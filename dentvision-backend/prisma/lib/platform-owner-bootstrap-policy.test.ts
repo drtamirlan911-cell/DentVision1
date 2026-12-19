@@ -1,0 +1,95 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { resolvePlatformOwnerBootstrapDecision } from './platform-owner-bootstrap-policy.js';
+
+const scriptPath = resolve(process.cwd(), 'dentvision-backend/prisma/bootstrap-production-platform-owner.ts');
+const bootstrapScript = readFileSync(scriptPath, 'utf8');
+
+describe('platform owner bootstrap identity boundary', () => {
+  it('creates a new dedicated owner when no configured account or competing owner exists', () => {
+    expect(resolvePlatformOwnerBootstrapDecision({
+      existingUserRole: null,
+      existingUserIsActive: null,
+      hasPlatformSuperadminBinding: false,
+      anotherOwnerExists: false,
+    })).toEqual({ action: 'create' });
+  });
+
+  it('reuses only an active dedicated PLATFORM_OWNER identity', () => {
+    expect(resolvePlatformOwnerBootstrapDecision({
+      existingUserRole: 'PLATFORM_OWNER',
+      existingUserIsActive: true,
+      hasPlatformSuperadminBinding: false,
+      anotherOwnerExists: false,
+    })).toEqual({ action: 'reuse' });
+  });
+
+  it('never promotes the Super Admin operator account into the platform owner', () => {
+    const decision = resolvePlatformOwnerBootstrapDecision({
+      existingUserRole: 'SUPERADMIN',
+      existingUserIsActive: true,
+      hasPlatformSuperadminBinding: true,
+      anotherOwnerExists: false,
+    });
+
+    expect(decision.action).toBe('skip');
+    expect(decision).toMatchObject({
+      reason: expect.stringContaining('will not convert an existing identity'),
+    });
+  });
+
+  it.each(['OWNER', 'ADMIN', 'MANAGER', 'DOCTOR', 'ASSISTANT'])(
+    'does not convert an existing %s account into the platform owner',
+    (role) => {
+      expect(resolvePlatformOwnerBootstrapDecision({
+        existingUserRole: role,
+        existingUserIsActive: true,
+        hasPlatformSuperadminBinding: false,
+        anotherOwnerExists: false,
+      }).action).toBe('skip');
+    },
+  );
+
+  it('does not reactivate an inactive platform owner during startup', () => {
+    expect(resolvePlatformOwnerBootstrapDecision({
+      existingUserRole: 'PLATFORM_OWNER',
+      existingUserIsActive: false,
+      hasPlatformSuperadminBinding: false,
+      anotherOwnerExists: false,
+    }).action).toBe('skip');
+  });
+
+  it('does not silently remove a platform Super Admin assignment from the owner identity', () => {
+    const decision = resolvePlatformOwnerBootstrapDecision({
+      existingUserRole: 'PLATFORM_OWNER',
+      existingUserIsActive: true,
+      hasPlatformSuperadminBinding: true,
+      anotherOwnerExists: false,
+    });
+
+    expect(decision.action).toBe('skip');
+    expect(decision).toMatchObject({
+      reason: expect.stringContaining('will not remove or rewrite it'),
+    });
+  });
+
+  it('does not create or reuse a second platform owner implicitly', () => {
+    for (const existingUserRole of [null, 'PLATFORM_OWNER']) {
+      expect(resolvePlatformOwnerBootstrapDecision({
+        existingUserRole,
+        existingUserIsActive: existingUserRole ? true : null,
+        hasPlatformSuperadminBinding: false,
+        anotherOwnerExists: true,
+      }).action).toBe('skip');
+    }
+  });
+
+  it('keeps the production script fail-closed and contains no Super Admin role mutation', () => {
+    expect(bootstrapScript).toContain('resolvePlatformOwnerBootstrapDecision');
+    expect(bootstrapScript).toContain('prisma.personRole.findFirst');
+    expect(bootstrapScript).not.toContain('prisma.user.update');
+    expect(bootstrapScript).not.toContain('prisma.personRole.deleteMany');
+    expect(bootstrapScript).not.toMatch(/data:\s*\{\s*role:\s*'PLATFORM_OWNER'/);
+  });
+});
