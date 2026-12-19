@@ -1467,6 +1467,43 @@ test.describe('Partner operational lifecycle', () => {
       lastName: 'Radiologist',
     });
     expect(clinicReferral.result.versions[1].signer.id).toBe(centerRadiologistId);
+
+    const cashierCollection = await api.post(
+      `${BASE}/api/diagnostics/centers/${centerId}/cashier/collect`,
+      { headers: auth(centerOwnerToken), data: { referralId: referral.id, cost: 1250 } },
+    );
+    const cashierBody = await cashierCollection.json();
+    expect(cashierCollection.status(), JSON.stringify(cashierBody)).toBe(200);
+    expect(cashierBody.data.id).toBe(referral.id);
+    expect(cashierBody.data.patientId).toBeUndefined();
+    expect(cashierBody.data.patientIin).toBeUndefined();
+    expect(cashierBody.data.result).toBeUndefined();
+
+    const persistedPayment = await prisma.referral.findUnique({
+      where: { id: referral.id },
+      select: { paid: true, cost: true },
+    });
+    expect(persistedPayment?.paid).toBe(true);
+    expect(Number(persistedPayment?.cost)).toBe(1250);
+
+    const paymentAuditCount = await prisma.auditLog.count({
+      where: {
+        action: 'diagnostics.center.cashier.collect',
+        entity: 'referral',
+        entityId: referral.id,
+        userId: centerOwnerId,
+      },
+    });
+    expect(paymentAuditCount).toBe(1);
+
+    const duplicateCollection = await api.post(
+      `${BASE}/api/diagnostics/centers/${centerId}/cashier/collect`,
+      { headers: auth(centerOwnerToken), data: { referralId: referral.id, cost: 1250 } },
+    );
+    expect(duplicateCollection.status(), await duplicateCollection.text()).toBe(409);
+    expect(await prisma.auditLog.count({
+      where: { action: 'diagnostics.center.cashier.collect', entityId: referral.id },
+    })).toBe(1);
   });
 
   test('RB-037: clinic diagnostic confirmation and signing are doctor-only', async () => {
