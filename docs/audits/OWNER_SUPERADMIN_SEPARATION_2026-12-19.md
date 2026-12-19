@@ -52,3 +52,9 @@ Before closing RB-043:
 This is a code and policy correction in the PR #372 candidate. It is not proof that Production environment values are correct, that the correct owner account already exists, or that a production deployment has applied the change. No production account, database row, secret, or deployment was changed while preparing this candidate.
 
 **Release remains NOT READY until RB-043 and all other P0/P1 gates are verified.**
+
+
+
+## Role registry preservation
+
+The permission seed continues to define the SUPERADMIN system role with the full platform operator permission graph. A source-contract regression test asserts that the role definition remains included in the seed list. The owner bootstrap does not delete that role or its platform PersonRole assignments.
