@@ -114,3 +114,14 @@ PR #372 now targets `main` as a draft replacement candidate for #370. This follo
 - Settlement generation now parses persisted Referral Decimal amounts directly into minor units; no Number multiplication is used to derive the gross amount. Added unit tests for decimal-to-tiyn conversion and rejection of sub-tiyn values.
 - Added contract and E2E coverage for cashier transaction audit, duplicate-payment conflict, PHI projection, and invalid sub-tiyn input. Exact-head CI is required before treating these tests as passed.
 - No production settings, database rows, PHI, provider payments, or deployments were changed. Android APK/device acceptance remains deferred by request. Release remains NOT READY.
+
+
+## 2026-12-19 — Partner billing permission enforcement
+
+- Found and removed a role-title authorization shortcut in diagnostic partner billing: a laboratory manager title could pass a cashier guard even though the canonical `MEDICAL_LAB_MANAGER` role carries `billing.read`, not `billing.manage`.
+- `canManagePartnerBilling` now delegates to the same scoped `billing.manage` permission gate used by other partner actions.
+- Extended the shared IAM resolver with a scoped helper for active, unexpired organization-level personal overrides. Partner rights remain based on the canonical partner role registry; explicit personal `ALLOW` can add a scoped right, while `DENY` wins over inherited grants and `ALLOW` using the same action hierarchy as the core permission resolver.
+- Diagnostic-center access continues through its dedicated active-context resolver, which already applies its effective per-person permissions.
+- Added unit coverage for scoped override loading, ALLOW, DENY, and DENY-over-ALLOW precedence; route-contract checks that cashier authorization no longer uses job-title suffixes; role coverage proving Medical Lab Manager cannot collect payments by title alone.
+- Added a full E2E finance-gate scenario: medical-lab manager receives 403 without billing.manage; explicit ALLOW lets the request reach the referral lookup (404 for the deliberately absent ID); switching the same override to DENY restores 403; the temporary override is deleted in `finally`; Medical Lab Finance role passes the authorization gate (404 for the absent ID).
+- These tests are candidate evidence only until exact-HEAD CI/E2E completes. RB-035 remains OPEN; the full route/role/tenant/branch/session authorization matrix is not yet certified. Release remains NOT READY.
