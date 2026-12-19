@@ -403,6 +403,7 @@ describe('diagnostics route contract', () => {
     expect(cashierRoute).toContain("action: 'diagnostics.center.cashier.collect'");
     expect(cashierRoute).toContain('await auditFromReq(req');
     expect(cashierRoute).toContain('await prisma.$transaction');
+    expect(cashierRoute).toContain("hasPartnerScopedPermission(req.user, 'patients.read')");
 
     const labCashierStart = source.indexOf("diagnosticsRouter.post('/laboratories/:id/cashier/collect'");
     const labCashierEnd = source.indexOf("diagnosticsRouter.delete('/referrals/:id'", labCashierStart);
@@ -412,6 +413,7 @@ describe('diagnostics route contract', () => {
     expect(labCashierRoute).toContain('await auditFromReq(req');
     expect(labCashierRoute).toContain('redactPartnerReferralForList');
     expect(labCashierRoute).toContain('canReadClinical: false');
+    expect(labCashierRoute).toContain("hasPartnerScopedPermission(req.user, 'patients.read')");
 
     const markPaidStart = source.indexOf("diagnosticsRouter.post('/referrals/:id/mark-paid'");
     const markPaidEnd = source.indexOf("diagnosticsRouter.post('/centers/:id/cashier/collect'", markPaidStart);
@@ -419,6 +421,7 @@ describe('diagnostics route contract', () => {
     expect(markPaidRoute).toContain('await prisma.$transaction');
     expect(markPaidRoute).toContain('tx.referral.updateMany');
     expect(markPaidRoute).toContain("action: 'diagnostics.referral.mark_paid'");
+    expect(markPaidRoute).toContain("hasPartnerScopedPermission(req.user, 'patients.read')");
 
     const fileDeleteStart = source.indexOf("diagnosticsRouter.delete('/referral-files/:id'");
     const fileDeleteEnd = source.indexOf("diagnosticsRouter.post('/referrals/:id/comments'", fileDeleteStart);
