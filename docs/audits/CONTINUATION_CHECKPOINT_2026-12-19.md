@@ -125,3 +125,15 @@ PR #372 now targets `main` as a draft replacement candidate for #370. This follo
 - Added unit coverage for scoped override loading, ALLOW, DENY, and DENY-over-ALLOW precedence; route-contract checks that cashier authorization no longer uses job-title suffixes; role coverage proving Medical Lab Manager cannot collect payments by title alone.
 - Added a full E2E finance-gate scenario: medical-lab manager receives 403 without billing.manage; explicit ALLOW lets the request reach the referral lookup (404 for the deliberately absent ID); switching the same override to DENY restores 403; the temporary override is deleted in `finally`; Medical Lab Finance role passes the authorization gate (404 for the absent ID).
 - These tests are candidate evidence only until exact-HEAD CI/E2E completes. RB-035 remains OPEN; the full route/role/tenant/branch/session authorization matrix is not yet certified. Release remains NOT READY.
+
+
+## 2026-12-19 — Shared diagnostic cashier scope regression coverage
+
+- The shared `/referrals/:id/mark-paid` handler serves three workspace types. It now distinguishes the exact active context instead of applying one partner policy to every caller:
+  - diagnostic center: active center access must include `diagnostics.read` and `billing.manage`;
+  - laboratory: exact active laboratory context plus canonical partner `billing.manage`, including scoped personal ALLOW/DENY;
+  - clinic: active clinic access plus clinic-scoped `diagnostics.read` and `billing.manage`.
+- The compare-and-set inside the payment transaction always includes the originally resolved `clinicId`, plus the matching `centerId` / `labId` where applicable. The payment cannot be committed against a referral whose ownership scope changed after authorization.
+- Non-SUPERADMIN responses are now projected through explicit clinic/partner permissions. Billing-only access does not implicitly grant `medical.read`, `patients.read`, or `files.read`.
+- Added a dedicated clinic-only E2E regression: a synthetic referral with no center/lab is created in E2E Clinic A, clinic owner collects the exact decimal amount, persisted scope/payment and single audit record are checked, duplicate collection must return 409, then the fixture referral and its audit rows are deleted in `finally`.
+- This complements the partner cashier E2E scenarios and guards against breaking clinic cashiers while hardening partner permissions. Exact-head CI remains required. RB-035 and release readiness remain OPEN / NOT READY.
