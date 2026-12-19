@@ -56,16 +56,12 @@ const MATRIX: Record<string, RoleMatrixRow> = {
     settings:     ['manage'],
     analytics:    ['read'],
     diagnostics:  ['read', 'write'],
-    // `academy.manage` is platform-wide governance over the Academy/Lecturer
-    // registry (academy.routes.ts creates/edits/deletes Academy records and
-    // runs the lecturer expert-verification pipeline with no clinic scoping
-    // anywhere in that router — its own file comment says this permission is
-    // meant to mean "platform / SUPERADMIN today"). A clinic OWNER has no
-    // legitimate reason to touch another academy's registry; the DB-seeded
-    // Person/Role graph already scopes `academy.manage` to a dedicated
-    // `lecturer` role only (prisma/seed-permissions.ts), never to OWNER/ADMIN
-    // — this hardcoded fallback matrix was the one place still over-granting
-    // it. `academy.read` (browsing/buying in the marketplace) is unaffected.
+    // Academy registry mutations and lecturer verification are platform-wide
+    // governance operations guarded by academy.manage. Academy owners and
+    // invited lecturers use their separate organization-scoped workflows;
+    // their membership roles must never carry academy.manage. SUPERADMIN keeps
+    // the global governance capability; academy.read remains available for
+    // marketplace browsing and learning content.
     academy:      ['read'],
     shop:         ['manage'],
     community:    ['read', 'write'],

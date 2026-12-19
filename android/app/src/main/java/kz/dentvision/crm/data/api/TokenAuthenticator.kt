@@ -59,7 +59,7 @@ class TokenAuthenticator(
         }
 
         if (responseCount > 1) {
-            session.clear()
+            session.clearBlocking()
             onSessionLost()
             return@synchronized null
         }
@@ -88,7 +88,7 @@ class TokenAuthenticator(
         }.getOrNull()
 
         if (refreshed == null) {
-            session.clear()
+            session.clearBlocking()
             onSessionLost()
             return@synchronized null
         }

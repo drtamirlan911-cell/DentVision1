@@ -1,8 +1,9 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   getPersonalWorkspaceHomeTarget,
   getWorkspaceHomeTarget,
-  getDiagnosticsSettingsRedirect,
   getWorkspaceNavigationGroups,
   getWorkspaceTypeLabel,
   isAcademyOwnerRole,
@@ -144,24 +145,15 @@ describe('receptionist workspace navigation', () => {
   })
 })
 
-describe('diagnostics settings deep-link routing', () => {
-  it('returns diagnostic-centre owners to their own operational workspace', () => {
-    expect(getDiagnosticsSettingsRedirect({ scopeType: 'DIAGNOSTIC_CENTER', roleKey: 'diagnostic_owner' }))
-      .toBe('/diagnostics/center?tab=worklist')
-  })
-
-  it('preserves the distinct medical and dental laboratory workspace context', () => {
-    expect(getDiagnosticsSettingsRedirect({ scopeType: 'LABORATORY', roleKey: 'medical_lab_owner' }))
-      .toBe('/diagnostics/lab?workspace=medical-lab')
-    expect(getDiagnosticsSettingsRedirect({ scopeType: 'LABORATORY', roleKey: 'dental_lab_owner' }))
-      .toBe('/diagnostics/lab?workspace=dental-lab')
-    expect(getDiagnosticsSettingsRedirect({ scopeType: 'LABORATORY', roleKey: 'laboratory_owner' }))
-      .toBe('/diagnostics/lab')
-  })
-
-  it('keeps clinic settings on the clinic-owned route', () => {
-    expect(getDiagnosticsSettingsRedirect({ scopeType: 'CLINIC', roleKey: 'clinic.owner' })).toBeNull()
-    expect(getDiagnosticsSettingsRedirect({ scopeType: null })).toBeNull()
+describe('partner diagnostics settings screen', () => {
+  it('renders the active organization profile instead of redirecting to a work queue', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/pages/diagnostics/DiagnosticSettings.tsx'), 'utf8')
+    expect(source).toContain('PARTNER_WORKSPACE_SCOPES')
+    expect(source).toContain('api.getMyOrganization()')
+    expect(source).toContain('api.updateMyOrganization(')
+    expect(source).toContain('Профиль организации')
+    expect(source).not.toContain('getDiagnosticsSettingsRedirect')
+    expect(source).not.toContain('<Navigate')
   })
 })
 
@@ -578,7 +570,8 @@ describe('role-aware workspace navigation', () => {
     const owner = getWorkspaceNavigationGroups('LABORATORY', 'medical_lab_owner').flatMap((entry) => entry.items)
     expect(technician.map((entry) => entry.id)).toEqual(['orders'])
     expect(finance.map((entry) => entry.id)).toEqual(['finance'])
-    expect(owner.map((entry) => entry.id)).toEqual(['orders', 'finance', 'team'])
+    expect(owner.map((entry) => entry.id)).toEqual(['orders', 'finance', 'team', 'diagnostics-settings'])
+    expect(owner.find((entry) => entry.id === 'diagnostics-settings')?.path).toBe('/diagnostics/settings')
   })
 
   it('exposes the shared staff workspace only to medical-lab management roles with staff.read', () => {
@@ -742,6 +735,36 @@ describe('workspace type labels', () => {
 })
 
 
+describe('partner organization settings navigation', () => {
+  it.each([
+    ['DIAGNOSTIC_CENTER', 'diagnostic_owner'],
+    ['DIAGNOSTIC_CENTER', 'diagnostic_admin'],
+    ['LABORATORY', 'medical_lab_owner'],
+    ['LABORATORY', 'medical_lab_admin'],
+    ['LABORATORY', 'dental_lab_owner'],
+    ['LABORATORY', 'dental_lab_admin'],
+  ])('shows organization settings to owners and admins of %s / %s', (scope, role) => {
+    const items = getWorkspaceNavigationGroups(scope, role).flatMap((entry) => entry.items)
+    expect(items.some((item) =>
+      item.id === 'diagnostics-settings'
+      && item.page === 'diagnostics-settings'
+      && item.path === '/diagnostics/settings',
+    )).toBe(true)
+  })
+
+  it.each([
+    ['DIAGNOSTIC_CENTER', 'diagnostic_manager'],
+    ['DIAGNOSTIC_CENTER', 'diagnostic_operator'],
+    ['LABORATORY', 'medical_lab_technician'],
+    ['LABORATORY', 'medical_lab_reception'],
+    ['LABORATORY', 'dental_lab_manager'],
+    ['LABORATORY', 'dental_technician'],
+  ])('does not show organization settings to operational staff %s / %s', (scope, role) => {
+    const items = getWorkspaceNavigationGroups(scope, role).flatMap((entry) => entry.items)
+    expect(items.some((item) => item.id === 'diagnostics-settings')).toBe(false)
+  })
+})
+
 describe('diagnostic partner settings navigation', () => {
   it.each(['diagnostic_owner', 'diagnostic_admin'])('does not expose clinic-only settings to %s', (role) => {
     const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', role).flatMap((entry) => entry.items)
@@ -756,5 +779,17 @@ describe('diagnostic manager team navigation', () => {
   it('shows the staff section to diagnostic managers who have staff.read', () => {
     const items = getWorkspaceNavigationGroups('DIAGNOSTIC_CENTER', 'diagnostic_manager').flatMap((group) => group.items)
     expect(items.some((item) => item.id === 'team' && item.path === '/diagnostics/workspace?tab=team')).toBe(true)
+  })
+})
+
+
+describe('canonical dental-lab route compatibility', () => {
+  it('keeps the legacy root route as a single redirect to the scoped laboratory workspace', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/index.tsx'), 'utf8')
+    const matches = [...source.matchAll(/<Route path="dental-lab"[^>]*>/g)]
+
+    expect(matches).toHaveLength(1)
+    expect(matches[0]?.[0]).toContain('Navigate to="/diagnostics/lab?workspace=dental-lab"')
+    expect(source).toContain('<Route path="lab" element={<RequireWorkspaceScope scopeType="LABORATORY">')
   })
 })

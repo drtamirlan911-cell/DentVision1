@@ -97,6 +97,7 @@ test.describe('Partner operational lifecycle', () => {
   let medicalLabOriginalEcosystemVisible: boolean | null = null;
   let dentalLabOwnerToken = '';
   let fixtureDentalLabId = '';
+  let fixtureDentalLabOrganizationId = '';
   let fixtureAlternativeDentalLabId = '';
   let alternativeDentalLabOwnerToken = '';
   let dentalTechnicianId = '';
@@ -340,6 +341,25 @@ test.describe('Partner operational lifecycle', () => {
     const medicalFinance = await createMedicalLabRole('finance', 'medical_lab_finance');
     medicalLabFinanceToken = medicalFinance.token;
 
+    const medicalLabTeam = await api.get(`${BASE}/api/lab-orders/medical-laboratory/team`, { headers: auth(labOwnerToken) });
+    expect(medicalLabTeam.status(), await medicalLabTeam.text()).toBe(200);
+    const medicalLabTeamRows = (await medicalLabTeam.json()).data || [];
+    expect(medicalLabTeamRows.some((member: any) => member.userId === labOwnerId && member.isOwner === true)).toBe(true);
+
+    const superadminMedicalLabTeam = await api.get(
+      `${BASE}/api/lab-orders/medical-laboratory/team?organizationId=${encodeURIComponent(fixtureLabOrganizationId)}`,
+      { headers: auth(superadminToken) },
+    );
+    expect(superadminMedicalLabTeam.status(), await superadminMedicalLabTeam.text()).toBe(200);
+    const superadminMedicalLabRows = (await superadminMedicalLabTeam.json()).data || [];
+    expect(superadminMedicalLabRows.some((member: any) => member.userId === labOwnerId && member.isOwner === true)).toBe(true);
+
+    const foreignMedicalLabTeam = await api.get(
+      `${BASE}/api/lab-orders/medical-laboratory/team?organizationId=${encodeURIComponent(fixtureLabOrganizationId)}`,
+      { headers: auth(ownerToken) },
+    );
+    expect(foreignMedicalLabTeam.status()).toBe(403);
+
     const dentalLabOwner = await createTestUser({ email: `dental-lab-owner-${Date.now()}@test.dentvision`, firstName: 'Dental Lab', lastName: 'Owner' });
     const dentalLabBaseToken = await login(api, dentalLabOwner.email);
     const dentalLabOnboard = await api.post(`${BASE}/api/organizations/self-service`, {
@@ -356,6 +376,7 @@ test.describe('Partner operational lifecycle', () => {
     expect(dentalLabClaims.role).toBe('DENTAL_LAB_OWNER');
     expect(dentalLabClaims.organizationType).toBe('LABORATORY');
     expect(dentalLabClaims.organizationId).toBeTruthy();
+    fixtureDentalLabOrganizationId = dentalLabClaims.organizationId!;
     // Synthetic E2E database only: mirror the canonical approved state after
     // owner and platform signatures. Production approval remains enforced by
     // the organization verification endpoint and its published legal documents.
@@ -904,6 +925,21 @@ test.describe('Partner operational lifecycle', () => {
       expect.objectContaining({ userId: operatorUser.id, role: 'operator' }),
       expect.objectContaining({ userId: centerRadiologistId, role: 'radiologist' }),
     ]));
+    expect(staffRows.some((member: any) => member.isOwner === true)).toBe(true);
+
+    const superadminCenterStaffList = await api.get(
+      `${BASE}/api/diagnostics/centers/${fixtureCenterId}/worklist/staff`,
+      { headers: auth(superadminToken) },
+    );
+    expect(superadminCenterStaffList.status(), await superadminCenterStaffList.text()).toBe(200);
+    const superadminCenterStaffRows = (await superadminCenterStaffList.json()).data || [];
+    expect(superadminCenterStaffRows.some((member: any) => member.isOwner === true)).toBe(true);
+
+    const foreignCenterStaffList = await api.get(
+      `${BASE}/api/diagnostics/centers/${fixtureCenterId}/worklist/staff`,
+      { headers: auth(ownerToken) },
+    );
+    expect(foreignCenterStaffList.status()).toBe(403);
 
     const radiologistCannotReadFullStaffList = await api.get(
       `${BASE}/api/diagnostics/centers/${centerId}/worklist/staff`,
@@ -940,6 +976,85 @@ test.describe('Partner operational lifecycle', () => {
       radiologist: { user: { id: centerRadiologistId } },
     });
 
+    // A second active branch must not inherit this referral merely because
+    // it belongs to the same diagnostic center. The existing assignment to the
+    // first branch's operator remains the authorized branch boundary.
+    const secondaryBranch = await prisma.branch.create({
+      data: {
+        id: randomUUID(),
+        organizationId: centerOrganization!.id,
+        code: `E2E-${randomUUID().slice(0, 8)}`,
+        name: 'E2E Secondary Diagnostic Branch',
+        city: 'Тараз',
+        active: true,
+        isDefault: false,
+      },
+    });
+    // Super Admin selects a diagnostic centre from the legacy catalogue ID,
+    // while branch records are keyed by the canonical Organization ID.
+    const legacyIdBranchDirectory = await api.get(
+      `${BASE}/api/branches?organizationId=${encodeURIComponent(centerId)}`,
+      { headers: auth(superadminToken) },
+    );
+    expect(legacyIdBranchDirectory.status(), await legacyIdBranchDirectory.text()).toBe(200);
+    const legacyIdBranches = (await legacyIdBranchDirectory.json()).data || [];
+    expect(legacyIdBranches.map((branch: any) => branch.id)).toContain(secondaryBranch.id);
+
+    const canonicalIdBranchDirectory = await api.get(
+      `${BASE}/api/branches?organizationId=${encodeURIComponent(centerOrganization!.id)}`,
+      { headers: auth(superadminToken) },
+    );
+    expect(canonicalIdBranchDirectory.status(), await canonicalIdBranchDirectory.text()).toBe(200);
+    const canonicalIdBranches = (await canonicalIdBranchDirectory.json()).data || [];
+    expect(canonicalIdBranches.map((branch: any) => branch.id)).toContain(secondaryBranch.id);
+
+    const secondaryManagerUser = await createTestUser({
+      email: `diagnostic-manager-secondary-${randomUUID()}@test.dentvision`,
+      firstName: 'E2E',
+      lastName: 'Secondary Manager',
+      role: 'STUDENT' as any,
+    });
+    const secondaryManagerInvite = await api.post(`${BASE}/api/iam/invitations`, {
+      headers: auth(centerOwnerToken),
+      data: { organizationId: centerOrganization!.id, role: 'manager', email: secondaryManagerUser.email },
+    });
+    expect(secondaryManagerInvite.status(), await secondaryManagerInvite.text()).toBe(201);
+    const secondaryManagerCode = (await secondaryManagerInvite.json()).data.code;
+    const secondaryManagerBaseToken = await login(api, secondaryManagerUser.email);
+    const secondaryManagerJoin = await api.post(`${BASE}/api/iam/join-by-invite`, {
+      headers: auth(secondaryManagerBaseToken),
+      data: { code: secondaryManagerCode },
+    });
+    expect(secondaryManagerJoin.status(), await secondaryManagerJoin.text()).toBe(201);
+    const secondaryManagerPerson = await prisma.person.findFirst({
+      where: { userId: secondaryManagerUser.id, organizationId: centerOrganization!.id },
+      select: { id: true },
+    });
+    expect(secondaryManagerPerson?.id).toBeTruthy();
+    await prisma.branchMember.deleteMany({ where: { personId: secondaryManagerPerson!.id } });
+    await prisma.branchMember.create({
+      data: { id: randomUUID(), personId: secondaryManagerPerson!.id, branchId: secondaryBranch.id, active: true },
+    });
+    const secondaryContextsRes = await api.get(`${BASE}/api/iam/me/contexts`, {
+      headers: auth(secondaryManagerBaseToken),
+    });
+    expect(secondaryContextsRes.status()).toBe(200);
+    const secondaryContexts = (await secondaryContextsRes.json()).data?.contexts || [];
+    const secondaryContext = secondaryContexts.find(
+      (item: any) => item.scopeType === 'DIAGNOSTIC_CENTER' && item.organizationId === centerOrganization!.id,
+    );
+    expect(secondaryContext?.roleKey).toBe('diagnostic_manager');
+    const secondarySwitch = await api.post(`${BASE}/api/iam/switch-context`, {
+      headers: auth(secondaryManagerBaseToken),
+      data: {
+        scopeType: secondaryContext.scopeType,
+        scopeId: secondaryContext.scopeId,
+        branchId: secondaryBranch.id,
+      },
+    });
+    expect(secondarySwitch.status(), await secondarySwitch.text()).toBe(200);
+    const secondaryManagerToken = (await secondarySwitch.json()).data.accessToken as string;
+
     const operatorOperationalDetail = await api.get(
       `${BASE}/api/diagnostics/centers/${centerId}/worklist/${referral.id}`,
       { headers: auth(operatorScopedToken) },
@@ -957,6 +1072,93 @@ test.describe('Partner operational lifecycle', () => {
       canReadClinical: false,
       canReadFiles: true,
     });
+
+    const secondaryBranchCannotReadReferral = await api.get(
+      `${BASE}/api/diagnostics/centers/${centerId}/worklist/${referral.id}`,
+      { headers: auth(secondaryManagerToken) },
+    );
+    expect(secondaryBranchCannotReadReferral.status()).toBe(404);
+    const secondaryBranchCannotReadDirectReferral = await api.get(
+      `${BASE}/api/diagnostics/referrals/${referral.id}`,
+      { headers: auth(secondaryManagerToken) },
+    );
+    expect(secondaryBranchCannotReadDirectReferral.status()).toBe(404);
+
+    const secondaryBranchCannotAdvanceReferral = await api.post(
+      `${BASE}/api/diagnostics/referrals/${referral.id}/status`,
+      { headers: auth(secondaryManagerToken), data: { status: 'CANCELLED', reason: 'Wrong branch access' } },
+    );
+    expect(secondaryBranchCannotAdvanceReferral.status()).toBe(404);
+
+    const secondaryBranchCannotMarkPaid = await api.post(
+      `${BASE}/api/diagnostics/referrals/${referral.id}/mark-paid`,
+      { headers: auth(secondaryManagerToken), data: { cost: 1000 } },
+    );
+    expect(secondaryBranchCannotMarkPaid.status()).toBe(404);
+
+    const secondaryBranchWorklist = await api.get(
+      `${BASE}/api/diagnostics/centers/${centerId}/worklist`,
+      { headers: auth(secondaryManagerToken) },
+    );
+    expect(secondaryBranchWorklist.status()).toBe(200);
+    expect((await secondaryBranchWorklist.json()).data.items).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: referral.id })]),
+    );
+    const secondaryBranchReferralCatalog = await api.get(
+      `${BASE}/api/diagnostics/referrals?centerId=${centerId}`,
+      { headers: auth(secondaryManagerToken) },
+    );
+    expect(secondaryBranchReferralCatalog.status()).toBe(200);
+    expect((await secondaryBranchReferralCatalog.json()).data.items).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: referral.id })]),
+    );
+
+    const centerOwnerDashboard = await api.get(
+      `${BASE}/api/diagnostics/dashboard?centerId=${centerId}`,
+      { headers: auth(centerOwnerToken) },
+    );
+    expect(centerOwnerDashboard.status()).toBe(200);
+    const ownerStats = (await centerOwnerDashboard.json()).data;
+    const secondaryBranchDashboard = await api.get(
+      `${BASE}/api/diagnostics/dashboard?centerId=${centerId}`,
+      { headers: auth(secondaryManagerToken) },
+    );
+    expect(secondaryBranchDashboard.status()).toBe(200);
+    const secondaryStats = (await secondaryBranchDashboard.json()).data;
+    expect(secondaryStats.recent).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: referral.id })]),
+    );
+    expect(ownerStats.total).toBeGreaterThan(secondaryStats.total);
+
+    const secondaryBranchCannotReassignReferral = await api.patch(
+      `${BASE}/api/diagnostics/centers/${centerId}/worklist/${referral.id}/assignees`,
+      { headers: auth(secondaryManagerToken), data: { operatorUserId: secondaryManagerUser.id } },
+    );
+    expect(secondaryBranchCannotReassignReferral.status()).toBe(404);
+
+    const secondaryManagerCannotCreateCenterModality = await api.post(
+      `${BASE}/api/diagnostics/centers/${centerId}/modalities`,
+      { headers: auth(secondaryManagerToken), data: { name: 'Restricted branch equipment', kind: 'CT' } },
+    );
+    expect(secondaryManagerCannotCreateCenterModality.status()).toBe(403);
+
+    const secondaryBranchCannotReassignModality = await api.patch(
+      `${BASE}/api/diagnostics/centers/${centerId}/worklist/${referral.id}/modality`,
+      { headers: auth(secondaryManagerToken), data: { modalityId: modality.id } },
+    );
+    expect(secondaryBranchCannotReassignModality.status()).toBe(404);
+
+    const secondaryBranchCannotCollectPayment = await api.post(
+      `${BASE}/api/diagnostics/centers/${centerId}/cashier/collect`,
+      { headers: auth(secondaryManagerToken), data: { referralId: referral.id, cost: 1000 } },
+    );
+    expect(secondaryBranchCannotCollectPayment.status()).toBe(404);
+
+    const secondaryBranchCannotCommentOnReferral = await api.post(
+      `${BASE}/api/diagnostics/referrals/${referral.id}/comments`,
+      { headers: auth(secondaryManagerToken), data: { text: 'Cross-branch comment must be rejected.' } },
+    );
+    expect(secondaryBranchCannotCommentOnReferral.status()).toBe(404);
 
     const radiologistClinicalDetail = await api.get(
       `${BASE}/api/diagnostics/centers/${centerId}/worklist/${referral.id}`,
@@ -1132,7 +1334,8 @@ test.describe('Partner operational lifecycle', () => {
       headers: auth(unassignedRadiologistToken),
       data: { reportText: 'Unassigned radiologist must not sign', conclusion: 'Unauthorized' },
     });
-    expect(unassignedRadiologistCannotSign.status()).toBe(403);
+    // Branch-scoped access deliberately hides referrals outside this radiologist's assigned queue.
+    expect(unassignedRadiologistCannotSign.status()).toBe(404);
 
     const unsignedCompletion = await api.post(`${BASE}/api/diagnostics/referrals/${referral.id}/status`, {
       headers: auth(centerOwnerToken),
@@ -1174,7 +1377,8 @@ test.describe('Partner operational lifecycle', () => {
         changeReason: 'This user is not the assigned radiologist.',
       },
     });
-    expect(unassignedRadiologistCannotAmend.status()).toBe(403);
+    // The same non-disclosure rule applies to the amendment endpoint.
+    expect(unassignedRadiologistCannotAmend.status()).toBe(404);
 
     const amendedResult = await api.post(`${BASE}/api/diagnostics/referrals/${referral.id}/results/amend`, {
       headers: auth(centerRadiologistToken),
@@ -2121,7 +2325,24 @@ test.describe('Partner operational lifecycle', () => {
 
     const team = await api.get(`${BASE}/api/lab-orders/platform/team`, { headers: auth(dentalLabOwnerToken) });
     expect(team.status()).toBe(200);
-    expect((await team.json()).data.some((member: any) => member.id === dentalTechnicianId)).toBe(true);
+    const dentalLabTeamRows = (await team.json()).data || [];
+    expect(dentalLabTeamRows.some((member: any) => member.id === dentalTechnicianId)).toBe(true);
+    expect(dentalLabTeamRows.some((member: any) => member.isOwner === true)).toBe(true);
+
+    const superadminDentalLabTeam = await api.get(
+      `${BASE}/api/lab-orders/platform/team?organizationId=${encodeURIComponent(fixtureDentalLabOrganizationId)}`,
+      { headers: auth(superadminToken) },
+    );
+    expect(superadminDentalLabTeam.status(), await superadminDentalLabTeam.text()).toBe(200);
+    const superadminDentalLabRows = (await superadminDentalLabTeam.json()).data || [];
+    expect(superadminDentalLabRows.some((member: any) => member.id === dentalTechnicianId)).toBe(true);
+    expect(superadminDentalLabRows.some((member: any) => member.isOwner === true)).toBe(true);
+
+    const foreignDentalLabTeam = await api.get(
+      `${BASE}/api/lab-orders/platform/team?organizationId=${encodeURIComponent(fixtureDentalLabOrganizationId)}`,
+      { headers: auth(ownerToken) },
+    );
+    expect(foreignDentalLabTeam.status()).toBe(403);
 
     const technician = await api.patch(`${BASE}/api/lab-orders/platform/orders/${order.id}/technician`, {
       headers: auth(dentalLabOwnerToken),

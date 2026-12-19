@@ -137,6 +137,30 @@ describe('organization branch physical schema contract', () => {
   });
 });
 
+describe('partner organization profile write access', () => {
+  it('requires the legal owner authority check before changing diagnostic-centre or laboratory identity', async () => {
+    const fs = await import('node:fs/promises');
+    const source = await fs.readFile(
+      resolve(process.cwd(), 'dentvision-backend/src/modules/organizations/organizations.routes.ts'),
+      'utf8',
+    );
+    const profileStart = source.indexOf("organizationsRouter.patch('/me'");
+    const profileEnd = source.indexOf("organizationsRouter.post('/me/legal'", profileStart);
+    const profileRoute = source.slice(profileStart, profileEnd);
+
+    expect(profileStart).toBeGreaterThan(-1);
+    expect(profileRoute).toContain("['DIAGNOSTIC_CENTER', 'LABORATORY'].includes(String(current.type || '').toUpperCase())");
+    expect(profileRoute).toContain('hasOrganizationLegalOwnerAuthority(req.user!.id, current.id, current.type)');
+    expect(profileRoute).toContain('ORGANIZATION_LEGAL_OWNER_REQUIRED');
+    expect(profileRoute.indexOf('hasOrganizationLegalOwnerAuthority')).toBeLessThan(profileRoute.indexOf('prisma.$transaction'));
+    expect(profileRoute).toContain("current.originalType !== 'DiagnosticCenter'");
+    expect(profileRoute).toContain("tx.diagnosticCenter.update({");
+    expect(profileRoute).toContain("current.originalType !== 'Laboratory'");
+    expect(profileRoute).toContain("tx.laboratory.update({");
+    expect(profileRoute).toContain("data: { name: data.name, address: data.address, phone: data.phone, email: data.email }");
+  });
+});
+
 describe('organization legal-signature authority', () => {
   it('grants legal owner authority only to the scoped founding-owner role for each organization type', () => {
     expect(organizationLegalOwnerRoleKeys('EMPLOYER')).toEqual(['employer_owner']);
@@ -323,3 +347,81 @@ describe('organization soft archive and trial contracts', () => {
     expect(restoreRoute).not.toContain('prisma.clinic.update');
     expect(restoreRoute).not.toContain('prisma.patient.delete');
   });
+
+
+describe('selected partner laboratory workspace lookup', () => {
+  it('resolves canonical or legacy laboratory IDs without changing the Super Admin context', async () => {
+    const fs = await import('node:fs/promises');
+    const organizationRoutes = await fs.readFile(
+      resolve(process.cwd(), 'dentvision-backend/src/modules/organizations/organizations.routes.ts'),
+      'utf8',
+    );
+    const teamTab = await fs.readFile(
+      resolve(process.cwd(), 'src/pages/diagnostics/workspace/TeamTab.tsx'),
+      'utf8',
+    );
+    const api = await fs.readFile(
+      resolve(process.cwd(), 'src/utils/api.ts'),
+      'utf8',
+    );
+
+    const lookupStart = organizationRoutes.indexOf("organizationsRouter.get('/partner-lab-workspace'");
+    const platformOnlyGuard = organizationRoutes.indexOf('organizationsRouter.use(requireSuperadmin)');
+    expect(lookupStart).toBeGreaterThan(-1);
+    expect(platformOnlyGuard).toBeGreaterThan(lookupStart);
+    const lookupRoute = organizationRoutes.slice(lookupStart, platformOnlyGuard);
+
+    expect(lookupRoute).toContain("type: 'LABORATORY'");
+    expect(lookupRoute).toContain("where: { id: lookupId, type: 'LABORATORY', archivedAt: null }");
+    expect(lookupRoute).toContain("originalType: 'Laboratory'");
+    expect(lookupRoute).toContain('originalId: lookupId');
+    expect(lookupRoute).toContain('if (legacyOrganizations.length > 1)');
+    expect(lookupRoute).toContain('status(409)');
+    expect(lookupRoute).toContain("req.user?.role !== 'SUPERADMIN'");
+    expect(lookupRoute).toContain('requestedContextId !== organization.id');
+    expect(lookupRoute).toContain('currentOrganizationPerson(req.user!.id, organization.id)');
+    expect(lookupRoute).toContain("settings: { laboratoryType, selfServiceType }");
+
+    expect(api).toContain('/api/organizations/partner-lab-workspace?organizationId=');
+    expect(teamTab).toContain('queryFn: () => api.getPartnerLabWorkspace(orgId)');
+    expect(teamTab).not.toContain('queryFn: api.getMyOrganization');
+  });
+});
+
+
+describe('Super Admin partner workspace catalogue', () => {
+  it('lists every active partner center/lab independently of public ecosystem visibility', async () => {
+    const fs = await import('node:fs/promises');
+    const organizationRoutes = await fs.readFile(
+      resolve(process.cwd(), 'dentvision-backend/src/modules/organizations/organizations.routes.ts'),
+      'utf8',
+    );
+    const workspacePage = await fs.readFile(
+      resolve(process.cwd(), 'src/pages/diagnostics/workspace/DiagnosticWorkspace.tsx'),
+      'utf8',
+    );
+    const api = await fs.readFile(
+      resolve(process.cwd(), 'src/utils/api.ts'),
+      'utf8',
+    );
+
+    const routeStart = organizationRoutes.indexOf("organizationsRouter.get('/platform/partner-workspaces'");
+    const routeEnd = organizationRoutes.indexOf('\norganizationsRouter.get(', routeStart + 1);
+    expect(routeStart).toBeGreaterThan(-1);
+    expect(routeEnd).toBeGreaterThan(routeStart);
+    const catalogueRoute = organizationRoutes.slice(routeStart, routeEnd);
+
+    expect(catalogueRoute).toContain('requireSuperadmin');
+    expect(catalogueRoute).toContain("['DIAGNOSTIC_CENTER', 'LABORATORY']");
+    expect(catalogueRoute).toContain('archivedAt: null');
+    expect(catalogueRoute).toContain("active: true");
+    expect(catalogueRoute).toContain('organizationId: organization.id');
+    expect(catalogueRoute).not.toContain('ecosystemVisible');
+    expect(catalogueRoute).not.toContain('subscription');
+
+    expect(api).toContain('/api/organizations/platform/partner-workspaces?type=');
+    expect(workspacePage).toContain('api.getSuperadminPartnerWorkspaces');
+    expect(workspacePage).toContain('organizationId: org.organizationId');
+    expect(workspacePage).toContain('selectedCatalogWorkspace?.organizationId');
+  });
+});

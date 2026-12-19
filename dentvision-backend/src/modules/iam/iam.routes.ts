@@ -8,7 +8,7 @@ import { uid } from '../../lib/helpers.js';
 import { resolveClinicAccess } from '../../lib/orgContext.js';
 import { resolveClinicAccess as resolveClinicSubscriptionAccess } from '../billing/planEntitlements.js';
 import { attachWorkspaceBranchHints, buildWorkspaceContexts, roleLabelFor, shouldAttachMemberPartnerBranchHint, userRoleForPartnerRole } from './contexts.js';
-import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
+import { PARTNER_ROLE_BY_KEY, isPartnerOrganizationOwnerRole, isPartnerOrganizationStaffManagerRole, type PartnerRoleFamily } from '../../lib/roleAccessRegistry.js';
 import { grantDiagnosticsAccess } from '../diagnostics/diagnostics.service.js';
 import type { ScopeType } from './contexts.js';
 import {
@@ -18,6 +18,7 @@ import {
   createInvitation,
   rejectInvitation,
   isOrganizationMemberRoleAllowed,
+  laboratoryTypeFromSettings,
   EMPLOYER_INVITE_ROLES,
 } from './invitations.service.js';
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
@@ -758,9 +759,36 @@ async function getActiveManageablePartnerOrganization(req: AuthRequest, res: any
     res.status(403).json({ ok: false, error: 'Активная организация не совпадает с контекстом сотрудника' } satisfies ApiResponse);
     return null;
   }
-  const allowed = await canManageMembers(req.user!.id, organization, req.user!.role === 'SUPERADMIN');
+  // Platform Super Admin is explicitly allowed to manage the team in the
+  // selected, already-validated partner organization. Do not let an unrelated
+  // canonical partner membership shadow this platform-level capability.
+  const canonicalManagerState = await getPartnerTeamManagerRoleState(prisma, organization, req.user!.id);
+  let allowed = false;
+  if (req.user!.role === 'SUPERADMIN') {
+    allowed = true;
+  } else if (canonicalManagerState.hasCanonicalAssignments) {
+    const effectivePermissions = await resolveUserPermissions(req.user!.id, organization.id);
+    allowed = canonicalManagerState.canManageTeam
+      && (effectivePermissions.includes('*') || effectivePermissions.includes('staff.write') || effectivePermissions.includes('staff.manage'));
+  } else {
+    allowed = await canManageMembers(req.user!.id, organization, false);
+    if (allowed && ['DIAGNOSTIC_CENTER', 'LABORATORY'].includes(organizationType)) {
+      const legacyActor = await findPartnerMemberRole(prisma, organization, req.user!.id);
+      const legacyRole = String(legacyActor?.role || '').trim().toUpperCase();
+      const effectivePermissions = await resolveUserPermissions(req.user!.id, organization.id, legacyRole);
+      allowed = effectivePermissions.includes('*')
+        || effectivePermissions.includes('staff.write')
+        || effectivePermissions.includes('staff.manage');
+    }
+  }
+  if (allowed && organization.type === 'EMPLOYER' && req.user!.role !== 'SUPERADMIN') {
+    const effectivePermissions = await resolveUserPermissions(req.user!.id, organization.id);
+    allowed = effectivePermissions.includes('*') || effectivePermissions.includes('jobs.manage');
+  }
   if (!allowed) {
-    res.status(403).json({ ok: false, error: 'Управлять сотрудниками может только владелец или администратор организации' } satisfies ApiResponse);
+    res.status(403).json({ ok: false, error: organization.type === 'EMPLOYER'
+      ? 'Управлять командой работодателя можно только с эффективным разрешением jobs.manage'
+      : 'Управлять сотрудниками может только владелец или администратор организации с разрешением staff.write' } satisfies ApiResponse);
     return null;
   }
   return organization;
@@ -793,6 +821,35 @@ async function findPartnerMemberRole(client: typeof prisma | Prisma.TransactionC
     });
   }
   return null;
+}
+
+/** Canonical partner ownership/team access is authoritative when present; legacy rows are fallback only. */
+async function getPartnerTeamManagerRoleState(
+  client: typeof prisma | Prisma.TransactionClient,
+  organization: { id: string; type: string; settings?: unknown },
+  userId: string,
+): Promise<{ hasCanonicalAssignments: boolean; isOwner: boolean; canManageTeam: boolean }> {
+  const organizationType = String(organization.type || '').toUpperCase();
+  const family: PartnerRoleFamily | null = organizationType === 'DIAGNOSTIC_CENTER'
+    ? 'DIAGNOSTIC_CENTER'
+    : organizationType === 'LABORATORY'
+      ? (laboratoryTypeFromSettings(organization.settings) === 'DENTAL_LAB' ? 'DENTAL_LAB' : 'MEDICAL_LAB')
+      : null;
+  if (!family) return { hasCanonicalAssignments: false, isOwner: false, canManageTeam: false };
+
+  const assignments = await client.personRole.findMany({
+    where: {
+      scopeType: 'organization',
+      scopeId: organization.id,
+      person: { userId, organizationId: organization.id },
+    },
+    select: { role: { select: { key: true } } },
+  });
+  return {
+    hasCanonicalAssignments: assignments.length > 0,
+    isOwner: assignments.some((assignment) => isPartnerOrganizationOwnerRole(assignment.role?.key, family)),
+    canManageTeam: assignments.some((assignment) => isPartnerOrganizationStaffManagerRole(assignment.role?.key, family)),
+  };
 }
 
 
@@ -862,8 +919,25 @@ iamRouter.patch('/members/:userId/role', async (req: AuthRequest, res) => {
 
     const ownerRole = organization.type === 'EMPLOYER' ? 'employer_owner' : 'owner';
     const actor = await findPartnerMemberRole(prisma, organization, req.user!.id);
-    if (!actor || String(actor.role).toLowerCase() !== ownerRole) {
+    const actorOwnerState = await getPartnerTeamManagerRoleState(prisma, organization, req.user!.id);
+    const actorIsOwner = actorOwnerState.hasCanonicalAssignments
+      ? actorOwnerState.isOwner
+      : String(actor?.role || '').toLowerCase() === ownerRole;
+    if ((!actor && !actorOwnerState.hasCanonicalAssignments) || !actorIsOwner) {
       return res.status(403).json({ ok: false, error: 'Изменять роли сотрудников может только владелец организации' } satisfies ApiResponse);
+    }
+    const roleManagementPermission = organization.type === 'EMPLOYER' ? 'jobs.manage' : 'staff.manage';
+    const actorPermissions = await resolveUserPermissions(
+      req.user!.id,
+      organization.id,
+      organization.type === 'EMPLOYER' || actorOwnerState.hasCanonicalAssignments
+        ? undefined
+        : String(actor?.role || '').trim().toUpperCase(),
+    );
+    if (!actorPermissions.includes('*') && !actorPermissions.includes(roleManagementPermission)) {
+      return res.status(403).json({ ok: false, error: organization.type === 'EMPLOYER'
+        ? 'Для изменения ролей работодателя требуется эффективное право jobs.manage'
+        : 'Для изменения ролей требуется эффективное право staff.manage' } satisfies ApiResponse);
     }
     if (!isOrganizationMemberRoleAllowed(organization, requestedRole)) {
       return res.status(400).json({ ok: false, error: 'Эта роль не поддерживается данным типом организации' } satisfies ApiResponse);
@@ -871,10 +945,18 @@ iamRouter.patch('/members/:userId/role', async (req: AuthRequest, res) => {
 
     const outcome = await prisma.$transaction(async (tx) => {
       const actorInTransaction = await findPartnerMemberRole(tx, organization, req.user!.id);
-      if (!actorInTransaction || String(actorInTransaction.role).toLowerCase() !== ownerRole) return { kind: 'forbidden' as const };
+      const actorOwnerStateInTransaction = await getPartnerTeamManagerRoleState(tx, organization, req.user!.id);
+      const actorIsOwnerInTransaction = actorOwnerStateInTransaction.hasCanonicalAssignments
+        ? actorOwnerStateInTransaction.isOwner
+        : String(actorInTransaction?.role || '').toLowerCase() === ownerRole;
+      if ((!actorInTransaction && !actorOwnerStateInTransaction.hasCanonicalAssignments) || !actorIsOwnerInTransaction) return { kind: 'forbidden' as const };
       const target = await findPartnerMemberRole(tx, organization, targetUserId);
       if (!target) return { kind: 'not_found' as const };
-      if (String(target.role).toLowerCase() === ownerRole) return { kind: 'protected_owner' as const };
+      const targetOwnerState = await getPartnerTeamManagerRoleState(tx, organization, targetUserId);
+      const targetIsOwner = targetOwnerState.hasCanonicalAssignments
+        ? targetOwnerState.isOwner
+        : String(target.role).toLowerCase() === ownerRole;
+      if (targetIsOwner) return { kind: 'protected_owner' as const };
 
       if (organization.type === 'EMPLOYER') {
         if (!target.personId) return { kind: 'not_found' as const };
@@ -946,12 +1028,26 @@ iamRouter.delete('/members/:userId', async (req: AuthRequest, res) => {
       const actor = await findPartnerMemberRole(tx, organization, req.user!.id);
       const actorRole = String(actor?.role || '').toLowerCase();
       const employerOwner = organization.type === 'EMPLOYER';
-      if (!actor || (employerOwner ? actorRole !== 'employer_owner' : !['owner', 'admin'].includes(actorRole))) return { kind: 'forbidden' as const };
+      const actorManagerState = await getPartnerTeamManagerRoleState(tx, organization, req.user!.id);
+      const actorCanManageTeam = actorManagerState.hasCanonicalAssignments
+        ? actorManagerState.canManageTeam
+        : (employerOwner ? actorRole === 'employer_owner' : ['owner', 'admin'].includes(actorRole));
+      if ((!actor && !actorManagerState.hasCanonicalAssignments) || !actorCanManageTeam) return { kind: 'forbidden' as const };
       const target = await findPartnerMemberRole(tx, organization, targetUserId);
       if (!target) return { kind: 'not_found' as const };
       const ownerRole = employerOwner ? 'employer_owner' : 'owner';
-      if (String(target.role).toLowerCase() === ownerRole) return { kind: 'protected_owner' as const };
-      if (String(target.role).toLowerCase() === 'admin' && actorRole !== 'owner') return { kind: 'forbidden' as const };
+      const targetManagerState = await getPartnerTeamManagerRoleState(tx, organization, targetUserId);
+      const targetIsOwner = targetManagerState.hasCanonicalAssignments
+        ? targetManagerState.isOwner
+        : String(target.role).toLowerCase() === ownerRole;
+      const targetIsAdmin = targetManagerState.hasCanonicalAssignments
+        ? targetManagerState.canManageTeam && !targetManagerState.isOwner
+        : String(target.role).toLowerCase() === 'admin';
+      if (targetIsOwner) return { kind: 'protected_owner' as const };
+      const actorIsOwner = actorManagerState.hasCanonicalAssignments
+        ? actorManagerState.isOwner
+        : actorRole === (employerOwner ? 'employer_owner' : 'owner');
+      if (targetIsAdmin && !actorIsOwner) return { kind: 'forbidden' as const };
 
       if (employerOwner) {
         if (!target.personId) return { kind: 'not_found' as const };
@@ -1060,22 +1156,23 @@ async function getMemberAccessOrganization(req: AuthRequest, res: any) {
 
 async function canManageMemberAccess(req: AuthRequest, organization: NonNullable<Awaited<ReturnType<typeof getMemberAccessOrganization>>>): Promise<boolean> {
   const user = req.user!;
-  if (await canManageRolesFor({ id: user.id, role: user.role }, organization)) return true;
   if (user.role === 'SUPERADMIN') return true;
 
-  // Allow explicitly authorized staff administrators to manage individual
-  // policies, even when their legacy organization role is not "owner".
+  // Resolve effective scoped permissions first: a personal DENY must override
+  // owner/admin role labels just as it does on the protected write routes.
   const scopedPermissions = await resolveUserPermissions(
     user.id,
     organization.id,
     organization.type === 'CLINIC' ? user.role : undefined,
   );
-  if (scopedPermissions.includes('*')
-    || scopedPermissions.includes('staff.write')
-    || scopedPermissions.includes('staff.manage')) return true;
-  if (organization.type === 'SUPPLIER_COMPANY' && scopedPermissions.includes('supplier.manage')) return true;
+  if (scopedPermissions.includes('*')) return true;
 
-  return false;
+  const organizationType = String(organization.type || '').toUpperCase();
+  if (organizationType === 'SUPPLIER_COMPANY') return scopedPermissions.includes('supplier.manage');
+  if (organizationType === 'EMPLOYER') return scopedPermissions.includes('jobs.manage');
+  if (organizationType === 'ACADEMY') return scopedPermissions.includes('academy.manage');
+
+  return scopedPermissions.includes('staff.write') || scopedPermissions.includes('staff.manage');
 }
 
 async function findOrganizationPerson(userId: string, organizationId: string) {

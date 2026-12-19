@@ -58,7 +58,7 @@ export function medicalLabCanManageFinance(
 }
 
 export function medicalLabRolesForWorkspace(roleKeys: readonly string[]): string[] {
-  return Array.from(new Set(roleKeys.map((key) => String(key || '').trim().toLowerCase())
+  return Array.from(new Set(roleKeys.map((key) => String(key || '').trim().toLowerCase().replace(/\./g, '_'))
     .filter((key) => Object.prototype.hasOwnProperty.call(ROLE_CAPABILITIES, key)))).sort();
 }
 
@@ -170,6 +170,34 @@ export function resolveMedicalLabOrderAccessScope(
   ));
   if (assignmentRoles.length) return { kind: 'assigned', assignmentRoles };
 
+  return { kind: 'denied' };
+}
+
+export type MedicalLabTeamAccessScope =
+  | { kind: 'organization' }
+  | { kind: 'branch'; branchId: string }
+  | { kind: 'denied' };
+
+const ORGANIZATION_TEAM_ROLES = new Set(['medical_lab_owner', 'medical_lab_admin']);
+const BRANCH_TEAM_ROLES = new Set(['medical_lab_manager']);
+
+/**
+ * Team roster scope is deliberately narrower than order scope. Quality roles
+ * may read organization-level orders but must not widen a branch manager's
+ * staff directory access.
+ */
+export function resolveMedicalLabTeamAccessScope(
+  roleKeys: readonly string[],
+  activeBranchId: string | null | undefined,
+): MedicalLabTeamAccessScope {
+  const roles = medicalLabRolesForWorkspace(roleKeys);
+  if (roles.some((role) => ORGANIZATION_TEAM_ROLES.has(role))) {
+    return { kind: 'organization' };
+  }
+  if (roles.some((role) => BRANCH_TEAM_ROLES.has(role))) {
+    const branchId = String(activeBranchId || '').trim();
+    return branchId ? { kind: 'branch', branchId } : { kind: 'denied' };
+  }
   return { kind: 'denied' };
 }
 

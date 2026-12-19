@@ -179,6 +179,14 @@ async function writeEvidence(page: Page, role: AgentRole, viewportId: string, ch
         const r = (el as HTMLElement).getBoundingClientRect();
         return { label: label(el), x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
       });
+    // Scroll width alone misses absolutely positioned controls clipped at the
+    // app shell boundary. Measure visible header controls against the viewport.
+    const headerControlsOutsideViewport = Array.from(
+      document.querySelectorAll('header button, header a, header [role="button"]'),
+    ).filter(visible).map(el => {
+      const r = (el as HTMLElement).getBoundingClientRect();
+      return { label: label(el), x: Math.round(r.x), right: Math.round(r.right), width: Math.round(r.width) };
+    }).filter(control => control.x < -1 || control.right > innerWidth + 1);
     return {
       viewport: { width: innerWidth, height: innerHeight, dpr: devicePixelRatio },
       document: { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight },
@@ -187,10 +195,15 @@ async function writeEvidence(page: Page, role: AgentRole, viewportId: string, ch
       controlsSampled: Math.min(controlNodes.length, controlSampleLimit),
       controlsTruncated: controlNodes.length > controlSampleLimit,
       controls,
+      headerControlsOutsideViewport,
       overflow: document.documentElement.scrollWidth > innerWidth + 2,
     };
   });
   await fs.writeFile(path.join(dir, stem + '.json'), JSON.stringify(geometry, null, 2), 'utf8');
+  expect(
+    geometry.headerControlsOutsideViewport,
+    role.id + ' ' + viewportId + ' ' + checkpoint + ': header controls outside viewport',
+  ).toEqual([]);
 }
 
 async function login(page: Page, role: AgentRole) {

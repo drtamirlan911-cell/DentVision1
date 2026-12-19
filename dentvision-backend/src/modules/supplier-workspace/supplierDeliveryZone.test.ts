@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseSupplierDeliveryZoneInput } from './supplierDeliveryZone.js';
+import { SUPPLIER_SHOP_SELECT } from '../suppliers/supplierPublicProjection.js';
 
 describe('supplier delivery zone input', () => {
   it('normalizes a valid create payload without inventing delivery terms', () => {
@@ -111,8 +112,12 @@ describe('supplier delivery-zone route contract', () => {
 
   it('publishes each active supplier delivery zone with its exact configured facts', () => {
     const suppliers = shopRoutes.slice(shopRoutes.indexOf("shopRouter.get('/suppliers'"), shopRoutes.indexOf('// ─── PRODUCT PRESETS'));
-    expect(suppliers).toContain('deliveryZones: {');
-    expect(suppliers).toContain('where: { isActive: true }');
+    expect(suppliers).toContain('select: SUPPLIER_SHOP_SELECT');
+    expect(SUPPLIER_SHOP_SELECT.deliveryZones).toMatchObject({
+      where: { isActive: true },
+      orderBy: [{ cost: 'asc' }, { name: 'asc' }],
+      select: { name: true, cities: true, cost: true, freeFrom: true, estimatedDays: true },
+    });
     expect(suppliers).toContain('delivery_zones: s.deliveryZones.map');
     expect(suppliers).toContain('cities: Array.isArray(zone.cities)');
     expect(suppliers).toContain('cost: zone.cost');

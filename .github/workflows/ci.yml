@@ -6,6 +6,7 @@ on:
       - main
       - 'integrate/**'
       - 'feature/**'
+      - 'audit/**'
   pull_request:
     branches: [main]
 
@@ -44,6 +45,8 @@ jobs:
 
   lint-test:
     runs-on: ubuntu-latest
+    env:
+      VITE_API_URL: http://127.0.0.1:3001
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -180,6 +183,9 @@ jobs:
         working-directory: dentvision-backend
       - name: Apply independent diagnostic-centre encounter, result and audit tables
         run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261213070000_diagnostic_center_direct_encounters/migration.sql
+        working-directory: dentvision-backend
+      - name: Apply diagnostic booking to referral branch-scope bridge
+        run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20260911_diagnostic_booking_referral_link/migration.sql
         working-directory: dentvision-backend
       - name: Seed canonical diagnostic-center clinical IAM roles
         run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261122010000_diagnostic_center_clinical_roles/migration.sql
@@ -427,6 +433,16 @@ jobs:
           retention-days: 7
           compression-level: 1
 
+      - name: Checkpoint upload — partner workspace visual evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-evidence-partners-${{ github.run_id }}
+          path: e2e/visual-evidence/${{ github.run_id }}/partner-specialists/
+          if-no-files-found: ignore
+          retention-days: 7
+          compression-level: 1
+
       - name: Run Visual Agent eyes/hands across all ecosystem roles
         id: visual_agent
         # Continue after failed tests, but never run a new suite after workflow cancellation.
@@ -519,6 +535,18 @@ jobs:
         if: ${{ !cancelled() && steps.browser_gates_ready.outcome == 'success' }}
         run: bash quality-scripts/run-e2e-gate.sh visual-release-gate npx tsx quality-scripts/visual-release-gate.ts
 
+      - name: Verify Playwright artifact redaction
+        id: redact_artifact_test
+        if: always()
+        run: python3 quality-scripts/test-redact-playwright-artifacts.py
+      - name: Redact authentication material from Playwright artifacts
+        id: redact_artifacts
+        if: always() && steps.redact_artifact_test.outcome == 'success'
+        run: >-
+          python3 quality-scripts/redact-playwright-artifacts.py
+          e2e/test-results playwright-report .playwright-cli
+          e2e-core.log e2e-gate-logs /tmp/backend.log /tmp/frontend.log
+
       - name: Generate bounded E2E artifact manifest
         if: always()
         run: |
@@ -547,6 +575,7 @@ jobs:
             echo "=== Evidence footprint (top 3 files per directory) ==="
             profile_dir responsive "e2e/visual-evidence/$GITHUB_RUN_ID/responsive"
             profile_dir roles "e2e/visual-evidence/$GITHUB_RUN_ID/roles"
+            profile_dir partner-specialists "e2e/visual-evidence/$GITHUB_RUN_ID/partner-specialists"
             profile_dir visual-agent "e2e/visual-evidence/$GITHUB_RUN_ID/visual-agent"
             profile_dir test-results e2e/test-results
             profile_dir html-reports playwright-report
@@ -597,7 +626,7 @@ jobs:
           retention-days: 3
 
       - name: Upload Playwright traces on failure
-        if: failure() && !cancelled()
+        if: failure() && !cancelled() && steps.redact_artifacts.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: playwright-traces-${{ github.run_id }}
@@ -606,7 +635,7 @@ jobs:
           retention-days: 3
 
       - name: Upload focused visual failure evidence
-        if: always()
+        if: always() && steps.redact_artifacts.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: visual-failure-evidence-${{ github.run_id }}
@@ -625,7 +654,7 @@ jobs:
         run: cat /tmp/frontend.log
       - name: Upload HTML reports and CLI snapshots on failure
         uses: actions/upload-artifact@v4
-        if: failure() && !cancelled()
+        if: failure() && !cancelled() && steps.redact_artifacts.outcome == 'success'
         with:
           name: playwright-artifacts-${{ github.run_id }}
           path: |

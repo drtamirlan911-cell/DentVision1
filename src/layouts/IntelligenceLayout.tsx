@@ -180,7 +180,7 @@ export const IntelligenceLayout: React.FC = () => {
             </button>
             <LanguageSwitcher />
             <AlertDropdown alerts={[]} isOpen={alertOpen} setIsOpen={setAlertOpen} />
-            <DentCashHeaderChip />
+            {!isMobile && <DentCashHeaderChip />}
           </div>
         </header>
         <main className="relative min-h-[calc(100vh-4rem)] pb-[calc(var(--dv-bottomnav-height,3.5rem)+var(--dv-safe-bottom))] md:pb-0">

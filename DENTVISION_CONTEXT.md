@@ -1,3 +1,19 @@
+# Current continuation checkpoint — 2026-12-16 (DentVision1 / PR #369)
+
+- Canonical repository: `drtamirlan911-cell/DentVision1`. Continue only on PR **#369**, branch `fix/diagnostic-workspace-team-scope-20261216` → `main`. Main baseline: `c1fd82ac697537e358726b82b05950559dedc6b7`. Source checkpoint before this documentation update: `c1aeb73bc47e4c6178462a1021036d9261348ab0`.
+- PR #355 is merged and `backup/pr355-preserve-20261212` remains preserved. PR #364 is merged. PR #367 is stale; do not merge it wholesale. Its narrow platform-owner BI corrections were reviewed and ported to #369.
+- Diagnostic-center referral visibility is centralized in `resolveDiagnosticCenterReferralIds`: explicit booking/referral branch links win; otherwise multi-branch legacy referrals require an active assigned operator/radiologist with active membership in the selected branch; single-active-branch legacy fallback is retained; empty allow-lists fail closed. Do not use clinic `Referral.branchId` as the diagnostic-center branch key.
+- The referral allow-list covers worklist list/detail, referral catalogue, dashboard counters/recent rows, assignment and equipment changes, direct detail/status/payment, comments, file access/deletion, result sign/amend and cashier collection. Backend authorization also resolves effective individual ALLOW/DENY permissions.
+- Team cabinet corrections: employee names now split on arbitrary whitespace, with regression tests; organization-wide branch controls require a canonical owner/admin role plus `staff.write` or `staff.manage`. Branch managers, finance, quality and `PLATFORM_OWNER` do not see controls the server rejects. `SUPERADMIN` remains distinct.
+- Deep-link tab bodies mount only when the selected tab is in the current IAM-derived allow-list, preventing a forbidden tab from issuing queries or flashing controls before redirect/fallback. Equipment write buttons use the exact `diagnostics.manage` permission enforced by backend POST/PATCH.
+- Platform separation: `PLATFORM_OWNER` may see the aggregate oversight dashboard and govern platform-admin accounts, but is denied clinic BI and Super Admin operational lists/actions. `/bi/network` and `/bi/iin-coverage` now explicitly require `SUPERADMIN`; regression coverage asserts that `PLATFORM_OWNER` cannot cross the Super Admin boundary.
+- CI E2E setup applies raw migration `20260911_diagnostic_booking_referral_link` before branch-isolation tests. Branch-switch cache reset is already centralized by `WorkspaceQueryResetBridge`; no duplicate cache patch was added.
+- Exact-head checks on source `c1aeb73bc47e4c6178462a1021036d9261348ab0`: CI, Quality Gate and RB-034 were started after the latest test/code commit; at checkpoint time CI was pending/in progress, Quality Gate and RB-034 were running. Previous green results on older commits do not verify this SHA. Vercel reported the daily free deployment build-rate limit; no exact-head visual acceptance is claimed.
+- PR #369 remains OPEN / mergeable. `main` is unchanged. Do not merge until the final post-documentation SHA has full CI/E2E, Quality Gate, RB-034, Preview and manual workspace acceptance.
+- Release status remains **NOT READY**. RB-029, RB-031, RB-033, RB-035, staging/restore, legal/EDS, payment/Kaspi reconciliation, DICOM/PACS/LIS, Android device acceptance and full partner commercial lifecycles remain independent release gates. No production/staging data, PHI, secrets, payment provider or production deployment was changed.
+
+---
+
 # Current continuation checkpoint — 2026-12-15 (PR #364 exact verification)
 
 - Canonical repository: `drtamirlan911-cell/DentVision1`; continue only on PR **#364**, branch `feat/supplier-delivery-zone-mainline-20261212` → `main`.
@@ -1226,3 +1242,36 @@ PR #364 extends the walk-in enquiry path into a controlled partner-owned laborat
 - The Render `dentvision-api` service has both `GOOGLE_CLIENT_ID` and `VITE_GOOGLE_CLIENT_ID` keys, but the Vite client ID must also be present in the Vercel frontend project's build environment (Production and Preview as required) and in the GitHub repository variable for CI. A variable on the Render backend does not inject a value into a separate Vercel frontend build.
 - Exact client-ID values are public OAuth identifiers, but no value was copied or invented. The Vercel frontend environment was not readable in this session, so production Vercel configuration is not yet confirmed. After connecting Vercel, verify the key's presence and apply the exact same Web OAuth client ID that the backend verifies as `GOOGLE_CLIENT_ID`; do not expose or invent a client secret for the ID-token flow.
 - Re-run browser UI/visual gates and inspect the deployed login and registration pages after the variable is configured. Google signin and Google signup must both render the official Google Identity Services button. A screenshot without it is not accepted as complete.
+
+
+## Current continuation checkpoint — 2026-12-17
+
+Repository: `drtamirlan911-cell/DentVision1`
+Active implementation branch: `fix/diagnostic-workspace-team-scope-20261216`
+Active PR: [#369](https://github.com/drtamirlan911-cell/DentVision1/pull/369) — Fix diagnostic partner team scope and branch-limited staff access.
+Source snapshot before this checkpoint: `05d85e67cd82439bbde0147a29c84ede7d8d770e`
+Current `main` snapshot: `c1fd82ac697537e358726b82b05950559dedc6b7`
+
+### Completed in this continuation
+
+- Corrected branch-directory tenant resolution: `/api/branches?organizationId=...` accepts the canonical Organization ID or a unique active vertical entity ID through `Organization.originalId`. Ambiguous aliases fail closed with HTTP 409. Membership authorization, effective permissions and SQL filtering all use the resolved canonical Organization ID.
+- Added regression coverage for legacy/canonical branch-directory IDs, including an E2E Super Admin scenario that checks the same branch through both identifiers.
+- Normalized dotted partner-role aliases consistently (literal dot to underscore) in IAM and medical-laboratory role resolution.
+- Tightened partner team mutation rights: diagnostic centers and laboratories use effective `staff.write` / `staff.manage`; employer team mutation and role changes use `jobs.manage`. Canonical owner/admin state takes precedence over stale legacy membership roles.
+- Aligned team-roster visibility across all partner verticals. Diagnostic-center staff reads use effective `staff.read` and active branch membership; medical-lab managers see only members of their selected active branch; dental-lab managers are scoped to active branches in the authenticated organization.
+- Explicit personal `DENY staff.read` is enforced by medical-lab and dental-lab roster endpoints. Branch filters verify the related Branch record is still active and belongs to the same organization.
+- Medical-lab team visibility is intentionally narrower than order visibility: only medical-lab owner/admin receive the organization roster; medical-lab manager receives the selected branch roster; a quality role does not widen manager visibility; assigned specialist roles are denied.
+- Canonical owner detection is restricted to organization-scoped `PersonRole` records for the current organization. Team UI shows the canonical owner label and suppresses role/removal/branch-assignment actions for the owner row.
+- Added unit and route-contract coverage for branch roster scope, personal denial, dotted role aliases, canonical owner precedence, and employer-specific permissions.
+
+### Current validation and release status
+
+This checkpoint records implementation, not release approval. GitHub Actions has been re-triggered repeatedly as the branch received parallel commits; only check results attached to the latest branch SHA count. Confirm current CI/E2E, Quality Gate and RB-034 before merging. A Vercel Preview exists for this branch, but visually verify the exact latest SHA, especially the complete Team tab at desktop and mobile sizes. Do not treat the preview comment check as a successful build or manual UI acceptance.
+
+Release remains **NOT READY** until exact-HEAD checks pass, partner roles/branch workflows are manually inspected, and the remaining external/integration gates in the release checklist are closed. No production deployment or merge is authorized by this checkpoint.
+
+### Preservation rules
+
+- Do not modify or delete `backup/pr355-preserve-20261212` or the preserved PR #355 work.
+- Keep `main` unchanged until the release gates and manual acceptance are complete.
+- Continue on PR #369 unless a repository cross-check proves a different active implementation branch is required.

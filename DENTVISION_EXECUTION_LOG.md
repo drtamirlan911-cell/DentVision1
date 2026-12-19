@@ -1,3 +1,33 @@
+# Current implementation and verification log — 2026-12-17
+
+## Active integrated candidate — PR #370
+
+- Repository: `drtamirlan911-cell/DentVision1`
+- Candidate branch: `audit/commercial-readiness-20261217` → `main`
+- Main baseline: `c1fd82ac697537e358726b82b05950559dedc6b7`
+- Latest recorded code/document checkpoint before this reconciliation: `ba20b6f10599f8a4a339d6bfff93676cf88b97af`. This reconciliation changes HEAD and therefore requires fresh exact-head CI, Quality Gate, RB-034 and E2E.
+- PR #370 contains the complete #369 partner-scope changes. Do not merge #369 separately or duplicate its change set. PR #355 remains merged and its recovery branch `backup/pr355-preserve-20261212` is untouched.
+- Draft PR #371 is preserved as a P0-only fallback; the integrated #370 branch is the canonical candidate.
+- New candidate work: P0 RB-038 Academy lecturer privilege boundary; P1 RB-039 lecturer PII/document-read authorization; P2 RB-040 actual supplier workspace visual acceptance; P0 RB-041 production RLS posture. All remain open until exact-head checks and required operational evidence pass.
+- The main role and privilege boundary is preserved: `SUPERADMIN` keeps platform-wide operational authority; `PLATFORM_OWNER` remains separate; the `lecturer` membership role remains present and is limited to `academy.read`.
+- Production Neon catalog baseline: 206 public tables, 0 RLS-enabled tables, 0 FORCE-RLS tables, 0 public policies. The catalog principal `neondb_owner` has `BYPASSRLS=true`; this does not identify the live Render API credential. No business rows or PHI were read, and no production state was changed.
+- Vercel Preview for the integrated candidate is blocked by the Hobby daily deployment-rate limit. Preview is not verified. Render backend is live on main SHA `c1fd82...`, while the Vercel production domain has been observed on older frontend SHA `7f16eec...`; do not manually deploy until version compatibility and a controlled release are established.
+- GitHub `main` currently has no branch protection/rulesets. No force push, direct main write, unsafe merge, production migration, seed, role change or deployment was performed.
+- Android APK/device acceptance is intentionally excluded from this workstream per user direction.
+
+### Latest exact-head verification status
+
+- At checkpoint `ba20b6f10599f8a4a339d6bfff93676cf88b97af`, Quality Gate and RB-034 were queued/in progress; CI was pending; build/focused-context were in progress. This is not an all-green result.
+- The immediately preceding checkpoint `c78b4bc4d177458c90fc7ac0bd3e1e6ef1e50225` had frontend/backend lint, build, lint-test and Quality Gate pass; E2E remained in progress when last polled (51/84 steps, no failures reported). These results do not certify newer code.
+- Vercel combined status is failure solely due to the deployment rate limit; it is an external preview blocker, not a passed preview.
+- Any new commit requires checks and visual artifacts on that exact SHA. Inspect failed jobs and actual partner screenshots before acceptance.
+
+### Release decision
+
+**NOT READY for commercial release.** The current work is an audit/fix candidate, not production certification. RB-029 PHI/key lifecycle/retention/deletion/backup-restore, RB-031 WebKit/CORS/WebSocket, RB-033 branch protection, RB-035 full role/tenant/branch/session/mutation matrix, RB-038, RB-039, RB-040, RB-041, approved sanitized staging/restore, legal/EDS, official payment-provider/Kaspi reconciliation, fiscal/tax, DICOM/PACS/LIS, Android hardware and complete clinic/partner lifecycle acceptance remain open. No production/staging data, PHI, secrets, live payments or production deployment were modified.
+
+---
+
 # Current implementation and verification log — 2026-12-15
 
 ## Super Admin and ecosystem support control plane — PR #364
@@ -3751,3 +3781,65 @@ Added route-contract tests covering all write routes and the laboratory-context 
 - Category-scoped campaigns are preserved rather than being retired because one product is explicitly listed; supplier-wide campaigns are not altered by a product-specific replacement.
 - A campaign is deactivated only when the selected product was its sole product target and it has no category target.
 - Added a pure replacement planner and unit coverage for single-product, multi-product, category and supplier-wide scopes. All updates remain in the same Prisma transaction as the new campaign and cashback rule.
+
+
+## 2026-12-17 — PR #369 partner team / branch-scope continuation
+
+Working branch: `fix/diagnostic-workspace-team-scope-20261216` (source snapshot `05d85e67cd82439bbde0147a29c84ede7d8d770e`). PR #369 remains the active review surface; `main` snapshot at the time of this checkpoint is `c1fd82ac697537e358726b82b05950559dedc6b7`.
+
+### Implementation changes
+
+1. Branch-list ID compatibility: resolve unique active `Organization.originalId` aliases to canonical Organization IDs before authorization and branch query. Return 409 for ambiguous alias matches. Added unit/contract coverage and a partner lifecycle E2E check for both legacy and canonical IDs.
+2. Partner role aliases: normalize dotted keys with a literal-dot regex; add coverage for values such as `medical_lab.manager` and diagnostic aliases.
+3. IAM: owner/admin management is based on canonical partner roles plus effective permission policy. Diagnostic/lab team changes require the appropriate `staff.*` capability; employer changes require `jobs.manage`. Role changes remain owner-only. Legacy fallbacks must respect effective permissions and personal DENY overrides.
+4. Medical-lab team roster: use explicit roster scope separate from order scope. Owner/admin receive organization visibility; manager requires one selected active branch and only sees active branch members; quality roles do not widen this scope; assigned/non-manager roles are denied. Enforce personal `DENY staff.read`.
+5. Dental-lab team roster: require authorized manager membership, reject explicit `DENY staff.read`, require active organization context, and scope branch-manager roster to active branch memberships whose Branch is active and belongs to the same Organization.
+6. Diagnostic-center roster: preserve active-context permission check and selected branch filtering; canonical owner precedence only considers PersonRole entries scoped to the active Organization.
+7. Canonical owner presentation: API marks canonical owners; UI labels the owner correctly and hides role/removal/branch-assignment actions for that row. The legacy role field is retained for compatibility.
+8. Regression tests cover the branch alias resolver, role alias normalization, manager/quality scope combinations, personal staff.read DENY, active branch membership, canonical owner scope, employer jobs.manage and the shared team UI owner label.
+
+### Validation state at checkpoint
+
+Latest source/documentation SHA before this log commit: `05d85e67cd82439bbde0147a29c84ede7d8d770e`. GitHub checks for active commits have been observed queued/in progress while agents continue to push to the same branch. No green result should be carried forward from an older SHA. Re-check exact-HEAD status after this commit. Preview needs to be rebuilt/rechecked for exact HEAD; no manual visual acceptance is recorded here.
+
+**Release decision: NOT READY.** No merge to `main`, no production deploy. Preserve PR #355 and `backup/pr355-preserve-20261212`.
+
+
+## 2026-12-17 — Academy lecturer authorization boundary (P0)
+
+- Source review confirmed a cross-organization privilege escalation: invitation-created Academy `lecturer` PersonRole inherited `academy.manage`, while registry create/update/delete and lecturer verification APIs lacked target-Academy scoping. Self-service `POST /api/lecturer/register` also trusted a caller-supplied `academyId` and materialized a scoped membership without the invitation.
+- Implemented the correction on the integrated branch `audit/commercial-readiness-20261217`, which already contains the #369 partner-scope changes: the existing lecturer role is retained with only `academy.read`; self-registration rejects non-empty Academy IDs and otherwise creates an independent lecturer record. The owner-issued one-time invitation path and Academy-owner team endpoints are preserved. The normal permission seeder reconciles stale role grants, but was not run against production.
+- Added a scoped permission resolver unit test, backend contract tests and E2E negative coverage for invited lecturers attempting Academy registry/verification mutations. The E2E probes are non-mutating (empty/unknown targets).
+- This P0 is tracked as RB-038. The source fix is now in PR #370's integration branch; exact-head CI, E2E, Quality Gate and Vercel Preview must rerun after the integrated patch. PR #371 remains a separate fallback copy while combined validation is pending.
+- No production data, schema, secrets, deployments, `main`, SUPERADMIN, PLATFORM_OWNER or #355 recovery artifacts were changed.
+
+
+## 2026-12-17 — Academy lecturer directory read authorization (P1)
+
+- Found that authenticated-only `GET /api/lecturers` and `GET /api/lecturers/:id` returned lecturer emails and ExpertVerification document URLs. The only identified client is the operational Superadmin Academy screen.
+- Added `requirePermission('academy.manage')` to both routes. This preserves operational SUPERADMIN access and does not grant Academy registry access to PLATFORM_OWNER or organization-scoped lecturers.
+- Added backend source-contract assertions and extended E2E ACADEMY-010: lecturer self-profile remains accessible, while directory and detail reads must return 403. No production data or document was read or changed.
+- Tracked as RB-039 / P1 in RELEASE_BLOCKERS. Awaiting exact integrated HEAD CI/E2E before closure.
+
+
+## 2026-12-17 — Supplier workspace visual acceptance coverage (P2)
+
+- Manually inspected existing E2E visual artifact `visual-evidence-roles-50060536977.zip`. The `roles/supplier-owner/role-1280.png`, `supplier-manager`, `supplier-seller` and even partner owner role screenshots showed the DentVision AI landing page, not the partner operational workspace. Supplier team lifecycle and route-level tab permissions were tested, but actual supplier workspace screen evidence was missing from the specialist partner visual set.
+- Extended `e2e/tests/role-design-gate.spec.ts` with the supplier owner, manager and seller in the specialist partner matrix. It opens `/supplier?tab=sales`, asserts the real `Кабинет поставщика` heading, checks owner team and role-denied team/finance/delivery tabs, and captures desktop 1280, tablet 820 and mobile 390 evidence. Tracked RB-040 / P2 until the new exact-head run passes and screenshots are reviewed.
+- No production data or deployed UI was touched.
+
+
+## 2026-12-17 — Production RLS baseline (P0 / RB-041)
+
+- Rechecked Neon primary branch using read-only pg_class / pg_namespace / pg_policies / pg_roles system catalogs only: 206 public ordinary/partitioned tables, no RLS-enabled or FORCE-RLS tables, no public RLS policies. Catalog connection principal was neondb_owner with BYPASSRLS=true.
+- Qualification: this check proves the current schema has no RLS policy layer, but it does not prove which credential the live Render API uses. That runtime principal and its grants still need safe verification; no credentials or environment secret values were read into the audit.
+- No business tables, patient/partner records or PHI were queried; no production data, role, schema, migration or deployment was changed.
+- Added RB-041 / P0 to docs/RELEASE_BLOCKERS.md. Do not bulk-enable RLS. Required safe path: table/tenant ownership matrix, sanitized staging, least-privilege non-owner runtime role, table-specific USING/WITH CHECK policy design, direct-SQL/API tenant-crossing tests, rollback and monitored release.
+
+
+## 2026-12-17 — Dependency vulnerability triage (RB-042)
+
+- Read CI npm audit JSON artifacts from run 50077000348. Root workspace: 29 package findings (1 critical, 14 high, 14 moderate). Backend workspace: 10 findings (6 high, 4 moderate).
+- Notable direct dependencies: root Vite <=6.4.5 (critical, remediation reported as major 8.4.4), DOMPurify <=3.4.18 (high), react-router/react-router-dom 7.18.4 (high), happy-dom <=21.0.3 (high); backend Multer <=2.4.0 (high), Zod <4.6.6 (high), Prisma config/Effect (high), body-parser (high), Nodemailer <10.1.4 (moderate), qs (moderate). Reports also show transitive brace-expansion, browserslist, js-yaml, ws, source-map-js, minimatch and semver advisories.
+- No mass npm audit fix or package-lock mutation was performed. Vite and Prisma require major compatibility review; upgrades must be isolated and tested against plugins, React Router route behavior, Prisma schema generation/migrations, upload and email flows.
+- Added RB-042 / P1 to RELEASE_BLOCKERS. Audit counts are from an ancestor CI run; final exact-head reports are still required. No production data, packages or deployments were modified.

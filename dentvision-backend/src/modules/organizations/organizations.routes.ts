@@ -381,6 +381,19 @@ organizationsRouter.patch('/me', requireOrganizationClinicWritable, async (req: 
     const person = await currentOrganizationPerson(req.user!.id, requestedOrganizationId);
     if (!person?.organization) return res.status(404).json({ ok: false, error: 'У вас нет организации' });
     const current = person.organization;
+    // Partner organization identity is owner-governed. A member with access to
+    // operational settings must not be able to rename the tenant or change its
+    // official contact details by calling this endpoint directly.
+    if (
+      ['DIAGNOSTIC_CENTER', 'LABORATORY'].includes(String(current.type || '').toUpperCase()) &&
+      !(await hasOrganizationLegalOwnerAuthority(req.user!.id, current.id, current.type))
+    ) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Изменять профиль партнёрской организации может только её владелец',
+        code: 'ORGANIZATION_LEGAL_OWNER_REQUIRED',
+      });
+    }
     const body = req.body || {};
     const data = {
       name: body.name === undefined ? current.name : String(body.name).trim(),
@@ -392,7 +405,32 @@ organizationsRouter.patch('/me', requireOrganizationClinicWritable, async (req: 
       contacts: body.contacts === undefined ? current.contacts : body.contacts,
     };
     if (!data.name) return res.status(400).json({ ok: false, error: 'Название организации обязательно' });
-    const updated = await prisma.organization.update({ where: { id: current.id }, data });
+    const updated = await prisma.$transaction(async (tx) => {
+      const organization = await tx.organization.update({ where: { id: current.id }, data });
+
+      // Diagnostic and laboratory workspaces still read several profile fields
+      // from their legacy operational tables. Keep both representations in sync
+      // atomically so the profile form and every workspace list show one identity.
+      if (current.type === 'DIAGNOSTIC_CENTER') {
+        if (current.originalType !== 'DiagnosticCenter' || !current.originalId) {
+          throw new Error('Не удалось связать профиль с диагностическим центром');
+        }
+        await tx.diagnosticCenter.update({
+          where: { id: current.originalId },
+          data: { name: data.name, address: data.address, phone: data.phone, email: data.email },
+        });
+      } else if (current.type === 'LABORATORY') {
+        if (current.originalType !== 'Laboratory' || !current.originalId) {
+          throw new Error('Не удалось связать профиль с лабораторией');
+        }
+        await tx.laboratory.update({
+          where: { id: current.originalId },
+          data: { name: data.name, address: data.address, phone: data.phone, email: data.email },
+        });
+      }
+
+      return organization;
+    });
     await auditFromReq(req, { action: 'organization.profile_updated', entity: 'organization', entityId: current.id });
     return res.json({ ok: true, data: updated } satisfies ApiResponse);
   } catch (error) {
@@ -515,6 +553,92 @@ organizationsRouter.delete('/:id', async (req: AuthRequest, res) => {
   }
 });
 
+// Partner members also use this lookup; register it before the platform-only router guard.
+organizationsRouter.get('/partner-lab-workspace', async (req: AuthRequest, res) => {
+  try {
+    const lookupId = String(req.query.organizationId || '').trim();
+    if (!lookupId) {
+      return res.status(400).json({ ok: false, error: 'organizationId обязателен' } satisfies ApiResponse);
+    }
+
+    const organizationSelect = { id: true, originalId: true, type: true, settings: true } as const;
+    const canonicalOrganization = await prisma.organization.findFirst({
+      where: { id: lookupId, type: 'LABORATORY', archivedAt: null },
+      select: organizationSelect,
+    });
+    let organization = canonicalOrganization;
+    if (!organization) {
+      const legacyOrganizations = await prisma.organization.findMany({
+        where: {
+          type: 'LABORATORY',
+          originalType: 'Laboratory',
+          originalId: lookupId,
+          archivedAt: null,
+        },
+        select: organizationSelect,
+        take: 2,
+      });
+      if (legacyOrganizations.length > 1) {
+        return res.status(409).json({ ok: false, error: 'Не удалось однозначно определить лабораторию по старому идентификатору' } satisfies ApiResponse);
+      }
+      organization = legacyOrganizations[0] || null;
+    }
+    if (!organization) {
+      return res.status(404).json({ ok: false, error: 'Лаборатория не найдена' } satisfies ApiResponse);
+    }
+
+    // Platform Super Admin may inspect a selected catalogue workspace without
+    // switching the signed-in user's active organization context.
+    if (req.user?.role !== 'SUPERADMIN') {
+      const requestedContextId = String(
+        req.user?.organizationId ||
+        req.header('X-DentVision-Organization-Id') ||
+        req.header('X-DentVision-Workspace-Id') ||
+        '',
+      ).trim();
+      if (requestedContextId !== organization.id) {
+        return res.status(403).json({ ok: false, error: 'Активный контекст не соответствует лаборатории' } satisfies ApiResponse);
+      }
+
+      const [person, legacyMember] = await Promise.all([
+        currentOrganizationPerson(req.user!.id, organization.id),
+        organization.originalId
+          ? prisma.laboratoryMember.findFirst({
+              where: { labId: organization.originalId, userId: req.user!.id },
+              select: { userId: true },
+            })
+          : Promise.resolve(null),
+      ]);
+      if (!person?.organization || person.organization.id !== organization.id) {
+        if (!legacyMember) {
+          return res.status(403).json({ ok: false, error: 'Нет доступа к настройкам лаборатории' } satisfies ApiResponse);
+        }
+      }
+    }
+
+    const sourceSettings = organization.settings && typeof organization.settings === 'object' && !Array.isArray(organization.settings)
+      ? organization.settings as Record<string, unknown>
+      : {};
+    const laboratoryType = String(sourceSettings.laboratoryType || '').trim().toUpperCase();
+    const selfServiceType = String(sourceSettings.selfServiceType || '').trim().toUpperCase();
+
+    // Expose only the two public discriminator fields needed by the Team tab.
+    return res.json({
+      ok: true,
+      data: {
+        organization: {
+          id: organization.id,
+          type: organization.type,
+          settings: { laboratoryType, selfServiceType },
+        },
+      },
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[organizations] partner lab workspace settings error:', error);
+    return res.status(500).json({ ok: false, error: 'Не удалось определить тип лаборатории' } satisfies ApiResponse);
+  }
+});
+
 organizationsRouter.use(requireSuperadmin);
 
 // Platform recovery path for an accidentally archived organization. Only the
@@ -602,6 +726,54 @@ organizationsRouter.get('/', async (req: AuthRequest, res) => {
   } catch (error) {
     console.error('[organizations] list error:', error);
     return res.status(500).json({ ok: false, error: 'Не удалось получить список организаций' } satisfies ApiResponse);
+  }
+});
+
+organizationsRouter.get('/platform/partner-workspaces', requireSuperadmin, async (req: AuthRequest, res) => {
+  try {
+    const requestedType = String(req.query.type || '').trim().toUpperCase();
+    if (!['DIAGNOSTIC_CENTER', 'LABORATORY'].includes(requestedType)) {
+      return res.status(400).json({ ok: false, error: 'type должен быть DIAGNOSTIC_CENTER или LABORATORY' } satisfies ApiResponse);
+    }
+    const originalType = requestedType === 'DIAGNOSTIC_CENTER' ? 'DiagnosticCenter' : 'Laboratory';
+    const organizations = await prisma.organization.findMany({
+      where: {
+        type: requestedType,
+        originalType,
+        originalId: { not: null },
+        archivedAt: null,
+      },
+      select: { id: true, name: true, originalId: true },
+      orderBy: { name: 'asc' },
+    });
+    const entityIds = organizations
+      .map((organization) => organization.originalId)
+      .filter((id): id is string => Boolean(id));
+    const entities = requestedType === 'DIAGNOSTIC_CENTER'
+      ? await prisma.diagnosticCenter.findMany({
+          where: { id: { in: entityIds }, active: true },
+          select: { id: true, name: true, city: true },
+        })
+      : await prisma.laboratory.findMany({
+          where: { id: { in: entityIds }, active: true },
+          select: { id: true, name: true, city: true },
+        });
+    const entityById = new Map(entities.map((entity) => [entity.id, entity]));
+    const data = organizations.flatMap((organization) => {
+      const entityId = organization.originalId;
+      const entity = entityId ? entityById.get(entityId) : undefined;
+      if (!entity || !entityId) return [];
+      return [{
+        id: entity.id,
+        organizationId: organization.id,
+        name: organization.name || entity.name,
+        city: entity.city || null,
+      }];
+    });
+    return res.json({ ok: true, data } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[organizations] platform partner workspace catalogue error:', error);
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить каталог партнёрских организаций' } satisfies ApiResponse);
   }
 });
 

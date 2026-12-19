@@ -405,6 +405,18 @@ async function grantDiagnosticsAccessInTransaction(
     create: { id: uid(), personId: person.id, roleId: dbRole.id, scopeType: 'organization', scopeId: org.id, scopeKey },
   });
 
+  // A radiologist must have an active center profile as soon as the role is
+  // granted. The profile is the resource-assignment identity used by worklist
+  // scoping; creating it only when assigned to the first referral blocks a new
+  // radiologist from opening their own workspace.
+  if (type === 'DiagnosticCenter' && normalizedRole === 'radiologist') {
+    await db.radiologist.upsert({
+      where: { centerId_userId: { centerId: entityId, userId } },
+      update: { active: true },
+      create: { centerId: entityId, userId, specialty: 'Diagnostic imaging' },
+    });
+  }
+
   const normalizedRoleKey = roleKey.toUpperCase();
   const partnerRoleKey = normalizedRoleKey === 'DIAGNOSTIC_RADIOLOGIST'
     ? 'RADIOLOGIST'
@@ -538,12 +550,15 @@ export async function updateDiagnosticModality(centerId: string, modalityId: str
  * behind the separately authorized referral-detail endpoint.
  */
 export async function getDiagnosticCenterWorklist(centerId: string, opts: {
-  status?: string; priority?: string; search?: string; limit?: number; offset?: number;
+  status?: string; priority?: string; search?: string; limit?: number; offset?: number; referralIds?: string[];
 } = {}) {
   const where: any = {
     centerId,
     status: opts.status ? opts.status : { notIn: ['COMPLETED', 'REVIEWED', 'DELIVERED', 'CLOSED', 'CANCELLED'] },
   };
+  // An empty allow-list is intentional: scoped users never fall back to the
+  // center-wide worklist when no referral is authorized for their context.
+  if (opts.referralIds !== undefined) where.id = { in: opts.referralIds };
   if (opts.priority) where.priority = opts.priority;
   if (opts.search) {
     where.OR = [
@@ -591,12 +606,15 @@ const referralInclude = {
   _count: { select: { comments: true } },
 };
 
-export async function listReferrals(opts: { clinicId?: string; doctorId?: string; centerId?: string; labId?: string; status?: string; patientId?: string; search?: string; branchIds?: string[]; limit?: number; offset?: number; }) {
+export async function listReferrals(opts: { clinicId?: string; doctorId?: string; centerId?: string; labId?: string; status?: string; patientId?: string; search?: string; branchIds?: string[]; referralIds?: string[]; limit?: number; offset?: number; }) {
   const where: any = {};
   if (opts.clinicId) where.clinicId = opts.clinicId;
   if (opts.doctorId) where.doctorId = opts.doctorId;
   if (opts.centerId) where.centerId = opts.centerId;
   if (opts.labId) where.labId = opts.labId;
+  // Branch-scoped partner referrals are passed as an explicit allow-list.
+  // An empty array intentionally returns no records.
+  if (opts.referralIds !== undefined) where.id = { in: opts.referralIds };
   if (opts.status) where.status = opts.status;
   if (opts.patientId) where.patientId = opts.patientId;
   if (opts.branchIds) where.branchId = { in: opts.branchIds };
@@ -1154,14 +1172,15 @@ export async function addComment(referralId: string, authorId: string, text: str
 
 // ─── Dashboard ───
 
-export async function getDashboardStats(scope: { clinicId?: string; centerId?: string; labId?: string; branchIds?: string[] } = {}) {
-  const { clinicId, centerId, labId, branchIds } = scope;
+export async function getDashboardStats(scope: { clinicId?: string; centerId?: string; labId?: string; branchIds?: string[]; referralIds?: string[] } = {}) {
+  const { clinicId, centerId, labId, branchIds, referralIds } = scope;
   const where: any = {};
   if (clinicId) where.clinicId = clinicId;
   if (centerId) where.centerId = centerId;
   if (labId) where.labId = labId;
-  // An empty list is an explicit deny-all scope, not an omitted filter.
+  // Empty branch/referral allow-lists are explicit deny-all scopes.
   if (branchIds !== undefined) where.branchId = { in: branchIds };
+  if (referralIds !== undefined) where.id = { in: referralIds };
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const [total, todayCount, pending, completed, overdue, recent] = await Promise.all([
     prisma.referral.count({ where }),
