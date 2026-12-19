@@ -1491,7 +1491,6 @@ test.describe('Partner operational lifecycle', () => {
         action: 'diagnostics.center.cashier.collect',
         entity: 'referral',
         entityId: referral.id,
-        userId: centerOwnerId,
       },
     });
     expect(paymentAuditCount).toBe(1);
