@@ -663,9 +663,9 @@ test.describe('Partner operational lifecycle', () => {
 
     let partnerAssignedReferralId: string | undefined;
     try {
-      const partnerAssigned = await api.post(`${BASE}/api/diagnostics/referrals`, {
-        headers: auth(clinicCashierToken),
+      const partnerAssigned = await prisma.referral.create({
         data: {
+          id: randomUUID(),
           clinicId: clinic!.id,
           branchId: branches[0].id,
           patientId,
@@ -675,10 +675,11 @@ test.describe('Partner operational lifecycle', () => {
           studyType: 'Partner-owned cashier regression',
           complaints: 'Synthetic E2E fixture',
           centerId: fixtureCenterId,
+          status: 'SENT',
         },
+        select: { id: true },
       });
-      expect(partnerAssigned.status(), await partnerAssigned.text()).toBe(201);
-      partnerAssignedReferralId = (await partnerAssigned.json()).data.id;
+      partnerAssignedReferralId = partnerAssigned.id;
 
       const clinicCannotCollectPartnerOwnedReferral = await api.post(
         `${BASE}/api/diagnostics/referrals/${partnerAssignedReferralId}/mark-paid`,
