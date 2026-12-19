@@ -1573,3 +1573,14 @@ The 2026-11-26 CRM-only / commission-only amendment was an incorrect interpretat
 - **Open production configuration check:** the Render API service has the backend `GOOGLE_CLIENT_ID` plus a `VITE_GOOGLE_CLIENT_ID` key, but this does not prove the Vercel frontend service has the build-time variable. Vercel production/preview environments must be checked and populated with the same Web OAuth Client ID. The GitHub repository variable must also be configured for CI.
 - Do not introduce a dummy ID, OAuth client secret, fake callback or bypass. Backend `/api/auth/google` must keep validating Google's ID token with its configured audience and verified email.
 - **Acceptance outstanding:** fresh exact-head CI, visible official Google control on login and signup, authorized real-account sign-in and signup, correct partner workspace creation/context, and Vercel production/Preview origin validation.
+
+
+
+## RB-043 — Platform Owner / Super Admin bootstrap identity collision
+
+- **Status: OPEN / P0.** The prior production-startup owner bootstrap could promote an existing configured SUPERADMIN user to PLATFORM_OWNER and delete that user's platform-scoped SUPERADMIN PersonRole assignment. This could silently collapse the two distinct platform identities at the next API startup.
+- **Required identity model:** PLATFORM_OWNER is a dedicated governance identity. SUPERADMIN remains a separate day-to-day platform operator identity and the SUPERADMIN role must remain in the application.
+- **Candidate remediation in PR #372:** startup can create a dedicated owner only when the configured email is unused and no other owner exists; or reuse an already active PLATFORM_OWNER without a platform-scoped SUPERADMIN binding. Any SUPERADMIN, tenant-role, inactive-user, existing Super Admin binding or competing-owner collision is fail-closed: log a skip and perform no user or role mutation. No Super Admin PersonRole is deleted.
+- **Regression coverage:** pure policy tests plus production-script source contract assertions. Dedicated operational procedure is recorded in docs/audits/OWNER_SUPERADMIN_SEPARATION_2026-12-19.md.
+- **Acceptance:** inspect Production environment variable names and verify PLATFORM_OWNER_EMAIL and SUPERADMIN_EMAIL identify different accounts without exposing their values; verify owner role and Super Admin role/assignment remain distinct; test positive and negative owner/operator route access; complete controlled login/rollout evidence.
+- **Evidence caveat:** source correction in a draft PR is not Production remediation. No Production Render settings, accounts, database rows, secrets or deployment were changed. Keep RB-043 OPEN until controlled rollout validation.
