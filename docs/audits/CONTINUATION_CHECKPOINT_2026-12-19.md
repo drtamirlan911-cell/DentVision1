@@ -78,3 +78,17 @@ PR #372 now targets `main` as a draft replacement candidate for #370. This follo
 - Vercel Preview deployment `dpl_GDW2spWyJgENEVX9hDQbjFn4WqvB` is READY for exact HEAD. Root, `/login` and `/diagnostics` return HTTP 200 and the expected SPA shell. This is an HTTP/route smoke check, not authenticated visual acceptance.
 - Neon project `DentVision-DB` currently exposes only the default `production` branch; no isolated staging branch was found. Do not use the production branch for RLS experiments. RB-041 needs an approved sanitized staging/branch strategy before any DDL or runtime-role changes.
 - Final CI state at checkpoint: overall CI still IN PROGRESS only because the remaining E2E serial gates are running. Quality, RB-034, Android and lint/unit jobs have passed.
+
+
+
+## 2026-12-19 — Platform Owner / Super Admin startup separation
+
+- Candidate branch: audit/commercial-readiness-20261219, PR #372; main remains unchanged.
+- Found a privileged startup mutation: the former production owner bootstrap accepted an existing SUPERADMIN user, changed User.role to PLATFORM_OWNER, and deleted that user's platform-scoped SUPERADMIN PersonRole assignment.
+- Corrected the owner bootstrap to create a new dedicated owner only when no matching user or competing owner exists; it may reuse only an active PLATFORM_OWNER that has no platform-scoped SUPERADMIN PersonRole.
+- Existing SUPERADMIN and all other existing account roles are now conflict cases. The bootstrap emits an explicit skip and performs no account or role mutation. It does not reactivate disabled users and does not delete Super Admin assignments.
+- Added a pure fail-closed bootstrap decision policy and regression tests for new creation, dedicated-owner reuse, SUPERADMIN collision, tenant-role collision, inactive owner, existing Super Admin binding, and competing owner. Added a source-contract assertion that the production script contains no User role update or PersonRole deletion.
+- Added docs/audits/OWNER_SUPERADMIN_SEPARATION_2026-12-19.md with the identity model, environment contract, rollout requirements and acceptance evidence.
+- This is candidate code only. Render Production environment variable names/values, owner identity, existing platform role assignments and actual production startup behavior have not been read or changed.
+- Do not close RB-043 until Production is confirmed to use distinct owner and Super Admin accounts, both access boundaries are verified, and exact-head CI/E2E passes.
+- Release remains NOT READY. Preserve PR #355 recovery ref backup/pr355-preserve-20261212 and do not write to main.
