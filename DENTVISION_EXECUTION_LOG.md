@@ -3899,3 +3899,6 @@ PR #372 / `audit/commercial-readiness-20261219`.
 - Restricted the clinic-specific mark-paid branch to referrals with both `centerId` and `labId` unset. A clinic may not mark an already partner-assigned referral paid; the assigned diagnostic center/lab must use its own active partner workspace and `billing.manage`.
 - E2E now asserts the clinic originator receives 403 on a partner-assigned referral, while a dedicated clinic-only referral can be paid by its clinic owner. The clinic scenario checks exact persisted amount, clinic ownership, single audit event and idempotent 409 on duplicate collection.
 - The E2E scenario cleans its synthetic referral and associated audit records in `finally`. No real data/PHI or production environment is involved.
+
+
+- Added exact active-clinic-context enforcement to the clinic-only mark-paid path, not just membership and clinic-scoped permissions. Clinic cashier E2E now switches into the matching canonical clinic context and checks the token claims before payment; the same token is denied on a partner-assigned referral.
