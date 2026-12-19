@@ -9,7 +9,6 @@ import { Input } from '@/components/ui/ds/Input'
 import { useToast } from '@/components/ui/ds/Toast'
 import { ListSkeleton } from '@/components/ui/ds/Skeleton'
 import { ConfirmModal } from '@/components/ui/ds/Modal'
-import { useIam } from '@/iam'
 import { MemberAccessDialog } from '@/components/team/MemberAccessDialog'
 
 interface SupplierTeamMember {
@@ -33,6 +32,7 @@ interface SupplierTeamTabProps {
   token: string
   supplierId: string
   organizationId: string
+  canManageTeam: boolean
 }
 
 function rowsFrom<T>(value: unknown): T[] {
@@ -51,10 +51,9 @@ function roleTitle(role: string): string {
   return 'Сотрудник'
 }
 
-export default function SupplierTeamTab({ token, supplierId, organizationId }: SupplierTeamTabProps) {
+export default function SupplierTeamTab({ token, supplierId, organizationId, canManageTeam }: SupplierTeamTabProps) {
   const toast = useToast()
-  const iam = useIam()
-  const canManageAccess = iam.hasPermission('supplier.manage') || iam.hasPermission('staff.write') || iam.hasPermission('staff.manage')
+  const canManageAccess = canManageTeam
   const [team, setTeam] = useState<SupplierTeamMember[]>([])
   const [invitations, setInvitations] = useState<SupplierInvitation[]>([])
   const [email, setEmail] = useState('')
@@ -70,7 +69,7 @@ export default function SupplierTeamTab({ token, supplierId, organizationId }: S
 
   const load = useCallback(async () => {
     const generation = ++requestGeneration.current
-    if (!token || !supplierId || !organizationId) {
+    if (!canManageTeam || !token || !supplierId || !organizationId) {
       setTeam([])
       setInvitations([])
       setLoading(false)
@@ -92,7 +91,7 @@ export default function SupplierTeamTab({ token, supplierId, organizationId }: S
     } finally {
       if (generation === requestGeneration.current) setLoading(false)
     }
-  }, [organizationId, supplierId, token])
+  }, [canManageTeam, organizationId, supplierId, token]
 
   useEffect(() => {
     void load()
@@ -161,6 +160,17 @@ export default function SupplierTeamTab({ token, supplierId, organizationId }: S
     }
   }
 
+  if (!canManageTeam) {
+    return (
+      <Card>
+        <CardContent className="p-5">
+          <p className="text-sm font-medium text-txt-primary">Управление командой недоступно</p>
+          <p className="mt-1 text-sm text-txt-muted">Для этого раздела требуется отдельное право staff.manage.</p>
+        </CardContent>
+      </Card>
+    )
+  }
+
   if (!organizationId) {
     return (
       <Card>
@@ -185,7 +195,8 @@ export default function SupplierTeamTab({ token, supplierId, organizationId }: S
               <p className="mt-1 text-sm text-txt-muted">Добавляйте сотрудников и управляйте доступом к кабинету поставщика. Владелец компании остаётся защищённым от случайного удаления.</p>
             </div>
           </div>
-          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+          {canManageAccess && (
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
             <Input
               label="Email сотрудника"
               value={email}
@@ -197,7 +208,8 @@ export default function SupplierTeamTab({ token, supplierId, organizationId }: S
               <UserPlus size={15} /> Пригласить менеджера
             </Button>
           </div>
-          <p className="text-xs text-txt-muted">Сотрудник присоединится по одноразовому коду. Укажите email, чтобы ограничить приглашение конкретным адресом.</p>
+            <p className="text-xs text-txt-muted">Сотрудник присоединится по одноразовому коду. Укажите email, чтобы ограничить приглашение конкретным адресом.</p>
+          )}
         </CardContent>
       </Card>
 
@@ -244,7 +256,7 @@ export default function SupplierTeamTab({ token, supplierId, organizationId }: S
                         <ShieldCheck size={14} /> Права
                       </Button>
                     )}
-                    {member.role !== 'owner' && (
+                    {canManageTeam && member.role !== 'owner' && (
                       <Button
                         size="xs"
                         variant="danger"
@@ -265,7 +277,7 @@ export default function SupplierTeamTab({ token, supplierId, organizationId }: S
         </CardContent>
       </Card>
 
-      <Card>
+      {canManageAccess && <Card>
         <CardContent className="p-4 sm:p-5">
           <div className="mb-3 flex items-center gap-2">
             <Mail size={16} className="text-txt-muted" />
@@ -307,7 +319,7 @@ export default function SupplierTeamTab({ token, supplierId, organizationId }: S
             </ul>
           )}
         </CardContent>
-      </Card>
+      </Card>}
       <MemberAccessDialog
         open={Boolean(accessMember)}
         onClose={() => setAccessMember(null)}

@@ -274,6 +274,13 @@ describe('organization member access policy API', () => {
     expect(source).toContain('await prisma.$transaction(async (tx)');
   });
 
+  it('uses the canonical SupplierMember role and active organization-scoped ALLOW/DENY policy', () => {
+    expect(source).toContain('resolveMemberAccessActorPermissions');
+    expect(source).toContain('resolveUserPermissionOverrides(userId, organization.id)');
+    expect(source).toContain('resolveSupplierWorkspacePermissions(supplierMembership.role, supplierOverrides)');
+    expect(source).toContain("if (organizationType === 'SUPPLIER_COMPANY') return scopedPermissions.includes('staff.manage')");
+  });
+
   it('protects owners, self-escalation and high privilege role mutations', () => {
     expect(source).toContain('Персональные ограничения владельца организации защищены');
     expect(source).toContain('Нельзя изменять собственные разрешения этим способом');

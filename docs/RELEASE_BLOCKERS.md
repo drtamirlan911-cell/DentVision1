@@ -19,6 +19,15 @@
 - Focused frontend/backend contract tests were updated for scoped permission visibility, DENY-projected tabs and the finance read-versus-mutation boundary. No tests, lint, typecheck, build, E2E or CI were run in this block, by request.
 - No schema, production data, secrets, payment-provider state, deployment settings or `main` changes were made. RB-035 remains OPEN / P0; release remains **NOT READY**.
 
+## 2026-12-20 — Supplier team, invitation and member-access IAM alignment
+
+- **Source status: IMPLEMENTED; verification pending.** Supplier invitations now require the same exact supplier membership and organization-scoped `staff.manage` capability as supplier team routes. Owner keeps the default baseline; manager/seller need an explicit scoped grant. A personal DENY overrides the baseline.
+- IAM member-access GET/PUT resolves the actor and target against canonical `SupplierMember.role` plus active organization-scoped ALLOW/DENY exceptions; it no longer relies on the mirrored legacy `seller` PersonRole or a mismatched `supplier.manage` shortcut.
+- The member-access dialog's role and effective permissions now reflect the real supplier role (`owner/manager/seller`), while scoped exceptions remain editable and audited.
+- Supplier team UI receives the effective `staff.manage` capability from the active workspace read model and does not call team/invitation APIs when the capability is absent.
+- Focused invitation and UI contract coverage is being added in this implementation block. No tests, lint, typecheck, build, E2E or CI were run, by request.
+- RB-035 remains OPEN / P0 pending the full route × role × tenant × branch × session matrix. No schema, production data, credentials, payments, deployment settings or `main` changes were made. Release remains **NOT READY**.
+
 ## 2026-12-17 — RB-042 Dependency vulnerability backlog
 
 - **Status: OPEN / P1 (dependency security); Critical toolchain finding requires immediate triage.** Findings were read from CI's JSON npm audit artifacts, not inferred from a text summary.

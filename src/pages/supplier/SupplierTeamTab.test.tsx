@@ -51,7 +51,7 @@ afterEach(() => {
 
 describe('SupplierTeamTab', () => {
   it('shows the owner and team without offering a way to remove the owner', async () => {
-    render(<SupplierTeamTab token="scoped-token" supplierId="supplier-1" organizationId="org-1" />)
+    render(<SupplierTeamTab token="scoped-token" supplierId="supplier-1" organizationId="org-1" canManageTeam />)
 
     expect(await screen.findByText('Иван Менеджер')).toBeInTheDocument()
     expect(screen.getByText('Тима Владелец')).toBeInTheDocument()
@@ -59,8 +59,17 @@ describe('SupplierTeamTab', () => {
     expect(screen.getAllByRole('button', { name: 'Удалить сотрудника' })).toHaveLength(1)
   })
 
+  it('does not request or expose team mutation controls without staff.manage', async () => {
+    render(<SupplierTeamTab token="scoped-token" supplierId="supplier-1" organizationId="org-1" canManageTeam={false} />)
+    expect(await screen.findByText('Управление командой недоступно')).toBeInTheDocument()
+    expect(getTeam).not.toHaveBeenCalled()
+    expect(getInvitations).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Пригласить менеджера' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Удалить сотрудника' })).not.toBeInTheDocument()
+  })
+
   it('creates a manager invitation scoped to the active supplier organization', async () => {
-    render(<SupplierTeamTab token="scoped-token" supplierId="supplier-1" organizationId="org-1" />)
+    render(<SupplierTeamTab token="scoped-token" supplierId="supplier-1" organizationId="org-1" canManageTeam />)
     await screen.findByText('Иван Менеджер')
     fireEvent.change(screen.getByLabelText('Email сотрудника'), { target: { value: 'staff@example.kz' } })
     fireEvent.click(screen.getByRole('button', { name: 'Пригласить менеджера' }))
@@ -75,7 +84,7 @@ describe('SupplierTeamTab', () => {
   })
 
   it('revokes an active invitation', async () => {
-    render(<SupplierTeamTab token="scoped-token" supplierId="supplier-1" organizationId="org-1" />)
+    render(<SupplierTeamTab token="scoped-token" supplierId="supplier-1" organizationId="org-1" canManageTeam />)
     await screen.findByText('A1B2C3D4')
     fireEvent.click(screen.getByRole('button', { name: 'Отозвать приглашение' }))
 
@@ -84,7 +93,7 @@ describe('SupplierTeamTab', () => {
   })
 
   it('removes a manager but never calls the removal API for the owner', async () => {
-    render(<SupplierTeamTab token="scoped-token" supplierId="supplier-1" organizationId="org-1" />)
+    render(<SupplierTeamTab token="scoped-token" supplierId="supplier-1" organizationId="org-1" canManageTeam />)
     await screen.findByText('Иван Менеджер')
     fireEvent.click(screen.getByRole('button', { name: 'Удалить сотрудника' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Да, удалить сотрудника' }))

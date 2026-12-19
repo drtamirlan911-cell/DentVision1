@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const {
   centerFindFirst, labFindFirst, personRoleFindMany, personRoleFindFirst, supplierMemberFindFirst, supplierMemberCreate,
   invitationFindUnique, invitationUpdateMany, organizationFindUnique, invitationCreate,
-  grantDiagnosticsAccess, syncPersonFromSupplierMember, transaction, resolveUserPermissionsMock,
+  grantDiagnosticsAccess, syncPersonFromSupplierMember, transaction, resolveUserPermissionsMock, resolveUserPermissionOverridesMock,
 } = vi.hoisted(() => ({
   centerFindFirst: vi.fn(),
   labFindFirst: vi.fn(),
@@ -17,6 +17,7 @@ const {
   invitationCreate: vi.fn(),
   grantDiagnosticsAccess: vi.fn(),
   resolveUserPermissionsMock: vi.fn(),
+  resolveUserPermissionOverridesMock: vi.fn(),
   syncPersonFromSupplierMember: vi.fn(),
   transaction: vi.fn(),
 }));
@@ -33,7 +34,10 @@ vi.mock('../../lib/prisma.js', () => ({
   },
 }));
 vi.mock('../diagnostics/diagnostics.service.js', () => ({ grantDiagnosticsAccess }));
-vi.mock('../../lib/resolvePermissions.js', () => ({ resolveUserPermissions: resolveUserPermissionsMock }));
+vi.mock('../../lib/resolvePermissions.js', () => ({
+  resolveUserPermissions: resolveUserPermissionsMock,
+  resolveUserPermissionOverrides: resolveUserPermissionOverridesMock,
+}));
 vi.mock('../../lib/syncMembership.js', () => ({ syncPersonFromSupplierMember }));
 
 import {
@@ -70,6 +74,8 @@ beforeEach(() => {
   grantDiagnosticsAccess.mockReset();
   resolveUserPermissionsMock.mockReset();
   resolveUserPermissionsMock.mockResolvedValue([]);
+  resolveUserPermissionOverridesMock.mockReset();
+  resolveUserPermissionOverridesMock.mockResolvedValue({ allowed: [], denied: [] });
   syncPersonFromSupplierMember.mockReset();
   transaction.mockReset();
   grantDiagnosticsAccess.mockResolvedValue(true);
@@ -462,6 +468,33 @@ describe('canManageMembers', () => {
       settings: { laboratoryType: 'MEDICAL_LAB' },
     })).toBe(false);
     expect(resolveUserPermissionsMock).toHaveBeenCalledWith('u1', 'org-lab', 'ADMIN');
+  });
+
+  it('grants supplier team management to the exact supplier owner baseline', async () => {
+    supplierMemberFindFirst.mockResolvedValue({ role: 'owner' });
+    const supplier = { id: 'supplier-org', type: 'SUPPLIER_COMPANY', originalId: 'supplier-1' };
+    expect(await canManageInvitations('supplier-owner', supplier)).toBe(true);
+    expect(resolveUserPermissionOverridesMock).toHaveBeenCalledWith('supplier-owner', 'supplier-org');
+  });
+
+  it('does not grant a supplier manager team access without staff.manage', async () => {
+    supplierMemberFindFirst.mockResolvedValue({ role: 'manager' });
+    const supplier = { id: 'supplier-org', type: 'SUPPLIER_COMPANY', originalId: 'supplier-1' };
+    expect(await canManageInvitations('supplier-manager', supplier)).toBe(false);
+  });
+
+  it('allows an explicitly scoped supplier manager to manage invitations', async () => {
+    supplierMemberFindFirst.mockResolvedValue({ role: 'manager' });
+    resolveUserPermissionOverridesMock.mockResolvedValue({ allowed: ['staff.manage'], denied: [] });
+    const supplier = { id: 'supplier-org', type: 'SUPPLIER_COMPANY', originalId: 'supplier-1' };
+    expect(await canManageInvitations('supplier-manager', supplier)).toBe(true);
+  });
+
+  it('lets a supplier DENY override the owner baseline for team management', async () => {
+    supplierMemberFindFirst.mockResolvedValue({ role: 'owner' });
+    resolveUserPermissionOverridesMock.mockResolvedValue({ allowed: [], denied: ['staff.manage'] });
+    const supplier = { id: 'supplier-org', type: 'SUPPLIER_COMPANY', originalId: 'supplier-1' };
+    expect(await canManageInvitations('supplier-owner', supplier)).toBe(false);
   });
 
   it('refuses an organization type with no membership table', async () => {

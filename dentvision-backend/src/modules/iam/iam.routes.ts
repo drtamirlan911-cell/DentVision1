@@ -3,7 +3,8 @@ import prisma from '../../lib/prisma.js';
 import { Prisma } from '@prisma/client';
 import { authenticate, branchMatchesOrganization } from '../../middleware/auth.js';
 import { generateTokens } from '../../lib/jwt.js';
-import { resolveUserPermissions } from '../../lib/resolvePermissions.js';
+import { resolveUserPermissions, resolveUserPermissionOverrides } from '../../lib/resolvePermissions.js';
+import { resolveSupplierWorkspacePermissions } from '../supplier-workspace/supplierAccessPolicy.js';
 import { uid } from '../../lib/helpers.js';
 import { resolveClinicAccess } from '../../lib/orgContext.js';
 import { resolveClinicAccess as resolveClinicSubscriptionAccess } from '../billing/planEntitlements.js';
@@ -1154,21 +1155,38 @@ async function getMemberAccessOrganization(req: AuthRequest, res: any) {
   return organization;
 }
 
+async function resolveMemberAccessActorPermissions(
+  userId: string,
+  organization: NonNullable<Awaited<ReturnType<typeof getMemberAccessOrganization>>>,
+  fallbackRole?: string,
+): Promise<string[]> {
+  if (String(organization.type || '').toUpperCase() === 'SUPPLIER_COMPANY') {
+    const supplierId = String(organization.originalId || organization.id);
+    const membership = await prisma.supplierMember.findUnique({
+      where: { userId_supplierId: { userId, supplierId } },
+      select: { role: true },
+    });
+    if (!membership) return [];
+    const overrides = await resolveUserPermissionOverrides(userId, organization.id);
+    return resolveSupplierWorkspacePermissions(membership.role, overrides);
+  }
+
+  return resolveUserPermissions(userId, organization.id, fallbackRole);
+}
+
 async function canManageMemberAccess(req: AuthRequest, organization: NonNullable<Awaited<ReturnType<typeof getMemberAccessOrganization>>>): Promise<boolean> {
   const user = req.user!;
   if (user.role === 'SUPERADMIN') return true;
 
-  // Resolve effective scoped permissions first: a personal DENY must override
-  // owner/admin role labels just as it does on the protected write routes.
-  const scopedPermissions = await resolveUserPermissions(
+  const organizationType = String(organization.type || '').toUpperCase();
+  const scopedPermissions = await resolveMemberAccessActorPermissions(
     user.id,
-    organization.id,
-    organization.type === 'CLINIC' ? user.role : undefined,
+    organization,
+    organizationType === 'CLINIC' ? user.role : undefined,
   );
   if (scopedPermissions.includes('*')) return true;
 
-  const organizationType = String(organization.type || '').toUpperCase();
-  if (organizationType === 'SUPPLIER_COMPANY') return scopedPermissions.includes('supplier.manage');
+  if (organizationType === 'SUPPLIER_COMPANY') return scopedPermissions.includes('staff.manage');
   if (organizationType === 'EMPLOYER') return scopedPermissions.includes('jobs.manage');
   if (organizationType === 'ACADEMY') return scopedPermissions.includes('academy.manage');
 
@@ -1224,8 +1242,19 @@ function publicMemberPermissionCatalog(rows: Array<{ key: string; name: string; 
 async function loadMemberAccessPayload(userId: string, organization: { id: string; type: string; originalId: string | null }, actorPermissions: string[], actorUserId: string) {
   const person = await findOrganizationPerson(userId, organization.id);
   if (!person) return null;
-  const [effectivePermissions, overrides, permissionRows, protectedOwner] = await Promise.all([
+  const isSupplierOrganization = String(organization.type || '').toUpperCase() === 'SUPPLIER_COMPANY';
+  const supplierId = String(organization.originalId || organization.id);
+  const [resolvedPermissions, supplierMembership, supplierOverrides, overrides, permissionRows, protectedOwner] = await Promise.all([
     resolveUserPermissions(userId, organization.id),
+    isSupplierOrganization
+      ? prisma.supplierMember.findUnique({
+          where: { userId_supplierId: { userId, supplierId } },
+          select: { role: true },
+        })
+      : Promise.resolve(null),
+    isSupplierOrganization
+      ? resolveUserPermissionOverrides(userId, organization.id)
+      : Promise.resolve({ allowed: [], denied: [] }),
     prisma.personPermissionOverride.findMany({
       where: { personId: person.id, scopeType: 'organization', scopeId: organization.id, scopeKey: `organization:${organization.id}` },
       include: { permission: { select: { key: true } } },
@@ -1237,14 +1266,26 @@ async function loadMemberAccessPayload(userId: string, organization: { id: strin
     }),
     isProtectedMember(person, organization, userId),
   ]);
+  const effectivePermissions = isSupplierOrganization
+    ? (supplierMembership
+        ? resolveSupplierWorkspacePermissions(supplierMembership.role, supplierOverrides)
+        : [])
+    : resolvedPermissions;
+  const supplierRole = String(supplierMembership?.role || '').toLowerCase();
+  const roles = isSupplierOrganization && supplierMembership
+    ? [{
+        key: `supplier.${supplierRole}`,
+        name: ({ owner: 'Владелец поставщика', manager: 'Менеджер поставщика', seller: 'Сотрудник поставщика' } as Record<string, string>)[supplierRole] || 'Сотрудник поставщика',
+      }]
+    : person.personRoles.map((assignment) => ({
+        key: assignment.role?.key || '',
+        name: assignment.role?.name || assignment.role?.key || '',
+      }));
   return {
     userId,
     personId: person.id,
     fullName: person.fullName,
-    roles: person.personRoles.map((assignment) => ({
-      key: assignment.role?.key || '',
-      name: assignment.role?.name || assignment.role?.key || '',
-    })),
+    roles,
     effectivePermissions,
     overrides: overrides.map((override) => ({
       permissionKey: override.permission.key,
@@ -1268,9 +1309,9 @@ iamRouter.get('/members/:userId/access', async (req: AuthRequest, res) => {
     }
     const targetUserId = String(req.params.userId || '').trim();
     if (!targetUserId) return res.status(400).json({ ok: false, error: 'userId обязателен' } satisfies ApiResponse);
-    const actorPermissions = await resolveUserPermissions(
+    const actorPermissions = await resolveMemberAccessActorPermissions(
       req.user!.id,
-      organization.id,
+      organization,
       organization.type === 'CLINIC' ? req.user!.role : undefined,
     );
     const payload = await loadMemberAccessPayload(targetUserId, organization, actorPermissions, req.user!.id);
@@ -1301,9 +1342,9 @@ iamRouter.put('/members/:userId/access', async (req: AuthRequest, res) => {
       return res.status(409).json({ ok: false, error: 'Персональные ограничения владельца организации защищены' } satisfies ApiResponse);
     }
 
-    const actorPermissions = await resolveUserPermissions(
+    const actorPermissions = await resolveMemberAccessActorPermissions(
       req.user!.id,
-      organization.id,
+      organization,
       organization.type === 'CLINIC' ? req.user!.role : undefined,
     );
     const requested = req.body?.overrides;

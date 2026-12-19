@@ -1412,6 +1412,7 @@ export default function SupplierWorkspace() {
               token={token!}
               supplierId={String(me.id)}
               organizationId={supplierOrganizationId}
+              canManageTeam={hasSupplierWorkspacePermission('staff.manage', me?.myRole, me?.workspacePermissions)}
             />
           )}
 
