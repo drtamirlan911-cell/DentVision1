@@ -618,8 +618,34 @@ test.describe('Partner operational lifecycle', () => {
     `;
     expect(branches[0]?.id).toBeTruthy();
 
-    const created = await api.post(`${BASE}/api/diagnostics/referrals`, {
+    const ownerContextsResponse = await api.get(`${BASE}/api/iam/me/contexts`, {
       headers: auth(ownerToken),
+    });
+    expect(ownerContextsResponse.status(), await ownerContextsResponse.text()).toBe(200);
+    const ownerContexts = (await ownerContextsResponse.json()).data?.contexts || [];
+    const clinicContext = ownerContexts.find((context: any) =>
+      context.scopeType === 'CLINIC' && context.scopeId === clinic!.id,
+    );
+    expect(clinicContext, 'active clinic workspace for cashier regression').toBeTruthy();
+    const switchedClinicContext = await api.post(`${BASE}/api/iam/switch-context`, {
+      headers: auth(ownerToken),
+      data: {
+        scopeType: clinicContext.scopeType,
+        scopeId: clinicContext.scopeId,
+        branchId: branches[0].id,
+      },
+    });
+    expect(switchedClinicContext.status(), await switchedClinicContext.text()).toBe(200);
+    const clinicCashierToken = (await switchedClinicContext.json()).data.accessToken as string;
+    expect(clinicCashierToken).toBeTruthy();
+    const clinicClaims = JSON.parse(Buffer.from(clinicCashierToken.split('.')[1], 'base64url').toString('utf8')) as {
+      clinicId?: string;
+      organizationType?: string;
+    };
+    expect(clinicClaims).toMatchObject({ clinicId: clinic!.id, organizationType: 'CLINIC' });
+
+    const created = await api.post(`${BASE}/api/diagnostics/referrals`, {
+      headers: auth(clinicCashierToken),
       data: {
         clinicId: clinic!.id,
         branchId: branches[0].id,
@@ -639,7 +665,7 @@ test.describe('Partner operational lifecycle', () => {
     try {
       const collected = await api.post(
         `${BASE}/api/diagnostics/referrals/${referral.id}/mark-paid`,
-        { headers: auth(ownerToken), data: { cost: '1250.50' } },
+        { headers: auth(clinicCashierToken), data: { cost: '1250.50' } },
       );
       const collectedBody = await collected.json();
       expect(collected.status(), JSON.stringify(collectedBody)).toBe(200);
@@ -670,7 +696,7 @@ test.describe('Partner operational lifecycle', () => {
 
       const duplicate = await api.post(
         `${BASE}/api/diagnostics/referrals/${referral.id}/mark-paid`,
-        { headers: auth(ownerToken), data: { cost: '1250.50' } },
+        { headers: auth(clinicCashierToken), data: { cost: '1250.50' } },
       );
       expect(duplicate.status(), await duplicate.text()).toBe(409);
       expect(await prisma.auditLog.count({
