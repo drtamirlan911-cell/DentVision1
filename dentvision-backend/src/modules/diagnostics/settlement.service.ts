@@ -11,7 +11,7 @@
  */
 import { Prisma } from '@prisma/client';
 import prisma from '../../lib/prisma.js';
-import { tengeToMinor } from '../../lib/money.js';
+import { parseTengeToMinor } from '../../lib/money.js';
 import { providers } from '../payments/kaspi.provider.js';
 import {
   calculatePartnerEconomics,
@@ -21,6 +21,12 @@ import {
 } from '../finance/partner-economics.service.js';
 
 export type SettlementOwnerType = 'CENTER' | 'LAB';
+
+/** Convert persisted Decimal/string money to minor units without floating-point arithmetic. */
+export function referralGrossMinor(cost: unknown): bigint {
+  if (cost == null) return 0n;
+  return parseTengeToMinor(String(cost));
+}
 
 export function sumPlatformFeeMinor(referrals: Array<{ platformFee?: unknown }>): bigint {
   return referrals.reduce((sum, r) => {
@@ -54,7 +60,7 @@ async function canonicalReferralCommissionMinor(
   const owner = referralOwner(r);
   const vertical = referralPartnerVertical(r);
   if (!owner || !vertical || r.cost == null) return 0n;
-  const grossMinor = tengeToMinor(Number(r.cost) || 0);
+  const grossMinor = referralGrossMinor(r.cost);
   if (grossMinor <= 0n) return 0n;
   const rule = await getPartnerEconomicsRule(vertical, db);
   return calculatePartnerEconomics({ vertical, partnerId: owner.ownerId, grossMinor }, rule).commissionMinor;
@@ -115,7 +121,7 @@ export async function generateSettlements(opts: GenerateOptions) {
       for (const r of settledRefs) {
         const owner = referralOwner(r); const vertical = referralPartnerVertical(r);
         if (!owner || !vertical || r.cost == null) continue;
-        await recordPartnerEconomics({ vertical, partnerId: owner.ownerId, grossMinor: tengeToMinor(Number(r.cost) || 0), operationId: r.id, branchId: r.branchId }, tx);
+        await recordPartnerEconomics({ vertical, partnerId: owner.ownerId, grossMinor: referralGrossMinor(r.cost), operationId: r.id, branchId: r.branchId }, tx);
       }
       return currentSettlement;
     });
