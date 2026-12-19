@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   resolveActivePartnerSettlementScope,
+  resolveSettlementPaymentPublicError,
   settlementBelongsToActiveScope,
 } from './settlementAccess.js';
 
@@ -25,6 +26,38 @@ describe('active partner settlement scope', () => {
     expect(resolveActivePartnerSettlementScope({ organizationType: 'SUPPLIER', organizationId: 'supplier-1' })).toBeNull();
     expect(resolveActivePartnerSettlementScope({ organizationType: 'LABORATORY' })).toBeNull();
     expect(resolveActivePartnerSettlementScope(null)).toBeNull();
+  });
+
+  it('maps known settlement domain failures to safe public messages', () => {
+    expect(resolveSettlementPaymentPublicError({ code: 'SETTLEMENT_NOT_FOUND' })).toEqual({
+      status: 404,
+      message: 'Расчёт не найден.',
+    });
+    expect(resolveSettlementPaymentPublicError({ code: 'SETTLEMENT_VOID' })).toEqual({
+      status: 409,
+      message: 'Аннулированный расчёт нельзя оплатить.',
+    });
+    expect(resolveSettlementPaymentPublicError({ code: 'SETTLEMENT_ZERO_AMOUNT' })).toEqual({
+      status: 400,
+      message: 'Нулевая сумма расчёта.',
+    });
+    expect(resolveSettlementPaymentPublicError({ code: 'SETTLEMENT_PAYMENT_PENDING' })).toEqual({
+      status: 409,
+      message: 'Платёж по расчёту уже создаётся.',
+    });
+  });
+
+  it('never returns raw gateway, database or unknown exception messages', () => {
+    const failure = resolveSettlementPaymentPublicError({
+      code: 'PROVIDER_FAILURE',
+      message: 'private gateway endpoint https://internal.example/token=secret',
+    } as { code: string });
+    expect(failure).toEqual({
+      status: 500,
+      message: 'Не удалось создать ссылку оплаты расчёта.',
+    });
+    expect(failure.message).not.toContain('internal.example');
+    expect(failure.message).not.toContain('secret');
   });
 
   it('matches only the exact active partner settlement owner', () => {
