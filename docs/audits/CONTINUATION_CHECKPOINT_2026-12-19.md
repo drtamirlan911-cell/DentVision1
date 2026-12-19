@@ -137,3 +137,11 @@ PR #372 now targets `main` as a draft replacement candidate for #370. This follo
 - Non-SUPERADMIN responses are now projected through explicit clinic/partner permissions. Billing-only access does not implicitly grant `medical.read`, `patients.read`, or `files.read`.
 - Added a dedicated clinic-only E2E regression: a synthetic referral with no center/lab is created in E2E Clinic A, clinic owner collects the exact decimal amount, persisted scope/payment and single audit record are checked, duplicate collection must return 409, then the fixture referral and its audit rows are deleted in `finally`.
 - This complements the partner cashier E2E scenarios and guards against breaking clinic cashiers while hardening partner permissions. Exact-head CI remains required. RB-035 and release readiness remain OPEN / NOT READY.
+
+
+### Clinic-only versus partner-owned referral payment boundary
+
+- Refined the shared `mark-paid` handler further: a Clinic actor can use the clinic-specific `diagnostics.read` + `billing.manage` path only when the referral is clinic-only (both `centerId` and `labId` are null). Once assigned to a diagnostic center or laboratory, only the matching partner's active context may record the partner payment (apart from Super Admin governance).
+- Added an E2E negative assertion to the diagnostic-center lifecycle: the originating clinic owner receives 403 when trying to mark a partner-assigned referral paid.
+- Added a separate clinic-only E2E payment scenario to prove the regular clinic cashier path still works: exact amount, audit count, duplicate-payment 409, persisted clinic ownership and fixture cleanup.
+- This keeps clinic cash operations intact while maintaining partner ownership after referral handoff. All scenarios await exact-HEAD CI; RB-035 remains OPEN and release remains NOT READY.
