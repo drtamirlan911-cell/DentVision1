@@ -143,8 +143,8 @@ describe('diagnostics route contract', () => {
     expect(source).toContain('function minorUnitsToDecimalString(amountMinor: bigint)');
     expect(source).toContain('function parseReferralCost(value: unknown');
     expect(source).toContain('const amountMinor = parseTengeToMinor(value)');
-    expect(source).toContain('amountMinor % 100n');
-    expect(source).toContain('more than two decimal places');
+    expect(source).toContain('absolute % 100n');
+    expect(source).toContain('не более двух знаков после запятой');
   });
 
   it('keeps payment transition separate from referral status', () => {
