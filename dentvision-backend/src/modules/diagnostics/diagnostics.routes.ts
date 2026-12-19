@@ -725,7 +725,18 @@ export function redactPartnerDashboardStats<T extends { recent?: object[] }>(
   return { ...stats, recent } as T;
 }
 
-diagnosticsRouter.post('/register', optionalAuth, async (req: AuthRequest, res) => { try { const data = await svc.createRegistrationRequest({ ...req.body, userId: (req.user as any)?.id }); return res.json({ ok: true, data } satisfies ApiResponse); } catch (e: any) { return res.status(500).json({ ok: false, error: e.message } satisfies ApiResponse); } });
+diagnosticsRouter.post('/register', optionalAuth, async (req: AuthRequest, res) => {
+  try {
+    const data = await svc.createRegistrationRequest({ ...req.body, userId: (req.user as any)?.id });
+    return res.json({ ok: true, data } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[diagnostics] public partner registration failed', safeErrorKind(error));
+    return res.status(500).json({
+      ok: false,
+      error: 'Не удалось отправить заявку на подключение диагностического центра. Попробуйте позже.',
+    } satisfies ApiResponse);
+  }
+});
 diagnosticsRouter.use(authenticate);
 
 

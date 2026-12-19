@@ -58,6 +58,17 @@ const teamUi = readFileSync(
 );
 
 describe('diagnostics route contract', () => {
+  it('does not expose internal exceptions from the public partner registration endpoint', () => {
+    const start = source.indexOf("diagnosticsRouter.post('/register'");
+    const end = source.indexOf('diagnosticsRouter.use(authenticate)', start);
+    const registerRoute = source.slice(start, end);
+    expect(start).toBeGreaterThan(-1);
+    expect(registerRoute).toContain('safeErrorKind(error)');
+    expect(registerRoute).not.toContain('error: error.message');
+    expect(registerRoute).not.toContain('error: e.message');
+    expect(registerRoute).toContain('Не удалось отправить заявку на подключение диагностического центра');
+  });
+
   it('has no shadowed duplicate HTTP method + path handlers', () => {
     const routes = [...source.matchAll(/diagnosticsRouter\.(get|post|patch|delete)\('([^']+)'/g)]
       .map((match) => `${match[1].toUpperCase()} ${match[2]}`);
