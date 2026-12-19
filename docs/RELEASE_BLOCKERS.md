@@ -107,6 +107,13 @@
 - Profile changes are recorded through the same transaction's audit entry with changed field names only; sensitive field values are not copied into audit details. The profile UI now exposes the public city field used by directory search.
 - Added parser and route-contract coverage. No tests, lint, typecheck, build, E2E or CI were run, by request. RB-035/RB-041 remain OPEN / P0; release remains **NOT READY**.
 
+## 2026-12-20 — Supplier registration BIN uniqueness
+
+- **Source status: IMPLEMENTED; verification pending.** Self-registration now serializes submissions by normalized legal BIN in addition to same-user/same-name idempotency. Concurrent accounts cannot create two supplier records for the same 12-digit BIN through this route.
+- If the current user is already a member of the company with that BIN, registration resumes the existing company/workspace. If the BIN is already claimed by a different supplier account, the route returns `409 SUPPLIER_BIN_ALREADY_REGISTERED` and directs the requester to obtain an owner invitation or contact support; it never auto-attaches an unverified user or discloses the other owner.
+- The uniqueness guard runs inside the same transaction/advisory lock as supplier creation. No schema uniqueness migration or production data mutation was attempted because RB-041 still blocks production-only schema work.
+- Added focused route-contract coverage. No tests, lint, typecheck, build, E2E or CI were run, by request. Release remains **NOT READY**.
+
 ## 2026-12-17 — RB-042 Dependency vulnerability backlog
 
 - **Status: OPEN / P1 (dependency security); Critical toolchain finding requires immediate triage.** Findings were read from CI's JSON npm audit artifacts, not inferred from a text summary.

@@ -115,14 +115,38 @@ suppliersRouter.post('/register', async (req: AuthRequest, res) => {
         'SELECT pg_advisory_xact_lock(hashtext($1))',
         `supplier-register:${userId}:${normalizedName}`,
       );
+      if (input.bin) {
+        // Serialize BIN-level onboarding across different user accounts so two
+        // people cannot create duplicate legal-company records concurrently.
+        await tx.$queryRawUnsafe(
+          'SELECT pg_advisory_xact_lock(hashtext($1))',
+          `supplier-register-bin:${input.bin}`,
+        );
+      }
 
-      const existingMembership = await tx.supplierMember.findFirst({
+      const existingByBin = input.bin
+        ? await tx.supplierMember.findFirst({
+            where: { userId, supplier: { bin: input.bin } },
+            include: { supplier: true },
+          })
+        : null;
+      const existingMembership = existingByBin || await tx.supplierMember.findFirst({
         where: {
           userId,
           supplier: { name: { equals: input.name, mode: 'insensitive' } },
         },
         include: { supplier: true },
       });
+
+      // A BIN already claimed by another supplier account is not an invitation.
+      // Never auto-attach a new user or disclose the existing owner's identity.
+      if (!existingMembership && input.bin) {
+        const claimedBin = await tx.supplier.findFirst({
+          where: { bin: input.bin },
+          select: { id: true },
+        });
+        if (claimedBin) return { kind: 'bin_conflict' as const };
+      }
 
       if (existingMembership) {
         const organization = await tx.organization.upsert({
@@ -216,6 +240,14 @@ suppliersRouter.post('/register', async (req: AuthRequest, res) => {
         organization,
       };
     });
+
+    if (registration.kind === 'bin_conflict') {
+      return res.status(409).json({
+        ok: false,
+        error: 'Компания с таким БИН уже зарегистрирована. Запросите приглашение у её владельца или обратитесь в поддержку.',
+        code: 'SUPPLIER_BIN_ALREADY_REGISTERED',
+      } satisfies ApiResponse);
+    }
 
     // Legal onboarding is supplementary and non-fatal. Supplier, owner
     // membership and Organization are already committed as one unit.

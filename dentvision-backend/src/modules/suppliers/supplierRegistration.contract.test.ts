@@ -17,6 +17,15 @@ describe('supplier self-service registration provisioning contract', () => {
     expect(routeSource).not.toContain("return res.status(409).json({\n        ok: false,\n        error: 'Вы уже привязаны к этому поставщику.");
   });
 
+  it('serializes registration by normalized BIN and refuses a second company with the same legal identity', () => {
+    expect(routeSource).toContain('supplier-register-bin:${input.bin}');
+    expect(routeSource).toContain("where: { userId, supplier: { bin: input.bin } }");
+    expect(routeSource).toContain("where: { bin: input.bin }");
+    expect(routeSource).toContain("kind: 'bin_conflict' as const");
+    expect(routeSource).toContain("code: 'SUPPLIER_BIN_ALREADY_REGISTERED'");
+    expect(routeSource).toContain("registration.kind === 'bin_conflict'");
+  });
+
   it('creates supplier, owner membership, organization and audit entry in one transaction', () => {
     expect(routeSource).toContain('prisma.$transaction(async (tx) => {');
     expect(routeSource).toContain('members: { create: { userId, role: \'owner\' } }');
