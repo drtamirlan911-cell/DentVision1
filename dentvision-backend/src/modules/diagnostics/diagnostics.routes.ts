@@ -1871,6 +1871,7 @@ diagnosticsRouter.post('/referrals/:id/mark-paid', requireReferralAccess(true), 
       const claimed = await tx.referral.updateMany({
         where: {
           id: req.params.id,
+          clinicId: referralScope.clinicId,
           paid: false,
           ...(referralScope.centerId ? { centerId: referralScope.centerId } : {}),
           ...(referralScope.labId ? { labId: referralScope.labId } : {}),
@@ -1882,7 +1883,7 @@ diagnosticsRouter.post('/referrals/:id/mark-paid', requireReferralAccess(true), 
         action: 'diagnostics.referral.mark_paid',
         entity: 'referral',
         entityId: req.params.id,
-        details: { centerId: referralScope.centerId, laboratoryId: referralScope.labId, cost: cost ?? null },
+        details: { clinicId: referralScope.clinicId, centerId: referralScope.centerId, laboratoryId: referralScope.labId, cost: cost ?? null },
       }, tx);
       return { kind: 'paid' as const, data: await tx.referral.findUnique({ where: { id: req.params.id } }) };
     });
