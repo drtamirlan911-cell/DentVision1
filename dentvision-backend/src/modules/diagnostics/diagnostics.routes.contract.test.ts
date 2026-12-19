@@ -128,6 +128,17 @@ describe('diagnostics route contract', () => {
     expect(source).toContain("return hasPartnerScopedPermission(user, 'billing.manage')");
   });
 
+  it('records settlement payment audit once across retries and concurrent requests', () => {
+    const auditStart = source.indexOf('async function auditSettlementPaymentRequestOnce');
+    const auditEnd = source.indexOf("diagnosticsRouter.get('/settlements'", auditStart);
+    const auditHelper = source.slice(auditStart, auditEnd);
+    expect(auditHelper).toContain('tx.idempotencyRecord.create');
+    expect(auditHelper).toContain('await auditFromReq(req');
+    expect(auditHelper).toContain("code === 'P2002'");
+    expect(auditHelper).toContain('await prisma.$transaction');
+    expect(source).toContain('auditSettlementPaymentRequestOnce(req, settlement)');
+  });
+
   it('never returns raw payment-provider or database errors from settlement invoice creation', () => {
     const payStart = source.indexOf("diagnosticsRouter.post('/settlements/:id/pay'");
     const payEnd = source.indexOf("diagnosticsRouter.get('/stats'", payStart);
