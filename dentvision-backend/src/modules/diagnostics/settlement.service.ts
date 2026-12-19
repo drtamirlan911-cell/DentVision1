@@ -164,10 +164,10 @@ async function ensureSettlementInvoiced(settlement: NonNullable<Awaited<ReturnTy
 
 export async function paySettlement(settlementId: string) {
   const settlement = await prisma.settlement.findUnique({ where: { id: settlementId } });
-  if (!settlement) { const err = new Error('Расчёт не найден'); (err as any).status = 404; throw err; }
+  if (!settlement) { const err = new Error('Расчёт не найден'); (err as any).status = 404; (err as any).code = 'SETTLEMENT_NOT_FOUND'; throw err; }
   if (settlement.status === 'paid') return { settlement, payment: null, alreadyPaid: true as const };
-  if (settlement.status === 'void') { const err = new Error('Аннулированный расчёт нельзя оплатить'); (err as any).status = 409; throw err; }
-  if (settlement.commissionMinor <= 0n) { const err = new Error('Нулевая сумма расчёта'); (err as any).status = 400; throw err; }
+  if (settlement.status === 'void') { const err = new Error('Аннулированный расчёт нельзя оплатить'); (err as any).status = 409; (err as any).code = 'SETTLEMENT_VOID'; throw err; }
+  if (settlement.commissionMinor <= 0n) { const err = new Error('Нулевая сумма расчёта'); (err as any).status = 400; (err as any).code = 'SETTLEMENT_ZERO_AMOUNT'; throw err; }
 
   const idempotencyKey = `settlement-payment:${settlementId}`;
   const existing = await prisma.idempotencyRecord.findUnique({ where: { key: idempotencyKey } });
@@ -180,6 +180,7 @@ export async function paySettlement(settlementId: string) {
     if (pending) return { settlement: await ensureSettlementInvoiced(settlement, pending), payment: pending, alreadyPaid: false as const, qr: (pending.meta as any)?.qr };
     const err = new Error('Платёж для расчёта уже создаётся');
     (err as any).status = 409;
+    (err as any).code = 'SETTLEMENT_PAYMENT_PENDING';
     throw err;
   }
 
@@ -211,6 +212,7 @@ export async function paySettlement(settlementId: string) {
     if (pending) return { settlement: await ensureSettlementInvoiced(settlement, pending), payment: pending, alreadyPaid: false as const, qr: (pending.meta as any)?.qr };
     const err = new Error('Платёж для расчёта уже создаётся');
     (err as any).status = 409;
+    (err as any).code = 'SETTLEMENT_PAYMENT_PENDING';
     throw err;
   }
 
