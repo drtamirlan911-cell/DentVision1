@@ -3843,3 +3843,17 @@ Latest source/documentation SHA before this log commit: `05d85e67cd82439bbde0147
 - Notable direct dependencies: root Vite <=6.4.5 (critical, remediation reported as major 8.4.4), DOMPurify <=3.4.18 (high), react-router/react-router-dom 7.18.4 (high), happy-dom <=21.0.3 (high); backend Multer <=2.4.0 (high), Zod <4.6.6 (high), Prisma config/Effect (high), body-parser (high), Nodemailer <10.1.4 (moderate), qs (moderate). Reports also show transitive brace-expansion, browserslist, js-yaml, ws, source-map-js, minimatch and semver advisories.
 - No mass npm audit fix or package-lock mutation was performed. Vite and Prisma require major compatibility review; upgrades must be isolated and tested against plugins, React Router route behavior, Prisma schema generation/migrations, upload and email flows.
 - Added RB-042 / P1 to RELEASE_BLOCKERS. Audit counts are from an ancestor CI run; final exact-head reports are still required. No production data, packages or deployments were modified.
+
+
+
+## 2026-12-19 — Production startup identity boundary hardening
+
+PR #372 / branch audit/commercial-readiness-20261219.
+
+- Removed the dangerous startup path that converted an existing SUPERADMIN account into PLATFORM_OWNER.
+- The owner bootstrap now allows only a new dedicated owner identity or reuse of an active PLATFORM_OWNER without a platform-scoped SUPERADMIN assignment.
+- Collision handling is fail-closed and non-destructive: it logs a skip and returns without changing User.role, account activation, or Super Admin assignments.
+- Added policy unit tests for create/reuse/conflict cases, plus a source contract test ensuring the script does not call prisma.user.update or prisma.personRole.deleteMany.
+- Added the owner/Super Admin operational runbook and tracked the production acceptance as RB-043 / P0.
+- No Production environment, account, DB row, secret, migration or deployment was changed. No main-branch write or PR merge was performed.
+- Next: complete the remaining security/product block, then run one full exact-HEAD validation pass; do not use ancestor CI evidence.
