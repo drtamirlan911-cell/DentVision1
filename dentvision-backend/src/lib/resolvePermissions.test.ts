@@ -219,6 +219,17 @@ describe('partner role grants with personal permission overrides', () => {
     })).toBe(false);
   });
 
+  it('preserves the permission action hierarchy for ALLOW without granting upward escalation', () => {
+    expect(permissionAllowedWithOverrides('billing.read', false, {
+      allowed: ['billing.manage'],
+      denied: [],
+    })).toBe(true);
+    expect(permissionAllowedWithOverrides('billing.manage', false, {
+      allowed: ['billing.read'],
+      denied: [],
+    })).toBe(false);
+  });
+
   it('makes DENY win over an ALLOW and blocks inherited higher actions', () => {
     expect(permissionAllowedWithOverrides('billing.manage', true, {
       allowed: ['billing.manage'],
