@@ -48,6 +48,31 @@ describe('supplier product write validation', () => {
     expect(parseSupplierProductInput({ ownBrand: false }, 'update')).toEqual({ ok: true, data: { ownBrand: false } });
   });
 
+  it('accepts a real image data URL within the 5 MiB picker limit', () => {
+    const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const imageUrl = `data:image/png;base64,${pngSignature.toString('base64')}`;
+    expect(parseSupplierProductInput({ imageUrl }, 'update')).toEqual({
+      ok: true,
+      data: { imageUrl },
+    });
+  });
+
+  it('accepts only secure remote image URLs and known local storage paths', () => {
+    expect(parseSupplierProductInput({ imageUrl: 'https://cdn.example.kz/product.png' }, 'update').ok).toBe(true);
+    expect(parseSupplierProductInput({ imageUrl: '/uploads/products/product.png' }, 'update').ok).toBe(true);
+    expect(parseSupplierProductInput({ imageUrl: 'http://cdn.example.kz/product.png' }, 'update').ok).toBe(false);
+    expect(parseSupplierProductInput({ imageUrl: 'javascript:alert(1)' }, 'update').ok).toBe(false);
+    expect(parseSupplierProductInput({ imageUrl: '//evil.example/image.png' }, 'update').ok).toBe(false);
+  });
+
+  it('rejects SVG, mislabeled data URLs, invalid base64 and over-limit image uploads', () => {
+    expect(parseSupplierProductInput({ imageUrl: 'data:image/svg+xml;base64,PHN2Zz4=' }, 'update').ok).toBe(false);
+    expect(parseSupplierProductInput({ imageUrl: 'data:image/png;base64,PHN2Zz4=' }, 'update').ok).toBe(false);
+    expect(parseSupplierProductInput({ imageUrl: 'data:image/png;base64,%%%' }, 'update').ok).toBe(false);
+    const oversized = Buffer.alloc(5 * 1024 * 1024 + 1).toString('base64');
+    expect(parseSupplierProductInput({ imageUrl: `data:image/png;base64,${oversized}` }, 'update').ok).toBe(false);
+  });
+
   it('rejects overlong text instead of truncating catalogue data', () => {
     expect(parseSupplierProductInput({ description: 'x'.repeat(5001) }, 'update').ok).toBe(false);
     expect(parseSupplierProductInput({ name: 'x'.repeat(201), price: 100 }, 'create').ok).toBe(false);

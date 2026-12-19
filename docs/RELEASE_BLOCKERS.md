@@ -81,6 +81,15 @@
 - Added focused contract coverage for the UI/API/engine key, cross-supplier product rejection, input bounds and audit events. No tests, lint, typecheck, build, E2E or CI were run, by request.
 - RB-035 and RB-041 remain OPEN / P0; release remains **NOT READY**. No schema, production data, credentials, payouts, deployments or `main` were changed.
 
+## 2026-12-20 — Supplier product photo upload validation
+
+- **Source status: IMPLEMENTED; verification pending.** Supplier product photo upload is now aligned with the existing browser flow: raster Data URLs from JPG, PNG, WEBP and GIF are accepted up to the client-side 5 MiB limit. The previous generic 2,000-character imageUrl limit rejected practically every real photo.
+- The backend validates base64 encoding, decoded byte size and the file signature against the declared MIME type. SVG, malformed or mislabeled Data URLs, javascript/protocol-relative/http URLs, credentials embedded in HTTPS URLs and unknown local paths are rejected.
+- Secure HTTPS CDN URLs and known local storage paths (`/uploads/`, `/storage/`, `/api/storage/`) remain available. An explicit null/empty image still clears the photo on update.
+- The API body parser limit is 10 MiB, sufficient for the 5 MiB source image plus base64/JSON overhead; no global request-limit increase was made.
+- Added parser coverage for accepted photos, unsafe URL schemes, malformed MIME/base64 and oversized uploads. No tests, lint, typecheck, build, E2E or CI were run, by request.
+- No schema, storage bucket, production data, secrets or deployment settings were changed; RB-035 and RB-041 remain OPEN / P0.
+
 ## 2026-12-17 — RB-042 Dependency vulnerability backlog
 
 - **Status: OPEN / P1 (dependency security); Critical toolchain finding requires immediate triage.** Findings were read from CI's JSON npm audit artifacts, not inferred from a text summary.
