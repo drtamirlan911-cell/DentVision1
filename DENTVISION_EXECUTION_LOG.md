@@ -3870,3 +3870,14 @@ PR #372 / `audit/commercial-readiness-20261219`.
 - Replaced settlement gross conversion through JavaScript Number with direct Decimal-string parsing into BigInt minor units. Added unit coverage for decimal amounts and sub-tiyn rejection.
 - Added diagnostic route-contract assertions and E2E coverage for invalid fractional amounts, successful collection, audit record count, repeat-collection conflict, and redacted cashier output.
 - No production environment, real customer/partner data, PHI, external payment, deployment or main branch was changed. The branch remains a draft candidate; do not merge until exact-head CI/E2E and release gates pass.
+
+
+## 2026-12-19 — Diagnostic partner billing: role and personal override enforcement
+
+PR #372 / `audit/commercial-readiness-20261219`.
+
+- Corrected the diagnostic partner billing guard that previously treated role-name suffixes such as `MANAGER` as permission to collect payments. It now requires canonical `billing.manage`; a MEDICAL_LAB_MANAGER role has `billing.read` only and cannot collect.
+- Added a reusable organization-scoped personal override reader and evaluator to `resolvePermissions.ts`. It scopes lookup by the authenticated user's Person and active Organization, ignores expired overrides, applies ALLOW only to the selected permission/action hierarchy, and applies DENY last so it overrides both role grants and ALLOW.
+- Kept diagnostic-center authority on its dedicated active-context resolver. For other partner organizations, canonical partner registry permissions are now combined with the scoped overrides. Failure to read overrides propagates and the guarded route fails closed.
+- Unit and contract tests cover role grants, ALLOW, DENY, and precedence. Partner E2E creates a branch-scoped Medical Lab Manager, proves the role alone gets 403, a temporary ALLOW advances to the referral lookup, a DENY re-blocks with 403, and the test removes the temporary override regardless of outcome. The medical-lab finance role passes the billing gate.
+- This is a focused RB-035 authorization improvement, not closure of the full RB-035 matrix. Exact-head CI/E2E is required; no production account/data, PHI, deployment or main branch was changed.
