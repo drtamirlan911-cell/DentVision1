@@ -9,6 +9,7 @@ import { resolveReferralListScope } from './referral-list-scope.js';
 import * as svc from './diagnostics.service.js';
 import { isAcceptedFilePayload } from '../files/fileValidation.js';
 import prisma from '../../lib/prisma.js';
+import { parseTengeToMinor } from '../../lib/money.js';
 import { assertClinicOrgAccess, assertOrgAccess, resolveClinicAccess, resolveOrganizationIdForClinic } from '../../lib/orgContext.js';
 import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js';
 import { resolveUserPermissions } from '../../lib/resolvePermissions.js';
@@ -28,6 +29,25 @@ import { canManageDiagnosticCenterCatalogRoleKeys, canManageDiagnosticCenterTeam
 import { resolveCenterBookingAccess } from '../public/diagnosticCenterBookingAccess.js';
 
 export async function claimReferralPaid(referralId: string, data: { paid: boolean; paidAt?: Date; cost?: number }): Promise<boolean> { const result = await (prisma as any).referral.updateMany({ where: { id: referralId, paid: false }, data }); return result.count === 1; }
+
+function minorUnitsToDecimalString(amountMinor: bigint): string {
+  const negative = amountMinor < 0n;
+  const absolute = negative ? -amountMinor : amountMinor;
+  const whole = absolute / 100n;
+  const fraction = String(absolute % 100n).padStart(2, '0');
+  return `${negative ? '-' : ''}${whole}.${fraction}`;
+}
+
+function parseReferralCost(value: unknown, options: { allowZero: boolean }): string | null {
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  try {
+    const amountMinor = parseTengeToMinor(value);
+    if (options.allowZero ? amountMinor < 0n : amountMinor <= 0n) return null;
+    return minorUnitsToDecimalString(amountMinor);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Trial expiry blocks clinic-side writes to referrals, while diagnostic-center
@@ -1815,8 +1835,8 @@ diagnosticsRouter.post('/referrals/:id/mark-paid', requireReferralAccess(true), 
     } else if (!(await canManagePartnerBilling(req.user))) {
       return res.status(403).json({ ok: false, error: 'Недостаточно прав для приёма оплаты' });
     }
-    const cost = req.body?.cost === undefined ? undefined : Number(req.body.cost);
-    if (cost !== undefined && (!Number.isFinite(cost) || cost < 0)) return res.status(400).json({ ok: false, error: 'Некорректная стоимость' });
+    const cost = req.body?.cost === undefined ? undefined : parseReferralCost(req.body.cost, { allowZero: true });
+    if (req.body?.cost !== undefined && cost === null) return res.status(400).json({ ok: false, error: 'Некорректная стоимость: используйте не более двух знаков после запятой' });
     const isPartnerReferral = Boolean(referralScope.centerId || referralScope.labId);
     const payment = await prisma.$transaction(async (tx) => {
       const claimed = await tx.referral.updateMany({
@@ -1856,9 +1876,8 @@ diagnosticsRouter.post('/centers/:id/cashier/collect', async (req: AuthRequest, 
     const centerAccess = await resolveCenterBookingAccess(req.user, centerId);
     if (!centerAccess) return res.status(403).json({ ok: false, error: 'Нет активного контекста диагностического центра' });
     const referralId = String(req.body?.referralId || '');
-    const cost = Number(req.body?.cost);
-    const platformFee = undefined;
-    if (!referralId || !Number.isFinite(cost) || cost <= 0) return res.status(400).json({ ok: false, error: 'Некорректные данные оплаты' });
+    const cost = parseReferralCost(req.body?.cost, { allowZero: false });
+    if (!referralId || cost === null) return res.status(400).json({ ok: false, error: 'Некорректные данные оплаты: сумма должна быть положительной и содержать не более двух знаков после запятой' });
     if (centerAccess.scope !== 'organization') {
       const scopedReferralIds = await resolveDiagnosticCenterReferralIds(centerId, centerAccess);
       if (scopedReferralIds && !scopedReferralIds.includes(referralId)) {
@@ -1902,8 +1921,8 @@ diagnosticsRouter.post('/laboratories/:id/cashier/collect', async (req: AuthRequ
     if (!sameOrgContext(req.user, 'Laboratory', req.params.id)) return res.status(403).json({ ok: false, error: 'Нет доступа к лаборатории' });
     if (!(await canManagePartnerBilling(req.user))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для приёма оплаты' });
     const referralId = String(req.body?.referralId || '');
-    const cost = Number(req.body?.cost);
-    if (!referralId || !Number.isFinite(cost) || cost <= 0) return res.status(400).json({ ok: false, error: 'Некорректные данные оплаты' });
+    const cost = parseReferralCost(req.body?.cost, { allowZero: false });
+    if (!referralId || cost === null) return res.status(400).json({ ok: false, error: 'Некорректные данные оплаты: сумма должна быть положительной и содержать не более двух знаков после запятой' });
     const referral = await prisma.referral.findUnique({ where: { id: referralId }, select: { id: true, labId: true } });
     if (!referral || referral.labId !== req.params.id) return res.status(404).json({ ok: false, error: 'Направление лаборатории не найдено' });
     const payment = await prisma.$transaction(async (tx) => {
