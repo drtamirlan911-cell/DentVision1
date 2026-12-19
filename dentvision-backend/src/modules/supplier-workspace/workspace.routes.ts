@@ -48,6 +48,29 @@ async function requireSupplierContext(req: AuthRequest, res: Response, next: Nex
     if (!membership) {
       return res.status(403).json({ ok: false, error: 'Доступ к компании поставщика отозван', code: 'SUPPLIER_MEMBERSHIP_REVOKED' } satisfies ApiResponse);
     }
+
+    // Bind the organization claim to the same live supplier membership before
+    // loading any personal ALLOW/DENY records. A stale or foreign organization
+    // id must never be used as a cross-tenant permission source.
+    const organizationId = String(req.user?.organizationId || '').trim();
+    if (organizationId) {
+      const organization = await prisma.organization.findUnique({
+        where: { id: organizationId },
+        select: { id: true, type: true, originalType: true, originalId: true, archivedAt: true },
+      });
+      if (!organization
+        || organization.archivedAt
+        || String(organization.type || '').toUpperCase() !== 'SUPPLIER_COMPANY'
+        || String(organization.originalType || '').toLowerCase() !== 'supplier'
+        || String(organization.originalId || '') !== supplierId) {
+        return res.status(403).json({
+          ok: false,
+          error: 'Активный контекст не соответствует компании поставщика',
+          code: 'SUPPLIER_CONTEXT_MISMATCH',
+        } satisfies ApiResponse);
+      }
+    }
+
     req.user!.supplierRole = String(membership.role || '');
     return next();
   } catch (error) {
@@ -86,6 +109,8 @@ const requireSupplierWrite = requireSupplierPermission('shop.write', 'Недос
 const requireSupplierBillingRead = requireSupplierPermission('billing.read', 'Финансовый раздел доступен только сотрудникам с правом просмотра финансов');
 const requireSupplierPayout = requireSupplierPermission('billing.manage', 'Недостаточно прав для управления выплатами поставщика');
 const requireSupplierTeamManage = requireSupplierPermission('staff.manage', 'Управление командой требует отдельного права staff.manage');
+const requireSupplierOrdersRead = requireSupplierPermission('orders.read', 'Просмотр заказов и данных покупателей требует отдельного права orders.read');
+const requireSupplierOrdersManage = requireSupplierPermission('orders.manage', 'Управление заказами требует отдельного права orders.manage');
 
 supplierWorkspaceRouter.use(requireSupplierContext);
 
@@ -388,7 +413,7 @@ supplierWorkspaceRouter.get('/insights', async (req: AuthRequest, res) => {
   }
 });
 
-supplierWorkspaceRouter.get('/orders', async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.get('/orders', requireSupplierOrdersRead, async (req: AuthRequest, res) => {
   try {
     const orders = await getSupplierOrders(req.user!.supplierId!);
     return res.json({ ok: true, data: orders } satisfies ApiResponse);
@@ -410,7 +435,7 @@ function isSecureEvidenceUrl(value: unknown): boolean {
   }
 }
 
-supplierWorkspaceRouter.get('/orders/:id/fulfillment', async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.get('/orders/:id/fulfillment', requireSupplierOrdersRead, async (req: AuthRequest, res) => {
   try {
     const supplierId = req.user!.supplierId!;
     const orderId = String(req.params.id);
@@ -428,7 +453,7 @@ supplierWorkspaceRouter.get('/orders/:id/fulfillment', async (req: AuthRequest, 
   }
 });
 
-supplierWorkspaceRouter.post('/orders/:id/shipments', requireSupplierWrite, async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.post('/orders/:id/shipments', requireSupplierOrdersManage, async (req: AuthRequest, res) => {
   try {
     const supplierId = req.user!.supplierId!;
     const orderId = String(req.params.id);
@@ -492,7 +517,7 @@ supplierWorkspaceRouter.post('/orders/:id/shipments', requireSupplierWrite, asyn
   }
 });
 
-supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation', requireSupplierWrite, async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.post('/orders/:id/delivery-confirmation', requireSupplierOrdersManage, async (req: AuthRequest, res) => {
   try {
     const supplierId = req.user!.supplierId!;
     const orderId = String(req.params.id);
@@ -658,7 +683,7 @@ async function supplierOwnsOrderLine(supplierId: string, disputeId: string, orde
 
 // Supplier answers are evidence for platform adjudication, not a financial instruction.
 // Lock the canonical dispute while checking state, ownership and recording the response.
-supplierWorkspaceRouter.post('/returns/:id/respond', requireSupplierWrite, async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.post('/returns/:id/respond', requireSupplierOrdersManage, async (req: AuthRequest, res) => {
   const supplierId = req.user!.supplierId!;
   const disputeId = String(req.params.id);
   const responseType = String(req.body?.responseType || '').trim().toUpperCase();
@@ -720,7 +745,7 @@ supplierWorkspaceRouter.post('/returns/:id/respond', requireSupplierWrite, async
   }
 });
 
-supplierWorkspaceRouter.patch('/orders/:id/status', requireSupplierWrite, async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.patch('/orders/:id/status', requireSupplierOrdersManage, async (req: AuthRequest, res) => {
   try {
     const status = String(req.body?.status || '').toLowerCase();
     if (status === 'shipped') return res.status(409).json({ ok: false, error: 'Зарегистрируйте перевозчика и трек-номер в форме отгрузки', code: 'SUPPLIER_SHIPMENT_REQUIRED' } satisfies ApiResponse);

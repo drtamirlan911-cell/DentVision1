@@ -3,10 +3,22 @@ import { canAccessSupplierWorkspaceTab, hasSupplierWorkspacePermission, isSuppli
 
 describe('supplier workspace URL tabs', () => {
   it('keeps ordinary operational tabs available to supplier roles', () => {
-    for (const tab of ['overview', 'sales', 'stock', 'returns', 'ads', 'analytics', 'catalog', 'profile']) {
+    for (const tab of ['overview', 'stock', 'ads', 'analytics', 'catalog', 'profile']) {
       expect(canAccessSupplierWorkspaceTab(tab, 'seller')).toBe(true);
       expect(resolveSupplierWorkspaceTab(tab, 'seller')).toBe(tab);
     }
+  });
+
+  it('requires orders.read for sales and returns and orders.manage for mutations', () => {
+    expect(resolveSupplierWorkspaceTab('sales', 'owner')).toBe('sales');
+    expect(resolveSupplierWorkspaceTab('returns', 'manager')).toBe('returns');
+    expect(resolveSupplierWorkspaceTab('sales', 'seller')).toBe('overview');
+    expect(resolveSupplierWorkspaceTab('returns', 'seller')).toBe('overview');
+    expect(resolveSupplierWorkspaceTab('sales', 'seller', ['orders.read'])).toBe('sales');
+    expect(resolveSupplierWorkspaceTab('returns', 'seller', [])).toBe('overview');
+    expect(hasSupplierWorkspacePermission('orders.read', 'seller', ['orders.read'])).toBe(true);
+    expect(hasSupplierWorkspacePermission('orders.manage', 'seller', ['orders.read'])).toBe(false);
+    expect(hasSupplierWorkspacePermission('orders.manage', 'manager')).toBe(true);
   });
 
   it('allows delivery-zone management only for supplier owners and managers', () => {

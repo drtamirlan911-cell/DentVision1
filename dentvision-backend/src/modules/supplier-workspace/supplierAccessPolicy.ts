@@ -1,11 +1,17 @@
 import { permissionsSatisfy, permissionKeysBlockedBy } from '../../lib/permissions.js';
 import type { ScopedPermissionOverrides } from '../../lib/resolvePermissions.js';
 
-export type SupplierWorkspacePermission = 'shop.write' | 'billing.read' | 'billing.manage' | 'staff.manage';
+export type SupplierWorkspacePermission =
+  | 'shop.write'
+  | 'billing.read'
+  | 'billing.manage'
+  | 'staff.manage'
+  | 'orders.read'
+  | 'orders.manage';
 
 const BASE_ROLE_PERMISSIONS: Readonly<Record<string, readonly string[]>> = {
-  owner: ['shop.manage', 'billing.manage', 'staff.manage'],
-  manager: ['shop.write', 'billing.manage'],
+  owner: ['shop.manage', 'billing.manage', 'staff.manage', 'orders.manage'],
+  manager: ['shop.write', 'billing.manage', 'orders.manage'],
   seller: ['shop.read'],
 };
 

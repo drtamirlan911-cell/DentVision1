@@ -19,20 +19,36 @@ export function canViewSupplierFinance(
 }
 
 /** Project the shared dashboard to the finance visibility of the active member. */
-export function projectSupplierDashboardForRole<T extends { kpis: object; payouts?: unknown }>(
+export function projectSupplierDashboardForRole<T extends { kpis: object; payouts?: unknown; orders?: unknown; returns?: unknown }>(
   dashboard: T,
   role?: string | null,
   overrides: ScopedPermissionOverrides = { allowed: [], denied: [] },
 ) {
-  if (canViewSupplierFinance(role, overrides)) return dashboard;
+  const safeDashboard = { ...dashboard } as T & {
+    payouts?: unknown;
+    orders?: unknown;
+    returns?: unknown;
+    kpis: Record<string, unknown>;
+  };
 
-  const safeDashboard = { ...dashboard } as T & { payouts?: unknown; kpis: Record<string, unknown> };
-  const safeKpis = { ...(dashboard.kpis as Record<string, unknown>) };
-  for (const key of ['balanceMinor', 'accountingBalanceMinor', 'earnedMinor', 'revenue30', 'currency']) {
-    delete safeKpis[key];
+  if (!canViewSupplierFinance(role, overrides)) {
+    const safeKpis = { ...(dashboard.kpis as Record<string, unknown>) };
+    for (const key of ['balanceMinor', 'accountingBalanceMinor', 'earnedMinor', 'revenue30', 'currency']) {
+      delete safeKpis[key];
+    }
+    delete safeDashboard.payouts;
+    safeDashboard.kpis = safeKpis;
   }
-  delete safeDashboard.payouts;
-  return { ...safeDashboard, kpis: safeKpis };
+
+  // Order rows include buyer name, clinic and delivery-address information.
+  // Aggregated order counters remain available, but identifiable order and
+  // return records require the dedicated orders.read capability.
+  if (!canSupplierWorkspacePermission(role, 'orders.read', overrides)) {
+    delete safeDashboard.orders;
+    delete safeDashboard.returns;
+  }
+
+  return safeDashboard;
 }
 
 /** Project standalone analytics with the same deny-by-default finance boundary. */

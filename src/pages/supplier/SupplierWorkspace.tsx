@@ -1068,7 +1068,7 @@ export default function SupplierWorkspace() {
                       ) : (
                         <p className="text-xs text-txt-muted">{r.canRespond ? 'Ожидается официальный ответ поставщика.' : 'Для этого обращения ответ поставщика в текущем процессе не предусмотрен.'}</p>
                       )}
-                      {canWrite && r.canRespond && !r.supplierResponse && (
+                      {canManageOrders && r.canRespond && !r.supplierResponse && (
                         <div className="flex flex-wrap justify-end">
                           <Button size="sm" className="min-h-11" onClick={() => { setReturnResponseDispute(r); setReturnResponseNote('') }}>Ответить на претензию</Button>
                         </div>

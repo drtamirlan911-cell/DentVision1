@@ -11,14 +11,20 @@ describe('supplier workspace permission policy', () => {
     expect(canSupplierWorkspacePermission('owner', 'shop.write', noOverrides)).toBe(true);
     expect(canSupplierWorkspacePermission('owner', 'billing.manage', noOverrides)).toBe(true);
     expect(canSupplierWorkspacePermission('owner', 'staff.manage', noOverrides)).toBe(true);
+    expect(canSupplierWorkspacePermission('owner', 'orders.read', noOverrides)).toBe(true);
+    expect(canSupplierWorkspacePermission('owner', 'orders.manage', noOverrides)).toBe(true);
 
     expect(canSupplierWorkspacePermission('manager', 'shop.write', noOverrides)).toBe(true);
+    expect(canSupplierWorkspacePermission('manager', 'orders.read', noOverrides)).toBe(true);
+    expect(canSupplierWorkspacePermission('manager', 'orders.manage', noOverrides)).toBe(true);
     expect(canSupplierWorkspacePermission('manager', 'billing.read', noOverrides)).toBe(true);
     expect(canSupplierWorkspacePermission('manager', 'staff.manage', noOverrides)).toBe(false);
 
     expect(canSupplierWorkspacePermission('seller', 'shop.write', noOverrides)).toBe(false);
     expect(canSupplierWorkspacePermission('seller', 'billing.read', noOverrides)).toBe(false);
     expect(canSupplierWorkspacePermission('seller', 'staff.manage', noOverrides)).toBe(false);
+    expect(canSupplierWorkspacePermission('seller', 'orders.read', noOverrides)).toBe(false);
+    expect(canSupplierWorkspacePermission('seller', 'orders.manage', noOverrides)).toBe(false);
   });
 
   it('allows a scoped ALLOW to add only the granted capability', () => {
@@ -53,6 +59,16 @@ describe('supplier workspace permission policy', () => {
     expect(canSupplierWorkspacePermission('owner', 'shop.write', {
       allowed: ['shop.manage'],
       denied: ['shop.manage'],
+    })).toBe(false);
+  });
+
+  it('separates order PII visibility from catalog read and order mutation', () => {
+    const readOnly = { allowed: ['orders.read'], denied: [] };
+    expect(canSupplierWorkspacePermission('seller', 'orders.read', readOnly)).toBe(true);
+    expect(canSupplierWorkspacePermission('seller', 'orders.manage', readOnly)).toBe(false);
+    expect(canSupplierWorkspacePermission('seller', 'orders.read', {
+      allowed: ['orders.manage'],
+      denied: ['orders.read'],
     })).toBe(false);
   });
 

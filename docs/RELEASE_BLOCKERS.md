@@ -45,6 +45,16 @@
 - API mapping and supplier-integrity contract tests were extended. No tests, lint, typecheck, build, E2E or CI were run, by request.
 - RB-035 and RB-041 remain OPEN / P0; release remains **NOT READY** pending isolated security/tenant verification. No schema, production data, secrets, payments, deployment settings or `main` changes were made.
 
+## 2026-12-20 — Supplier order PII and fulfilment permissions
+
+- **Source status: IMPLEMENTED; verification pending.** Supplier orders and return records are now separately protected from catalogue access. Only `orders.read` exposes order rows containing buyer/clinic identity, delivery address, order-line and return data. Aggregated counters remain available without exposing those records.
+- Supplier owner and manager receive the default `orders.manage` capability (which implies read); seller receives no order access by default. Explicit organization-scoped ALLOW can provide `orders.read` without mutation, and DENY still overrides inherited role grants.
+- `GET /orders` and order fulfilment details require `orders.read`. Shipment creation, proof-of-delivery confirmation, status changes, supplier cancellation/refund retry and dispute responses require `orders.manage`. Dashboard payloads remove `orders` and `returns` arrays if the active member lacks `orders.read`.
+- The supplier workspace now hides Sales and Returns tabs from users without `orders.read`, and disables operational handlers and controls without `orders.manage`.
+- The global supplier context middleware now verifies any organization claim against the live `SupplierMember` for the same supplier before permission overrides are loaded. Archived, foreign, malformed or non-supplier organizations fail closed with `SUPPLIER_CONTEXT_MISMATCH`; legacy no-organization contexts retain only role baseline permissions.
+- Contract coverage was added for buyer-data projection, read/manage separation, fulfillment mutations and exact organization binding. No tests, lint, typecheck, build, E2E or CI were run, by request.
+- RB-035 and RB-041 remain OPEN / P0. Release remains **NOT READY** pending isolated route/tenant/RLS validation. No schema, production data, credentials, payments, deployment settings or `main` were changed.
+
 ## 2026-12-17 — RB-042 Dependency vulnerability backlog
 
 - **Status: OPEN / P1 (dependency security); Critical toolchain finding requires immediate triage.** Findings were read from CI's JSON npm audit artifacts, not inferred from a text summary.

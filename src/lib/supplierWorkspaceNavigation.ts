@@ -19,9 +19,7 @@ export type SupplierWorkspaceTab =
 
 const BASE_TABS = new Set<SupplierWorkspaceTab>([
   'overview',
-  'sales',
   'stock',
-  'returns',
   'ads',
   'analytics',
   'catalog',
@@ -29,8 +27,8 @@ const BASE_TABS = new Set<SupplierWorkspaceTab>([
 ]);
 
 const ROLE_BASELINES: Readonly<Record<string, readonly string[]>> = {
-  owner: ['shop.manage', 'billing.manage', 'staff.manage'],
-  manager: ['shop.write', 'billing.manage'],
+  owner: ['shop.manage', 'billing.manage', 'staff.manage', 'orders.manage'],
+  manager: ['shop.write', 'billing.manage', 'orders.manage'],
   seller: ['shop.read'],
 };
 
@@ -65,6 +63,7 @@ export function canAccessSupplierWorkspaceTab(
 ): value is SupplierWorkspaceTab {
   if (!value) return false;
   if (BASE_TABS.has(value as SupplierWorkspaceTab)) return true;
+  if (value === 'sales' || value === 'returns') return hasSupplierWorkspacePermission('orders.read', role, effectivePermissions);
   if (value === 'finance') return hasSupplierWorkspacePermission('billing.read', role, effectivePermissions);
   if (value === 'delivery') return hasSupplierWorkspacePermission('shop.write', role, effectivePermissions);
   if (value === 'team') return hasSupplierWorkspacePermission('staff.manage', role, effectivePermissions);
