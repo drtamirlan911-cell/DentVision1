@@ -63,6 +63,15 @@
 - Added focused permission-catalog and delegation-policy coverage. No seed, database, tests, lint, typecheck, build, E2E or CI were run. The next deployment/seed must be approved and performed on a controlled environment.
 - RB-035 and RB-041 remain OPEN / P0; release remains **NOT READY**.
 
+## 2026-12-20 — Supplier self-service onboarding hardening
+
+- **Source status: IMPLEMENTED; verification pending.** Self-registration validates company name, database-defined company kind, Kazakhstan BIN format, international phone and email before creating records. Invalid or unknown input returns a specific `SUPPLIER_REGISTRATION_INVALID` response instead of persisting arbitrary company data.
+- Supplier, owner SupplierMember and canonical Organization are provisioned inside one transaction with an advisory lock for same-user/same-name submissions. A duplicate retry now reuses the existing membership and Organization instead of returning a dead-end 409; this also lets a retry recover a previously failed workspace-context synchronization.
+- New registration is audited in the same transaction. Legal trust package creation and starter product import remain supplementary and non-fatal; a failed context synchronization returns a distinct retryable `SUPPLIER_CONTEXT_SYNC_PENDING` response with the persisted supplier/organization identifiers.
+- The registration form now exposes the valid company types: supplier, manufacturer, distributor and brand representative. A company remains `pending`; copied starter products do not bypass the verified-public-catalogue boundary.
+- Added parser and registration-contract coverage for field validation, transaction/idempotency, context recovery and allowed company kinds. No database seed, tests, lint, typecheck, build, E2E or CI were run, by request.
+- RB-035 and RB-041 remain OPEN / P0. Release remains **NOT READY**. No production data, schema, credentials, payouts, deployments or `main` were modified.
+
 ## 2026-12-17 — RB-042 Dependency vulnerability backlog
 
 - **Status: OPEN / P1 (dependency security); Critical toolchain finding requires immediate triage.** Findings were read from CI's JSON npm audit artifacts, not inferred from a text summary.

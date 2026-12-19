@@ -129,7 +129,7 @@ export default function SupplierWorkspace() {
   const [quickStock, setQuickStock] = useState<Record<string, string>>({})
   const [quickAdding, setQuickAdding] = useState<string | null>(null)
 
-  const [regForm, setRegForm] = useState({ name: '', bin: '', phone: '', email: '', contactPerson: '', legalAddress: '' })
+  const [regForm, setRegForm] = useState({ name: '', kind: 'SUPPLIER', bin: '', phone: '', email: '', contactPerson: '', legalAddress: '' })
   const [regSaving, setRegSaving] = useState(false)
   const [shipmentOrder, setShipmentOrder] = useState<any>(null)
   const [shipmentForm, setShipmentForm] = useState({ carrier: '', trackingNumber: '', trackingUrl: '' })
@@ -351,13 +351,16 @@ export default function SupplierWorkspace() {
     try {
       const supplier = await api.registerAsSupplier({
         name: regForm.name.trim(),
+        kind: regForm.kind,
         bin: regForm.bin || undefined,
         phone: regForm.phone || undefined,
         email: regForm.email || undefined,
         contactPerson: regForm.contactPerson || undefined,
         legalAddress: regForm.legalAddress || undefined,
       })
-      toast.success('Кабинет создан. Статус: на проверке')
+      toast.success(supplier?.alreadyExists
+        ? 'Существующий кабинет восстановлен'
+        : 'Кабинет создан. Статус: на проверке')
       await reloadContexts()
       if (supplier?.id) await enterSupplier(supplier.id)
     } catch (e: any) {
@@ -766,6 +769,19 @@ export default function SupplierWorkspace() {
           <CardContent className="p-5 space-y-3">
             <p className="text-sm font-medium text-txt-primary">Регистрация компании</p>
             <Input label="Название компании *" value={regForm.name} onChange={(e) => setRegForm({ ...regForm, name: e.target.value })} placeholder="ТОО DentSupply" />
+            <label className="block text-xs text-txt-secondary">
+              Тип компании
+              <select
+                value={regForm.kind}
+                onChange={(event) => setRegForm({ ...regForm, kind: event.target.value })}
+                className="mt-1.5 min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary"
+              >
+                <option value="SUPPLIER">Поставщик</option>
+                <option value="MANUFACTURER">Производитель</option>
+                <option value="DISTRIBUTOR">Дистрибьютор</option>
+                <option value="BRAND_REPRESENTATIVE">Представитель бренда</option>
+              </select>
+            </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Input label="БИН" value={regForm.bin} onChange={(e) => setRegForm({ ...regForm, bin: e.target.value })} />
               <Input label="Телефон" value={regForm.phone} onChange={(e) => setRegForm({ ...regForm, phone: e.target.value })} />
