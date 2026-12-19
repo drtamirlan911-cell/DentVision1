@@ -91,6 +91,7 @@ test.describe('Partner operational lifecycle', () => {
   let medicalLabDoctorToken = '';
   let medicalLabFinanceToken = '';
   let medicalLabManagerToken = '';
+  let medicalLabManagerId = '';
   const medicalLabUserIds: string[] = [];
   const medicalLabOrderIds: string[] = [];
   const medicalLabDirectIntakeIds: string[] = [];
@@ -342,6 +343,7 @@ test.describe('Partner operational lifecycle', () => {
     const medicalFinance = await createMedicalLabRole('finance', 'medical_lab_finance');
     medicalLabFinanceToken = medicalFinance.token;
     const medicalManager = await createMedicalLabRole('manager', 'medical_lab_manager');
+    medicalLabManagerId = medicalManager.id;
     medicalLabManagerToken = medicalManager.token;
 
     const medicalLabTeam = await api.get(`${BASE}/api/lab-orders/medical-laboratory/team`, { headers: auth(labOwnerToken) });
