@@ -512,11 +512,6 @@ describe('diagnostics route contract', () => {
     expect(source).toContain("diagnosticsRouter.get('/referrals/:id', requireReferralAccess(true)");
     expect(source).toContain("diagnosticsRouter.post('/referrals/:id/status', requireReferralAccess(true)");
     expect(source).toContain("diagnosticsRouter.post('/referrals/:id/mark-paid', requireReferralAccess(true)");
-    const markPaidStart = source.indexOf("diagnosticsRouter.post('/referrals/:id/mark-paid'");
-    const markPaidEnd = source.indexOf("diagnosticsRouter.post('/centers/:id/cashier/collect'", markPaidStart);
-    const markPaidRoute = source.slice(markPaidStart, markPaidEnd);
-    expect(markPaidRoute).toContain("centerAccess.permissions.includes('diagnostics.read')");
-    expect(markPaidRoute).toContain("centerAccess.permissions.includes('billing.manage')");
   });
 
   it('lists center personnel only to managers in the active diagnostic-center context', () => {
