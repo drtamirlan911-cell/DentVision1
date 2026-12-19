@@ -128,6 +128,15 @@ describe('diagnostics route contract', () => {
     expect(source).toContain("return hasPartnerScopedPermission(user, 'billing.manage')");
   });
 
+  it('never returns raw payment-provider or database errors from settlement invoice creation', () => {
+    const payStart = source.indexOf("diagnosticsRouter.post('/settlements/:id/pay'");
+    const payEnd = source.indexOf("diagnosticsRouter.get('/stats'", payStart);
+    const payRoute = source.slice(payStart, payEnd);
+    expect(payRoute).toContain('resolveSettlementPaymentPublicError(error');
+    expect(payRoute).toContain('safeErrorKind(error)');
+    expect(payRoute).not.toContain('error?.message');
+  });
+
   it('exposes diagnostic partner settlements only inside the active organization context', () => {
     expect(source).toContain("diagnosticsRouter.get('/settlements'");
     expect(source).toContain("diagnosticsRouter.post('/settlements/:id/pay'");
