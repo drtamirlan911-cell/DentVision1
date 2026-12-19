@@ -604,6 +604,86 @@ test.describe('Partner operational lifecycle', () => {
     expect(crossOrganizationFinance.status(), crossOrganizationFinanceText).toBe(403);
   });
 
+  test('RB-035: clinic cashier marks a clinic-only diagnostic referral paid within clinic scope', async () => {
+    const clinic = await prisma.clinic.findFirst({
+      where: { name: 'E2E Clinic A' },
+      select: { id: true },
+    });
+    expect(clinic?.id).toBeTruthy();
+    const branches = await prisma.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM branches
+       WHERE clinic_id = ${clinic!.id}
+         AND "isDefault" = true
+       LIMIT 1
+    `;
+    expect(branches[0]?.id).toBeTruthy();
+
+    const created = await api.post(`${BASE}/api/diagnostics/referrals`, {
+      headers: auth(ownerToken),
+      data: {
+        clinicId: clinic!.id,
+        branchId: branches[0].id,
+        patientId,
+        doctorId,
+        patientName: 'Clinic cashier E2E',
+        category: 'CBCT',
+        studyType: 'Clinic-only cashier regression',
+        complaints: 'Synthetic E2E fixture',
+      },
+    });
+    expect(created.status(), await created.text()).toBe(201);
+    const referral = (await created.json()).data;
+    expect(referral.centerId).toBeFalsy();
+    expect(referral.labId).toBeFalsy();
+
+    try {
+      const collected = await api.post(
+        `${BASE}/api/diagnostics/referrals/${referral.id}/mark-paid`,
+        { headers: auth(ownerToken), data: { cost: '1250.50' } },
+      );
+      const collectedBody = await collected.json();
+      expect(collected.status(), JSON.stringify(collectedBody)).toBe(200);
+      expect(collectedBody.data).toMatchObject({ id: referral.id, paid: true });
+      expect(collectedBody.data.centerId).toBeFalsy();
+      expect(collectedBody.data.labId).toBeFalsy();
+
+      const persisted = await prisma.referral.findUnique({
+        where: { id: referral.id },
+        select: { clinicId: true, centerId: true, labId: true, paid: true, cost: true },
+      });
+      expect(persisted).toMatchObject({
+        clinicId: clinic!.id,
+        centerId: null,
+        labId: null,
+        paid: true,
+      });
+      expect(String(persisted?.cost)).toBe('1250.5');
+
+      const auditCount = await prisma.auditLog.count({
+        where: {
+          action: 'diagnostics.referral.mark_paid',
+          entity: 'referral',
+          entityId: referral.id,
+        },
+      });
+      expect(auditCount).toBe(1);
+
+      const duplicate = await api.post(
+        `${BASE}/api/diagnostics/referrals/${referral.id}/mark-paid`,
+        { headers: auth(ownerToken), data: { cost: '1250.50' } },
+      );
+      expect(duplicate.status(), await duplicate.text()).toBe(409);
+      expect(await prisma.auditLog.count({
+        where: { action: 'diagnostics.referral.mark_paid', entityId: referral.id },
+      })).toBe(1);
+    } finally {
+      await prisma.auditLog.deleteMany({
+        where: { entity: 'referral', entityId: referral.id },
+      });
+      await prisma.referral.deleteMany({ where: { id: referral.id } });
+    }
+  });
+
   test('PARTNER-001: diagnostic center referral → accept → process → result → clinic visibility', async () => {
     const centerId = fixtureCenterId;
     expect(centerId).toBeTruthy();
