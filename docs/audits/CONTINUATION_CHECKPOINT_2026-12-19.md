@@ -92,3 +92,11 @@ PR #372 now targets `main` as a draft replacement candidate for #370. This follo
 - This is candidate code only. Render Production environment variable names/values, owner identity, existing platform role assignments and actual production startup behavior have not been read or changed.
 - Do not close RB-043 until Production is confirmed to use distinct owner and Super Admin accounts, both access boundaries are verified, and exact-head CI/E2E passes.
 - Release remains NOT READY. Preserve PR #355 recovery ref backup/pr355-preserve-20261212 and do not write to main.
+
+
+
+### Reciprocal Super Admin bootstrap and role preservation
+
+- Reviewed the paired bootstrap-production-superadmin script. It already exits before role upsert when the configured account is a PLATFORM_OWNER; it does not convert or attach the Super Admin platform role to the owner.
+- Extended the new policy contract test to protect both bootstrap directions, assert conflict handling precedes owner account/role writes, and verify seed-permissions continues to create the SUPERADMIN system role with ALL_PERMISSIONS.
+- The SUPERADMIN role remains present and independent. This is source-level regression protection only; the test has not yet been run on the latest combined candidate HEAD.
