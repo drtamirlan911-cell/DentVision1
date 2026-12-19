@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { referralFindUnique, assertOrgAccess, assertClinicOrgAccess, queryRaw, resolveClinicBranchAccess, resolveClinicAccess, resolveOrganizationIdForClinic, resolveUserPermissions, personRoleFindMany, resolveCenterBookingAccess } = vi.hoisted(() => ({
+const { referralFindUnique, assertOrgAccess, assertClinicOrgAccess, queryRaw, resolveClinicBranchAccess, resolveClinicAccess, resolveOrganizationIdForClinic, resolveUserPermissions, resolveUserPermissionOverrides, permissionAllowedWithOverrides, personRoleFindMany, resolveCenterBookingAccess } = vi.hoisted(() => ({
   referralFindUnique: vi.fn(),
   assertOrgAccess: vi.fn(),
   assertClinicOrgAccess: vi.fn(),
@@ -9,6 +9,8 @@ const { referralFindUnique, assertOrgAccess, assertClinicOrgAccess, queryRaw, re
   resolveClinicAccess: vi.fn(),
   resolveOrganizationIdForClinic: vi.fn(),
   resolveUserPermissions: vi.fn(),
+  resolveUserPermissionOverrides: vi.fn(),
+  permissionAllowedWithOverrides: vi.fn(),
   personRoleFindMany: vi.fn(),
   resolveCenterBookingAccess: vi.fn(),
 }));
@@ -22,7 +24,7 @@ vi.mock('../../lib/prisma.js', () => ({
 }));
 vi.mock('../../lib/orgContext.js', () => ({ assertOrgAccess, assertClinicOrgAccess, resolveClinicAccess, resolveOrganizationIdForClinic }));
 vi.mock('../../lib/clinicBranchAccess.js', () => ({ resolveClinicBranchAccess }));
-vi.mock('../../lib/resolvePermissions.js', () => ({ resolveUserPermissions }));
+vi.mock('../../lib/resolvePermissions.js', () => ({ resolveUserPermissions, resolveUserPermissionOverrides, permissionAllowedWithOverrides }));
 vi.mock('../public/diagnosticCenterBookingAccess.js', () => ({ resolveCenterBookingAccess }));
 
 import { authorizeReferralListScope, redactPartnerDashboardStats, redactPartnerReferralForList, requireReferralAccess } from './diagnostics.routes.js';
@@ -33,6 +35,11 @@ beforeEach(() => {
   resolveClinicAccess.mockResolvedValue({ role: 'DOCTOR' });
   resolveOrganizationIdForClinic.mockResolvedValue('org-1');
   resolveUserPermissions.mockResolvedValue(['diagnostics.read']);
+  resolveUserPermissionOverrides.mockResolvedValue({ allowed: [], denied: [] });
+  permissionAllowedWithOverrides.mockImplementation((_permission: string, baseAllowed: boolean, overrides: { allowed: string[]; denied: string[] }) => {
+    if (overrides.denied.includes(_permission)) return false;
+    return baseAllowed || overrides.allowed.includes(_permission);
+  });
   personRoleFindMany.mockResolvedValue([]);
   resolveCenterBookingAccess.mockResolvedValue({
     scope: 'organization',
