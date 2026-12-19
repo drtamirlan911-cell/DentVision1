@@ -72,6 +72,15 @@
 - Added parser and registration-contract coverage for field validation, transaction/idempotency, context recovery and allowed company kinds. No database seed, tests, lint, typecheck, build, E2E or CI were run, by request.
 - RB-035 and RB-041 remain OPEN / P0. Release remains **NOT READY**. No production data, schema, credentials, payouts, deployments or `main` were modified.
 
+## 2026-12-20 — Supplier cashback rule integrity
+
+- **Source status: IMPLEMENTED; verification pending.** Product-level cashback now uses one canonical `scopeKey` field from the supplier UI through the API, database rule and DentCash resolver. A prior mismatch (`productId` sent by UI, `scopeKey` persisted by API) meant product overrides were not consistently attached or found.
+- Product-scoped rules verify that the target product belongs to the active supplier. Category rules require that the category exists in that supplier's own assortment. `ALL` and `OWN_BRAND` rules clear scope keys rather than carrying unrelated identifiers.
+- Default/category/product rules are upserted by supplier + scope + scope key when an explicit rule id is not supplied, preventing repeated saves from creating duplicate rows. A zero-rate inactive rule can now turn off a product override.
+- Cashback rates, caps and active flags are validated; start/end dates must be valid and ordered. Rule creation, update and deletion are written to the audit log in the same transaction as the mutation.
+- Added focused contract coverage for the UI/API/engine key, cross-supplier product rejection, input bounds and audit events. No tests, lint, typecheck, build, E2E or CI were run, by request.
+- RB-035 and RB-041 remain OPEN / P0; release remains **NOT READY**. No schema, production data, credentials, payouts, deployments or `main` were changed.
+
 ## 2026-12-17 — RB-042 Dependency vulnerability backlog
 
 - **Status: OPEN / P1 (dependency security); Critical toolchain finding requires immediate triage.** Findings were read from CI's JSON npm audit artifacts, not inferred from a text summary.

@@ -1253,54 +1253,154 @@ supplierWorkspaceRouter.get('/cashback-rules', async (req: AuthRequest, res) => 
 
 supplierWorkspaceRouter.put('/cashback-rules', requireSupplierWrite, async (req: AuthRequest, res) => {
   try {
-    const b = req.body || {};
-    const rateBps = Math.max(0, Math.min(1500, Math.round(Number(b.rateBps ?? (b.percent != null ? Number(b.percent) * 100 : 0)))));
-    if (rateBps <= 0 && !b.id) {
-      return res.status(400).json({ ok: false, error: 'Укажите percent или rateBps' } satisfies ApiResponse);
+    const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+      ? req.body as Record<string, unknown>
+      : {};
+    const supplierId = req.user!.supplierId!;
+    const ruleId = typeof body.id === 'string' ? body.id.trim() : '';
+    if (body.id != null && (!ruleId || ruleId.length > 128)) {
+      return res.status(400).json({ ok: false, error: 'Некорректный идентификатор правила кэшбэка' } satisfies ApiResponse);
     }
-    const scope = String(b.scope || 'ALL').toUpperCase();
-    const allowed = ['ALL', 'CATEGORY', 'PRODUCT', 'OWN_BRAND'];
-    if (!allowed.includes(scope)) {
+
+    const existingById = ruleId
+      ? await prisma.cashbackRule.findFirst({
+          where: { id: ruleId, ownerType: 'SUPPLIER', ownerId: supplierId },
+        })
+      : null;
+    if (ruleId && !existingById) {
+      return res.status(404).json({ ok: false, error: 'Правило не найдено' } satisfies ApiResponse);
+    }
+
+    const scope = String(body.scope ?? existingById?.scope ?? 'ALL').trim().toUpperCase();
+    if (!['ALL', 'CATEGORY', 'PRODUCT', 'OWN_BRAND'].includes(scope)) {
       return res.status(400).json({ ok: false, error: 'Некорректный scope' } satisfies ApiResponse);
     }
 
-    let rule;
-    if (b.id) {
-      const existing = await prisma.cashbackRule.findFirst({
-        where: { id: b.id, ownerType: 'SUPPLIER', ownerId: req.user!.supplierId! },
-      });
-      if (!existing) {
-        return res.status(404).json({ ok: false, error: 'Правило не найдено' } satisfies ApiResponse);
-      }
-      rule = await prisma.cashbackRule.update({
-        where: { id: existing.id },
-        data: {
-          ...(b.scope !== undefined && { scope: scope as any }),
-          ...(b.scopeKey !== undefined && { scopeKey: b.scopeKey || null }),
-          ...(rateBps > 0 && { rateBps }),
-          ...(b.active !== undefined && { active: !!b.active }),
-          ...(b.startsAt !== undefined && { startsAt: b.startsAt ? new Date(b.startsAt) : null }),
-          ...(b.endsAt !== undefined && { endsAt: b.endsAt ? new Date(b.endsAt) : null }),
-          ...(b.capTenge !== undefined && { capMinor: b.capTenge != null ? tengeToMinor(Number(b.capTenge)) : null }),
-        },
-      });
-    } else {
-      rule = await prisma.cashbackRule.create({
-        data: {
-          id: uid(),
-          ownerType: 'SUPPLIER',
-          ownerId: req.user!.supplierId!,
-          scope: scope as any,
-          scopeKey: b.scopeKey || null,
-          rateBps,
-          capMinor: b.capTenge != null ? tengeToMinor(Number(b.capTenge)) : null,
-          active: b.active !== false,
-          startsAt: b.startsAt ? new Date(b.startsAt) : null,
-          endsAt: b.endsAt ? new Date(b.endsAt) : null,
-        },
-      });
+    const rawRate = body.rateBps ?? (body.percent != null ? Number(body.percent) * 100 : existingById?.rateBps);
+    const numericRate = Number(rawRate);
+    if (!Number.isFinite(numericRate) || numericRate < 0 || numericRate > 1500) {
+      return res.status(400).json({ ok: false, error: 'Кэшбэк должен быть от 0 до 15%' } satisfies ApiResponse);
     }
-    return res.json({ ok: true, data: serializeBigInt(rule) } satisfies ApiResponse);
+    const rateBps = Math.round(numericRate);
+    const active = body.active === undefined ? (existingById?.active ?? true) : body.active;
+    if (typeof active !== 'boolean') {
+      return res.status(400).json({ ok: false, error: 'Поле active должно быть логическим' } satisfies ApiResponse);
+    }
+    if (rateBps === 0 && active) {
+      return res.status(400).json({ ok: false, error: 'Активное правило не может иметь нулевую ставку' } satisfies ApiResponse);
+    }
+
+    const rawScopeKey = body.scopeKey ?? body.productId ?? existingById?.scopeKey ?? null;
+    let scopeKey: string | null = null;
+    if (scope === 'PRODUCT') {
+      if (typeof rawScopeKey !== 'string' || !rawScopeKey.trim() || rawScopeKey.trim().length > 128) {
+        return res.status(400).json({ ok: false, error: 'Для правила товара укажите productId' } satisfies ApiResponse);
+      }
+      scopeKey = rawScopeKey.trim();
+      const ownedProduct = await prisma.product.findFirst({
+        where: { id: scopeKey, supplierId },
+        select: { id: true },
+      });
+      if (!ownedProduct) {
+        return res.status(404).json({ ok: false, error: 'Товар не найден в каталоге вашей компании' } satisfies ApiResponse);
+      }
+    } else if (scope === 'CATEGORY') {
+      if (typeof rawScopeKey !== 'string' || !rawScopeKey.trim() || rawScopeKey.trim().length > 120) {
+        return res.status(400).json({ ok: false, error: 'Для правила категории укажите название категории' } satisfies ApiResponse);
+      }
+      scopeKey = rawScopeKey.trim();
+      const ownedCategoryProduct = await prisma.product.findFirst({
+        where: {
+          supplierId,
+          category: { equals: scopeKey, mode: 'insensitive' },
+        },
+        select: { id: true },
+      });
+      if (!ownedCategoryProduct) {
+        return res.status(404).json({ ok: false, error: 'В вашей компании нет товаров этой категории' } satisfies ApiResponse);
+      }
+    }
+    // ALL and OWN_BRAND are supplier-wide selectors and never retain a foreign key.
+
+    let startsAt: Date | null = null;
+    let endsAt: Date | null = null;
+    if (body.startsAt != null && body.startsAt !== '') {
+      startsAt = new Date(String(body.startsAt));
+      if (!Number.isFinite(startsAt.getTime())) {
+        return res.status(400).json({ ok: false, error: 'Некорректная дата начала действия' } satisfies ApiResponse);
+      }
+    } else if (existingById && body.startsAt === undefined) {
+      startsAt = existingById.startsAt;
+    }
+    if (body.endsAt != null && body.endsAt !== '') {
+      endsAt = new Date(String(body.endsAt));
+      if (!Number.isFinite(endsAt.getTime())) {
+        return res.status(400).json({ ok: false, error: 'Некорректная дата окончания действия' } satisfies ApiResponse);
+      }
+    } else if (existingById && body.endsAt === undefined) {
+      endsAt = existingById.endsAt;
+    }
+    if (startsAt && endsAt && startsAt >= endsAt) {
+      return res.status(400).json({ ok: false, error: 'Дата окончания должна быть позже даты начала' } satisfies ApiResponse);
+    }
+
+    let capMinor: bigint | null | undefined;
+    if (body.capTenge === null) capMinor = null;
+    else if (body.capTenge !== undefined) {
+      const capTenge = Number(body.capTenge);
+      if (!Number.isFinite(capTenge) || capTenge < 0 || capTenge > 1_000_000_000) {
+        return res.status(400).json({ ok: false, error: 'Некорректное ограничение суммы кэшбэка' } satisfies ApiResponse);
+      }
+      capMinor = capTenge > 0 ? tengeToMinor(capTenge) : null;
+    } else {
+      capMinor = existingById?.capMinor;
+    }
+
+    const saved = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`supplier-cashback:${supplierId}:${scope}:${scopeKey || ''}`}))`;
+      const existing = ruleId
+        ? await tx.cashbackRule.findFirst({
+            where: { id: ruleId, ownerType: 'SUPPLIER', ownerId: supplierId },
+          })
+        : await tx.cashbackRule.findFirst({
+            where: { ownerType: 'SUPPLIER', ownerId: supplierId, scope: scope as any, scopeKey },
+            orderBy: { updatedAt: 'desc' },
+          });
+      if (ruleId && !existing) return null;
+
+      const data = {
+        scope: scope as any,
+        scopeKey,
+        rateBps,
+        capMinor: capMinor === undefined ? null : capMinor,
+        active,
+        startsAt,
+        endsAt,
+      };
+      const rule = existing
+        ? await tx.cashbackRule.update({ where: { id: existing.id }, data })
+        : await tx.cashbackRule.create({
+            data: {
+              id: uid(),
+              ownerType: 'SUPPLIER',
+              ownerId: supplierId,
+              ...data,
+            },
+          });
+
+      await writeAuditLog({
+        userId: req.user!.id,
+        action: existing ? 'supplier.cashback_rule_updated' : 'supplier.cashback_rule_created',
+        entity: 'cashback_rule',
+        entityId: rule.id,
+        details: { supplierId, scope, scopeKey, rateBps, active },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+      return rule;
+    });
+
+    if (!saved) return res.status(404).json({ ok: false, error: 'Правило не найдено' } satisfies ApiResponse);
+    return res.json({ ok: true, data: serializeBigInt(saved) } satisfies ApiResponse);
   } catch (error) {
     console.error('Cashback rules upsert error:', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось сохранить правило' } satisfies ApiResponse);
@@ -1309,18 +1409,30 @@ supplierWorkspaceRouter.put('/cashback-rules', requireSupplierWrite, async (req:
 
 supplierWorkspaceRouter.delete('/cashback-rules/:id', requireSupplierWrite, async (req: AuthRequest, res) => {
   try {
-    const existing = await prisma.cashbackRule.findFirst({
-      where: { id: req.params.id as string, ownerType: 'SUPPLIER', ownerId: req.user!.supplierId! },
+    const result = await prisma.$transaction(async (tx) => {
+      const existing = await tx.cashbackRule.findFirst({
+        where: { id: req.params.id as string, ownerType: 'SUPPLIER', ownerId: req.user!.supplierId! },
+      });
+      if (!existing) return null;
+      await tx.cashbackRule.delete({ where: { id: existing.id } });
+      await writeAuditLog({
+        userId: req.user!.id,
+        action: 'supplier.cashback_rule_deleted',
+        entity: 'cashback_rule',
+        entityId: existing.id,
+        details: { supplierId: req.user!.supplierId, scope: existing.scope, scopeKey: existing.scopeKey },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
+      return existing;
     });
-    if (!existing) {
-      return res.status(404).json({ ok: false, error: 'Правило не найдено' } satisfies ApiResponse);
-    }
-    await prisma.cashbackRule.delete({ where: { id: existing.id } });
-    return res.json({ ok: true, data: { id: existing.id } } satisfies ApiResponse);
+    if (!result) return res.status(404).json({ ok: false, error: 'Правило не найдено' } satisfies ApiResponse);
+    return res.json({ ok: true, data: { id: result.id } } satisfies ApiResponse);
   } catch (error) {
+    console.error('Cashback rule deletion error:', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось удалить правило' } satisfies ApiResponse);
   }
 });
+
 
 supplierWorkspaceRouter.get('/products', async (req: AuthRequest, res) => {
   const products = await prisma.product.findMany({

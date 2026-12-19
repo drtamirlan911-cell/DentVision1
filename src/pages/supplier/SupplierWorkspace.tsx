@@ -693,7 +693,7 @@ export default function SupplierWorkspace() {
     try {
       await api.supplierWs.upsertCashbackRule(token, {
         scope: 'PRODUCT',
-        productId,
+        scopeKey: productId,
         rateBps: Math.round(pct * 100),
         active: pct > 0,
       })
@@ -1129,7 +1129,7 @@ export default function SupplierWorkspace() {
                       {cashbackRules.filter((r) => r.active && r.scope !== 'ALL').map((r) => (
                         <p key={r.id}>
                           {r.scope}
-                          {r.productId ? ` · ${String(r.productId).slice(0, 8)}…` : ''}
+                          {r.scopeKey ? ` · ${String(r.scopeKey).slice(0, 8)}…` : ''}
                           {r.category ? ` · ${r.category}` : ''}
                           {' — '}
                           {(r.rateBps / 100).toFixed(1)}%
@@ -1163,7 +1163,7 @@ export default function SupplierWorkspace() {
                 ) : (
                   <div className="space-y-2 max-h-80 overflow-y-auto">
                     {products.slice(0, 40).map((p: any) => {
-                      const rule = cashbackRules.find((r) => r.scope === 'PRODUCT' && r.productId === p.id && r.active)
+                      const rule = cashbackRules.find((r) => r.scope === 'PRODUCT' && r.scopeKey === p.id && r.active)
                       return (
                         <Card key={p.id}>
                           <CardContent className="p-3 flex flex-wrap items-center gap-2">
