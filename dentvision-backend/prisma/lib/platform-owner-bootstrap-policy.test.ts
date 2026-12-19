@@ -125,6 +125,9 @@ describe('platform owner bootstrap identity boundary', () => {
     expect(permissionSeedScript).toContain('const SUPERADMIN_ROLE');
     expect(permissionSeedScript).toContain("key: 'superadmin'");
     expect(permissionSeedScript).toContain('permissionKeys: ALL_PERMISSIONS');
-    expect(permissionSeedScript).toContain('...SUPERADMIN_ROLE');
+    // Super Admin is seeded as a top-level system role alongside canonical,
+    // legacy, clinic and partner roles (not spread into an unrelated array).
+    expect(permissionSeedScript).toContain('for (const r of [...CANONICAL_ROLES, SUPERADMIN_ROLE, ...LEGACY_ROLES, ...CLINIC_ROLES, ...PARTNER_ROLES])');
+    expect(permissionSeedScript).toContain("name: 'Суперадминистратор'");
   });
 });
