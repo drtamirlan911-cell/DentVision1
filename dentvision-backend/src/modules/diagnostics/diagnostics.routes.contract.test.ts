@@ -138,6 +138,15 @@ describe('diagnostics route contract', () => {
     expect(source).toContain("commissionMinor: settlement.commissionMinor.toString()");
   });
 
+  it('validates diagnostic cashier amounts in exact tenge and tiyn units', () => {
+    expect(source).toContain("import { parseTengeToMinor } from '../../lib/money.js'");
+    expect(source).toContain('function minorUnitsToDecimalString(amountMinor: bigint)');
+    expect(source).toContain('function parseReferralCost(value: unknown');
+    expect(source).toContain('const amountMinor = parseTengeToMinor(value)');
+    expect(source).toContain('amountMinor % 100n');
+    expect(source).toContain('more than two decimal places');
+  });
+
   it('keeps payment transition separate from referral status', () => {
     expect((source.match(/diagnosticsRouter\.post\('\/referrals\/:id\/mark-paid'/g) || [])).toHaveLength(1);
     expect(source).toContain("diagnosticsRouter.post('/referrals/:id/status'");
