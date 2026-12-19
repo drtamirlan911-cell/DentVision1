@@ -1468,6 +1468,19 @@ test.describe('Partner operational lifecycle', () => {
     });
     expect(clinicReferral.result.versions[1].signer.id).toBe(centerRadiologistId);
 
+    const invalidFractionalCollection = await api.post(
+      `${BASE}/api/diagnostics/centers/${centerId}/cashier/collect`,
+      { headers: auth(centerOwnerToken), data: { referralId: referral.id, cost: 1250.001 } },
+    );
+    expect(invalidFractionalCollection.status(), await invalidFractionalCollection.text()).toBe(400);
+    expect((await prisma.referral.findUnique({
+      where: { id: referral.id },
+      select: { paid: true },
+    }))?.paid).toBe(false);
+    expect(await prisma.auditLog.count({
+      where: { action: 'diagnostics.center.cashier.collect', entityId: referral.id },
+    })).toBe(0);
+
     const cashierCollection = await api.post(
       `${BASE}/api/diagnostics/centers/${centerId}/cashier/collect`,
       { headers: auth(centerOwnerToken), data: { referralId: referral.id, cost: 1250 } },
