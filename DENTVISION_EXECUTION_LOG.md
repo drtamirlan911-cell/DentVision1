@@ -3881,3 +3881,14 @@ PR #372 / `audit/commercial-readiness-20261219`.
 - Kept diagnostic-center authority on its dedicated active-context resolver. For other partner organizations, canonical partner registry permissions are now combined with the scoped overrides. Failure to read overrides propagates and the guarded route fails closed.
 - Unit and contract tests cover role grants, ALLOW, DENY, and precedence. Partner E2E creates a branch-scoped Medical Lab Manager, proves the role alone gets 403, a temporary ALLOW advances to the referral lookup, a DENY re-blocks with 403, and the test removes the temporary override regardless of outcome. The medical-lab finance role passes the billing gate.
 - This is a focused RB-035 authorization improvement, not closure of the full RB-035 matrix. Exact-head CI/E2E is required; no production account/data, PHI, deployment or main branch was changed.
+
+
+## 2026-12-19 — Shared diagnostic payment route: clinic/partner scope isolation
+
+PR #372 / `audit/commercial-readiness-20261219`.
+
+- Corrected the common referral `mark-paid` handler to use separate authoritative permission checks for Diagnostic Center, Laboratory and Clinic active contexts. Clinic cashier actions remain clinic-scoped; partner job titles cannot be used as a substitute for canonical `billing.manage`.
+- The payment compare-and-set now includes `clinicId` from the selected referral plus the exact center/lab ownership ID when relevant, then commits audit and payment together.
+- The API response is redacted by each scope's independent medical, billing, file and patient permissions; billing.manage alone cannot expose clinical details or patient identity.
+- Added clinic-only E2E: creates a referral without center/lab, collects a precise amount, verifies persisted clinic ownership, paid state and a single audit record, asserts duplicate payment returns 409, and cleans up fixture referral/audit rows in `finally`.
+- This improves RB-035 coverage but does not certify the entire matrix. No production/staging data, PHI, live payment provider, deployment or main branch changed; release remains NOT READY.
