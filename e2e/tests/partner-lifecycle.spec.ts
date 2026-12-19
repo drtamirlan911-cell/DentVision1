@@ -1927,6 +1927,52 @@ test.describe('Partner operational lifecycle', () => {
     });
     expect(otherPartnerRead.status()).toBe(403);
   });
+  test('RB-035: deactivating a medical-lab branch membership revokes an already-issued token', async () => {
+    expect(medicalLabTechnicianId).toBeTruthy();
+    expect(medicalLabTechnicianToken).toBeTruthy();
+    expect(fixtureLabOrganizationId).toBeTruthy();
+
+    const person = await prisma.person.findUnique({
+      where: { userId_organizationId: { userId: medicalLabTechnicianId, organizationId: fixtureLabOrganizationId } },
+      select: {
+        id: true,
+        branchMemberships: {
+          where: { active: true },
+          select: { id: true, branchId: true },
+          orderBy: { createdAt: 'asc' },
+          take: 2,
+        },
+      },
+    });
+    expect(person?.branchMemberships).toHaveLength(1);
+    const membership = person!.branchMemberships[0];
+
+    const revoked = await prisma.branchMember.updateMany({
+      where: { id: membership.id, active: true },
+      data: { active: false },
+    });
+    expect(revoked.count).toBe(1);
+
+    try {
+      // Deliberately reuse the original JWT: server-side membership is the
+      // authority, not the branchId claim captured when the user signed in.
+      const staleSessionRead = await api.get(BASE + '/api/lab-orders/medical-laboratory/orders', {
+        headers: auth(medicalLabTechnicianToken),
+      });
+      expect(staleSessionRead.status(), await staleSessionRead.text()).toBe(403);
+    } finally {
+      await prisma.branchMember.updateMany({
+        where: { id: membership.id },
+        data: { active: true },
+      });
+    }
+
+    const restoredSessionRead = await api.get(BASE + '/api/lab-orders/medical-laboratory/orders', {
+      headers: auth(medicalLabTechnicianToken),
+    });
+    expect(restoredSessionRead.status(), await restoredSessionRead.text()).toBe(200);
+  });
+
   test('PARTNER-002-FINANCE: medical-lab owner and finance role can view finances; bench roles cannot', async () => {
     expect(labOwnerToken).toBeTruthy();
     expect(medicalLabFinanceToken).toBeTruthy();
