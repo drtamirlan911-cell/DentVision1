@@ -85,14 +85,14 @@ export default function DiagnosticsLayout() {
     <div className="flex h-full min-w-0 flex-col overflow-hidden">
       {!inCenter && !inLab && (
       <header className="shrink-0 border-b border-bdr-subtle bg-surface-1/95 backdrop-blur-xl">
-        <div className="flex flex-col gap-2 px-3 py-2 sm:min-h-14 sm:flex-row sm:items-center sm:gap-2 sm:px-5 sm:py-0">
+        <div className="flex flex-col gap-2 px-3 py-2 xl:min-h-14 xl:flex-row xl:items-center xl:gap-2 xl:px-5 xl:py-0">
           <div className="mr-1 min-w-0 shrink-0">
             <div className="text-sm font-semibold text-txt-primary">{presentation.title}</div>
             <div className="hidden text-[11px] text-txt-muted sm:block">{presentation.subtitle}</div>
           </div>
 
           {!inCenter && !inLab && (
-            <nav aria-label={`Разделы: ${presentation.title}`} className="flex w-full min-w-0 items-center gap-1 overflow-x-auto sm:ml-auto sm:w-auto">
+            <nav aria-label={`Разделы: ${presentation.title}`} className="flex w-full min-w-0 flex-wrap items-center gap-1 overflow-visible xl:ml-auto xl:w-auto">
             {primaryItems.map(item => {
               const Icon = item.icon;
               const active = isActive(item.path);
