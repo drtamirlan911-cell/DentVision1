@@ -1828,20 +1828,38 @@ diagnosticsRouter.post('/referrals/:id/mark-paid', requireReferralAccess(true), 
   try {
     const referralScope = await prisma.referral.findUnique({
       where: { id: String(req.params.id) },
-      select: { centerId: true, labId: true },
+      select: { clinicId: true, centerId: true, labId: true },
     });
     if (!referralScope) return res.status(404).json({ ok: false, error: 'Направление не найдено' });
-    const isCenterReferral = Boolean(referralScope.centerId)
+
+    const clinicId = String(referralScope.clinicId || '');
+    const isSuperadmin = req.user?.role === 'SUPERADMIN';
+    const isCenterContext = Boolean(referralScope.centerId)
       && sameOrgContext(req.user, 'DiagnosticCenter', String(referralScope.centerId));
-    if (isCenterReferral) {
-      const centerAccess = await resolveCenterBookingAccess(req.user, String(referralScope.centerId));
-      if (!centerAccess
-        || !(centerAccess.permissions.includes('diagnostics.read') || centerAccess.permissions.includes('*'))
-        || !(centerAccess.permissions.includes('billing.manage') || centerAccess.permissions.includes('*'))) {
-        return res.status(403).json({ ok: false, error: 'Для приёма оплаты нужны права diagnostics.read и billing.manage' });
+    const isLabContext = Boolean(referralScope.labId)
+      && sameOrgContext(req.user, 'Laboratory', String(referralScope.labId));
+    const isClinicContext = !isCenterContext && !isLabContext && Boolean(clinicId)
+      && await hasClinicScopedPermission(req.user, clinicId, 'diagnostics.read');
+
+    if (!isSuperadmin) {
+      if (isCenterContext) {
+        const centerAccess = await resolveCenterBookingAccess(req.user, String(referralScope.centerId));
+        if (!centerAccess
+          || !(centerAccess.permissions.includes('diagnostics.read') || centerAccess.permissions.includes('*'))
+          || !(centerAccess.permissions.includes('billing.manage') || centerAccess.permissions.includes('*'))) {
+          return res.status(403).json({ ok: false, error: 'Для приёма оплаты нужны права diagnostics.read и billing.manage' });
+        }
+      } else if (isLabContext) {
+        if (!(await canManagePartnerBilling(req.user))) {
+          return res.status(403).json({ ok: false, error: 'Для приёма оплаты в лаборатории нужно billing.manage' });
+        }
+      } else if (isClinicContext) {
+        if (!(await hasClinicScopedPermission(req.user, clinicId, 'billing.manage'))) {
+          return res.status(403).json({ ok: false, error: 'Для приёма оплаты в клинике нужно billing.manage' });
+        }
+      } else {
+        return res.status(403).json({ ok: false, error: 'Нет прав в активном контексте для приёма оплаты' });
       }
-    } else if (!(await canManagePartnerBilling(req.user))) {
-      return res.status(403).json({ ok: false, error: 'Недостаточно прав для приёма оплаты' });
     }
     let cost: string | undefined;
     if (req.body?.cost !== undefined) {
@@ -1871,15 +1889,24 @@ diagnosticsRouter.post('/referrals/:id/mark-paid', requireReferralAccess(true), 
     });
     if (payment.kind === 'already_paid') return res.status(409).json({ ok: false, error: 'Направление уже оплачено' });
     const data = payment.data;
-    const access = isPartnerReferral
+    if (!data || isSuperadmin) return res.json({ ok: true, data } satisfies ApiResponse);
+
+    const access = isCenterContext || isLabContext
       ? {
           canReadClinical: false,
           canReadFinance: await hasPartnerScopedPermission(req.user, 'billing.read'),
           canReadFiles: await hasPartnerScopedPermission(req.user, 'files.read'),
           canReadPatient: await hasPartnerScopedPermission(req.user, 'patients.read'),
         }
-      : { canReadClinical: true, canReadFinance: true, canReadFiles: true };
-    return res.json({ ok: true, data: isPartnerReferral && data ? redactPartnerReferralForList(data, access) : data } satisfies ApiResponse);
+      : {
+          // A clinic cashier can record the payment without inheriting clinical
+          // or patient-data access from billing.manage.
+          canReadClinical: await hasClinicScopedPermission(req.user, clinicId, 'medical.read'),
+          canReadFinance: await hasClinicScopedPermission(req.user, clinicId, 'billing.read'),
+          canReadFiles: await hasClinicScopedPermission(req.user, clinicId, 'files.read'),
+          canReadPatient: await hasClinicScopedPermission(req.user, clinicId, 'patients.read'),
+        };
+    return res.json({ ok: true, data: redactPartnerReferralForList(data, access) } satisfies ApiResponse);
   } catch (error) {
     console.error('[diagnostics] referral payment marking failed', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось записать оплату по направлению' } satisfies ApiResponse);
