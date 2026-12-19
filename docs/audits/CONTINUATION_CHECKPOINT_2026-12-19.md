@@ -100,3 +100,17 @@ PR #372 now targets `main` as a draft replacement candidate for #370. This follo
 - Reviewed the paired bootstrap-production-superadmin script. It already exits before role upsert when the configured account is a PLATFORM_OWNER; it does not convert or attach the Super Admin platform role to the owner.
 - Extended the new policy contract test to protect both bootstrap directions, assert conflict handling precedes owner account/role writes, and verify seed-permissions continues to create the SUPERADMIN system role with ALL_PERMISSIONS.
 - The SUPERADMIN role remains present and independent. This is source-level regression protection only; the test has not yet been run on the latest combined candidate HEAD.
+
+
+## 2026-12-19 — Partner access and diagnostic cashier integrity
+
+- Candidate branch: `audit/commercial-readiness-20261219`, PR #372; latest work is kept off `main`. PR #355 recovery ref remains untouched.
+- Added explicit live `BranchMember` joins to the medical-lab branch resolver and diagnostic-center booking access resolver. A JWT branch claim remains a selected context, not the sole authority.
+- Important qualification after reviewing `middleware/auth.ts`: the shared authentication middleware already reloads active `Person.branchMemberships` and rejects stale branch claims for non-org-manager roles. The service-level joins are defense-in-depth, not evidence that the middleware had an exploitable bypass.
+- Added E2E regression paths for medical-lab technician and diagnostic-center branch-manager sessions: disable the active branch membership, verify the already-issued token is denied, restore membership, and verify the same token works again.
+- Hardened diagnostic partner cashier writes: updates now run in a transaction with `auditFromReq`; referral updates include the target `centerId` / `labId` and `paid=false` in the database predicate, making the transition single-winner and idempotent. Laboratory cashier responses now use the partner redaction projection.
+- Cashier responses now treat `patients.read` independently from billing permissions. Patient identity is removed when that separate permission is absent.
+- Diagnostic cashier amounts now pass through `parseTengeToMinor` and are written as exact decimal strings. Values with more than two decimal places fail before mutation or audit creation.
+- Settlement generation now parses persisted Referral Decimal amounts directly into minor units; no Number multiplication is used to derive the gross amount. Added unit tests for decimal-to-tiyn conversion and rejection of sub-tiyn values.
+- Added contract and E2E coverage for cashier transaction audit, duplicate-payment conflict, PHI projection, and invalid sub-tiyn input. Exact-head CI is required before treating these tests as passed.
+- No production settings, database rows, PHI, provider payments, or deployments were changed. Android APK/device acceptance remains deferred by request. Release remains NOT READY.
