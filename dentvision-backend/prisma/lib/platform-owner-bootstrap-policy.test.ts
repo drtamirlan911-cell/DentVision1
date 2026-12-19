@@ -5,6 +5,10 @@ import { resolvePlatformOwnerBootstrapDecision } from './platform-owner-bootstra
 
 const scriptPath = resolve(process.cwd(), 'dentvision-backend/prisma/bootstrap-production-platform-owner.ts');
 const bootstrapScript = readFileSync(scriptPath, 'utf8');
+const superadminBootstrapScript = readFileSync(
+  resolve(process.cwd(), 'dentvision-backend/prisma/bootstrap-production-superadmin.ts'),
+  'utf8',
+);
 
 describe('platform owner bootstrap identity boundary', () => {
   it('creates a new dedicated owner when no configured account or competing owner exists', () => {
@@ -85,11 +89,21 @@ describe('platform owner bootstrap identity boundary', () => {
     }
   });
 
-  it('keeps the production script fail-closed and contains no Super Admin role mutation', () => {
+  it('keeps the owner bootstrap fail-closed and contains no Super Admin role mutation', () => {
     expect(bootstrapScript).toContain('resolvePlatformOwnerBootstrapDecision');
     expect(bootstrapScript).toContain('prisma.personRole.findFirst');
     expect(bootstrapScript).not.toContain('prisma.user.update');
     expect(bootstrapScript).not.toContain('prisma.personRole.deleteMany');
     expect(bootstrapScript).not.toMatch(/data:\s*\{\s*role:\s*'PLATFORM_OWNER'/);
+  });
+
+  it('does not assign Super Admin permissions to a configured platform owner', () => {
+    const ownerCollisionGuard = superadminBootstrapScript.indexOf("if (existing.role === 'PLATFORM_OWNER')");
+    const roleMutation = superadminBootstrapScript.indexOf("const role = await prisma.role.upsert");
+
+    expect(ownerCollisionGuard).toBeGreaterThanOrEqual(0);
+    expect(roleMutation).toBeGreaterThan(ownerCollisionGuard);
+    expect(superadminBootstrapScript).toContain('Super Admin assignment skipped');
+    expect(superadminBootstrapScript).not.toContain('prisma.user.update');
   });
 });
