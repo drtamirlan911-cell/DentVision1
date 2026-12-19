@@ -90,6 +90,7 @@ test.describe('Partner operational lifecycle', () => {
   let medicalLabValidatorToken = '';
   let medicalLabDoctorToken = '';
   let medicalLabFinanceToken = '';
+  let medicalLabManagerToken = '';
   const medicalLabUserIds: string[] = [];
   const medicalLabOrderIds: string[] = [];
   const medicalLabDirectIntakeIds: string[] = [];
@@ -284,8 +285,8 @@ test.describe('Partner operational lifecycle', () => {
         },
       });
       let assignedBranchId: string | undefined;
-      if (roleKey === 'medical_lab_technician') {
-        // This role is branch-scoped. An organization-level PersonRole is not
+      if (roleKey === 'medical_lab_technician' || roleKey === 'medical_lab_manager') {
+        // These roles are branch-scoped. An organization-level PersonRole is not
         // enough to enter the workspace; the member must be assigned to a real,
         // active branch in this exact organization.
         const defaultBranch = await prisma.branch.findFirst({
@@ -319,7 +320,7 @@ test.describe('Partner operational lifecycle', () => {
       expect(switched.status(), await switched.text()).toBe(200);
       const token = (await switched.json()).data.accessToken as string;
       expect(token).toBeTruthy();
-      if (roleKey === 'medical_lab_technician') {
+      if (roleKey === 'medical_lab_technician' || roleKey === 'medical_lab_manager') {
         const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')) as { branchId?: string };
         expect(claims.branchId).toBe(assignedBranchId);
       }
@@ -340,6 +341,8 @@ test.describe('Partner operational lifecycle', () => {
     medicalLabDoctorToken = medicalDoctor.token;
     const medicalFinance = await createMedicalLabRole('finance', 'medical_lab_finance');
     medicalLabFinanceToken = medicalFinance.token;
+    const medicalManager = await createMedicalLabRole('manager', 'medical_lab_manager');
+    medicalLabManagerToken = medicalManager.token;
 
     const medicalLabTeam = await api.get(`${BASE}/api/lab-orders/medical-laboratory/team`, { headers: auth(labOwnerToken) });
     expect(medicalLabTeam.status(), await medicalLabTeam.text()).toBe(200);
