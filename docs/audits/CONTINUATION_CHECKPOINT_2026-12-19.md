@@ -149,3 +149,12 @@ PR #372 now targets `main` as a draft replacement candidate for #370. This follo
 
 - Tightened the clinic-only payment branch one step further: `isActiveClinicContext(req.user, clinicId)` must match the exact originating clinic. General membership in a second clinic is not sufficient to collect from a token scoped to another workspace. The E2E cashier scenario now explicitly discovers and switches into E2E Clinic A, then asserts `organizationType=CLINIC` and the exact `clinicId` claim before exercising payment.
 - The paired clinic E2E uses that same validated active clinic token to prove a clinic cannot pay a referral already assigned to the diagnostic center; the partner must use its own active workspace.
+
+
+### Settlement payment privacy, audit idempotency and tenant-isolation E2E
+
+- Added explicit domain error codes to settlement payment service failures and a client-safe mapper. Known business states preserve their 400/404/409 responses; unknown Kaspi/provider/database failures return one generic 500 message. Raw exception messages are never serialized.
+- Added settlement invoice request audit idempotency: a deterministic audit key is reserved in the same transaction as `auditFromReq`; a repeated/concurrent request cannot append a second `diagnostics.settlement.payment.requested` event. A non-unique DB/audit failure is not swallowed.
+- Added a partner tenant-isolation E2E with synthetic CENTER and LAB settlement rows. A diagnostic-center owner sees only their own settlement, cannot widen query scope via ownerType/ownerId, and receives concealed 404 when attempting to issue a Kaspi payment link for another lab's settlement. Test asserts no Payment or payment-idempotency row is created on the rejected cross-tenant request; both synthetic settlements and any test keys are cleaned in `finally`.
+- The E2E never invokes Kaspi for either valid or invalid settlement payment: the foreign-owner check occurs before `paySettlement`. Provider operations remain outside this test.
+- Exact-HEAD CI/E2E is still the acceptance gate; RB-035 remains open and release remains NOT READY.
