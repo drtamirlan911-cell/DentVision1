@@ -33,11 +33,19 @@ export const SUPPLIER_SHOP_SELECT = {
   id: true,
   name: true,
   city: true,
+  // legalAddress is used only by resolveSupplierCity() on the server and is
+  // never copied into the public response.
   legalAddress: true,
+  phone: true,
+  email: true,
+  logo: true,
+  description: true,
+  returnPolicy: true,
+  minOrderPrice: true,
   status: true,
   rating: true,
   reviewCount: true,
-  _count: { select: { products: true } },
+  _count: { select: { products: { where: { isActive: true } } } },
   deliveryZones: {
     where: { isActive: true },
     orderBy: [{ cost: 'asc' }, { name: 'asc' }],

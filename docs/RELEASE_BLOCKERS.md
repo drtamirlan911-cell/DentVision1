@@ -36,6 +36,15 @@
 - Added focused middleware and route-contract coverage for owner/manager/seller policy, explicit ALLOW/DENY, foreign organization claims, disabled suppliers and failure behavior. No tests, lint, typecheck, build, E2E or CI were run, by request.
 - RB-035 remains OPEN / P0; final release remains **NOT READY** until the full role × route × tenant × branch × session matrix is executed in an isolated environment.
 
+## 2026-12-20 — Independent supplier storefront discovery
+
+- **Source status: IMPLEMENTED; verification pending.** The public supplier directory now supports company-name search and returns only active `verified` / `official_partner` suppliers with an active-product count, public logo/description/contact details, minimum order value, return policy and configured delivery zones.
+- Supplier legal identity, BIN, legal address, bank details, payout configuration, personal documents and team membership are not serialized in the public directory response. The server may use legalAddress internally to resolve a display city but does not return it.
+- Each directory card opens the supplier's own product catalogue. The marketplace product-list endpoint accepts an exact `supplierId` filter while retaining the same active-and-verified supplier visibility predicate; it cannot expose pending/suspended supplier products.
+- Supplier-specific catalogue mode preserves the supplier filter while searching, selecting categories and changing cities; platform-wide banners/recommendations are hidden in this mode to avoid mixing competitors' products into a partner storefront.
+- API mapping and supplier-integrity contract tests were extended. No tests, lint, typecheck, build, E2E or CI were run, by request.
+- RB-035 and RB-041 remain OPEN / P0; release remains **NOT READY** pending isolated security/tenant verification. No schema, production data, secrets, payments, deployment settings or `main` changes were made.
+
 ## 2026-12-17 — RB-042 Dependency vulnerability backlog
 
 - **Status: OPEN / P1 (dependency security); Critical toolchain finding requires immediate triage.** Findings were read from CI's JSON npm audit artifacts, not inferred from a text summary.

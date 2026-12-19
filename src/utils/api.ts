@@ -535,9 +535,14 @@ export async function getShopSuppliers(params: Record<string, string> = {}): Pro
     name: supplier.name,
     country: typeof supplier.country === 'string' && supplier.country.trim() ? supplier.country.trim() : undefined,
     city: supplier.city || String(supplier.legalAddress || '').split(',')[0].trim() || '',
-    phone: supplier.phone,
-    email: supplier.email,
-    website: typeof supplier.website === 'string' && supplier.website.trim() ? supplier.website.trim() : undefined,
+    phone: typeof supplier.phone === 'string' && supplier.phone.trim() ? supplier.phone.trim() : undefined,
+    email: typeof supplier.email === 'string' && supplier.email.trim() ? supplier.email.trim() : undefined,
+    logo: typeof supplier.logo === 'string' && supplier.logo.trim() ? supplier.logo.trim() : undefined,
+    description: typeof supplier.description === 'string' && supplier.description.trim() ? supplier.description.trim() : undefined,
+    returnPolicy: typeof (supplier.return_policy ?? supplier.returnPolicy) === 'string'
+      ? String(supplier.return_policy ?? supplier.returnPolicy).trim() || undefined
+      : undefined,
+    minOrderPrice: optionalNumber(supplier.min_order_price ?? supplier.minOrderPrice),
     rating: optionalNumber(supplier.rating),
     reviewCount: optionalNumber(supplier.review_count ?? supplier.reviewCount),
     deliveryDays: optionalNumber(supplier.delivery_days ?? supplier.deliveryDays),

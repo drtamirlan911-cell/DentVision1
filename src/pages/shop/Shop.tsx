@@ -61,11 +61,11 @@ export default function Shop() {
     setDeliveryMap({});
     const params: Record<string, string> = city ? { city, limit: '200' } : { limit: '200' };
     void Promise.all([
-      readShopList<BannerItem>(api.getShopBanners()),
-      readShopList<CategoryNode>(api.getShopCategories()),
+      readShopList<BannerItem>(supplierId ? Promise.resolve([]) : api.getShopBanners()),
+      readShopList<CategoryNode>(supplierId ? Promise.resolve([]) : api.getShopCategories()),
       readShopList<ProductItem>(api.getShopProducts(params)),
-      readShopList<PromotionItem>(api.getShopPromotions()),
-      readShopList<ProductItem>(api.getShopRecommendations()),
+      readShopList<PromotionItem>(supplierId ? Promise.resolve([]) : api.getShopPromotions()),
+      readShopList<ProductItem>(supplierId ? Promise.resolve([]) : api.getShopRecommendations()),
     ]).then(([b, c, p, prom, rec]) => {
       if (cancelled) return;
       setBanners(b.value);
