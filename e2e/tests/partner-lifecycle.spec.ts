@@ -1055,6 +1055,44 @@ test.describe('Partner operational lifecycle', () => {
     expect(secondarySwitch.status(), await secondarySwitch.text()).toBe(200);
     const secondaryManagerToken = (await secondarySwitch.json()).data.accessToken as string;
 
+    const managerMembership = await prisma.branchMember.findUnique({
+      where: { personId_branchId: { personId: secondaryManagerPerson!.id, branchId: secondaryBranch.id } },
+      select: { id: true, active: true },
+    });
+    expect(managerMembership).toMatchObject({ active: true });
+
+    const managerBeforeRevocation = await api.get(
+      `${BASE}/api/diagnostics/centers/${centerId}/worklist/staff`,
+      { headers: auth(secondaryManagerToken) },
+    );
+    expect(managerBeforeRevocation.status(), await managerBeforeRevocation.text()).toBe(200);
+
+    const deactivatedManagerMembership = await prisma.branchMember.updateMany({
+      where: { id: managerMembership!.id, active: true },
+      data: { active: false },
+    });
+    expect(deactivatedManagerMembership.count).toBe(1);
+
+    try {
+      // Reuse the issued branch token after removing the current assignment.
+      const staleManagerSession = await api.get(
+        `${BASE}/api/diagnostics/centers/${centerId}/worklist/staff`,
+        { headers: auth(secondaryManagerToken) },
+      );
+      expect(staleManagerSession.status(), await staleManagerSession.text()).toBe(403);
+    } finally {
+      await prisma.branchMember.updateMany({
+        where: { id: managerMembership!.id },
+        data: { active: true },
+      });
+    }
+
+    const restoredManagerSession = await api.get(
+      `${BASE}/api/diagnostics/centers/${centerId}/worklist/staff`,
+      { headers: auth(secondaryManagerToken) },
+    );
+    expect(restoredManagerSession.status(), await restoredManagerSession.text()).toBe(200);
+
     const operatorOperationalDetail = await api.get(
       `${BASE}/api/diagnostics/centers/${centerId}/worklist/${referral.id}`,
       { headers: auth(operatorScopedToken) },
