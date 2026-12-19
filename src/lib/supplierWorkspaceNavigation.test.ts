@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canAccessSupplierWorkspaceTab, isSupplierWorkspaceScope, resolveSupplierWorkspaceTab } from './supplierWorkspaceNavigation';
+import { canAccessSupplierWorkspaceTab, hasSupplierWorkspacePermission, isSupplierWorkspaceScope, resolveSupplierWorkspaceTab } from './supplierWorkspaceNavigation';
 
 describe('supplier workspace URL tabs', () => {
   it('keeps ordinary operational tabs available to supplier roles', () => {
@@ -26,6 +26,22 @@ describe('supplier workspace URL tabs', () => {
     expect(resolveSupplierWorkspaceTab('finance', 'owner')).toBe('finance');
     expect(resolveSupplierWorkspaceTab('finance', 'manager')).toBe('finance');
     expect(resolveSupplierWorkspaceTab('finance', 'seller')).toBe('overview');
+  });
+
+  it('uses effective scoped permissions instead of role titles when provided', () => {
+    expect(resolveSupplierWorkspaceTab('finance', 'seller', ['billing.read'])).toBe('finance');
+    expect(resolveSupplierWorkspaceTab('team', 'seller', ['staff.manage'])).toBe('team');
+    expect(resolveSupplierWorkspaceTab('delivery', 'seller', ['shop.write'])).toBe('delivery');
+  });
+
+  it('respects DENY-projected permissions even when the baseline role is privileged', () => {
+    expect(resolveSupplierWorkspaceTab('finance', 'manager', ['shop.write'])).toBe('overview');
+    expect(resolveSupplierWorkspaceTab('team', 'owner', ['shop.manage', 'billing.manage'])).toBe('overview');
+  });
+
+  it('does not expose payout mutation from finance-read permission alone', () => {
+    expect(hasSupplierWorkspacePermission('billing.read', 'seller', ['billing.read'])).toBe(true);
+    expect(hasSupplierWorkspacePermission('billing.manage', 'seller', ['billing.read'])).toBe(false);
   });
 
   it('normalizes role casing and rejects unknown tabs', () => {

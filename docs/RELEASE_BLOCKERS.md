@@ -10,6 +10,15 @@
 - Legacy supplier contexts without a canonical organization keep their existing member-role baseline and do not load personal overrides. They cannot inherit overrides from any other organization.
 - **RB-035 remains OPEN / P0** until the complete route × role × tenant × branch × session matrix is executed on an approved isolated environment. No schema, production data, secrets, payment-provider state or deployment settings were changed.
 
+## 2026-12-20 — Supplier finance projection and workspace permission alignment
+
+- **Source status: IMPLEMENTED; verification pending.** The supplier `/me` response now includes effective permission keys from the active supplier Organization, including personal ALLOW/DENY exceptions.
+- Dashboard and analytics financial fields use the same scoped policy as the wallet endpoint. An explicit `billing.read` DENY removes finance KPIs and payout history even for a baseline owner/manager. A scoped ALLOW can expose finance-read data without granting payout mutation.
+- Supplier navigation and controls now use effective permissions: finance requires `billing.read`, delivery management requires `shop.write`, team requires `staff.manage`, and payout requests require `billing.manage`.
+- The payout route contract protects the dedicated `billing.manage` guard instead of generic catalogue-write permission; the UI hides payout mutation from finance-read-only members.
+- Focused frontend/backend contract tests were updated for scoped permission visibility, DENY-projected tabs and the finance read-versus-mutation boundary. No tests, lint, typecheck, build, E2E or CI were run in this block, by request.
+- No schema, production data, secrets, payment-provider state, deployment settings or `main` changes were made. RB-035 remains OPEN / P0; release remains **NOT READY**.
+
 ## 2026-12-17 — RB-042 Dependency vulnerability backlog
 
 - **Status: OPEN / P1 (dependency security); Critical toolchain finding requires immediate triage.** Findings were read from CI's JSON npm audit artifacts, not inferred from a text summary.

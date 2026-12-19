@@ -28,24 +28,54 @@ const BASE_TABS = new Set<SupplierWorkspaceTab>([
   'profile',
 ]);
 
+const ROLE_BASELINES: Readonly<Record<string, readonly string[]>> = {
+  owner: ['shop.manage', 'billing.manage', 'staff.manage'],
+  manager: ['shop.write', 'billing.manage'],
+  seller: ['shop.read'],
+};
+
+const ACTIONS_SATISFYING: Readonly<Record<string, readonly string[]>> = {
+  read: ['read', 'write', 'delete', 'manage'],
+  write: ['write', 'delete', 'manage'],
+  delete: ['delete', 'manage'],
+  manage: ['manage'],
+};
+
+/** Apply the same permission action hierarchy used by the backend policy. */
+export function hasSupplierWorkspacePermission(
+  required: string,
+  role?: string | null,
+  effectivePermissions?: readonly string[] | null,
+): boolean {
+  const grants = Array.isArray(effectivePermissions)
+    ? effectivePermissions
+    : ROLE_BASELINES[String(role || '').trim().toLowerCase()] || [];
+  if (grants.includes('*') || grants.includes(required)) return true;
+
+  const [domain, action, extra] = required.split('.');
+  if (!domain || !action || extra) return false;
+  return (ACTIONS_SATISFYING[action] || [action]).some((candidate) => grants.includes(`${domain}.${candidate}`));
+}
+
 /** A tab is a view of the active supplier workspace, never an independent permission grant. */
 export function canAccessSupplierWorkspaceTab(
   value: string | null | undefined,
   role: string | null | undefined,
+  effectivePermissions?: readonly string[] | null,
 ): value is SupplierWorkspaceTab {
   if (!value) return false;
-  const normalizedRole = String(role || '').trim().toLowerCase();
-
   if (BASE_TABS.has(value as SupplierWorkspaceTab)) return true;
-  if (value === 'finance' || value === 'delivery') return normalizedRole === 'owner' || normalizedRole === 'manager';
-  if (value === 'team') return normalizedRole === 'owner';
+  if (value === 'finance') return hasSupplierWorkspacePermission('billing.read', role, effectivePermissions);
+  if (value === 'delivery') return hasSupplierWorkspacePermission('shop.write', role, effectivePermissions);
+  if (value === 'team') return hasSupplierWorkspacePermission('staff.manage', role, effectivePermissions);
   return false;
 }
 
-/** Resolve the URL tab only after the active supplier role is known. */
+/** Resolve the URL tab only after the active supplier role and permissions are known. */
 export function resolveSupplierWorkspaceTab(
   requestedTab: string | null | undefined,
   role: string | null | undefined,
+  effectivePermissions?: readonly string[] | null,
 ): SupplierWorkspaceTab {
-  return canAccessSupplierWorkspaceTab(requestedTab, role) ? requestedTab : 'overview';
+  return canAccessSupplierWorkspaceTab(requestedTab, role, effectivePermissions) ? requestedTab : 'overview';
 }

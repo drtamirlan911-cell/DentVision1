@@ -18,12 +18,22 @@ describe('supplier payout route contract', () => {
     expect(route).not.toContain('BigInt(amountMinor)');
   });
 
+  it('requires billing.manage rather than generic catalogue write permission', () => {
+    const start = source.indexOf("supplierWorkspaceRouter.post('/payouts'");
+    const end = source.indexOf("supplierWorkspaceRouter.get('/analytics'", start);
+    const route = source.slice(start, end);
+    expect(route).toContain('requireSupplierPayout');
+    expect(route).not.toContain('requireSupplierWrite');
+    expect(source).toContain("supplierWorkspaceRouter.get('/wallet', requireSupplierBillingRead");
+  });
+
   it('creates the payout and its audit entry atomically for the active supplier', () => {
     const start = source.indexOf("supplierWorkspaceRouter.post('/payouts'");
     const end = source.indexOf("supplierWorkspaceRouter.get('/analytics'", start);
     const route = source.slice(start, end);
 
-    expect(route).toContain('requireSupplierWrite');
+    expect(route).toContain('requireSupplierPayout');
+    expect(route).not.toContain('requireSupplierWrite');
     expect(route).toContain("ownerType: 'SUPPLIER'");
     expect(route).toContain('ownerId: req.user!.supplierId!');
     expect(route).toContain('await prisma.$transaction');

@@ -3,23 +3,28 @@ import { buildSupplierOrderCandidatesQuery } from './supplierOrderLookup.js';
 import { getOrCreateWallet } from '../finance/finance.service.js';
 import { availableBalanceMinor } from '../finance/payout.service.js';
 import { projectSupplierFulfillmentDelivery } from './supplierOrderDeliveryProjection.js';
+import type { ScopedPermissionOverrides } from '../../lib/resolvePermissions.js';
+import { canSupplierWorkspacePermission } from './supplierAccessPolicy.js';
 
 /**
  * Supplier finance is an owner/manager capability. Operational supplier staff
  * may read their orders, stock, returns and product analytics, but never
  * balances, seller earnings, turnover or payout records.
  */
-export function canViewSupplierFinance(role?: string | null): boolean {
-  const normalized = String(role || '').trim().toLowerCase();
-  return normalized === 'owner' || normalized === 'manager';
+export function canViewSupplierFinance(
+  role?: string | null,
+  overrides: ScopedPermissionOverrides = { allowed: [], denied: [] },
+): boolean {
+  return canSupplierWorkspacePermission(role, 'billing.read', overrides);
 }
 
 /** Project the shared dashboard to the finance visibility of the active member. */
 export function projectSupplierDashboardForRole<T extends { kpis: object; payouts?: unknown }>(
   dashboard: T,
   role?: string | null,
+  overrides: ScopedPermissionOverrides = { allowed: [], denied: [] },
 ) {
-  if (canViewSupplierFinance(role)) return dashboard;
+  if (canViewSupplierFinance(role, overrides)) return dashboard;
 
   const safeDashboard = { ...dashboard } as T & { payouts?: unknown; kpis: Record<string, unknown> };
   const safeKpis = { ...(dashboard.kpis as Record<string, unknown>) };
@@ -34,8 +39,9 @@ export function projectSupplierDashboardForRole<T extends { kpis: object; payout
 export function projectSupplierAnalyticsForRole<T extends Record<string, unknown>>(
   analytics: T,
   role?: string | null,
+  overrides: ScopedPermissionOverrides = { allowed: [], denied: [] },
 ) {
-  if (canViewSupplierFinance(role)) return analytics;
+  if (canViewSupplierFinance(role, overrides)) return analytics;
 
   const safeAnalytics = { ...analytics };
   for (const key of ['balanceMinor', 'earnedMinor', 'revenue30', 'currency']) {

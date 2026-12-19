@@ -24,7 +24,7 @@ import SupplierTeamTab from './SupplierTeamTab';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { resolveSupplierWorkspaceRoleGuide } from '@/lib/supplierWorkspaceRoleGuide';
 import { getSupplierVerificationStatusLabel, isSupplierVerificationApproved } from '@/lib/supplierWorkspacePresentation';
-import { canAccessSupplierWorkspaceTab, isSupplierWorkspaceScope, resolveSupplierWorkspaceTab, type SupplierWorkspaceTab } from '@/lib/supplierWorkspaceNavigation'
+import { canAccessSupplierWorkspaceTab, hasSupplierWorkspacePermission, isSupplierWorkspaceScope, resolveSupplierWorkspaceTab, type SupplierWorkspaceTab } from '@/lib/supplierWorkspaceNavigation'
 import { safeSupplierDocumentUrl } from '@/lib/supplierDocumentUrl';
 
 type TabId = SupplierWorkspaceTab
@@ -93,7 +93,7 @@ export default function SupplierWorkspace() {
   const [dash, setDash] = useState<any>(null)
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedTab = searchParams.get('tab')
-  const tab = resolveSupplierWorkspaceTab(requestedTab, me?.myRole)
+  const tab = resolveSupplierWorkspaceTab(requestedTab, me?.myRole, me?.workspacePermissions)
   useEffect(() => {
     if (loading) return
     const allowedTab = resolveSupplierWorkspaceTab(requestedTab, me?.myRole)
@@ -102,13 +102,13 @@ export default function SupplierWorkspace() {
       next.delete('tab')
       setSearchParams(next, { replace: true })
     }
-  }, [requestedTab, loading, me?.myRole, searchParams, setSearchParams])
+  }, [requestedTab, loading, me?.myRole, me?.workspacePermissions, searchParams, setSearchParams])
   const openRecommendationStock = useCallback(() => {
-    if (!canAccessSupplierWorkspaceTab('stock', me?.myRole)) return
+    if (!canAccessSupplierWorkspaceTab('stock', me?.myRole, me?.workspacePermissions)) return
     const next = new URLSearchParams(searchParams)
     next.set('tab', 'stock')
     setSearchParams(next, { replace: true })
-  }, [me?.myRole, searchParams, setSearchParams])
+  }, [me?.myRole, me?.workspacePermissions, searchParams, setSearchParams])
   const [addOpen, setAddOpen] = useState(false)
   const [promoOpen, setPromoOpen] = useState(false)
   const [form, setForm] = useState({ name: '', price: '', stock: '', category: '', description: '', imageUrl: '' })
@@ -224,9 +224,9 @@ export default function SupplierWorkspace() {
   }, [isSupplierTokenCurrent])
 
   useEffect(() => {
-    if (tab !== 'delivery' || !token || !canAccessSupplierWorkspaceTab('delivery', me?.myRole)) return
+    if (tab !== 'delivery' || !token || !canAccessSupplierWorkspaceTab('delivery', me?.myRole, me?.workspacePermissions)) return
     void refreshDeliveryZones(token)
-  }, [tab, token, me?.myRole, refreshDeliveryZones])
+  }, [tab, token, me?.myRole, me?.workspacePermissions, refreshDeliveryZones])
 
   const enterSupplier = useCallback(async (scopeId: string) => {
     const generation = beginWorkspaceRequest(requestGenerationRef)
@@ -367,9 +367,10 @@ export default function SupplierWorkspace() {
     }
   }
 
-  const canWrite = me?.myRole === 'owner' || me?.myRole === 'manager'
-  const canManageDelivery = canAccessSupplierWorkspaceTab('delivery', me?.myRole)
-  const canViewFinance = canAccessSupplierWorkspaceTab('finance', me?.myRole)
+  const canWrite = hasSupplierWorkspacePermission('shop.write', me?.myRole, me?.workspacePermissions)
+  const canManageDelivery = canAccessSupplierWorkspaceTab('delivery', me?.myRole, me?.workspacePermissions)
+  const canViewFinance = canAccessSupplierWorkspaceTab('finance', me?.myRole, me?.workspacePermissions)
+  const canRequestPayout = hasSupplierWorkspacePermission('billing.manage', me?.myRole, me?.workspacePermissions)
   const activeSupplierContext = contexts.find((context) => context.scopeId === String(me?.id || ''))
   const supplierOrganizationId = activeSupplierContext?.organizationId
     || (isSupplierWorkspaceScope(activeWorkspace?.scopeType) ? (activeWorkspace?.organizationId ?? '') : '')
@@ -782,7 +783,6 @@ export default function SupplierWorkspace() {
     )
   }
 
-  const isSupplierOwner = me?.myRole === 'owner';
   const supplierRoleGuide = resolveSupplierWorkspaceRoleGuide(me?.myRole);
 
   return (
@@ -1236,9 +1236,11 @@ export default function SupplierWorkspace() {
                       <p className="text-xs text-txt-muted">Доступно к выплате</p>
                       <p className="mt-1 text-lg font-semibold text-txt-primary">{fmtMoney(kpis.balanceMinor)}</p>
                     </div>
-                    <Button variant="outline" className="min-h-11" icon={<Wallet size={15} />} disabled={!canWrite || !isPositiveMinor(kpis.balanceMinor)} onClick={handlePayout}>
-                      Запросить выплату ({fmtMoney(kpis.balanceMinor)})
-                    </Button>
+                    {canRequestPayout && (
+                      <Button variant="outline" className="min-h-11" icon={<Wallet size={15} />} disabled={!isPositiveMinor(kpis.balanceMinor)} onClick={handlePayout}>
+                        Запросить выплату ({fmtMoney(kpis.balanceMinor)})
+                      </Button>
+                    )}
                   </div>
                   <div className="border-t border-bdr-subtle pt-3">
                     <h3 className="text-sm font-semibold text-txt-primary">История выплат</h3>
@@ -1405,7 +1407,7 @@ export default function SupplierWorkspace() {
             </div>
           )}
 
-          {tab === 'team' && me?.myRole === 'owner' && (
+          {tab === 'team' && canAccessSupplierWorkspaceTab('team', me?.myRole, me?.workspacePermissions) && (
             <SupplierTeamTab
               token={token!}
               supplierId={String(me.id)}

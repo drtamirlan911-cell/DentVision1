@@ -1,6 +1,6 @@
 import { safeErrorKind } from '../../lib/safeError.js';
 import { resolveUserPermissionOverrides } from '../../lib/resolvePermissions.js';
-import { canSupplierWorkspacePermission, type SupplierWorkspacePermission } from './supplierAccessPolicy.js';
+import { canSupplierWorkspacePermission, resolveSupplierWorkspacePermissions, type SupplierWorkspacePermission } from './supplierAccessPolicy.js';
 import { Router } from 'express';
 import type { Response, NextFunction } from 'express';
 import prisma from '../../lib/prisma.js';
@@ -56,16 +56,20 @@ async function requireSupplierContext(req: AuthRequest, res: Response, next: Nex
   }
 }
 
+async function getSupplierScopedPermissionOverrides(req: AuthRequest) {
+  // Resolve overrides only from the exact active Organization context.
+  // Legacy memberships without a canonical Organization retain their member
+  // baseline and cannot inherit another tenant's overrides.
+  const organizationId = String(req.user?.organizationId || '').trim();
+  return organizationId
+    ? resolveUserPermissionOverrides(req.user!.id, organizationId)
+    : { allowed: [], denied: [] };
+}
+
 function requireSupplierPermission(permission: SupplierWorkspacePermission, message: string) {
   return async (req: AuthRequest, res: Response, next: NextFunction) => {
     try {
-      // Overrides are loaded only from the exact active Organization context.
-      // Legacy memberships without a canonical Organization retain their
-      // existing role baseline but cannot inherit another tenant's overrides.
-      const organizationId = String(req.user?.organizationId || '').trim();
-      const overrides = organizationId
-        ? await resolveUserPermissionOverrides(req.user!.id, organizationId)
-        : { allowed: [], denied: [] };
+      const overrides = await getSupplierScopedPermissionOverrides(req);
 
       if (!canSupplierWorkspacePermission(req.user?.supplierRole, permission, overrides)) {
         return res.status(403).json({ ok: false, error: message, code: 'SUPPLIER_PERMISSION_REQUIRED' } satisfies ApiResponse);
@@ -176,14 +180,30 @@ supplierWorkspaceRouter.delete('/team/:memberId', requireSupplierTeamManage, asy
 });
 
 supplierWorkspaceRouter.get('/me', async (req: AuthRequest, res) => {
-  const supplier = await prisma.supplier.findUnique({
-    where: { id: req.user!.supplierId },
-    select: SUPPLIER_WORKSPACE_PROFILE_SELECT,
-  });
-  if (!supplier) {
-    return res.status(404).json({ ok: false, error: 'Поставщик не найден' } satisfies ApiResponse);
+  try {
+    const [supplier, overrides] = await Promise.all([
+      prisma.supplier.findUnique({
+        where: { id: req.user!.supplierId },
+        select: SUPPLIER_WORKSPACE_PROFILE_SELECT,
+      }),
+      getSupplierScopedPermissionOverrides(req),
+    ]);
+    if (!supplier) {
+      return res.status(404).json({ ok: false, error: 'Поставщик не найден' } satisfies ApiResponse);
+    }
+    const workspacePermissions = resolveSupplierWorkspacePermissions(req.user!.supplierRole, overrides);
+    return res.json({
+      ok: true,
+      data: { ...supplier, myRole: req.user!.supplierRole, workspacePermissions },
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[supplier-workspace] profile/permission load failed:', safeErrorKind(error));
+    return res.status(503).json({
+      ok: false,
+      error: 'Не удалось загрузить профиль и права компании поставщика',
+      code: 'SUPPLIER_WORKSPACE_PROFILE_UNAVAILABLE',
+    } satisfies ApiResponse);
   }
-  return res.json({ ok: true, data: { ...supplier, myRole: req.user!.supplierRole } } satisfies ApiResponse);
 });
 
 supplierWorkspaceRouter.patch('/me', requireSupplierWrite, async (req: AuthRequest, res) => {
@@ -346,8 +366,11 @@ supplierWorkspaceRouter.delete('/documents/:documentId', requireSupplierWrite, a
 
 supplierWorkspaceRouter.get('/dashboard', async (req: AuthRequest, res) => {
   try {
-    const data = await buildSupplierDashboard(req.user!.supplierId!);
-    const roleScopedData = projectSupplierDashboardForRole(data, req.user!.supplierRole);
+    const [data, overrides] = await Promise.all([
+      buildSupplierDashboard(req.user!.supplierId!),
+      getSupplierScopedPermissionOverrides(req),
+    ]);
+    const roleScopedData = projectSupplierDashboardForRole(data, req.user!.supplierRole, overrides);
     return res.json({ ok: true, data: serializeBigInt(roleScopedData) } satisfies ApiResponse);
   } catch (error) {
     console.error('Supplier dashboard error:', safeErrorKind(error));
@@ -1396,9 +1419,10 @@ supplierWorkspaceRouter.get('/analytics', async (req: AuthRequest, res) => {
       openReturns: dash.kpis.openReturns,
       insights: dash.insights.slice(0, 5),
     };
+    const overrides = await getSupplierScopedPermissionOverrides(req);
     return res.json({
       ok: true,
-      data: projectSupplierAnalyticsForRole(analytics, req.user!.supplierRole),
+      data: projectSupplierAnalyticsForRole(analytics, req.user!.supplierRole, overrides),
     } satisfies ApiResponse);
   } catch (error) {
     console.error('Supplier analytics error:', safeErrorKind(error));
