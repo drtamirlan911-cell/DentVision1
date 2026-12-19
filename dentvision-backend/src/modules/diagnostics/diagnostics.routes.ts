@@ -729,6 +729,31 @@ diagnosticsRouter.post('/register', optionalAuth, async (req: AuthRequest, res) 
 diagnosticsRouter.use(authenticate);
 
 
+async function auditSettlementPaymentRequestOnce(
+  req: AuthRequest,
+  settlement: { id: string; ownerType: string; ownerId: string },
+): Promise<void> {
+  const key = `audit:diagnostics.settlement.payment.requested:${settlement.id}`;
+  try {
+    await prisma.$transaction(async (tx) => {
+      // The unique idempotency key and audit row commit together. A retry or
+      // concurrent request cannot create a duplicate audit event.
+      await tx.idempotencyRecord.create({
+        data: { key, expiresAt: new Date('9999-12-31T23:59:59.999Z') },
+      });
+      await auditFromReq(req, {
+        action: 'diagnostics.settlement.payment.requested',
+        entity: 'settlement',
+        entityId: settlement.id,
+        details: { ownerType: settlement.ownerType, ownerId: settlement.ownerId },
+      }, tx);
+    });
+  } catch (error) {
+    if ((error as { code?: string } | null)?.code === 'P2002') return;
+    throw error;
+  }
+}
+
 diagnosticsRouter.get('/settlements', async (req: AuthRequest, res) => {
   try {
     const isSuperadmin = req.user?.role === 'SUPERADMIN';
@@ -805,14 +830,7 @@ diagnosticsRouter.post('/settlements/:id/pay', async (req: AuthRequest, res) => 
     const qr = (result.alreadyPaid || result.settlement.status === 'void')
       ? null
       : result.qr || (result.payment?.meta as any)?.qr || null;
-    if (!result.alreadyPaid) {
-      await auditFromReq(req, {
-        action: 'diagnostics.settlement.payment.requested',
-        entity: 'settlement',
-        entityId: settlement.id,
-        details: { ownerType: settlement.ownerType, ownerId: settlement.ownerId },
-      });
-    }
+    if (!result.alreadyPaid) await auditSettlementPaymentRequestOnce(req, settlement);
 
     return res.json({
       ok: true,
