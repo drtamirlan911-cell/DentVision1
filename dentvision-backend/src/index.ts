@@ -943,7 +943,7 @@ async function main() {
     console.warn('[SEED] Categories seed failed (non-fatal):', err);
   }
 
-  if (shouldSeedE2EFixtures(process.env.NODE_ENV, process.env.SEED_E2E_FIXTURES)) {
+  if (shouldSeedE2EFixtures(env.NODE_ENV, process.env.SEED_E2E_FIXTURES)) {
     // Seed sample products for DentVision supplier
     try {
       const prodCount = await prisma.$queryRawUnsafe<Array<{ cnt: number }>>(`SELECT COUNT(*)::int as cnt FROM "products"`);
@@ -1092,7 +1092,7 @@ async function main() {
     console.warn('[SEED] DentVision product rename failed (non-fatal):', err);
   }
 
-  if (shouldSeedE2EFixtures(process.env.NODE_ENV, process.env.SEED_E2E_FIXTURES)) {
+  if (shouldSeedE2EFixtures(env.NODE_ENV, process.env.SEED_E2E_FIXTURES)) {
     // Backfill starter catalog for existing suppliers with no products yet.
     try {
       const dvSupplier = await prisma.$queryRawUnsafe<Array<{ id: string }>>(`SELECT id FROM "suppliers" WHERE name = 'DentVision' LIMIT 1`);
@@ -1179,7 +1179,7 @@ async function main() {
     console.error('[MIGRATION] School content tables failed (non-fatal):', err);
   }
 
-  if (shouldSeedE2EFixtures(process.env.NODE_ENV, process.env.SEED_E2E_FIXTURES)) {
+  if (shouldSeedE2EFixtures(env.NODE_ENV, process.env.SEED_E2E_FIXTURES)) {
     // ── Demo diagnostic centers (idempotent) — so referrals can be created from day one ──
     try {
       const centerCount = await prisma.diagnosticCenter.count();
