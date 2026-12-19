@@ -98,6 +98,15 @@
 - Added a route contract for lock ordering, active product ownership, atomic audit and precise cashback basis points. No tests, lint, typecheck, build, E2E or CI were run, by request.
 - Release remains **NOT READY**; RB-035 and RB-041 remain OPEN / P0. No database, production data, payments, secrets or deployment settings were changed.
 
+## 2026-12-20 — Supplier profile input and Organization synchronization
+
+- **Source status: IMPLEMENTED; verification pending.** Supplier `PATCH /me` now parses a strict allow-list of editable fields and normalizes company name, BIN, address, city, contact person, phone and email. Length, control characters, BIN digits, phone and email format are validated before any transaction starts.
+- The profile API rejects system-controlled fields such as status, verification, commission rate and activation flags; empty or unknown payloads are rejected instead of silently ignored.
+- Legal identity fields remain locked once the supplier leaves `pending`; phone, email, city and public contact details can still be updated through their separate validated fields.
+- On profile update, canonical active `SUPPLIER_COMPANY` Organization presentation fields (name, phone and email) are synchronized in the same transaction, preventing stale names/contact values in context switching and IAM screens.
+- Profile changes are recorded through the same transaction's audit entry with changed field names only; sensitive field values are not copied into audit details. The profile UI now exposes the public city field used by directory search.
+- Added parser and route-contract coverage. No tests, lint, typecheck, build, E2E or CI were run, by request. RB-035/RB-041 remain OPEN / P0; release remains **NOT READY**.
+
 ## 2026-12-17 — RB-042 Dependency vulnerability backlog
 
 - **Status: OPEN / P1 (dependency security); Critical toolchain finding requires immediate triage.** Findings were read from CI's JSON npm audit artifacts, not inferred from a text summary.

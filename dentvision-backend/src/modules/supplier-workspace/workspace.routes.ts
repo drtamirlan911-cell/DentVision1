@@ -20,6 +20,7 @@ import { parseSupplierProductInput } from './supplierProductInput.js';
 import { planSupplierPromotionReplacement } from './supplierPromotionReplacement.js';
 import { parseSupplierDocumentInput } from './supplierDocument.js';
 import { getChangedSupplierIdentityFields } from './supplierProfilePolicy.js';
+import { parseSupplierProfilePatch } from './supplierProfileInput.js';
 import { SUPPLIER_WORKSPACE_PROFILE_SELECT } from '../suppliers/supplierPublicProjection.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -232,7 +233,15 @@ supplierWorkspaceRouter.get('/me', async (req: AuthRequest, res) => {
 });
 
 supplierWorkspaceRouter.patch('/me', requireSupplierWrite, async (req: AuthRequest, res) => {
-  const b = req.body || {};
+  const parsed = parseSupplierProfilePatch(req.body);
+  if (!parsed.ok) {
+    return res.status(400).json({
+      ok: false,
+      error: parsed.error,
+      code: 'SUPPLIER_PROFILE_INVALID',
+    } satisfies ApiResponse);
+  }
+  const b = parsed.data;
   try {
     const supplierId = req.user!.supplierId!;
     const result = await prisma.$transaction(async (tx) => {
@@ -254,16 +263,44 @@ supplierWorkspaceRouter.patch('/me', requireSupplierWrite, async (req: AuthReque
       const supplier = await tx.supplier.update({
         where: { id: supplierId },
         data: {
-          ...(b.name !== undefined && { name: String(b.name).trim() }),
-          ...(b.bin !== undefined && { bin: b.bin || null }),
-          ...(b.legalAddress !== undefined && { legalAddress: b.legalAddress || null }),
-          ...(b.city !== undefined && { city: b.city || null }),
-          ...(b.contactPerson !== undefined && { contactPerson: b.contactPerson || null }),
-          ...(b.phone !== undefined && { phone: b.phone || null }),
-          ...(b.email !== undefined && { email: b.email || null }),
+          ...(b.name !== undefined && { name: b.name }),
+          ...(b.bin !== undefined && { bin: b.bin }),
+          ...(b.legalAddress !== undefined && { legalAddress: b.legalAddress }),
+          ...(b.city !== undefined && { city: b.city }),
+          ...(b.contactPerson !== undefined && { contactPerson: b.contactPerson }),
+          ...(b.phone !== undefined && { phone: b.phone }),
+          ...(b.email !== undefined && { email: b.email }),
         },
         select: SUPPLIER_WORKSPACE_PROFILE_SELECT,
       });
+
+      // Keep the canonical Organization presentation fields aligned with the
+      // supplier record used by context switching and member-access screens.
+      await tx.organization.updateMany({
+        where: {
+          type: 'SUPPLIER_COMPANY',
+          originalType: 'Supplier',
+          originalId: supplierId,
+          archivedAt: null,
+        },
+        data: {
+          name: supplier.name,
+          phone: supplier.phone,
+          email: supplier.email,
+        },
+      });
+
+      await writeAuditLog({
+        userId: req.user!.id,
+        action: 'supplier.profile_updated',
+        entity: 'supplier',
+        entityId: supplierId,
+        details: {
+          changedFields: Object.keys(b),
+          identityFields: changedIdentityFields,
+        },
+        ip: req.ip || req.socket?.remoteAddress,
+      }, tx);
       return { kind: 'updated' as const, supplier };
     });
 

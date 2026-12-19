@@ -25,5 +25,10 @@ describe('supplier legal identity edit authorization', () => {
     expect(route).toContain('b.city !== undefined');
     expect(route).toContain('b.phone !== undefined');
     expect(route).toContain('b.email !== undefined');
+    expect(route).toContain('parseSupplierProfilePatch(req.body)');
+    expect(route).toContain("type: 'SUPPLIER_COMPANY'");
+    expect(route).toContain('originalId: supplierId');
+    expect(route).toContain("action: 'supplier.profile_updated'");
+    expect(route).toContain('}, tx);');
   });
 });

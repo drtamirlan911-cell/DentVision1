@@ -1640,7 +1640,7 @@ function StatCell({ icon, label, value }: { icon: React.ReactNode; label: string
 function ProfileTab({ me, canWrite, token, onSaved }: { me: any; canWrite: boolean; token: string; onSaved: () => void }) {
   const toast = useToast()
   const [form, setForm] = useState({
-    name: me.name || '', bin: me.bin || '', legalAddress: me.legalAddress || '', contactPerson: me.contactPerson || '', phone: me.phone || '', email: me.email || '',
+    name: me.name || '', bin: me.bin || '', legalAddress: me.legalAddress || '', city: me.city || '', contactPerson: me.contactPerson || '', phone: me.phone || '', email: me.email || '',
   })
   const [saving, setSaving] = useState(false)
   const [documents, setDocuments] = useState<any[]>([])
@@ -1729,6 +1729,7 @@ function ProfileTab({ me, canWrite, token, onSaved }: { me: any; canWrite: boole
           <Input label="Контактное лицо" value={form.contactPerson} onChange={(e) => setForm((f) => ({ ...f, contactPerson: e.target.value }))} disabled={!canWrite} />
         </div>
         <Input label="Юридический адрес" value={form.legalAddress} onChange={(e) => setForm((f) => ({ ...f, legalAddress: e.target.value }))} disabled={!canWrite} />
+        <Input label="Город" value={form.city} onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))} placeholder="Алматы" disabled={!canWrite} />
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Input label="Телефон" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} disabled={!canWrite} />
           <Input label="Email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} disabled={!canWrite} />
