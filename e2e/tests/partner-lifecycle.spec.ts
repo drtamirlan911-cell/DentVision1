@@ -604,6 +604,89 @@ test.describe('Partner operational lifecycle', () => {
     expect(crossOrganizationFinance.status(), crossOrganizationFinanceText).toBe(403);
   });
 
+  test('RB-035: diagnostic settlements stay isolated to the active partner organization', async () => {
+    expect(fixtureCenterId).toBeTruthy();
+    expect(fixtureLabId).toBeTruthy();
+    expect(centerOwnerToken).toBeTruthy();
+
+    const ownSettlementId = randomUUID();
+    const foreignSettlementId = randomUUID();
+    const periodStart = new Date('2026-11-01T00:00:00.000Z');
+    const periodEnd = new Date('2026-12-01T00:00:00.000Z');
+
+    await prisma.settlement.createMany({
+      data: [
+        {
+          id: ownSettlementId,
+          ownerType: 'CENTER',
+          ownerId: fixtureCenterId,
+          periodStart,
+          periodEnd,
+          referralCount: 1,
+          commissionMinor: 12345n,
+          status: 'open',
+        },
+        {
+          id: foreignSettlementId,
+          ownerType: 'LAB',
+          ownerId: fixtureLabId,
+          periodStart,
+          periodEnd,
+          referralCount: 1,
+          commissionMinor: 67890n,
+          status: 'open',
+        },
+      ],
+    });
+
+    try {
+      const list = await api.get(`${BASE}/api/diagnostics/settlements`, {
+        headers: auth(centerOwnerToken),
+      });
+      const listBody = await list.json();
+      expect(list.status(), JSON.stringify(listBody)).toBe(200);
+      const settlementIds = (listBody.data?.items || []).map((item: any) => item.id);
+      expect(settlementIds).toContain(ownSettlementId);
+      expect(settlementIds).not.toContain(foreignSettlementId);
+
+      const widenedList = await api.get(
+        `${BASE}/api/diagnostics/settlements?ownerType=LAB&ownerId=${encodeURIComponent(fixtureLabId)}`,
+        { headers: auth(centerOwnerToken) },
+      );
+      expect(widenedList.status(), await widenedList.text()).toBe(400);
+
+      const paymentCountBefore = await prisma.payment.count({
+        where: { refType: 'settlement', refId: foreignSettlementId },
+      });
+      const reservationCountBefore = await prisma.idempotencyRecord.count({
+        where: { key: `settlement-payment:${foreignSettlementId}` },
+      });
+      const crossOrganizationPayment = await api.post(
+        `${BASE}/api/diagnostics/settlements/${foreignSettlementId}/pay`,
+        { headers: auth(centerOwnerToken), data: {} },
+      );
+      expect(crossOrganizationPayment.status(), await crossOrganizationPayment.text()).toBe(404);
+      expect(await prisma.payment.count({
+        where: { refType: 'settlement', refId: foreignSettlementId },
+      })).toBe(paymentCountBefore);
+      expect(await prisma.idempotencyRecord.count({
+        where: { key: `settlement-payment:${foreignSettlementId}` },
+      })).toBe(reservationCountBefore);
+    } finally {
+      await prisma.idempotencyRecord.deleteMany({
+        where: { key: { in: [
+          `settlement-payment:${ownSettlementId}`,
+          `settlement-payment:${foreignSettlementId}`,
+          `audit:diagnostics.settlement.payment.requested:${ownSettlementId}`,
+          `audit:diagnostics.settlement.payment.requested:${foreignSettlementId}`,
+        ] } },
+      });
+      await prisma.settlement.deleteMany({
+        where: { id: { in: [ownSettlementId, foreignSettlementId] } },
+      });
+    }
+  });
+
   test('RB-035: clinic cashier marks a clinic-only diagnostic referral paid within clinic scope', async () => {
     const clinic = await prisma.clinic.findFirst({
       where: { name: 'E2E Clinic A' },
