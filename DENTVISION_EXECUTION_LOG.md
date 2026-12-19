@@ -3892,3 +3892,10 @@ PR #372 / `audit/commercial-readiness-20261219`.
 - The API response is redacted by each scope's independent medical, billing, file and patient permissions; billing.manage alone cannot expose clinical details or patient identity.
 - Added clinic-only E2E: creates a referral without center/lab, collects a precise amount, verifies persisted clinic ownership, paid state and a single audit record, asserts duplicate payment returns 409, and cleans up fixture referral/audit rows in `finally`.
 - This improves RB-035 coverage but does not certify the entire matrix. No production/staging data, PHI, live payment provider, deployment or main branch changed; release remains NOT READY.
+
+
+### 2026-12-19 — Enforce clinic-only payment authority after partner handoff
+
+- Restricted the clinic-specific mark-paid branch to referrals with both `centerId` and `labId` unset. A clinic may not mark an already partner-assigned referral paid; the assigned diagnostic center/lab must use its own active partner workspace and `billing.manage`.
+- E2E now asserts the clinic originator receives 403 on a partner-assigned referral, while a dedicated clinic-only referral can be paid by its clinic owner. The clinic scenario checks exact persisted amount, clinic ownership, single audit event and idempotent 409 on duplicate collection.
+- The E2E scenario cleans its synthetic referral and associated audit records in `finally`. No real data/PHI or production environment is involved.
