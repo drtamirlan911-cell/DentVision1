@@ -24,7 +24,7 @@ import { assertClinicDoctorSignoff, ClinicalSignoffAuthorizationError } from './
 import { authorizeDiagnosticCenterStatusTransition, canReadDiagnosticCenterClinicalDetail } from './diagnosticCenterWorkflow.js';
 import { parseDicomPart10Metadata } from './dicomMetadata.js';
 import { listSettlements, paySettlement, type SettlementOwnerType } from './settlement.service.js';
-import { resolveActivePartnerSettlementScope, settlementBelongsToActiveScope } from './settlementAccess.js';
+import { resolveActivePartnerSettlementScope, resolveSettlementPaymentPublicError, settlementBelongsToActiveScope } from './settlementAccess.js';
 import { canManageDiagnosticCenterCatalogRoleKeys, canManageDiagnosticCenterTeamRoleKeys, resolveDiagnosticCenterTeamBranchId } from './diagnosticCenterTeamAccess.js';
 import { resolveCenterBookingAccess } from '../public/diagnosticCenterBookingAccess.js';
 
@@ -840,12 +840,12 @@ diagnosticsRouter.post('/settlements/:id/pay', async (req: AuthRequest, res) => 
         qr,
       },
     } satisfies ApiResponse);
-  } catch (error: any) {
-    const status = Number(error?.status) || 500;
-    if (status >= 500) console.error('[diagnostics] settlement payment request failed', safeErrorKind(error));
-    return res.status(status).json({
+  } catch (error) {
+    const failure = resolveSettlementPaymentPublicError(error as { code?: unknown } | null);
+    if (failure.status >= 500) console.error('[diagnostics] settlement payment request failed', safeErrorKind(error));
+    return res.status(failure.status).json({
       ok: false,
-      error: error?.message || 'Не удалось создать ссылку оплаты расчёта.',
+      error: failure.message,
     } satisfies ApiResponse);
   }
 });
