@@ -138,6 +138,21 @@ describe('diagnostics route contract', () => {
     expect(source).toContain("commissionMinor: settlement.commissionMinor.toString()");
   });
 
+  it('uses effective scoped billing permissions for laboratory cashier guards', () => {
+    const billingGuardStart = source.indexOf('async function canManagePartnerBilling');
+    const billingGuardEnd = source.indexOf('async function canManagePartnerSettlement', billingGuardStart);
+    const billingGuard = source.slice(billingGuardStart, billingGuardEnd);
+    expect(billingGuard).toContain("hasPartnerScopedPermission(user, 'billing.manage')");
+    expect(billingGuard).not.toContain('hasPartnerManagementSuffix');
+
+    const partnerPermissionStart = source.indexOf('async function hasPartnerScopedPermission');
+    const partnerPermissionEnd = source.indexOf('async function canManageDiagnosticCenterCatalog', partnerPermissionStart);
+    const partnerPermission = source.slice(partnerPermissionStart, partnerPermissionEnd);
+    expect(partnerPermission).toContain('resolveUserPermissionOverrides(user.id, organizationId)');
+    expect(partnerPermission).toContain('permissionAllowedWithOverrides');
+    expect(partnerPermission).toContain('partnerRoleKeysHavePermission(roleKeys, permission)');
+  });
+
   it('validates diagnostic cashier amounts in exact tenge and tiyn units', () => {
     expect(source).toContain("import { parseTengeToMinor } from '../../lib/money.js'");
     expect(source).toContain('function minorUnitsToDecimalString(amountMinor: bigint)');
