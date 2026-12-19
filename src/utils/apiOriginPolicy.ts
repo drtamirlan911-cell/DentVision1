@@ -16,7 +16,7 @@ export function resolveApiOrigin(configuredUrl: string | undefined, isDevelopmen
   }
 
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    throw new Error('VITE_API_URL must use HTTPS (HTTP is allowed only for loopback development/test hosts).');
+    throw new Error('VITE_API_URL must be an absolute HTTP(S) URL.');
   }
   if (parsed.username || parsed.password) {
     throw new Error('VITE_API_URL must not contain embedded credentials.');
@@ -25,5 +25,5 @@ export function resolveApiOrigin(configuredUrl: string | undefined, isDevelopmen
     throw new Error('VITE_API_URL must use HTTPS for non-loopback hosts.');
   }
 
-  return configured.replace(/\/+$/, '');
+  return configured.replace(/\\/+$/, '');
 }
