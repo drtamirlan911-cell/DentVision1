@@ -390,7 +390,26 @@ describe('diagnostics route contract', () => {
     expect(cashierRoute).toContain("centerAccess.permissions.includes('billing.manage')");
     expect(cashierRoute).toContain('resolveCenterBookingAccess(req.user, centerId)');
     expect(cashierRoute).toContain('resolveDiagnosticCenterReferralIds(centerId, centerAccess)');
-    expect(cashierRoute.indexOf('scopedReferralIds.includes(referralId)')).toBeLessThan(cashierRoute.indexOf('prisma.referral.updateMany'));
+    expect(cashierRoute.indexOf('scopedReferralIds.includes(referralId)')).toBeLessThan(cashierRoute.indexOf('tx.referral.updateMany'));
+    expect(cashierRoute).toContain("action: 'diagnostics.center.cashier.collect'");
+    expect(cashierRoute).toContain('await auditFromReq(req');
+    expect(cashierRoute).toContain('await prisma.$transaction');
+
+    const labCashierStart = source.indexOf("diagnosticsRouter.post('/laboratories/:id/cashier/collect'");
+    const labCashierEnd = source.indexOf("diagnosticsRouter.delete('/referrals/:id'", labCashierStart);
+    const labCashierRoute = source.slice(labCashierStart, labCashierEnd);
+    expect(labCashierRoute).toContain('where: { id: referralId, labId: req.params.id, paid: false }');
+    expect(labCashierRoute).toContain("action: 'diagnostics.laboratory.cashier.collect'");
+    expect(labCashierRoute).toContain('await auditFromReq(req');
+    expect(labCashierRoute).toContain('redactPartnerReferralForList');
+    expect(labCashierRoute).toContain('canReadClinical: false');
+
+    const markPaidStart = source.indexOf("diagnosticsRouter.post('/referrals/:id/mark-paid'");
+    const markPaidEnd = source.indexOf("diagnosticsRouter.post('/centers/:id/cashier/collect'", markPaidStart);
+    const markPaidRoute = source.slice(markPaidStart, markPaidEnd);
+    expect(markPaidRoute).toContain('await prisma.$transaction');
+    expect(markPaidRoute).toContain('tx.referral.updateMany');
+    expect(markPaidRoute).toContain("action: 'diagnostics.referral.mark_paid'");
 
     const fileDeleteStart = source.indexOf("diagnosticsRouter.delete('/referral-files/:id'");
     const fileDeleteEnd = source.indexOf("diagnosticsRouter.post('/referrals/:id/comments'", fileDeleteStart);
