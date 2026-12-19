@@ -90,6 +90,14 @@
 - Added parser coverage for accepted photos, unsafe URL schemes, malformed MIME/base64 and oversized uploads. No tests, lint, typecheck, build, E2E or CI were run, by request.
 - No schema, storage bucket, production data, secrets or deployment settings were changed; RB-035 and RB-041 remain OPEN / P0.
 
+## 2026-12-20 — Supplier promotion transaction consistency
+
+- **Source status: IMPLEMENTED; verification pending.** Promotion creation now revalidates the target product inside the supplier-locked transaction and requires that it still be active and owned by the same supplier. A deactivated or reassigned product cannot receive a new public campaign.
+- Cashback percent input is limited to 0–15% with no more than two decimal places, preserving exact basis-point conversion instead of silently rounding an arbitrary floating-point value.
+- Promotion creation, replacement of prior product targets, replacement/deactivation of the old cashback rule, creation of the new rule and the audit entry now commit or roll back together. Audit failure is no longer swallowed after the business mutation has already committed.
+- Added a route contract for lock ordering, active product ownership, atomic audit and precise cashback basis points. No tests, lint, typecheck, build, E2E or CI were run, by request.
+- Release remains **NOT READY**; RB-035 and RB-041 remain OPEN / P0. No database, production data, payments, secrets or deployment settings were changed.
+
 ## 2026-12-17 — RB-042 Dependency vulnerability backlog
 
 - **Status: OPEN / P1 (dependency security); Critical toolchain finding requires immediate triage.** Findings were read from CI's JSON npm audit artifacts, not inferred from a text summary.

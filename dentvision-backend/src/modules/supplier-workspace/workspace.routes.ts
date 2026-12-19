@@ -1094,7 +1094,11 @@ supplierWorkspaceRouter.post('/promotions', requireSupplierWrite, async (req: Au
     const productId = String(body.productId || '').trim();
     const titleInput = typeof body.title === 'string' ? body.title.trim() : '';
     const discountPercent = Number(body.discountPercent);
-    const cashbackPercent = body.cashbackPercent == null ? 10 : Number(body.cashbackPercent);
+    const cashbackInput = body.cashbackPercent == null ? '10' : String(body.cashbackPercent).trim();
+    if (!/^(?:0|[1-9]\\d?)(?:\\.\\d{1,2})?$/.test(cashbackInput)) {
+      return res.status(400).json({ ok: false, error: 'Кэшбэк должен быть от 0 до 15% с точностью до двух знаков' } satisfies ApiResponse);
+    }
+    const cashbackPercent = Number(cashbackInput);
     const startsAt = body.startsAt == null || body.startsAt === '' ? null : new Date(String(body.startsAt));
     const endsAt = body.endsAt == null || body.endsAt === '' ? null : new Date(String(body.endsAt));
 
@@ -1115,17 +1119,19 @@ supplierWorkspaceRouter.post('/promotions', requireSupplierWrite, async (req: Au
     }
 
     const supplierId = req.user!.supplierId!;
-    const product = await prisma.product.findFirst({
-      where: { id: productId, supplierId },
-      select: { id: true, name: true },
-    });
-    if (!product) return res.status(404).json({ ok: false, error: 'Товар не найден' } satisfies ApiResponse);
-
     const label = titleInput || `Акция −${discountPercent}%`;
     const created = await prisma.$transaction(async (tx) => {
       // Serialize promotion target replacement per supplier. Without this lock, concurrent
       // edits can compute from the same stale productIds array and overwrite each other.
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`supplier-promotions:${supplierId}`}))`;
+      // Re-read the target after acquiring the supplier lock. Only an active
+      // product still owned by this supplier can receive a public promotion.
+      const product = await tx.product.findFirst({
+        where: { id: productId, supplierId, isActive: true },
+        select: { id: true, name: true },
+      });
+      if (!product) return null;
+
       // A supplier has one active product campaign and one product-scoped
       // cashback rule per product. Replacing the offer must retire both prior
       // records in the same transaction, including when cashback is set to 0.
@@ -1193,31 +1199,34 @@ supplierWorkspaceRouter.post('/promotions', requireSupplierWrite, async (req: Au
             },
           })
         : null;
+      await writeAuditLog({
+        action: 'SUPPLIER_PROMOTION_CREATED',
+        entity: 'shop_promotion',
+        entityId: promotion.id,
+        details: {
+          supplierId, productId: product.id, discountPercent, cashbackPercent,
+          cashbackRateBps,
+          startsAt: startsAt?.toISOString() || null,
+          endsAt: endsAt?.toISOString() || null,
+          replacedPromotionIds: replacementPlan.deactivateIds,
+          updatedPromotionTargetIds: replacementPlan.productIdUpdates.map((item) => item.id),
+          preservedCategoryPromotionIds: replacementPlan.preservedCategoryPromotionIds,
+          replacedCashbackRuleCount: replacedCashbackRules.count,
+        },
+        userId: req.user!.id,
+      }, tx);
+
       return {
         promotion,
         cashbackRule,
+        productId: product.id,
         replacedPromotionIds: replacementPlan.deactivateIds,
         updatedPromotionTargetIds: replacementPlan.productIdUpdates.map((item) => item.id),
         preservedCategoryPromotionIds: replacementPlan.preservedCategoryPromotionIds,
         replacedCashbackRuleCount: replacedCashbackRules.count,
       };
     });
-
-    await writeAuditLog({
-      action: 'SUPPLIER_PROMOTION_CREATED',
-      entity: 'shop_promotion',
-      entityId: created.promotion.id,
-      details: {
-        supplierId, productId: product.id, discountPercent, cashbackPercent,
-        startsAt: startsAt?.toISOString() || null,
-        endsAt: endsAt?.toISOString() || null,
-        replacedPromotionIds: created.replacedPromotionIds,
-        updatedPromotionTargetIds: created.updatedPromotionTargetIds,
-        preservedCategoryPromotionIds: created.preservedCategoryPromotionIds,
-        replacedCashbackRuleCount: created.replacedCashbackRuleCount,
-      },
-      userId: req.user!.id,
-    }).catch(() => {});
+    if (!created) return res.status(404).json({ ok: false, error: 'Активный товар не найден в каталоге вашей компании' } satisfies ApiResponse);
 
     return res.status(201).json({
       ok: true,
@@ -1225,7 +1234,7 @@ supplierWorkspaceRouter.post('/promotions', requireSupplierWrite, async (req: Au
         id: created.promotion.id,
         promotion: created.promotion,
         cashbackRule: created.cashbackRule,
-        productId: product.id,
+        productId: created.productId,
         title: label,
         discountPercent,
         cashbackPercent,
