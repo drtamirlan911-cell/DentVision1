@@ -19,3 +19,4 @@ vi.stubEnv('DATABASE_URL', 'postgresql://postgres:postgres@127.0.0.1:5432/dentvi
 vi.stubEnv('JWT_SECRET', 'test-jwt-secret-0000000000000000000000')
 vi.stubEnv('JWT_REFRESH_SECRET', 'test-refresh-secret-000000000000000000')
 vi.stubEnv('NODE_ENV', 'test')
+vi.stubEnv('VITE_API_URL', 'http://127.0.0.1:3001')

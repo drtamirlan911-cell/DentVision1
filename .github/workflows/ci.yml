@@ -45,6 +45,8 @@ jobs:
 
   lint-test:
     runs-on: ubuntu-latest
+    env:
+      VITE_API_URL: http://127.0.0.1:3001
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
