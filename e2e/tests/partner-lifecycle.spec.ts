@@ -662,7 +662,31 @@ test.describe('Partner operational lifecycle', () => {
     expect(referral.centerId).toBeFalsy();
     expect(referral.labId).toBeFalsy();
 
+    let partnerAssignedReferralId: string | undefined;
     try {
+      const partnerAssigned = await api.post(`${BASE}/api/diagnostics/referrals`, {
+        headers: auth(clinicCashierToken),
+        data: {
+          clinicId: clinic!.id,
+          branchId: branches[0].id,
+          patientId,
+          doctorId,
+          patientName: 'Clinic cannot collect partner-owned referral',
+          category: 'CBCT',
+          studyType: 'Partner-owned cashier regression',
+          complaints: 'Synthetic E2E fixture',
+          centerId: fixtureCenterId,
+        },
+      });
+      expect(partnerAssigned.status(), await partnerAssigned.text()).toBe(201);
+      partnerAssignedReferralId = (await partnerAssigned.json()).data.id;
+
+      const clinicCannotCollectPartnerOwnedReferral = await api.post(
+        `${BASE}/api/diagnostics/referrals/${partnerAssignedReferralId}/mark-paid`,
+        { headers: auth(clinicCashierToken), data: { cost: '1250.50' } },
+      );
+      expect(clinicCannotCollectPartnerOwnedReferral.status(), await clinicCannotCollectPartnerOwnedReferral.text()).toBe(403);
+
       const collected = await api.post(
         `${BASE}/api/diagnostics/referrals/${referral.id}/mark-paid`,
         { headers: auth(clinicCashierToken), data: { cost: '1250.50' } },
@@ -703,10 +727,11 @@ test.describe('Partner operational lifecycle', () => {
         where: { action: 'diagnostics.referral.mark_paid', entityId: referral.id },
       })).toBe(1);
     } finally {
+      const cleanupReferralIds = [referral.id, partnerAssignedReferralId].filter((id): id is string => Boolean(id));
       await prisma.auditLog.deleteMany({
-        where: { entity: 'referral', entityId: referral.id },
+        where: { entity: 'referral', entityId: { in: cleanupReferralIds } },
       });
-      await prisma.referral.deleteMany({ where: { id: referral.id } });
+      await prisma.referral.deleteMany({ where: { id: { in: cleanupReferralIds } } });
     }
   });
 
@@ -742,12 +767,6 @@ test.describe('Partner operational lifecycle', () => {
     expect(referralRes.status()).toBe(201);
     const referral = (await referralRes.json()).data;
     expect(referral.status).toBe('SENT');
-
-    const clinicCannotCollectAfterPartnerAssignment = await api.post(
-      `${BASE}/api/diagnostics/referrals/${referral.id}/mark-paid`,
-      { headers: auth(ownerToken), data: { cost: '1250.50' } },
-    );
-    expect(clinicCannotCollectAfterPartnerAssignment.status(), await clinicCannotCollectAfterPartnerAssignment.text()).toBe(403);
 
     // Diagnostic-center equipment is owned by the center, assigned only to its
     // own active equipment, and unavailable to clinics or non-manager staff.
