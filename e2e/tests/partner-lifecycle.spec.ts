@@ -2108,6 +2108,63 @@ test.describe('Partner operational lifecycle', () => {
     });
     expect(qualityFinance.status()).toBe(403);
 
+    const cashierPath = `${BASE}/api/diagnostics/laboratories/${fixtureLabId}/cashier/collect`;
+    const cashierRequest = () => api.post(cashierPath, {
+      headers: auth(medicalLabManagerToken),
+      data: { referralId: randomUUID(), cost: '100.00' },
+    });
+
+    // A manager role has billing.read, not billing.manage: title alone must
+    // never authorize collecting payments in the diagnostic partner API.
+    const managerCannotCollect = await cashierRequest();
+    expect(managerCannotCollect.status(), await managerCannotCollect.text()).toBe(403);
+
+    const managerPerson = await prisma.person.findUnique({
+      where: { userId_organizationId: { userId: medicalLabManagerId, organizationId: fixtureLabOrganizationId } },
+      select: { id: true },
+    });
+    const billingManagePermission = await prisma.permission.findUnique({
+      where: { key: 'billing.manage' },
+      select: { id: true },
+    });
+    expect(managerPerson?.id).toBeTruthy();
+    expect(billingManagePermission?.id).toBeTruthy();
+
+    const managerOverride = await prisma.personPermissionOverride.create({
+      data: {
+        id: randomUUID(),
+        personId: managerPerson!.id,
+        permissionId: billingManagePermission!.id,
+        scopeType: 'organization',
+        scopeId: fixtureLabOrganizationId,
+        scopeKey: `organization:${fixtureLabOrganizationId}`,
+        effect: 'ALLOW',
+        reason: 'E2E verifies a scoped personal permission grant',
+        createdBy: labOwnerId,
+      },
+    });
+    try {
+      const managerAllowedByOverride = await cashierRequest();
+      // Explicit ALLOW passes the permission gate; the deliberately missing
+      // referral is then concealed by the endpoint's normal 404 response.
+      expect(managerAllowedByOverride.status(), await managerAllowedByOverride.text()).toBe(404);
+
+      await prisma.personPermissionOverride.update({
+        where: { id: managerOverride.id },
+        data: { effect: 'DENY' },
+      });
+      const managerDeniedByOverride = await cashierRequest();
+      expect(managerDeniedByOverride.status(), await managerDeniedByOverride.text()).toBe(403);
+    } finally {
+      await prisma.personPermissionOverride.deleteMany({ where: { id: managerOverride.id } });
+    }
+
+    const financeRoleHasBillingManagement = await api.post(cashierPath, {
+      headers: auth(medicalLabFinanceToken),
+      data: { referralId: randomUUID(), cost: '100.00' },
+    });
+    expect(financeRoleHasBillingManagement.status(), await financeRoleHasBillingManagement.text()).toBe(404);
+
     const technicianPayout = await api.post(BASE + '/api/lab-orders/medical-laboratory/payouts', {
       headers: auth(medicalLabTechnicianToken),
       data: { amount: '1.00' },
