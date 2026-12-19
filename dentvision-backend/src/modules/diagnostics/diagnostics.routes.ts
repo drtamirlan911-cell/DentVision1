@@ -1835,8 +1835,12 @@ diagnosticsRouter.post('/referrals/:id/mark-paid', requireReferralAccess(true), 
     } else if (!(await canManagePartnerBilling(req.user))) {
       return res.status(403).json({ ok: false, error: 'Недостаточно прав для приёма оплаты' });
     }
-    const cost = req.body?.cost === undefined ? undefined : parseReferralCost(req.body.cost, { allowZero: true });
-    if (req.body?.cost !== undefined && cost === null) return res.status(400).json({ ok: false, error: 'Некорректная стоимость: используйте не более двух знаков после запятой' });
+    let cost: string | undefined;
+    if (req.body?.cost !== undefined) {
+      const parsedCost = parseReferralCost(req.body.cost, { allowZero: true });
+      if (parsedCost === null) return res.status(400).json({ ok: false, error: 'Некорректная стоимость: используйте не более двух знаков после запятой' });
+      cost = parsedCost;
+    }
     const isPartnerReferral = Boolean(referralScope.centerId || referralScope.labId);
     const payment = await prisma.$transaction(async (tx) => {
       const claimed = await tx.referral.updateMany({
