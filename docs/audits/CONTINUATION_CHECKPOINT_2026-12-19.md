@@ -145,3 +145,7 @@ PR #372 now targets `main` as a draft replacement candidate for #370. This follo
 - Added an E2E negative assertion to the diagnostic-center lifecycle: the originating clinic owner receives 403 when trying to mark a partner-assigned referral paid.
 - Added a separate clinic-only E2E payment scenario to prove the regular clinic cashier path still works: exact amount, audit count, duplicate-payment 409, persisted clinic ownership and fixture cleanup.
 - This keeps clinic cash operations intact while maintaining partner ownership after referral handoff. All scenarios await exact-HEAD CI; RB-035 remains OPEN and release remains NOT READY.
+
+
+- Tightened the clinic-only payment branch one step further: `isActiveClinicContext(req.user, clinicId)` must match the exact originating clinic. General membership in a second clinic is not sufficient to collect from a token scoped to another workspace. The E2E cashier scenario now explicitly discovers and switches into E2E Clinic A, then asserts `organizationType=CLINIC` and the exact `clinicId` claim before exercising payment.
+- The paired clinic E2E uses that same validated active clinic token to prove a clinic cannot pay a referral already assigned to the diagnostic center; the partner must use its own active workspace.
