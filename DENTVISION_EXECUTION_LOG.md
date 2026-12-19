@@ -3902,3 +3902,11 @@ PR #372 / `audit/commercial-readiness-20261219`.
 
 
 - Added exact active-clinic-context enforcement to the clinic-only mark-paid path, not just membership and clinic-scoped permissions. Clinic cashier E2E now switches into the matching canonical clinic context and checks the token claims before payment; the same token is denied on a partner-assigned referral.
+
+
+## 2026-12-19 — Settlement privacy and idempotent invoice audit
+
+- Settlement payment endpoint now maps known domain outcomes to safe 400/404/409 responses and returns a generic 500 for unknown provider/DB exceptions; raw error.message is not sent to clients.
+- The settlement payment-request audit event is now idempotent across retries/concurrency, using a unique deterministic IdempotencyRecord key and transactional audit write. Non-unique persistence failures still surface as safe 500.
+- Added E2E tenant isolation: center owner sees own CENTER settlement only, cannot widen scope by query parameters, and cannot issue a payment link for a LAB settlement from another organization (404). Asserts no Payment/settlement-payment reservation was created; synthetic rows are cleaned.
+- No real Kaspi gateway call, production payment or partner settlement was performed.
