@@ -12,7 +12,7 @@ import prisma from '../../lib/prisma.js';
 import { parseTengeToMinor } from '../../lib/money.js';
 import { assertClinicOrgAccess, assertOrgAccess, resolveClinicAccess, resolveOrganizationIdForClinic } from '../../lib/orgContext.js';
 import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js';
-import { resolveUserPermissions } from '../../lib/resolvePermissions.js';
+import { permissionAllowedWithOverrides, resolveUserPermissionOverrides, resolveUserPermissions } from '../../lib/resolvePermissions.js';
 import { CLINIC_ROLE_BY_KEY } from '../../lib/clinicRoleAccessRegistry.js';
 import { PARTNER_ROLE_BY_KEY, isPartnerOrganizationOwnerRole } from '../../lib/roleAccessRegistry.js';
 import { resolveClinicAccess as resolveClinicSubscriptionAccess } from '../billing/planEntitlements.js';
@@ -203,9 +203,7 @@ function hasPartnerManagementSuffix(keys: string[], allowCashier: boolean): bool
   return keys.some((key) => suffix.test(key.toUpperCase()));
 }
 async function canManagePartnerBilling(user: AuthRequest['user']): Promise<boolean> {
-  if (!user) return false;
-  if (user.role === 'SUPERADMIN') return true;
-  return hasPartnerManagementSuffix(await activePartnerRoleKeys(user), true);
+  return hasPartnerScopedPermission(user, 'billing.manage');
 }
 async function canManagePartnerSettlement(user: AuthRequest['user']): Promise<boolean> {
   if (!user) return false;
@@ -447,7 +445,17 @@ async function hasPartnerScopedPermission(
     return Boolean(access && (access.permissions.includes(permission) || access.permissions.includes('*')));
   }
 
-  return partnerRoleKeysHavePermission(await activePartnerRoleKeys(user), permission);
+  const organizationId = String(user.organizationId || '').trim();
+  if (!organizationId) return false;
+  const [roleKeys, overrides] = await Promise.all([
+    activePartnerRoleKeys(user),
+    resolveUserPermissionOverrides(user.id, organizationId),
+  ]);
+  return permissionAllowedWithOverrides(
+    permission,
+    partnerRoleKeysHavePermission(roleKeys, permission),
+    overrides,
+  );
 }
 
 async function canManageDiagnosticCenterCatalog(
