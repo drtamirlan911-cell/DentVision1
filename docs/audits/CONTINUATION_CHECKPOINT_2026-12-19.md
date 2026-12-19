@@ -63,3 +63,18 @@ PR #372 now targets `main` as a draft replacement candidate for #370. This follo
 - Review found a latent fail-open case in `requireMinRole('PLATFORM_OWNER')`: `PLATFORM_OWNER` is intentionally absent from the clinic role hierarchy, but the helper previously converted a missing required rank to `0`. For any authenticated non-platform role this made the comparison pass. Whether any active route invokes this exact minimum-role value still requires call-site inventory; the helper-level bypass itself was deterministic.
 - Fixed in commit `75644798c12932c6414eac660d67d3cd4ca72d95`: the PLATFORM_OWNER minimum is now exact-match only; all other identities, including SUPERADMIN, OWNER, ADMIN, MANAGER, DOCTOR and ASSISTANT, receive 403. Added parameterized regression coverage for those six roles while preserving the explicit PLATFORM_OWNER success test.
 - This does not grant or remove ordinary organization-owner rights and does not alter the existing separation between PLATFORM_OWNER and SUPERADMIN. Treat the authorization helper review as hardened in this branch; finish searching all call sites and test the real route boundaries before closing RB-035.
+
+
+## Exact-head CI update — 2026-12-19, HEAD `d68aaccee951969c760659b18f4db883595d56b3`
+
+- Frontend lint: SUCCESS.
+- Backend TypeScript/lint: SUCCESS.
+- Lint-test pipeline through project-index validation, Prisma generation, production build, root typecheck, command-center audit, backend dependency installation, committed-lockfile audit report generation and system-map validation: SUCCESS.
+- Full unit test suite: SUCCESS (job completed successfully).
+- Quality Gate: SUCCESS (run `50437844247`).
+- RB-034 focused context diagnostic: SUCCESS (run `50437844234`).
+- Android preview build and Android unit tests: SUCCESS (run `50437844214`).
+- E2E: core suite SUCCESS; browser entry/auth SUCCESS; browser UX SUCCESS; mobile design gate SUCCESS; mobile evidence artifact uploaded. The serial release gate is still running through Role & Context, Visual Agent, Business Owner, Organization Owner, CLI smoke and final evidence steps. Do not report the entire E2E workflow as passed yet.
+- Vercel Preview deployment `dpl_GDW2spWyJgENEVX9hDQbjFn4WqvB` is READY for exact HEAD. Root, `/login` and `/diagnostics` return HTTP 200 and the expected SPA shell. This is an HTTP/route smoke check, not authenticated visual acceptance.
+- Neon project `DentVision-DB` currently exposes only the default `production` branch; no isolated staging branch was found. Do not use the production branch for RLS experiments. RB-041 needs an approved sanitized staging/branch strategy before any DDL or runtime-role changes.
+- Final CI state at checkpoint: overall CI still IN PROGRESS only because the remaining E2E serial gates are running. Quality, RB-034, Android and lint/unit jobs have passed.
