@@ -1843,3 +1843,18 @@ Continue on `drtamirlan911-cell/DentVision1`, branch `feat/supplier-delivery-zon
 6. **Remaining release gates:** reconcile the outstanding DICOM/PACS/LIS, payment/Kaspi, EDS/legal, Android/device and release-checklist gates recorded elsewhere in this plan. Do not call the product release-ready while any required gate is unverified.
 
 **Preservation:** `main` remains unchanged; preserve `backup/pr355-preserve-20261212` and PR #355. No force-push, no merge, no production deployment as part of this checkpoint.
+
+
+
+## 2026-12-19 — Prioritized implementation block: platform identity separation
+
+Active candidate: PR #372, branch audit/commercial-readiness-20261219. Main remains unchanged.
+
+1. Preserve distinct PLATFORM_OWNER and SUPERADMIN accounts. Startup may create a dedicated owner or reuse an active dedicated owner; it must never promote an existing SUPERADMIN or tenant identity, reactivate an inactive account, or delete a Super Admin assignment.
+2. Keep conflict behavior fail-closed and non-destructive. A conflicting configured email or competing owner produces an explicit startup log and no account/role mutation.
+3. Retain SUPERADMIN as the separate operational role and preserve the existing owner-only versus Super Admin-only route guards.
+4. Keep the policy tests and script contract test in the full unit suite; require exact-head CI and role/context E2E after this entire implementation block is complete.
+5. Before Production acceptance, verify the PLATFORM_OWNER_EMAIL and SUPERADMIN_EMAIL environment keys point to distinct accounts without exposing their values; test both positive and negative access boundaries.
+6. Continue the remaining P0 blocks: full role/tenant/branch/session authorization matrix (RB-035), database isolation on approved sanitized staging only (RB-041), and PHI lifecycle / restore acceptance (RB-029). Then resolve dependency lockfiles and repository branch protection.
+
+Operational detail: docs/audits/OWNER_SUPERADMIN_SEPARATION_2026-12-19.md. Release remains NOT READY; no Production deploy, DB mutation, account change, merge or main write is part of this block.
