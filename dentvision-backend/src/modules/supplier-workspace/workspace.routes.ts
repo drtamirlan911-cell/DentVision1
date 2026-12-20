@@ -11,7 +11,7 @@ import { getOrCreateWallet } from '../finance/finance.service.js';
 import { requestPayout, PayoutError } from '../finance/payout.service.js';
 import { parsePayoutAmountMinor } from '../finance/payoutAmount.js';
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
-import { buildSupplierDashboard, buildSupplierInsights, getSupplierOrders, projectSupplierAnalyticsForRole, projectSupplierDashboardForRole } from './supplierDashboard.js';
+import { buildSupplierDashboard, buildSupplierInsights, getSupplierOrders, projectSupplierAnalyticsForRole, projectSupplierDashboardForRole, projectSupplierInsightsForRole } from './supplierDashboard.js';
 import { canTransitionOrder } from '../../lib/orderStatus.js';
 import { writeAuditLog } from '../compliance/audit.service.js';
 import { parseSupplierDeliveryZoneInput } from './supplierDeliveryZone.js';
@@ -442,8 +442,14 @@ supplierWorkspaceRouter.get('/dashboard', async (req: AuthRequest, res) => {
 
 supplierWorkspaceRouter.get('/insights', async (req: AuthRequest, res) => {
   try {
-    const insights = await buildSupplierInsights(req.user!.supplierId!);
-    return res.json({ ok: true, data: insights } satisfies ApiResponse);
+    const [insights, overrides] = await Promise.all([
+      buildSupplierInsights(req.user!.supplierId!),
+      getSupplierScopedPermissionOverrides(req),
+    ]);
+    return res.json({
+      ok: true,
+      data: projectSupplierInsightsForRole(insights, req.user!.supplierRole, overrides),
+    } satisfies ApiResponse);
   } catch (error) {
     console.error('Supplier insights error:', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось получить рекомендации' } satisfies ApiResponse);

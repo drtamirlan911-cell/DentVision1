@@ -28,6 +28,24 @@ describe('supplier order candidate lookup', () => {
     expect(query.values).toContain('legacy-product');
   });
 
+  it('supports an exact time window without applying the dashboard page limit', () => {
+    const from = new Date('2026-11-22T00:00:00.000Z');
+    const before = new Date('2026-12-20T00:00:00.000Z');
+    const query = buildSupplierOrderCandidatesQuery('supplier-a', ['product-a'], {
+      createdAtFrom: from,
+      createdAtBefore: before,
+      limit: null,
+    });
+
+    expect(query.sql).toContain('o."createdAt" >=');
+    expect(query.sql).toContain('o."createdAt" <');
+    expect(query.sql).not.toContain('LIMIT');
+    expect(query.values).toContain(from);
+    expect(query.values).toContain(before);
+    expect(query.values).toContain('supplier-a');
+    expect(query.values).toContain('product-a');
+  });
+
   it('keeps seller and product identifiers parameterized', () => {
     const unsafe = "sku-a'); DELETE FROM orders; --";
     const query = buildSupplierOrderCandidatesQuery("seller'); --", [unsafe]);
