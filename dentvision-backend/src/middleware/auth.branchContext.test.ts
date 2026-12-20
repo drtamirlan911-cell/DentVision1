@@ -138,9 +138,17 @@ describe('archived branch recovery policy', () => {
     expect(isBranchContextRecoveryPath('/api/finance/invoices')).toBe(false);
   });
 
+  it.each(['PLATFORM_OWNER', 'platform.admin', 'platform_support_owner', 'PLATFORM_SUPPORT_ADMIN', 'SUPERADMIN'])(
+    'never treats platform governance role %s as a tenant branch manager',
+    (role) => {
+      expect(isOrganizationBranchManagerRoleKey(role)).toBe(false);
+    },
+  );
+
   it('recognizes organization owners/admins but not branch staff as archive managers', () => {
     expect(isOrganizationBranchManagerRoleKey('owner')).toBe(true);
     expect(isOrganizationBranchManagerRoleKey('diagnostic_owner')).toBe(true);
+    expect(isOrganizationBranchManagerRoleKey('diagnostic.owner')).toBe(true);
     expect(isOrganizationBranchManagerRoleKey('medical_lab_admin')).toBe(true);
     expect(isOrganizationBranchManagerRoleKey('doctor')).toBe(false);
     expect(isOrganizationBranchManagerRoleKey('employer_recruiter')).toBe(false);
