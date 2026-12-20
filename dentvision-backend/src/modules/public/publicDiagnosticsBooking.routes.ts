@@ -483,6 +483,11 @@ publicDiagnosticsBookingRouter.post('/diagnostics/center/:centerId/bookings/walk
     if (!access) {
       return res.status(403).json({ ok: false, error: 'Нужна активная роль владельца, администратора, управляющего, оператора или регистратуры этого центра' });
     }
+    // Branch selection is not a write grant. Quality and finance roles may
+    // have an organization/branch read scope but cannot register walk-ins.
+    if (!hasCenterBookingWriteAccess(access)) {
+      return res.status(403).json({ ok: false, error: 'Для регистрации самостоятельного визита требуется эффективное право diagnostics.write' });
+    }
     const branchResolution = await resolveCenterBookingCreateBranch(access, req.user);
     if (branchResolution.ok === false) {
       return res.status(409).json({ ok: false, error: 'Выберите активный филиал для регистрации визита', code: branchResolution.reason });
@@ -616,10 +621,12 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
       return res.status(403).json({ ok: false, error: 'Нет доступа к рабочей очереди этого диагностического центра' });
     }
     const bookingScope = centerBookingScopeWhere(centerId, access);
-    const canManageBilling = Boolean(access.superAdmin) || access.roleKeys.some((key) => {
-      const definition = PARTNER_ROLE_BY_KEY[String(key || '').toUpperCase()];
-      return definition?.family === 'DIAGNOSTIC_CENTER' && definition.permissions.includes('billing.manage');
-    });
+    const canReadFinance = Boolean(access.superAdmin)
+      || access.permissions.includes('billing.read')
+      || access.permissions.includes('*');
+    const canManageBilling = Boolean(access.superAdmin)
+      || access.permissions.includes('billing.manage')
+      || access.permissions.includes('*');
     const canManageBookings = access.scope !== 'assigned' && hasCenterBookingWriteAccess(access);
     const canReadClinicalDetail = canReadDiagnosticCenterClinicalDetail(access.roleKeys);
     const canManageAssignments = canManageDiagnosticEncounterAssignments(access.roleKeys) && canManageBookings;
@@ -717,18 +724,20 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
           refundedMinor: refundedMinor.toString(),
           remainingMinor: (payment.amount - refundedMinor).toString(),
         } : {}),
-        qr: typeof meta.qr === 'string' ? meta.qr : null,
-        externalId: payment.externalId,
-        createdAt: payment.createdAt,
-        providerProvisioning: meta.providerProvisioning && typeof meta.providerProvisioning === 'object'
-          ? meta.providerProvisioning
-          : null,
-        meta: {
+        ...(canReadFinance ? {
           qr: typeof meta.qr === 'string' ? meta.qr : null,
+          externalId: payment.externalId,
+          createdAt: payment.createdAt,
           providerProvisioning: meta.providerProvisioning && typeof meta.providerProvisioning === 'object'
             ? meta.providerProvisioning
             : null,
-        },
+          meta: {
+            qr: typeof meta.qr === 'string' ? meta.qr : null,
+            providerProvisioning: meta.providerProvisioning && typeof meta.providerProvisioning === 'object'
+              ? meta.providerProvisioning
+              : null,
+          },
+        } : {}),
       });
     }
     const canReadClinicalResult = Boolean(access.superAdmin) || access.permissions.includes('medical.read');
@@ -756,7 +765,7 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
         ),
       } : null,
       priceMinorSnapshot: booking.priceMinorSnapshot == null ? null : booking.priceMinorSnapshot.toString(),
-      payment: latestPaymentByBooking.get(booking.id) || null,
+      payment: canReadFinance ? latestPaymentByBooking.get(booking.id) || null : null,
     }));
 
     const counts = await Promise.all(
