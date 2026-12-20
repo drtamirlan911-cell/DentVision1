@@ -376,7 +376,6 @@ describe('paying out keeps the ledger balanced', () => {
     expect(prismaMock.transaction.create).not.toHaveBeenCalled();
   });
   it('runs the transition audit callback on the same transaction client', async () => {
-    payoutAt('requested', 'PARTNER', 'lab-1');
     const onTransition = vi.fn(async () => undefined);
 
     await transitionPayout('p1', 'approved', { actorUserId: 'platform-admin', onTransition });
@@ -388,7 +387,6 @@ describe('paying out keeps the ledger balanced', () => {
   });
 
   it('rejects the payout transaction when the audit callback fails', async () => {
-    payoutAt('approved', 'PARTNER', 'lab-1');
     const onTransition = vi.fn(async () => { throw new Error('audit write failed'); });
 
     await expect(transitionPayout('p1', 'paid', { actorUserId: 'platform-admin', onTransition }))
