@@ -378,12 +378,12 @@ describe('paying out keeps the ledger balanced', () => {
   it('runs the transition audit callback on the same transaction client', async () => {
     const onTransition = vi.fn(async () => undefined);
 
-    await transitionPayout('p1', 'approved', { actorUserId: 'platform-admin', onTransition });
+    await transitionPayout('p1', 'paid', { actorUserId: 'platform-admin', onTransition });
 
     expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
     expect(onTransition).toHaveBeenCalledTimes(1);
     expect(onTransition).toHaveBeenCalledWith(tx);
-    expect(tx.payout.update).toHaveBeenCalledWith({ where: { id: 'p1' }, data: { status: 'approved' } });
+    expect(tx.payout.update).toHaveBeenCalledWith({ where: { id: 'p1' }, data: { status: 'paid' } });
   });
 
   it('rejects the payout transaction when the audit callback fails', async () => {
@@ -394,9 +394,12 @@ describe('paying out keeps the ledger balanced', () => {
 
     expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
     expect(onTransition).toHaveBeenCalledWith(tx);
-    expect(tx.transaction.create).toHaveBeenCalledTimes(1);
-    // The transaction callback's rejection is propagated; the database client
-    // rolls back the debit, ledger entries, status and notification together.
+    expect(tx.payout.update).toHaveBeenCalledWith({ where: { id: 'p1' }, data: { status: 'paid' } });
+    expect(tx.transaction.create).not.toHaveBeenCalled();
+    expect(tx.wallet.update).not.toHaveBeenCalled();
+    expect(tx.notification.create).not.toHaveBeenCalled();
+    // The transaction callback's rejection is propagated; Prisma rolls back
+    // the status write together with any audit write from the callback.
   });
 
 });
