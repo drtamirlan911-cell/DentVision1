@@ -40,6 +40,7 @@ import prisma from '../../lib/prisma.js';
 import { getOrCreateWallet } from './finance.service.js';
 import { uid } from '../../lib/helpers.js';
 import { canSupplierWorkspacePermission } from '../supplier-workspace/supplierAccessPolicy.js';
+import { permissionKeysBlockedBy, permissionsSatisfy } from '../../lib/permissions.js';
 
 export const PAYOUT_STATUSES = ['requested', 'approved', 'paid', 'rejected'] as const;
 export type PayoutStatus = (typeof PAYOUT_STATUSES)[number];
@@ -207,7 +208,54 @@ async function resolvePayoutRequesterUserIds(
       .filter((member) => canonicalRoles.has(String(member.role.key || '').trim().toLowerCase()))
       .map((member) => member.person.userId)
       .filter((userId): userId is string => Boolean(userId));
-    return [...new Set([...legacyLabMembers, ...legacyDiagnosticMembers].map((member) => member.userId).concat(canonicalUserIds))];
+    const candidateUserIds = [...new Set(
+      [...legacyLabMembers, ...legacyDiagnosticMembers].map((member) => member.userId).concat(canonicalUserIds),
+    )];
+    if (!organization || candidateUserIds.length === 0) return candidateUserIds;
+
+    // Payout notifications carry money amounts. Apply a current, organization-
+    // scoped DENY to legacy and canonical recipients alike so the notification
+    // channel cannot bypass the billing permission enforced by /wallet.
+    const people = await db.person.findMany({
+      where: { organizationId: organization.id, userId: { in: candidateUserIds } },
+      select: { id: true, userId: true },
+    });
+    if (people.length === 0) return candidateUserIds;
+    const overrides = await db.personPermissionOverride.findMany({
+      where: {
+        personId: { in: people.map((person) => person.id) },
+        scopeType: 'organization',
+        scopeId: organization.id,
+        scopeKey: `organization:${organization.id}`,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+      },
+      include: { permission: { select: { key: true } } },
+    });
+    const overridesByPerson = new Map<string, { allowed: string[]; denied: string[] }>();
+    for (const person of people) overridesByPerson.set(person.id, { allowed: [], denied: [] });
+    for (const override of overrides) {
+      const key = String(override.permission?.key || '').trim();
+      if (!key) continue;
+      const policy = overridesByPerson.get(override.personId);
+      if (!policy) continue;
+      if (String(override.effect).toUpperCase() === 'ALLOW') policy.allowed.push(key);
+      if (String(override.effect).toUpperCase() === 'DENY') policy.denied.push(key);
+    }
+
+    const personByUserId = new Map(people.map((person) => [person.userId, person]));
+    return candidateUserIds.filter((userId) => {
+      const person = personByUserId.get(userId);
+      // A true legacy member without a canonical Person has no scoped override
+      // graph yet; preserve the existing role allow-list during migration.
+      if (!person) return true;
+      const policy = overridesByPerson.get(person.id);
+      const effective = new Set(['billing.read']);
+      for (const key of policy?.allowed || []) effective.add(key);
+      for (const key of policy?.denied || []) {
+        for (const blocked of permissionKeysBlockedBy(key)) effective.delete(blocked);
+      }
+      return permissionsSatisfy(effective, 'billing.read');
+    });
   }
   return [];
 }
