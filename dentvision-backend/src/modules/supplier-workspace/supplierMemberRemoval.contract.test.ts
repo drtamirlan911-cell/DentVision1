@@ -14,7 +14,8 @@ describe('supplier team member removal contract', () => {
     const route = routes.slice(start, end);
 
     expect(start).toBeGreaterThanOrEqual(0);
-    expect(route).toContain('requireSupplierOwner');
+    expect(route).toContain('requireSupplierTeamManage');
+    expect(routes).toContain("const requireSupplierTeamManage = requireSupplierPermission('staff.manage'");
     expect(route).toContain("where: { id: memberId, supplierId }");
     expect(route).toContain("if (target.role === 'owner')");
     expect(route).toContain('role: target.role');
