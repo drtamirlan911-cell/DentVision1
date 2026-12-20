@@ -141,7 +141,10 @@ export function shouldRejectUnassignedBranchSelection(
 }
 
 export function isOrganizationBranchManagerRoleKey(roleKey: string): boolean {
-  const key = String(roleKey || '').trim().toLowerCase();
+  const key = String(roleKey || '').trim().toLowerCase().replace(/\./g, '_');
+  // Global governance identities must never inherit tenant branch scope from a
+  // matching role-name suffix. Their platform capabilities are checked separately.
+  if (key.startsWith('platform_')) return false;
   return ['owner', 'org_owner', 'admin', 'org_admin'].includes(key) || /_(owner|admin)$/.test(key);
 }
 
