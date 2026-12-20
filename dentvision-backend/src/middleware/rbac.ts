@@ -171,6 +171,12 @@ export function requireClinicBiAccess(req: AuthRequest, res: Response, next: Nex
  * PLATFORM_OWNER even if the account carries a stale clinic assignment.
  */
 export function requireBiDashboardAccess(req: AuthRequest, res: Response, next: NextFunction) {
+  // The shared dashboard has an explicit aggregate mode for platform identities.
+  // Keep tenant BI behind requireClinicBiAccess; do not make PLATFORM_OWNER pass
+  // through the clinic permission resolver merely to reach platform aggregates.
+  if (req.user?.role === 'PLATFORM_OWNER' || req.user?.role === 'SUPERADMIN') {
+    return next();
+  }
   return requireClinicBiAccess(req, res, next);
 }
 
