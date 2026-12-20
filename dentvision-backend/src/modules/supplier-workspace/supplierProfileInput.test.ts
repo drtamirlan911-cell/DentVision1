@@ -50,7 +50,7 @@ describe('supplier profile patch validation', () => {
 
   it('rejects control characters and oversized input', () => {
     expect(parseSupplierProfilePatch({ name: `Dental${String.fromCharCode(0, 31, 127)}Supply` }).ok).toBe(false);
-    expect(parseSupplierProfilePatch({ name: 'Dental\\nSupply' }).ok).toBe(false);
+    expect(parseSupplierProfilePatch({ name: `Dental${String.fromCharCode(10)}Supply` }).ok).toBe(false);
     expect(parseSupplierProfilePatch({ legalAddress: 'x'.repeat(241) }).ok).toBe(false);
     expect(parseSupplierProfilePatch(null).ok).toBe(false);
   });
