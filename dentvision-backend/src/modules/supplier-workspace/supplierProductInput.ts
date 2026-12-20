@@ -181,7 +181,7 @@ export function parseSupplierProductInput(
   if (mode === 'create' || Object.prototype.hasOwnProperty.call(value, 'name')) {
     if (typeof value.name !== 'string') return { ok: false, error: 'Укажите наименование товара' };
     const name = value.name.trim();
-    if (!name || name.length > 200) return { ok: false, error: 'Наименование должно содержать от 1 до 200 символов' };
+    if (!name || name.length > 200 || hasControlCharacters(name)) return { ok: false, error: 'Наименование должно содержать от 1 до 200 символов и не содержать управляющих символов' };
     data.name = name;
     writableFields++;
   }
