@@ -200,19 +200,20 @@ export async function reconcilePartnerEconomics(
   const where: Prisma.TransactionWhereInput = { type: 'partner_economics' };
   if (opts.from || opts.to) where.createdAt = { ...(opts.from ? { gte: opts.from } : {}), ...(opts.to ? { lt: opts.to } : {}) };
   if (opts.vertical) where.refType = opts.vertical;
-  if (opts.partnerId) where.meta = { path: ['partnerId'], equals: opts.partnerId };
-  if (opts.branchId) where.meta = { path: ['branchId'], equals: opts.branchId };
+  const metaFilters: Prisma.TransactionWhereInput[] = [];
+  if (opts.partnerId) metaFilters.push({ meta: { path: ['partnerId'], equals: opts.partnerId } });
+  if (opts.branchId) metaFilters.push({ meta: { path: ['branchId'], equals: opts.branchId } });
+  if (metaFilters.length) where.AND = metaFilters;
   const transactions = await db.transaction.findMany({
     where,
     include: { ledgerEntries: { include: { wallet: { select: { ownerType: true, ownerId: true } } } } },
     orderBy: { createdAt: 'asc' },
   });
-  const scopedTransactions = opts.branchId
-    ? transactions.filter((transaction) => {
-        const meta = (transaction.meta || {}) as Record<string, unknown>;
-        return meta.branchId === opts.branchId;
-      })
-    : transactions;
+  const scopedTransactions = transactions.filter((transaction) => {
+    const meta = (transaction.meta || {}) as Record<string, unknown>;
+    return (!opts.partnerId || meta.partnerId === opts.partnerId)
+      && (!opts.branchId || meta.branchId === opts.branchId);
+  });
   const rows = scopedTransactions.map((transaction): PartnerEconomicsReconciliationRow => {
     const meta = (transaction.meta || {}) as Record<string, unknown>;
     const grossMinor = BigInt(transaction.amount);
@@ -409,7 +410,10 @@ export async function getPartnerEconomicsTransparency(
     };
   }
   if (opts.vertical) where.refType = opts.vertical;
-  if (opts.partnerId) where.meta = { path: ['partnerId'], equals: opts.partnerId };
+  const metaFilters: Prisma.TransactionWhereInput[] = [];
+  if (opts.partnerId) metaFilters.push({ meta: { path: ['partnerId'], equals: opts.partnerId } });
+  if (opts.branchId) metaFilters.push({ meta: { path: ['branchId'], equals: opts.branchId } });
+  if (metaFilters.length) where.AND = metaFilters;
   const transactions = await db.transaction.findMany({
     where,
     orderBy: { createdAt: 'desc' },
@@ -419,18 +423,20 @@ export async function getPartnerEconomicsTransparency(
   // Keep a second, application-level branch boundary so alternate DB adapters,
   // test doubles, or future query refactors cannot accidentally return another
   // branch's financial rows after the database predicate is assembled.
-  const scopedTransactions = opts.branchId
-    ? transactions.filter((transaction) => {
-        const meta = (transaction.meta || {}) as Record<string, unknown>;
-        return meta.branchId === opts.branchId;
-      })
-    : transactions;
+  const scopedTransactions = transactions.filter((transaction) => {
+    const meta = (transaction.meta || {}) as Record<string, unknown>;
+    return (!opts.partnerId || meta.partnerId === opts.partnerId)
+      && (!opts.branchId || meta.branchId === opts.branchId);
+  });
 
   const partnerIds = [...new Set(scopedTransactions.map((transaction) => {
     const meta = (transaction.meta || {}) as Record<string, unknown>;
     return typeof meta.partnerId === 'string' ? meta.partnerId : '';
   }).filter(Boolean))];
-  const payoutRows = partnerIds.length
+  // Payout wallets belong to the partner organization, not to individual
+  // branches. Suppress this organization-level amount in a branch-filtered
+  // report rather than presenting it as if it were a branch payout.
+  const payoutRows = !opts.branchId && partnerIds.length
     ? await db.payout.findMany({
         where: { wallet: { ownerType: 'PARTNER', ownerId: { in: partnerIds } } },
         select: { id: true, amount: true, status: true, wallet: { select: { ownerId: true } }, createdAt: true },
