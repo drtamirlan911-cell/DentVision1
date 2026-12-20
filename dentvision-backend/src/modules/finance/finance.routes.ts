@@ -183,10 +183,20 @@ financeRouter.get('/partner-economics/reconciliation', requirePermission('financ
   try {
     const from = typeof req.query.from === 'string' ? new Date(req.query.from) : undefined;
     const to = typeof req.query.to === 'string' ? new Date(req.query.to) : undefined;
-    if ((from && Number.isNaN(from.getTime())) || (to && Number.isNaN(to.getTime()))) return res.status(400).json({ ok: false, error: 'Некорректный период' } satisfies ApiResponse);
-    const vertical = typeof req.query.vertical === 'string' && (Object.values(PARTNER_VERTICALS) as string[]).includes(req.query.vertical) ? req.query.vertical as keyof typeof PARTNER_VERTICALS : undefined;
-    const partnerId = typeof req.query.partnerId === 'string' && req.query.partnerId ? req.query.partnerId : undefined;
-    const result = await reconcilePartnerEconomics({ from, to, vertical, partnerId });
+    if ((from && Number.isNaN(from.getTime())) || (to && Number.isNaN(to.getTime())) || (from && to && from >= to)) {
+      return res.status(400).json({ ok: false, error: 'Некорректный период сверки' } satisfies ApiResponse);
+    }
+    const verticalValue = typeof req.query.vertical === 'string' ? req.query.vertical : undefined;
+    if (verticalValue && !(Object.values(PARTNER_VERTICALS) as string[]).includes(verticalValue)) {
+      return res.status(400).json({ ok: false, error: 'Некорректный vertical' } satisfies ApiResponse);
+    }
+    const vertical = verticalValue as PartnerVertical | undefined;
+    const partnerId = typeof req.query.partnerId === 'string' && req.query.partnerId.trim() ? req.query.partnerId.trim() : undefined;
+    const branchId = typeof req.query.branchId === 'string' && req.query.branchId.trim() ? req.query.branchId.trim() : undefined;
+    if ((partnerId && partnerId.length > 128) || (branchId && branchId.length > 128)) {
+      return res.status(400).json({ ok: false, error: 'Некорректный фильтр партнёра или филиала' } satisfies ApiResponse);
+    }
+    const result = await reconcilePartnerEconomics({ from, to, vertical, partnerId, branchId });
     return res.json({ ok: true, data: serializeBigInt(result) } satisfies ApiResponse);
   } catch (error) {
     console.error('Partner economics reconciliation error:', safeErrorKind(error));
