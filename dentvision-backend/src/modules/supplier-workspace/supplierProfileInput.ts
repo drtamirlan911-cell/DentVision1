@@ -63,7 +63,7 @@ export function parseSupplierProfilePatch(input: unknown): SupplierProfileParseR
   ] as const) {
     if (!Object.prototype.hasOwnProperty.call(source, key)) continue;
     const parsed = optionalProfileText(source[key], key, maxLength);
-    if (!parsed.ok) return parsed;
+    if (parsed.ok === false) return { ok: false, error: parsed.error };
 
     const value = parsed.value;
     if (key === 'name') {
