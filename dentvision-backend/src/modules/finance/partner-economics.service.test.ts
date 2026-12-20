@@ -185,7 +185,7 @@ describe('partner economics reconciliation', () => {
   });
 
   it('intersects partner and branch filters instead of allowing one JSON filter to overwrite the other', async () => {
-    const findMany = vi.fn(async () => [
+    const findMany = vi.fn(async (_args: any) => [
       { id: 'wanted', amount: 100n, type: 'partner_economics', status: 'completed', currency: 'KZT', refType: 'DENTAL_LAB', refId: 'wanted', meta: { partnerId: 'lab-1', branchId: 'branch-2', vertical: 'DENTAL_LAB', operationId: 'wanted', commissionMinor: '10', partnerRevenueMinor: '90' }, ledgerEntries: [] },
       { id: 'wrong-branch', amount: 100n, type: 'partner_economics', status: 'completed', currency: 'KZT', refType: 'DENTAL_LAB', refId: 'wrong-branch', meta: { partnerId: 'lab-1', branchId: 'branch-1', vertical: 'DENTAL_LAB', operationId: 'wrong-branch', commissionMinor: '10', partnerRevenueMinor: '90' }, ledgerEntries: [] },
       { id: 'wrong-partner', amount: 100n, type: 'partner_economics', status: 'completed', currency: 'KZT', refType: 'DENTAL_LAB', refId: 'wrong-partner', meta: { partnerId: 'lab-2', branchId: 'branch-2', vertical: 'DENTAL_LAB', operationId: 'wrong-partner', commissionMinor: '10', partnerRevenueMinor: '90' }, ledgerEntries: [] },
@@ -377,7 +377,7 @@ describe('partner economics transparency read model', () => {
   });
 
   it('intersects partner and branch filters and suppresses organization-level payouts in branch reports', async () => {
-    const findMany = vi.fn(async () => [
+    const findMany = vi.fn(async (_args: any) => [
       { id: 'wanted', amount: 100n, refType: 'DENTAL_LAB', refId: 'wanted', meta: { partnerId: 'lab-1', branchId: 'branch-2', commissionMinor: '10', partnerRevenueMinor: '90', contributionMarginMinor: '10', status: 'HEALTHY', economicsVersion: 1, costs: {} }, ledgerEntries: [] },
       { id: 'wrong-branch', amount: 100n, refType: 'DENTAL_LAB', refId: 'wrong-branch', meta: { partnerId: 'lab-1', branchId: 'branch-1', commissionMinor: '10', partnerRevenueMinor: '90', contributionMarginMinor: '10', status: 'HEALTHY', economicsVersion: 1, costs: {} }, ledgerEntries: [] },
       { id: 'wrong-partner', amount: 100n, refType: 'DENTAL_LAB', refId: 'wrong-partner', meta: { partnerId: 'lab-2', branchId: 'branch-2', commissionMinor: '10', partnerRevenueMinor: '90', contributionMarginMinor: '10', status: 'HEALTHY', economicsVersion: 1, costs: {} }, ledgerEntries: [] },
