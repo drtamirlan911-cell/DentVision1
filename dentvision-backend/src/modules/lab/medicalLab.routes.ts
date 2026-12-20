@@ -1429,7 +1429,7 @@ medicalLabLifecycleRouter.get('/orders/:id', async (req: AuthRequest, res) => {
       }
       : order;
     const visibleTests = isLaboratoryWorkspace && !canReadFinancialDetails
-      ? tests.map((test: Record<string, unknown>) => ({ ...test, priceMinor: null }))
+      ? (tests as Array<Record<string, unknown>>).map((test) => ({ ...test, priceMinor: null }))
       : tests;
     const currentPayment = isDirectLabOrder && capabilities.includes('finance.read')
       ? await prisma.payment.findFirst({
