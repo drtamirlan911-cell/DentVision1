@@ -32,6 +32,17 @@ describe('independent diagnostic-center booking access contract', () => {
     expect(route).not.toContain("definition.permissions.includes('billing.manage')");
   });
 
+  it('redacts booking identity on diagnostics.read DENY and all prices without billing.read', () => {
+    const start = source.indexOf("publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings'");
+    const end = source.indexOf("publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/bookings/:id'", start);
+    const route = source.slice(start, end);
+    expect(route).toContain("access.permissions.includes('diagnostics.read')");
+    expect(route).toContain("access.permissions.includes('billing.read')");
+    expect(route).toContain('price: canReadFinance ? booking.study.price : null');
+    expect(route).toContain('!canReadFinance || booking.priceMinorSnapshot == null');
+    expect(route).toContain("patientName: 'Клиент самостоятельной записи'");
+  });
+
   it('does not return QR/provider payment material without billing.read', () => {
     const start = source.indexOf("publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings'");
     const end = source.indexOf("publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/bookings/:id'", start);
