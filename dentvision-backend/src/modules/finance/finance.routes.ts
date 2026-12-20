@@ -60,21 +60,41 @@ function walletOwnershipGuard(req: AuthRequest, ownerType: string, ownerId: stri
   return false;
 }
 
+async function hasActivePartnerWalletReadAccess(user: AuthRequest['user']): Promise<boolean> {
+  if (!user?.id || !user.organizationId || !user.organizationOriginalId) return false;
+  const organization = await prisma.organization.findFirst({
+    where: {
+      id: user.organizationId,
+      originalId: user.organizationOriginalId,
+      archivedAt: null,
+    },
+    select: { type: true, originalType: true },
+  });
+  const isPartnerOrganization = Boolean(
+    (organization?.type === 'DIAGNOSTIC_CENTER' && organization.originalType === 'DiagnosticCenter')
+    || (organization?.type === 'LABORATORY' && organization.originalType === 'Laboratory'),
+  );
+  return isPartnerOrganization
+    && hasPartnerFinanceReadPermission(user.id, user.organizationId);
+}
+
 // Wallet list for current user context
 financeRouter.get('/wallets', async (req: AuthRequest, res) => {
   try {
     const partnerOwnerId = req.user?.organizationOriginalId || req.user?.organizationId;
+    const canReadPartnerWallet = req.user?.role === 'SUPERADMIN'
+      || await hasActivePartnerWalletReadAccess(req.user);
     // Platform finance needs the complete wallet catalogue, but that view is
     // reserved to SUPERADMIN. Every other caller remains limited to their own
-    // active clinic/supplier/partner wallets.
+    // active clinic/supplier wallets and a partner wallet with billing.read.
     const where = req.user?.role === 'SUPERADMIN'
       ? {}
       : {
           OR: [
             ...(req.user?.clinicId ? [{ ownerType: 'CLINIC' as any, ownerId: req.user.clinicId }] : []),
             ...(req.user?.supplierId ? [{ ownerType: 'SUPPLIER' as any, ownerId: req.user.supplierId }] : []),
-            ...(partnerOwnerId ? [{ ownerType: 'PARTNER' as any, ownerId: partnerOwnerId }] : []),
-          ].filter(Boolean),
+            ...(partnerOwnerId && canReadPartnerWallet ? [{ ownerType: 'PARTNER' as any, ownerId: partnerOwnerId }] : []),
+          ],
         };
     const wallets = await prisma.wallet.findMany({ where });
     res.json({ ok: true, data: serializeBigInt(wallets) } satisfies ApiResponse);
@@ -93,6 +113,10 @@ financeRouter.get('/wallets/:ownerType/:ownerId', async (req: AuthRequest, res) 
     const ownerId = req.params.ownerId as string;
     if (!walletOwnershipGuard(req, ownerType, ownerId)) {
       return res.status(403).json({ ok: false, error: 'Forbidden' } satisfies ApiResponse);
+    }
+    if (ownerType === 'PARTNER' && req.user?.role !== 'SUPERADMIN'
+      && !(await hasActivePartnerWalletReadAccess(req.user))) {
+      return res.status(403).json({ ok: false, error: 'Просмотр кошелька партнёра требует эффективного права billing.read в активной организации' } satisfies ApiResponse);
     }
     const wallet = await getOrCreateWallet(ownerType as WalletOwnerType, ownerId);
     return res.json({ ok: true, data: serializeBigInt(wallet) } satisfies ApiResponse);
