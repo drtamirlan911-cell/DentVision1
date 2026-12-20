@@ -19,6 +19,7 @@ import {
   centerBookingScopeWhere,
   resolveCenterBookingAccess,
   hasCenterBookingWriteAccess,
+  hasCenterBookingStaffWriteAccess,
   hasCenterBookingFinanceReadAccess,
   hasCenterBookingFinanceManageAccess,
   resolveCenterBookingCreateBranch,
@@ -628,7 +629,9 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
     const canManageBookings = access.scope !== 'assigned' && hasCenterBookingWriteAccess(access);
     const canReadClinicalDetail = canReadDiagnosticCenterClinicalDetail(access.roleKeys)
       && (access.permissions.includes('diagnostics.read') || access.permissions.includes('*'));
-    const canManageAssignments = canManageDiagnosticEncounterAssignments(access.roleKeys) && canManageBookings;
+    const canManageAssignments = canManageDiagnosticEncounterAssignments(access.roleKeys)
+      && canManageBookings
+      && hasCenterBookingStaffWriteAccess(access);
     // Finance-only users see only direct customer bookings. Referral records
     // can contain wider clinic/patient context and are outside their remit.
     const dataScope = {
