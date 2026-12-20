@@ -119,7 +119,10 @@ describe('revoked branch context recovery policy', () => {
       authSource.indexOf('if (person.organization.type ==='),
     );
     expect(assignmentGuard).toContain('shouldRejectUnassignedBranchSelection');
-    expect(assignmentGuard).toContain('if (orgManager || hasActiveBranchAssignment) effectiveBranchId = payload.branchId');
+    expect(assignmentGuard).toContain('hasOrganizationBranchScope')
+    expect(assignmentGuard).toContain('hasActiveBranchAssignment')
+    expect(assignmentGuard).toContain('if (hasOrganizationBranchScope || hasActiveBranchAssignment) effectiveBranchId = payload.branchId')
+    expect(assignmentGuard.indexOf('shouldRejectUnassignedBranchSelection')).toBeLessThan(assignmentGuard.indexOf('effectiveBranchId = payload.branchId'));
   });
 });
 
@@ -148,7 +151,9 @@ describe('archived branch recovery policy', () => {
 describe('organization-wide active branch context', () => {
   it('hydrates OWNER/ADMIN branch lists from active branches only', () => {
     const source = authSource;
-    expect(source).toContain("if (['OWNER', 'ADMIN'].includes(String(effectiveRole).toUpperCase()))");
+    expect(source).toContain('const hasOrganizationBranchScope')
+    expect(source).toContain('organizationWideBranchIds = activeBranches.map((branch) => branch.id)')
+    expect(source).toContain('hasOrganizationWidePartnerScope')
     expect(source).toContain('organizationWideBranchIds');
     expect(source).toContain('WHERE "organization_id" = ${effectiveOrgId} AND "active" = true');
     expect(source).toContain('WHERE "clinic_id" = ${effectiveClinicId} AND "active" = true');
