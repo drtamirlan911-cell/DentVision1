@@ -184,6 +184,12 @@ supplierWorkspaceRouter.delete('/team/:memberId', requireSupplierTeamManage, asy
         await tx.personRole.deleteMany({
           where: { personId: person.id, scopeType: 'organization', scopeId: req.user!.organizationId },
         });
+        // The Person is retained for historical attribution, but organization
+        // permission exceptions must not survive offboarding and be restored
+        // if this identity is invited back into the supplier later.
+        await tx.personPermissionOverride.deleteMany({
+          where: { personId: person.id, scopeType: 'organization' },
+        });
       }
       // Keep the Person identity so old orders, invoices and audit references
       // remain attributable after the user's supplier access is revoked.
