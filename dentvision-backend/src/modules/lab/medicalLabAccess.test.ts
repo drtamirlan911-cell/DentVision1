@@ -13,15 +13,15 @@ describe('medical laboratory scoped role capabilities', () => {
 
   it('exposes effective finance capabilities to the workspace with DENY taking precedence', () => {
     expect(medicalLabEffectiveCapabilities(['medical_lab_manager'], {
-      permissions: ['finance.manage'], denied: [],
+      permissions: ['billing.manage'], denied: [],
     })).toEqual(expect.arrayContaining(['finance.manage', 'finance.read']));
 
     expect(medicalLabEffectiveCapabilities(['medical_lab_owner'], {
-      permissions: [], denied: ['finance.manage'],
+      permissions: [], denied: ['billing.manage'],
     })).not.toContain('finance.manage');
 
     expect(medicalLabEffectiveCapabilities(['medical_lab_technician'], {
-      permissions: ['finance.manage'], denied: ['billing.read'],
+      permissions: ['billing.manage'], denied: ['billing.read'],
     })).not.toContain('finance.read');
   });
 
