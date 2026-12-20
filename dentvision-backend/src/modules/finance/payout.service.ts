@@ -39,6 +39,7 @@ import type { Prisma, WalletOwnerType } from '@prisma/client';
 import prisma from '../../lib/prisma.js';
 import { getOrCreateWallet } from './finance.service.js';
 import { uid } from '../../lib/helpers.js';
+import { canSupplierWorkspacePermission } from '../supplier-workspace/supplierAccessPolicy.js';
 
 export const PAYOUT_STATUSES = ['requested', 'approved', 'paid', 'rejected'] as const;
 export type PayoutStatus = (typeof PAYOUT_STATUSES)[number];
@@ -92,8 +93,75 @@ async function resolvePayoutRequesterUserIds(
     return lecturer ? [lecturer.userId] : [];
   }
   if (ownerType === 'SUPPLIER') {
-    const members = await db.supplierMember.findMany({ where: { supplierId: ownerId }, select: { userId: true } });
-    return members.map((m) => m.userId);
+    const members = await db.supplierMember.findMany({
+      where: { supplierId: ownerId },
+      select: { id: true, userId: true, role: true },
+    });
+    if (members.length === 0) return [];
+
+    const organization = await db.organization.findFirst({
+      where: {
+        type: 'SUPPLIER_COMPANY',
+        originalType: 'Supplier',
+        originalId: ownerId,
+        archivedAt: null,
+      },
+      select: { id: true },
+    });
+
+    const people = organization
+      ? await db.person.findMany({
+          where: {
+            organizationId: organization.id,
+            originalType: 'SupplierMember',
+            originalId: { in: members.map((member) => member.id) },
+          },
+          select: { id: true, originalId: true, userId: true },
+        })
+      : [];
+
+    const memberById = new Map(members.map((member) => [member.id, member]));
+    const activePeople = people.filter((person) => {
+      const member = memberById.get(person.originalId);
+      return Boolean(member && member.userId === person.userId);
+    });
+    const personIds = activePeople.map((person) => person.id);
+    const overrides = organization && personIds.length > 0
+      ? await db.personPermissionOverride.findMany({
+          where: {
+            personId: { in: personIds },
+            scopeType: 'organization',
+            scopeId: organization.id,
+            scopeKey: `organization:${organization.id}`,
+            OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+          },
+          include: { permission: { select: { key: true } } },
+        })
+      : [];
+
+    const overridesByPerson = new Map<string, { allowed: string[]; denied: string[] }>();
+    for (const person of activePeople) {
+      overridesByPerson.set(person.id, { allowed: [], denied: [] });
+    }
+    for (const override of overrides) {
+      const key = String(override.permission?.key || '').trim();
+      if (!key) continue;
+      const policy = overridesByPerson.get(override.personId);
+      if (!policy) continue;
+      if (String(override.effect).toUpperCase() === 'ALLOW') policy.allowed.push(key);
+      if (String(override.effect).toUpperCase() === 'DENY') policy.denied.push(key);
+    }
+
+    // Payout notifications include amounts and status. Treat them as finance
+    // data: only active supplier members with effective billing.read receive
+    // them; the same organization-scoped DENY policy used by /wallet applies.
+    return members
+      .filter((member) => {
+        const person = activePeople.find((candidate) => candidate.originalId === member.id);
+        const policy = person ? overridesByPerson.get(person.id) : undefined;
+        return canSupplierWorkspacePermission(member.role, 'billing.read', policy || { allowed: [], denied: [] });
+      })
+      .map((member) => member.userId);
   }
   if (ownerType === 'PARTNER') {
     const [legacyLabMembers, legacyDiagnosticMembers] = await Promise.all([
