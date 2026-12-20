@@ -174,6 +174,7 @@ describe('resolveClinicBranchAccess — canonical IAM', () => {
       roleScope: 'ASSIGNED',
       branchId: 'branch-1',
       allowedBranchIds: ['branch-1'],
+      canManageBranches: false,
     });
     expect(branchFindMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({
@@ -210,6 +211,7 @@ describe('resolveClinicBranchAccess — canonical IAM', () => {
       roleScope: 'ORGANIZATION',
       branchId: null,
       allowedBranchIds: ['branch-1', 'branch-2'],
+      canManageBranches: true,
     });
   });
 
@@ -261,6 +263,7 @@ describe('resolveClinicBranchAccess — canonical IAM', () => {
       roleScope: 'BRANCH',
       branchId: 'branch-1',
       allowedBranchIds: ['branch-1'],
+      canManageBranches: false,
     });
     await expect(resolveClinicBranchAccess(accessInput({ role: 'ADMIN' }))).resolves.toBeNull();
   });
@@ -274,6 +277,7 @@ describe('resolveClinicBranchAccess — canonical IAM', () => {
       roleScope: 'BRANCH',
       branchId: 'branch-1',
       allowedBranchIds: ['branch-1'],
+      canManageBranches: false,
     });
   });
 
@@ -287,6 +291,7 @@ describe('resolveClinicBranchAccess — canonical IAM', () => {
       roleScope: 'ORGANIZATION',
       branchId: null,
       allowedBranchIds: ['branch-1', 'branch-2'],
+      canManageBranches: false,
     });
   });
 
@@ -312,6 +317,7 @@ describe('resolveClinicBranchAccess — legacy ClinicMember compatibility', () =
       roleScope: 'ASSIGNED',
       branchId: 'branch-legacy',
       allowedBranchIds: ['branch-legacy'],
+      canManageBranches: false,
     });
     expect(branchFindFirst).toHaveBeenCalledWith({
       where: { id: 'branch-legacy', clinicId: 'clinic-1', active: true },

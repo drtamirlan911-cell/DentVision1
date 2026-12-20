@@ -89,12 +89,12 @@ describe('branch route authorization contract', () => {
     const status = source.slice(statusStart, statusEnd);
     expect(status).toContain('active ? await organizationPerson(userId, canonicalClinicId)');
     expect(status).toContain('await retainedOrganizationPerson(userId, canonicalClinicId)');
-    expect(status).toContain('active ? await organizationPerson(userId,branch.organization_id)');
-    expect(status).toContain('await retainedOrganizationPerson(userId,branch.organization_id)');
+    expect(status).toContain('active ? await organizationPerson(userId, branch.organization_id)');
+    expect(status).toContain('await retainedOrganizationPerson(userId, branch.organization_id)');
 
     const deleteStart = source.indexOf("branchesRouter.delete('/:id/members/:userId'");
     const deleteEnd = source.indexOf("branchesRouter.post('/:id/default'", deleteStart);
-    expect(source.slice(deleteStart, deleteEnd)).toContain('retainedOrganizationPerson(userId,branch.organization_id)');
+    expect(source.slice(deleteStart, deleteEnd)).toContain('retainedOrganizationPerson(userId, branch.organization_id)');
   });
 
   it('constrains canonical clinic and partner roster rows to the exact Person organization', () => {

@@ -935,6 +935,7 @@ branchesRouter.get('/:id/members', async (req: AuthRequest, res) => {
       LEFT JOIN "users" u ON u."id"=p."userId"
       WHERE bm."branchId"=${branchId}
         AND bm."active" = true
+        AND p."organization_id" = ${branch.organization_id}
         AND EXISTS (
           SELECT 1
           FROM "person_roles" pr
