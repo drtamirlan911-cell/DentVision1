@@ -119,10 +119,30 @@ describe('partner payout, cashier and reconciliation boundaries', () => {
   it('requires effective billing permissions for partner settlement reading and pay-link creation', () => {
     const list = between(diagnosticsRoutes, "diagnosticsRouter.get('/settlements'", "diagnosticsRouter.post('/settlements/:id/pay'");
     const request = between(diagnosticsRoutes, "diagnosticsRouter.post('/settlements/:id/pay'", "diagnosticsRouter.get('/stats'");
-    expect(list).toContain("hasPartnerScopedPermission(req.user, 'billing.read')");
+    expect(list).toContain('canReadPartnerSettlements(req.user)');
     expect(list).toContain('resolveActivePartnerSettlementScope(req.user)');
+    expect(list).toContain("defaultScope === 'ORGANIZATION'");
     expect(request).toContain('canManagePartnerSettlement(req.user)');
     expect(request).toContain('settlementBelongsToActiveScope(activeScope, settlement)');
     expect(request).toContain('auditSettlementPaymentRequestOnce(req, settlement)');
+    expect(diagnosticsRoutes).toContain('hasOrganizationFinanceRole');
+  });
+
+  it('restricts laboratory cashier collection to referrals linked to the active branch', () => {
+    const route = between(
+      diagnosticsRoutes,
+      "diagnosticsRouter.post('/laboratories/:id/cashier/collect'",
+      "diagnosticsRouter.delete('/referrals/:id'",
+    );
+    const helperStart = diagnosticsRoutes.indexOf('async function resolveLaboratoryCashierReferralIds');
+    const helperEnd = diagnosticsRoutes.indexOf('async function canManagePartnerCatalog', helperStart);
+    const helper = diagnosticsRoutes.slice(helperStart, helperEnd);
+    expect(route).toContain('resolveLaboratoryCashierReferralIds(String(req.params.id), req.user)');
+    expect(route).toContain("scopedReferralIds.includes(referralId)");
+    expect(helper).toContain("definition.defaultScope === 'BRANCH'");
+    expect(helper).toContain('activeBranchIds.has(branchId)');
+    expect(helper).toContain('booking."branchId" = ${branchId}');
+    expect(helper).toContain('referral."labId" = ${labId}');
+    expect(helper).toContain('return rows.map((row) => row.referralId)');
   });
 });
