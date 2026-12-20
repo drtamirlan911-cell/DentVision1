@@ -21,7 +21,7 @@ import { planSupplierPromotionReplacement } from './supplierPromotionReplacement
 import { parseSupplierDocumentInput } from './supplierDocument.js';
 import { getChangedSupplierIdentityFields } from './supplierProfilePolicy.js';
 import { parseSupplierProfilePatch } from './supplierProfileInput.js';
-import { SUPPLIER_WORKSPACE_PROFILE_SELECT } from '../suppliers/supplierPublicProjection.js';
+import { supplierWorkspaceProfileSelect } from '../suppliers/supplierPublicProjection.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Supplier Workspace (self-service cabinet). All routes operate strictly on the
@@ -206,15 +206,15 @@ supplierWorkspaceRouter.delete('/team/:memberId', requireSupplierTeamManage, asy
   }
 });
 
-supplierWorkspaceRouter.get('/me', async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.get('/me', requireSupplierCatalogRead, async (req: AuthRequest, res) => {
   try {
-    const [supplier, overrides] = await Promise.all([
-      prisma.supplier.findUnique({
-        where: { id: req.user!.supplierId },
-        select: SUPPLIER_WORKSPACE_PROFILE_SELECT,
-      }),
-      getSupplierScopedPermissionOverrides(req),
-    ]);
+    const overrides = await getSupplierScopedPermissionOverrides(req);
+    const supplier = await prisma.supplier.findUnique({
+      where: { id: req.user!.supplierId },
+      select: supplierWorkspaceProfileSelect(
+        canSupplierWorkspacePermission(req.user!.supplierRole, 'shop.write', overrides),
+      ),
+    });
     if (!supplier) {
       return res.status(404).json({ ok: false, error: 'Поставщик не найден' } satisfies ApiResponse);
     }
