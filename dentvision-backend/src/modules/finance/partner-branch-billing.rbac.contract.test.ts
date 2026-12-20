@@ -47,7 +47,8 @@ describe('partner branch invoice IAM contract', () => {
     const start = source.indexOf("financeRouter.get('/partner-branch-billing/invoices'");
     const end = source.indexOf("financeRouter.post('/partner-branch-billing/invoices'", start);
     const route = source.slice(start, end);
-    expect(route).toContain('organizationId: activeOrganizationId');
+    expect(route).toContain('organizationId = activeOrganizationId');
+    expect(route).toContain('{ organizationId, ...(invoiceBranchScope ? { branchIds: { array_contains: [invoiceBranchScope] } } : {}) }');
     expect(route).toContain('queryOrganizationId !== activeOrganizationId');
     expect(route).toContain('hasPartnerFinanceReadPermission(req.user!.id, activeOrganizationId)');
   });
