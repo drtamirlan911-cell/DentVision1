@@ -638,6 +638,8 @@ describe('diagnostics route contract', () => {
     expect(assignRoute).toContain('resolveCenterBookingAccess(req.user, centerId)');
     expect(assignRoute).toContain("centerAccess!.permissions.includes('staff.read')");
     expect(assignRoute).toContain("centerAccess!.permissions.includes('diagnostics.write')");
+    expect(assignRoute).toContain('hasCenterBookingStaffWriteAccess(centerAccess!)');
+    expect(assignRoute).toContain("эффективного права staff.write или staff.manage");
     expect(assignRoute).toContain('branchMemberships:');
     expect(assignRoute).toContain("role: 'operator'");
     expect(assignRoute).toContain("role: 'radiologist'");
