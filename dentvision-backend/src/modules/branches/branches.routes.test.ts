@@ -89,6 +89,17 @@ describe('branch route authorization contract', () => {
     expect(helper).toContain('branch: { is: { organizationId } }');
     expect(helper).not.toContain("permissions.has('staff.read')");
   });
+  it('resolves roster access from every active organization role, not one arbitrary role row', () => {
+    const start = source.indexOf('async function authorizeOrganizationBranch(');
+    const end = source.indexOf('async function authorizeOrganizationBranchWorkspace(', start);
+    const helper = source.slice(start, end);
+    expect(helper).toContain('const organizationRoleRows = await prisma.personRole.findMany');
+    expect(helper).toContain('organizationRoleKeys.some(isOrganizationBranchManagerRole)');
+    expect(helper).toContain('organizationRoleKeys.some((roleKey) =>');
+    expect(helper).toContain("defaultScope === 'BRANCH'");
+    expect(helper).not.toContain('roleDefinition?.defaultScope');
+  });
+
   it('allows branch-scoped managers to read only their assigned branch roster', () => {
     const start = source.indexOf('async function authorizeOrganizationBranch');
     const end = source.indexOf('async function organizationPerson', start);

@@ -4006,3 +4006,13 @@ PR #372 / branch `audit/commercial-readiness-20261219`.
 - The team roster endpoint remains separate and still requires effective `staff.read`; branch mutations remain restricted to organization owner/admin and effective `staff.write`/`staff.manage`.
 - Legacy clinic workspace entry continues to use clinic scope authorization, without requiring staff roster permissions.
 - Added focused contract coverage; no tests/build/CI executed.
+
+
+## 2026-12-20 — Multi-role branch roster authorization
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- Branch roster authorization now evaluates every active organization-scoped PersonRole for the exact user and organization. It no longer depends on whichever non-owner role happens to be selected by the compatibility membership query.
+- A mixed-role user with at least one canonical `BRANCH` role and effective `staff.read` can read only the exact branch where a live active BranchMember assignment exists. An organization owner/admin role remains organization-wide. Mutations still require owner/admin plus effective staff.write/staff.manage.
+- Permission resolution continues to use the existing scoped resolver, preserving DENY precedence. This change only makes scope resolution cumulative; it does not create new permissions.
+- Added regression source-contract coverage. Tests/build/CI remain deferred.

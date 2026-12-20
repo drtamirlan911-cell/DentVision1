@@ -178,7 +178,17 @@ async function authorizeOrganizationBranch(
   const member = await organizationMembership(userId, organizationId);
   if (!member) return { allowed: false as const, status: 403, error: 'Вы не являетесь участником этой организации' };
   const role = String(member.role_key || '').trim().toLowerCase();
-  const isOrganizationManager = isOrganizationBranchManagerRole(role);
+  const organizationRoleRows = await prisma.personRole.findMany({
+    where: {
+      scopeType: 'organization',
+      scopeId: organizationId,
+      person: { userId, organizationId },
+    },
+    select: { role: { select: { key: true } } },
+  });
+  const organizationRoleKeys = organizationRoleRows.map((row) => String(row.role.key || '').trim());
+  const isOrganizationManager = isOrganizationBranchManagerRole(role)
+    || organizationRoleKeys.some(isOrganizationBranchManagerRole);
 
   // Resolve the active organization's effective policy so a personal DENY wins
   // over inherited role grants. A branch-scoped manager may read only the exact
@@ -206,8 +216,11 @@ async function authorizeOrganizationBranch(
       return { allowed: true as const, member };
     }
 
-    const roleDefinition = PARTNER_ROLE_BY_KEY[role.replace(/\./g, '_').toUpperCase()];
-    if (roleDefinition?.defaultScope !== 'BRANCH') {
+    const hasBranchScopedRole = organizationRoleKeys.some((roleKey) => {
+      const normalized = String(roleKey || '').trim().replace(/\./g, '_').toUpperCase();
+      return PARTNER_ROLE_BY_KEY[normalized]?.defaultScope === 'BRANCH';
+    });
+    if (!hasBranchScopedRole) {
       return { allowed: false as const, status: 403, error: 'Просмотр состава доступен только в пределах назначенного филиала' };
     }
 
