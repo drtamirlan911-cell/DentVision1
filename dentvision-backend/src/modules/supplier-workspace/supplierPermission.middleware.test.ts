@@ -30,10 +30,10 @@ function response() {
   return { status: vi.fn().mockReturnThis(), json: vi.fn().mockReturnThis() } as any;
 }
 
-async function invoke(user: Record<string, unknown> = supplierUser) {
+async function invoke(user: Record<string, unknown> = supplierUser, required: 'shop.read' | 'shop.write' = 'shop.write') {
   const res = response();
   const next = vi.fn();
-  await requireSupplierWorkspacePermission('shop.write')({ user } as any, res, next);
+  await requireSupplierWorkspacePermission(required)({ user } as any, res, next);
   return { res, next };
 }
 
@@ -56,6 +56,17 @@ describe('supplier catalogue mutation permission middleware', () => {
     expect(next).toHaveBeenCalledOnce();
     expect(res.status).not.toHaveBeenCalled();
     expect(resolveOverrides).toHaveBeenCalledWith('user-1', 'supplier-org-1');
+  });
+
+  it('allows a seller to read the catalogue but keeps management actions denied', async () => {
+    supplierMemberFindUnique.mockResolvedValue({ role: 'seller' });
+    const read = await invoke(supplierUser, 'shop.read');
+    expect(read.next).toHaveBeenCalledOnce();
+    expect(read.res.status).not.toHaveBeenCalled();
+
+    const mutation = await invoke(supplierUser, 'shop.write');
+    expect(mutation.next).not.toHaveBeenCalled();
+    expect(mutation.res.status).toHaveBeenCalledWith(403);
   });
 
   it('denies a read-only seller before the route can mutate a product', async () => {
@@ -126,6 +137,34 @@ describe('supplier catalogue mutation permission middleware', () => {
 });
 
 describe('supplier catalog route permission contracts', () => {
+  it('protects supplier workspace read surfaces and delivery configuration with explicit permissions', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const source = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/supplier-workspace/workspace.routes.ts'), 'utf8');
+
+    for (const route of [
+      "supplierWorkspaceRouter.get('/dashboard'",
+      "supplierWorkspaceRouter.get('/insights'",
+      "supplierWorkspaceRouter.get('/products'",
+      "supplierWorkspaceRouter.get('/analytics'",
+    ]) {
+      const start = source.indexOf(route);
+      expect(start).toBeGreaterThanOrEqual(0);
+      const signature = source.slice(start, source.indexOf('async (req', start));
+      expect(signature).toContain('requireSupplierCatalogRead');
+    }
+
+    for (const route of [
+      "supplierWorkspaceRouter.get('/cashback-rules'",
+      "supplierWorkspaceRouter.get('/delivery-zones'",
+    ]) {
+      const start = source.indexOf(route);
+      expect(start).toBeGreaterThanOrEqual(0);
+      const signature = source.slice(start, source.indexOf('async (req', start));
+      expect(signature).toContain('requireSupplierWrite');
+    }
+  });
+
   it('protects quick-add and every supplier product mutation with shop.write', async () => {
     const { readFileSync } = await import('node:fs');
     const { resolve } = await import('node:path');
