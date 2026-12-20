@@ -216,8 +216,6 @@ export async function reconcilePartnerEconomics(
   const rows = scopedTransactions.map((transaction): PartnerEconomicsReconciliationRow => {
     const meta = (transaction.meta || {}) as Record<string, unknown>;
     const grossMinor = BigInt(transaction.amount);
-    const commissionMinor = BigInt(String(meta.commissionMinor ?? '0'));
-    const partnerRevenueMinor = BigInt(String(meta.partnerRevenueMinor ?? '0'));
     const entries = transaction.ledgerEntries || [];
     const debits = entries.filter((entry) => entry.direction === 'debit');
     const credits = entries.filter((entry) => entry.direction === 'credit');
@@ -225,10 +223,24 @@ export async function reconcilePartnerEconomics(
     const ledgerCreditMinor = credits.reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
     const balanced = ledgerDebitMinor === ledgerCreditMinor && ledgerDebitMinor === grossMinor;
 
-    // Do not stop at total equality: money must route from the system gateway
-    // to exactly this partner and the platform wallet, with no third-party
-    // wallet receiving or funding a hidden leg of the same economics record.
+    const parseSnapshotMinor = (value: unknown): bigint | null => {
+      if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'bigint') return null;
+      const text = String(value).trim();
+      if (!/^(0|[1-9]\d*)$/.test(text)) return null;
+      try { return BigInt(text); } catch { return null; }
+    };
+    const commissionSnapshot = parseSnapshotMinor(meta.commissionMinor);
+    const partnerRevenueSnapshot = parseSnapshotMinor(meta.partnerRevenueMinor);
+    const commissionMinor = commissionSnapshot ?? 0n;
+    const partnerRevenueMinor = partnerRevenueSnapshot ?? 0n;
     const partnerId = String(meta.partnerId || '');
+
+    // Total equality alone cannot detect a wrong wallet receiving the money.
+    // Verify the exact debit/credit ownership and each amount independently.
+    const partnerCredits = credits.filter((entry) =>
+      entry.wallet?.ownerType === 'PARTNER' && entry.wallet?.ownerId === partnerId);
+    const platformCredits = credits.filter((entry) =>
+      entry.wallet?.ownerType === 'PLATFORM' && entry.wallet?.ownerId === 'system');
     const ledgerRoutingIntact = Boolean(partnerId)
       && entries.length === 3
       && debits.length === 1
@@ -236,12 +248,14 @@ export async function reconcilePartnerEconomics(
       && debits[0]?.wallet?.ownerType === 'GATEWAY'
       && debits[0]?.wallet?.ownerId === 'system'
       && BigInt(debits[0]?.amount ?? 0) === grossMinor
-      && credits.filter((entry) => entry.wallet?.ownerType === 'PARTNER' && entry.wallet?.ownerId === partnerId).length === 1
-      && credits.filter((entry) => entry.wallet?.ownerType === 'PLATFORM' && entry.wallet?.ownerId === 'system').length === 1
-      && BigInt(credits.find((entry) => entry.wallet?.ownerType === 'PARTNER' && entry.wallet?.ownerId === partnerId)?.amount ?? 0) === partnerRevenueMinor
-      && BigInt(credits.find((entry) => entry.wallet?.ownerType === 'PLATFORM' && entry.wallet?.ownerId === 'system')?.amount ?? 0) === commissionMinor;
+      && partnerCredits.length === 1
+      && platformCredits.length === 1
+      && BigInt(partnerCredits[0]?.amount ?? 0) === partnerRevenueMinor
+      && BigInt(platformCredits[0]?.amount ?? 0) === commissionMinor;
 
-    const amountsMatchSnapshot = commissionMinor >= 0n
+    const amountsMatchSnapshot = commissionSnapshot !== null
+      && partnerRevenueSnapshot !== null
+      && commissionMinor >= 0n
       && partnerRevenueMinor >= 0n
       && partnerRevenueMinor + commissionMinor === grossMinor
       && ledgerCreditMinor === partnerRevenueMinor + commissionMinor;
@@ -256,12 +270,6 @@ export async function reconcilePartnerEconomics(
 
     const storedRule = (meta.rule || {}) as Record<string, unknown>;
     const costs = (meta.costs || {}) as Record<string, unknown>;
-    const parseSnapshotMinor = (value: unknown): bigint | null => {
-      if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'bigint') return null;
-      const text = String(value).trim();
-      if (!/^(0|[1-9]\\d*)$/.test(text)) return null;
-      try { return BigInt(text); } catch { return null; }
-    };
     const minFeeMinor = parseSnapshotMinor(storedRule.minFeeMinor);
     const maxFeeMinor = storedRule.maxFeeMinor === null ? null : parseSnapshotMinor(storedRule.maxFeeMinor);
     const subscriptionMinor = parseSnapshotMinor(storedRule.subscriptionMinor);
@@ -299,7 +307,7 @@ export async function reconcilePartnerEconomics(
       transactionMetadataIntact,
       ruleSnapshotIntact,
     };
-  });;
+  });
   return {
     rows,
     discrepancies: rows.filter((row) =>
