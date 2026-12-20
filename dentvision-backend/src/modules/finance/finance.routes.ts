@@ -282,16 +282,14 @@ async function resolvePartnerInvoiceBranchScope(
   const definitions = memberships
     .map((membership) => PARTNER_ROLE_BY_KEY[String(membership.role.key || '').trim().toUpperCase()])
     .filter((definition): definition is NonNullable<typeof definition> => Boolean(definition));
-  const grantsBillingRead = (definition: (typeof definitions)[number]) =>
-    definition.permissions.includes('billing.read') || definition.permissions.includes('billing.manage');
-
-  // Only a role whose canonical scope is the whole organization can see every
-  // branch invoice. A branch-default role must be bound to a currently active
-  // branch in the authenticated context and is filtered to that invoice snapshot.
-  if (definitions.some((definition) => definition.defaultScope === 'ORGANIZATION' && grantsBillingRead(definition))) {
+  // The caller has already validated effective billing.read, including a
+  // scoped personal ALLOW. The canonical role determines only the maximum
+  // data scope: organization roles see all branch invoices; branch roles see
+  // only their currently active branch.
+  if (definitions.some((definition) => definition.defaultScope === 'ORGANIZATION')) {
     return { branchId: null };
   }
-  if (!definitions.some((definition) => definition.defaultScope === 'BRANCH' && grantsBillingRead(definition))) {
+  if (!definitions.some((definition) => definition.defaultScope === 'BRANCH')) {
     return null;
   }
   const branchId = String(user.branchId || user.assignedBranchId || '').trim();
