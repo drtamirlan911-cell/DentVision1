@@ -1,3 +1,5 @@
+import { permissionsSatisfy } from '../../lib/permissions.js';
+
 export type MedicalLabCapability =
   | 'specimen.collect'
   | 'specimen.receive'
@@ -77,14 +79,21 @@ export function medicalLabOrderAcceptsPayment(status: string): boolean {
   );
 }
 
+function policyAllowsMedicalLabPermission(
+  policy: { permissions: readonly string[]; denied: readonly string[] },
+  requiredPermission: string,
+): boolean {
+  return !policy.denied.includes(requiredPermission)
+    && permissionsSatisfy(new Set(policy.permissions), requiredPermission);
+}
+
 export function medicalLabCanManageFinance(
   roleKeys: readonly string[],
   policy: { permissions: readonly string[]; denied: readonly string[] },
 ): boolean {
-  return !policy.denied.some((key) => key === 'billing.manage' || key === 'finance.manage')
+  return !policy.denied.includes('billing.manage')
     && (medicalLabRoleAllows(roleKeys, 'finance.manage')
-      || policy.permissions.includes('billing.manage')
-      || policy.permissions.includes('finance.manage'));
+      || policyAllowsMedicalLabPermission(policy, 'billing.manage'));
 }
 
 export function medicalLabRolesForWorkspace(roleKeys: readonly string[]): string[] {
@@ -126,30 +135,17 @@ export function medicalLabEffectiveCapabilities(
   // Personal ALLOW is intentionally supported for finance, where a scoped
   // cashier/finance exception is a recognized business workflow. It does not
   // grant clinical, production, staff or intake capabilities by itself.
-  if (policy.permissions.includes('billing.read') || policy.permissions.includes('finance.read')) {
-    effective.add('finance.read');
-  }
-  if (policy.permissions.includes('billing.manage') || policy.permissions.includes('finance.manage')) {
-    effective.add('finance.manage');
-  }
+  if (policyAllowsMedicalLabPermission(policy, 'billing.read')) effective.add('finance.read');
+  if (policyAllowsMedicalLabPermission(policy, 'billing.manage')) effective.add('finance.manage');
 
-  // DENY is evaluated after role grants and ALLOW exceptions. resolveUserPermissionPolicy
-  // expands a DENY to higher actions in the same domain, so exact required keys
-  // are sufficient here.
+  // DENY is evaluated after role grants and ALLOW exceptions. Higher actions
+  // satisfy lower requirements (billing.manage implies billing.read), while
+  // resolveUserPermissionPolicy expands explicit DENY into blocked higher keys.
   for (const capability of MEDICAL_LAB_CAPABILITIES) {
     const requiredPermissions = MEDICAL_LAB_CAPABILITY_PERMISSIONS[capability];
-    if (
-      requiredPermissions.some((key) => policy.denied.includes(key))
-      || requiredPermissions.some((key) => !policy.permissions.includes(key))
-    ) {
+    if (requiredPermissions.some((key) => !policyAllowsMedicalLabPermission(policy, key))) {
       effective.delete(capability);
     }
-  }
-
-  // Finance operators need the finance workspace to use their manage capability.
-  // A specific billing.read DENY remains authoritative and is not overridden.
-  if (effective.has('finance.manage') && policy.permissions.includes('billing.read') && !policy.denied.includes('billing.read')) {
-    effective.add('finance.read');
   }
 
   return MEDICAL_LAB_CAPABILITIES.filter((capability) => effective.has(capability));
