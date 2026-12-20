@@ -276,7 +276,7 @@ async function resolveLaboratoryCashierReferralIds(
     INNER JOIN "diagnostic_bookings" AS booking
       ON booking."referralId" = referral."id"
      AND booking."labId" = ${labId}
-     AND booking."branchId" = ${branchId}
+     AND booking."branch_id" = ${branchId}
     WHERE referral."labId" = ${labId}
   `;
   return rows.map((row) => row.referralId);
