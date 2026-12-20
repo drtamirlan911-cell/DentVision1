@@ -1188,6 +1188,8 @@ labPlatformRouter.get('/direct-orders', async (req: AuthRequest, res) => {
       orderBy: { createdAt: 'desc' },
       take: 200,
     });
+    const canReadDirectOrderFinance = canLabReadFinance(membership.role)
+      && hasLabPermission(membership, 'billing.read');
     return res.json({
       ok: true,
       data: rows.map((order) => ({
@@ -1195,7 +1197,7 @@ labPlatformRouter.get('/direct-orders', async (req: AuthRequest, res) => {
         inquiryId: order.inquiryId,
         source: order.source,
         practiceName: order.practiceNameSnapshot,
-        ...projectDentalLabDirectOrderCommercialFields(order, membership.role),
+        ...projectDentalLabDirectOrderCommercialFields(order, membership.role, canReadDirectOrderFinance),
         serviceId: order.serviceId,
         serviceName: order.serviceNameSnapshot || order.service?.name || null,
         requestedMaterial: order.requestedMaterial,
@@ -1218,7 +1220,7 @@ labPlatformRouter.get('/direct-orders', async (req: AuthRequest, res) => {
         }),
         events: order.events.map((event) => ({
           id: event.id, fromStatus: event.fromStatus, toStatus: event.toStatus,
-          actorType: event.actorType, note: projectDentalLabDirectOrderEventNote(event.note, membership.role), createdAt: event.createdAt,
+          actorType: event.actorType, note: projectDentalLabDirectOrderEventNote(event.note, membership.role, canReadDirectOrderFinance), createdAt: event.createdAt,
         })),
       })),
     } satisfies ApiResponse);
