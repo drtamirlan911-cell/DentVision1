@@ -24,7 +24,7 @@ import SupplierTeamTab from './SupplierTeamTab';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { resolveSupplierWorkspaceRoleGuide } from '@/lib/supplierWorkspaceRoleGuide';
 import { getSupplierVerificationStatusLabel, isSupplierVerificationApproved } from '@/lib/supplierWorkspacePresentation';
-import { canAccessSupplierWorkspaceTab, hasSupplierWorkspacePermission, isSupplierWorkspaceScope, resolveSupplierWorkspaceTab, type SupplierWorkspaceTab } from '@/lib/supplierWorkspaceNavigation'
+import { canAccessSupplierWorkspaceTab, canManageSupplierCashbackRules, hasSupplierWorkspacePermission, isSupplierWorkspaceScope, resolveSupplierWorkspaceTab, type SupplierWorkspaceTab } from '@/lib/supplierWorkspaceNavigation'
 import { safeSupplierDocumentUrl } from '@/lib/supplierDocumentUrl';
 
 type TabId = SupplierWorkspaceTab
@@ -190,11 +190,14 @@ export default function SupplierWorkspace() {
   ), [])
 
   const loadAll = useCallback(async (t: string, generation = requestGenerationRef.current) => {
-    const [meRes, dashRes, rulesRes] = await Promise.all([
+    const [meRes, dashRes] = await Promise.all([
       api.supplierWs.me(t).catch(() => null),
       api.supplierWs.dashboard(t).catch(() => null),
-      api.supplierWs.cashbackRules(t).catch(() => ({ rules: [] })),
     ])
+    const canLoadCashbackRules = canManageSupplierCashbackRules(meRes?.myRole, meRes?.workspacePermissions)
+    const rulesRes = canLoadCashbackRules
+      ? await api.supplierWs.cashbackRules(t).catch(() => ({ rules: [] }))
+      : { rules: [] }
     if (!isWorkspaceRequestCurrent(requestGenerationRef, generation) || !isSupplierTokenCurrent(t)) return
     setMe(meRes)
     setDash(dashRes)
