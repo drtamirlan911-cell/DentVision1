@@ -19,8 +19,7 @@ import { writeAuditLog } from '../compliance/audit.service.js';
 import { safeErrorKind } from '../../lib/safeError.js';
 import { isPartnerOrganizationOwnerRole } from '../../lib/roleAccessRegistry.js';
 import { resolveUserPermissionPolicy } from '../../lib/resolvePermissions.js';
-import { permissionsSatisfy } from '../../lib/permissions.js';
-import { canLabManageFinance, canLabManageShipment, canLabMemberChangeStatus, canLabMemberReadOrders, canLabReadFinance, isDentalLabWorkspaceOrganizationSettings, isLabLogisticsRole, isLabManagerRole, isLabOrganizationWideRole, isLabQualityRole, labMemberOrderReadScope, resolveLabActiveBranchIds, validateLabQualityControl, validateLabRemakeDecision } from './labPlatform.authorization.js';
+import { canLabManageFinance, canLabManageShipment, canLabMemberChangeStatus, canLabMemberReadOrders, canLabReadFinance, hasLabEffectivePermission, isDentalLabWorkspaceOrganizationSettings, isLabLogisticsRole, isLabManagerRole, isLabOrganizationWideRole, isLabQualityRole, labMemberOrderReadScope, resolveLabActiveBranchIds, validateLabQualityControl, validateLabRemakeDecision } from './labPlatform.authorization.js';
 import { isLabCoordinatorRole, isLabTechnicianRole, dentalLabInquiryBranchScope } from './labPlatform.authorization.js';
 import { isDentalLabInquiryTransitionAllowed, isPublishedDentalLabSettings } from './dentalLabPublicIntake.js';
 import { calculateMaterialCostMinor, materialConsumptionFingerprint, parseDentalLabMaterialDraft, parseMaterialQuantityMilli } from './dentalLabMaterials.js';
@@ -145,9 +144,10 @@ function hasLabPermission(
   requiredPermission: string,
 ): boolean {
   if (!membership) return false;
-  const permissions = new Set((membership.effectivePermissions || []).map((key) => String(key || '').trim()));
-  const denied = new Set((membership.deniedPermissions || []).map((key) => String(key || '').trim()));
-  return !denied.has(requiredPermission) && permissionsSatisfy(permissions, requiredPermission);
+  return hasLabEffectivePermission({
+    permissions: membership.effectivePermissions || [],
+    denied: membership.deniedPermissions || [],
+  }, requiredPermission);
 }
 
 function metaOf(files: unknown): LabMeta {
