@@ -176,13 +176,14 @@ describe('resolveClinicBranchAccess — canonical IAM', () => {
       allowedBranchIds: ['branch-1'],
       canManageBranches: false,
     });
-    expect(branchFindMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({
+    const branchFilter = branchFindMany.mock.calls[0][0].where
+    expect(branchFilter.active).toBe(true)
+    expect(branchFilter.OR).toEqual(expect.arrayContaining([
+      expect.objectContaining({
         organizationId: 'org-1',
-        active: true,
         members: { some: { personId: 'person-1', active: true } },
       }),
-    }));
+    ]))
     expect(clinicMemberFindUnique).not.toHaveBeenCalled();
   });
 
