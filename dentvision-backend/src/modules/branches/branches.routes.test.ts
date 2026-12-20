@@ -70,6 +70,32 @@ describe('branch route authorization contract', () => {
     expect(source).toContain('canReadAllBranches} OR "id" = ANY');
     expect(source).toContain('assignedBranchIds');
   });
+  it('uses the canonical Clinic resolver for clinic branch routes instead of ClinicMember-only authorization', () => {
+    expect(source).toContain("import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js'");
+    expect(source).toContain('requestedBranchId: branch.id');
+    expect(source).toContain('allowInactiveBranchForManager: true');
+    expect(source).toContain('access.canManageBranches');
+  });
+
+  it('lists canonical clinic employees from BranchMember and active PersonRole records', () => {
+    expect(source).toContain('STRING_AGG(DISTINCT r."key",');
+    expect(source).toContain('JOIN "branch_members" bm');
+    expect(source).toContain('JOIN "person_roles" pr');
+    expect(source).toContain('organizationPerson(userId, canonicalClinicId)');
+  });
+
+  it('allows a Person-only canonical clinic employee to be assigned without a ClinicMember shadow row', () => {
+    expect(source).toContain('const targetPerson = await organizationPerson(userId, canonicalClinicId)');
+    expect(source).toContain('if (!targetPerson) return res.status(404)');
+    expect(source).toContain('syncClinicBranchAssignment(userId, branch.clinic_id, branchId, true)');
+  });
+
+  it('allows organization-scope clinic billing readers without granting branch mutation rights', () => {
+    expect(source).toContain('clinicBillingAccess.roleScope === \'ORGANIZATION\'');
+    expect(source).toContain('billingPermissions.has(\'billing.read\')');
+    expect(source).toContain('access.canManageBranches');
+  });
+
   it('authorizes branch workspace by canonical scope and live assignment, not staff.read', () => {
     const start = source.indexOf("branchesRouter.post('/:id/workspace'");
     const end = source.indexOf("branchesRouter.get('/:id/members'", start);

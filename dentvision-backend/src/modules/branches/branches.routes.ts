@@ -8,6 +8,7 @@ import { authorizeBranchScope } from '../../lib/branchAuthorization.js';
 import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
 import type { RoleScope } from '../../lib/roleAccessRegistry.js';
 import { resolveOrganizationIdForClinic } from '../../lib/orgContext.js';
+import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js';
 import { canCreateClinicBranch, isBranchBillingOrganizationType, quoteBranchSubscription, resolveBranchBillingOrganizationType } from '../finance/branchBillingPolicy.js';
 import { resolveClinicAccess as resolveClinicSubscriptionAccess } from '../billing/planEntitlements.js';
 import { auditFromReq } from '../compliance/audit.service.js';
@@ -341,19 +342,65 @@ async function syncClinicBranchAssignment(userId: string, clinicId: string, bran
     return legacyRows > 0 || canonicalRows > 0;
   });
 }
-async function authorizeMemberBranch(userId: string, clinicId: string, branch: BranchRow, mutation = false, requireStaffRead = false, isSuperadmin = false) {
+async function authorizeMemberBranch(
+  userId: string,
+  clinicId: string,
+  branch: BranchRow,
+  mutation = false,
+  requireStaffRead = false,
+  isSuperadmin = false,
+  effectiveRole?: string,
+) {
   const archivedOrganization = await prisma.organization.findFirst({
     where: { originalType: 'Clinic', originalId: clinicId, archivedAt: { not: null } },
     select: { id: true },
   });
   if (archivedOrganization) return { allowed: false as const, status: 404, error: 'Клиника не найдена' };
-  const member = await membership(userId, clinicId);
+
+  const clinicOrganizationId = await resolveOrganizationIdForClinic(clinicId);
+  const expectedOrganizationId = clinicOrganizationId ?? `legacy:${clinicId}`;
+  if (branch.organization_id && branch.organization_id !== expectedOrganizationId) {
+    return { allowed: false as const, status: 403, error: 'Филиал принадлежит другой организации' };
+  }
+
+  if (clinicOrganizationId) {
+    const role = String(effectiveRole || (await membership(userId, clinicId))?.role || '').trim().toUpperCase();
+    const access = isSuperadmin
+      ? { roleScope: 'ORGANIZATION' as const, branchId: branch.id, allowedBranchIds: [], canManageBranches: true }
+      : await resolveClinicBranchAccess({
+          userId,
+          clinicId,
+          organizationId: clinicOrganizationId,
+          role,
+          requestedBranchId: branch.id,
+          allowInactiveBranchForManager: true,
+        });
+    if (!access) return { allowed: false as const, status: 403, error: 'Нет действующего доступа к этому филиалу' };
+    if (!branch.active && !access.canManageBranches && !isSuperadmin) {
+      return { allowed: false as const, status: 403, error: 'Филиал архивирован' };
+    }
+    if (mutation && !access.canManageBranches && !isSuperadmin) {
+      return { allowed: false as const, status: 403, error: 'Только владелец или администратор клиники может изменять филиалы и назначения' };
+    }
+
+    const permissions = new Set(isSuperadmin ? ['*'] : await resolveUserPermissions(userId, clinicOrganizationId, role));
+    const hasStaffWrite = permissions.has('*') || permissions.has('staff.write') || permissions.has('staff.manage');
+    const hasStaffRead = permissions.has('*') || permissions.has('staff.read') || hasStaffWrite;
+    if (mutation && !hasStaffWrite) {
+      return { allowed: false as const, status: 403, error: 'Нет эффективного разрешения staff.write для изменения филиалов и назначений' };
+    }
+    if (requireStaffRead && !hasStaffRead) {
+      return { allowed: false as const, status: 403, error: 'Нет эффективного разрешения staff.read для просмотра состава филиала' };
+    }
+    return { allowed: true as const, member: { role: role || 'STUDENT', role_key: role || 'student' }, access };
+  }
+
+  const member = isSuperadmin
+    ? { role: 'OWNER', branch_id: null, branch_active: true }
+    : await membership(userId, clinicId);
   if (!member) return { allowed: false as const, status: 403, error: 'Вы не являетесь участником этой клиники' };
   if (member.branch_id && member.branch_active === false && !['OWNER', 'ADMIN'].includes(member.role)) return { allowed: false as const, status: 403, error: 'Доступ сотрудника к филиалу отключён' };
   if (!branch.active && !['OWNER', 'ADMIN'].includes(member.role)) return { allowed: false as const, status: 403, error: 'Филиал архивирован' };
-  const clinicOrganizationId = await resolveOrganizationIdForClinic(clinicId);
-  const expectedOrganizationId = clinicOrganizationId ?? `legacy:${clinicId}`;
-  if (branch.organization_id && branch.organization_id !== expectedOrganizationId) return { allowed: false as const, status: 403, error: 'Филиал принадлежит другой организации' };
   const result = authorizeBranchScope(
     { organizationId: expectedOrganizationId, roleScope: roleScope(member.role), branchIds: member.branch_id ? [member.branch_id] : [], assignedBranchId: member.branch_id, userId },
     { organizationId: branch.organization_id ?? expectedOrganizationId, branchId: branch.id },
@@ -408,12 +455,35 @@ branchesRouter.get('/billing-quote', async (req: AuthRequest, res) => {
     }
     const authz = await organizationMembership(req.user!.id, effectiveOrganizationId);
     if (!authz) return res.status(403).json({ ok: false, error: 'Вы не являетесь участником этой организации' });
-    const role = String(authz.role_key || '').toLowerCase();
-    if (!isOrganizationBranchManagerRole(role)) return res.status(403).json({ ok: false, error: 'Недостаточно прав для просмотра биллинга филиалов' });
+    const effectiveRole = String(req.user?.role || authz.role_key || '').trim();
+    const clinicBillingAccess = targetClinicId
+      ? (req.user?.role === 'SUPERADMIN'
+          ? { roleScope: 'ORGANIZATION' as const, branchId: null, allowedBranchIds: [], canManageBranches: true }
+          : await resolveClinicBranchAccess({
+              userId: req.user!.id,
+              clinicId: targetClinicId,
+              organizationId: effectiveOrganizationId,
+              role: effectiveRole,
+              allowUnselectedBranchList: true,
+            }))
+      : null;
+    const partnerOrganizationRoles = targetClinicId ? [] : (await prisma.personRole.findMany({
+      where: {
+        scopeType: 'organization',
+        scopeId: effectiveOrganizationId,
+        person: { userId: req.user!.id, organizationId: effectiveOrganizationId },
+      },
+      select: { role: { select: { key: true } } },
+    })).map((row) => String(row.role.key || '').trim());
+    const hasBillingOrganizationScope = targetClinicId
+      ? Boolean(clinicBillingAccess && clinicBillingAccess.roleScope === 'ORGANIZATION')
+      : isOrganizationBranchManagerRole(authz.role_key)
+        || partnerOrganizationRoles.some(isOrganizationWidePartnerRoleKey);
+    if (!hasBillingOrganizationScope) return res.status(403).json({ ok: false, error: 'Недостаточно прав для просмотра биллинга филиалов' });
     const billingPermissions = new Set(
       req.user?.role === 'SUPERADMIN'
         ? ['*']
-        : await resolveUserPermissions(req.user!.id, effectiveOrganizationId, role),
+        : await resolveUserPermissions(req.user!.id, effectiveOrganizationId, effectiveRole),
     );
     if (!billingPermissions.has('*') && !billingPermissions.has('billing.read') && !billingPermissions.has('billing.manage')) {
       return res.status(403).json({ ok: false, error: 'Нет эффективного разрешения billing.read для просмотра стоимости филиалов' });
@@ -454,11 +524,10 @@ branchesRouter.get('/billing-quote', async (req: AuthRequest, res) => {
 
 branchesRouter.get('/', async (req: AuthRequest, res) => {
   const clinicId = String(req.query.clinicId || '');
-  // An explicit clinicId is a legacy clinic-scope request and must not be
-  // hijacked by the caller's active organization context. Otherwise a user
-  // who has both clinic and universal organization context can receive the
-  // organization branch query instead of the requested clinic branch list.
-  const organizationId = String(req.query.organizationId || (clinicId ? '' : req.user?.organizationId || ''));
+  // Resolve an explicit clinicId only to that clinic's canonical Organization;
+  // never substitute a different currently selected organization from the token.
+  const explicitClinicOrganizationId = clinicId ? await resolveOrganizationIdForClinic(clinicId) : null;
+  const organizationId = String(req.query.organizationId || explicitClinicOrganizationId || (clinicId ? '' : req.user?.organizationId || ''));
   try {
     if (organizationId) {
       // Partner catalogues expose their legacy vertical entity ID, while branch
@@ -488,87 +557,67 @@ branchesRouter.get('/', async (req: AuthRequest, res) => {
       const targetClinicId = String(targetOrganization.type || '').toUpperCase() === 'CLINIC'
         ? String(targetOrganization.originalId || '').trim()
         : '';
-      const member = await organizationMembership(req.user!.id, resolvedOrganizationId);
-      if (!member) return res.status(403).json({ ok: false, error: 'Вы не являетесь участником этой организации' });
-      if (String(member.role_key || '').toLowerCase().startsWith('platform_')) {
-        return res.status(403).json({ ok: false, error: 'Платформенная роль не управляет филиалами организации' });
-      }
-      const roleKey = String(member.role_key || '').toLowerCase();
-      const effectivePermissions = new Set(
-        req.user?.role === 'SUPERADMIN'
-          ? ['*']
-          : await resolveUserPermissions(req.user!.id, resolvedOrganizationId, roleKey),
-      );
-      const hasStaffRead = effectivePermissions.has('*')
-        || effectivePermissions.has('staff.read')
-        || effectivePermissions.has('staff.write')
-        || effectivePermissions.has('staff.manage');
-      const scopedRoleRows = await prisma.personRole.findMany({
-        where: {
-          scopeType: 'organization',
-          scopeId: resolvedOrganizationId,
-          person: { userId: req.user!.id, organizationId: resolvedOrganizationId },
-        },
-        select: { role: { select: { key: true } } },
-      });
-      const scopedRoleKeys = scopedRoleRows.map((row) => String(row.role.key || '').trim());
-      const hasOrganizationManagerRole = scopedRoleKeys.some(isOrganizationBranchManagerRole)
-        || isOrganizationBranchManagerRole(roleKey);
-      const hasOrganizationScopeRole = scopedRoleKeys.some(isOrganizationWidePartnerRoleKey);
-      // Org-scope finance/quality roles need the active branch directory to
-      // select a permitted branch. Owner/admin still require effective staff.read
-      // for organization-wide directory visibility; explicit DENY stays narrow.
-      const canReadAllBranches = req.user?.role === 'SUPERADMIN'
-        || (hasOrganizationManagerRole ? hasStaffRead : hasOrganizationScopeRole);
-      // JWT branchIds are only a context hint and can be stale after staff
-      // offboarding or branch unassignment. Resolve scoped access from the live
-      // Person → BranchMember graph on every directory request.
+      let canReadAllBranches = false;
       let assignedBranchIds: string[] = [];
-      if (!canReadAllBranches) {
-        const person = await organizationPerson(req.user!.id, resolvedOrganizationId);
-        if (person) {
-          const assignments = await prisma.$queryRaw<Array<{ branch_id: string }>>`
-            SELECT bm."branchId" AS branch_id
-            FROM "branch_members" bm
-            JOIN "branches" b ON b."id" = bm."branchId"
-            WHERE bm."personId" = ${person.id}
-              AND bm."active" = true
-              AND (
-                b."organization_id" = ${resolvedOrganizationId}
-                OR (
-                  ${Boolean(targetClinicId)}
-                  AND b."organization_id" IS NULL
-                  AND b."clinic_id" = ${targetClinicId}
-                )
-              )
-              AND b."active" = true
-          `;
-          assignedBranchIds = assignments.map((assignment) => assignment.branch_id);
+      if (targetClinicId) {
+        const clinicAccess = req.user?.role === 'SUPERADMIN'
+          ? { roleScope: 'ORGANIZATION' as const, branchId: null, allowedBranchIds: [], canManageBranches: true }
+          : await resolveClinicBranchAccess({
+              userId: req.user!.id,
+              clinicId: targetClinicId,
+              organizationId: resolvedOrganizationId,
+              role: String(req.user?.role || ''),
+              allowUnselectedBranchList: true,
+            });
+        if (!clinicAccess) return res.status(403).json({ ok: false, error: 'Нет действующего доступа к филиалам этой клиники' });
+        canReadAllBranches = req.user?.role === 'SUPERADMIN' || clinicAccess.roleScope === 'ORGANIZATION';
+        assignedBranchIds = clinicAccess.allowedBranchIds;
+      } else {
+        const member = await organizationMembership(req.user!.id, resolvedOrganizationId);
+        if (!member) return res.status(403).json({ ok: false, error: 'Вы не являетесь участником этой организации' });
+        if (String(member.role_key || '').toLowerCase().startsWith('platform_')) {
+          return res.status(403).json({ ok: false, error: 'Платформенная роль не управляет филиалами организации' });
         }
-        // Older ClinicMember rows can predate BranchMember synchronization.
-        // Include only their current branch when it still belongs to this exact
-        // canonical clinic and is active.
-        if (targetClinicId) {
-          const legacyAssignments = await prisma.$queryRaw<Array<{ branch_id: string }>>`
-            SELECT cm."branch_id" AS branch_id
-            FROM "clinic_members" cm
-            JOIN "branches" b ON b."id" = cm."branch_id"
-            WHERE cm."userId" = ${req.user!.id}
-              AND cm."clinicId" = ${targetClinicId}
-              AND cm."branch_id" IS NOT NULL
-              AND b."active" = true
-              AND (
-                b."organization_id" = ${resolvedOrganizationId}
-                OR (
-                  b."organization_id" IS NULL
-                  AND b."clinic_id" = ${targetClinicId}
-                )
-              )
-          `;
-          assignedBranchIds = Array.from(new Set([
-            ...assignedBranchIds,
-            ...legacyAssignments.map((assignment) => assignment.branch_id),
-          ]));
+        const roleKey = String(member.role_key || '').toLowerCase();
+        const effectivePermissions = new Set(
+          req.user?.role === 'SUPERADMIN'
+            ? ['*']
+            : await resolveUserPermissions(req.user!.id, resolvedOrganizationId, roleKey),
+        );
+        const hasStaffRead = effectivePermissions.has('*')
+          || effectivePermissions.has('staff.read')
+          || effectivePermissions.has('staff.write')
+          || effectivePermissions.has('staff.manage');
+        const scopedRoleRows = await prisma.personRole.findMany({
+          where: {
+            scopeType: 'organization',
+            scopeId: resolvedOrganizationId,
+            person: { userId: req.user!.id, organizationId: resolvedOrganizationId },
+          },
+          select: { role: { select: { key: true } } },
+        });
+        const scopedRoleKeys = scopedRoleRows.map((row) => String(row.role.key || '').trim());
+        const hasOrganizationManagerRole = scopedRoleKeys.some(isOrganizationBranchManagerRole)
+          || isOrganizationBranchManagerRole(roleKey);
+        const hasOrganizationScopeRole = scopedRoleKeys.some(isOrganizationWidePartnerRoleKey);
+        canReadAllBranches = req.user?.role === 'SUPERADMIN'
+          || (hasOrganizationManagerRole ? hasStaffRead : hasOrganizationScopeRole);
+
+        // Resolve scoped users through the current Person → BranchMember graph.
+        if (!canReadAllBranches) {
+          const person = await organizationPerson(req.user!.id, resolvedOrganizationId);
+          if (person) {
+            const assignments = await prisma.$queryRaw<Array<{ branch_id: string }>>`
+              SELECT bm."branchId" AS branch_id
+              FROM "branch_members" bm
+              JOIN "branches" b ON b."id" = bm."branchId"
+              WHERE bm."personId" = ${person.id}
+                AND bm."active" = true
+                AND b."organization_id" = ${resolvedOrganizationId}
+                AND b."active" = true
+            `;
+            assignedBranchIds = assignments.map((assignment) => assignment.branch_id);
+          }
         }
       }
       const rows = await prisma.$queryRaw<BranchRow[]>`
@@ -635,7 +684,7 @@ branchesRouter.post('/', enforceTargetClinicTrial, async (req: AuthRequest, res)
       if (targetType !== 'CLINIC' && clinicId) {
         return res.status(403).json({ ok: false, error: 'Нельзя смешивать клинический и партнёрский контексты' });
       }
-      const authz = await authorizeOrganizationBranch(req.user!.id, organizationId, { id: '', organization_id: organizationId, clinic_id: targetClinicId || null, code: '', name: '', city: null, address: null, phone: null, active: true, is_default: false, settings: null, created_at: new Date(), updated_at: new Date() }, true, false, req.user?.role === 'SUPERADMIN');
+      const authz = await authorizeOrganizationBranch(req.user!.id, organizationId, { id: '', organization_id: organizationId, clinic_id: targetClinicId || null, code: '', name: '', city: null, address: null, phone: null, active: true, is_default: false, settings: null, created_at: new Date(), updated_at: new Date() }, true, false, req.user?.role === 'SUPERADMIN', req.user?.role);
       if (!authz.allowed) return res.status(authz.status).json({ ok: false, error: authz.error });
       const branchClinicId = targetClinicId || '';
       const billingType = resolveBranchBillingOrganizationType(targetOrganization.type, targetOrganization.settings);
@@ -763,7 +812,7 @@ branchesRouter.patch('/:id', enforceTargetClinicTrial, async (req: AuthRequest, 
       const authz = await authorizeOrganizationBranch(req.user!.id, branch.organization_id, branch, true, false, req.user?.role === 'SUPERADMIN');
       if (!authz.allowed) return res.status(authz.status).json({ ok: false, error: authz.error });
     } else if (branch.clinic_id) {
-      const authz = await authorizeMemberBranch(req.user!.id, branch.clinic_id, branch, true, false, req.user?.role === 'SUPERADMIN');
+      const authz = await authorizeMemberBranch(req.user!.id, branch.clinic_id, branch, true, false, req.user?.role === 'SUPERADMIN', req.user?.role);
       if (!authz.allowed) return res.status(authz.status).json({ ok: false, error: authz.error });
     } else {
       return res.status(409).json({ ok: false, error: 'Филиал не связан с организацией' });
@@ -808,7 +857,7 @@ branchesRouter.post('/:id/workspace', async (req: AuthRequest, res) => {
     const authz = branch.organization_id && !branch.clinic_id
       ? await authorizeOrganizationBranchWorkspace(req.user!.id, branch.organization_id, branch)
       : branch.clinic_id
-        ? await authorizeMemberBranch(req.user!.id, branch.clinic_id, branch, false, false, req.user?.role === 'SUPERADMIN')
+        ? await authorizeMemberBranch(req.user!.id, branch.clinic_id, branch, false, false, req.user?.role === 'SUPERADMIN', req.user?.role)
         : { allowed: false, status: 404, error: 'Филиал не связан с организацией' };
     if (!authz.allowed) return res.status(authz.status).json({ ok: false, error: authz.error });
     if (!branch.active) return res.status(409).json({ ok: false, error: 'Архивный филиал нельзя открыть как рабочее пространство', code: 'BRANCH_ARCHIVED' });
@@ -825,8 +874,35 @@ branchesRouter.get('/:id/members', async (req: AuthRequest, res) => {
     const branch = await loadBranch(branchId);
     if (!branch) return res.status(404).json({ ok: false, error: 'Филиал не найден' });
     if (branch.clinic_id) {
-      const authz = await authorizeMemberBranch(req.user!.id, branch.clinic_id, branch, false, true, req.user?.role === 'SUPERADMIN');
+      const authz = await authorizeMemberBranch(req.user!.id, branch.clinic_id, branch, false, true, req.user?.role === 'SUPERADMIN', req.user?.role);
       if (!authz.allowed) return res.status(authz.status).json({ ok: false, error: authz.error });
+      const canonicalClinicId = await resolveOrganizationIdForClinic(branch.clinic_id);
+      if (canonicalClinicId) {
+        const rows = await prisma.$queryRaw<Array<{ id: string; user_id: string | null; full_name: string; email: string | null; roles: string }>>`
+          SELECT p."id", p."userId" AS user_id, p."fullName" AS full_name,
+            COALESCE(u."email", p."email") AS email,
+            STRING_AGG(DISTINCT r."key", ',') AS roles
+          FROM "branch_members" bm
+          JOIN "persons" p ON p."id" = bm."personId"
+          LEFT JOIN "users" u ON u."id" = p."userId"
+          JOIN "person_roles" pr ON pr."personId" = p."id"
+            AND pr."scopeType" = 'organization'
+            AND pr."scopeId" = ${canonicalClinicId}
+          JOIN "roles" r ON r."id" = pr."roleId"
+          WHERE bm."branchId" = ${branchId}
+            AND bm."active" = true
+          GROUP BY p."id", p."userId", p."fullName", u."email", p."email"
+          ORDER BY p."fullName"`;
+        return res.json({ ok: true, data: rows.map((row) => ({
+          id: row.id,
+          userId: row.user_id,
+          name: row.full_name,
+          email: row.email,
+          role: row.roles,
+          branchId,
+          active: true,
+        })) });
+      }
       const rows = await prisma.$queryRaw<Array<{ id:string; first_name:string|null; last_name:string|null; email:string|null; role:string; branch_id:string|null }>>`
         SELECT u."id", u."firstName" AS first_name, u."lastName" AS last_name, u."email", cm."role", cm."branch_id"
         FROM "clinic_members" cm JOIN "users" u ON u."id"=cm."userId"
@@ -861,11 +937,17 @@ branchesRouter.post('/:id/members/:userId', enforceTargetClinicTrial, async (req
     const branch=await loadBranch(branchId);
     if(!branch)return res.status(404).json({ok:false,error:'Филиал не найден'});
     if(branch.clinic_id){
-      const authz=await authorizeMemberBranch(req.user!.id,branch.clinic_id,branch,true,false,req.user?.role === 'SUPERADMIN');
+      const authz=await authorizeMemberBranch(req.user!.id,branch.clinic_id,branch,true,false,req.user?.role === 'SUPERADMIN', req.user?.role);
       if(!authz.allowed)return res.status(authz.status).json({ok:false,error:authz.error});
       if(!branch.active)return res.status(409).json({ok:false,error:'Нельзя назначать сотрудников в архивный филиал',code:'BRANCH_ARCHIVED'});
-      const target=await prisma.clinicMember.findUnique({where:{userId_clinicId:{userId,clinicId:branch.clinic_id}}});
-      if(!target)return res.status(404).json({ok:false,error:'Сотрудник не является участником клиники'});
+      const canonicalClinicId = await resolveOrganizationIdForClinic(branch.clinic_id);
+      if (canonicalClinicId) {
+        const targetPerson = await organizationPerson(userId, canonicalClinicId);
+        if (!targetPerson) return res.status(404).json({ ok: false, error: 'Пользователь не является участником этой организации' });
+      } else {
+        const target = await prisma.clinicMember.findUnique({ where: { userId_clinicId: { userId, clinicId: branch.clinic_id } } });
+        if (!target) return res.status(404).json({ ok: false, error: 'Сотрудник не является участником клиники' });
+      }
       const assigned = await syncClinicBranchAssignment(userId, branch.clinic_id, branchId, true);
       if (!assigned) return res.status(404).json({ok:false,error:'Не удалось назначить сотрудника в филиал'});
       await auditFromReq(req, { action: 'branch.member_assigned', entity: 'branch', entityId: branchId, details: { userId } });
@@ -892,13 +974,19 @@ branchesRouter.patch('/:id/members/:userId/status', enforceTargetClinicTrial, as
     const branch=await loadBranch(branchId);
     if(!branch)return res.status(404).json({ok:false,error:'Филиал не найден'});
     if(branch.clinic_id){
-      const authz=await authorizeMemberBranch(req.user!.id,branch.clinic_id,branch,true,false,req.user?.role === 'SUPERADMIN');
+      const authz=await authorizeMemberBranch(req.user!.id,branch.clinic_id,branch,true,false,req.user?.role === 'SUPERADMIN', req.user?.role);
       if(!authz.allowed)return res.status(authz.status).json({ok:false,error:authz.error});
       if (active && !branch.active)return res.status(409).json({ok:false,error:'Нельзя включить сотрудника в архивном филиале',code:'BRANCH_ARCHIVED'});
-      const target=await prisma.clinicMember.findUnique({where:{userId_clinicId:{userId,clinicId:branch.clinic_id}}});
-      if(!target) return res.status(404).json({ok:false,error:'Сотрудник не найден в клинике'});
-      if(!active && target.branchId !== branchId) return res.status(404).json({ok:false,error:'Сотрудник не закреплён за этим филиалом'});
-      if(active && target.branchId && target.branchId !== branchId) return res.status(409).json({ok:false,error:'Сотрудник уже закреплён за другим филиалом',code:'BRANCH_MEMBER_ASSIGNED_ELSEWHERE'});
+      const canonicalClinicId = await resolveOrganizationIdForClinic(branch.clinic_id);
+      if (canonicalClinicId) {
+        const targetPerson = await organizationPerson(userId, canonicalClinicId);
+        if (!targetPerson) return res.status(404).json({ ok: false, error: 'Пользователь не является участником этой организации' });
+      } else {
+        const target = await prisma.clinicMember.findUnique({ where: { userId_clinicId: { userId, clinicId: branch.clinic_id } } });
+        if (!target) return res.status(404).json({ ok: false, error: 'Сотрудник не найден в клинике' });
+        if (!active && target.branchId !== branchId) return res.status(404).json({ ok: false, error: 'Сотрудник не закреплён за этим филиалом' });
+        if (active && target.branchId && target.branchId !== branchId) return res.status(409).json({ ok: false, error: 'Сотрудник уже закреплён за другим филиалом', code: 'BRANCH_MEMBER_ASSIGNED_ELSEWHERE' });
+      }
       const changed = await syncClinicBranchAssignment(userId, branch.clinic_id, branchId, active);
       if (!changed) return res.status(404).json({ok:false,error:'Сотрудник не закреплён за этим филиалом'});
       await auditFromReq(req,{action:active?'branch.member_enabled':'branch.member_disabled',entity:'branch',entityId:branchId,details:{userId,active}});
@@ -922,7 +1010,7 @@ branchesRouter.delete('/:id/members/:userId', enforceTargetClinicTrial, async (r
     const branch=await loadBranch(branchId);
     if(!branch)return res.status(404).json({ok:false,error:'Филиал не найден'});
     if(branch.clinic_id){
-      const authz=await authorizeMemberBranch(req.user!.id,branch.clinic_id,branch,true,false,req.user?.role === 'SUPERADMIN');
+      const authz=await authorizeMemberBranch(req.user!.id,branch.clinic_id,branch,true,false,req.user?.role === 'SUPERADMIN', req.user?.role);
       if(!authz.allowed)return res.status(authz.status).json({ok:false,error:authz.error});
       const removed = await syncClinicBranchAssignment(userId, branch.clinic_id, branchId, false);
       if (!removed) return res.status(404).json({ok:false,error:'Сотрудник не закреплён за этим филиалом'});
@@ -954,7 +1042,7 @@ branchesRouter.post('/:id/default', enforceTargetClinicTrial, async (req: AuthRe
         await tx.$executeRaw`UPDATE "branches" SET "isDefault" = true, "updated_at" = CURRENT_TIMESTAMP WHERE "id" = ${branchId}`;
       });
     } else if (branch.clinic_id) {
-      const authz = await authorizeMemberBranch(req.user!.id, branch.clinic_id, branch, true, false, req.user?.role === 'SUPERADMIN');
+      const authz = await authorizeMemberBranch(req.user!.id, branch.clinic_id, branch, true, false, req.user?.role === 'SUPERADMIN', req.user?.role);
       if (!authz.allowed) return res.status(authz.status).json({ ok: false, error: authz.error });
       if (!branch.active) return res.status(409).json({ ok: false, error: 'Архивный филиал нельзя назначить основным', code: 'BRANCH_ARCHIVED' });
       await prisma.$transaction(async tx => {

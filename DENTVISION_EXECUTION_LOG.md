@@ -4049,3 +4049,17 @@ PR #372 / branch `audit/commercial-readiness-20261219`.
 - Workspace hint selection now reads the canonical Clinic role registry as well as partner roles. Clinic manager/cashier/receptionist roles require real BranchMember selection; clinic accountant/owner remain organization scope; doctor/assistant remain assigned scope.
 - IAM fallback context rebuilding now recognizes canonical clinic role keys, preserving the same branch selection behavior as the primary context builder.
 - Source-level regression coverage added; tests/build/CI not run.
+
+
+## 2026-12-20 — Canonical Clinic branch route authority
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- Canonical Clinic branch operations now use `resolveClinicBranchAccess`, which validates the exact canonical Organization, active PersonRole, effective role and current BranchMember assignment. Legacy `ClinicMember` is used only if no canonical Organization exists.
+- Branch-level authorization distinguishes scope from mutation capability: owner/director/admin may administer branches; accountant may access organization-level billing where `billing.read` permits, but cannot mutate branches or team assignments.
+- Branch workspace and team-roster authorization receive the caller's effective role. Canonical team roster reads join active organization PersonRole rows with BranchMember and display all canonical role keys.
+- Canonical Clinic assignment and status routes accept an active Person-only employee; they do not require a redundant legacy ClinicMember row. Dual-write synchronization remains when a legacy row exists.
+- Canonical Clinic branch directory now resolves clinic role scopes, including multiple BranchMember assignments, while legacy clinic directory continues on its compatibility path.
+- Explicit `clinicId` directory requests resolve only to their matching canonical Organization when one exists.
+- Billing quote now uses organization scope plus effective billing permission, not an Owner/Admin name check. This does not grant team or branch mutation capability.
+- Added source-contract coverage. Runtime tests/build/CI have not been executed.
