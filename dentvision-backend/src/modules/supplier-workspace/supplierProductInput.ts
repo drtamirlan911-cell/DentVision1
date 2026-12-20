@@ -73,7 +73,7 @@ function readOptionalText(
   if (raw === null) return { ok: true, value: null };
   if (typeof raw !== 'string') return { ok: false };
   const normalized = raw.trim();
-  if (normalized.length > maxLength) return { ok: false };
+  if (normalized.length > maxLength || hasControlCharacters(normalized)) return { ok: false };
   return { ok: true, value: normalized || null };
 }
 
