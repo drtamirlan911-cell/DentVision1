@@ -34,8 +34,9 @@ describe('supplier team member removal contract', () => {
     expect(transaction).toContain('role: target.role');
     expect(transaction).toContain('tx.branchMember.deleteMany');
     expect(transaction).toContain('tx.personRole.deleteMany');
-    expect(transaction).toContain('tx.personPermissionOverride.deleteMany');
-    expect(transaction).toContain("scopeType: 'organization'");
+    expect(transaction).toContain('tx.personPermissionOverride.updateMany');
+    expect(transaction).toContain("scopeType: 'organization', scopeId: req.user!.organizationId");
+    expect(transaction).toContain('data: { expiresAt: new Date() }');
     expect(transaction).toContain("action: 'supplier.member_removed'");
     expect(transaction).toContain('removedRole: target.role');
   });
