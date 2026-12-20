@@ -73,6 +73,12 @@ describe('supplier product write validation', () => {
     expect(parseSupplierProductInput({ imageUrl: `data:image/png;base64,${oversized}` }, 'update').ok).toBe(false);
   });
 
+  it('rejects control characters in supplier-controlled text', () => {
+    const invalidText = `Dental${String.fromCharCode(0, 31, 127)}Supply`;
+    expect(parseSupplierProductInput({ name: invalidText, price: 100 }, 'create').ok).toBe(false);
+    expect(parseSupplierProductInput({ description: invalidText }, 'update').ok).toBe(false);
+  });
+
   it('rejects overlong text instead of truncating catalogue data', () => {
     expect(parseSupplierProductInput({ description: 'x'.repeat(5001) }, 'update').ok).toBe(false);
     expect(parseSupplierProductInput({ name: 'x'.repeat(201), price: 100 }, 'create').ok).toBe(false);
