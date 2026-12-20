@@ -1,5 +1,5 @@
 import prisma from './prisma.js';
-import { permissionKeysBlockedBy, permissionsForRole } from './permissions.js';
+import { permissionKeysBlockedBy, permissionsForRole, permissionsSatisfy } from './permissions.js';
 
 export interface ResolvedPermissionPolicy {
   permissions: string[];
@@ -14,12 +14,7 @@ export interface ScopedPermissionOverrides {
 }
 
 function permissionKeySatisfiedBy(grantedKey: string, requiredKey: string): boolean {
-  if (grantedKey === requiredKey) return true;
-  const [grantedDomain, grantedAction, grantedExtra] = grantedKey.split('.');
-  const [requiredDomain, requiredAction, requiredExtra] = requiredKey.split('.');
-  if (!grantedDomain || !grantedAction || grantedExtra || !requiredDomain || !requiredAction || requiredExtra) return false;
-  return grantedDomain === requiredDomain
-    && (ACTIONS_SATISFYING[requiredAction] || [requiredAction]).includes(grantedAction);
+  return permissionsSatisfy(new Set([grantedKey]), requiredKey);
 }
 
 export function permissionAllowedWithOverrides(
