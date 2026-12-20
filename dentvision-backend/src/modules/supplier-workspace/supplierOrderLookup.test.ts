@@ -12,7 +12,8 @@ describe('supplier order candidate lookup', () => {
     expect(query.sql).toContain('line.value->>\'supplier_id\'');
     expect(query.sql).toContain('line.value->>\'supplierId\'');
     expect(query.sql).toContain('ORDER BY o."createdAt" DESC');
-    expect(query.sql).toContain('LIMIT 200');
+    expect(query.sql).toContain('LIMIT ?');
+    expect(query.values).toContain(200);
     expect(query.values).toContain('supplier-a');
     expect(query.values).toContain('product-a');
     expect(query.values).toContain('product-b');
