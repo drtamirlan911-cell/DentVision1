@@ -5,6 +5,7 @@ import { loadClinicAccess, blockClinicWrites } from '../../middleware/planGate.j
 import type { AuthRequest } from '../../types/index.js';
 import { uid } from '../../lib/helpers.js';
 import { authorizeBranchScope } from '../../lib/branchAuthorization.js';
+import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
 import type { RoleScope } from '../../lib/roleAccessRegistry.js';
 import { resolveOrganizationIdForClinic } from '../../lib/orgContext.js';
 import { canCreateClinicBranch, isBranchBillingOrganizationType, quoteBranchSubscription, resolveBranchBillingOrganizationType } from '../finance/branchBillingPolicy.js';
@@ -176,21 +177,61 @@ async function authorizeOrganizationBranch(
   if (branch.organization_id && branch.organization_id !== organizationId) return { allowed: false as const, status: 403, error: 'Филиал принадлежит другой организации' };
   const member = await organizationMembership(userId, organizationId);
   if (!member) return { allowed: false as const, status: 403, error: 'Вы не являетесь участником этой организации' };
-  const role = String(member.role_key || '').toLowerCase();
-  if (!isOrganizationBranchManagerRole(role)) {
-    return { allowed: false as const, status: 403, error: 'Только Руководитель или Администратор может управлять филиалами' };
-  }
+  const role = String(member.role_key || '').trim().toLowerCase();
+  const isOrganizationManager = isOrganizationBranchManagerRole(role);
 
   // Resolve the active organization's effective policy so a personal DENY wins
-  // over inherited owner/admin rights. Role names alone are not mutation grants.
+  // over inherited role grants. A branch-scoped manager may read only the exact
+  // branch they are currently assigned to; it never grants organization-wide
+  // inventory or any branch/team mutation capability.
   const permissions = new Set(isSuperadmin ? ['*'] : await resolveUserPermissions(userId, organizationId, role));
   const hasStaffWrite = permissions.has('staff.write') || permissions.has('staff.manage') || permissions.has('*');
   const hasStaffRead = permissions.has('staff.read') || hasStaffWrite;
-  if (mutation && !hasStaffWrite) {
-    return { allowed: false as const, status: 403, error: 'Нет эффективного разрешения staff.write для изменения филиалов и назначений' };
+
+  if (mutation) {
+    if (!isOrganizationManager) {
+      return { allowed: false as const, status: 403, error: 'Управление филиалами и назначениями доступно только владельцу или администратору организации' };
+    }
+    if (!hasStaffWrite) {
+      return { allowed: false as const, status: 403, error: 'Нет эффективного разрешения staff.write для изменения филиалов и назначений' };
+    }
+    return { allowed: true as const, member };
   }
-  if (requireStaffRead && !hasStaffRead) {
-    return { allowed: false as const, status: 403, error: 'Нет эффективного разрешения staff.read для просмотра состава филиала' };
+
+  if (requireStaffRead) {
+    if (!hasStaffRead) {
+      return { allowed: false as const, status: 403, error: 'Нет эффективного разрешения staff.read для просмотра состава филиала' };
+    }
+    if (isOrganizationManager || isSuperadmin) {
+      return { allowed: true as const, member };
+    }
+
+    const roleDefinition = PARTNER_ROLE_BY_KEY[role.replace(/\\./g, '_').toUpperCase()];
+    if (roleDefinition?.defaultScope !== 'BRANCH') {
+      return { allowed: false as const, status: 403, error: 'Просмотр состава доступен только в пределах назначенного филиала' };
+    }
+
+    const person = await organizationPerson(userId, organizationId);
+    if (!person) {
+      return { allowed: false as const, status: 403, error: 'Не найдена активная роль сотрудника в организации' };
+    }
+    const assignment = await prisma.branchMember.findFirst({
+      where: {
+        personId: person.id,
+        branchId: branch.id,
+        active: true,
+        branch: { is: { organizationId, active: true } },
+      },
+      select: { id: true },
+    });
+    if (!assignment) {
+      return { allowed: false as const, status: 403, error: 'Нет действующего назначения в этот филиал' };
+    }
+    return { allowed: true as const, member };
+  }
+
+  if (!isOrganizationManager) {
+    return { allowed: false as const, status: 403, error: 'Управление филиалами доступно только владельцу или администратору организации' };
   }
   return { allowed: true as const, member };
 }

@@ -76,6 +76,19 @@ describe('branch route authorization contract', () => {
     expect(route).toContain('branch.organization_id, branch, false, true');
     expect(route).toContain('branch.clinic_id, branch, false, true');
   });
+  it('allows branch-scoped managers to read only their assigned branch roster', () => {
+    const start = source.indexOf('async function authorizeOrganizationBranch');
+    const end = source.indexOf('async function organizationPerson', start);
+    const helper = source.slice(start, end);
+    expect(helper).toContain("roleDefinition?.defaultScope !== 'BRANCH'");
+    expect(helper).toContain("permissions.has('staff.read')");
+    expect(helper).toContain('branchId: branch.id');
+    expect(helper).toContain("branch: { is: { organizationId, active: true } }");
+    expect(helper).toContain('if (mutation)');
+    expect(helper).toContain("if (!isOrganizationManager)");
+    expect(helper).toContain("Нет эффективного разрешения staff.write");
+  });
+
   it('requires a live organization-scoped role before partner branch assignment or roster disclosure', () => {
     const helperStart = source.indexOf('async function organizationPerson');
     const helperEnd = source.indexOf('async function syncClinicBranchAssignment', helperStart);

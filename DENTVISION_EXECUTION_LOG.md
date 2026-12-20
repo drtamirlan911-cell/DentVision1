@@ -3945,3 +3945,13 @@ PR #372 / branch `audit/commercial-readiness-20261219`.
 - The lookup is constrained to the requested canonical organization and only active branches. Revoked branch assignments and offboarded organization members no longer remain visible merely because the caller still holds an unexpired token containing an old branch ID.
 - Organization-wide branch managers retain their effective `staff.read` visibility; scoped users remain restricted to current branch assignments. No change to the explicit Super Admin policy.
 - Updated route contract coverage. Tests/CI remain deferred to the consolidated verification stage.
+
+
+## 2026-12-20 — Branch-scoped staff roster read access
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- Separated organization-wide branch administration from branch-scoped staff visibility. A partner role whose canonical registry scope is `BRANCH` and whose effective organization policy grants `staff.read` may now read the staff roster only for a branch with a live active `BranchMember` assignment in that exact organization.
+- The exact branch is revalidated server-side through the current Person → BranchMember relationship and an active branch relation; stale JWT branch hints are not trusted.
+- Creating/updating/archiving branches, changing the default branch, and assigning/enabling/disabling/removing members remain restricted to organization owner/admin plus effective `staff.write` or `staff.manage`. Non-branch partner roles and roles without effective `staff.read` remain denied.
+- Added route-level contract coverage. Runtime tests and CI are still deferred to the consolidated verification block.
