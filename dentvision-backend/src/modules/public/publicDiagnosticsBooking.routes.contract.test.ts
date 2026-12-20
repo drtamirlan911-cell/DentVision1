@@ -36,7 +36,7 @@ describe('independent diagnostic-center booking access contract', () => {
     const start = source.indexOf("publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings'");
     const end = source.indexOf("publicDiagnosticsBookingRouter.patch('/diagnostics/center/:centerId/bookings/:id'", start);
     const route = source.slice(start, end);
-    expect(route).toContain("access.permissions.includes('diagnostics.read')");
+    expect(route).toContain('hasCenterBookingClinicalReadAccess(access)');
     expect(route).toContain('hasCenterBookingFinanceReadAccess(access)');
     expect(route).toContain('price: canReadFinance ? booking.study.price : null');
     expect(route).toContain('!canReadFinance || booking.priceMinorSnapshot == null');
