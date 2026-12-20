@@ -51,14 +51,19 @@ export function requireSupplierWorkspacePermission(permission: SupplierWorkspace
       }
 
       const activeOrganizationId = String(req.user?.organizationId || '').trim();
+      let organization = activeOrganizationId
+        ? await prisma.organization.findUnique({
+            where: { id: activeOrganizationId },
+            select: { id: true, type: true, originalType: true, originalId: true, archivedAt: true },
+          })
+        : await prisma.organization.findFirst({
+            where: { type: 'SUPPLIER_COMPANY', originalType: 'Supplier', originalId: supplierId },
+            select: { id: true, type: true, originalType: true, originalId: true, archivedAt: true },
+          });
+
       let overrides = { allowed: [] as string[], denied: [] as string[] };
-      if (activeOrganizationId) {
-        const organization = await prisma.organization.findUnique({
-          where: { id: activeOrganizationId },
-          select: { id: true, type: true, originalType: true, originalId: true, archivedAt: true },
-        });
-        if (!organization
-          || organization.archivedAt
+      if (organization) {
+        if (organization.archivedAt
           || String(organization.type || '').toUpperCase() !== 'SUPPLIER_COMPANY'
           || String(organization.originalType || '').toLowerCase() !== 'supplier'
           || organization.originalId !== supplierId) {
@@ -69,6 +74,12 @@ export function requireSupplierWorkspacePermission(permission: SupplierWorkspace
           } satisfies ApiResponse);
         }
         overrides = await resolveUserPermissionOverrides(userId, organization.id);
+      } else if (activeOrganizationId) {
+        return res.status(403).json({
+          ok: false,
+          error: 'Активный контекст не соответствует компании поставщика',
+          code: 'SUPPLIER_CONTEXT_MISMATCH',
+        } satisfies ApiResponse);
       }
 
       if (!canSupplierWorkspacePermission(membership.role, permission, overrides)) {
