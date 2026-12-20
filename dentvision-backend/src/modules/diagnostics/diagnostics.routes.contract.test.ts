@@ -263,6 +263,7 @@ describe('diagnostics route contract', () => {
       source.indexOf("const DIAGNOSTIC_MODALITY_KINDS"),
     );
     expect((labPricingSection.match(/if \(!\(await canManagePartnerCatalog\(req\.user\)\)\)/g) || [])).toHaveLength(2);
+    expect(source).toContain("hasPartnerScopedPermission(user, 'lab.write')");
 
     const billingSection = source.slice(source.indexOf("diagnosticsRouter.post('/referrals/:id/mark-paid'"), source.indexOf("diagnosticsRouter.delete('/referrals/:id'"));
     // Center collection uses the center's effective diagnostics/billing policy;
@@ -435,7 +436,7 @@ describe('diagnostics route contract', () => {
     const worklistModalityStart = source.indexOf("diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/modality'");
     const worklistModalityEnd = source.indexOf("diagnosticsRouter.get('/centers/:id/modalities'", worklistModalityStart);
     const worklistModalityRoute = source.slice(worklistModalityStart, worklistModalityEnd);
-    expect(worklistModalityRoute).toContain("centerAccess.permissions.includes('diagnostics.write')");
+    expect(worklistModalityRoute).toContain('hasCenterBookingWriteAccess(centerAccess)');
     expect(worklistModalityRoute).toContain('hasPartnerManagementSuffix(worklistManagerRoles, false)');
 
     const paymentStart = source.indexOf("diagnosticsRouter.post('/centers/:id/cashier/collect'");
