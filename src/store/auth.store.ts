@@ -130,6 +130,7 @@ export interface WorkspaceContext {
   branchId?: string;
   branchName?: string;
   branchCode?: string | null;
+  branchSelectionRequired?: boolean;
   clinic?: unknown; supplier?: unknown; academy?: unknown;
 }
 

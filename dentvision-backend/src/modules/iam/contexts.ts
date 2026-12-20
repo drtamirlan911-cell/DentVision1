@@ -61,6 +61,7 @@ export interface WorkspaceContext {
   branchId?: string;
   branchName?: string;
   branchCode?: string;
+  branchSelectionRequired?: boolean;
   name: string;
   roleKey: string;
   roleLabel: string;
@@ -113,7 +114,10 @@ export function attachWorkspaceBranchHints(
     const activeBranchMatchesOrganization = activeBranch?.organizationId === context.organizationId;
 
     if (shouldAttachMemberPartnerBranchHint(context.roleKey)) {
-      if (activeBranchMatchesOrganization) next.branchId = activeBranchId;
+      if (activeBranchMatchesOrganization) {
+        next.branchId = activeBranchId;
+        delete next.branchSelectionRequired;
+      }
     } else if (!shouldAttachDefaultPartnerBranchHint(context.roleKey)) {
       delete next.branchId;
     } else if (isActiveOrganization) {
@@ -464,12 +468,19 @@ export function buildWorkspaceContexts(sources: ContextSources): WorkspaceContex
       ...canonicalRoleKeys,
     ].filter((key): key is string => Boolean(key)))).join(',') || p.personType.toLowerCase();
 
-    const memberBranchId = shouldAttachMemberPartnerBranchHint(roleKey)
-      ? (p.branchMemberships || []).find((membership) =>
-          membership.branch?.active !== false &&
-          membership.branch?.organizationId === org.id,
-        )?.branchId
-      : undefined;
+    const activeMemberBranchIds = shouldAttachMemberPartnerBranchHint(roleKey)
+      ? Array.from(new Set((p.branchMemberships || [])
+          .filter((membership) =>
+            membership.branch?.active !== false &&
+            membership.branch?.organizationId === org.id,
+          )
+          .map((membership) => membership.branchId)))
+      : [];
+    // A single assignment is an unambiguous default. Multiple or zero
+    // assignments require an explicit user choice before entering the workspace.
+    const memberBranchId = activeMemberBranchIds.length === 1 ? activeMemberBranchIds[0] : undefined;
+    const branchSelectionRequired = shouldAttachMemberPartnerBranchHint(roleKey)
+      && activeMemberBranchIds.length !== 1;
 
     putCanonical({
       id: `${scopeType}:${entityId}`,
@@ -477,6 +488,7 @@ export function buildWorkspaceContexts(sources: ContextSources): WorkspaceContex
       scopeId: entityId,
       organizationId: org.id,
       ...(memberBranchId ? { branchId: memberBranchId } : {}),
+      ...(branchSelectionRequired ? { branchSelectionRequired: true } : {}),
       name: org.name,
       roleKey,
       roleLabel: roleLabelFor(roleKey),

@@ -60,6 +60,27 @@ describe('workspace branch display hints', () => {
     expect(contexts[0]).toMatchObject({ branchId: 'branch-default', branchName: 'Центральный', branchCode: 'CTR' });
   });
 
+  it('clears a pending branch selection once the authenticated token names a valid branch', () => {
+    const pending = {
+      id: 'DIAGNOSTIC_CENTER:center-1',
+      scopeType: 'DIAGNOSTIC_CENTER' as const,
+      scopeId: 'center-1',
+      organizationId: 'center-org',
+      name: 'Center',
+      roleKey: 'diagnostic_operator',
+      roleLabel: 'Оператор',
+      branchSelectionRequired: true,
+    };
+    const contexts = attachWorkspaceBranchHints(
+      [pending],
+      [{ organizationId: 'center-org', branchId: 'branch-b', branchName: 'Северный участок', isDefault: false }],
+      { organizationId: 'center-org', branchId: 'branch-b' },
+    );
+
+    expect(contexts[0]).toMatchObject({ branchId: 'branch-b', branchName: 'Северный участок' });
+    expect(contexts[0].branchSelectionRequired).toBeUndefined();
+  });
+
   it('keeps branch-scoped partner users on an actually assigned branch', () => {
     const technician = {
       id: 'LABORATORY:lab-1',
@@ -124,6 +145,41 @@ describe('branch-scoped partner workspace contexts', () => {
 
     expect(contexts).toHaveLength(1);
     expect(contexts[0].branchId).toBe('assigned-branch');
+  });
+
+  it('requires explicit branch selection when a branch-scoped role has multiple active assignments', () => {
+    const contexts = buildWorkspaceContexts({
+      ...empty,
+      persons: [{
+        id: 'center-person',
+        personType: 'OPERATOR',
+        organization: { id: 'center-org', name: 'Center', type: 'DIAGNOSTIC_CENTER', originalId: 'center-1' },
+        personRoles: [{ scopeType: 'organization', scopeId: 'center-org', role: { key: 'diagnostic_operator' } }],
+        branchMemberships: [
+          { branchId: 'branch-a', branch: { organizationId: 'center-org', active: true } },
+          { branchId: 'branch-b', branch: { organizationId: 'center-org', active: true } },
+        ],
+      }],
+    });
+
+    expect(contexts[0].branchId).toBeUndefined();
+    expect(contexts[0].branchSelectionRequired).toBe(true);
+  });
+
+  it('requires branch assignment rather than inventing a workspace branch when no assignment exists', () => {
+    const contexts = buildWorkspaceContexts({
+      ...empty,
+      persons: [{
+        id: 'center-person',
+        personType: 'OPERATOR',
+        organization: { id: 'center-org', name: 'Center', type: 'DIAGNOSTIC_CENTER', originalId: 'center-1' },
+        personRoles: [{ scopeType: 'organization', scopeId: 'center-org', role: { key: 'diagnostic_operator' } }],
+        branchMemberships: [],
+      }],
+    });
+
+    expect(contexts[0].branchId).toBeUndefined();
+    expect(contexts[0].branchSelectionRequired).toBe(true);
   });
 
   it('does not invent a branch for a branch-scoped role without membership', () => {

@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+describe('WorkspaceSwitcher multi-branch entry flow', () => {
+  const source = readFileSync(resolve(process.cwd(), 'src/components/WorkspaceSwitcher.tsx'), 'utf8')
+
+  it('loads branch choices for a pending workspace before switching the active token', () => {
+    expect(source).toContain('const branchWorkspace = pendingWorkspace || current')
+    expect(source).toContain('enabled: Boolean(branchWorkspace && isAuthenticated && open && (branchListOpen || pendingWorkspace))')
+    expect(source).toContain('if (ws.branchSelectionRequired && !ws.branchId)')
+    expect(source).toContain('setPendingWorkspace(ws)')
+    expect(source).toContain('const selected = { ...targetWorkspace, branchId: branch.id, branchSelectionRequired: false }')
+  })
+
+  it('does not replace the active workspace until the user selects a permitted branch', () => {
+    const start = source.indexOf('const pick = async')
+    const end = source.indexOf('const pickBranch = async', start)
+    const pick = source.slice(start, end)
+    expect(pick).toContain('setPendingWorkspace(ws)')
+    expect(pick).not.toContain('switchWorkspace(ws)')
+    expect(source).toContain('const targetWorkspace = pendingWorkspace || current')
+  })
+
+  it('shows an explicit offboarding/assignment message when there are no active branches', () => {
+    expect(source).toContain('Нет действующих назначений. Обратитесь к администратору организации.')
+  })
+})

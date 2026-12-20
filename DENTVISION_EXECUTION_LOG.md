@@ -4016,3 +4016,14 @@ PR #372 / branch `audit/commercial-readiness-20261219`.
 - A mixed-role user with at least one canonical `BRANCH` role and effective `staff.read` can read only the exact branch where a live active BranchMember assignment exists. An organization owner/admin role remains organization-wide. Mutations still require owner/admin plus effective staff.write/staff.manage.
 - Permission resolution continues to use the existing scoped resolver, preserving DENY precedence. This change only makes scope resolution cumulative; it does not create new permissions.
 - Added regression source-contract coverage. Tests/build/CI remain deferred.
+
+
+## 2026-12-20 — Explicit branch selection for multi-branch partner roles
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- The IAM workspace context read model no longer attaches an arbitrary first BranchMember to a branch-scoped partner role. Exactly one active assignment is an unambiguous hint; zero or multiple assignments set `branchSelectionRequired`.
+- An existing authenticated branch selection remains authoritative and clears the pending-selection marker only when the selected active branch belongs to the same organization.
+- WorkspaceSwitcher now loads the selected target organization's branch directory when a context requires explicit selection. It does not replace the current token or workspace until the user selects a currently permitted branch.
+- The same branch picker handles no-assignment cases with an actionable message instead of making a blind switch request or displaying an arbitrary branch. After selection it switches context, updates the workspace cache and navigates to the target workspace.
+- Added context-builder and frontend contract coverage for zero, one and multiple branch assignments. Tests/build/CI remain deferred to the consolidated verification stage.
