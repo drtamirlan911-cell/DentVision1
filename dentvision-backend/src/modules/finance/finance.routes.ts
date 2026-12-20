@@ -6,6 +6,8 @@ import { authenticate } from '../../middleware/auth.js';
 import { loadClinicAccess, blockClinicWrites } from '../../middleware/planGate.js';
 import { requirePermission } from '../../middleware/rbac.js';
 import { serializeBigInt, parseTengeToMinor } from '../../lib/money.js';
+import { resolveUserPermissionPolicy } from '../../lib/resolvePermissions.js';
+import { permissionsSatisfy } from '../../lib/permissions.js';
 import type { ExpenseCategory } from '@prisma/client';
 import { getOrCreateWallet, recordSale, ledgerNetBalance } from './finance.service.js';
 import { reconcilePartnerEconomics, getPartnerEconomicsTransparency, buildPartnerEconomicsDashboard, PARTNER_VERTICALS, type PartnerVertical } from './partner-economics.service.js';
@@ -230,24 +232,17 @@ financeRouter.get('/ledger/health', requirePermission('finance.manage'), async (
 
 
 async function hasPartnerFinanceReadPermission(userId: string, organizationId: string): Promise<boolean> {
-  const memberships = await prisma.personRole.findMany({
-    where: {
-      scopeType: 'organization',
-      scopeId: organizationId,
-      person: { userId, organizationId },
-    },
-    select: {
-      role: {
-        select: {
-          permissions: { select: { permission: { select: { key: true } } } },
-        },
-      },
-    },
-  });
-  const allowed = new Set(['finance.read', 'finance.manage', 'billing.read', 'billing.manage']);
-  return memberships.some((membership) =>
-    membership.role.permissions.some((item) => allowed.has(item.permission.key)),
-  );
+  const policy = await resolveUserPermissionPolicy(userId, organizationId);
+  const permissions = new Set(policy.permissions.map((key) => String(key || '').trim()));
+  const denied = new Set(policy.denied.map((key) => String(key || '').trim()));
+
+  // A personal DENY must suppress an inherited role grant, including a
+  // billing.manage grant. Higher grants may satisfy billing.read, but a
+  // specific billing.read DENY always wins. Keep finance.read as a legacy
+  // compatibility key during partner-role migration.
+  if (denied.has('billing.read') || denied.has('finance.read')) return false;
+  return permissionsSatisfy(permissions, 'billing.read')
+    || permissionsSatisfy(permissions, 'finance.read');
 }
 
 /** Partner owners/finance roles can read only invoices for their active organization. */
