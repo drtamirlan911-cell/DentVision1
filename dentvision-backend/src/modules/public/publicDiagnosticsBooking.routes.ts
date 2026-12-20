@@ -626,7 +626,8 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
     const canReadFinance = hasCenterBookingFinanceReadAccess(access);
     const canManageBilling = hasCenterBookingFinanceManageAccess(access);
     const canManageBookings = access.scope !== 'assigned' && hasCenterBookingWriteAccess(access);
-    const canReadClinicalDetail = canReadDiagnosticCenterClinicalDetail(access.roleKeys);
+    const canReadClinicalDetail = canReadDiagnosticCenterClinicalDetail(access.roleKeys)
+      && (access.permissions.includes('diagnostics.read') || access.permissions.includes('*'));
     const canManageAssignments = canManageDiagnosticEncounterAssignments(access.roleKeys) && canManageBookings;
     // Finance-only users see only direct customer bookings. Referral records
     // can contain wider clinic/patient context and are outside their remit.
@@ -748,6 +749,10 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
         patientPhone: null,
         notes: null,
       } : {}),
+      study: booking.study ? {
+        ...booking.study,
+        price: canReadFinance ? booking.study.price : null,
+      } : null,
       encounter: booking.encounter ? {
         ...booking.encounter,
         result: booking.encounter.result
@@ -762,7 +767,9 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
           && access.permissions.includes('diagnostics.write'),
         ),
       } : null,
-      priceMinorSnapshot: booking.priceMinorSnapshot == null ? null : booking.priceMinorSnapshot.toString(),
+      priceMinorSnapshot: !canReadFinance || booking.priceMinorSnapshot == null
+        ? null
+        : booking.priceMinorSnapshot.toString(),
       payment: canReadFinance ? latestPaymentByBooking.get(booking.id) || null : null,
     }));
 
