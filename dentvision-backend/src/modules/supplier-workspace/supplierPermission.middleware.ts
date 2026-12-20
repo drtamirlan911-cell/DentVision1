@@ -51,7 +51,7 @@ export function requireSupplierWorkspacePermission(permission: SupplierWorkspace
       }
 
       const activeOrganizationId = String(req.user?.organizationId || '').trim();
-      let organization = activeOrganizationId
+      const organization = activeOrganizationId
         ? await prisma.organization.findUnique({
             where: { id: activeOrganizationId },
             select: { id: true, type: true, originalType: true, originalId: true, archivedAt: true },
