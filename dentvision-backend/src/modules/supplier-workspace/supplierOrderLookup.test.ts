@@ -17,7 +17,7 @@ describe('supplier order candidate lookup', () => {
     expect(query.values).toContain('supplier-a');
     expect(query.values).toContain('product-a');
     expect(query.values).toContain('product-b');
-    expect(query.sql.indexOf('WHERE EXISTS')).toBeLessThan(query.sql.indexOf('LIMIT 200'));
+    expect(query.sql.indexOf('WHERE EXISTS')).toBeLessThan(query.sql.indexOf('LIMIT ?'));
   });
 
   it('preserves legacy seller ownership without overriding explicit line snapshots', () => {
