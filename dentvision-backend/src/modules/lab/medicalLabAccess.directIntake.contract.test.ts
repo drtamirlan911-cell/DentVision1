@@ -62,7 +62,7 @@ describe('medical laboratory direct-intake route contract', () => {
     expect(detailRoute).toContain("status: { in: ['pending', 'paid', 'refunded'] }");
     expect(detailRoute).toContain('amountMinor: currentPayment.amount.toString()');
     expect(detailRoute).toContain("typeof paymentMeta.qr === 'string'");
-    expect(detailRoute).toContain('tests: serializeBigInt(tests)');
+    expect(detailRoute).toContain('tests: serializeBigInt(visibleTests)');
     expect(PAYMENT_ROUTES).toContain('if (order.isDirect && (!rows.length || rows.some((row) => row.priceMinor === null))) return null;');
     expect(PAYMENT_ROUTES).toContain('!medicalLabOrderAcceptsPayment(order.status)');
     expect(PAYMENT_ROUTES).toContain('!medicalLabOrderAcceptsPayment(currentOrder.status)');
