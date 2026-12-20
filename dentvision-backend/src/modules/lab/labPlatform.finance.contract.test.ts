@@ -68,7 +68,7 @@ describe('Dental Laboratory Finance Hub and payout boundaries', () => {
     // Verify the de-duplication path while allowing formatting and line wrapping
     // to evolve without breaking this source-level contract.
     expect(resolver).toMatch(
-      /const candidateUserIds\\s*=\\s*\\[\\.\\.\\.new Set\\(\\s*\\[\\.\\.\\.legacyLabMembers,\\s*\\.\\.\\.legacyDiagnosticMembers\\]\\.map\\(\\(member\\) => member\\.userId\\)\\.concat\\(canonicalUserIds\\),\\s*\\)\\]/,
+      /const candidateUserIds\s*=\s*\[\.\.\.new Set\(\s*\[\.\.\.legacyLabMembers,\s*\.\.\.legacyDiagnosticMembers\]\.map\(\(member\) => member\.userId\)\.concat\(canonicalUserIds\),\s*\)\]/,
     );
     expect(resolver).toContain('permissionKeysBlockedBy(key)');
     expect(resolver).toContain("permissionsSatisfy(effective, 'billing.read')");
