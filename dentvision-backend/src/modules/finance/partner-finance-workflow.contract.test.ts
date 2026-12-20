@@ -141,7 +141,7 @@ describe('partner payout, cashier and reconciliation boundaries', () => {
     expect(route).toContain("scopedReferralIds.includes(referralId)");
     expect(helper).toContain("definition.defaultScope === 'BRANCH'");
     expect(helper).toContain('activeBranchIds.has(branchId)');
-    expect(helper).toContain('booking."branchId" = ${branchId}');
+    expect(helper).toContain('booking."branch_id" = ${branchId}');
     expect(helper).toContain('referral."labId" = ${labId}');
     expect(helper).toContain('return rows.map((row) => row.referralId)');
   });
