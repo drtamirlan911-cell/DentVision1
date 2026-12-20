@@ -949,6 +949,8 @@ async function canAccessOrder(user: AuthRequest['user'], order: OrderRow, write 
   if (String(user?.organizationType || '').toUpperCase() === 'LABORATORY') {
     if (!user?.id || !order.labId || (await resolveLaboratoryScopeId(user)) !== order.labId) return false;
     const roleKeys = await resolveMedicalLabRoleKeys(user);
+    const permissionPolicy = await resolveUserPermissionPolicy(user.id, String(user.organizationId || ''));
+    if (!medicalLabEffectiveCapabilities(roleKeys, permissionPolicy).includes('order.read')) return false;
     const activeBranchId = await resolveActiveMedicalLabBranchId(user, order.labId);
     const scope = resolveMedicalLabOrderAccessScope(roleKeys, activeBranchId);
 
@@ -1288,6 +1290,9 @@ medicalLabLifecycleRouter.get('/orders', async (req: AuthRequest, res) => {
       args.push(labId); where.push(`o."labId" = $1`);
 
       const roleKeys = await resolveMedicalLabRoleKeys(req.user);
+      if (!(await requireMedicalLabCapability(req.user, 'order.read'))) {
+        return res.status(403).json({ ok: false, error: 'Просмотр заказов требует эффективного права lab.read в активной лаборатории' } satisfies ApiResponse);
+      }
       const activeBranchId = await resolveActiveMedicalLabBranchId(req.user, labId);
       const scope = resolveMedicalLabOrderAccessScope(roleKeys, activeBranchId);
       if (scope.kind === 'denied') {
