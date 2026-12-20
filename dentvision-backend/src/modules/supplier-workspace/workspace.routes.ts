@@ -190,20 +190,24 @@ supplierWorkspaceRouter.delete('/team/:memberId', requireSupplierTeamManage, asy
       }
       const person = await tx.person.findFirst({
         where: { originalType: 'SupplierMember', originalId: target.id },
-        select: { id: true },
+        select: { id: true, organizationId: true },
       });
       if (person) {
         await tx.branchMember.deleteMany({ where: { personId: person.id } });
-        await tx.personRole.deleteMany({
-          where: { personId: person.id, scopeType: 'organization', scopeId: req.user!.organizationId },
-        });
+        if (person.organizationId) {
+          await tx.personRole.deleteMany({
+            where: { personId: person.id, scopeType: 'organization', scopeId: person.organizationId },
+          });
+        }
         // The Person is retained for historical attribution. Expire, rather
         // than delete, personal exceptions so audit history remains available
         // and re-invitation cannot restore stale permissions.
-        await tx.personPermissionOverride.updateMany({
-          where: { personId: person.id, scopeType: 'organization', scopeId: req.user!.organizationId },
-          data: { expiresAt: new Date() },
-        });
+        if (person.organizationId) {
+          await tx.personPermissionOverride.updateMany({
+            where: { personId: person.id, scopeType: 'organization', scopeId: person.organizationId },
+            data: { expiresAt: new Date() },
+          });
+        }
       }
       // Keep the Person identity so old orders, invoices and audit references
       // remain attributable after the user's supplier access is revoked.
