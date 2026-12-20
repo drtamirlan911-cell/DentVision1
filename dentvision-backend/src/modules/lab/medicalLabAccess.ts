@@ -106,6 +106,7 @@ export function medicalLabRolesForWorkspace(roleKeys: readonly string[]): string
 export const MEDICAL_LAB_CAPABILITIES: readonly MedicalLabCapability[] = [
   'specimen.collect',
   'specimen.receive',
+  'order.read',
   'order.process',
   'order.cancel',
   'order.assign',
