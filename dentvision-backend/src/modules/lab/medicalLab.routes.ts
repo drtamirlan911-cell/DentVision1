@@ -123,8 +123,12 @@ async function requireMedicalLabCapability(
   user: AuthRequest['user'],
   capability: MedicalLabCapability,
 ): Promise<boolean> {
-  const roles = await resolveMedicalLabRoleKeys(user);
-  return medicalLabRoleAllows(roles, capability);
+  if (!user?.id || !user.organizationId) return false;
+  const [roles, policy] = await Promise.all([
+    resolveMedicalLabRoleKeys(user),
+    resolveUserPermissionPolicy(user.id, user.organizationId),
+  ]);
+  return medicalLabEffectiveCapabilities(roles, policy).includes(capability);
 }
 
 async function resolveActiveMedicalLabBranchId(
@@ -996,9 +1000,8 @@ medicalLabLifecycleRouter.post('/orders/:id/assignments', async (req: AuthReques
     if (!labId || !order.labId || order.labId !== labId || !(await canAccessOrder(req.user!, order, true))) {
       return res.status(403).json({ ok: false, error: 'Нет доступа к направлению в активной лаборатории' } satisfies ApiResponse);
     }
-    const roleKeys = await resolveMedicalLabRoleKeys(req.user);
-    if (!medicalLabRoleAllows(roleKeys, 'order.assign')) {
-      return res.status(403).json({ ok: false, error: 'Назначать валидаторов и врачей может только владелец, администратор или управляющий лаборатории' } satisfies ApiResponse);
+    if (!(await requireMedicalLabCapability(req.user, 'order.assign'))) {
+      return res.status(403).json({ ok: false, error: 'Назначать валидаторов и врачей может только сотрудник с эффективным правом order.assign в активной лаборатории' } satisfies ApiResponse);
     }
 
     const assignmentRole = String(req.body?.role || '').trim().toLowerCase();
