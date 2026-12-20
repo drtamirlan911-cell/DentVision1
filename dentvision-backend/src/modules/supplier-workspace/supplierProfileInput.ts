@@ -8,7 +8,13 @@ const PROFILE_FIELDS = new Set([
   'email',
 ]);
 
-const CONTROL_CHARACTERS = /[\\u0000-\\u001f\\u007f]/;
+function hasControlCharacters(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code < 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
 
 export type SupplierProfilePatch = {
   name?: string;
@@ -33,7 +39,7 @@ function optionalProfileText(
   if (typeof value !== 'string') return { ok: false, error: `${field}: ожидается строка` };
   const normalized = value.trim().normalize('NFC');
   if (!normalized) return { ok: true, value: null };
-  if (normalized.length > maxLength || CONTROL_CHARACTERS.test(normalized)) {
+  if (normalized.length > maxLength || hasControlCharacters(normalized)) {
     return { ok: false, error: `${field}: превышена допустимая длина или содержит недопустимые символы` };
   }
   return { ok: true, value: normalized };
