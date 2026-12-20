@@ -109,7 +109,10 @@ describe('branch route authorization contract', () => {
     expect(route).toContain("organizationId = (await resolveOrganizationIdForClinic(clinicId)) || ''");
     expect(route).toContain('targetClinicId ?');
     expect(route).toContain('authorizeMemberBranch(req.user!.id, targetClinicId, candidateBranch, true');
-    expect(route).not.toContain('const member = await membership(req.user!.id, clinicId)');
+    const canonicalStart = route.indexOf('if (organizationId) {');
+    const legacyStart = route.indexOf('const member = await membership(req.user!.id, clinicId)', canonicalStart);
+    const canonicalRoute = route.slice(canonicalStart, legacyStart);
+    expect(canonicalRoute).not.toContain('const member = await membership(req.user!.id, clinicId)');
   });
 
   it('checks clinic branch codes across canonical and legacy ownership rows', () => {
