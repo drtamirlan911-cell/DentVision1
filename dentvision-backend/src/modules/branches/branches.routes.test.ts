@@ -102,6 +102,23 @@ describe('branch route authorization contract', () => {
     expect(source).toContain('p."organization_id" = ${branch.organization_id}');
   });
 
+  it('normalizes clinicId-only branch creation to canonical Organization authorization', () => {
+    const start = source.indexOf("branchesRouter.post('/',");
+    const end = source.indexOf("branchesRouter.patch('/:id'", start);
+    const route = source.slice(start, end);
+    expect(route).toContain("organizationId = (await resolveOrganizationIdForClinic(clinicId)) || ''");
+    expect(route).toContain('targetClinicId ?');
+    expect(route).toContain('authorizeMemberBranch(req.user!.id, targetClinicId, candidateBranch, true');
+    expect(route).not.toContain('const member = await membership(req.user!.id, clinicId)');
+  });
+
+  it('checks clinic branch codes across canonical and legacy ownership rows', () => {
+    expect(source).toContain('clinicId?: string | null');
+    expect(source).toContain('"organization_id" = ${organizationId || null}');
+    expect(source).toContain('"clinic_id" = ${clinicId || null}');
+    expect(source).toContain('branchCodeTaken(branch.organization_id, nextCode, branchId, branch.clinic_id)');
+  });
+
   it('uses the canonical Clinic resolver for clinic branch routes instead of ClinicMember-only authorization', () => {
     expect(source).toContain("import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js'");
     expect(source).toContain('requestedBranchId: branch.id');

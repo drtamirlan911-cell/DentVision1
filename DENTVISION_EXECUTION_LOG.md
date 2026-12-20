@@ -4084,3 +4084,13 @@ PR #372 / branch `audit/commercial-readiness-20261219`.
 - Canonical clinic and partner roster queries now constrain each Person's `organization_id` to the exact branch tenant in addition to checking active BranchMember and organization-scoped PersonRole.
 - Corrected nullable Prisma `Person.userId` typing in the ClinicBranchAccess legacy-assignment fallback and updated resolver return-shape tests for the explicit `canManageBranches` field.
 - Runtime tests/build/CI remain deferred to consolidated verification.
+
+
+## 2026-12-20 — Canonical Clinic branch creation and code uniqueness
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- ClinicId-only branch creation requests now resolve the canonical Organization before selecting the authorization path. Canonical clinics no longer fall through to the legacy ClinicMember-only create route just because the client omitted organizationId.
+- Canonical Clinic branch creation uses `resolveClinicBranchAccess` and its explicit `canManageBranches` capability plus effective `staff.write`; partner organization creation retains its existing organization-level policy.
+- Branch code uniqueness checks now span both canonical organization-owned rows and legacy clinicId-owned rows, including edits to old rows. This prevents duplicate codes during the staged ownership migration.
+- Added source-contract coverage. Runtime tests/build/CI remain deferred.

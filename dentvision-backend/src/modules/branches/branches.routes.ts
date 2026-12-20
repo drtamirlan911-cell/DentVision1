@@ -104,11 +104,19 @@ function normalizeBranchCode(input: string | undefined, fallback = 'BRANCH'): st
   return normalized || `${fallback}-${Date.now()}`;
 }
 
-async function branchCodeTaken(organizationId: string, code: string, excludeBranchId?: string): Promise<boolean> {
+async function branchCodeTaken(
+  organizationId: string | null | undefined,
+  code: string,
+  excludeBranchId?: string,
+  clinicId?: string | null,
+): Promise<boolean> {
   const rows = await prisma.$queryRaw<Array<{ id: string }>>`
     SELECT "id"
     FROM "branches"
-    WHERE "organization_id" = ${organizationId}
+    WHERE (
+      (${organizationId || null}::text IS NOT NULL AND "organization_id" = ${organizationId || null})
+      OR (${clinicId || null}::text IS NOT NULL AND "clinic_id" = ${clinicId || null})
+    )
       AND "code" = ${code}
       AND (${excludeBranchId || null}::text IS NULL OR "id" <> ${excludeBranchId || null})
     LIMIT 1
@@ -682,9 +690,15 @@ branchesRouter.get('/', async (req: AuthRequest, res) => {
 });
 
 branchesRouter.post('/', enforceTargetClinicTrial, async (req: AuthRequest, res) => {
-  const { clinicId, organizationId, code, name, city, address, phone, settings } = req.body as { clinicId?: string; organizationId?: string; code?: string; name?: string; city?: string; address?: string; phone?: string; settings?: unknown };
+  const { clinicId, code, name, city, address, phone, settings } = req.body as { clinicId?: string; organizationId?: string; code?: string; name?: string; city?: string; address?: string; phone?: string; settings?: unknown };
+  let organizationId = String((req.body as { organizationId?: string }).organizationId || '').trim();
   if (!name) return res.status(400).json({ ok: false, error: 'name обязателен' });
   try {
+    // A clinicId-only request must still enter canonical PersonRole authorization
+    // when the clinic already has a canonical Organization record.
+    if (!organizationId && clinicId) {
+      organizationId = (await resolveOrganizationIdForClinic(clinicId)) || '';
+    }
     if (organizationId) {
       const targetOrganization = await prisma.organization.findFirst({
         where: { id: organizationId, archivedAt: null },
@@ -699,7 +713,24 @@ branchesRouter.post('/', enforceTargetClinicTrial, async (req: AuthRequest, res)
       if (targetType !== 'CLINIC' && clinicId) {
         return res.status(403).json({ ok: false, error: 'Нельзя смешивать клинический и партнёрский контексты' });
       }
-      const authz = await authorizeOrganizationBranch(req.user!.id, organizationId, { id: '', organization_id: organizationId, clinic_id: targetClinicId || null, code: '', name: '', city: null, address: null, phone: null, active: true, is_default: false, settings: null, created_at: new Date(), updated_at: new Date() }, true, false, req.user?.role === 'SUPERADMIN', req.user?.role);
+      const candidateBranch: BranchRow = {
+        id: '',
+        organization_id: organizationId,
+        clinic_id: targetClinicId || null,
+        code: '',
+        name: '',
+        city: null,
+        address: null,
+        phone: null,
+        active: true,
+        is_default: false,
+        settings: null,
+        created_at: new Date(),
+        updated_at: new Date(),
+      };
+      const authz = targetClinicId
+        ? await authorizeMemberBranch(req.user!.id, targetClinicId, candidateBranch, true, false, req.user?.role === 'SUPERADMIN', req.user?.role)
+        : await authorizeOrganizationBranch(req.user!.id, organizationId, candidateBranch, true, false, req.user?.role === 'SUPERADMIN');
       if (!authz.allowed) return res.status(authz.status).json({ ok: false, error: authz.error });
       const branchClinicId = targetClinicId || '';
       const billingType = resolveBranchBillingOrganizationType(targetOrganization.type, targetOrganization.settings);
@@ -751,7 +782,7 @@ branchesRouter.post('/', enforceTargetClinicTrial, async (req: AuthRequest, res)
         }
       }
       const branchCode = normalizeBranchCode(code || name);
-      if (await branchCodeTaken(organizationId, branchCode)) {
+      if (await branchCodeTaken(organizationId, branchCode, undefined, branchClinicId || null)) {
         return res.status(409).json({ ok: false, error: 'Филиал с таким кодом уже существует', code: 'BRANCH_CODE_CONFLICT' });
       }
       const branchId = uid();
@@ -796,7 +827,7 @@ branchesRouter.post('/', enforceTargetClinicTrial, async (req: AuthRequest, res)
       });
     }
     const branchCode = normalizeBranchCode(code || name);
-    if (clinicOrganizationId && await branchCodeTaken(clinicOrganizationId, branchCode)) {
+    if (await branchCodeTaken(clinicOrganizationId, branchCode, undefined, clinicId)) {
       return res.status(409).json({ ok: false, error: 'Филиал с таким кодом уже существует', code: 'BRANCH_CODE_CONFLICT' });
     }
     const branchId = uid();
@@ -848,7 +879,7 @@ branchesRouter.patch('/:id', enforceTargetClinicTrial, async (req: AuthRequest, 
       if (Number(counts[0]?.count ?? 0) <= 1) return res.status(409).json({ ok: false, error: 'Нельзя отключить единственный активный филиал' });
     }
     const nextCode = code === undefined ? branch.code : normalizeBranchCode(code, 'BRANCH');
-    if (nextCode !== branch.code && branch.organization_id && await branchCodeTaken(branch.organization_id, nextCode, branchId)) {
+    if (nextCode !== branch.code && (branch.organization_id || branch.clinic_id) && await branchCodeTaken(branch.organization_id, nextCode, branchId, branch.clinic_id)) {
       return res.status(409).json({ ok: false, error: 'Филиал с таким кодом уже существует', code: 'BRANCH_CODE_CONFLICT' });
     }
     const updated = await prisma.$queryRaw<BranchRow[]>`
