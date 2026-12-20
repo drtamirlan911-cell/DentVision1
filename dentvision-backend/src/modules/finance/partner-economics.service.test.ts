@@ -155,11 +155,16 @@ describe('partner economics reconciliation', () => {
       transaction: {
         findMany: async () => [{
           id: 'tx-rule-missing',
+          type: 'partner_economics',
+          status: 'completed',
+          currency: 'KZT',
           amount: 100_000n,
           refType: 'DIAGNOSTIC_3D',
           refId: 'operation-rule-missing',
           meta: {
             partnerId: 'center-1',
+            vertical: 'DIAGNOSTIC_3D',
+            operationId: 'operation-rule-missing',
             economicsVersion: 1,
             commissionMinor: '7000',
             partnerRevenueMinor: '93000',
@@ -185,14 +190,21 @@ describe('partner economics reconciliation', () => {
       transaction: {
         findMany: async () => [{
           id: 'tx-rule-ok',
+          type: 'partner_economics',
+          status: 'completed',
+          currency: 'KZT',
           amount: 100_000n,
           refType: 'DIAGNOSTIC_3D',
           refId: 'operation-rule-ok',
           meta: {
             partnerId: 'center-1',
+            vertical: 'DIAGNOSTIC_3D',
+            operationId: 'operation-rule-ok',
             economicsVersion: 1,
+            policyVersion: 'DENTVISION_PARTNER_ECONOMICS_V1',
             commissionMinor: '7000',
             partnerRevenueMinor: '93000',
+            costs: { payment: '0', ai: '0', storage: '0', support: '0', refundReserve: '0', tax: '0' },
             rule: {
               percentBps: 700,
               minFeeMinor: '50000',
@@ -211,7 +223,97 @@ describe('partner economics reconciliation', () => {
     } as any;
     const result = await reconcilePartnerEconomics({}, db);
     expect(result.rows[0].ruleSnapshotIntact).toBe(true);
+    expect(result.rows[0].ledgerRoutingIntact).toBe(true);
+    expect(result.rows[0].transactionMetadataIntact).toBe(true);
     expect(result.discrepancies).toBe(0);
+  });
+
+  it('detects balanced totals that were routed to the wrong partner wallet', async () => {
+    const db = {
+      payout: { findMany: async () => [] },
+      transaction: {
+        findMany: async () => [{
+          id: 'tx-wrong-wallet',
+          type: 'partner_economics',
+          status: 'completed',
+          currency: 'KZT',
+          amount: 100_000n,
+          refType: 'DIAGNOSTIC_3D',
+          refId: 'operation-wrong-wallet',
+          meta: {
+            partnerId: 'center-1',
+            vertical: 'DIAGNOSTIC_3D',
+            operationId: 'operation-wrong-wallet',
+            economicsVersion: 1,
+            policyVersion: 'DENTVISION_PARTNER_ECONOMICS_V1',
+            commissionMinor: '7000',
+            partnerRevenueMinor: '93000',
+            costs: { payment: '0', ai: '0', storage: '0', support: '0', refundReserve: '0', tax: '0' },
+            rule: {
+              percentBps: 700,
+              minFeeMinor: '50000',
+              maxFeeMinor: '300000',
+              subscriptionMinor: '4990000',
+              effectiveFrom: '2026-09-11T00:00:00.000Z',
+            },
+          },
+          ledgerEntries: [
+            { direction: 'debit', amount: 100_000n, wallet: { ownerType: 'GATEWAY', ownerId: 'system' } },
+            { direction: 'credit', amount: 93_000n, wallet: { ownerType: 'PARTNER', ownerId: 'another-center' } },
+            { direction: 'credit', amount: 7_000n, wallet: { ownerType: 'PLATFORM', ownerId: 'system' } },
+          ],
+        }],
+      },
+    } as any;
+
+    const result = await reconcilePartnerEconomics({}, db);
+    expect(result.rows[0].balanced).toBe(true);
+    expect(result.rows[0].amountsMatchSnapshot).toBe(true);
+    expect(result.rows[0].ledgerRoutingIntact).toBe(false);
+    expect(result.discrepancies).toBe(1);
+  });
+
+  it('detects invalid currency or lifecycle state on an otherwise balanced record', async () => {
+    const db = {
+      payout: { findMany: async () => [] },
+      transaction: {
+        findMany: async () => [{
+          id: 'tx-wrong-currency',
+          type: 'partner_economics',
+          status: 'pending',
+          currency: 'USD',
+          amount: 100_000n,
+          refType: 'DIAGNOSTIC_3D',
+          refId: 'operation-wrong-currency',
+          meta: {
+            partnerId: 'center-1',
+            vertical: 'DIAGNOSTIC_3D',
+            operationId: 'operation-wrong-currency',
+            economicsVersion: 1,
+            policyVersion: 'DENTVISION_PARTNER_ECONOMICS_V1',
+            commissionMinor: '7000',
+            partnerRevenueMinor: '93000',
+            costs: { payment: '0', ai: '0', storage: '0', support: '0', refundReserve: '0', tax: '0' },
+            rule: {
+              percentBps: 700,
+              minFeeMinor: '50000',
+              maxFeeMinor: '300000',
+              subscriptionMinor: '4990000',
+              effectiveFrom: '2026-09-11T00:00:00.000Z',
+            },
+          },
+          ledgerEntries: [
+            { direction: 'debit', amount: 100_000n, wallet: { ownerType: 'GATEWAY', ownerId: 'system' } },
+            { direction: 'credit', amount: 93_000n, wallet: { ownerType: 'PARTNER', ownerId: 'center-1' } },
+            { direction: 'credit', amount: 7_000n, wallet: { ownerType: 'PLATFORM', ownerId: 'system' } },
+          ],
+        }],
+      },
+    } as any;
+    const result = await reconcilePartnerEconomics({}, db);
+    expect(result.rows[0].ledgerRoutingIntact).toBe(true);
+    expect(result.rows[0].transactionMetadataIntact).toBe(false);
+    expect(result.discrepancies).toBe(1);
   });
 
 });
