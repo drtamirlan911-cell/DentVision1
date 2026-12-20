@@ -208,6 +208,19 @@ describe('PLATFORM_OWNER global IAM boundary', () => {
   });
 });
 
+describe('IAM active clinic role fallback scope', () => {
+  it('recognizes canonical clinic roles when rebuilding a missing active context', () => {
+    const source = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/iam/iam.routes.ts'), 'utf8');
+    const start = source.indexOf('const activeRoleKeys =');
+    const end = source.indexOf('// Return only active default/selected branch display hints', start);
+    const fallback = source.slice(start, end);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(fallback).toContain('CLINIC_ROLE_BY_KEY[String(personRole.role.key ||');
+    expect(fallback).toContain('activeBranchIds.length === 1');
+    expect(fallback).toContain('activeBranchIds.length !== 1');
+  });
+});
+
 describe('IAM active workspace branch-selection fallback', () => {
   const source = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/iam/iam.routes.ts'), 'utf8');
 

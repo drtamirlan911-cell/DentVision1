@@ -76,6 +76,70 @@ describe('canonical role normalization', () => {
 });
 
 describe('resolveClinicBranchAccess — canonical IAM', () => {
+  it('enumerates multiple assigned BRANCH entries without choosing one in directory mode', async () => {
+    personFindFirst.mockResolvedValue({
+      id: 'person-1',
+      personRoles: [{ role: { key: 'cashier' } }],
+    });
+    branchFindMany.mockResolvedValue([{ id: 'branch-a' }, { id: 'branch-b' }]);
+    await expect(resolveClinicBranchAccess(accessInput({
+      role: 'CASHIER',
+      allowUnselectedBranchList: true,
+    }))).resolves.toEqual({
+      roleScope: 'BRANCH',
+      branchId: null,
+      allowedBranchIds: ['branch-a', 'branch-b'],
+      canManageBranches: false,
+    });
+  });
+
+  it('does not expose a general branch directory to ASSIGNED clinical roles', async () => {
+    await expect(resolveClinicBranchAccess(accessInput({
+      allowUnselectedBranchList: true,
+    }))).resolves.toEqual({
+      roleScope: 'ASSIGNED',
+      branchId: null,
+      allowedBranchIds: [],
+      canManageBranches: false,
+    });
+  });
+
+  it('distinguishes branch mutation capability from organization visibility', async () => {
+    personFindFirst.mockResolvedValue({
+      id: 'person-1',
+      personRoles: [{ role: { key: 'owner' } }],
+    });
+    await expect(resolveClinicBranchAccess(accessInput({
+      role: 'OWNER',
+      requestedBranchId: 'branch-1',
+    }))).resolves.toMatchObject({ canManageBranches: true });
+
+    personFindFirst.mockResolvedValue({
+      id: 'person-1',
+      personRoles: [{ role: { key: 'accountant' } }],
+    });
+    await expect(resolveClinicBranchAccess(accessInput({
+      role: 'STUDENT',
+      allowUnselectedBranchList: true,
+    }))).resolves.toMatchObject({ roleScope: 'ORGANIZATION', canManageBranches: false });
+  });
+
+  it('includes null-organization clinic rows mapped by clinicId in canonical allow-lists', async () => {
+    branchFindMany.mockResolvedValue([{ id: 'branch-legacy' }]);
+    await resolveClinicBranchAccess(accessInput({
+      role: 'DOCTOR',
+      requestedBranchId: 'branch-legacy',
+    }));
+    expect(branchFindMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        OR: [
+          expect.objectContaining({ organizationId: 'org-1' }),
+          expect.objectContaining({ organizationId: null, clinicId: 'clinic-1' }),
+        ],
+      }),
+    }));
+  });
+
   it('resolves one active BranchMember branch for a doctor without trusting JWT branchIds', async () => {
     await expect(resolveClinicBranchAccess(accessInput())).resolves.toEqual({
       roleScope: 'ASSIGNED',

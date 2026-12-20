@@ -4037,3 +4037,15 @@ PR #372 / branch `audit/commercial-readiness-20261219`.
 - The fallback attaches an implicit branch only when exactly one active, organization-matching BranchMember exists. Zero or multiple assignments carry `branchSelectionRequired`, matching the primary context builder and the WorkspaceSwitcher explicit-selection flow.
 - This closes the alternate read-model path that could otherwise reintroduce the arbitrary-first-branch behavior after it was removed from the main context builder.
 - Added source-contract coverage. Tests/build/CI remain deferred.
+
+
+## 2026-12-20 — Canonical clinic branch scope integration
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- Expanded the canonical Clinic branch resolver with an explicit directory mode: multi-assigned BRANCH roles can enumerate all current BranchMember branches without an implicit branch selection; ASSIGNED clinical roles do not receive the general branch directory.
+- The resolver now returns an explicit `canManageBranches` capability. Canonical owner/director/admin can manage branches; organization-scope Accountant can read branch/billing context where `billing.read` permits but cannot administer branches.
+- Canonical Clinic branch allow-lists include migration-era rows where `organization_id IS NULL` and `clinic_id` maps to the canonical Organization originalId.
+- Workspace hint selection now reads the canonical Clinic role registry as well as partner roles. Clinic manager/cashier/receptionist roles require real BranchMember selection; clinic accountant/owner remain organization scope; doctor/assistant remain assigned scope.
+- IAM fallback context rebuilding now recognizes canonical clinic role keys, preserving the same branch selection behavior as the primary context builder.
+- Source-level regression coverage added; tests/build/CI not run.

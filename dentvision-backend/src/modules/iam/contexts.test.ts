@@ -28,6 +28,16 @@ describe('partner branch hint policy', () => {
   });
 });
 
+describe('canonical clinic branch hint scopes', () => {
+  it('uses active BranchMember assignments for clinic BRANCH roles', () => {
+    expect(shouldAttachMemberPartnerBranchHint('MANAGER')).toBe(true);
+    expect(shouldAttachMemberPartnerBranchHint('CASHIER')).toBe(true);
+    expect(shouldAttachMemberPartnerBranchHint('RECEPTIONIST')).toBe(true);
+    expect(shouldAttachMemberPartnerBranchHint('DOCTOR')).toBe(false);
+    expect(shouldAttachDefaultPartnerBranchHint('ACCOUNTANT')).toBe(true);
+  });
+});
+
 describe('workspace branch display hints', () => {
   const clinicOwner = {
     id: 'CLINIC:clinic-1',

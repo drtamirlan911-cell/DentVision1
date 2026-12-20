@@ -11,6 +11,8 @@ export interface ClinicBranchAccess {
   branchId: string | null;
   /** Active branches the current role is permitted to select. */
   allowedBranchIds: string[];
+  /** True only for a verified canonical owner/director/admin, not an accountant. */
+  canManageBranches: boolean;
 }
 
 export interface ClinicBranchAccessInput {
@@ -20,6 +22,10 @@ export interface ClinicBranchAccessInput {
   role: string;
   /** Untrusted active-branch selector, verified against current membership. */
   requestedBranchId?: string | null;
+  /** Allow listing all currently permitted BRANCH assignments without selecting one. */
+  allowUnselectedBranchList?: boolean;
+  /** Permit canonical org managers to address a previously archived branch. */
+  allowInactiveBranchForManager?: boolean;
 }
 
 interface LegacyMembership {
@@ -82,14 +88,19 @@ export async function resolveOrganizationBranches(
   organizationId: string,
   roleScope: RoleScope,
   person: { id: string } | null,
+  legacyClinicId?: string,
 ): Promise<string[]> {
+  const branchMembership = roleScope === 'ORGANIZATION'
+    ? {}
+    : { members: { some: { personId: person?.id || '__NO_PERSON__', active: true } } };
+  const tenantBranches = [
+    { organizationId },
+    ...(legacyClinicId ? [{ organizationId: null, clinicId: legacyClinicId }] : []),
+  ];
   const rows = await prisma.branch.findMany({
     where: {
-      organizationId,
       active: true,
-      ...(roleScope === 'ORGANIZATION' ? {} : {
-        members: { some: { personId: person?.id || '__NO_PERSON__', active: true } },
-      }),
+      OR: tenantBranches.map((tenant) => ({ ...tenant, ...branchMembership })),
     },
     select: { id: true },
     orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
@@ -175,6 +186,7 @@ export async function resolveClinicBranchAccess(
 
   let allowedBranchIds: string[];
   let roleScope: ClinicBranchScope;
+  let canManageBranches = false;
   if (organization) {
     if (
       organization.archivedAt
@@ -201,14 +213,20 @@ export async function resolveClinicBranchAccess(
     if (!person) return null;
 
     const roleKeys = person.personRoles.map((entry) => String(entry.role.key || '').trim().toLowerCase());
+    const matchingRoleKeys = roleKeys.filter((key) => canonicalRoleMatchesEffectiveRole(key, roleKey));
     const canonicalScope = canonicalClinicRoleScope(roleKeys, roleKey);
     if (!canonicalScope) return null;
     roleScope = canonicalScope;
     // ADMIN remains an organization-level compatibility role only for canonical
     // clinic administrators. A cashier can never become an organization admin.
     if (roleKey === 'ADMIN' && !roleKeys.some((key) => key === 'admin' || key === 'org_admin')) return null;
+    canManageBranches = matchingRoleKeys.some((key) => {
+      const mappedRole = key === 'org_owner' ? 'OWNER' : (PERSON_ROLE_MAP[key] || key.toUpperCase());
+      return (roleKey === 'OWNER' && ['OWNER', 'DIRECTOR'].includes(mappedRole))
+        || (roleKey === 'ADMIN' && mappedRole === 'ADMIN');
+    });
 
-    allowedBranchIds = await resolveOrganizationBranches(organization.id, roleScope, person);
+    allowedBranchIds = await resolveOrganizationBranches(organization.id, roleScope, person, clinicId);
   } else {
     // A non-canonical clinic must not be reached through an unrelated organization context.
     if (input.organizationId && input.organizationId !== clinicId) return null;
@@ -226,19 +244,42 @@ export async function resolveClinicBranchAccess(
     const mappedRole = PERSON_ROLE_MAP[legacyRoleKey] || legacyRoleKey.toUpperCase();
     if (mappedRole !== roleKey) return null;
     if (roleKey === 'ADMIN' && !['admin', 'org_admin'].includes(legacyRoleKey)) return null;
+    canManageBranches = ['OWNER', 'ADMIN'].includes(roleKey)
+      && ['owner', 'org_owner', 'admin', 'org_admin'].includes(legacyRoleKey);
 
     allowedBranchIds = await resolveLegacyClinicBranches(userId, clinicId, roleScope, membership);
   }
 
   allowedBranchIds = [...new Set(allowedBranchIds)];
+  // ASSIGNED roles consume patient/task assignments, not the general branch picker.
+  if (input.allowUnselectedBranchList && roleScope === 'ASSIGNED') allowedBranchIds = [];
+
   const requestedBranchId = String(input.requestedBranchId || '').trim() || null;
-  if (requestedBranchId && !allowedBranchIds.includes(requestedBranchId)) return null;
+  let requestedInactiveManagerBranch = false;
+  if (requestedBranchId && !allowedBranchIds.includes(requestedBranchId)) {
+    if (input.allowInactiveBranchForManager && canManageBranches && organization) {
+      const inactiveBranch = await prisma.branch.findFirst({
+        where: {
+          id: requestedBranchId,
+          active: false,
+          OR: [
+            { organizationId: organization.id },
+            { organizationId: null, clinicId },
+          ],
+        },
+        select: { id: true },
+      });
+      requestedInactiveManagerBranch = Boolean(inactiveBranch?.id);
+    }
+    if (!requestedInactiveManagerBranch) return null;
+  }
 
   const selectedBranchId = requestedBranchId
     || (roleScope !== 'ORGANIZATION' && allowedBranchIds.length === 1 ? allowedBranchIds[0] : null);
 
-  // Narrow roles with multiple active memberships must explicitly select one.
-  if (roleScope !== 'ORGANIZATION' && !selectedBranchId) return null;
+  // Multi-branch BRANCH roles may enumerate their allow-list for a picker, but
+  // the resolver never chooses an arbitrary active branch on their behalf.
+  if (roleScope !== 'ORGANIZATION' && !selectedBranchId && !input.allowUnselectedBranchList) return null;
 
-  return { roleScope, branchId: selectedBranchId, allowedBranchIds };
+  return { roleScope, branchId: selectedBranchId, allowedBranchIds, canManageBranches };
 }

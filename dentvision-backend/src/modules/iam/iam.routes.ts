@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import prisma from '../../lib/prisma.js';
+import { CLINIC_ROLE_BY_KEY } from '../../lib/clinicRoleAccessRegistry.js';
 import { Prisma } from '@prisma/client';
 import { authenticate, branchMatchesOrganization } from '../../middleware/auth.js';
 import { generateTokens } from '../../lib/jwt.js';
@@ -345,7 +346,8 @@ iamRouter.get('/me/contexts', async (req: AuthRequest, res) => {
         .filter((personRole) =>
           personRole.scopeType === 'organization' &&
           personRole.scopeId === activeOrgId &&
-          (/^(diagnostic_|medical_lab_|dental_lab_|employer_|lab_coordinator|dental_technician|cad_designer|ceramist|orthodontic_technician|qc_specialist|lab_finance)/i.test(personRole.role.key) ||
+          (CLINIC_ROLE_BY_KEY[String(personRole.role.key || '').toUpperCase()] !== undefined ||
+            /^(diagnostic_|medical_lab_|dental_lab_|employer_|lab_coordinator|dental_technician|cad_designer|ceramist|orthodontic_technician|qc_specialist|lab_finance)/i.test(personRole.role.key) ||
             academyRolePattern.test(personRole.role.key)),
         )
         .map((personRole) => personRole.role.key);

@@ -1,6 +1,7 @@
 import { installContentCatalogJsonGuard } from '../../iam/contentCatalogMiddleware.js';
 import type { UserRole } from '@prisma/client';
 import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
+import { CLINIC_ROLE_BY_KEY } from '../../lib/clinicRoleAccessRegistry.js';
 
 installContentCatalogJsonGuard();
 
@@ -36,7 +37,7 @@ function partnerBranchHintMode(roleKey: string): PartnerBranchHintMode {
   };
   const roleKeys = String(roleKey || '').split(',').map((key) => key.trim().toUpperCase()).filter(Boolean);
   const scopes = roleKeys
-    .map((key) => PARTNER_ROLE_BY_KEY[aliases[key] || key]?.defaultScope)
+    .map((key) => PARTNER_ROLE_BY_KEY[aliases[key] || key]?.defaultScope ?? CLINIC_ROLE_BY_KEY[aliases[key] || key]?.defaultScope)
     .filter((scope): scope is 'ORGANIZATION' | 'BRANCH' | 'ASSIGNED' | 'OWN' => Boolean(scope));
   // Existing clinic and non-partner role keys have no entry in the partner
   // registry; preserve their organization default-branch hint behavior.
