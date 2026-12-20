@@ -87,19 +87,42 @@ export async function switchToDefaultClinicBranch(input: {
     organizationId?: string;
     branchId?: string;
   }) => context.scopeType === 'CLINIC'
-    && Boolean(context.branchId)
     && (!input.clinicId || context.scopeId === input.clinicId || context.organizationId === input.clinicId));
 
   if (eligible.length !== 1) {
-    throw new Error(`Expected one clinic context with a configured default branch, found ${eligible.length}`);
+    throw new Error(`Expected one clinic workspace context, found ${eligible.length}`);
   }
 
   const selected = eligible[0] as {
     scopeId: string;
     organizationId?: string;
-    branchId: string;
+    branchId?: string;
   };
   const clinicId = input.clinicId || selected.scopeId;
+
+  // ASSIGNED/OWN roles must not inherit an arbitrary organization default.
+  // When the context API omits a display hint, resolve only a real active
+  // BranchMember assignment for this authenticated user.
+  if (!selected.branchId) {
+    const tokenPayload = input.accessToken.split('.')[1];
+    if (!tokenPayload) throw new Error('Unable to identify the authenticated clinic user from the access token');
+    let claims: { sub?: string };
+    try {
+      claims = JSON.parse(Buffer.from(tokenPayload, 'base64url').toString('utf8')) as { sub?: string };
+    } catch {
+      throw new Error('Unable to decode the authenticated clinic user from the access token');
+    }
+    if (!claims.sub) throw new Error('The clinic access token has no subject claim');
+    const assigned = await switchToAssignedClinicBranch({
+      request: input.request,
+      baseUrl: input.baseUrl,
+      accessToken: input.accessToken,
+      userId: claims.sub,
+      clinicId,
+    });
+    return { ...assigned, clinicId };
+  }
+
   const scopeId = selected.organizationId || selected.scopeId;
   const switchResponse = await input.request.post(`${input.baseUrl}/api/iam/switch-context`, {
     headers,
@@ -107,7 +130,7 @@ export async function switchToDefaultClinicBranch(input: {
   });
   const switchText = await switchResponse.text();
   if (switchResponse.status() !== 200) {
-    throw new Error(`Unable to select the clinic default branch: ${switchResponse.status()} ${switchText}`);
+    throw new Error(`Unable to select the clinic context branch: ${switchResponse.status()} ${switchText}`);
   }
 
   const switchBody = JSON.parse(switchText);
