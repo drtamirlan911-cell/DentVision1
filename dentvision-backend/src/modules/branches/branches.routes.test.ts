@@ -77,6 +77,31 @@ describe('branch route authorization contract', () => {
     expect(route.indexOf('try {')).toBeLessThan(route.indexOf('resolveOrganizationIdForClinic(clinicId)'));
   });
 
+  it('allows retained members to be disabled or unassigned after role offboarding', () => {
+    const syncStart = source.indexOf('async function syncClinicBranchAssignment');
+    const syncEnd = source.indexOf('async function authorizeMemberBranch', syncStart);
+    const sync = source.slice(syncStart, syncEnd);
+    expect(sync).toContain('active ? await organizationPerson(userId, organizationId)');
+    expect(sync).toContain('await retainedOrganizationPerson(userId, organizationId)');
+
+    const statusStart = source.indexOf("branchesRouter.patch('/:id/members/:userId/status'");
+    const statusEnd = source.indexOf("branchesRouter.delete('/:id/members/:userId'", statusStart);
+    const status = source.slice(statusStart, statusEnd);
+    expect(status).toContain('active ? await organizationPerson(userId, canonicalClinicId)');
+    expect(status).toContain('await retainedOrganizationPerson(userId, canonicalClinicId)');
+    expect(status).toContain('active ? await organizationPerson(userId,branch.organization_id)');
+    expect(status).toContain('await retainedOrganizationPerson(userId,branch.organization_id)');
+
+    const deleteStart = source.indexOf("branchesRouter.delete('/:id/members/:userId'");
+    const deleteEnd = source.indexOf("branchesRouter.post('/:id/default'", deleteStart);
+    expect(source.slice(deleteStart, deleteEnd)).toContain('retainedOrganizationPerson(userId,branch.organization_id)');
+  });
+
+  it('constrains canonical clinic and partner roster rows to the exact Person organization', () => {
+    expect(source).toContain('p."organization_id" = ${canonicalClinicId}');
+    expect(source).toContain('p."organization_id" = ${branch.organization_id}');
+  });
+
   it('uses the canonical Clinic resolver for clinic branch routes instead of ClinicMember-only authorization', () => {
     expect(source).toContain("import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js'");
     expect(source).toContain('requestedBranchId: branch.id');

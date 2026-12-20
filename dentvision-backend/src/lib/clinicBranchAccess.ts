@@ -87,7 +87,7 @@ export function clinicBranchRoleScope(role: string): ClinicBranchScope | null {
 export async function resolveOrganizationBranches(
   organizationId: string,
   roleScope: RoleScope,
-  person: { id: string; userId: string } | null,
+  person: { id: string; userId: string | null } | null,
   legacyClinicId?: string,
 ): Promise<string[]> {
   const branchMembership = roleScope === 'ORGANIZATION'
@@ -106,7 +106,7 @@ export async function resolveOrganizationBranches(
     orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
   });
   const canonicalAssignments = uniqueIds(rows);
-  if (roleScope === 'ORGANIZATION' || canonicalAssignments.length > 0 || !legacyClinicId || !person) {
+  if (roleScope === 'ORGANIZATION' || canonicalAssignments.length > 0 || !legacyClinicId || !person?.userId) {
     return canonicalAssignments;
   }
 

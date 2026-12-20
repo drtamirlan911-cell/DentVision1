@@ -4073,3 +4073,14 @@ PR #372 / branch `audit/commercial-readiness-20261219`.
 - Organization-scope roles never use the legacy single-branch fallback. Multiple canonical assignments remain cumulative and never collapse to an arbitrary branch.
 - Moved explicit clinicId-to-Organization resolution inside the branch-list route's try/catch so a database lookup failure is handled by the route's normal error response rather than an unhandled rejection.
 - Added focused source/test coverage. No test runner executed.
+
+
+## 2026-12-20 — Offboarding cleanup and exact branch roster tenant scope
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- Split active membership resolution from retained Person identity resolution. New branch assignments and workspace access still require an active organization PersonRole; disabling or unassigning an existing BranchMember can resolve a retained Person after offboarding so managers can clean stale assignments.
+- Applied cleanup behavior to canonical Clinic and partner branch status/remove routes. The actor still needs live branch-management authority; this does not reactivate the target employee's role.
+- Canonical clinic and partner roster queries now constrain each Person's `organization_id` to the exact branch tenant in addition to checking active BranchMember and organization-scoped PersonRole.
+- Corrected nullable Prisma `Person.userId` typing in the ClinicBranchAccess legacy-assignment fallback and updated resolver return-shape tests for the explicit `canManageBranches` field.
+- Runtime tests/build/CI remain deferred to consolidated verification.
