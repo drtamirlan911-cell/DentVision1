@@ -1418,7 +1418,7 @@ medicalLabLifecycleRouter.get('/orders/:id', async (req: AuthRequest, res) => {
     const isDirectLabOrder = !order.clinicId
       && order.source !== 'CLINIC_REFERRAL'
       && String(req.user?.organizationType || '').toUpperCase() === 'LABORATORY';
-    const currentPayment = isDirectLabOrder && capabilities.includes('finance.manage')
+    const currentPayment = isDirectLabOrder && capabilities.includes('finance.read')
       ? await prisma.payment.findFirst({
         where: { refType: 'medical_lab_order', refId: order.id, status: { in: ['pending', 'paid', 'refunded'] } },
         orderBy: { createdAt: 'desc' },
