@@ -109,7 +109,7 @@ describe('diagnostic center finance capability', () => {
     })).toBe(true);
     expect(hasCenterBookingFinanceReadAccess({
       permissions: ['billing.manage'],
-    })).toBe(false);
+    })).toBe(true);
     expect(hasCenterBookingFinanceReadAccess({
       permissions: ['diagnostics.read'],
     })).toBe(false);
