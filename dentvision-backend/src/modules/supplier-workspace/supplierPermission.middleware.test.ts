@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { supplierMemberFindUnique, supplierFindUnique, organizationFindUnique, resolveOverrides } = vi.hoisted(() => ({
+const { supplierMemberFindUnique, supplierFindUnique, organizationFindUnique, organizationFindFirst, resolveOverrides } = vi.hoisted(() => ({
   supplierMemberFindUnique: vi.fn(),
   supplierFindUnique: vi.fn(),
   organizationFindUnique: vi.fn(),
+  organizationFindFirst: vi.fn(),
   resolveOverrides: vi.fn(),
 }));
 
@@ -11,7 +12,7 @@ vi.mock('../../lib/prisma.js', () => ({
   default: {
     supplierMember: { findUnique: supplierMemberFindUnique },
     supplier: { findUnique: supplierFindUnique },
-    organization: { findUnique: organizationFindUnique },
+    organization: { findUnique: organizationFindUnique, findFirst: organizationFindFirst },
   },
 }));
 vi.mock('../../lib/resolvePermissions.js', () => ({
@@ -40,6 +41,7 @@ async function invoke(user: Record<string, unknown> = supplierUser, required: 's
 beforeEach(() => {
   supplierMemberFindUnique.mockReset().mockResolvedValue({ role: 'manager' });
   supplierFindUnique.mockReset().mockResolvedValue({ isActive: true, status: 'verified' });
+  organizationFindFirst.mockReset().mockResolvedValue(null);
   organizationFindUnique.mockReset().mockResolvedValue({
     id: 'supplier-org-1',
     type: 'SUPPLIER_COMPANY',
@@ -119,8 +121,31 @@ describe('supplier catalogue mutation permission middleware', () => {
     expect(suspended.res.json).toHaveBeenCalledWith(expect.objectContaining({ code: 'SUPPLIER_NOT_ACTIVE' }));
   });
 
-  it('preserves legacy supplier contexts without a canonical Organization but never loads unscoped overrides', async () => {
+  it('recovers the canonical Organization for a legacy supplier token before resolving scoped overrides', async () => {
+    organizationFindFirst.mockResolvedValue({
+      id: 'supplier-org-1',
+      type: 'SUPPLIER_COMPANY',
+      originalType: 'Supplier',
+      originalId: 'supplier-1',
+      archivedAt: null,
+    });
+    resolveOverrides.mockResolvedValue({ allowed: [], denied: ['shop.write'] });
+
     const { res, next } = await invoke({ id: 'user-1', supplierId: 'supplier-1' });
+
+    expect(next).not.toHaveBeenCalled();
+    expect(organizationFindFirst).toHaveBeenCalledWith({
+      where: { type: 'SUPPLIER_COMPANY', originalType: 'Supplier', originalId: 'supplier-1' },
+      select: { id: true, type: true, originalType: true, originalId: true, archivedAt: true },
+    });
+    expect(resolveOverrides).toHaveBeenCalledWith('user-1', 'supplier-org-1');
+    expect(res.status).toHaveBeenCalledWith(403);
+  });
+
+  it('preserves truly legacy supplier records without a canonical Organization', async () => {
+    organizationFindFirst.mockResolvedValue(null);
+    const { res, next } = await invoke({ id: 'user-1', supplierId: 'supplier-1' });
+
     expect(next).toHaveBeenCalledOnce();
     expect(organizationFindUnique).not.toHaveBeenCalled();
     expect(resolveOverrides).not.toHaveBeenCalled();
