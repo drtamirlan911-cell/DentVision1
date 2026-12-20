@@ -120,6 +120,19 @@ export function isBranchContextRecoveryPath(pathname: string): boolean {
   return BRANCH_CONTEXT_RECOVERY_PATHS.has(String(pathname || '').split('?')[0]);
 }
 
+/**
+ * A revoked branch assignment must block operational APIs, but it must not
+ * trap the caller inside an obsolete tenant context. Identity/context recovery
+ * endpoints are allowed to proceed without restoring that stale branch claim.
+ */
+export function shouldRejectUnassignedBranchSelection(
+  pathname: string,
+  isOrganizationManager: boolean,
+  hasActiveAssignment: boolean,
+): boolean {
+  return !isOrganizationManager && !hasActiveAssignment && !isBranchContextRecoveryPath(pathname);
+}
+
 export function isOrganizationBranchManagerRoleKey(roleKey: string): boolean {
   const key = String(roleKey || '').trim().toLowerCase();
   return ['owner', 'org_owner', 'admin', 'org_admin'].includes(key) || /_(owner|admin)$/.test(key);
@@ -217,8 +230,13 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
           }
           const scopedRole = resolveActivePersonRole(person.personRoles, payload.organizationId);
           if (!scopedRole) {
-            return res.status(403).json({ ok: false, error: 'У вас нет активной роли в этой организации' });
-          }
+            // The old tenant token may outlive an offboarding action. Permit
+            // identity/context recovery so the client can load another active
+            // workspace or choose a valid one; operational APIs remain denied.
+            if (!isBranchContextRecoveryPath(requestPath)) {
+              return res.status(403).json({ ok: false, error: 'У вас нет активной роли в этой организации' });
+            }
+          } else {
           effectiveOrgId = payload.organizationId;
           effectiveOrgOriginalId = person.organization.originalId || undefined;
           effectiveOrgType = person.organization.type;
@@ -245,13 +263,17 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
                     membership.branch?.active === true,
                   )
                 : false;
-              if (!orgManager && !unifiedBranchIds.includes(payload.branchId) && !legacyAssignedBranch) {
+              const hasActiveBranchAssignment = unifiedBranchIds.includes(payload.branchId) || legacyAssignedBranch;
+              if (shouldRejectUnassignedBranchSelection(requestPath, orgManager, hasActiveBranchAssignment)) {
                 return res.status(403).json({ ok: false, error: 'У вас нет доступа к выбранному филиалу' });
               }
-              effectiveBranchId = payload.branchId;
+              // Recovery requests intentionally clear stale branch context; a
+              // valid branch claim is restored only after current membership is proven.
+              if (orgManager || hasActiveBranchAssignment) effectiveBranchId = payload.branchId;
             }
           }
           if (person.organization.type === 'CLINIC') effectiveClinicId = person.organization.originalId || undefined;
+          }
         }
       }
 

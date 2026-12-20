@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { branchMatchesOrganization, isBranchContextRecoveryPath, isOrganizationBranchManagerRoleKey, mergeBranchIds, resolveAssignedBranchId, shouldHydrateTenantContext, shouldUseLegacyClinicFallback } from './auth.js';
+import { branchMatchesOrganization, isBranchContextRecoveryPath, isOrganizationBranchManagerRoleKey, mergeBranchIds, resolveAssignedBranchId, shouldHydrateTenantContext, shouldRejectUnassignedBranchSelection, shouldUseLegacyClinicFallback } from './auth.js';
 
 const authSource = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/middleware/auth.ts'), 'utf8');
 
@@ -63,6 +63,39 @@ describe('legacy clinic claim fallback', () => {
   });
 });
 
+
+describe('revoked branch context recovery policy', () => {
+  it('allows identity/context recovery when an active assignment has been revoked', () => {
+    expect(shouldRejectUnassignedBranchSelection('/api/iam/me/contexts', false, false)).toBe(false);
+    expect(shouldRejectUnassignedBranchSelection('/api/iam/switch-context', false, false)).toBe(false);
+    expect(shouldRejectUnassignedBranchSelection('/api/auth/refresh', false, false)).toBe(false);
+  });
+
+  it('continues to deny operational requests for an unassigned branch', () => {
+    expect(shouldRejectUnassignedBranchSelection('/api/patients', false, false)).toBe(true);
+    expect(shouldRejectUnassignedBranchSelection('/api/finance/invoices', false, false)).toBe(true);
+  });
+
+  it('does not interfere with organization managers or users with a live assignment', () => {
+    expect(shouldRejectUnassignedBranchSelection('/api/patients', true, false)).toBe(false);
+    expect(shouldRejectUnassignedBranchSelection('/api/patients', false, true)).toBe(false);
+  });
+
+  it('does not reinstate stale branch or organization claims during recovery', () => {
+    const roleGuard = authSource.slice(
+      authSource.indexOf('const scopedRole = resolveActivePersonRole'),
+      authSource.indexOf('effectiveOrgId = payload.organizationId'),
+    );
+    expect(roleGuard).toContain('if (!isBranchContextRecoveryPath(requestPath))');
+
+    const assignmentGuard = authSource.slice(
+      authSource.indexOf('const hasActiveBranchAssignment'),
+      authSource.indexOf('if (person.organization.type ==='),
+    );
+    expect(assignmentGuard).toContain('shouldRejectUnassignedBranchSelection');
+    expect(assignmentGuard).toContain('if (orgManager || hasActiveBranchAssignment) effectiveBranchId = payload.branchId');
+  });
+});
 
 describe('archived branch recovery policy', () => {
   it('allows identity/context recovery but not operational APIs', () => {

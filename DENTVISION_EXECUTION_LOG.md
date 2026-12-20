@@ -3955,3 +3955,13 @@ PR #372 / branch `audit/commercial-readiness-20261219`.
 - The exact branch is revalidated server-side through the current Person → BranchMember relationship and an active branch relation; stale JWT branch hints are not trusted.
 - Creating/updating/archiving branches, changing the default branch, and assigning/enabling/disabling/removing members remain restricted to organization owner/admin plus effective `staff.write` or `staff.manage`. Non-branch partner roles and roles without effective `staff.read` remain denied.
 - Added route-level contract coverage. Runtime tests and CI are still deferred to the consolidated verification block.
+
+
+## 2026-12-20 — Recovery from revoked organization and branch context
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- The authentication middleware previously rejected even `/iam/me/contexts` and `/iam/switch-context` when an access token retained a branch that had since been unassigned. Added a recovery-only path: identity/context recovery may continue without restoring the stale selected branch; all operational routes still return 403.
+- The same recovery boundary now covers a tenant token whose organization-scoped PersonRole has been revoked. Recovery endpoints can return the caller to the global identity layer so they can choose another active workspace; the revoked organization is not hydrated into request permissions.
+- Branch membership and organization manager checks remain live and unchanged for ordinary requests. Recovery routes do not set `effectiveBranchId` unless current membership or organization-manager authority still exists.
+- Added focused policy tests for revoked branch access, live assignment, organization manager access, and recovery-only route guards. No test runner/CI executed in this implementation block.
