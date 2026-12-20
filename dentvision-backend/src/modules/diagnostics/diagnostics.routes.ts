@@ -1207,9 +1207,13 @@ diagnosticsRouter.get('/centers/:id/worklist', async (req: AuthRequest, res) => 
     const search = String(req.query.search || '').trim().slice(0, 80);
     const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 100);
     const offset = Math.max(Number(req.query.offset) || 0, 0);
-    const roleKeys = await activePartnerRoleKeys(req.user);
-    const canReadClinical = req.user?.role === 'SUPERADMIN' || canReadDiagnosticCenterClinicalDetail(roleKeys);
-    const canReadFinance = req.user?.role === 'SUPERADMIN' || partnerRoleKeysHavePermission(roleKeys, 'billing.read');
+    // Match the detail endpoint: worklist patient identity and financial
+    // amounts are derived from effective organization permissions, not role
+    // names. Explicit personal DENY must redact both fields consistently.
+    const canReadClinical = req.user?.role === 'SUPERADMIN'
+      || await hasPartnerScopedPermission(req.user, 'medical.read');
+    const canReadFinance = req.user?.role === 'SUPERADMIN'
+      || await hasPartnerScopedPermission(req.user, 'billing.read');
     const data = await svc.getDiagnosticCenterWorklist(centerId, { status, priority, search: search || undefined, limit, offset, referralIds });
     const items = data.items.map((item: any) => {
       const financeSafe = canReadFinance ? item : redactPartnerReferralFinancials(item);
