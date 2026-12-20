@@ -454,7 +454,7 @@ export async function getPartnerEconomicsTransparency(
     }
   }
 
-  const rows = transactions.map((transaction): PartnerEconomicsTransparencyRow => {
+  const rows = scopedTransactions.map((transaction): PartnerEconomicsTransparencyRow => {
     const meta = (transaction.meta || {}) as Record<string, unknown>;
     const cost = (meta.costs || {}) as Record<string, unknown>;
     const costMinor = ['payment', 'ai', 'storage', 'support', 'refundReserve', 'tax'].reduce((sum, key) => {
