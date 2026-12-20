@@ -85,6 +85,23 @@ describe('branch route authorization contract', () => {
     expect(source).toContain("case 'ASSISTANT':");
     expect(source).toContain("if (mutation && !['OWNER', 'ADMIN'].includes(member.role))");
   });
+  it('derives branch billing from the target canonical organization, not the active JWT workspace', () => {
+    const quoteStart = source.indexOf("branchesRouter.get('/billing-quote'");
+    const quoteEnd = source.indexOf("branchesRouter.get('/',", quoteStart);
+    const quoteRoute = source.slice(quoteStart, quoteEnd);
+    expect(quoteRoute).toContain('targetOrganization.type, targetOrganization.settings');
+    expect(quoteRoute).toContain('targetOrganization.originalId');
+    expect(quoteRoute).not.toContain('req.user?.organizationType');
+
+    const createStart = source.indexOf("branchesRouter.post('/',");
+    const createEnd = source.indexOf("branchesRouter.patch('/:id'", createStart);
+    const createRoute = source.slice(createStart, createEnd);
+    expect(createRoute).toContain('where: { id: organizationId, archivedAt: null }');
+    expect(createRoute).toContain('targetOrganization.type, targetOrganization.settings');
+    expect(createRoute).toContain('branchClinicId');
+    expect(createRoute).not.toContain('req.user?.organizationType');
+  });
+
   it('enforces partner branch subscription economics on organization creation', () => {
     expect(source).toContain('quoteBranchSubscription(organizationType, activeBranches + 1)');
     expect(source).toContain("code: 'BRANCH_PLAN_REQUIRED'");

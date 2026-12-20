@@ -7,7 +7,7 @@ import { uid } from '../../lib/helpers.js';
 import { authorizeBranchScope } from '../../lib/branchAuthorization.js';
 import type { RoleScope } from '../../lib/roleAccessRegistry.js';
 import { resolveOrganizationIdForClinic } from '../../lib/orgContext.js';
-import { canCreateClinicBranch, isBranchBillingOrganizationType, quoteBranchSubscription } from '../finance/branchBillingPolicy.js';
+import { canCreateClinicBranch, isBranchBillingOrganizationType, quoteBranchSubscription, resolveBranchBillingOrganizationType } from '../finance/branchBillingPolicy.js';
 import { resolveClinicAccess as resolveClinicSubscriptionAccess } from '../billing/planEntitlements.js';
 import { auditFromReq } from '../compliance/audit.service.js';
 import { resolveUserPermissions } from '../../lib/resolvePermissions.js';
@@ -267,12 +267,31 @@ async function authorizeMemberBranch(userId: string, clinicId: string, branch: B
 }
 
 branchesRouter.get('/billing-quote', async (req: AuthRequest, res) => {
-  const organizationId = String(req.query.organizationId || req.user?.organizationId || '');
-  const clinicId = String(req.query.clinicId || req.user?.clinicId || '');
+  // Explicit query scope wins; do not combine a requested organization with a
+  // stale clinic ID left in a different active workspace token.
+  const requestedOrganizationId = String(req.query.organizationId || '').trim();
+  const requestedClinicId = String(req.query.clinicId || '').trim();
+  const organizationId = requestedOrganizationId
+    || (requestedClinicId ? '' : String(req.user?.organizationId || '').trim());
+  const clinicId = requestedClinicId
+    || (requestedOrganizationId ? '' : String(req.user?.clinicId || '').trim());
   if (!organizationId && !clinicId) return res.status(400).json({ ok: false, error: 'organizationId или clinicId обязателен' });
   try {
     const effectiveOrganizationId = organizationId || await resolveOrganizationIdForClinic(clinicId);
     if (!effectiveOrganizationId) return res.status(400).json({ ok: false, error: 'Организация не найдена' });
+    const targetOrganization = await prisma.organization.findFirst({
+      where: { id: effectiveOrganizationId, archivedAt: null },
+      select: { id: true, type: true, originalId: true, settings: true },
+    });
+    if (!targetOrganization) return res.status(404).json({ ok: false, error: 'Организация не найдена' });
+    const targetType = String(targetOrganization.type || '').trim().toUpperCase();
+    const targetClinicId = targetType === 'CLINIC' ? String(targetOrganization.originalId || '').trim() : '';
+    if (targetType === 'CLINIC' && (!targetClinicId || (clinicId && clinicId !== targetClinicId))) {
+      return res.status(403).json({ ok: false, error: 'Клиника не соответствует целевой организации' });
+    }
+    if (targetType !== 'CLINIC' && clinicId) {
+      return res.status(403).json({ ok: false, error: 'Нельзя смешивать клинический и партнёрский контексты' });
+    }
     const authz = await organizationMembership(req.user!.id, effectiveOrganizationId);
     if (!authz) return res.status(403).json({ ok: false, error: 'Вы не являетесь участником этой организации' });
     const role = String(authz.role_key || '').toLowerCase();
@@ -290,17 +309,20 @@ branchesRouter.get('/billing-quote', async (req: AuthRequest, res) => {
       WHERE "organization_id" = ${effectiveOrganizationId} AND "active" = true
     `;
     const activeBranches = Number(rows[0]?.count ?? 0);
-    const organizationType = String(req.user?.organizationType || '').toUpperCase();
-    const supported = isBranchBillingOrganizationType(organizationType);
+    const billingType = resolveBranchBillingOrganizationType(targetOrganization.type, targetOrganization.settings);
+    const organizationType = billingType || targetType;
     let plan: string | undefined;
-    if (organizationType === 'CLINIC' && clinicId) {
-      const subscription = await prisma.subscription.findUnique({ where: { ownerType_ownerId: { ownerType: 'CLINIC', ownerId: clinicId } }, select: { plan: true } });
+    if (billingType === 'CLINIC') {
+      const subscription = await prisma.subscription.findUnique({
+        where: { ownerType_ownerId: { ownerType: 'CLINIC', ownerId: targetClinicId } },
+        select: { plan: true },
+      });
       plan = subscription?.plan;
     }
-    if (!supported) {
+    if (!billingType) {
       return res.json({ ok: true, data: { organizationId: effectiveOrganizationId, organizationType, activeBranches, enabled: false, monthlyAmountTenge: 0, reason: 'Для этого типа организации отдельная цена филиала ещё не утверждена' } });
     }
-    const quote = quoteBranchSubscription(organizationType, activeBranches, plan);
+    const quote = quoteBranchSubscription(billingType, activeBranches, plan);
     return res.json({ ok: true, data: { organizationId: effectiveOrganizationId, ...quote } });
   } catch (error) {
     console.error('[branches] billing quote', error);
@@ -400,19 +422,34 @@ branchesRouter.post('/', enforceTargetClinicTrial, async (req: AuthRequest, res)
   if (!name) return res.status(400).json({ ok: false, error: 'name обязателен' });
   try {
     if (organizationId) {
-      const authz = await authorizeOrganizationBranch(req.user!.id, organizationId, { id: '', organization_id: organizationId, clinic_id: clinicId ?? null, code: '', name: '', city: null, address: null, phone: null, active: true, is_default: false, settings: null, created_at: new Date(), updated_at: new Date() }, true, false, req.user?.role === 'SUPERADMIN');
+      const targetOrganization = await prisma.organization.findFirst({
+        where: { id: organizationId, archivedAt: null },
+        select: { id: true, type: true, originalId: true, settings: true },
+      });
+      if (!targetOrganization) return res.status(404).json({ ok: false, error: 'Организация не найдена' });
+      const targetType = String(targetOrganization.type || '').trim().toUpperCase();
+      const targetClinicId = targetType === 'CLINIC' ? String(targetOrganization.originalId || '').trim() : '';
+      if (targetType === 'CLINIC' && (!targetClinicId || (clinicId && clinicId !== targetClinicId))) {
+        return res.status(403).json({ ok: false, error: 'Клиника не соответствует целевой организации' });
+      }
+      if (targetType !== 'CLINIC' && clinicId) {
+        return res.status(403).json({ ok: false, error: 'Нельзя смешивать клинический и партнёрский контексты' });
+      }
+      const authz = await authorizeOrganizationBranch(req.user!.id, organizationId, { id: '', organization_id: organizationId, clinic_id: targetClinicId || null, code: '', name: '', city: null, address: null, phone: null, active: true, is_default: false, settings: null, created_at: new Date(), updated_at: new Date() }, true, false, req.user?.role === 'SUPERADMIN');
       if (!authz.allowed) return res.status(authz.status).json({ ok: false, error: authz.error });
-      const organizationType = String(req.user?.organizationType || '').toUpperCase();
-      if (organizationType === 'CLINIC') {
+      const branchClinicId = targetClinicId || '';
+      const billingType = resolveBranchBillingOrganizationType(targetOrganization.type, targetOrganization.settings);
+      const organizationType = billingType || targetType;
+      if (billingType === 'CLINIC') {
         const activeRows = await prisma.$queryRaw<Array<{ count: bigint }>>`
           SELECT COUNT(*)::bigint AS count FROM "branches"
           WHERE "organization_id" = ${organizationId} AND "active" = true
         `;
         const activeBranches = Number(activeRows[0]?.count ?? 0);
         let plan: string | undefined;
-        if (clinicId) {
+        if (branchClinicId) {
           const subscription = await prisma.subscription.findUnique({
-            where: { ownerType_ownerId: { ownerType: 'CLINIC', ownerId: clinicId } },
+            where: { ownerType_ownerId: { ownerType: 'CLINIC', ownerId: branchClinicId } },
             select: { plan: true },
           });
           plan = subscription?.plan;
@@ -425,13 +462,13 @@ branchesRouter.post('/', enforceTargetClinicTrial, async (req: AuthRequest, res)
             data: { organizationId, organizationType, activeBranches, plan: plan || null, requiredPlan: 'NETWORK' },
           });
         }
-      } else if (isBranchBillingOrganizationType(organizationType)) {
+      } else if (billingType && isBranchBillingOrganizationType(billingType)) {
         const activeRows = await prisma.$queryRaw<Array<{ count: bigint }>>`
           SELECT COUNT(*)::bigint AS count FROM "branches"
           WHERE "organization_id" = ${organizationId} AND "active" = true
         `;
         const activeBranches = Number(activeRows[0]?.count ?? 0);
-        const quote = quoteBranchSubscription(organizationType, activeBranches + 1);
+        const quote = quoteBranchSubscription(billingType, activeBranches + 1);
         if (!quote.enabled) {
           return res.status(409).json({
             ok: false,
@@ -450,7 +487,7 @@ branchesRouter.post('/', enforceTargetClinicTrial, async (req: AuthRequest, res)
         INSERT INTO "branches"
           ("id", "organization_id", "clinic_id", "code", "name", "city", "address", "phone", "active", "isDefault", "created_at", "updated_at", "settings")
         VALUES
-          (${branchId}, ${organizationId}, ${clinicId || null}, ${branchCode}, ${name.trim()}, ${city || null}, ${address || null}, ${phone || null}, true,
+          (${branchId}, ${organizationId}, ${branchClinicId || null}, ${branchCode}, ${name.trim()}, ${city || null}, ${address || null}, ${phone || null}, true,
             NOT EXISTS (SELECT 1 FROM "branches" WHERE "organization_id" = ${organizationId}), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ${settings ?? null})
         RETURNING "id", "organization_id", "clinic_id", "code", "name", "city", "address", "phone", "active", "isDefault" AS is_default, "settings", "created_at" AS created_at, "updated_at" AS updated_at
       `;
