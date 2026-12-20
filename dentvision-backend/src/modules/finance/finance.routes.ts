@@ -538,12 +538,12 @@ financeRouter.post('/payouts/:id/status', requirePermission('finance.manage'), a
   try {
     const payout = await transitionPayout(String(req.params.id), next as PayoutStatus, {
       actorUserId: req.user?.id ?? null,
-    });
-    await auditFromReq(req, {
-      action: 'payout.status_changed',
-      entity: 'payout',
-      entityId: String(req.params.id),
-      details: { to: next },
+      onTransition: (tx) => auditFromReq(req, {
+        action: 'payout.status_changed',
+        entity: 'payout',
+        entityId: String(req.params.id),
+        details: { to: next },
+      }, tx),
     });
     return res.json({ ok: true, data: serializeBigInt(payout) } satisfies ApiResponse);
   } catch (e: any) {
