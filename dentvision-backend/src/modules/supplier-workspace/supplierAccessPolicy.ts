@@ -2,6 +2,7 @@ import { permissionsSatisfy, permissionKeysBlockedBy } from '../../lib/permissio
 import type { ScopedPermissionOverrides } from '../../lib/resolvePermissions.js';
 
 export type SupplierWorkspacePermission =
+  | 'shop.read'
   | 'shop.write'
   | 'billing.read'
   | 'billing.manage'
