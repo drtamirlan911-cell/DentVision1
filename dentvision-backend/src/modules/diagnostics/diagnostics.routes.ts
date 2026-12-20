@@ -258,14 +258,11 @@ async function resolveLaboratoryCashierReferralIds(
   const definitions = roles
     .map((key) => PARTNER_ROLE_BY_KEY[String(key || '').toUpperCase()])
     .filter((definition): definition is NonNullable<typeof definition> => Boolean(definition));
-  const canReadOrganizationBilling = definitions.some((definition) =>
-    definition.defaultScope === 'ORGANIZATION'
-    && (definition.permissions.includes('billing.manage') || definition.permissions.includes('billing.read')),
-  );
+  // The caller has already validated effective billing.manage. The role's
+  // canonical default scope still caps what can be collected.
+  const canReadOrganizationBilling = definitions.some((definition) => definition.defaultScope === 'ORGANIZATION');
   if (canReadOrganizationBilling) return undefined;
-  const hasBranchFinanceRole = definitions.some((definition) =>
-    definition.defaultScope === 'BRANCH' && definition.permissions.includes('billing.manage'),
-  );
+  const hasBranchFinanceRole = definitions.some((definition) => definition.defaultScope === 'BRANCH');
   if (!hasBranchFinanceRole) return [];
   const branchId = String(user.branchId || user.assignedBranchId || '').trim();
   const activeBranchIds = new Set((user.branchIds || []).map((id) => String(id)));
