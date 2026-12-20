@@ -65,7 +65,7 @@ export function projectSupplierAnalyticsForRole<T extends Record<string, unknown
   role?: string | null,
   overrides: ScopedPermissionOverrides = { allowed: [], denied: [] },
 ) {
-  const safeAnalytics = { ...analytics };
+  const safeAnalytics = { ...analytics } as T & { insights?: SupplierInsight[] };
 
   if (!canViewSupplierFinance(role, overrides)) {
     for (const key of ['balanceMinor', 'earnedMinor', 'revenue30', 'currency']) {
