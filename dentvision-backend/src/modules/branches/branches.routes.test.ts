@@ -82,11 +82,12 @@ describe('branch route authorization contract', () => {
 
   it('allows retained members to be disabled or unassigned after role offboarding', () => {
     const syncStart = source.indexOf('async function syncClinicBranchAssignment');
-    const syncEnd = source.indexOf('async function authorizeMemberBranch', syncStart);
+    const syncEnd = source.indexOf('return prisma.$transaction', syncStart);
     const sync = source.slice(syncStart, syncEnd);
-    expect(sync).toContain('? (active');
-    expect(sync).toContain('? await organizationPerson(userId, organizationId)');
-    expect(sync).toContain('await retainedOrganizationPerson(userId, organizationId)');
+    expect(syncStart).toBeGreaterThanOrEqual(0);
+    expect(sync).toContain('const person = organizationId');
+    expect(sync).toContain('active\n        ? await organizationPerson(userId, organizationId)');
+    expect(sync).toContain(': await retainedOrganizationPerson(userId, organizationId)');
 
     const statusStart = source.indexOf("branchesRouter.patch('/:id/members/:userId/status'");
     const statusEnd = source.indexOf("branchesRouter.delete('/:id/members/:userId'", statusStart);
@@ -96,11 +97,11 @@ describe('branch route authorization contract', () => {
     expect(status).toContain('await retainedOrganizationPerson(userId, canonicalClinicId)');
     expect(status).toContain('const person=active');
     expect(status).toContain('? await organizationPerson(userId,branch.organization_id)');
-    expect(status).toContain('await retainedOrganizationPerson(userId, branch.organization_id)');
+    expect(status).toContain('await retainedOrganizationPerson(userId,branch.organization_id)');
 
     const deleteStart = source.indexOf("branchesRouter.delete('/:id/members/:userId'");
     const deleteEnd = source.indexOf("branchesRouter.post('/:id/default'", deleteStart);
-    expect(source.slice(deleteStart, deleteEnd)).toContain('retainedOrganizationPerson(userId, branch.organization_id)');
+    expect(source.slice(deleteStart, deleteEnd)).toContain('retainedOrganizationPerson(userId,branch.organization_id)');
   });
 
   it('constrains canonical clinic and partner roster rows to the exact Person organization', () => {
@@ -293,7 +294,7 @@ describe('branch route authorization contract', () => {
   it('counts legacy clinic rows for billing, plan caps, defaults and last-active-branch protection', () => {
     expect(source).toContain('"clinic_id" = ${targetClinicId}');
     expect(source).toContain('"clinic_id" = ${branchClinicId}');
-    expect(source).toContain('("clinic_id" = ${clinicId || null})');
+    expect(source).toContain('(${clinicId || null}::text IS NOT NULL AND "clinic_id" = ${clinicId || null})');
     expect(source).toContain('"clinic_id" = ${branch.clinic_id}');
   });
 
