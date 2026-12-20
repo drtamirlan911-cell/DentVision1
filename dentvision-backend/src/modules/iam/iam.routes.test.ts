@@ -276,6 +276,19 @@ describe('IAM partner context archive and legacy branch protection', () => {
     expect(source).toContain('await auditFromReq(req, {');
   });
 
+  it('expires organization-scoped personal permission overrides when diagnostic or lab staff are removed', () => {
+    const start = source.indexOf("iamRouter.delete('/members/:userId'");
+    const end = source.indexOf("\\n});", start) + 4;
+    const removal = source.slice(start, end);
+    const revoke = removal.indexOf('tx.personPermissionOverride.updateMany');
+    const personRoleRemoval = removal.indexOf('tx.personRole.deleteMany');
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(personRoleRemoval).toBeGreaterThanOrEqual(0);
+    expect(revoke).toBeGreaterThan(personRoleRemoval);
+    expect(removal.slice(revoke)).toContain("scopeType: 'organization', scopeId: organization.id");
+    expect(removal.slice(revoke)).toContain('data: { expiresAt: new Date() }');
+  });
+
   it('keeps the Super Admin team-management bypass ahead of canonical partner membership checks', () => {
     const start = source.indexOf('async function getActiveManageablePartnerOrganization');
     const end = source.indexOf('async function findPartnerMemberRole', start);
