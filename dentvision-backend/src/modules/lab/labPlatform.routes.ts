@@ -17,6 +17,8 @@ import { hasAcceptedLatestDentalLabDelivery } from './dentalLabAcceptance.js';
 import { createNotificationForClinic } from '../../services/notification.service.js';
 import { writeAuditLog } from '../compliance/audit.service.js';
 import { safeErrorKind } from '../../lib/safeError.js';
+import { isPartnerOrganizationOwnerRole } from '../../lib/roleAccessRegistry.js';
+import { resolveUserPermissionPolicy } from '../../lib/resolvePermissions.js';
 import { canLabManageFinance, canLabManageShipment, canLabMemberChangeStatus, canLabMemberReadOrders, canLabReadFinance, isDentalLabWorkspaceOrganizationSettings, isLabLogisticsRole, isLabManagerRole, isLabOrganizationWideRole, isLabQualityRole, labMemberOrderReadScope, resolveLabActiveBranchIds, validateLabQualityControl, validateLabRemakeDecision } from './labPlatform.authorization.js';
 import { isLabCoordinatorRole, isLabTechnicianRole, dentalLabInquiryBranchScope } from './labPlatform.authorization.js';
 import { isDentalLabInquiryTransitionAllowed, isPublishedDentalLabSettings } from './dentalLabPublicIntake.js';
@@ -1846,20 +1848,69 @@ labPlatformRouter.post('/orders/:id/invoice', async (req: AuthRequest, res) => {
 
 labPlatformRouter.get('/team', async (req: AuthRequest, res) => {
   try {
-    const membership = await resolveLab(req);
-    if (!membership || !isLabManagerRole(membership.role)) return res.status(403).json({ ok: false, error: 'Список сотрудников доступен только владельцу или менеджеру лаборатории' } satisfies ApiResponse);
-    const members = await prisma.laboratoryMember.findMany({ where: { labId: membership.labId }, include: { user: true } });
+    const requestedOrganizationId = String(req.query.organizationId || '').trim();
+    const isPlatformTarget = req.user?.role === 'SUPERADMIN' && Boolean(requestedOrganizationId);
+    let organizationId = '';
+    let labId = '';
+    let membershipRole = '';
+
+    if (isPlatformTarget) {
+      const organization = await prisma.organization.findFirst({
+        where: {
+          id: requestedOrganizationId,
+          type: 'LABORATORY',
+          originalType: 'Laboratory',
+          archivedAt: null,
+        },
+        select: { id: true, originalId: true, settings: true },
+      });
+      if (!organization?.originalId || !isDentalLabWorkspaceOrganizationSettings(organization.settings)) {
+        return res.status(404).json({ ok: false, error: 'Зуботехническая лаборатория не найдена' } satisfies ApiResponse);
+      }
+      const lab = await prisma.laboratory.findFirst({
+        where: { id: organization.originalId, active: true },
+        select: { id: true },
+      });
+      if (!lab) return res.status(404).json({ ok: false, error: 'Зуботехническая лаборатория не найдена' } satisfies ApiResponse);
+      organizationId = organization.id;
+      labId = lab.id;
+    } else {
+      if (requestedOrganizationId && requestedOrganizationId !== String(req.user?.organizationId || '').trim()) {
+        return res.status(403).json({ ok: false, error: 'Запрошенная организация не совпадает с активным контекстом' } satisfies ApiResponse);
+      }
+      const membership = await resolveLab(req);
+      if (!membership || !isLabManagerRole(membership.role)) {
+        return res.status(403).json({ ok: false, error: 'Список сотрудников доступен только владельцу или менеджеру лаборатории' } satisfies ApiResponse);
+      }
+      organizationId = String(req.user?.organizationId || '').trim();
+      labId = membership.labId;
+      membershipRole = membership.role;
+      if (!organizationId || !req.user?.id) {
+        return res.status(403).json({ ok: false, error: 'Не подтверждён активный контекст зуботехнической лаборатории' } satisfies ApiResponse);
+      }
+      const permissionPolicy = await resolveUserPermissionPolicy(req.user.id, organizationId);
+      if (!permissionPolicy.permissions.includes('staff.read') || permissionPolicy.denied.includes('staff.read')) {
+        return res.status(403).json({ ok: false, error: 'Нет эффективного разрешения staff.read для списка команды лаборатории' } satisfies ApiResponse);
+      }
+    }
+
+    const members = await prisma.laboratoryMember.findMany({ where: { labId }, include: { user: true } });
     let visibleMembers = members;
-    if (!isLabOrganizationWideRole(membership.role)) {
+    if (!isPlatformTarget && !isLabOrganizationWideRole(membershipRole)) {
       const branchIds = (activeLabBranchIdsForRequest(req)).filter(Boolean);
-      const organizationId = String(req.user?.organizationId || '').trim();
       if (!branchIds.length || !organizationId) visibleMembers = [];
       else {
         const people = await prisma.person.findMany({
           where: {
             organizationId,
             userId: { in: members.map((member) => member.userId) },
-            branchMemberships: { some: { branchId: { in: branchIds }, active: true } },
+            branchMemberships: {
+              some: {
+                branchId: { in: branchIds },
+                active: true,
+                branch: { is: { active: true, organizationId } },
+              },
+            },
           },
           select: { userId: true },
         });
@@ -1867,7 +1918,48 @@ labPlatformRouter.get('/team', async (req: AuthRequest, res) => {
         visibleMembers = members.filter((member) => allowedUserIds.has(member.userId));
       }
     }
-    return res.json({ ok: true, data: visibleMembers.map((m: any) => ({ id: m.userId, role: m.role, firstName: m.user.firstName, lastName: m.user.lastName, email: m.user.email, avatar: m.user.avatar })) } satisfies ApiResponse);
+    const visibleUserIds = visibleMembers.map((member) => member.userId).filter(Boolean);
+    const canonicalAssignedUserIds = new Set<string>();
+    const canonicalOwnerUserIds = new Set<string>();
+    if (organizationId && visibleUserIds.length) {
+      const canonicalAssignments = await prisma.personRole.findMany({
+        where: {
+          person: { organizationId, userId: { in: visibleUserIds } },
+        },
+        select: {
+          scopeType: true,
+          scopeId: true,
+          person: { select: { userId: true } },
+          role: { select: { key: true } },
+        },
+      });
+      for (const assignment of canonicalAssignments) {
+        const userId = assignment.person.userId;
+        if (!userId) continue;
+        canonicalAssignedUserIds.add(userId);
+        if (
+          assignment.scopeType === 'organization'
+          && assignment.scopeId === organizationId
+          && isPartnerOrganizationOwnerRole(assignment.role.key, 'DENTAL_LAB')
+        ) {
+          canonicalOwnerUserIds.add(userId);
+        }
+      }
+    }
+    return res.json({
+      ok: true,
+      data: visibleMembers.map((m: any) => ({
+        id: m.userId,
+        role: m.role,
+        isOwner: canonicalAssignedUserIds.has(m.userId)
+          ? canonicalOwnerUserIds.has(m.userId)
+          : String(m.role).toLowerCase() === 'owner',
+        firstName: m.user.firstName,
+        lastName: m.user.lastName,
+        email: m.user.email,
+        avatar: m.user.avatar,
+      })),
+    } satisfies ApiResponse);
   } catch (error) { console.error('[LabPlatform] team error:', safeErrorKind(error)); return res.status(500).json({ ok: false, error: 'Не удалось загрузить команду' } satisfies ApiResponse); }
 });
 

@@ -1,4 +1,5 @@
-import React from 'react'
+import React, { useEffect, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 interface Tab {
@@ -16,71 +17,127 @@ interface TabsProps {
   size?: 'sm' | 'md'
   variant?: 'pill' | 'underline'
   wrap?: boolean
+  ariaLabel?: string
 }
 
-function Tabs({ tabs, active, onChange, className, size = 'md', variant = 'pill', wrap = false }: TabsProps) {
+function Tabs({ tabs, active, onChange, className, size = 'md', variant = 'pill', wrap = false, ariaLabel = 'Разделы — используйте горизонтальную прокрутку' }: TabsProps) {
   const underline = variant === 'underline'
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const [scrollHints, setScrollHints] = useState({ left: false, right: false })
+
+  useEffect(() => {
+    const element = scrollRef.current
+    if (wrap || !element) {
+      setScrollHints({ left: false, right: false })
+      return
+    }
+
+    const updateHints = () => {
+      const maxScroll = Math.max(0, element.scrollWidth - element.clientWidth)
+      setScrollHints({
+        left: element.scrollLeft > 2,
+        right: maxScroll - element.scrollLeft > 2,
+      })
+    }
+
+    updateHints()
+    element.addEventListener('scroll', updateHints, { passive: true })
+    window.addEventListener('resize', updateHints)
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateHints) : null
+    observer?.observe(element)
+    if (element.firstElementChild) observer?.observe(element.firstElementChild)
+
+    return () => {
+      element.removeEventListener('scroll', updateHints)
+      window.removeEventListener('resize', updateHints)
+      observer?.disconnect()
+    }
+  }, [tabs.length, wrap])
 
   return (
-    <div
-      className={cn(
-        wrap ? 'w-full max-w-full overflow-visible' : 'w-full max-w-full overflow-x-auto overscroll-x-contain scrollbar-none',
-        underline && 'border-b border-bdr-subtle',
-        className
-      )}
-    >
+    <div className={cn('relative min-w-0', className)}>
       <div
-        role="tablist"
+        ref={scrollRef}
         className={cn(
-          wrap ? 'flex w-full min-w-0 flex-wrap items-center' : 'inline-flex min-w-max items-center',
-          underline ? 'gap-0.5 sm:gap-1' : 'gap-1 rounded-xl bg-surface-2 p-1'
+          wrap
+            ? 'w-full max-w-full overflow-visible'
+            : 'w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain pr-7 scrollbar-none',
+          underline && 'border-b border-bdr-subtle',
         )}
       >
-        {tabs.map((tab) => {
-          const isActive = active === tab.id
+        <div
+          role="tablist"
+          aria-label={!wrap ? ariaLabel : undefined}
+          className={cn(
+            wrap ? 'flex w-full min-w-0 flex-wrap items-center' : 'inline-flex min-w-max items-center',
+            underline ? 'gap-0.5 sm:gap-1' : 'gap-1 rounded-xl bg-surface-2 p-1',
+          )}
+        >
+          {tabs.map((tab) => {
+            const isActive = active === tab.id
 
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              onClick={() => onChange(tab.id)}
-              className={cn(
-                'relative flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap font-medium transition-[background-color,color,box-shadow] duration-base ease-dv',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/40 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-0',
-                size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-3 py-2 text-xs sm:px-4 sm:text-sm',
-                underline
-                  ? cn(
-                      'rounded-t-lg after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:transition-colors after:duration-[180ms]',
-                      isActive
-                        ? 'text-txt-primary after:bg-dv-gold'
-                        : 'text-txt-muted after:bg-transparent hover:text-txt-secondary'
-                    )
-                  : cn(
-                      'rounded-lg',
-                      isActive
-                        ? 'bg-surface-raised text-dv-gold shadow-sm'
-                        : 'text-txt-muted hover:bg-surface-raised hover:text-txt-secondary'
-                    )
-              )}
-            >
-              {tab.icon}
-              {tab.label}
-              {tab.count !== undefined && (
-                <span
-                  className={cn(
-                    'rounded-full px-1.5 py-0.5 text-2xs font-bold tabular-nums',
-                    isActive ? 'bg-dv-gold/20 text-dv-gold' : 'bg-surface-raised text-txt-muted'
-                  )}
-                >
-                  {tab.count}
-                </span>
-              )}
-            </button>
-          )
-        })}
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => onChange(tab.id)}
+                className={cn(
+                  'relative flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap font-medium transition-[background-color,color,box-shadow] duration-base ease-dv',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/40 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-0',
+                  size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-3 py-2 text-xs sm:px-4 sm:text-sm',
+                  underline
+                    ? cn(
+                        'rounded-t-lg after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:transition-colors after:duration-[180ms]',
+                        isActive
+                          ? 'text-txt-primary after:bg-dv-gold'
+                          : 'text-txt-muted after:bg-transparent hover:text-txt-secondary',
+                      )
+                    : cn(
+                        'rounded-lg',
+                        isActive
+                          ? 'bg-surface-raised text-dv-gold shadow-sm'
+                          : 'text-txt-muted hover:bg-surface-raised hover:text-txt-secondary',
+                      ),
+                )}
+              >
+                {tab.icon}
+                {tab.label}
+                {tab.count !== undefined && (
+                  <span
+                    className={cn(
+                      'rounded-full px-1.5 py-0.5 text-2xs font-bold tabular-nums',
+                      isActive ? 'bg-dv-gold/20 text-dv-gold' : 'bg-surface-raised text-txt-muted',
+                    )}
+                  >
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </div>
       </div>
+
+      {!wrap && scrollHints.left && (
+        <span
+          aria-hidden="true"
+          data-testid="tabs-scroll-hint-left"
+          className="pointer-events-none absolute inset-y-0 left-0 z-10 flex w-7 items-center justify-start bg-gradient-to-r from-surface-0 via-surface-0/90 to-transparent pl-1 text-txt-muted lg:hidden"
+        >
+          <ChevronLeft size={14} />
+        </span>
+      )}
+      {!wrap && scrollHints.right && (
+        <span
+          aria-hidden="true"
+          data-testid="tabs-scroll-hint-right"
+          className="pointer-events-none absolute inset-y-0 right-0 z-10 flex w-7 items-center justify-end bg-gradient-to-l from-surface-0 via-surface-0/90 to-transparent pr-1 text-txt-muted lg:hidden"
+        >
+          <ChevronRight size={14} />
+        </span>
+      )}
     </div>
   )
 }

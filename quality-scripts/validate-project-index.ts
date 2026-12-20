@@ -90,9 +90,47 @@ for (const requirement of ['authentication', 'RBAC', 'workspace/tenant isolation
   }
 }
 
-if (discoveredRoles.length < 2) errors.push('Role inventory looks incomplete.');
-if (discoveredWorkspaces.length < 1) errors.push('Workspace inventory looks incomplete.');
+if (discoveredRoles.length < 35) {
+  errors.push('Canonical role inventory is incomplete; include the Prisma UserRole enum and partner role registry.');
+}
+for (const requiredRole of [
+  'SUPERADMIN',
+  'PLATFORM_OWNER',
+  'SUPPORT',
+  'DIAGNOSTIC_OWNER',
+  'DIAGNOSTIC_MANAGER',
+  'MEDICAL_LAB_OWNER',
+  'MEDICAL_LAB_VALIDATOR',
+  'DENTAL_LAB_OWNER',
+  'LAB_FINANCE',
+]) {
+  if (!discoveredRoles.includes(requiredRole)) errors.push(`Canonical role inventory is missing ${requiredRole}.`);
+}
+if (discoveredWorkspaces.length < 1) errors.push('Workspace component inventory looks incomplete.');
 if (parityWebRoutes.length < 1) errors.push('Web/mobile parity inventory has no web routes.');
+
+if (Array.isArray(webRoutes)) {
+  for (const route of webRoutes) {
+    if (typeof route !== 'object' || route === null || typeof route.path !== 'string' || typeof route.source !== 'string') {
+      errors.push('routes.json contains a malformed web route record.');
+      continue;
+    }
+    if (/(?:\.test|\.spec)\./i.test(route.source) || /(?:^|\/)e2e(?:\/|$)/i.test(route.source)) {
+      errors.push(`Web route inventory contains a test source: ${route.source}`);
+    }
+  }
+}
+if (Array.isArray(backendRoutes)) {
+  for (const route of backendRoutes) {
+    if (typeof route !== 'object' || route === null || typeof route.path !== 'string' || typeof route.method !== 'string' || typeof route.source !== 'string') {
+      errors.push('routes.json contains a malformed backend route record.');
+      continue;
+    }
+    if (!/(?:\.routes\.(?:ts|js)$|(?:^|\/)compatRouter\.(?:ts|js)$|dentvision-backend\/src\/app\.ts$)/.test(route.source)) {
+      errors.push(`Backend route inventory contains a non-router source: ${route.source}`);
+    }
+  }
+}
 
 const currentStatePath = path.join(indexDir, 'current-state.json');
 try {

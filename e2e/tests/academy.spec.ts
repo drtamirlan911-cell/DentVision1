@@ -257,6 +257,115 @@ test.describe('Academy / Course Workflow', () => {
     }
   });
 
+  test('ACADEMY-010: invited lecturer cannot mutate the Academy registry', async () => {
+    const ownerAccount = await prisma.user.findUniqueOrThrow({
+      where: { email: OWNER.email },
+      select: { id: true },
+    });
+    const ownerLecturerBefore = await prisma.lecturer.findUnique({
+      where: { userId: ownerAccount.id },
+      select: { id: true },
+    });
+    expect(ownerLecturerBefore).toBeNull();
+    const selfAttachAttempt = await api.post(`${BASE_URL}/api/lecturer/register`, {
+      headers: auth(ownerToken),
+      data: { academyId: 'security-test-foreign-academy-id' },
+    });
+    expect(selfAttachAttempt.status()).toBe(403);
+    expect(await prisma.lecturer.findUnique({
+      where: { userId: ownerAccount.id },
+      select: { id: true },
+    })).toBeNull();
+
+    const login = await api.post(`${BASE_URL}/api/auth/login`, {
+      data: { email: 'lecturer@test.com', password: 'Test1234!' },
+    });
+    const loginText = await login.text();
+    expect(login.status(), loginText).toBe(200);
+    const loginBody = JSON.parse(loginText);
+    const accountToken = loginBody.data?.accessToken || loginBody.accessToken;
+    expect(accountToken).toBeTruthy();
+
+    const lecturerUser = await prisma.user.findUniqueOrThrow({
+      where: { email: 'lecturer@test.com' },
+      select: { id: true },
+    });
+    const lecturer = await prisma.lecturer.findUniqueOrThrow({
+      where: { userId: lecturerUser.id },
+      select: { id: true },
+    });
+
+    const switched = await api.post(`${BASE_URL}/api/iam/switch-context`, {
+      headers: auth(accountToken),
+      data: { scopeType: 'LECTURER', scopeId: lecturer.id },
+    });
+    const switchedText = await switched.text();
+    expect(switched.status(), switchedText).toBe(200);
+    const lecturerToken = JSON.parse(switchedText).data?.accessToken;
+    expect(lecturerToken).toBeTruthy();
+
+    const ownProfile = await api.get(`${BASE_URL}/api/lecturer/me`, {
+      headers: auth(lecturerToken),
+    });
+    expect(ownProfile.status()).toBe(200);
+
+    const lecturerDirectory = await api.get(`${BASE_URL}/api/lecturers`, {
+      headers: auth(lecturerToken),
+    });
+    expect(lecturerDirectory.status()).toBe(403);
+    const lecturerDetails = await api.get(BASE_URL + '/api/lecturers/' + lecturer.id, {
+      headers: auth(lecturerToken),
+    });
+    expect(lecturerDetails.status()).toBe(403);
+
+    const ownerLogin = await api.post(`${BASE_URL}/api/auth/login`, {
+      data: { email: 'platform-owner@test.com', password: 'Test1234!' },
+    });
+    const ownerLoginText = await ownerLogin.text();
+    expect(ownerLogin.status(), ownerLoginText).toBe(200);
+    const platformOwnerToken = JSON.parse(ownerLoginText).data?.accessToken;
+    expect(platformOwnerToken).toBeTruthy();
+    const ownerDirectory = await api.get(`${BASE_URL}/api/lecturers`, {
+      headers: auth(platformOwnerToken),
+    });
+    expect(ownerDirectory.status()).toBe(403);
+
+    const superadminLogin = await api.post(`${BASE_URL}/api/auth/login`, {
+      data: { email: 'superadmin@test.com', password: 'Test1234!' },
+    });
+    const superadminLoginText = await superadminLogin.text();
+    expect(superadminLogin.status(), superadminLoginText).toBe(200);
+    const superadminToken = JSON.parse(superadminLoginText).data?.accessToken;
+    expect(superadminToken).toBeTruthy();
+    const superadminDirectory = await api.get(`${BASE_URL}/api/lecturers`, {
+      headers: auth(superadminToken),
+    });
+    expect(superadminDirectory.status()).toBe(200);
+    const superadminDetails = await api.get(`${BASE_URL}/api/lecturers/${lecturer.id}`, {
+      headers: auth(superadminToken),
+    });
+    expect(superadminDetails.status()).toBe(200);
+
+    // Empty/unknown targets prove the deny boundary without changing business records.
+    const createAcademy = await api.post(`${BASE_URL}/api/academies`, {
+      headers: auth(lecturerToken),
+      data: {},
+    });
+    expect(createAcademy.status()).toBe(403);
+
+    const renameOtherAcademy = await api.patch(`${BASE_URL}/api/academies/non-existent-academy-security-test`, {
+      headers: auth(lecturerToken),
+      data: { name: 'forbidden mutation' },
+    });
+    expect(renameOtherAcademy.status()).toBe(403);
+
+    const changeAnotherLecturerLevel = await api.post(`${BASE_URL}/api/lecturers/non-existent-lecturer-security-test/level`, {
+      headers: auth(lecturerToken),
+      data: { level: 'verified' },
+    });
+    expect(changeAnotherLecturerLevel.status()).toBe(403);
+  });
+
   test('ACADEMY-009: lecturer cannot delete a course with learner history', async () => {
     const registration = await api.post(`${BASE_URL}/api/lecturer/register`, {
       headers: auth(ownerToken),

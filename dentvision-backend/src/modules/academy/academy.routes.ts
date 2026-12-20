@@ -181,7 +181,7 @@ academiesRouter.delete('/:id', requirePermission('academy.manage'), async (req: 
 export const lecturersRouter = Router();
 lecturersRouter.use(authenticate);
 
-lecturersRouter.get('/', async (req: AuthRequest, res) => {
+lecturersRouter.get('/', requirePermission('academy.manage'), async (req: AuthRequest, res) => {
   try {
     const page = parseInt(req.query.page as string) || 1;
     const limit = Math.min(parseInt(req.query.limit as string) || 50, 200);
@@ -201,7 +201,7 @@ lecturersRouter.get('/', async (req: AuthRequest, res) => {
   }
 });
 
-lecturersRouter.get('/:id', async (req: AuthRequest, res) => {
+lecturersRouter.get('/:id', requirePermission('academy.manage'), async (req: AuthRequest, res) => {
   try {
     const lecturer = await prisma.lecturer.findUnique({ where: { id: req.params.id as string }, include: { verifications: true, academy: { select: { id: true, name: true } }, user: { select: { firstName: true, lastName: true, email: true } } } });
     if (!lecturer) return res.status(404).json({ ok: false, error: 'Лектор не найден' } satisfies ApiResponse);

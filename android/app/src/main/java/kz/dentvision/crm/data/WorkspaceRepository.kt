@@ -38,7 +38,7 @@ class WorkspaceRepository(
         session.updateTokens(tokens.accessToken, tokens.refreshToken)
         val me = apiCall { api.auth.me() }
         val refreshed = Session.from(me, tokens.accessToken, tokens.refreshToken)
-        session.save(refreshed)
+        session.saveAndAwait(refreshed)
         return refreshed
     }
 

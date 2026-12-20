@@ -7,6 +7,7 @@ import { requireSuperadmin } from '../../middleware/rbac.js';
 import { AuthRequest } from '../../types/index.js';
 import { uid, paginate, paginatedResponse } from '../../lib/helpers.js';
 import { resolveSupplierCity } from '../../lib/kzCities.js';
+import { SUPPLIER_SHOP_SELECT } from '../suppliers/supplierPublicProjection.js';
 import { assertOrgAccess, resolveAnyClinicMembership } from '../../lib/orgContext.js';
 import { productCreateSchema, productUpdateSchema, productDataFromBody } from './shop.schemas.js';
 import { reserveIdempotencyKey, completeIdempotencyKey, deleteIdempotencyKey } from '../../lib/idempotency.js';
@@ -1127,14 +1128,7 @@ shopRouter.get('/suppliers', async (req, res) => {
             }
           : {}),
       },
-      include: {
-        _count: { select: { products: true } },
-        deliveryZones: {
-          where: { isActive: true },
-          orderBy: [{ cost: 'asc' }, { name: 'asc' }],
-          select: { name: true, cities: true, cost: true, freeFrom: true, estimatedDays: true },
-        },
-      },
+      select: SUPPLIER_SHOP_SELECT,
       orderBy: { name: 'asc' },
       take: 100,
     });
@@ -1145,7 +1139,6 @@ shopRouter.get('/suppliers', async (req, res) => {
       ...publicRatingFields(s),
       product_count: s._count.products,
       city: resolveSupplierCity(s),
-      legalAddress: s.legalAddress,
       delivery_zones: s.deliveryZones.map((zone) => ({
         name: zone.name,
         cities: Array.isArray(zone.cities)

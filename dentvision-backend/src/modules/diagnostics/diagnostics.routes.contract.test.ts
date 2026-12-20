@@ -151,13 +151,36 @@ describe('diagnostics route contract', () => {
   });
 
 
-  it('does not grant cashier roles partner pricing/catalog mutation access', () => {
+  it('combines diagnostic center management role and effective permission for catalog access', () => {
+    const helperStart = source.indexOf('async function canManageDiagnosticCenterCatalog');
+    const helperEnd = source.indexOf('async function hasDiagnosticCenterPermission', helperStart);
+    const helper = source.slice(helperStart, helperEnd);
+    expect(helper).toContain('canManageDiagnosticCenterCatalogRoleKeys(roleKeys)');
+    expect(helper).toContain('activePartnerRoleKeys(user)');
+    expect(helper).not.toContain('canManageDiagnosticCenterTeam(user)');
+    expect(helper).toContain("hasDiagnosticCenterPermission(user, centerId, 'diagnostics.manage')");
+    expect(helper.indexOf('canManageDiagnosticCenterTeam')).toBeLessThan(helper.indexOf('hasDiagnosticCenterPermission'));
+  });
+
+  it('requires a center management role plus scoped diagnostics.manage for catalog writes and partner billing roles for lab writes', () => {
     expect(source).toContain('function canManagePartnerCatalog');
     expect(source).not.toContain("if (!canManagePartnerCatalog(req.user)) return res.status(403).json({ ok: false, error: 'Недостаточно прав для приёма оплаты' })");
-    const pricingSection = source.slice(source.indexOf("diagnosticsRouter.patch('/centers/:id/pricing'"), source.indexOf("diagnosticsRouter.get('/centers/:id/modalities'")); 
-    expect((pricingSection.match(/if \(!\(await canManagePartnerCatalog\(req\.user\)\)\)/g) || [])).toHaveLength(4);
-    const billingSection = source.slice(source.indexOf("diagnosticsRouter.post('/referrals/:id/mark-paid'"), source.indexOf("diagnosticsRouter.delete('/referrals/:id'")); 
-    expect((billingSection.match(/if \(!\(await canManagePartnerBilling\(req\.user\)\)\)/g) || [])).toHaveLength(3);
+    const centerPricingSection = source.slice(
+      source.indexOf("diagnosticsRouter.patch('/centers/:id/pricing'"),
+      source.indexOf("diagnosticsRouter.patch('/laboratories/:id/pricing'"),
+    );
+    expect((centerPricingSection.match(/canManageDiagnosticCenterCatalog\(req\.user, String\(req\.params\.id\)\)/g) || [])).toHaveLength(2);
+
+    const labPricingSection = source.slice(
+      source.indexOf("diagnosticsRouter.patch('/laboratories/:id/pricing'"),
+      source.indexOf("const DIAGNOSTIC_MODALITY_KINDS"),
+    );
+    expect((labPricingSection.match(/if \(!\(await canManagePartnerCatalog\(req\.user\)\)\)/g) || [])).toHaveLength(2);
+
+    const billingSection = source.slice(source.indexOf("diagnosticsRouter.post('/referrals/:id/mark-paid'"), source.indexOf("diagnosticsRouter.delete('/referrals/:id'"));
+    // Center collection uses the center's effective diagnostics/billing policy;
+    // only the legacy partner billing fallbacks use this shared guard.
+    expect((billingSection.match(/if \(!\(await canManagePartnerBilling\(req\.user\)\)\)/g) || [])).toHaveLength(2);
   });
 
   it('requires doctor-only clinical authorization on AI confirmation and clinic result signing', () => {
@@ -176,13 +199,19 @@ describe('diagnostics route contract', () => {
   });
 
 
-  it('exposes scoped modality management and a center-specific worklist', () => {
-    const routes = source.slice(
-      source.indexOf("diagnosticsRouter.get('/centers/:id/modalities'"),
-      source.indexOf("diagnosticsRouter.get('/referrals'"),
-    );
-    expect(routes).toContain("sameOrgContext(req.user, 'DiagnosticCenter', centerId)");
-    expect(routes).toContain('canManagePartnerCatalog(req.user)');
+  it('separates read-only modality visibility from scoped equipment management', () => {
+    const modalityStart = source.indexOf("diagnosticsRouter.get('/centers/:id/modalities'");
+    const createStart = source.indexOf("diagnosticsRouter.post('/centers/:id/modalities'", modalityStart);
+    const worklistStart = source.indexOf("diagnosticsRouter.get('/centers/:id/worklist'", createStart);
+    const modalityReadRoute = source.slice(modalityStart, createStart);
+    const modalityMutationRoutes = source.slice(createStart, worklistStart);
+    expect(modalityReadRoute).toContain("sameOrgContext(req.user, 'DiagnosticCenter', centerId)");
+    expect(modalityReadRoute).toContain("hasDiagnosticCenterPermission(req.user, centerId, 'diagnostics.read')");
+    expect(modalityMutationRoutes).toContain('canManageDiagnosticCenterCatalog(req.user, centerId)');
+    expect(modalityMutationRoutes).not.toContain("hasDiagnosticCenterPermission(req.user, centerId, 'diagnostics.manage')");
+    expect(modalityMutationRoutes).not.toContain('canManagePartnerCatalog(req.user)');
+
+    const routes = source.slice(worklistStart, source.indexOf("diagnosticsRouter.get('/referrals'"));
     expect(routes).toContain("diagnosticsRouter.get('/centers/:id/worklist'");
     expect(routes).toContain("diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/modality'");
     expect(routes).toContain("status: 'active'");
@@ -250,15 +279,204 @@ describe('diagnostics route contract', () => {
   });
 
 
+  it('scopes diagnostic referral worklists, details and assignment mutations to the active branch', () => {
+    const worklistStart = source.indexOf("diagnosticsRouter.get('/centers/:id/worklist'");
+    const detailStart = source.indexOf("diagnosticsRouter.get('/centers/:centerId/worklist/:referralId'");
+    const assignStart = source.indexOf("diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/assignees'");
+    const modalityStart = source.indexOf("diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/modality'", assignStart);
+    const worklistRoute = source.slice(worklistStart, detailStart);
+    const detailRoute = source.slice(detailStart, assignStart);
+    const assignRoute = source.slice(assignStart, modalityStart);
+
+    expect(worklistRoute).toContain('resolveCenterBookingAccess(req.user, centerId)');
+    expect(worklistRoute).toContain('resolveDiagnosticCenterReferralIds(centerId, centerAccess)');
+    expect(worklistRoute).toContain('referralIds');
+    expect(detailRoute).toContain('resolveDiagnosticCenterReferralIds(centerId, centerAccess)');
+    expect(detailRoute.indexOf('scopedReferralIds.includes(referralId)')).toBeLessThan(detailRoute.indexOf('svc.getReferral(referralId)'));
+    expect(assignRoute).toContain('resolveDiagnosticCenterReferralIds(centerId, centerAccess)');
+    expect(assignRoute.indexOf('scopedReferralIds.includes(referralId)')).toBeLessThan(assignRoute.indexOf('prisma.$transaction'));
+    expect(source).toContain('booking."branch_id" = ${access.branchId}');
+    expect(source).toContain('link."referral_id"');
+    expect(source).toContain('FROM "operators" AS operator');
+    expect(source).toContain('FROM "radiologists" AS radiologist');
+    expect(source).toContain('member."branchId" = ${access.branchId}');
+    expect(source).toContain('SELECT COUNT(*)');
+    expect(source).toContain('NOT EXISTS (');
+    expect(serviceSource).toContain('if (opts.referralIds !== undefined) where.id = { in: opts.referralIds };');
+  });
+
+  it('scopes center referral catalog and dashboard to the active referral allow-list', () => {
+    const listStart = source.indexOf("diagnosticsRouter.get('/referrals'");
+    const listEnd = source.indexOf("diagnosticsRouter.post('/referrals'", listStart);
+    const listRoute = source.slice(listStart, listEnd);
+    expect(listRoute).toContain('resolveCenterBookingAccess(req.user, scope.centerId)');
+    expect(listRoute).toContain('resolveDiagnosticCenterReferralIds(scope.centerId, centerAccess)');
+    expect(listRoute).toContain('referralIds: centerReferralIds');
+
+    const dashboardStart = source.indexOf("diagnosticsRouter.get('/dashboard'");
+    const dashboardEnd = source.indexOf("diagnosticsRouter.post('/referrals/:id/ai-result'", dashboardStart);
+    const dashboardRoute = source.slice(dashboardStart, dashboardEnd);
+    expect(dashboardRoute).toContain('resolveCenterBookingAccess(req.user, requestedScope.centerId)');
+    expect(dashboardRoute).toContain('resolveDiagnosticCenterReferralIds(requestedScope.centerId, centerAccess)');
+    expect(dashboardRoute).toContain('referralIds: centerReferralIds');
+
+    const listServiceStart = serviceSource.indexOf('export async function listReferrals');
+    const listServiceEnd = serviceSource.indexOf('export async function getReferral', listServiceStart);
+    const listService = serviceSource.slice(listServiceStart, listServiceEnd);
+    expect(listService).toContain('referralIds?: string[]');
+    expect(listService).toContain('if (opts.referralIds !== undefined) where.id = { in: opts.referralIds };');
+  });
+
+  it('enforces effective permissions for diagnostic-center catalog, worklist equipment and payment mutations', () => {
+    const pricingStart = source.indexOf("diagnosticsRouter.patch('/centers/:id/pricing'");
+    const laboratoryPricingStart = source.indexOf("diagnosticsRouter.patch('/laboratories/:id/pricing'", pricingStart);
+    const centerPricingRoutes = source.slice(pricingStart, laboratoryPricingStart);
+    expect(centerPricingRoutes).toContain('canManageDiagnosticCenterCatalog(req.user, String(req.params.id))');
+
+    const modalityCatalogStart = source.indexOf("diagnosticsRouter.post('/centers/:id/modalities'");
+    const laboratoryTestsStart = source.indexOf("diagnosticsRouter.get('/laboratories/:id/tests'", modalityCatalogStart);
+    const centerModalityCatalogRoutes = source.slice(modalityCatalogStart, laboratoryTestsStart);
+    expect(centerModalityCatalogRoutes).toContain('canManageDiagnosticCenterCatalog(req.user, centerId)');
+    const modalityReadStart = source.indexOf("diagnosticsRouter.get('/centers/:id/modalities'");
+    const modalityReadEnd = source.indexOf("diagnosticsRouter.post('/centers/:id/modalities'", modalityReadStart);
+    expect(source.slice(modalityReadStart, modalityReadEnd))
+      .toContain("hasDiagnosticCenterPermission(req.user, centerId, 'diagnostics.read')");
+
+    const worklistModalityStart = source.indexOf("diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/modality'");
+    const worklistModalityEnd = source.indexOf("diagnosticsRouter.get('/centers/:id/modalities'", worklistModalityStart);
+    const worklistModalityRoute = source.slice(worklistModalityStart, worklistModalityEnd);
+    expect(worklistModalityRoute).toContain("centerAccess.permissions.includes('diagnostics.write')");
+    expect(worklistModalityRoute).toContain('hasPartnerManagementSuffix(worklistManagerRoles, false)');
+
+    const paymentStart = source.indexOf("diagnosticsRouter.post('/centers/:id/cashier/collect'");
+    const paymentEnd = source.indexOf("diagnosticsRouter.post('/laboratories/:id/cashier/collect'", paymentStart);
+    const paymentRoute = source.slice(paymentStart, paymentEnd);
+    expect(paymentRoute).toContain("centerAccess.permissions.includes('diagnostics.read')");
+    expect(paymentRoute).toContain("centerAccess.permissions.includes('billing.manage')");
+  });
+
+  it('applies diagnostic-center branch scope to direct referral and file operations', () => {
+    const accessStart = source.indexOf('export function requireReferralAccess');
+    const accessEnd = source.indexOf('export async function authorizeReferralListScope', accessStart);
+    const accessMiddleware = source.slice(accessStart, accessEnd);
+    expect(accessMiddleware).toContain('resolveCenterBookingAccess(req.user, referral.centerId)');
+    expect(accessMiddleware).toContain("centerAccess.permissions.includes('diagnostics.read')");
+    const partnerPermissionStart = source.indexOf('async function hasPartnerScopedPermission');
+    const partnerPermissionEnd = source.indexOf('async function hasDiagnosticCenterPermission', partnerPermissionStart);
+    const partnerPermissionHelper = source.slice(partnerPermissionStart, partnerPermissionEnd);
+    expect(partnerPermissionHelper).toContain("organizationType || '').toUpperCase() === 'DIAGNOSTIC_CENTER'");
+    expect(partnerPermissionHelper).toContain('resolveCenterBookingAccess(user, centerId)');
+    expect(partnerPermissionHelper).toContain('access.permissions.includes(permission)');
+    expect(accessMiddleware).toContain("hasPartnerScopedPermission(req.user, 'lab.read')");
+    expect(accessMiddleware).toContain('resolveDiagnosticCenterReferralIds(referral.centerId, centerAccess)');
+    const scopedAccessCheck = accessMiddleware.indexOf('scopedReferralIds.includes(String(id))');
+    const centerScopedNext = accessMiddleware.indexOf('return next();', scopedAccessCheck);
+    expect(scopedAccessCheck).toBeGreaterThanOrEqual(0);
+    expect(centerScopedNext).toBeGreaterThan(scopedAccessCheck);
+
+    const modalityStart = source.indexOf("diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/modality'");
+    const modalityEnd = source.indexOf("diagnosticsRouter.get('/centers/:id/modalities'", modalityStart);
+    const modalityRoute = source.slice(modalityStart, modalityEnd);
+    expect(modalityRoute).toContain('resolveCenterBookingAccess(req.user, centerId)');
+    expect(modalityRoute).toContain('resolveDiagnosticCenterReferralIds(centerId, centerAccess)');
+    expect(modalityRoute).toContain("centerAccess.permissions.includes('diagnostics.write')");
+    expect(modalityRoute).toContain('hasPartnerManagementSuffix(worklistManagerRoles, false)');
+    expect(modalityRoute.indexOf('scopedReferralIds.includes(referralId)')).toBeLessThan(modalityRoute.indexOf('prisma.referral.update'));
+
+    const cashierStart = source.indexOf("diagnosticsRouter.post('/centers/:id/cashier/collect'");
+    const cashierEnd = source.indexOf("diagnosticsRouter.delete('/referrals/:id'", cashierStart);
+    const cashierRoute = source.slice(cashierStart, cashierEnd);
+    expect(cashierRoute).toContain("centerAccess.permissions.includes('diagnostics.read')");
+    expect(cashierRoute).toContain("centerAccess.permissions.includes('billing.manage')");
+    expect(cashierRoute).toContain('resolveCenterBookingAccess(req.user, centerId)');
+    expect(cashierRoute).toContain('resolveDiagnosticCenterReferralIds(centerId, centerAccess)');
+    expect(cashierRoute.indexOf('scopedReferralIds.includes(referralId)')).toBeLessThan(cashierRoute.indexOf('prisma.referral.updateMany'));
+
+    const fileDeleteStart = source.indexOf("diagnosticsRouter.delete('/referral-files/:id'");
+    const fileDeleteEnd = source.indexOf("diagnosticsRouter.post('/referrals/:id/comments'", fileDeleteStart);
+    const fileDeleteRoute = source.slice(fileDeleteStart, fileDeleteEnd);
+    expect(fileDeleteRoute).toContain('resolveCenterBookingAccess(req.user, String(referral.centerId))');
+    expect(fileDeleteRoute).toContain('centerReferralIds.includes(file.referralId)');
+    expect(fileDeleteRoute).toContain("hasPartnerScopedPermission(req.user, 'files.write')");
+    expect(fileDeleteRoute).toContain('canManageOtherCenterFiles');
+
+    const statusStart = source.indexOf("diagnosticsRouter.post('/referrals/:id/status'");
+    const statusEnd = source.indexOf("diagnosticsRouter.get('/referrals/:id/files/:fileId/download-url'", statusStart);
+    const statusRoute = source.slice(statusStart, statusEnd);
+    expect(statusRoute).toContain("hasPartnerScopedPermission(req.user, 'diagnostics.write')");
+
+    const signStart = source.indexOf("diagnosticsRouter.post('/referrals/:id/results/sign'");
+    const signEnd = source.indexOf('\n});', signStart) + 4;
+    const signRoute = source.slice(signStart, signEnd);
+    expect(signRoute).toContain("hasPartnerScopedPermission(req.user, 'diagnostics.write')");
+    expect(signRoute).toContain("hasPartnerScopedPermission(req.user, 'lab.write')");
+
+    const amendStart = source.indexOf("diagnosticsRouter.post('/referrals/:id/results/amend'");
+    const amendEnd = source.indexOf('\n});', amendStart) + 4;
+    const amendRoute = source.slice(amendStart, amendEnd);
+    expect(amendRoute).toContain("hasPartnerScopedPermission(req.user, 'diagnostics.write')");
+
+    const commentsStart = source.indexOf("diagnosticsRouter.post('/referrals/:id/comments'");
+    const commentsEnd = source.indexOf("diagnosticsRouter.get('/dashboard'", commentsStart);
+    const commentsRoute = source.slice(commentsStart, commentsEnd);
+    expect(commentsRoute).toContain("access.permissions.includes('diagnostics.write')");
+    expect(commentsRoute).toContain("hasPartnerScopedPermission(req.user, 'lab.write')");
+    expect(source).toContain("diagnosticsRouter.post('/referrals/:id/comments', requireReferralAccess(true)");
+    expect(source).toContain("diagnosticsRouter.post('/referrals/:id/files/upload', requireReferralAccess(true)");
+    expect(source).toContain("diagnosticsRouter.post('/referrals/:id/results/sign', requireReferralAccess(true)");
+    expect(source).toContain("diagnosticsRouter.post('/referrals/:id/results/amend', requireReferralAccess(true)");
+    expect(source).toContain("diagnosticsRouter.get('/referrals/:id', requireReferralAccess(true)");
+    expect(source).toContain("diagnosticsRouter.post('/referrals/:id/status', requireReferralAccess(true)");
+    expect(source).toContain("diagnosticsRouter.post('/referrals/:id/mark-paid', requireReferralAccess(true)");
+    const markPaidStart = source.indexOf("diagnosticsRouter.post('/referrals/:id/mark-paid'");
+    const markPaidEnd = source.indexOf("diagnosticsRouter.post('/centers/:id/cashier/collect'", markPaidStart);
+    const markPaidRoute = source.slice(markPaidStart, markPaidEnd);
+    expect(markPaidRoute).toContain("centerAccess.permissions.includes('diagnostics.read')");
+    expect(markPaidRoute).toContain("centerAccess.permissions.includes('billing.manage')");
+  });
+
   it('lists center personnel only to managers in the active diagnostic-center context', () => {
     const start = source.indexOf("diagnosticsRouter.get('/centers/:id/worklist/staff'");
     const end = source.indexOf("diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/assignees'", start);
     const route = source.slice(start, end);
     expect(route).toContain("sameOrgContext(req.user, 'DiagnosticCenter', centerId)");
-    expect(route).toContain('canManageDiagnosticCenterTeam(req.user)');
+    expect(route).toContain('activePartnerRoleKeys(req.user)');
+    expect(route).toContain('canManageDiagnosticCenterTeamRoleKeys(roleKeys)');
+    expect(route).toContain('resolveCenterBookingAccess(req.user, centerId)');
+    expect(route).toContain('scopeType: true');
+    expect(route).toContain('scopeId: true');
+    expect(route).not.toContain("centerAccess.scope === 'assigned'");
+    expect(route).toContain('resolveDiagnosticCenterTeamBranchId(roleKeys');
+    expect(route).toContain("if (branchId === null)");
+    expect(route).toContain("centerAccess!.permissions.includes('staff.read')");
+    expect(route).toContain('branchMemberships:');
+    expect(route).toContain('branch: { is: { active: true, organizationId } }');
+    expect(route).toContain('userId: { in: branchUserIds }');
     expect(route).toContain("role: { in: ['owner', 'operator', 'radiologist', 'manager', 'admin', 'diagnostic_reception', 'radiology_technician', 'diagnostic_finance', 'diagnostic_quality'] }");
     expect(route).toContain('firstName: member.user.firstName');
     expect(route).toContain('lastName: member.user.lastName');
+  });
+
+  it('lets Super Admin read the selected active center roster using its canonical organization scope', () => {
+    const start = source.indexOf("diagnosticsRouter.get('/centers/:id/worklist/staff'");
+    const end = source.indexOf("diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/assignees'", start);
+    const route = source.slice(start, end);
+    expect(route).toContain("req.user?.role === 'SUPERADMIN'");
+    expect(route).toContain("originalType: 'DiagnosticCenter'");
+    expect(route).toContain('originalId: centerId');
+    expect(route).toContain('archivedAt: null');
+    expect(route).toContain('active: true');
+    expect(route).toContain('organizationId = selectedOrganization.id');
+    expect(route).toContain('scopeType: true');
+    expect(route).toContain('scopeId: true');
+    expect(route).toContain('person: { organizationId, userId: { in: memberUserIds } }');
+    expect(route).toContain('scopeType: true');
+    expect(route).toContain('scopeId: true');
+    const queryStart = route.indexOf('const canonicalAssignments = await prisma.personRole.findMany');
+    const queryEnd = route.indexOf('for (const assignment of canonicalAssignments)', queryStart);
+    const assignmentQuery = route.slice(queryStart, queryEnd);
+    expect(assignmentQuery).not.toContain("scopeType: 'organization'");
+    expect(assignmentQuery).not.toContain('scopeId: organizationId');
   });
 
   it('assigns only center members with a matching organization-scoped IAM role', () => {
@@ -266,7 +484,13 @@ describe('diagnostics route contract', () => {
     const end = source.indexOf("diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/modality'", start);
     const route = source.slice(start, end);
     expect(route).toContain("sameOrgContext(req.user, 'DiagnosticCenter', centerId)");
-    expect(route).toContain('canManageDiagnosticCenterTeam(req.user)');
+    expect(route).toContain('activePartnerRoleKeys(req.user)');
+    expect(route).toContain('canManageDiagnosticCenterTeamRoleKeys(roleKeys)');
+    expect(route).toContain('resolveCenterBookingAccess(req.user, centerId)');
+    expect(route).toContain('resolveDiagnosticCenterTeamBranchId(roleKeys');
+    expect(route).toContain("if (branchId === null)");
+    expect(route).toContain("centerAccess!.permissions.includes('staff.read')");
+    expect(route).toContain("centerAccess!.permissions.includes('diagnostics.write')");
     expect(route).toContain('FOR UPDATE');
     expect(route).toContain('tx.diagnosticCenterMember.findFirst');
     expect(route).toContain('tx.personRole.findFirst');
@@ -290,6 +514,9 @@ describe('diagnostics route contract', () => {
     expect(worklistUi).toContain('Оператор исследования');
     expect(worklistUi).toContain('Рентгенолог');
     expect(teamUi).toContain('Сотрудники центра');
+    expect(teamUi).toContain("centerStaffQueryKey = ['diagnostics', 'center-worklist-staff', centerId || orgId]");
+    expect(teamUi).toContain('queryKey: centerStaffQueryKey');
+    expect(teamUi).toContain('invalidateQueries({ queryKey: centerStaffQueryKey })');
   });
 
   it('keeps team listing and staff assignment manager-only and center/role scoped', () => {
@@ -299,9 +526,16 @@ describe('diagnostics route contract', () => {
     const listRoute = source.slice(listStart, assignStart);
     const assignRoute = source.slice(assignStart, modalityStart);
     expect(listRoute).toContain("sameOrgContext(req.user, 'DiagnosticCenter', centerId)");
-    expect(listRoute).toContain('canManageDiagnosticCenterTeam(req.user)');
+    expect(listRoute).toContain('canManageDiagnosticCenterTeamRoleKeys(roleKeys)');
+    expect(listRoute).toContain('resolveCenterBookingAccess(req.user, centerId)');
+    expect(listRoute).toContain('resolveDiagnosticCenterTeamBranchId(roleKeys');
+    expect(listRoute).toContain('branchMemberships:');
     expect(assignRoute).toContain("sameOrgContext(req.user, 'DiagnosticCenter', centerId)");
-    expect(assignRoute).toContain('canManageDiagnosticCenterTeam(req.user)');
+    expect(assignRoute).toContain('canManageDiagnosticCenterTeamRoleKeys(roleKeys)');
+    expect(assignRoute).toContain('resolveCenterBookingAccess(req.user, centerId)');
+    expect(assignRoute).toContain("centerAccess!.permissions.includes('staff.read')");
+    expect(assignRoute).toContain("centerAccess!.permissions.includes('diagnostics.write')");
+    expect(assignRoute).toContain('branchMemberships:');
     expect(assignRoute).toContain("role: 'operator'");
     expect(assignRoute).toContain("role: 'radiologist'");
     expect(assignRoute).toContain('tx.personRole.findFirst');
@@ -557,6 +791,26 @@ describe('diagnostics route contract', () => {
     expect(worklistUi).toContain('История подписанных версий');
     expect(worklistUi).toContain('Подписать новую версию и вернуть на повторную передачу');
     expect(worklistUi).toContain('amendDiagnosticResult');
+  });
+
+
+  it('exposes canonical diagnostic-center ownership in the scoped team roster', () => {
+    const start = source.indexOf("diagnosticsRouter.get('/centers/:id/worklist/staff'");
+    const end = source.indexOf("\n});", start);
+    const route = source.slice(start, end);
+    expect(route).toContain("isPartnerOrganizationOwnerRole(assignment.role.key, 'DIAGNOSTIC_CENTER')");
+    expect(route).toContain('canonicalAssignedUserIds.add(userId)');
+    expect(route).toContain('person: { organizationId, userId: { in: memberUserIds } }');
+    expect(route).toContain("assignment.scopeType === 'organization'");
+    expect(route).toContain('assignment.scopeId === organizationId');
+    expect(route).toContain('canonicalAssignedUserIds.has(member.userId)');
+    expect(route).toContain('isOwner: canonicalAssignedUserIds.has(member.userId)');
+    expect(route).toContain('? canonicalOwnerUserIds.has(member.userId)');
+    expect(route).toContain(": String(member.role).toLowerCase() === 'owner'");
+    expect(route).toContain('role: member.role');
+    expect(teamUi).toContain("canManageInvitations && !member.isOwner && member.role !== 'owner'");
+    expect(teamUi).toContain('canManageBranches && !member.isOwner');
+    expect(teamUi).toContain("member.isOwner ? 'Владелец' : ROLE_LABELS[member.role] || member.role");
   });
 
 });

@@ -3,6 +3,8 @@ import {
   PARTNER_ROLE_BY_KEY,
   PARTNER_ROLE_DEFINITIONS,
   PARTNER_ROLE_KEYS,
+  isPartnerOrganizationOwnerRole,
+  isPartnerOrganizationStaffManagerRole,
 } from './roleAccessRegistry.js';
 
 describe('partner role access registry', () => {
@@ -13,6 +15,52 @@ describe('partner role access registry', () => {
     expect(PARTNER_ROLE_DEFINITIONS.filter((r) => r.family === 'DIAGNOSTIC_CENTER')).toHaveLength(9);
     expect(PARTNER_ROLE_DEFINITIONS.filter((r) => r.family === 'MEDICAL_LAB')).toHaveLength(9);
     expect(PARTNER_ROLE_DEFINITIONS.filter((r) => r.family === 'DENTAL_LAB')).toHaveLength(10);
+  });
+
+  it.each([
+    ['DIAGNOSTIC_OWNER', 'DIAGNOSTIC_CENTER'],
+    ['diagnostic.owner', 'DIAGNOSTIC_CENTER'],
+    ['MEDICAL_LAB_OWNER', 'MEDICAL_LAB'],
+    ['medical_lab.owner', 'MEDICAL_LAB'],
+    ['DENTAL_LAB_OWNER', 'DENTAL_LAB'],
+    ['dental_lab.owner', 'DENTAL_LAB'],
+  ] as const)('recognizes canonical and dotted owner role %s only in its family', (roleKey, family) => {
+    expect(isPartnerOrganizationOwnerRole(roleKey, family)).toBe(true);
+  });
+
+  it.each([
+    ['DIAGNOSTIC_ADMIN', 'DIAGNOSTIC_CENTER'],
+    ['diagnostic.manager', 'DIAGNOSTIC_CENTER'],
+    ['MEDICAL_LAB_OWNER', 'DIAGNOSTIC_CENTER'],
+    ['DENTAL_LAB_OWNER', 'MEDICAL_LAB'],
+    ['PLATFORM_OWNER', 'DIAGNOSTIC_CENTER'],
+    ['platform.owner', 'DIAGNOSTIC_CENTER'],
+    ['OWNER', 'DIAGNOSTIC_CENTER'],
+  ] as const)('does not treat %s as an organization owner for %s', (roleKey, family) => {
+    expect(isPartnerOrganizationOwnerRole(roleKey, family)).toBe(false);
+  });
+
+  it.each([
+    ['DIAGNOSTIC_OWNER', 'DIAGNOSTIC_CENTER'],
+    ['diagnostic.admin', 'DIAGNOSTIC_CENTER'],
+    ['MEDICAL_LAB_OWNER', 'MEDICAL_LAB'],
+    ['medical_lab.admin', 'MEDICAL_LAB'],
+    ['DENTAL_LAB_OWNER', 'DENTAL_LAB'],
+    ['dental_lab.admin', 'DENTAL_LAB'],
+  ] as const)('recognizes organization team manager role %s only in family %s', (roleKey, family) => {
+    expect(isPartnerOrganizationStaffManagerRole(roleKey, family)).toBe(true);
+  });
+
+  it.each([
+    ['DIAGNOSTIC_MANAGER', 'DIAGNOSTIC_CENTER'],
+    ['diagnostic.manager', 'DIAGNOSTIC_CENTER'],
+    ['DIAGNOSTIC_FINANCE', 'DIAGNOSTIC_CENTER'],
+    ['DIAGNOSTIC_QUALITY', 'DIAGNOSTIC_CENTER'],
+    ['MEDICAL_LAB_ADMIN', 'DIAGNOSTIC_CENTER'],
+    ['PLATFORM_OWNER', 'DIAGNOSTIC_CENTER'],
+    ['platform.admin', 'DIAGNOSTIC_CENTER'],
+  ] as const)('does not grant team management to %s in family %s', (roleKey, family) => {
+    expect(isPartnerOrganizationStaffManagerRole(roleKey, family)).toBe(false);
   });
 
   it('keeps privileged owner roles organization-scoped', () => {

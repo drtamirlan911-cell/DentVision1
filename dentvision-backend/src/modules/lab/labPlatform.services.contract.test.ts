@@ -54,4 +54,82 @@ describe('dental-lab remake response boundary', () => {
     expect(route).toContain('createNotificationForClinic');
     expect(route).toContain("type: 'lab.remake.decision'");
   });
+
+describe('dental-lab canonical owner roster contract', () => {
+  it('marks canonical dental-lab owners without changing the legacy role field', () => {
+    const start = routes.indexOf("labPlatformRouter.get('/team'");
+    const end = routes.indexOf("labPlatformRouter.post('/assign'", start);
+    const teamRoute = routes.slice(start, end);
+    expect(teamRoute).toContain("isPartnerOrganizationOwnerRole(assignment.role.key, 'DENTAL_LAB')");
+    expect(teamRoute).toContain('canonicalAssignedUserIds.add(userId)');
+    expect(teamRoute).toContain('scopeType: true');
+    expect(teamRoute).toContain('scopeId: true');
+    expect(teamRoute).toContain('person: { organizationId, userId: { in: visibleUserIds } }');
+    expect(teamRoute).toContain('scopeType: true');
+    expect(teamRoute).toContain('scopeId: true');
+    const queryStart = teamRoute.indexOf('const canonicalAssignments = await prisma.personRole.findMany');
+    const queryEnd = teamRoute.indexOf('for (const assignment of canonicalAssignments)', queryStart);
+    const assignmentQuery = teamRoute.slice(queryStart, queryEnd);
+    expect(assignmentQuery).not.toContain("scopeType: 'organization'");
+    expect(assignmentQuery).not.toContain('scopeId: organizationId');
+    expect(teamRoute).toContain("assignment.scopeType === 'organization'");
+    expect(teamRoute).toContain('assignment.scopeId === organizationId');
+    expect(teamRoute).toContain('canonicalAssignedUserIds.has(m.userId)');
+    expect(teamRoute).toContain('canonicalAssignedUserIds.has(m.userId)');
+    expect(teamRoute).toContain('canonicalOwnerUserIds.has(m.userId)');
+    expect(teamRoute).toContain(": String(m.role).toLowerCase() === 'owner'");
+    expect(teamRoute).toContain('role: m.role');
+  });
+});
+
+});
+
+
+describe('dental-lab team roster access contract', () => {
+  it('honors personal staff.read DENY before returning the team roster', () => {
+    const start = routes.indexOf("labPlatformRouter.get('/team'");
+    const end = routes.indexOf("labPlatformRouter.post('/assign'", start);
+    const teamRoute = routes.slice(start, end);
+    expect(teamRoute).toContain('resolveUserPermissionPolicy(req.user.id, organizationId)');
+    expect(teamRoute).toContain("permissionPolicy.permissions.includes('staff.read')");
+    expect(teamRoute).toContain("permissionPolicy.denied.includes('staff.read')");
+    expect(teamRoute).toContain('isLabManagerRole(membership.role)');
+  });
+
+  it('allows Super Admin to read the selected active dental laboratory roster without changing context', () => {
+    const start = routes.indexOf("labPlatformRouter.get('/team'");
+    const end = routes.indexOf("labPlatformRouter.post('/assign'", start);
+    const teamRoute = routes.slice(start, end);
+    expect(teamRoute).toContain("req.user?.role === 'SUPERADMIN'");
+    expect(teamRoute).toContain('id: requestedOrganizationId');
+    expect(teamRoute).toContain("type: 'LABORATORY'");
+    expect(teamRoute).toContain("originalType: 'Laboratory'");
+    expect(teamRoute).toContain('isDentalLabWorkspaceOrganizationSettings(organization.settings)');
+    expect(teamRoute).toContain('membershipRole');
+    expect(teamRoute).toContain('isPlatformTarget');
+    expect(teamRoute).toContain('where: { id: organization.originalId, active: true }');
+  });
+
+  it('filters branch managers to active branches in the authenticated organization', () => {
+    const start = routes.indexOf("labPlatformRouter.get('/team'");
+    const end = routes.indexOf("labPlatformRouter.post('/assign'", start);
+    const teamRoute = routes.slice(start, end);
+    expect(teamRoute).toContain('activeLabBranchIdsForRequest(req)');
+    expect(teamRoute).toContain('branchMemberships:');
+    expect(teamRoute).toContain('branchId: { in: branchIds }');
+    expect(teamRoute).toContain('branch: { is: { active: true, organizationId } }');
+  });
+
+  it('allows Super Admin to inspect only an exact active dental-lab organization roster', () => {
+    const start = routes.indexOf("labPlatformRouter.get('/team'");
+    const end = routes.indexOf("labPlatformRouter.post('/assign'", start);
+    const teamRoute = routes.slice(start, end);
+    expect(teamRoute).toContain("req.user?.role === 'SUPERADMIN' && Boolean(requestedOrganizationId)");
+    expect(teamRoute).toContain("id: requestedOrganizationId");
+    expect(teamRoute).toContain("originalType: 'Laboratory'");
+    expect(teamRoute).toContain('isDentalLabWorkspaceOrganizationSettings(organization.settings)');
+    expect(teamRoute).toContain("requestedOrganizationId !== String(req.user?.organizationId || '').trim()");
+    expect(teamRoute).toContain("!isPlatformTarget && !isLabOrganizationWideRole(membershipRole)");
+  });
+
 });

@@ -17,6 +17,7 @@ import crypto from 'crypto';
 
 import prisma from '../../lib/prisma.js';
 import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
+import { resolveUserPermissions } from '../../lib/resolvePermissions.js';
 import { uid } from '../../lib/helpers.js';
 import { grantDiagnosticsAccess } from '../diagnostics/diagnostics.service.js';
 import { syncPersonFromSupplierMember, syncPersonFromLecturer } from '../../lib/syncMembership.js';
@@ -226,9 +227,9 @@ export async function canManageInvitations(
   org: { id: string; type: string; originalId: string | null; settings?: unknown; archivedAt?: Date | null },
   isSuperadmin = false,
 ): Promise<boolean> {
-  if (isSuperadmin) return true;
+  // Archived organizations remain immutable even for platform governance.
   if (org.archivedAt) return false;
-  if (await canManageMembers(userId, org)) return true;
+  if (isSuperadmin) return true;
 
   const organizationType = String(org.type || '').toUpperCase();
   const family = organizationType === 'DIAGNOSTIC_CENTER'
@@ -236,25 +237,57 @@ export async function canManageInvitations(
     : organizationType === 'LABORATORY'
       ? (laboratoryTypeFromSettings(org.settings) === 'DENTAL_LAB' ? 'DENTAL_LAB' : 'MEDICAL_LAB')
       : null;
-  if (!family) return false;
 
-  const assignments = await prisma.personRole.findMany({
-    where: {
-      scopeType: 'organization',
-      scopeId: org.id,
-      person: { userId, organizationId: org.id },
-    },
-    select: { role: { select: { key: true } } },
-  });
+  // Diagnostic/laboratory invitations are a staff.write operation. Prefer the
+  // canonical organization role when it exists, and always resolve effective
+  // permissions so a personal DENY overrides legacy OWNER/ADMIN membership.
+  if (family) {
+    const entityId = org.originalId || org.id;
+    const legacyMember = organizationType === 'DIAGNOSTIC_CENTER'
+      ? await prisma.diagnosticCenterMember.findFirst({
+          where: { centerId: entityId, userId },
+          select: { role: true },
+        })
+      : await prisma.laboratoryMember.findFirst({
+          where: { labId: entityId, userId },
+          select: { role: true },
+        });
+    const assignments = await prisma.personRole.findMany({
+      where: {
+        scopeType: 'organization',
+        scopeId: org.id,
+        person: { userId, organizationId: org.id },
+      },
+      select: { role: { select: { key: true } } },
+    });
+    const hasCanonicalOrganizationManager = assignments.some((assignment) => {
+      const roleKey = String(assignment.role?.key || '').trim().replace(/\./g, '_').toUpperCase();
+      const definition = PARTNER_ROLE_BY_KEY[roleKey];
+      return definition?.family === family
+        && definition.defaultScope === 'ORGANIZATION'
+        && (definition.permissions.includes('staff.write') || definition.permissions.includes('staff.manage'));
+    });
 
-  return assignments.some((assignment) => {
-    const definition = PARTNER_ROLE_BY_KEY[String(assignment.role?.key || '').toUpperCase()];
-    return definition?.family === family
-      && definition.defaultScope === 'ORGANIZATION'
-      && (definition.permissions.includes('staff.write') || definition.permissions.includes('staff.manage'));
-  });
+    let fallbackRole: string | undefined;
+    if (assignments.length > 0) {
+      // A canonical branch/clinical/finance role wins over a stale legacy row.
+      if (!hasCanonicalOrganizationManager) return false;
+    } else {
+      const legacyRole = String(legacyMember?.role || '').trim().toLowerCase();
+      if (!['owner', 'admin'].includes(legacyRole)) return false;
+      fallbackRole = legacyRole.toUpperCase();
+    }
+
+    const effectivePermissions = await resolveUserPermissions(userId, org.id, fallbackRole);
+    return effectivePermissions.includes('*')
+      || effectivePermissions.includes('staff.write')
+      || effectivePermissions.includes('staff.manage');
+  }
+
+  // Supplier, Academy and Employer retain their existing vertical-specific
+  // owner checks; the diagnostic/laboratory legacy permission bypass is closed.
+  return canManageMembers(userId, org);
 }
-
 /** Is this user already a member of the organization behind the invite? */
 export async function isAlreadyMember(
   userId: string,

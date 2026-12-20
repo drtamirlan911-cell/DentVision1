@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const root = process.cwd();
 const indexDir = path.join(root, '.dentvision');
@@ -22,7 +23,7 @@ function textFiles(): string[] {
 }
 
 function rel(file: string): string {
-  return path.relative(root, file).replaceAll(path.sep, '/');
+  return path.relative(root, file).split(path.sep).join('/');
 }
 
 function read(file: string): string {
@@ -33,48 +34,79 @@ function unique(values: string[]): string[] {
   return [...new Set(values)].sort();
 }
 
+function isTestSource(name: string): boolean {
+  return /(?:^|\/)(?:__tests__|e2e)(?:\/|$)|\.(?:test|spec)\.[^.]+$/i.test(name);
+}
+
+/** Extract only React Router declarations, never Link/to navigation destinations. */
+export function extractWebRoutesFromSource(source: string, name: string): { path: string; source: string }[] {
+  if (isTestSource(name) || !/\.(tsx|jsx)$/.test(name)) return [];
+  const routes: { path: string; source: string }[] = [];
+  for (const match of source.matchAll(/<Route\b([^>]*)>/gs)) {
+    const pathMatch = match[1].match(/\bpath\s*=\s*["'`]([^"'`]+)["'`]/);
+    if (pathMatch) routes.push({ path: pathMatch[1], source: name });
+  }
+  return routes;
+}
+
+/** Only Express route modules are API inventory sources; helper .get() calls are not endpoints. */
+export function extractBackendRoutesFromSource(source: string, name: string): { method: string; path: string; source: string }[] {
+  if (isTestSource(name)) return [];
+  const isRouteModule = /(?:^|\/)[^/]+\.routes\.(?:ts|js)$/.test(name)
+    || /(?:^|\/)compatRouter\.(?:ts|js)$/.test(name);
+  const isHealthRouteModule = name.endsWith('dentvision-backend/src/app.ts');
+  if (!name.includes('dentvision-backend/') || (!isRouteModule && !isHealthRouteModule)) return [];
+  const routes: { method: string; path: string; source: string }[] = [];
+  const re = /\b(?:[A-Za-z_$][\w$]*Router|router|app)\.(get|post|put|patch|delete|options|head)\s*\(\s*["'\x60]([^"'\x60]+)["'\x60]/g;
+  for (const match of source.matchAll(re)) {
+    routes.push({ method: match[1].toUpperCase(), path: match[2], source: name });
+  }
+  return routes;
+}
+
+/** Canonical roles come from the Prisma UserRole enum plus the partner role registry. */
+export function extractRolesFromSources(sources: { name: string; source: string }[]): string[] {
+  const roles = new Set<string>();
+  for (const { name, source } of sources) {
+    if (name.endsWith('schema.prisma')) {
+      const enumBlock = source.match(/enum\s+UserRole\s*\{([\s\S]*?)\}/);
+      for (const line of (enumBlock?.[1] || '').split('\n')) {
+        const roleName = line.trim().match(/^([A-Z][A-Z0-9_]*)$/)?.[1];
+        if (roleName) roles.add(roleName);
+      }
+    }
+    if (name.endsWith('roleAccessRegistry.ts')) {
+      for (const match of source.matchAll(/\brole\(\s*['"`]([A-Z][A-Z0-9_]*)['"`]/g)) {
+        roles.add(match[1]);
+      }
+    }
+  }
+  return unique([...roles]);
+}
+
+/** Count actual workspace page components, not every helper identifier ending in Clinic/Workspace. */
+export function extractWorkspaceComponents(files: string[]): string[] {
+  return unique(files
+    .map((file) => rel(file))
+    .filter((name) => /^(?:src\/pages|src\/layouts)\//.test(name))
+    .filter((name) => /(?:Workspace|WorkspacePage)\.(?:tsx|ts)$/.test(name))
+    .map((name) => path.basename(name).replace(/\.(?:tsx|ts)$/, '')));
+}
+
 function extractRoutes(files: string[]) {
   const web: { path: string; source: string }[] = [];
   const backend: { method: string; path: string; source: string }[] = [];
   for (const file of files) {
     const source = read(file);
     const name = rel(file);
-    if (/\.(tsx|jsx)$/.test(file)) {
-      const re = /(?:path|to)\s*=\s*["'`]([^"'`]+)["'`]/g;
-      for (const m of source.matchAll(re)) {
-        if (m[1].startsWith('/')) web.push({ path: m[1], source: name });
-      }
-    }
-    if (name.includes('dentvision-backend/')) {
-      const re = /\.(get|post|put|patch|delete|options|head)\s*\(\s*["'`]([^"'`]+)["'`]/g;
-      for (const m of source.matchAll(re)) backend.push({ method: m[1].toUpperCase(), path: m[2], source: name });
-    }
+    web.push(...extractWebRoutesFromSource(source, name));
+    backend.push(...extractBackendRoutesFromSource(source, name));
   }
   return { web, backend };
 }
 
-function extractRoles(files: string[]) {
-  const hits: string[] = [];
-  for (const file of files) {
-    const source = read(file);
-    if (!/(role|Role|ROLE)/.test(source)) continue;
-    for (const m of source.matchAll(/\b(OWNER|SUPERADMIN|ADMIN|DOCTOR|ASSISTANT|CASHIER|LAB|MANAGER|STUDENT|LECTURER|BUYER|SUPPLIER|PATIENT|RECEPTION)\b/g)) hits.push(m[1]);
-  }
-  return unique(hits);
-}
-
 function extractTests(files: string[]) {
   return files.filter((f) => /(test|spec|e2e)/i.test(f)).map(rel);
-}
-
-function extractWorkspaces(files: string[]) {
-  const hits: string[] = [];
-  for (const file of files) {
-    const source = read(file);
-    if (!/(workspace|clinic|organization)/i.test(source)) continue;
-    for (const m of source.matchAll(/\b([A-Za-z][A-Za-z0-9]*(?:Workspace|workspace|Clinic|Organization))\b/g)) hits.push(m[1]);
-  }
-  return unique(hits);
 }
 
 function extractAndroidScreens(files: string[]) {
@@ -103,22 +135,27 @@ function writeJson(name: string, value: unknown) {
   fs.writeFileSync(path.join(indexDir, name), JSON.stringify(value, null, 2) + '\n');
 }
 
-const files = textFiles();
-const { web, backend } = extractRoutes(files);
-const roles = extractRoles(files);
-const tests = extractTests(files);
-const workspaces = extractWorkspaces(files);
-const androidScreens = extractAndroidScreens(files);
-const security = extractSecurity(files);
-// .dentvision/current-state.json is a curated canonical record sourced from DENTVISION_CONTEXT.md.
-// Keep it immutable here; generated inventory belongs in routes/api/roles/workspaces/tests/security/parity.
+export function generateProjectIndex() {
+  const files = textFiles();
+  const { web, backend } = extractRoutes(files);
+  const roleSources = files.map((file) => ({ name: rel(file), source: read(file) }));
+  const roles = extractRolesFromSources(roleSources);
+  const tests = extractTests(files);
+  const workspaces = extractWorkspaceComponents(files);
+  const androidScreens = extractAndroidScreens(files);
+  const security = extractSecurity(files);
+  // .dentvision/current-state.json is curated from DENTVISION_CONTEXT.md; do not overwrite it.
 
-writeJson('routes.json', { generated: true, generator: 'quality-scripts/project-index.ts', webRoutes: web, backendRoutes: backend });
-writeJson('api.json', { generated: true, generator: 'quality-scripts/project-index.ts', backendRoutes: backend, frontendApiFiles: files.filter((f) => /src\/(lib|api|services)/.test(rel(f))).map(rel) });
-writeJson('roles.json', { generated: true, generator: 'quality-scripts/project-index.ts', roles, accessControlFiles: files.filter((f) => /(roleAccess|rbac|permission)/i.test(rel(f))).map(rel) });
-writeJson('workspaces.json', { generated: true, generator: 'quality-scripts/project-index.ts', workspaces, workspaceFiles: files.filter((f) => /(workspace|orgContext)/i.test(rel(f))).map(rel), isolationRequired: true });
-writeJson('tests.json', { generated: true, generator: 'quality-scripts/project-index.ts', testFiles: tests, commands: { lint: 'npm run lint', typecheck: 'npm run typecheck', unit: 'npm test', e2e: 'npm run test:e2e', quality: 'npm run quality:ci' } });
-writeJson('security.json', { generated: true, generator: 'quality-scripts/project-index.ts', requirements: ['authentication', 'RBAC', 'workspace/tenant isolation', 'ownership checks', 'idempotency', 'audit trail', 'authenticated realtime notifications', 'no secrets in source'], ...security });
-writeJson('parity.json', { generated: true, generator: 'quality-scripts/project-index.ts', webRoutes: web.map((x) => x.path), androidScreens, paritySourceFiles: files.filter((f) => f.includes('/android/') || f.startsWith(path.join(root, 'src'))).map(rel) });
+  writeJson('routes.json', { generated: true, generator: 'quality-scripts/project-index.ts', webRoutes: web, backendRoutes: backend });
+  writeJson('api.json', { generated: true, generator: 'quality-scripts/project-index.ts', backendRoutes: backend, frontendApiFiles: files.filter((f) => /src\/(lib|api|services)/.test(rel(f))).map(rel) });
+  writeJson('roles.json', { generated: true, generator: 'quality-scripts/project-index.ts', roles, accessControlFiles: files.filter((f) => /(roleAccess|rbac|permission)/i.test(rel(f))).map(rel) });
+  writeJson('workspaces.json', { generated: true, generator: 'quality-scripts/project-index.ts', workspaces, workspaceFiles: files.filter((f) => /(?:Workspace|WorkspacePage)\.(?:tsx|ts)$/.test(rel(f)) && /^(?:src\/pages|src\/layouts)\//.test(rel(f))).map(rel), isolationRequired: true });
+  writeJson('tests.json', { generated: true, generator: 'quality-scripts/project-index.ts', testFiles: tests, commands: { lint: 'npm run lint', typecheck: 'npm run typecheck', unit: 'npm test', e2e: 'npm run test:e2e', quality: 'npm run quality:ci' } });
+  writeJson('security.json', { generated: true, generator: 'quality-scripts/project-index.ts', requirements: ['authentication', 'RBAC', 'workspace/tenant isolation', 'ownership checks', 'idempotency', 'audit trail', 'authenticated realtime notifications', 'no secrets in source'], ...security });
+  writeJson('parity.json', { generated: true, generator: 'quality-scripts/project-index.ts', webRoutes: web.map((x) => x.path), androidScreens, paritySourceFiles: files.filter((f) => f.includes('/android/') || f.startsWith(path.join(root, 'src'))).map(rel) });
 
-console.log(`DentVision index generated: ${files.length} files, ${web.length} web routes, ${backend.length} backend routes, ${roles.length} roles, ${tests.length} test files, ${androidScreens.length} Android screens.`);
+  console.log(`DentVision index generated: ${files.length} files, ${web.length} web route declarations, ${backend.length} backend route declarations, ${roles.length} canonical roles, ${workspaces.length} workspace components, ${tests.length} test files, ${androidScreens.length} Android screens.`);
+}
+
+const invokedScript = process.argv[1] ? path.resolve(process.argv[1]) : '';
+if (invokedScript === fileURLToPath(import.meta.url)) generateProjectIndex();

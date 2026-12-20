@@ -3,7 +3,7 @@ import { ListSkeleton } from '@/components/ui/ds';
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Store, Package, Wallet, BarChart3, Plus, Trash2, CheckCircle2, Clock,
-  ShieldCheck, Building2, Sparkles, TrendingUp, AlertTriangle, RotateCcw,
+  ShieldCheck, Building2, Sparkles, TrendingUp, AlertTriangle, RotateCcw, FileText, ExternalLink,
   Megaphone, Tag, Star, Truck, MapPin, ArrowRight, Box, Percent, Camera, ImageIcon, Users,
 } from 'lucide-react'
 import * as api from '@/utils/api'
@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/ds/Button'
 import { Input } from '@/components/ui/ds/Input'
 import { Card, CardContent } from '@/components/ui/ds/Card'
 import { Badge } from '@/components/ui/ds/Badge'
-import { Modal } from '@/components/ui/ds/Modal'
+import { ConfirmModal, Modal } from '@/components/ui/ds/Modal'
 import { EmptyState } from '@/components/ui/ds/EmptyState'
 import { PageHeader } from '@/components/ui/ds/StatCard'
 import { PROFILE_PHOTO_ACCEPT, readImageAsDataUrl } from '@/lib/image-upload'
@@ -24,7 +24,8 @@ import SupplierTeamTab from './SupplierTeamTab';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { resolveSupplierWorkspaceRoleGuide } from '@/lib/supplierWorkspaceRoleGuide';
 import { getSupplierVerificationStatusLabel, isSupplierVerificationApproved } from '@/lib/supplierWorkspacePresentation';
-import { canAccessSupplierWorkspaceTab, isSupplierWorkspaceScope, resolveSupplierWorkspaceTab, type SupplierWorkspaceTab } from '@/lib/supplierWorkspaceNavigation';
+import { canAccessSupplierWorkspaceTab, isSupplierWorkspaceScope, resolveSupplierWorkspaceTab, type SupplierWorkspaceTab } from '@/lib/supplierWorkspaceNavigation'
+import { safeSupplierDocumentUrl } from '@/lib/supplierDocumentUrl';
 
 type TabId = SupplierWorkspaceTab
 type SupplierDisputeResponseType = 'ACKNOWLEDGE_RETURN_REQUEST' | 'CONTEST_RETURN_REQUEST'
@@ -1623,6 +1624,30 @@ function ProfileTab({ me, canWrite, token, onSaved }: { me: any; canWrite: boole
     name: me.name || '', bin: me.bin || '', legalAddress: me.legalAddress || '', contactPerson: me.contactPerson || '', phone: me.phone || '', email: me.email || '',
   })
   const [saving, setSaving] = useState(false)
+  const [documents, setDocuments] = useState<any[]>([])
+  const [documentsLoading, setDocumentsLoading] = useState(true)
+  const [documentsError, setDocumentsError] = useState('')
+  const [documentType, setDocumentType] = useState('registration_certificate')
+  const [documentUrl, setDocumentUrl] = useState('')
+  const [documentSaving, setDocumentSaving] = useState(false)
+  const [deletingDocumentId, setDeletingDocumentId] = useState<string | null>(null)
+  const [documentToRemove, setDocumentToRemove] = useState<any>(null)
+
+  useEffect(() => {
+    let active = true
+    if (!canWrite) {
+      setDocuments([])
+      setDocumentsLoading(false)
+      return () => { active = false }
+    }
+    setDocumentsLoading(true)
+    setDocumentsError('')
+    api.supplierWs.documents(token)
+      .then((result) => { if (active) setDocuments(Array.isArray(result) ? result : []) })
+      .catch((error: any) => { if (active) setDocumentsError(error?.message || 'Не удалось загрузить документы') })
+      .finally(() => { if (active) setDocumentsLoading(false) })
+    return () => { active = false }
+  }, [token, canWrite])
 
   const save = async () => {
     setSaving(true)
@@ -1637,19 +1662,139 @@ function ProfileTab({ me, canWrite, token, onSaved }: { me: any; canWrite: boole
     }
   }
 
+  const addDocument = async () => {
+    const url = documentUrl.trim()
+    if (!url) { toast.error('Укажите HTTPS-ссылку на документ'); return }
+    setDocumentSaving(true)
+    try {
+      const created = await api.supplierWs.addDocument(token, { type: documentType, url })
+      setDocuments((current) => [created, ...current.filter((item) => item.id !== created.id)])
+      setDocumentUrl('')
+      toast.success('Документ добавлен')
+    } catch (error: any) {
+      toast.error(error?.message || 'Не удалось добавить документ')
+    } finally {
+      setDocumentSaving(false)
+    }
+  }
+
+  const removeDocument = async (document: any) => {
+    setDeletingDocumentId(String(document.id))
+    try {
+      await api.supplierWs.deleteDocument(token, String(document.id))
+      setDocuments((current) => current.filter((item) => item.id !== document.id))
+      toast.success('Документ удалён')
+    } catch (error: any) {
+      toast.error(error?.message || 'Не удалось удалить документ')
+    } finally {
+      setDeletingDocumentId(null)
+    }
+  }
+
+  const documentTypes: Record<string, string> = {
+    registration_certificate: 'Свидетельство о регистрации',
+    tax_certificate: 'Справка о постановке на учёт',
+    bank_details: 'Банковские реквизиты',
+    license: 'Лицензия',
+    contract: 'Договор',
+    other: 'Другой документ',
+  }
+
   return (
-    <div className="max-w-[560px] space-y-3">
-      <Input label="Название компании" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} disabled={!canWrite} />
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <Input label="БИН" value={form.bin} onChange={(e) => setForm((f) => ({ ...f, bin: e.target.value }))} disabled={!canWrite} />
-        <Input label="Контактное лицо" value={form.contactPerson} onChange={(e) => setForm((f) => ({ ...f, contactPerson: e.target.value }))} disabled={!canWrite} />
-      </div>
-      <Input label="Юридический адрес" value={form.legalAddress} onChange={(e) => setForm((f) => ({ ...f, legalAddress: e.target.value }))} disabled={!canWrite} />
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <Input label="Телефон" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} disabled={!canWrite} />
-        <Input label="Email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} disabled={!canWrite} />
-      </div>
-      {canWrite && <Button loading={saving} onClick={save}>Сохранить профиль</Button>}
+    <div className="max-w-[760px] space-y-5">
+      <section className="space-y-3">
+        <h2 className="text-base font-semibold text-txt-primary">Профиль компании</h2>
+        <Input label="Название компании" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} disabled={!canWrite} />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Input label="БИН" value={form.bin} onChange={(e) => setForm((f) => ({ ...f, bin: e.target.value }))} disabled={!canWrite} />
+          <Input label="Контактное лицо" value={form.contactPerson} onChange={(e) => setForm((f) => ({ ...f, contactPerson: e.target.value }))} disabled={!canWrite} />
+        </div>
+        <Input label="Юридический адрес" value={form.legalAddress} onChange={(e) => setForm((f) => ({ ...f, legalAddress: e.target.value }))} disabled={!canWrite} />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Input label="Телефон" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} disabled={!canWrite} />
+          <Input label="Email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} disabled={!canWrite} />
+        </div>
+        {canWrite && <Button loading={saving} onClick={save}>Сохранить профиль</Button>}
+      </section>
+
+      <section className="space-y-3 border-t border-bdr-subtle pt-5">
+        <div>
+          <h2 className="text-base font-semibold text-txt-primary flex items-center gap-2"><FileText size={17} /> Документы компании</h2>
+          <p className="mt-1 text-sm text-txt-muted">Закрытый реестр документов для проверки DentVision. Ссылка должна начинаться с HTTPS; файлы откроются в новой вкладке.</p>
+        </div>
+        {canWrite ? (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] gap-3 items-end">
+              <label className="block text-sm text-txt-secondary">
+                Тип документа
+                <select value={documentType} onChange={(event) => setDocumentType(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary">
+                  {Object.entries(documentTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              <Input label="HTTPS-ссылка на документ" value={documentUrl} onChange={(event) => setDocumentUrl(event.target.value)} placeholder="https://…" />
+            </div>
+            <div className="flex justify-end">
+              <Button className="min-h-11" loading={documentSaving} disabled={documentSaving || !documentUrl.trim()} onClick={() => void addDocument()}>Добавить документ</Button>
+            </div>
+            {documentsLoading ? (
+              <div className="rounded-xl border border-bdr-subtle p-4 text-sm text-txt-muted">Загружаем документы…</div>
+            ) : documentsError ? (
+              <div role="alert" className="rounded-xl border border-warning/30 bg-warning/5 p-4 text-sm text-txt-secondary">
+                <p>{documentsError}</p>
+                <Button variant="secondary" size="sm" className="mt-2 min-h-11" onClick={() => {
+                  setDocumentsLoading(true)
+                  setDocumentsError('')
+                  api.supplierWs.documents(token).then((result) => setDocuments(Array.isArray(result) ? result : []))
+                    .catch((error: any) => setDocumentsError(error?.message || 'Не удалось загрузить документы'))
+                    .finally(() => setDocumentsLoading(false))
+                }}>Повторить</Button>
+              </div>
+            ) : documents.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-bdr-subtle p-5 text-sm text-txt-muted">Документы ещё не добавлены.</div>
+            ) : (
+              <div className="space-y-2">
+                {documents.map((document) => (
+                  <div key={document.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-bdr-subtle p-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-txt-primary">{documentTypes[document.type] || document.type}</p>
+                      <p className="mt-1 text-xs text-txt-muted">{document.verified ? 'Проверен платформой' : 'Не проверен'}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {safeSupplierDocumentUrl(document.url) ? (
+                        <a href={safeSupplierDocumentUrl(document.url)!} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm text-dv-gold hover:bg-surface-2" aria-label="Открыть документ">
+                          <ExternalLink size={14} /> Открыть
+                        </a>
+                      ) : (
+                        <span className="px-2 text-xs text-txt-muted">Ссылка недоступна</span>
+                      )}
+                      <Button size="sm" variant="ghost" className="min-h-11" loading={deletingDocumentId === document.id}
+                        disabled={Boolean(deletingDocumentId) || String(me.status).toLowerCase() !== 'pending'}
+                        onClick={() => setDocumentToRemove(document)}>Удалить</Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {String(me.status).toLowerCase() !== 'pending' && documents.length > 0 && (
+              <p className="text-xs text-txt-muted">После отправки документов на проверку их удаление заблокировано. Для замены документа обратитесь в поддержку платформы.</p>
+            )}
+          </>
+        ) : (
+          <p className="rounded-xl border border-bdr-subtle p-4 text-sm text-txt-muted">Реестр документов доступен владельцу и управляющему компании.</p>
+        )}
+      </section>
+      <ConfirmModal
+        open={Boolean(documentToRemove)}
+        onClose={() => setDocumentToRemove(null)}
+        onConfirm={() => {
+          if (documentToRemove) void removeDocument(documentToRemove)
+          setDocumentToRemove(null)
+        }}
+        title="Удалить документ компании?"
+        message={`${documentToRemove ? documentTypes[documentToRemove.type] || 'Документ' : 'Документ'} будет удалён из реестра компании. Запись о действии сохранится в журнале безопасности.`}
+        confirmLabel="Да, удалить документ"
+        variant="danger"
+      />
     </div>
   )
 }

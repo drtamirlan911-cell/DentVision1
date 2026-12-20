@@ -5,6 +5,7 @@ import { Activity, AlertTriangle, ArrowRight, BriefcaseBusiness, CheckCircle2, C
 import { Card } from '@/components/ui/ds/Card';
 import { Badge } from '@/components/ui/ds/Badge';
 import { Button } from '@/components/ui/ds/Button';
+import { Tabs } from '@/components/ui/ds/Misc';
 import { PageHeader } from '@/components/ui/ds/StatCard';
 import { QueryError } from '@/components/ui/ds/QueryError';
 import { getLabPlatformDashboard, getLabPlatformFinance, getLabPlatformOrderLifecycle, getLabPlatformOrders, getLabPlatformTeam, assignLabTechnician, issueLabPlatformInvoice, requestLabPlatformPayout, updateLabPlatformOrderStatus, updateLabPlatformQualityControl, updateLabPlatformRemakeRequest, createLabPlatformShipment, confirmLabPlatformDelivery, type LabPlatformOrder } from '@/utils/labPlatformApi';
@@ -518,10 +519,21 @@ export default function DentalLabPlatform() {
       </Card>
       </>}
       {effectiveTab === 'board' && <>
-        <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Фильтр по этапам производства">
-          <Button size="sm" variant={!filter ? 'secondary' : 'ghost'} onClick={() => setFilter(undefined)}>Все</Button>
-          {STAGES.map((stage) => <Button key={stage.id} size="sm" variant={filter === stage.id ? 'secondary' : 'ghost'} onClick={() => setFilter(stage.id)}>{stage.label} {d.byStatus[stage.id] || 0}</Button>)}
-        </div>
+        <Tabs
+          size="sm"
+          ariaLabel="Фильтр по этапам производства — используйте горизонтальную прокрутку"
+          tabs={[
+            { id: 'all', label: 'Все' },
+            ...STAGES.map((stage) => ({
+              id: stage.id,
+              label: stage.label,
+              count: d.byStatus[stage.id] || 0,
+            })),
+          ]}
+          active={filter || 'all'}
+          onChange={(id) => setFilter(id === 'all' ? undefined : id)}
+          className="mb-2"
+        />
         {orders.isLoading ? (
           <Card padding="lg"><p className="m-0 text-sm text-txt-muted">Загружаем производственную очередь…</p></Card>
         ) : orders.isError ? (

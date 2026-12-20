@@ -56,7 +56,7 @@ describe('medical lab branch isolation contract', () => {
 
   it('exposes the team directory only through the active laboratory staff.read capability', () => {
     expect(source).toContain("medicalLabLifecycleRouter.get('/team'");
-    expect(source).toContain("requireMedicalLabCapability(req.user, 'staff.read')");
+    expect(source).toContain("medicalLabRoleAllows(roleKeys, 'staff.read')");
     expect(source).toContain('prisma.laboratoryMember.findMany');
     expect(source).toContain('firstName: member.user.firstName');
     expect(source).toContain('userId: member.userId');
@@ -68,14 +68,36 @@ describe('medical lab branch isolation contract', () => {
 
   it('scopes the team directory to the active laboratory and staff.read role', () => {
     const teamStart = source.indexOf("medicalLabLifecycleRouter.get('/team'");
-    const teamEnd = source.indexOf("medicalLabLifecycleRouter.get('/finance'", teamStart);
+    const teamEnd = source.indexOf("medicalLabLifecycleRouter.get('/assignment-candidates'", teamStart);
     const teamRoute = source.slice(teamStart, teamEnd);
-    expect(teamRoute).toContain("requireMedicalLabCapability(req.user, 'staff.read')");
+    expect(teamRoute).toContain("medicalLabRoleAllows(roleKeys, 'staff.read')");
+    expect(teamRoute).toContain('await resolveUserPermissionPolicy(req.user.id, organizationId)');
+    expect(teamRoute).toContain("permissionPolicy.denied.includes('staff.read')");
     expect(teamRoute).toContain('resolveLaboratoryScopeId(req.user)');
+    expect(teamRoute).toContain('resolveMedicalLabTeamAccessScope(roleKeys, activeBranchId)');
+    expect(teamRoute).toContain("teamScope.kind === 'branch'");
+    expect(teamRoute).toContain('branchMemberships: {');
+    expect(teamRoute).toContain('branchId: teamScope.branchId');
+    expect(teamRoute).toContain('branch: { is: { active: true, organizationId } }');
     expect(teamRoute).toContain('where: { labId }');
     expect(teamRoute).toContain('include: {');
+    expect(teamRoute).not.toContain('resolveMedicalLabOrderAccessScope');
     expect(teamRoute).not.toContain('req.query.labId');
     expect(teamRoute).not.toContain('req.body.labId');
+  });
+
+  it('allows Super Admin to read only the selected active medical laboratory roster', () => {
+    const teamStart = source.indexOf("medicalLabLifecycleRouter.get('/team'");
+    const teamEnd = source.indexOf("medicalLabLifecycleRouter.get('/assignment-candidates'", teamStart);
+    const teamRoute = source.slice(teamStart, teamEnd);
+    expect(teamRoute).toContain("req.user?.role === 'SUPERADMIN'");
+    expect(teamRoute).toContain('id: requestedOrganizationId');
+    expect(teamRoute).toContain("type: 'LABORATORY'");
+    expect(teamRoute).toContain("originalType: 'Laboratory'");
+    expect(teamRoute).toContain("settings.laboratoryType || settings.selfServiceType || '').trim().toUpperCase() !== 'MEDICAL_LAB'");
+    expect(teamRoute).toContain('teamScope = { kind: \'organization\' }');
+    expect(teamRoute).toContain('active: true');
+    expect(teamRoute).toContain("permissionPolicy.denied.includes('staff.read')");
   });
 
   it('exposes medical-lab finance only through the active laboratory role capabilities', () => {
@@ -96,4 +118,41 @@ describe('medical lab branch isolation contract', () => {
     expect(payoutRoute).not.toContain('req.body.labId');
     expect(payoutRoute).not.toContain('req.body.ownerId');
   });
+
+  it('marks canonical medical-lab owners in the visible team roster', () => {
+    const start = source.indexOf("medicalLabLifecycleRouter.get('/team'");
+    const end = source.indexOf("medicalLabLifecycleRouter.get('/assignment-candidates'", start);
+    const teamRoute = source.slice(start, end);
+    expect(teamRoute).toContain("isPartnerOrganizationOwnerRole(assignment.role.key, 'MEDICAL_LAB')");
+    expect(teamRoute).toContain('canonicalAssignedUserIds.add(userId)');
+    expect(teamRoute).toContain('person: { organizationId, userId: { in: visibleUserIds } }');
+    expect(teamRoute).toContain('scopeType: true');
+    expect(teamRoute).toContain('scopeId: true');
+    const queryStart = teamRoute.indexOf('const canonicalAssignments = await prisma.personRole.findMany');
+    const queryEnd = teamRoute.indexOf('for (const assignment of canonicalAssignments)', queryStart);
+    const assignmentQuery = teamRoute.slice(queryStart, queryEnd);
+    expect(assignmentQuery).not.toContain("scopeType: 'organization'");
+    expect(assignmentQuery).not.toContain('scopeId: organizationId');
+    expect(teamRoute).toContain("assignment.scopeType === 'organization'");
+    expect(teamRoute).toContain('assignment.scopeId === organizationId');
+    expect(teamRoute).toContain('canonicalAssignedUserIds.has(member.userId)');
+    expect(teamRoute).toContain('canonicalOwnerUserIds.has(member.userId)');
+    expect(teamRoute).toContain(": String(member.role).toLowerCase() === 'owner'");
+    expect(teamRoute).toContain('role: member.role');
+  });
+
+
+  it('allows Super Admin to inspect only an exact active medical-lab organization roster', () => {
+    const start = source.indexOf("medicalLabLifecycleRouter.get('/team'");
+    const end = source.indexOf("medicalLabLifecycleRouter.get('/assignment-candidates'", start);
+    const teamRoute = source.slice(start, end);
+    expect(teamRoute).toContain("req.user?.role === 'SUPERADMIN' && Boolean(requestedOrganizationId)");
+    expect(teamRoute).toContain("id: requestedOrganizationId");
+    expect(teamRoute).toContain("type: 'LABORATORY'");
+    expect(teamRoute).toContain("originalType: 'Laboratory'");
+    expect(teamRoute).toContain("settings.laboratoryType || settings.selfServiceType || '').trim().toUpperCase() !== 'MEDICAL_LAB'");
+    expect(teamRoute).toContain("requestedOrganizationId !== String(req.user?.organizationId || '').trim()");
+    expect(teamRoute).toContain("!isPlatformTarget && teamScope.kind === 'branch'");
+  });
+
 });

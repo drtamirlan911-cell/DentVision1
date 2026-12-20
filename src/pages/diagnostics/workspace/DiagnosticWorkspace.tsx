@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/ds/Badge'
 import { Tabs } from '@/components/ui/ds/Misc'
 import { countAwaitingAction, countByPhase, type PhaseId } from '@/lib/referralStatus'
 import { selectWorkspaceContext } from '@/lib/workspaceContext'
+import { resolveDiagnosticWorkspaceEntityId } from '@/lib/diagnosticsWorkspaceContext'
 import { getWorkspaceNavigationGroups, resolveWorkspaceTab } from '@/lib/workspaceNavigation'
 import { isDiagnosticsWorkspaceScope, resolveDiagnosticsWorkspaceKind } from '@/lib/diagnosticsWorkspacePresentation'
 import { queryKeys } from '@/queries/keys'
@@ -32,6 +33,7 @@ import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBr
 import { TeamTab } from './TeamTab'
 import { WorklistTab } from './WorklistTab'
 import { ModalitiesTab } from './ModalitiesTab'
+import { canManageDiagnosticEquipmentCatalog } from './branchManagementAccess'
 import { OrganizationOnboarding } from '@/components/OrganizationOnboarding'
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart'
 
@@ -100,30 +102,39 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
   const canManageBilling = isSuperadmin || iam.hasPermission('billing.manage')
   const canReadPartnerBilling = isSuperadmin || canReadFinance || iam.hasPermission('billing.manage') || iam.hasPermission('finance.manage')
   const canManagePartnerBilling = isSuperadmin || iam.hasPermission('billing.manage') || iam.hasPermission('finance.manage')
-  const canManageCatalog = isSuperadmin || iam.hasPermission(kind === 'CENTER' ? 'diagnostics.manage' : 'lab.manage')
+  const canManageCatalog = kind === 'CENTER'
+    ? canManageDiagnosticEquipmentCatalog(activeWorkspace?.roleKey, iam.hasPermission('diagnostics.manage'), isSuperadmin)
+    : isSuperadmin || iam.hasPermission('lab.manage')
   const canReadTeam = isSuperadmin || iam.hasPermission('staff.read')
   const isOwnOrg = resolveDiagnosticsWorkspaceKind(activeScopeType) === kind
   const ownOrgId = activeWorkspace && isOwnOrg ? activeWorkspace.scopeId : ''
-  // Work queues use the vertical's legacy center/lab ID (scopeId), while team
-  // invitations and branch membership APIs require the canonical Organization ID.
-  // Keep these identifiers separate instead of passing scopeId to TeamTab.
-  const teamOrganizationId = activeWorkspace && isOwnOrg
-    ? String(activeWorkspace.organizationId || selectedDiagnosticContext?.organizationId || orgId)
-    : orgId
   const partnerBillingOrganizationId = activeWorkspace && isOwnOrg
     ? String(activeWorkspace.organizationId || '')
     : ''
 
+  // Super Admin needs a private platform catalogue, not the public ecosystem
+  // catalogue (which intentionally hides non-public partners and subscription
+  // restricted workspaces). Preserve the entity ID for work queues and the
+  // canonical organization ID for IAM, invitations and branch administration.
   const { data: catalogueData } = useQuery({
-    queryKey: ['diagnostics', 'orgs', kind],
-    queryFn: () => config.listOrganizations(),
+    queryKey: ['platform', 'partner-workspaces', kind],
+    queryFn: () => api.getSuperadminPartnerWorkspaces(kind === 'CENTER' ? 'DIAGNOSTIC_CENTER' : 'LABORATORY'),
     enabled: !isOwnOrg && isSuperadmin,
   })
-  const catalogue = catalogueData?.data || catalogueData || []
+  const catalogue = catalogueData || []
 
   const pickable = isSuperadmin
-    ? catalogue.map((org: any) => ({ id: org.id, name: org.name, city: org.city }))
+    ? catalogue.map((org: any) => ({
+        id: org.id,
+        organizationId: org.organizationId,
+        name: org.name,
+        city: org.city,
+      }))
     : []
+  const selectedCatalogWorkspace = pickable.find((org: any) => org.id === orgId)
+  const teamOrganizationId = activeWorkspace && isOwnOrg
+    ? String(activeWorkspace.organizationId || selectedDiagnosticContext?.organizationId || orgId)
+    : String(selectedCatalogWorkspace?.organizationId || orgId)
 
   const contextualOrgId = ecosystem.organizationId
   const contextualOrgAuthorized =
@@ -133,14 +144,21 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
   useEffect(() => {
     if (contextualOrgId) {
       if (contextualOrgAuthorized) {
-        if (orgId !== contextualOrgId) setOrgId(contextualOrgId)
+        const entityId = resolveDiagnosticWorkspaceEntityId({
+          isOwnWorkspace: isOwnOrg && (
+            contextualOrgId === ownOrgId || contextualOrgId === activeWorkspace?.organizationId
+          ),
+          legacyScopeId: ownOrgId,
+          requestedEntityId: contextualOrgId,
+        })
+        if (orgId !== entityId) setOrgId(entityId)
       } else if (orgId && !isOwnOrg && !isSuperadmin) {
         setOrgId('')
       }
       return
     }
     if (isOwnOrg && ownOrgId) { setOrgId(ownOrgId); return }
-  }, [contextualOrgId, contextualOrgAuthorized, isOwnOrg, ownOrgId, orgId, isSuperadmin])
+  }, [activeWorkspace?.organizationId, contextualOrgId, contextualOrgAuthorized, isOwnOrg, ownOrgId, orgId, isSuperadmin])
 
   // Membership in another organization does not activate that context.
   // Diagnostic API access is available only in the active authorized context;
@@ -388,20 +406,30 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
             </div>
           )}
 
-          {activeTab === 'worklist' && kind === 'CENTER' && <WorklistTab config={config} orgId={orgId} />}
-          {activeTab === 'modalities' && kind === 'CENTER' && <ModalitiesTab config={config} orgId={orgId} />}
-          {activeTab === 'online-bookings' && kind === 'CENTER' && <OnlineBookingsTab centerId={orgId} />}
-          {activeTab === 'cashier' && <CashierTab config={config} orgId={orgId} />}
-          {activeTab === 'referrals' && (
-            <ReferralsTab config={config} orgId={orgId} phaseFilter={phaseFilter} onClearPhase={() => setPhaseFilter(null)} />
+          {availableTabIds.includes(activeTab) && (
+            <>
+              {activeTab === 'worklist' && kind === 'CENTER' && <WorklistTab config={config} orgId={orgId} />}
+              {activeTab === 'modalities' && kind === 'CENTER' && <ModalitiesTab config={config} orgId={orgId} />}
+              {activeTab === 'online-bookings' && kind === 'CENTER' && <OnlineBookingsTab centerId={orgId} />}
+              {activeTab === 'cashier' && <CashierTab config={config} orgId={orgId} />}
+              {activeTab === 'referrals' && (
+                <ReferralsTab config={config} orgId={orgId} phaseFilter={phaseFilter} onClearPhase={() => setPhaseFilter(null)} />
+              )}
+              {activeTab === 'finance' && <div className="space-y-4">
+                <DiagnosticSettlements />
+                {partnerBillingOrganizationId && <PartnerBranchSubscriptionBilling key={partnerBillingOrganizationId} organizationId={partnerBillingOrganizationId} canReadBilling={canReadPartnerBilling} canManageBilling={canManagePartnerBilling} />}
+              </div>}
+              {activeTab === 'services' && <ServicesTab config={config} orgId={orgId} />}
+              {activeTab === 'payments' && <PaymentsTab config={config} orgId={orgId} />}
+              {activeTab === 'team' && (
+                <TeamTab
+                  config={config}
+                  orgId={teamOrganizationId}
+                  centerId={kind === 'CENTER' ? (ownOrgId || orgId) : undefined}
+                />
+              )}
+            </>
           )}
-          {activeTab === 'finance' && <div className="space-y-4">
-            <DiagnosticSettlements />
-            {partnerBillingOrganizationId && <PartnerBranchSubscriptionBilling key={partnerBillingOrganizationId} organizationId={partnerBillingOrganizationId} canReadBilling={canReadPartnerBilling} canManageBilling={canManagePartnerBilling} />}
-          </div>}
-          {activeTab === 'services' && <ServicesTab config={config} orgId={orgId} />}
-          {activeTab === 'payments' && <PaymentsTab config={config} orgId={orgId} />}
-          {activeTab === 'team' && <TeamTab config={config} orgId={teamOrganizationId} />}
         </>
       )}
     </motion.div>

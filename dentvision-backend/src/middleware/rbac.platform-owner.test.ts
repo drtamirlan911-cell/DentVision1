@@ -1,8 +1,24 @@
 import { describe, expect, it, vi } from 'vitest';
-import { requireBiDashboardAccess, requireMinRole, requirePlatformAdmin, requirePlatformOwner, requireSuperAdminOperator, requireSuperadmin } from './rbac.js';
+vi.mock('../lib/resolvePermissions.js', () => ({
+  resolveUserPermissionPolicy: vi.fn(async (_userId: string, _scopeId: string | undefined, fallbackRole?: string) => ({
+    permissions: fallbackRole === 'OWNER' ? ['bi.read'] : [],
+    denied: [],
+  })),
+}));
 
-function request(role: string) {
-  return { user: { id: 'test-user', role } } as any;
+import { requireBiDashboardAccess, requireClinicBiAccess, requireMinRole, requirePlatformAdmin, requirePlatformOwner, requireSuperAdminOperator, requireSuperadmin } from './rbac.js';
+
+function request(role: string, organizationId?: string) {
+  return {
+    method: 'GET',
+    path: '/bi',
+    body: {},
+    user: {
+      id: 'test-user',
+      role,
+      ...(organizationId ? { organizationId, clinicId: organizationId, organizationType: 'CLINIC' } : {}),
+    },
+  } as any;
 }
 
 function response() {
@@ -36,15 +52,36 @@ describe('platform owner / tenant role boundary', () => {
     expect(res.status).not.toHaveBeenCalled();
   });
 
-  it('allows PLATFORM_OWNER to read the aggregate BI dashboard through a dedicated exception', () => {
-    const req = request('PLATFORM_OWNER');
-    const res = response();
-    const next = vi.fn();
+  it('allows aggregate platform dashboard but denies tenant BI despite legacy clinic context', async () => {
+    const platformOwnerReq = request('PLATFORM_OWNER', 'clinic-legacy-assignment');
 
-    requireBiDashboardAccess(req, res, next);
+    const dashboardRes = response();
+    const dashboardNext = vi.fn();
+    requireBiDashboardAccess(platformOwnerReq, dashboardRes, dashboardNext);
+    expect(dashboardNext).toHaveBeenCalledTimes(1);
+    expect(dashboardRes.status).not.toHaveBeenCalled();
 
-    expect(next).toHaveBeenCalledTimes(1);
-    expect(res.status).not.toHaveBeenCalled();
+    const clinicBiRes = response();
+    const clinicBiNext = vi.fn();
+    requireClinicBiAccess(platformOwnerReq, clinicBiRes, clinicBiNext);
+    expect(clinicBiRes.status).toHaveBeenCalledWith(403);
+    expect(clinicBiNext).not.toHaveBeenCalled();
+  });
+
+  it('preserves clinic OWNER and SUPERADMIN access to the shared BI dashboard', async () => {
+    const clinicOwnerReq = request('OWNER', 'clinic-canonical-scope');
+    const clinicOwnerRes = response();
+    const clinicOwnerNext = vi.fn();
+    await requireBiDashboardAccess(clinicOwnerReq, clinicOwnerRes, clinicOwnerNext);
+    expect(clinicOwnerNext).toHaveBeenCalledTimes(1);
+    expect(clinicOwnerRes.status).not.toHaveBeenCalled();
+
+    const superAdminReq = request('SUPERADMIN');
+    const superAdminRes = response();
+    const superAdminNext = vi.fn();
+    await requireBiDashboardAccess(superAdminReq, superAdminRes, superAdminNext);
+    expect(superAdminNext).toHaveBeenCalledTimes(1);
+    expect(superAdminRes.status).not.toHaveBeenCalled();
   });
 
   it('allows aggregate platform oversight but denies operational and owner-only boundaries', () => {
@@ -69,8 +106,8 @@ describe('platform owner / tenant role boundary', () => {
     expect(ownerOnlyNext).not.toHaveBeenCalled();
   });
 
-  it('does not let a clinic OWNER enter platform administration', () => {
-    const req = request('OWNER');
+  it.each(['OWNER', 'PLATFORM_OWNER'])('does not let %s enter Super Admin operations', (role) => {
+    const req = request(role);
     const res = response();
     const next = vi.fn();
 

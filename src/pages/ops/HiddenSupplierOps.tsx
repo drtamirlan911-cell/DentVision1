@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import {
   ShieldCheck, Lock, RefreshCw, Building2, GraduationCap, Store,
-  Zap, AlertTriangle, CheckCircle2, Ban, CalendarPlus,
+  Zap, AlertTriangle, CheckCircle2, Ban, CalendarPlus, FileText, ExternalLink,
 } from 'lucide-react'
 import { useAuth } from '@/store/auth.store'
 import { Button } from '@/components/ui/ds/Button'
@@ -11,6 +11,8 @@ import { Badge } from '@/components/ui/ds/Badge'
 import { PageHeader } from '@/components/ui/ds/StatCard'
 import { useToast } from '@/components/ui/ds/Toast'
 import * as api from '@/utils/api'
+import { safeSupplierDocumentUrl } from '@/lib/supplierDocumentUrl'
+import { normalizeSupplierOpsStatus, supplierDocumentsReadyForVerification } from '@/lib/supplierOps'
 
 const OPS_KEY_SESSION = 'dv_ops_key'
 
@@ -69,6 +71,8 @@ export default function PlatformOpsCommandCenter() {
   const [school, setSchool] = useState<any>(null)
   const [suppliers, setSuppliers] = useState<any[]>([])
   const [memberEmail, setMemberEmail] = useState<Record<string, string>>({})
+  const [selectedSupplierDetails, setSelectedSupplierDetails] = useState<any>(null)
+  const [supplierDetailsLoading, setSupplierDetailsLoading] = useState<string | null>(null)
 
   const lock = useCallback(() => {
     try { sessionStorage.removeItem(OPS_KEY_SESSION) } catch { /* ignore */ }
@@ -97,7 +101,7 @@ export default function PlatformOpsCommandCenter() {
   const loadSuppliers = useCallback(async () => {
     const data = await api.opsListSuppliers()
     const list = Array.isArray(data) ? data : (data?.data || [])
-    setSuppliers(Array.isArray(list) ? list : [])
+    setSuppliers(Array.isArray(list) ? list.map((supplier: any) => ({ ...supplier, status: normalizeSupplierOpsStatus(supplier.status) })) : [])
   }, [])
 
   const refresh = useCallback(async () => {
@@ -250,7 +254,7 @@ export default function PlatformOpsCommandCenter() {
                 </Button>
                 <Button size="sm" variant="primary" className="min-h-11" disabled={!!busy}
                   onClick={() => run('auto-sup-v', async () => { await api.opsAutoAdvanceSuppliers(true) }, 'Поставщики в ревью → VERIFIED')}>
-                  Поставщики: подтвердить ревью
+                  Подтвердить компании с проверенными документами
                 </Button>
                 <Button size="sm" className="min-h-11" disabled={!!busy}
                   onClick={() => run('auto-lec', async () => { await api.opsAutoVerifyLecturers() }, 'Лекторы с документами → VERIFIED')}>
@@ -396,22 +400,85 @@ export default function PlatformOpsCommandCenter() {
                     <p className="text-sm font-semibold text-txt-primary truncate">{s.name}</p>
                     <p className="text-xs text-txt-muted mt-0.5">
                       {s.email || '—'} · members {s._count?.members ?? s.members?.length ?? 0}
+                      {s._count?.documents > 0 && (
+                        <> · документы {Array.isArray(s.documents) ? s.documents.filter((document: { verified?: boolean }) => document.verified === true).length : 0}/{s._count.documents} проверено</>
+                      )}
                     </p>
                   </div>
                   <Badge variant={s.status === 'VERIFIED' || s.status === 'OFFICIAL_PARTNER' ? 'success' : 'gold'}>
                     {SUPPLIER_LABEL[s.status] || s.status}
                   </Badge>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-2 items-center">
                   {(SUPPLIER_FLOW[s.status] || []).map((next) => (
                     <Button key={next} size="sm" className="min-h-11"
                       variant={next === 'VERIFIED' || next === 'OFFICIAL_PARTNER' ? 'primary' : 'secondary'}
-                      disabled={busy === `st-${s.id}-${next}`}
+                      disabled={
+                        busy === `st-${s.id}-${next}`
+                        || (next === 'VERIFIED' && !supplierDocumentsReadyForVerification(s.documents))
+                      }
                       onClick={() => run(`st-${s.id}-${next}`, async () => { await api.opsSetSupplierStatus(s.id, next) }, `Статус → ${SUPPLIER_LABEL[next]}`)}>
                       → {SUPPLIER_LABEL[next] || next}
                     </Button>
                   ))}
+                  <Button size="sm" variant="secondary" className="min-h-11" disabled={supplierDetailsLoading === s.id}
+                    onClick={async () => {
+                      if (selectedSupplierDetails?.id === s.id) { setSelectedSupplierDetails(null); return }
+                      setSupplierDetailsLoading(s.id)
+                      try {
+                        setSelectedSupplierDetails(await api.opsGetSupplier(s.id))
+                      } catch (error: any) {
+                        toast.error(error?.message || 'Не удалось загрузить документы поставщика')
+                      } finally {
+                        setSupplierDetailsLoading(null)
+                      }
+                    }}>
+                    <FileText size={14} /> {selectedSupplierDetails?.id === s.id ? 'Скрыть документы' : 'Документы'}
+                  </Button>
                 </div>
+                {selectedSupplierDetails?.id === s.id && (
+                  <div className="space-y-3 rounded-xl border border-bdr-subtle bg-surface-2 p-3">
+                    <div>
+                      <p className="text-sm font-semibold text-txt-primary">Проверка документов</p>
+                      <p className="mt-1 text-xs text-txt-muted">Компания может перейти в VERIFIED только после ручного подтверждения каждого документа.</p>
+                    </div>
+                    {supplierDetailsLoading === s.id ? (
+                      <p className="text-sm text-txt-muted">Загрузка документов…</p>
+                    ) : (selectedSupplierDetails.documents || []).length === 0 ? (
+                      <p className="text-sm text-txt-muted">Документы не добавлены.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {(selectedSupplierDetails.documents || []).map((document: any) => {
+                          const documentUrl = safeSupplierDocumentUrl(document.url)
+                          const canReview = String(s.status).toLowerCase() === 'documents_review'
+                          return (
+                            <div key={document.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-bdr-subtle p-3">
+                              <div className="min-w-0">
+                                <p className="text-sm font-medium text-txt-primary">{document.type}</p>
+                                <p className="mt-1 text-xs text-txt-muted">{document.verified ? 'Подтверждён' : 'Ожидает проверки'}</p>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                {documentUrl ? (
+                                  <a href={documentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-dv-gold">
+                                    <ExternalLink size={13} /> Открыть
+                                  </a>
+                                ) : <span className="text-xs text-txt-muted">Небезопасная ссылка</span>}
+                                <Button size="sm" className="min-h-11" variant={document.verified ? 'secondary' : 'primary'}
+                                  disabled={!canReview || !documentUrl || !!busy}
+                                  onClick={() => run(`supplier-doc-${document.id}`, async () => {
+                                    await api.opsSetSupplierDocumentVerified(s.id, document.id, !document.verified)
+                                    setSelectedSupplierDetails(await api.opsGetSupplier(s.id))
+                                  }, document.verified ? 'Отметка о проверке снята' : 'Документ подтверждён')}>
+                                  {document.verified ? 'Снять отметку' : 'Подтвердить документ'}
+                                </Button>
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
                 <div className="flex flex-col sm:flex-row gap-2 items-end">
                   <div className="flex-1 w-full">
                     <Input label="Привязать пользователя (email)" value={memberEmail[s.id] || ''}

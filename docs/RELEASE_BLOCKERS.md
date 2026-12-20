@@ -1,17 +1,73 @@
-# Current release decision — 2026-12-15
+# Current release decision — 2026-12-16
 
-## Exact PR merge-candidate verification
+## 2026-12-17 — RB-042 Dependency vulnerability backlog
 
-- PR #364 source HEAD `e50926da61b1709960db259f133cc5f90fdbafd2`; tested merge candidate `ea0eec13dd4dc6a32d05e0695b1c80936833912c` from `refs/pull/364/merge`, based on main `9a60b707f431a69fb8964f8b419cf49c4e80a903`.
-- **CI 49358103068: SUCCESS.** 446 unit test files / 4,450 tests passed; frontend/backend lint, build, TypeScript, Prisma, project index, command-center audit and System Map validation passed.
-- **E2E:** core 272/5 skipped; auth 9; UX 4; Mobile Design 19/5 skipped; Role/Context 177/287 intentionally skipped; Visual Agent 147; Business Owner 11; Organization Owner 8; CLI smoke and visual release validation passed. Zero unique failure signatures. Extra role viewport skips are covered by the responsive/visual matrices; exhaustive route/role authorization remains on role-1280, with critical responsive paths on tablet 820/mobile 390.
-- **Quality Gate 49358103099: PASS. RB-034 49358103101: PASS. Vercel Preview: PASS.**
-- **Google OAuth:** CI intentionally omits `VITE_GOOGLE_CLIENT_ID` and tests password-based authentication. Do not add a dummy ID or reintroduce the old GitHub Actions variable requirement. Live Google sign-in/signup remains separate Vercel Production/Preview and Google Cloud origin acceptance.
-- **Dependency audit OPEN:** root 28 findings (15 high, 13 moderate); backend 8 findings (6 high, 2 moderate). No blind `npm audit fix --force`, Prisma downgrade or Vite major upgrade.
-- **Marketplace refund safety:** generic `/api/payments/:id/refund` and the underlying service reject new `order/shop_order` refunds until platform adjudication maps approved return quantities to exact supplier/platform sale rows. Exact retries of a previously committed refund are still replayed by the original idempotency key. PAY-009/PAY-010 assert 409 for new full/partial requests, paid status and no new refund ledger row. Supplier return requests and responses remain evidence only; they do not move money.
-- **Release NOT READY.** RB-029 PHI lifecycle/key rotation/retention/deletion/encrypted backup-restore; RB-031 WebKit/CORS/WebSocket; RB-033 branch protection/required checks; RB-035 complete access matrix; legal/EDS/fiscal; provider/Kaspi/webhook reconciliation; DICOM/PACS/LIS; Android hardware; staging restore; full clinic/partner financial and operational journeys remain open.
-- #355 is merged and `backup/pr355-preserve-20261212` is preserved; #363/#365 are closed unmerged; #364 is open, mergeable and unmerged. `main` was not modified.
+- **Status: OPEN / P1 (dependency security); Critical toolchain finding requires immediate triage.** Findings were read from CI's JSON npm audit artifacts, not inferred from a text summary.
+- **Root workspace:** 29 vulnerable package records — 1 critical, 14 high, 14 moderate.
+- **Backend workspace:** 10 vulnerable package records — 6 high, 4 moderate.
+- **Critical:** Vite is resolved at or below 6.4.5; the recorded advisory includes network-exposed development-server and path-handling risks. npm reports its available remediation as a Vite 8.4.4 major upgrade.
+- **High-risk direct runtime dependencies include:** DOMPurify (root, <=3.4.18; template/sanitization bypass advisories), React Router / react-router-dom (7.18.4; denial-of-service and prototype pollution advisories), Multer (backend, <=2.4.0; pending async fileFilter DoS), Zod (backend version below 4.6.6; constrained-collection memory exhaustion), and Nodemailer (backend below 10.1.4; address-parser recipient parsing issues). Other transitive findings include brace-expansion, browserslist, js-yaml, happy-dom, ws, source-map-js, body-parser, qs, semver and Prisma's Effect config dependency.
+- **Remediation decision:** no mass npm audit fix was executed. The report proposes major-version changes for Vite and Prisma; blind overrides can break Vite plugins, React Router route data/loading behavior, Prisma generation/migrations, file upload contracts and email delivery. Patch compatible runtime dependencies first in isolated commits, then evaluate Vite/Prisma majors with dedicated compatibility branches and regression suites.
+- **Acceptance:** regenerated root/backend audit reports must show zero critical/high production-reachable advisories or a documented exception with reachability analysis, compensating controls and signed release approval. Verify lockfile reproducibility, lint, typecheck, unit/API/E2E, build and preview on exact HEAD.
+- **Evidence caveat:** audit report reflects the lockfiles used by CI run 50077000348 (ancestor candidate SHA), not the newer candidate HEAD. Re-run on final HEAD before closure. No dependency or production change was made by this report review.
 
+
+## 2026-12-17 — RB-041 Production database has no row-level security policies
+
+- **Status: OPEN / P0.** Verified by read-only PostgreSQL system-catalog queries against the current Neon primary branch. No application/business records were selected or modified.
+- **Measured result:** 206 public ordinary/partitioned tables; 0 with relrowsecurity=true; 0 with relforcerowsecurity=true; 0 rows in pg_policies for schema public. The database connection role used for this catalog check was neondb_owner, whose rolbypassrls=true attribute is enabled.
+- **Important qualification:** this establishes that the current public schema has no RLS defense-in-depth. The catalog probe does not establish which exact credential the live Render API uses; runtime DB principal, connection pooling and grants must be independently verified without revealing secrets.
+- **Impact:** tenant isolation currently depends on application/API authorization and query scoping alone. A future missing tenant predicate, unscoped service or IDOR/BOLA defect could expose or mutate another organization's records; there is no database policy layer to independently deny such access. No specific exploit or unauthorized read was demonstrated by this read-only audit.
+- **Safe remediation boundary:** do not enable RLS indiscriminately on all 206 tables or change the production database role during this audit. Build a verified table-to-tenant ownership map, classify public/system vs tenant-owned tables and cross-tenant reference tables, create an isolated approved staging environment with sanitized data, introduce a least-privilege non-owner runtime role, add RLS policies with explicit USING and WITH CHECK, test positive and negative cross-tenant cases through both API and direct SQL, then plan a monitored reversible rollout with owner/admin recovery paths.
+- **Acceptance:** no commercial release until RB-041 has a reviewed policy matrix, staging proof across all tenant-bearing tables, runtime principal proof, direct SQL/API negative tests, restore/rollback and operational sign-off.
+
+
+## 2026-12-17 — RB-040 supplier workspace visual acceptance evidence
+
+- **Status: OPEN / P2 verification gap.** The candidate now adds supplier owner/manager/seller to the same specialist partner acceptance matrix used for diagnostic and laboratory workspaces. Close only after exact-head E2E passes and actual screenshots are visually reviewed at desktop, tablet and mobile widths.
+- **Root cause:** the general role screenshot test navigated authenticated supplier users back to the DentVision AI landing page before capturing `roles/supplier-*/role-*.png`. Supplier delivery authorization was tested separately, and supplier backend team/payout/returns have contract coverage, but no dedicated actual supplier workspace screenshot was part of the specialist partner artifact set.
+- **Correction:** `e2e/tests/role-design-gate.spec.ts` now opens `/supplier?tab=sales` for owner, manager and seller; asserts the real `Кабинет поставщика` heading; checks team/finance/delivery navigation boundaries; visits the owner team screen; and writes role-specific screenshots/runtime evidence on desktop 1280, tablet 820 and mobile 390.
+- **Acceptance:** inspect the produced evidence; verify there is no horizontal overflow, clipped primary action, inaccessible mobile drawer, console/API error or unauthorized tab rendering. Existing supplier end-to-end lifecycle and contract tests remain required.
+
+
+## 2026-12-17 — RB-039 Academy lecturer directory/document disclosure
+
+- **Status: OPEN / P1.** The read endpoints have been restricted in the integrated candidate PR #370; exact-head backend and E2E verification is pending.
+- **Root cause:** `GET /api/lecturers` and `GET /api/lecturers/:id` previously required authentication only. Both returned lecturer account email and `ExpertVerification` records including document URLs, although the only identified consumer is the operational Superadmin Academy management screen. Academy owners, invited lecturers and unrelated authenticated users do not need platform-wide registry data.
+- **Correction:** both read endpoints now require `academy.manage`, matching the operational Academy registry/verification mutation boundary. The Academy tab remains available to SUPERADMIN; PLATFORM_OWNER remains a separate governance role and is not given this operational permission.
+- **Regression coverage:** backend route-contract assertions verify both GET guards. Academy E2E now asserts an invited lecturer can read their own lecturer profile, but receives 403 for the directory and lecturer detail endpoints. Exact-head CI/E2E must pass before closing this blocker.
+- **Impact statement:** code review confirms exposure of user email and verification-document URL metadata to authenticated callers; no evidence of actual unauthorized access or PHI disclosure was established in this audit.
+
+
+
+## 2026-12-17 — RB-038 Academy lecturer cross-organization privilege escalation
+
+- **Status: OPEN / P0.** The remediation is now incorporated into the integrated candidate PR #370 on branch `audit/commercial-readiness-20261217`. The candidate includes #369 and the Academy privilege correction; all CI, E2E, Quality Gate and Preview checks must rerun on the final combined HEAD before acceptance.
+- **Root cause:** Academy invitation acceptance creates an organization-scoped PersonRole `lecturer`; the seeded `lecturer` role also carried `academy.manage`. Academy registry create/update/delete and lecturer level/verification endpoints checked only that permission and did not bind target IDs to the active Academy. This allowed an invited lecturer in one Academy to exercise registry governance against unrelated Academies and lecturers.
+- **Second entry point:** `POST /api/lecturer/register` accepted caller-supplied `academyId` and materialized the same organization-scoped role through `syncPersonFromLecturer`, bypassing owner invitation.
+- **Correction in candidate:** retain the existing `lecturer` role with only `academy.read`; existing permission reconciliation removes stale `academy.manage` links. Self-registration rejects a non-empty Academy ID before profile/wallet writes and only creates independent profiles with `academyId: null`. The explicit Academy invitation flow and owner-only team routes remain intact.
+- **Role boundary:** `SUPERADMIN` keeps the global wildcard; `PLATFORM_OWNER` remains distinct and retains its limited platform governance permissions. No role is removed or merged.
+- **Regression coverage:** organization-scoped permission resolver test; backend contract tests for lecturer role, invitation acceptance and self-registration; E2E verifies an invited lecturer can access their own profile but receives 403 for Academy create/update and lecturer-level verification. The E2E probes use empty or nonexistent targets and do not mutate business records.
+- **Safety:** no production DB seed, migration, business-data mutation, deployment or secret change was executed. Do not close RB-038 until the integrated candidate passes exact-head checks and the release applies the permission seeder; verify the resulting lecturer role grant and a negative authorization probe during controlled rollout.
+
+
+
+## Active candidate and exact-head status — PR #369
+
+- Canonical repository: `drtamirlan911-cell/DentVision1`; active branch `fix/diagnostic-workspace-team-scope-20261216` → `main`; source checkpoint before this update: `c1aeb73bc47e4c6178462a1021036d9261348ab0`.
+- PR #355 and #364 are merged; #355 recovery ref remains preserved. PR #367 is stale and is not merged wholesale. PR #369 remains open / mergeable; `main` is unchanged.
+- Delivered in the current candidate: diagnostic-center branch allow-list across read/mutation surfaces; employee-name whitespace fix; owner/admin + staff permission gate for organization-wide branch controls; deny-first tab mounting; exact `diagnostics.manage` equipment controls; explicit Super Admin-only guard on `/bi/network` and `/bi/iin-coverage`; Platform Owner / Super Admin separation tests.
+- CI, Quality Gate and RB-034 were started on exact source SHA `c1aeb73bc47e4c6178462a1021036d9261348ab0` but were not all complete at checkpoint. Ancestor green results do not certify the current source SHA; the documentation commit requires a fresh exact-head run.
+- Vercel Preview remains unavailable due the daily free build/deployment cap. No current visual acceptance is claimed.
+- **Decision: NOT READY.** Keep PR #369 open. No release blocker is closed by this source slice.
+
+## Independent release blockers remain OPEN / PARTIAL
+
+RB-029 PHI lifecycle/key rotation/retention/deletion/encrypted backup-restore; RB-031 WebKit/CORS/WebSocket; RB-033 branch protection/required checks; RB-035 complete route × role × tenant × organization × clinic × branch × assignment × session × mutation matrix; approved staging restore; Kazakhstan legal/EDS; official payment-provider/Kaspi/webhook reconciliation; fiscal/tax; DICOM/PACS/LIS; physical Android/device acceptance; and complete clinic/partner financial and operational lifecycles remain open or unverified.
+
+---
+
+# Historical release decision — 2026-12-15
 ## Academy learner entitlement and purchase refund — implemented, end-to-end acceptance partial
 
 - **Owner access control:** both responsive Academy learner lists expose suspend/restore. The API requires an Academy-owner context, scopes the enrollment through its course's Academy, requires a reason (8–400 characters), and compare-and-sets enrollment/course/user/status/expiry in a serializable transaction. Audit event records the action and reason. Payment, paid amount, progress, assessments and certificates are unchanged.

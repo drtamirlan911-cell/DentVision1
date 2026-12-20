@@ -29,12 +29,12 @@ val hasReleaseSigningConfig = listOf(releaseStoreFile, releaseStorePassword, rel
 
 android {
     namespace = "kz.dentvision.crm"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "kz.dentvision.crm"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         // Совпадает с версией платформы в package.json (2.0.0).
         versionName = "2.0.0"

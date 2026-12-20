@@ -111,20 +111,6 @@ export function getWorkspaceTypeLabel(scopeType?: string | null, roleKey?: strin
  * Partner workspaces must return to their own canonical workspace instead of
  * rendering a clinic-context dead end on a direct/deep link.
  */
-export function getDiagnosticsSettingsRedirect(source: WorkspaceHomeSource): string | null {
-  const scopeType = String(source.scopeType || source.organizationType || '').trim().toUpperCase()
-  const partnerScopes = new Set([
-    'DIAGNOSTIC_CENTER',
-    'LABORATORY',
-    'MEDICAL_LAB',
-    'MEDICAL_LABORATORY',
-    'DENTAL_LAB',
-    'DENTAL_LABORATORY',
-  ])
-  if (!partnerScopes.has(scopeType)) return null
-  return getWorkspaceHomeTarget(source)?.path || '/diagnostics/workspace'
-}
-
 export function getWorkspaceHomeTarget(source: WorkspaceHomeSource): WorkspaceHomeTarget | null {
   const roleKey = String(source.roleKey || source.role || '').trim().toLowerCase()
   const tokens = roleTokens(roleKey)

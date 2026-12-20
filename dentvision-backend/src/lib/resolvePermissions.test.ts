@@ -134,6 +134,13 @@ describe('resolveUserPermissions', () => {
 
 
 describe('organization scope isolation', () => {
+  it('keeps an Academy lecturer read-only within the active Academy organization', async () => {
+    personFindFirst.mockResolvedValueOnce(makePerson(['academy.read'], 'academy-org-1'));
+    const result = await resolveUserPermissions('lecturer-user', 'academy-org-1');
+    expect(result).toContain('academy.read');
+    expect(result).not.toContain('academy.manage');
+  });
+
   it('does not import platform permissions into an organization scope', async () => {
     personFindFirst.mockResolvedValueOnce({
       id: 'person-1',
