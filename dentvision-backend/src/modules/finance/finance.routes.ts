@@ -321,6 +321,7 @@ financeRouter.get('/partner-branch-billing/invoices', async (req: AuthRequest, r
       ? req.query.organizationId.trim()
       : '';
     let organizationId = '';
+    let invoiceBranchScope: string | null = null;
 
     if (req.user?.role === 'SUPERADMIN') {
       organizationId = queryOrganizationId;
@@ -353,16 +354,15 @@ financeRouter.get('/partner-branch-billing/invoices', async (req: AuthRequest, r
       if (!invoiceScope) {
         return res.status(403).json({ ok: false, error: 'Для просмотра счетов требуется организационная финансовая роль или активный филиал с billing.read' } satisfies ApiResponse);
       }
-      req.user.partnerInvoiceBranchScope = invoiceScope.branchId;
+      invoiceBranchScope = invoiceScope.branchId;
       organizationId = activeOrganizationId;
     }
 
     const takeRaw = Number(req.query.take ?? 50);
     const take = Number.isSafeInteger(takeRaw) && takeRaw > 0 ? Math.min(takeRaw, 100) : 50;
-    const branchScope = req.user?.role === 'SUPERADMIN' ? null : req.user?.partnerInvoiceBranchScope;
     const invoices = await prisma.partnerBranchSubscriptionInvoice.findMany({
       where: organizationId
-        ? { organizationId, ...(branchScope ? { branchIds: { array_contains: [branchScope] } } : {}) }
+        ? { organizationId, ...(invoiceBranchScope ? { branchIds: { array_contains: [invoiceBranchScope] } } : {}) }
         : {},
       orderBy: [{ periodStart: 'desc' }, { issuedAt: 'desc' }],
       take,
