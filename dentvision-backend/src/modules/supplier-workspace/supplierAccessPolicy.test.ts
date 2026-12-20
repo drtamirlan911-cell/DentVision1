@@ -9,17 +9,20 @@ const noOverrides = { allowed: [], denied: [] };
 describe('supplier workspace permission policy', () => {
   it('keeps owner, manager and seller baselines distinct', () => {
     expect(canSupplierWorkspacePermission('owner', 'shop.write', noOverrides)).toBe(true);
+    expect(canSupplierWorkspacePermission('owner', 'shop.read', noOverrides)).toBe(true);
     expect(canSupplierWorkspacePermission('owner', 'billing.manage', noOverrides)).toBe(true);
     expect(canSupplierWorkspacePermission('owner', 'staff.manage', noOverrides)).toBe(true);
     expect(canSupplierWorkspacePermission('owner', 'orders.read', noOverrides)).toBe(true);
     expect(canSupplierWorkspacePermission('owner', 'orders.manage', noOverrides)).toBe(true);
 
     expect(canSupplierWorkspacePermission('manager', 'shop.write', noOverrides)).toBe(true);
+    expect(canSupplierWorkspacePermission('manager', 'shop.read', noOverrides)).toBe(true);
     expect(canSupplierWorkspacePermission('manager', 'orders.read', noOverrides)).toBe(true);
     expect(canSupplierWorkspacePermission('manager', 'orders.manage', noOverrides)).toBe(true);
     expect(canSupplierWorkspacePermission('manager', 'billing.read', noOverrides)).toBe(true);
     expect(canSupplierWorkspacePermission('manager', 'staff.manage', noOverrides)).toBe(false);
 
+    expect(canSupplierWorkspacePermission('seller', 'shop.read', noOverrides)).toBe(true);
     expect(canSupplierWorkspacePermission('seller', 'shop.write', noOverrides)).toBe(false);
     expect(canSupplierWorkspacePermission('seller', 'billing.read', noOverrides)).toBe(false);
     expect(canSupplierWorkspacePermission('seller', 'staff.manage', noOverrides)).toBe(false);
