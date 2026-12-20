@@ -21,7 +21,8 @@ describe('Dental Laboratory Finance Hub and payout boundaries', () => {
     expect(start).toBeGreaterThanOrEqual(0);
     expect(route).toContain('resolveLab(req)');
     expect(route).toContain('canLabReadFinance(membership.role)');
-    expect(route).toContain('canRequestPayout: canLabManageFinance(membership.role)');
+    expect(route).toContain("!hasLabPermission(membership, 'billing.read')");
+    expect(route).toContain("canRequestPayout: canLabManageFinance(membership.role) && hasLabPermission(membership, 'billing.manage')");
     expect(route).toContain("getOrCreateWallet('PARTNER', membership.labId)");
     expect(route).toContain('availableBalanceMinor(wallet.id)');
     expect(route).toContain('where: { walletId: wallet.id }');
@@ -36,6 +37,7 @@ describe('Dental Laboratory Finance Hub and payout boundaries', () => {
     expect(start).toBeGreaterThanOrEqual(0);
     expect(route).toContain('resolveLab(req)');
     expect(route).toContain('canLabManageFinance(membership.role)');
+    expect(route).toContain("!hasLabPermission(membership, 'billing.manage')");
     expect(route).toContain('parseTengeToMinor(rawAmount)');
     expect(route).toContain("ownerType: 'PARTNER', ownerId: membership.labId");
     expect(route).toContain('prisma.$transaction(async (tx) =>');
@@ -74,6 +76,38 @@ describe('Dental Laboratory Finance Hub and payout boundaries', () => {
     expect(resolver).toContain("permissionsSatisfy(effective, 'billing.read')");
     expect(resolver).toContain('labId: ownerId');
     expect(resolver).toContain("role: { in: ['owner', 'admin', 'manager', 'director', 'lab_manager', 'lab_finance', 'finance', 'accountant'] }");
+  });
+
+  it('loads effective organization IAM policy before using legacy dental-lab workflow roles', () => {
+    expect(routes).toContain('resolveUserPermissionPolicy(user.id, organizationId)');
+    expect(routes).toContain('effectivePermissions: permissionPolicy.permissions');
+    expect(routes).toContain('deniedPermissions: permissionPolicy.denied');
+    expect(routes).toContain('hasLabEffectivePermission');
+    expect(routes).toContain("!hasLabPermission(membership, 'lab.read')");
+    expect(routes).toContain("!hasLabPermission(membership, 'lab.write')");
+  });
+
+  it('gates independent B2B enquiries and order transitions with canonical lab permissions', () => {
+    const inquiryStart = routes.indexOf("labPlatformRouter.get('/inquiries'");
+    const inquiryEnd = routes.indexOf("labPlatformRouter.patch('/inquiries/:id'", inquiryStart);
+    const inquiryRead = routes.slice(inquiryStart, inquiryEnd);
+    expect(inquiryRead).toContain("!hasLabPermission(membership, 'lab.read')");
+
+    const inquiryWriteEnd = routes.indexOf("labPlatformRouter.get('/direct-orders'", inquiryEnd);
+    const inquiryWrite = routes.slice(inquiryEnd, inquiryWriteEnd);
+    expect(inquiryWrite).toContain("!hasLabPermission(membership, 'lab.write')");
+
+    const directOrderRead = routes.slice(
+      routes.indexOf("labPlatformRouter.get('/direct-orders'"),
+      routes.indexOf("labPlatformRouter.patch('/direct-orders/:id/status'"),
+    );
+    expect(directOrderRead).toContain("!hasLabPermission(membership, 'lab.read')");
+
+    const directOrderWrite = routes.slice(
+      routes.indexOf("labPlatformRouter.patch('/direct-orders/:id/status'"),
+      routes.indexOf("labPlatformRouter.get('/orders'", routes.indexOf("labPlatformRouter.patch('/direct-orders/:id/status'")),
+    );
+    expect(directOrderWrite).toContain("!hasLabPermission(membership, 'lab.write')");
   });
 
   it('wires the finance tab to server-authoritative decimal-string payout requests', () => {
