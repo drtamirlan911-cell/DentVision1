@@ -83,6 +83,8 @@ beforeEach(() => {
   tx.payout.update.mockImplementation(async ({ data }: never) => ({ id: 'p1', ...(data as object) }));
   tx.wallet.create.mockResolvedValue({ id: 'w1', balance: 0n, currency: 'KZT' });
   tx.ledgerEntry.findMany.mockResolvedValue([]);
+  tx.person.findMany.mockResolvedValue([]);
+  tx.personPermissionOverride.findMany.mockResolvedValue([]);
   tx.laboratoryMember.findMany.mockResolvedValue([]);
   tx.diagnosticCenterMember.findMany.mockResolvedValue([]);
   tx.payment.findMany.mockResolvedValue([]);
@@ -451,6 +453,30 @@ describe('notifies the requester on every transition', () => {
     expect(notifiedIds).toEqual(expect.arrayContaining(['u1', 'u3']));
     expect(notifiedIds).not.toContain('u2');
     expect(notifiedIds).not.toContain('u4');
+  });
+
+  it('honors organization-scoped billing.read DENY for legacy partner payout recipients', async () => {
+    payoutAt('requested', 'PARTNER', 'lab-1');
+    tx.laboratoryMember.findMany.mockResolvedValue([{ userId: 'lab-manager' }]);
+    tx.person.findMany.mockResolvedValue([{ id: 'person-manager', userId: 'lab-manager' }]);
+    tx.personPermissionOverride.findMany.mockResolvedValue([
+      { personId: 'person-manager', effect: 'DENY', permission: { key: 'billing.read' } },
+    ]);
+
+    await transitionPayout('p1', 'approved');
+
+    expect(tx.person.findMany).toHaveBeenCalledWith({
+      where: { organizationId: 'org-1', userId: { in: ['lab-manager'] } },
+      select: { id: true, userId: true },
+    });
+    expect(tx.personPermissionOverride.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        scopeType: 'organization',
+        scopeId: 'org-1',
+        scopeKey: 'organization:org-1',
+      }),
+    }));
+    expect(tx.notification.create).not.toHaveBeenCalled();
   });
 
   it('notifies laboratory management and finance members for a PARTNER wallet', async () => {
