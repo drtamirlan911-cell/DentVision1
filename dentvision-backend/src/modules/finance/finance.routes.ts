@@ -7,6 +7,7 @@ import { loadClinicAccess, blockClinicWrites } from '../../middleware/planGate.j
 import { requirePermission } from '../../middleware/rbac.js';
 import { serializeBigInt, parseTengeToMinor } from '../../lib/money.js';
 import { resolveUserPermissionPolicy } from '../../lib/resolvePermissions.js';
+import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
 import { permissionsSatisfy } from '../../lib/permissions.js';
 import type { ExpenseCategory } from '@prisma/client';
 import { getOrCreateWallet, recordSale, ledgerNetBalance } from './finance.service.js';
@@ -265,6 +266,40 @@ financeRouter.get('/ledger/health', requirePermission('finance.manage'), async (
 });
 
 
+async function resolvePartnerInvoiceBranchScope(
+  user: AuthRequest['user'],
+  organizationId: string,
+): Promise<{ branchId: string | null } | null> {
+  if (!user?.id || !organizationId) return null;
+  const memberships = await prisma.personRole.findMany({
+    where: {
+      scopeType: 'organization',
+      scopeId: organizationId,
+      person: { userId: user.id, organizationId },
+    },
+    select: { role: { select: { key: true } } },
+  });
+  const definitions = memberships
+    .map((membership) => PARTNER_ROLE_BY_KEY[String(membership.role.key || '').trim().toUpperCase()])
+    .filter((definition): definition is NonNullable<typeof definition> => Boolean(definition));
+  const grantsBillingRead = (definition: (typeof definitions)[number]) =>
+    definition.permissions.includes('billing.read') || definition.permissions.includes('billing.manage');
+
+  // Only a role whose canonical scope is the whole organization can see every
+  // branch invoice. A branch-default role must be bound to a currently active
+  // branch in the authenticated context and is filtered to that invoice snapshot.
+  if (definitions.some((definition) => definition.defaultScope === 'ORGANIZATION' && grantsBillingRead(definition))) {
+    return { branchId: null };
+  }
+  if (!definitions.some((definition) => definition.defaultScope === 'BRANCH' && grantsBillingRead(definition))) {
+    return null;
+  }
+  const branchId = String(user.branchId || user.assignedBranchId || '').trim();
+  const activeBranchIds = new Set((user.branchIds || []).map((value) => String(value)));
+  if (!branchId || !activeBranchIds.has(branchId)) return null;
+  return { branchId };
+}
+
 async function hasPartnerFinanceReadPermission(userId: string, organizationId: string): Promise<boolean> {
   const policy = await resolveUserPermissionPolicy(userId, organizationId);
   const permissions = new Set(policy.permissions.map((key) => String(key || '').trim()));
@@ -314,13 +349,21 @@ financeRouter.get('/partner-branch-billing/invoices', async (req: AuthRequest, r
       if (!(await hasPartnerFinanceReadPermission(req.user!.id, activeOrganizationId))) {
         return res.status(403).json({ ok: false, error: 'Недостаточно прав для просмотра финансовых счетов партнёра' } satisfies ApiResponse);
       }
+      const invoiceScope = await resolvePartnerInvoiceBranchScope(req.user, activeOrganizationId);
+      if (!invoiceScope) {
+        return res.status(403).json({ ok: false, error: 'Для просмотра счетов требуется организационная финансовая роль или активный филиал с billing.read' } satisfies ApiResponse);
+      }
+      req.user.partnerInvoiceBranchScope = invoiceScope.branchId;
       organizationId = activeOrganizationId;
     }
 
     const takeRaw = Number(req.query.take ?? 50);
     const take = Number.isSafeInteger(takeRaw) && takeRaw > 0 ? Math.min(takeRaw, 100) : 50;
+    const branchScope = req.user?.role === 'SUPERADMIN' ? null : req.user?.partnerInvoiceBranchScope;
     const invoices = await prisma.partnerBranchSubscriptionInvoice.findMany({
-      where: organizationId ? { organizationId } : {},
+      where: organizationId
+        ? { organizationId, ...(branchScope ? { branchIds: { array_contains: [branchScope] } } : {}) }
+        : {},
       orderBy: [{ periodStart: 'desc' }, { issuedAt: 'desc' }],
       take,
     });
