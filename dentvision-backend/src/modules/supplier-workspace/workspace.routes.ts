@@ -272,7 +272,7 @@ supplierWorkspaceRouter.patch('/me', requireSupplierWrite, async (req: AuthReque
           ...(b.phone !== undefined && { phone: b.phone }),
           ...(b.email !== undefined && { email: b.email }),
         },
-        select: SUPPLIER_WORKSPACE_PROFILE_SELECT,
+        select: supplierWorkspaceProfileSelect(true),
       });
 
       // Keep the canonical Organization presentation fields aligned with the
