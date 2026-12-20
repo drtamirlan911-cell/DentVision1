@@ -483,6 +483,31 @@ branchesRouter.get('/', async (req: AuthRequest, res) => {
           `;
           assignedBranchIds = assignments.map((assignment) => assignment.branch_id);
         }
+        // Older ClinicMember rows can predate BranchMember synchronization.
+        // Include only their current branch when it still belongs to this exact
+        // canonical clinic and is active.
+        if (targetClinicId) {
+          const legacyAssignments = await prisma.$queryRaw<Array<{ branch_id: string }>>`
+            SELECT cm."branch_id" AS branch_id
+            FROM "clinic_members" cm
+            JOIN "branches" b ON b."id" = cm."branch_id"
+            WHERE cm."userId" = ${req.user!.id}
+              AND cm."clinicId" = ${targetClinicId}
+              AND cm."branch_id" IS NOT NULL
+              AND b."active" = true
+              AND (
+                b."organization_id" = ${resolvedOrganizationId}
+                OR (
+                  b."organization_id" IS NULL
+                  AND b."clinic_id" = ${targetClinicId}
+                )
+              )
+          `;
+          assignedBranchIds = Array.from(new Set([
+            ...assignedBranchIds,
+            ...legacyAssignments.map((assignment) => assignment.branch_id),
+          ]));
+        }
       }
       const rows = await prisma.$queryRaw<BranchRow[]>`
         SELECT "id", "organization_id", "clinic_id", "code", "name", "city", "address", "phone", "active",
@@ -610,12 +635,12 @@ branchesRouter.post('/', enforceTargetClinicTrial, async (req: AuthRequest, res)
         VALUES
           (${branchId}, ${organizationId}, ${branchClinicId || null}, ${branchCode}, ${name.trim()}, ${city || null}, ${address || null}, ${phone || null}, true,
             NOT EXISTS (
-              SELECT 1 FROM "branches" existing
-              WHERE existing."organization_id" = ${organizationId}
+              SELECT 1 FROM "branches" prior_branch
+              WHERE prior_branch."organization_id" = ${organizationId}
                 OR (
                   ${Boolean(branchClinicId)}
-                  AND existing."organization_id" IS NULL
-                  AND existing."clinic_id" = ${branchClinicId}
+                  AND prior_branch."organization_id" IS NULL
+                  AND prior_branch."clinic_id" = ${branchClinicId}
                 )
             ), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ${settings ?? null})
         RETURNING "id", "organization_id", "clinic_id", "code", "name", "city", "address", "phone", "active", "isDefault" AS is_default, "settings", "created_at" AS created_at, "updated_at" AS updated_at

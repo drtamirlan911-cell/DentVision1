@@ -170,6 +170,17 @@ describe('branch route authorization contract', () => {
     expect(route).toContain('b."clinic_id" = ${targetClinicId}');
   });
 
+  it('keeps legacy ClinicMember branch assignments visible during BranchMember migration', () => {
+    const start = source.indexOf("branchesRouter.get('/',");
+    const end = source.indexOf("branchesRouter.post('/',", start);
+    const route = source.slice(start, end);
+    expect(route).toContain('FROM "clinic_members" cm');
+    expect(route).toContain('cm."userId" = ${req.user!.id}');
+    expect(route).toContain('cm."clinicId" = ${targetClinicId}');
+    expect(route).toContain('b."organization_id" IS NULL');
+    expect(route).toContain('legacyAssignments.map((assignment) => assignment.branch_id)');
+  });
+
   it('counts legacy clinic rows for billing, plan caps, defaults and last-active-branch protection', () => {
     expect(source).toContain('"clinic_id" = ${targetClinicId}');
     expect(source).toContain('"clinic_id" = ${branchClinicId}');

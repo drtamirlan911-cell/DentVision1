@@ -3986,3 +3986,12 @@ PR #372 / branch `audit/commercial-readiness-20261219`.
 - The first-branch default calculation now recognizes legacy clinic rows and will not create a second default branch in the same clinic.
 - The last-active-default-branch guard counts the full clinic set, including legacy rows, so it does not block a valid archive or allow a clinic to lose its only active default due to split ownership fields.
 - Partner non-clinic organizations retain the existing organization_id-only scope. Source/contract coverage added; tests and CI are deferred.
+
+
+## 2026-12-20 — Legacy clinic membership assignment compatibility
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- During canonical/legacy branch directory reads, merge current active `ClinicMember.branch_id` assignments with canonical `BranchMember` assignments. This keeps older clinic memberships selectable while their assignment rows are migrated, but only when the branch belongs to the exact canonical clinic (by organization ID or null-organization legacy mapping) and remains active.
+- Renamed the branch alias in the first-default SQL predicate to avoid using a potentially keyword-like identifier.
+- Partner non-clinic tenant behavior is unchanged. Tests/CI remain deferred.
