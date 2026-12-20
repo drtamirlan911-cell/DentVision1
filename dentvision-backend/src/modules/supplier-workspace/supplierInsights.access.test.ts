@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
+  projectSupplierAnalyticsForRole,
   projectSupplierDashboardForRole,
   projectSupplierInsightsForRole,
   type SupplierInsight,
@@ -67,6 +68,32 @@ describe('supplier insight access boundary', () => {
 
     const deniedManager = projectSupplierDashboardForRole(dashboard, 'manager', { allowed: ['orders.read'], denied: ['orders.read'] });
     expect(deniedManager).not.toHaveProperty('demandTop');
+  });
+
+  it('applies orders.read to order-derived insights in standalone analytics', () => {
+    const analytics = {
+      revenue30: 250000,
+      salesCount: 8,
+      insights,
+    };
+
+    const seller = projectSupplierAnalyticsForRole(analytics, 'seller', noOverrides);
+    expect(seller).not.toHaveProperty('revenue30');
+    expect((seller.insights as SupplierInsight[]).map((item) => item.type))
+      .toEqual(['stock', 'price', 'rating', 'promo']);
+
+    const allowedSeller = projectSupplierAnalyticsForRole(analytics, 'seller', {
+      allowed: ['orders.read'],
+      denied: [],
+    });
+    expect(allowedSeller.insights).toEqual(insights);
+
+    const deniedManager = projectSupplierAnalyticsForRole(analytics, 'manager', {
+      allowed: ['orders.read'],
+      denied: ['orders.read'],
+    });
+    expect((deniedManager.insights as SupplierInsight[]).map((item) => item.type))
+      .toEqual(['stock', 'price', 'rating', 'promo']);
   });
 
   it('wires the standalone insights endpoint through effective permission projection', () => {
