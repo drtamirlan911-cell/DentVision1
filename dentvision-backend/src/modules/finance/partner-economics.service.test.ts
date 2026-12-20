@@ -184,6 +184,22 @@ describe('partner economics reconciliation', () => {
     expect(result.discrepancies).toBe(1);
   });
 
+  it('intersects partner and branch filters instead of allowing one JSON filter to overwrite the other', async () => {
+    const findMany = vi.fn(async () => [
+      { id: 'wanted', amount: 100n, type: 'partner_economics', status: 'completed', currency: 'KZT', refType: 'DENTAL_LAB', refId: 'wanted', meta: { partnerId: 'lab-1', branchId: 'branch-2', vertical: 'DENTAL_LAB', operationId: 'wanted', commissionMinor: '10', partnerRevenueMinor: '90' }, ledgerEntries: [] },
+      { id: 'wrong-branch', amount: 100n, type: 'partner_economics', status: 'completed', currency: 'KZT', refType: 'DENTAL_LAB', refId: 'wrong-branch', meta: { partnerId: 'lab-1', branchId: 'branch-1', vertical: 'DENTAL_LAB', operationId: 'wrong-branch', commissionMinor: '10', partnerRevenueMinor: '90' }, ledgerEntries: [] },
+      { id: 'wrong-partner', amount: 100n, type: 'partner_economics', status: 'completed', currency: 'KZT', refType: 'DENTAL_LAB', refId: 'wrong-partner', meta: { partnerId: 'lab-2', branchId: 'branch-2', vertical: 'DENTAL_LAB', operationId: 'wrong-partner', commissionMinor: '10', partnerRevenueMinor: '90' }, ledgerEntries: [] },
+    ]);
+    const db = { payout: { findMany: vi.fn(async () => []) }, transaction: { findMany } } as any;
+    const result = await reconcilePartnerEconomics({ partnerId: 'lab-1', branchId: 'branch-2' }, db);
+
+    expect(result.rows.map((row) => row.transactionId)).toEqual(['wanted']);
+    expect(findMany.mock.calls[0][0].where.AND).toEqual([
+      { meta: { path: ['partnerId'], equals: 'lab-1' } },
+      { meta: { path: ['branchId'], equals: 'branch-2' } },
+    ]);
+  });
+
   it('accepts a complete immutable economics rule snapshot at the ledger boundary', async () => {
     const db = {
       payout: { findMany: async () => [] },
@@ -358,6 +374,27 @@ describe('partner economics transparency read model', () => {
     expect(result.rows[0].branchId).toBe('branch-1');
     expect(result.rows[0].payoutStatus).toBe('approved');
     expect(result.rows[0].payoutAmountMinor).toBe(930_000n);
+  });
+
+  it('intersects partner and branch filters and suppresses organization-level payouts in branch reports', async () => {
+    const findMany = vi.fn(async () => [
+      { id: 'wanted', amount: 100n, refType: 'DENTAL_LAB', refId: 'wanted', meta: { partnerId: 'lab-1', branchId: 'branch-2', commissionMinor: '10', partnerRevenueMinor: '90', contributionMarginMinor: '10', status: 'HEALTHY', economicsVersion: 1, costs: {} }, ledgerEntries: [] },
+      { id: 'wrong-branch', amount: 100n, refType: 'DENTAL_LAB', refId: 'wrong-branch', meta: { partnerId: 'lab-1', branchId: 'branch-1', commissionMinor: '10', partnerRevenueMinor: '90', contributionMarginMinor: '10', status: 'HEALTHY', economicsVersion: 1, costs: {} }, ledgerEntries: [] },
+      { id: 'wrong-partner', amount: 100n, refType: 'DENTAL_LAB', refId: 'wrong-partner', meta: { partnerId: 'lab-2', branchId: 'branch-2', commissionMinor: '10', partnerRevenueMinor: '90', contributionMarginMinor: '10', status: 'HEALTHY', economicsVersion: 1, costs: {} }, ledgerEntries: [] },
+    ]);
+    const payoutFindMany = vi.fn(async () => [{ id: 'payout-org', amount: 90n, status: 'paid', wallet: { ownerId: 'lab-1' }, createdAt: new Date() }]);
+    const db = { payout: { findMany: payoutFindMany }, transaction: { findMany } } as any;
+    const result = await getPartnerEconomicsTransparency({ partnerId: 'lab-1', branchId: 'branch-2' }, db);
+
+    expect(result.rows.map((row) => row.transactionId)).toEqual(['wanted']);
+    expect(result.rows[0].payoutId).toBeNull();
+    expect(result.rows[0].payoutAmountMinor).toBeNull();
+    expect(result.totals.operations).toBe(1);
+    expect(payoutFindMany).not.toHaveBeenCalled();
+    expect(findMany.mock.calls[0][0].where.AND).toEqual([
+      { meta: { path: ['partnerId'], equals: 'lab-1' } },
+      { meta: { path: ['branchId'], equals: 'branch-2' } },
+    ]);
   });
 
   it('filters branch without recomputing historical economics', async () => {
