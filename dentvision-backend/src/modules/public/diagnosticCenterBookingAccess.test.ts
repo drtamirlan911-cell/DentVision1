@@ -4,6 +4,7 @@ import {
   chooseDefaultActiveCenterBranch,
   choosePublicCenterBranch,
   hasCenterBookingWriteAccess,
+  hasCenterBookingClinicalReadAccess,
   hasCenterBookingStaffWriteAccess,
   hasCenterBookingFinanceReadAccess,
   hasCenterBookingFinanceManageAccess,
@@ -144,6 +145,15 @@ describe('diagnostic center finance capability', () => {
     expect(hasCenterBookingWriteAccess({
       permissions: ['billing.read', 'billing.manage'],
     })).toBe(false);
+  });
+});
+
+describe('diagnostic center clinical read capability', () => {
+  it('honors diagnostics.manage hierarchy while preserving explicit DENY through resolved permissions', () => {
+    expect(hasCenterBookingClinicalReadAccess({ permissions: ['diagnostics.read'] })).toBe(true);
+    expect(hasCenterBookingClinicalReadAccess({ permissions: ['diagnostics.manage'] })).toBe(true);
+    expect(hasCenterBookingClinicalReadAccess({ permissions: ['billing.manage'] })).toBe(false);
+    expect(hasCenterBookingClinicalReadAccess({ permissions: [] })).toBe(false);
   });
 });
 
