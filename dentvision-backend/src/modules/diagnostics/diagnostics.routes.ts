@@ -28,7 +28,7 @@ import { parseDicomPart10Metadata } from './dicomMetadata.js';
 import { listSettlements, paySettlement, type SettlementOwnerType } from './settlement.service.js';
 import { resolveActivePartnerSettlementScope, resolveSettlementPaymentPublicError, settlementBelongsToActiveScope } from './settlementAccess.js';
 import { canManageDiagnosticCenterCatalogRoleKeys, canManageDiagnosticCenterTeamRoleKeys, resolveDiagnosticCenterTeamBranchId } from './diagnosticCenterTeamAccess.js';
-import { resolveCenterBookingAccess } from '../public/diagnosticCenterBookingAccess.js';
+import { resolveCenterBookingAccess, hasCenterBookingStaffWriteAccess } from '../public/diagnosticCenterBookingAccess.js';
 
 const diagnosticRegistrationLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
@@ -1430,6 +1430,9 @@ diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/assignees', asy
     }
     if (req.user?.role !== 'SUPERADMIN' && !centerAccess!.permissions.includes('diagnostics.write')) {
       return res.status(403).json({ ok: false, error: 'Нет эффективного разрешения diagnostics.write для назначения сотрудников' });
+    }
+    if (req.user?.role !== 'SUPERADMIN' && !hasCenterBookingStaffWriteAccess(centerAccess!)) {
+      return res.status(403).json({ ok: false, error: 'Назначение сотрудников требует эффективного права staff.write или staff.manage' });
     }
     const branchId = req.user?.role === 'SUPERADMIN'
       ? undefined
