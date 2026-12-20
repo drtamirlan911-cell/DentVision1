@@ -161,8 +161,8 @@ export default function ShopSuppliers() {
                     {supplier.description && <p className="line-clamp-3 text-xs leading-relaxed text-txt-secondary">{supplier.description}</p>}
 
                     <div className="space-y-1.5 text-xs text-txt-secondary">
-                      {supplier.phone && <a href={`tel:${supplier.phone}`} className="flex min-h-8 items-center gap-2 break-all hover:text-dv-gold"><Phone size={12} />{supplier.phone}</a>}
-                      {supplier.email && <a href={`mailto:${supplier.email}`} className="flex min-h-8 items-center gap-2 break-all hover:text-dv-gold"><Mail size={12} />{supplier.email}</a>}
+                      {supplier.phone && <a href={`tel:${supplier.phone}`} className="flex min-h-11 items-center gap-2 rounded-lg px-1 py-1 break-all hover:text-dv-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/60"><Phone size={12} />{supplier.phone}</a>}
+                      {supplier.email && <a href={`mailto:${supplier.email}`} className="flex min-h-11 items-center gap-2 rounded-lg px-1 py-1 break-all hover:text-dv-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/60"><Mail size={12} />{supplier.email}</a>}
                       {(supplier.productCount ?? 0) > 0 && <p className="flex items-center gap-2"><Package size={12} />{supplier.productCount} товаров опубликовано</p>}
                       {supplier.minOrderPrice != null && supplier.minOrderPrice > 0 && <p>Минимальный заказ: {formatMoney(supplier.minOrderPrice)}</p>}
                       {supplier.returnPolicy && <p className="line-clamp-2 text-txt-muted">Возврат: {supplier.returnPolicy}</p>}
