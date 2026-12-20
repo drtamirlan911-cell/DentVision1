@@ -79,6 +79,19 @@ describe('partner payout, cashier and reconciliation boundaries', () => {
     expect(route).toContain("action: 'diagnostics.referral.mark_paid'");
   });
 
+  it('supports branch-scoped partner economics reconciliation with strict period and filter validation', () => {
+    const route = between(
+      financeRoutes,
+      "financeRouter.get('/partner-economics/reconciliation'",
+      "financeRouter.get('/partner-economics/transparency'",
+    );
+    expect(route).toContain('from >= to');
+    expect(route).toContain("req.query.branchId");
+    expect(route).toContain('branchId,');
+    expect(route).toContain('reconcilePartnerEconomics({ from, to, vertical, partnerId, branchId })');
+    expect(route).toContain('requirePlatformFinance(req, res)');
+  });
+
   it('requires effective billing permissions for partner settlement reading and pay-link creation', () => {
     const list = between(diagnosticsRoutes, "diagnosticsRouter.get('/settlements'", "diagnosticsRouter.post('/settlements/:id/pay'");
     const request = between(diagnosticsRoutes, "diagnosticsRouter.post('/settlements/:id/pay'", "diagnosticsRouter.get('/stats'");
