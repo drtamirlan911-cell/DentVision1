@@ -194,6 +194,28 @@ describe('diagnostics route contract', () => {
     expect(partnerPermission).toContain('partnerRoleKeysHavePermission(roleKeys, permission)');
   });
 
+  it('scopes laboratory cashier and platform settlements by organization or active branch authority', () => {
+    const labCashier = source.slice(
+      source.indexOf("diagnosticsRouter.post('/laboratories/:id/cashier/collect'"),
+      source.indexOf("diagnosticsRouter.delete('/referrals/:id'"),
+    );
+    expect(labCashier).toContain('resolveLaboratoryCashierReferralIds(String(req.params.id), req.user)');
+    expect(labCashier).toContain('scopedReferralIds.includes(referralId)');
+
+    const settlementList = source.slice(
+      source.indexOf("diagnosticsRouter.get('/settlements'"),
+      source.indexOf("diagnosticsRouter.post('/settlements/:id/pay'"),
+    );
+    const settlementPay = source.slice(
+      source.indexOf("diagnosticsRouter.post('/settlements/:id/pay'"),
+      source.indexOf("diagnosticsRouter.get('/stats'"),
+    );
+    expect(settlementList).toContain('canReadPartnerSettlements(req.user)');
+    expect(settlementPay).toContain('canManagePartnerSettlement(req.user)');
+    expect(source).toContain("definition?.defaultScope === 'ORGANIZATION'");
+    expect(source).toContain("definition.defaultScope === 'BRANCH'");
+  });
+
   it('validates diagnostic cashier amounts in exact tenge and tiyn units', () => {
     expect(source).toContain("import { parseTengeToMinor } from '../../lib/money.js'");
     expect(source).toContain('function minorUnitsToDecimalString(amountMinor: bigint)');
@@ -419,8 +441,8 @@ describe('diagnostics route contract', () => {
     const paymentStart = source.indexOf("diagnosticsRouter.post('/centers/:id/cashier/collect'");
     const paymentEnd = source.indexOf("diagnosticsRouter.post('/laboratories/:id/cashier/collect'", paymentStart);
     const paymentRoute = source.slice(paymentStart, paymentEnd);
-    expect(paymentRoute).toContain("centerAccess.permissions.includes('diagnostics.read')");
-    expect(paymentRoute).toContain("centerAccess.permissions.includes('billing.manage')");
+    expect(paymentRoute).toContain('hasCenterBookingClinicalReadAccess(centerAccess)');
+    expect(paymentRoute).toContain('hasCenterBookingFinanceManageAccess(centerAccess)');
   });
 
   it('applies diagnostic-center branch scope to direct referral and file operations', () => {
