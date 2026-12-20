@@ -84,6 +84,28 @@ describe('medical laboratory scoped role capabilities', () => {
     expect(medicalLabOrderAcceptsPayment('unknown')).toBe(false);
   });
 
+  it('requires the canonical lab.read permission for every operational role and excludes finance-only roles', () => {
+    for (const role of [
+      'medical_lab_owner', 'medical_lab_admin', 'medical_lab_manager', 'medical_lab_reception',
+      'medical_lab_technician', 'medical_lab_validator', 'medical_lab_doctor', 'medical_lab_quality',
+    ]) {
+      expect(medicalLabRoleAllows([role], 'order.read')).toBe(true);
+    }
+    expect(medicalLabRoleAllows(['medical_lab_finance'], 'order.read')).toBe(false);
+
+    const ownerCapabilities = medicalLabEffectiveCapabilities(['medical_lab_owner'], {
+      permissions: ['lab.read', 'lab.write', 'lab.manage', 'medical.read', 'staff.read', 'staff.write', 'staff.manage'],
+      denied: [],
+    });
+    expect(ownerCapabilities).toContain('order.read');
+
+    const deniedRead = medicalLabEffectiveCapabilities(['medical_lab_owner'], {
+      permissions: ['lab.write', 'lab.manage', 'medical.read', 'staff.read', 'staff.write', 'staff.manage'],
+      denied: ['lab.read'],
+    });
+    expect(deniedRead).not.toContain('order.read');
+  });
+
   it('allows technicians to record results but not validate or perform quality sign-off', () => {
     const roles = ['medical_lab_technician'];
     expect(medicalLabRoleAllows(roles, 'result.write')).toBe(true);
