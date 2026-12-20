@@ -55,6 +55,14 @@ export function hasSupplierWorkspacePermission(
   return (ACTIONS_SATISFYING[action] || [action]).some((candidate) => grants.includes(`${domain}.${candidate}`));
 }
 
+/** Cashback rules are writable supplier configuration and use the same shop.write gate as the API. */
+export function canManageSupplierCashbackRules(
+  role: string | null | undefined,
+  effectivePermissions?: readonly string[] | null,
+): boolean {
+  return hasSupplierWorkspacePermission('shop.write', role, effectivePermissions);
+}
+
 /** A tab is a view of the active supplier workspace, never an independent permission grant. */
 export function canAccessSupplierWorkspaceTab(
   value: string | null | undefined,
