@@ -19,7 +19,7 @@ export function canViewSupplierFinance(
 }
 
 /** Project the shared dashboard to the finance visibility of the active member. */
-export function projectSupplierDashboardForRole<T extends { kpis: object; payouts?: unknown; orders?: unknown; returns?: unknown; demandTop?: unknown; insights?: SupplierInsight[] }>
+export function projectSupplierDashboardForRole<T extends { kpis: object; payouts?: unknown; orders?: unknown; returns?: unknown; demandTop?: unknown; insights?: SupplierInsight[] }>(
   dashboard: T,
   role?: string | null,
   overrides: ScopedPermissionOverrides = { allowed: [], denied: [] },
