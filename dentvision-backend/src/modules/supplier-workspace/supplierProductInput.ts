@@ -22,7 +22,13 @@ export type SupplierProductParseResult<T extends SupplierProductWriteData = Supp
   | { ok: true; data: T }
   | { ok: false; error: string };
 
-const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
+function hasControlCharacters(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code < 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
 const MAX_PRISMA_INT = 2_147_483_647;
 const MAX_PRODUCT_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_PRODUCT_IMAGE_URL_LENGTH = 2_000;
@@ -111,7 +117,7 @@ function readProductImageUrl(
   if (typeof raw !== 'string') return { ok: false };
   const value = raw.trim();
   if (!value) return { ok: true, value: null };
-  if (CONTROL_CHARACTERS.test(value) || value.length > MAX_PRODUCT_IMAGE_DATA_URL_LENGTH) {
+  if (hasControlCharacters(value) || value.length > MAX_PRODUCT_IMAGE_DATA_URL_LENGTH) {
     return { ok: false };
   }
 
