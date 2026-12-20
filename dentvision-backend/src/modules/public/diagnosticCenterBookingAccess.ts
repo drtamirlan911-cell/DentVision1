@@ -54,6 +54,13 @@ export function hasCenterBookingWriteAccess(access: Pick<CenterBookingAccess, 'p
 }
 
 /** Financial read and management follow effective IAM permissions, including personal DENY. */
+export function hasCenterBookingStaffWriteAccess(access: Pick<CenterBookingAccess, 'permissions' | 'superAdmin'>): boolean {
+  return Boolean(access.superAdmin)
+    || access.permissions.includes('staff.write')
+    || access.permissions.includes('staff.manage')
+    || access.permissions.includes('*');
+}
+
 export function hasCenterBookingFinanceReadAccess(access: Pick<CenterBookingAccess, 'permissions' | 'superAdmin'>): boolean {
   return Boolean(access.superAdmin) || access.permissions.includes('billing.read') || access.permissions.includes('*');
 }
