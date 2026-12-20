@@ -358,20 +358,29 @@ iamRouter.get('/me/contexts', async (req: AuthRequest, res) => {
         const scopeId = org.originalId || org.id;
         const id = scopeType ? (scopeType + ':' + scopeId) : null;
         if (scopeType && id && !contexts.some((context) => context.id === id)) {
-          const activeBranchIds = shouldAttachMemberPartnerBranchHint(activeRole)
-            ? Array.from(new Set((activePerson.branchMemberships || [])
-                .filter((membership) =>
-                  membership.branch?.active !== false && membership.branch?.organizationId === org.id,
-                )
-                .map((membership) => membership.branchId)
-                .filter((branchId): branchId is string => typeof branchId === 'string' && branchId.length > 0)))
+          const activeBranchIds: string[] = shouldAttachMemberPartnerBranchHint(activeRole)
+            ? Array.from(new Set<string>(
+                (activePerson.branchMemberships || []).flatMap((membership): string[] => {
+                  const branchId = membership.branchId;
+                  if (
+                    typeof branchId !== 'string'
+                    || branchId.length === 0
+                    || membership.branch?.active === false
+                    || membership.branch?.organizationId !== org.id
+                  ) return [];
+                  return [branchId];
+                }),
+              ))
             : [];
+          const activeBranchId: string | undefined = activeBranchIds.length === 1
+            ? activeBranchIds[0]
+            : undefined;
           contexts.push({
             id,
             scopeType,
             scopeId,
             organizationId: org.id,
-            ...(activeBranchIds.length === 1 ? { branchId: activeBranchIds[0] } : {}),
+            ...(activeBranchId ? { branchId: activeBranchId } : {}),
             ...(shouldAttachMemberPartnerBranchHint(activeRole) && activeBranchIds.length !== 1
               ? { branchSelectionRequired: true }
               : {}),
