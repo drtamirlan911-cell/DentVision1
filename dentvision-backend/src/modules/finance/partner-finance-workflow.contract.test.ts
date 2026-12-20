@@ -88,7 +88,7 @@ describe('partner payout, cashier and reconciliation boundaries', () => {
     expect(detail).toContain("ownerType === 'PARTNER'");
     expect(detail).toContain('hasActivePartnerWalletReadAccess(req.user)');
     expect(detail).toContain("effective право billing.read");
-    expect(financeRoutes).toContain('organizationOriginalId: user.organizationOriginalId');
+    expect(financeRoutes).toContain('originalId: user.organizationOriginalId');
     expect(financeRoutes).toContain('hasPartnerFinanceReadPermission(user.id, user.organizationId)');
   });
 
