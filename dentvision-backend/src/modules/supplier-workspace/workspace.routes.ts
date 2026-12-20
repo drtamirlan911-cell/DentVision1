@@ -53,14 +53,19 @@ async function requireSupplierContext(req: AuthRequest, res: Response, next: Nex
     // Bind the organization claim to the same live supplier membership before
     // loading any personal ALLOW/DENY records. A stale or foreign organization
     // id must never be used as a cross-tenant permission source.
-    const organizationId = String(req.user?.organizationId || '').trim();
-    if (organizationId) {
-      const organization = await prisma.organization.findUnique({
-        where: { id: organizationId },
-        select: { id: true, type: true, originalType: true, originalId: true, archivedAt: true },
-      });
-      if (!organization
-        || organization.archivedAt
+    let organizationId = String(req.user?.organizationId || '').trim();
+    const organization = organizationId
+      ? await prisma.organization.findUnique({
+          where: { id: organizationId },
+          select: { id: true, type: true, originalType: true, originalId: true, archivedAt: true },
+        })
+      : await prisma.organization.findFirst({
+          where: { type: 'SUPPLIER_COMPANY', originalType: 'Supplier', originalId: supplierId },
+          select: { id: true, type: true, originalType: true, originalId: true, archivedAt: true },
+        });
+
+    if (organization) {
+      if (organization.archivedAt
         || String(organization.type || '').toUpperCase() !== 'SUPPLIER_COMPANY'
         || String(organization.originalType || '').toLowerCase() !== 'supplier'
         || String(organization.originalId || '') !== supplierId) {
@@ -70,6 +75,14 @@ async function requireSupplierContext(req: AuthRequest, res: Response, next: Nex
           code: 'SUPPLIER_CONTEXT_MISMATCH',
         } satisfies ApiResponse);
       }
+      organizationId = organization.id;
+      req.user!.organizationId = organization.id;
+    } else if (String(req.user?.organizationId || '').trim()) {
+      return res.status(403).json({
+        ok: false,
+        error: 'Активный контекст не соответствует компании поставщика',
+        code: 'SUPPLIER_CONTEXT_MISMATCH',
+      } satisfies ApiResponse);
     }
 
     req.user!.supplierRole = String(membership.role || '');
