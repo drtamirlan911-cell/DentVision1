@@ -50,7 +50,16 @@ export function centerBookingScopeWhere(centerId: string, access: CenterBookingA
 
 /** Uses the effective organization policy, including personal ALLOW/DENY overrides. */
 export function hasCenterBookingWriteAccess(access: Pick<CenterBookingAccess, 'permissions' | 'superAdmin'>): boolean {
-  return Boolean(access.superAdmin) || access.permissions.includes('diagnostics.write');
+  return Boolean(access.superAdmin) || access.permissions.includes('diagnostics.write') || access.permissions.includes('*');
+}
+
+/** Financial read and management follow effective IAM permissions, including personal DENY. */
+export function hasCenterBookingFinanceReadAccess(access: Pick<CenterBookingAccess, 'permissions' | 'superAdmin'>): boolean {
+  return Boolean(access.superAdmin) || access.permissions.includes('billing.read') || access.permissions.includes('*');
+}
+
+export function hasCenterBookingFinanceManageAccess(access: Pick<CenterBookingAccess, 'permissions' | 'superAdmin'>): boolean {
+  return Boolean(access.superAdmin) || access.permissions.includes('billing.manage') || access.permissions.includes('*');
 }
 
 export function chooseDefaultActiveCenterBranch(branches: readonly { id: string; isDefault: boolean }[]): BranchResolution {
