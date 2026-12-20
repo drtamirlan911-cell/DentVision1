@@ -28,7 +28,7 @@ import { parseDicomPart10Metadata } from './dicomMetadata.js';
 import { listSettlements, paySettlement, type SettlementOwnerType } from './settlement.service.js';
 import { resolveActivePartnerSettlementScope, resolveSettlementPaymentPublicError, settlementBelongsToActiveScope } from './settlementAccess.js';
 import { canManageDiagnosticCenterCatalogRoleKeys, canManageDiagnosticCenterTeamRoleKeys, resolveDiagnosticCenterTeamBranchId } from './diagnosticCenterTeamAccess.js';
-import { resolveCenterBookingAccess, hasCenterBookingStaffWriteAccess } from '../public/diagnosticCenterBookingAccess.js';
+import { resolveCenterBookingAccess, hasCenterBookingStaffWriteAccess, hasCenterBookingClinicalReadAccess, hasCenterBookingFinanceManageAccess } from '../public/diagnosticCenterBookingAccess.js';
 
 const diagnosticRegistrationLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
@@ -2043,8 +2043,8 @@ diagnosticsRouter.post('/centers/:id/cashier/collect', async (req: AuthRequest, 
     }
     const referral = await prisma.referral.findUnique({ where: { id: referralId }, select: { id: true, centerId: true, labId: true } });
     if (!referral || referral.centerId !== req.params.id) return res.status(404).json({ ok: false, error: 'Направление центра не найдено' });
-    if (!(centerAccess.permissions.includes('diagnostics.read') || centerAccess.permissions.includes('*'))
-      || !(centerAccess.permissions.includes('billing.manage') || centerAccess.permissions.includes('*'))) {
+    if (!hasCenterBookingClinicalReadAccess(centerAccess)
+      || !hasCenterBookingFinanceManageAccess(centerAccess)) {
       return res.status(403).json({ ok: false, error: 'Для приёма оплаты нужны права diagnostics.read и billing.manage' });
     }
     const payment = await prisma.$transaction(async (tx) => {
