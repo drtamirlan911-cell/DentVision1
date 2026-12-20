@@ -19,6 +19,23 @@ describe('partner branch invoice IAM contract', () => {
     expect(helper).not.toContain('prisma.personRole.findMany');
   });
 
+  it('restricts branch-default finance roles to invoices containing the active branch', () => {
+    const helperStart = source.indexOf('async function resolvePartnerInvoiceBranchScope');
+    const helperEnd = source.indexOf('async function hasPartnerFinanceReadPermission', helperStart);
+    const helper = source.slice(helperStart, helperEnd);
+    const routeStart = source.indexOf("financeRouter.get('/partner-branch-billing/invoices'");
+    const routeEnd = source.indexOf("financeRouter.post('/partner-branch-billing/invoices'", routeStart);
+    const route = source.slice(routeStart, routeEnd);
+    expect(helper).toContain("definition.defaultScope === 'ORGANIZATION'");
+    expect(helper).toContain("definition.defaultScope === 'BRANCH'");
+    expect(helper).toContain("user.branchId || user.assignedBranchId");
+    expect(helper).toContain('activeBranchIds.has(branchId)');
+    expect(route).toContain('resolvePartnerInvoiceBranchScope(req.user, activeOrganizationId)');
+    expect(route).toContain('branchIds: { array_contains: [invoiceBranchScope] }');
+    expect(route).toContain('если');
+    expect(route).toContain('Для просмотра счетов требуется организационная финансовая роль или активный филиал');
+  });
+
   it('does not let a personal billing.read DENY be bypassed by a role billing.manage grant', () => {
     const start = source.indexOf('async function hasPartnerFinanceReadPermission');
     const end = source.indexOf('/** Partner owners/finance roles', start);
