@@ -19,10 +19,17 @@ describe('branch route authorization contract', () => {
     expect(route).toContain('WHERE "organization_id" = ${resolvedOrganizationId}');
   });
 
-  it('uses every universal branch assignment instead of only the first branch', () => {
-    expect(source).toContain('req.user?.branchIds ?? []');
-    expect(source).toContain('ANY');
-    expect(source).not.toContain('branchIds ?? [])[0]');
+  it('resolves restricted branch directory access from live assignments, not stale JWT claims', () => {
+    const start = source.indexOf("branchesRouter.get('/',");
+    const end = source.indexOf("branchesRouter.post('/',", start);
+    const route = source.slice(start, end);
+    expect(route).toContain('organizationPerson(req.user!.id, resolvedOrganizationId)');
+    expect(route).toContain('FROM "branch_members" bm');
+    expect(route).toContain('bm."active" = true');
+    expect(route).toContain('b."organization_id" = ${resolvedOrganizationId}');
+    expect(route).toContain('b."active" = true');
+    expect(route).toContain('ANY(${assignedBranchIds}::text[])');
+    expect(route).not.toContain('req.user?.branchIds');
   });
   it('routes mutations through the shared branch authorization layer', () => {
     expect(source).toContain("from '../../lib/branchAuthorization.js'");

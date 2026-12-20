@@ -3935,3 +3935,13 @@ PR #372 / branch `audit/commercial-readiness-20261219`.
 - Partner branch roster reads also filter through the exact active organization-role relationship so stale branch-member rows for offboarded staff are not disclosed.
 - Added regression coverage for target-organization pricing, laboratory type resolution and active-membership filtering. Tests and CI remain deferred to the consolidated verification stage.
 - The changes are focused RB-035/RB-branch billing hardening; the global authorization matrix and full concurrency/monetization acceptance remain OPEN. No production data, PHI, payment, deployment or main-branch write was performed.
+
+
+## 2026-12-20 — Live branch assignment resolution
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- Replaced branch directory filtering by JWT `branchIds` with a live query through the signed-in user's active organization-scoped Person and active BranchMember rows.
+- The lookup is constrained to the requested canonical organization and only active branches. Revoked branch assignments and offboarded organization members no longer remain visible merely because the caller still holds an unexpired token containing an old branch ID.
+- Organization-wide branch managers retain their effective `staff.read` visibility; scoped users remain restricted to current branch assignments. No change to the explicit Super Admin policy.
+- Updated route contract coverage. Tests/CI remain deferred to the consolidated verification stage.

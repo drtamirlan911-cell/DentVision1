@@ -388,7 +388,25 @@ branchesRouter.get('/', async (req: AuthRequest, res) => {
       // A personal DENY falls back to the caller's own branch memberships.
       const canReadAllBranches = req.user?.role === 'SUPERADMIN'
         || (isOrganizationBranchManagerRole(roleKey) && hasStaffRead);
-      const assignedBranchIds = (req.user?.branchIds ?? []).filter(Boolean);
+      // JWT branchIds are only a context hint and can be stale after staff
+      // offboarding or branch unassignment. Resolve scoped access from the live
+      // Person → BranchMember graph on every directory request.
+      let assignedBranchIds: string[] = [];
+      if (!canReadAllBranches) {
+        const person = await organizationPerson(req.user!.id, resolvedOrganizationId);
+        if (person) {
+          const assignments = await prisma.$queryRaw<Array<{ branch_id: string }>>`
+            SELECT bm."branchId" AS branch_id
+            FROM "branch_members" bm
+            JOIN "branches" b ON b."id" = bm."branchId"
+            WHERE bm."personId" = ${person.id}
+              AND bm."active" = true
+              AND b."organization_id" = ${resolvedOrganizationId}
+              AND b."active" = true
+          `;
+          assignedBranchIds = assignments.map((assignment) => assignment.branch_id);
+        }
+      }
       const rows = await prisma.$queryRaw<BranchRow[]>`
         SELECT "id", "organization_id", "clinic_id", "code", "name", "city", "address", "phone", "active",
           "isDefault" AS is_default, "settings", "created_at" AS created_at, "updated_at" AS updated_at
