@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const financeRoutes = readFileSync(
+  resolve(process.cwd(), 'dentvision-backend/src/modules/finance/finance.routes.ts'),
+  'utf8',
+);
+const medicalLabRoutes = readFileSync(
+  resolve(process.cwd(), 'dentvision-backend/src/modules/lab/medicalLab.routes.ts'),
+  'utf8',
+);
+const dentalLabRoutes = readFileSync(
+  resolve(process.cwd(), 'dentvision-backend/src/modules/lab/labPlatform.routes.ts'),
+  'utf8',
+);
+const diagnosticsRoutes = readFileSync(
+  resolve(process.cwd(), 'dentvision-backend/src/modules/diagnostics/diagnostics.routes.ts'),
+  'utf8',
+);
+
+function between(source: string, startMarker: string, endMarker: string): string {
+  const start = source.indexOf(startMarker);
+  if (start < 0) throw new Error(`Missing route marker: ${startMarker}`);
+  const end = source.indexOf(endMarker, start + startMarker.length);
+  if (end < 0) throw new Error(`Missing route end marker: ${endMarker}`);
+  return source.slice(start, end);
+}
+
+describe('partner payout, cashier and reconciliation boundaries', () => {
+  it('commits payout state, double-entry ledger and audit through one transaction callback', () => {
+    const route = between(financeRoutes, "financeRouter.post('/payouts/:id/status'", '// ─── Platform operating expenses');
+    expect(route).toContain("onTransition: (tx) => auditFromReq(req,");
+    expect(route).toContain('}, tx)');
+    expect(route).not.toContain('await auditFromReq(req');
+    expect(route).toContain('transitionPayout(String(req.params.id)');
+  });
+
+  it('keeps payout approval and payment transitions inside platform finance authorization', () => {
+    const list = between(financeRoutes, "financeRouter.get('/payouts'", "financeRouter.post('/payouts/:id/status'");
+    const update = between(financeRoutes, "financeRouter.post('/payouts/:id/status'", '// ─── Platform operating expenses');
+    expect(list).toContain("requirePermission('finance.manage')");
+    expect(list).toContain('requirePlatformFinance(req, res)');
+    expect(update).toContain("requirePermission('finance.manage')");
+    expect(update).toContain('requirePlatformFinance(req, res)');
+  });
+
+  it('keeps medical-lab partner payout request and audit atomic, behind finance.manage', () => {
+    const finance = between(medicalLabRoutes, "medicalLabLifecycleRouter.get('/finance'", "medicalLabLifecycleRouter.get('/orders'");
+    const request = between(medicalLabRoutes, "medicalLabLifecycleRouter.post('/payouts'", "medicalLabLifecycleRouter.get('/orders'");
+    expect(finance).toContain("requireMedicalLabCapability(req.user, 'finance.read')");
+    expect(finance).toContain("requireMedicalLabCapability(req.user, 'finance.manage')");
+    expect(request).toContain("requireMedicalLabCapability(req.user, 'finance.manage')");
+    expect(request).toContain('requestPayout({ ownerType: \'PARTNER\', ownerId: labId, amountMinor }, tx)');
+    expect(request).toContain('writeAuditLog({');
+    expect(request).toContain('}, tx)');
+  });
+
+  it('keeps dental-lab payout requests and audit atomic, behind effective billing.manage', () => {
+    const finance = between(dentalLabRoutes, "labPlatformRouter.get('/finance'", "labPlatformRouter.post('/payouts'");
+    const request = between(dentalLabRoutes, "labPlatformRouter.post('/payouts'", "labPlatformRouter.get('/inquiries'");
+    expect(finance).toContain("hasLabPermission(membership, 'billing.read')");
+    expect(finance).toContain("hasLabPermission(membership, 'billing.manage')");
+    expect(request).toContain("hasLabPermission(membership, 'billing.manage')");
+    expect(request).toContain('requestPayout({ ownerType: \'PARTNER\', ownerId: membership.labId, amountMinor }, tx)');
+    expect(request).toContain('writeAuditLog({');
+    expect(request).toContain('}, tx)');
+  });
+
+  it('limits cashier payment collection to the exact active owner context and records audit transactionally', () => {
+    const route = between(diagnosticsRoutes, "diagnosticsRouter.post('/referrals/:id/mark-paid'", "diagnosticsRouter.");
+    expect(route).toContain('isActiveClinicContext(req.user, clinicId)');
+    expect(route).toContain("hasClinicScopedPermission(req.user, clinicId, 'billing.manage')");
+    expect(route).toContain("canManagePartnerBilling(req.user)");
+    expect(route).toContain('referralScope.centerId');
+    expect(route).toContain('referralScope.labId');
+    expect(route).toContain('paid: false');
+    expect(route).toContain('}, tx)');
+    expect(route).toContain("action: 'diagnostics.referral.mark_paid'");
+  });
+
+  it('requires effective billing permissions for partner settlement reading and pay-link creation', () => {
+    const list = between(diagnosticsRoutes, "diagnosticsRouter.get('/settlements'", "diagnosticsRouter.post('/settlements/:id/pay'");
+    const request = between(diagnosticsRoutes, "diagnosticsRouter.post('/settlements/:id/pay'", "diagnosticsRouter.get('/stats'");
+    expect(list).toContain("hasPartnerScopedPermission(req.user, 'billing.read')");
+    expect(list).toContain('resolveActivePartnerSettlementScope(req.user)');
+    expect(request).toContain('canManagePartnerSettlement(req.user)');
+    expect(request).toContain('settlementBelongsToActiveScope(activeScope, settlement)');
+    expect(request).toContain('auditSettlementPaymentRequestOnce(req, settlement)');
+  });
+});
