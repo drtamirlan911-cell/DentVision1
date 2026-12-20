@@ -376,6 +376,11 @@ describe('paying out keeps the ledger balanced', () => {
     expect(prismaMock.transaction.create).not.toHaveBeenCalled();
   });
   it('runs the transition audit callback on the same transaction client', async () => {
+    tx.payout.findUnique.mockResolvedValue({
+      id: 'p1', walletId: 'w1', amount: 50_000n, status: 'approved',
+      wallet: { id: 'w1', balance: 100_000n, currency: 'KZT', ownerType: 'LECTURER', ownerId: 'lect-1' },
+    });
+    tx.wallet.findUnique.mockResolvedValue({ id: 'gw', balance: 0n, currency: 'KZT' });
     const onTransition = vi.fn(async () => undefined);
 
     await transitionPayout('p1', 'paid', { actorUserId: 'platform-admin', onTransition });
@@ -387,6 +392,11 @@ describe('paying out keeps the ledger balanced', () => {
   });
 
   it('rejects the payout transaction when the audit callback fails', async () => {
+    tx.payout.findUnique.mockResolvedValue({
+      id: 'p1', walletId: 'w1', amount: 50_000n, status: 'approved',
+      wallet: { id: 'w1', balance: 100_000n, currency: 'KZT', ownerType: 'LECTURER', ownerId: 'lect-1' },
+    });
+    tx.wallet.findUnique.mockResolvedValue({ id: 'gw', balance: 0n, currency: 'KZT' });
     const onTransition = vi.fn(async () => { throw new Error('audit write failed'); });
 
     await expect(transitionPayout('p1', 'paid', { actorUserId: 'platform-admin', onTransition }))
