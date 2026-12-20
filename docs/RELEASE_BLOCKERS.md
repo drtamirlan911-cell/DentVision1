@@ -1,5 +1,11 @@
 # Current release decision — 2026-12-16
 
+## 2026-12-20 — Platform role exclusion from tenant branch scope
+
+- **Source status: IMPLEMENTED; exact-head verification pending.** The shared auth branch-manager classifier now normalizes dotted role keys and explicitly excludes `platform_*` governance roles before applying the tenant owner/admin suffix rule.
+- This keeps platform ownership/support authorization separate from clinic and partner branch scope; canonical tenant roles such as `diagnostic.owner` remain recognized as organization managers.
+- Added regression coverage for PLATFORM_OWNER, platform admin/support aliases and SUPERADMIN. RB-035 remains OPEN / P0 until the full route × role × tenant × branch × session matrix is executed in an approved isolated environment.
+
 ## 2026-12-20 — Supplier workspace permission overrides
 
 - **Source status: IMPLEMENTED; verification pending.** Supplier write, finance-read, payout-management and team-management routes now use a single explicit permission policy rather than relying only on the coarse `owner/manager/seller` title.
