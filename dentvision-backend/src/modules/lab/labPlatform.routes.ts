@@ -1006,8 +1006,8 @@ labPlatformRouter.get('/inquiries', async (req: AuthRequest, res) => {
     const branchScope = membership
       ? dentalLabInquiryBranchScope({ role: membership.role, branchIds: activeLabBranchIdsForRequest(req) })
       : null;
-    if (!membership || !branchScope) {
-      return res.status(403).json({ ok: false, error: 'Коммерческие обращения доступны руководителю лаборатории или менеджеру назначенного филиала' } satisfies ApiResponse);
+    if (!membership || !branchScope || !hasLabPermission(membership, 'lab.read')) {
+      return res.status(403).json({ ok: false, error: 'Коммерческие обращения требуют эффективного права lab.read в разрешённом филиале лаборатории' } satisfies ApiResponse);
     }
     const status = req.query.status ? String(req.query.status) : undefined;
     if (status && !['new', 'contacted', 'quoted', 'declined'].includes(status)) {
@@ -1062,8 +1062,8 @@ labPlatformRouter.patch('/inquiries/:id', async (req: AuthRequest, res) => {
     const branchScope = membership
       ? dentalLabInquiryBranchScope({ role: membership.role, branchIds: activeLabBranchIdsForRequest(req) })
       : null;
-    if (!membership || !branchScope) {
-      return res.status(403).json({ ok: false, error: 'Изменять коммерческие обращения может только руководитель лаборатории или менеджер назначенного филиала' } satisfies ApiResponse);
+    if (!membership || !branchScope || !hasLabPermission(membership, 'lab.write')) {
+      return res.status(403).json({ ok: false, error: 'Изменение коммерческого обращения требует эффективного права lab.write в разрешённом филиале' } satisfies ApiResponse);
     }
 
     const inquiryId = String(req.params.id || '').trim();
