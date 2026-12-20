@@ -41,6 +41,34 @@ export function medicalLabRoleAllows(
   return roleKeys.some((key) => (ROLE_CAPABILITIES[String(key || '').trim().toLowerCase()] || []).includes(capability));
 }
 
+/**
+ * IAM permissions required by each medical-lab capability.
+ *
+ * Specialized PersonRole capabilities remain the first gate; these canonical
+ * permission keys provide the second gate and make organization-scoped DENY
+ * overrides effective on every API route. A broad permission ALLOW cannot
+ * invent a clinical job capability that the assigned role does not possess.
+ */
+export const MEDICAL_LAB_CAPABILITY_PERMISSIONS: Readonly<Record<MedicalLabCapability, readonly string[]>> = {
+  'specimen.collect': ['lab.write'],
+  'specimen.receive': ['lab.write'],
+  'order.process': ['lab.write'],
+  'order.cancel': ['lab.write'],
+  'order.assign': ['lab.write'],
+  'result.write': ['lab.write'],
+  'result.verify': ['lab.manage', 'medical.read'],
+  'result.interpret': ['lab.manage', 'medical.read'],
+  'quality.perform': ['lab.manage'],
+  'finance.read': ['billing.read'],
+  'finance.manage': ['billing.manage'],
+  'staff.read': ['staff.read'],
+  'staff.write': ['staff.write'],
+  'staff.manage': ['staff.manage'],
+  'intake.read': ['lab.read'],
+  'intake.manage': ['lab.write'],
+  'intake.configure': ['lab.write'],
+};
+
 /** Effective organization finance authority: a personal DENY always wins. */
 /** Direct medical-lab sales cannot be billed after the order is cancelled. */
 export function medicalLabOrderAcceptsPayment(status: string): boolean {
@@ -53,8 +81,10 @@ export function medicalLabCanManageFinance(
   roleKeys: readonly string[],
   policy: { permissions: readonly string[]; denied: readonly string[] },
 ): boolean {
-  return !policy.denied.includes('finance.manage')
-    && (medicalLabRoleAllows(roleKeys, 'finance.manage') || policy.permissions.includes('finance.manage'));
+  return !policy.denied.some((key) => key === 'billing.manage' || key === 'finance.manage')
+    && (medicalLabRoleAllows(roleKeys, 'finance.manage')
+      || policy.permissions.includes('billing.manage')
+      || policy.permissions.includes('finance.manage'));
 }
 
 export function medicalLabRolesForWorkspace(roleKeys: readonly string[]): string[] {
@@ -92,15 +122,36 @@ export function medicalLabEffectiveCapabilities(
   policy: { permissions: readonly string[]; denied: readonly string[] },
 ): MedicalLabCapability[] {
   const effective = new Set<MedicalLabCapability>(medicalLabCapabilitiesForRoles(roleKeys));
-  for (const capability of ['finance.read', 'finance.manage'] as const) {
-    if (policy.denied.includes(capability)) effective.delete(capability);
-    else if (policy.permissions.includes(capability)) effective.add(capability);
-  }
-  // Finance operators need to see the finance workspace in order to use their
-  // manage capability. A specific finance.read DENY still takes precedence.
-  if (effective.has('finance.manage') && !policy.denied.includes('finance.read')) {
+
+  // Personal ALLOW is intentionally supported for finance, where a scoped
+  // cashier/finance exception is a recognized business workflow. It does not
+  // grant clinical, production, staff or intake capabilities by itself.
+  if (policy.permissions.includes('billing.read') || policy.permissions.includes('finance.read')) {
     effective.add('finance.read');
   }
+  if (policy.permissions.includes('billing.manage') || policy.permissions.includes('finance.manage')) {
+    effective.add('finance.manage');
+  }
+
+  // DENY is evaluated after role grants and ALLOW exceptions. resolveUserPermissionPolicy
+  // expands a DENY to higher actions in the same domain, so exact required keys
+  // are sufficient here.
+  for (const capability of MEDICAL_LAB_CAPABILITIES) {
+    const requiredPermissions = MEDICAL_LAB_CAPABILITY_PERMISSIONS[capability];
+    if (
+      requiredPermissions.some((key) => policy.denied.includes(key))
+      || requiredPermissions.some((key) => !policy.permissions.includes(key))
+    ) {
+      effective.delete(capability);
+    }
+  }
+
+  // Finance operators need the finance workspace to use their manage capability.
+  // A specific billing.read DENY remains authoritative and is not overridden.
+  if (effective.has('finance.manage') && policy.permissions.includes('billing.read') && !policy.denied.includes('billing.read')) {
+    effective.add('finance.read');
+  }
+
   return MEDICAL_LAB_CAPABILITIES.filter((capability) => effective.has(capability));
 }
 
