@@ -278,7 +278,7 @@ describe('IAM partner context archive and legacy branch protection', () => {
 
   it('expires organization-scoped personal permission overrides when diagnostic or lab staff are removed', () => {
     const start = source.indexOf("iamRouter.delete('/members/:userId'");
-    const end = source.indexOf("\\n});", start) + 4;
+    const end = source.indexOf(String.fromCharCode(10) + "});", start) + 4;
     const removal = source.slice(start, end);
     const revoke = removal.indexOf('tx.personPermissionOverride.updateMany');
     const personRoleRemoval = removal.indexOf('tx.personRole.deleteMany');
