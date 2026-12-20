@@ -91,7 +91,7 @@ export default function SupplierTeamTab({ token, supplierId, organizationId, can
     } finally {
       if (generation === requestGeneration.current) setLoading(false)
     }
-  }, [canManageTeam, organizationId, supplierId, token]
+  }, [canManageTeam, organizationId, supplierId, token])
 
   useEffect(() => {
     void load()
@@ -196,19 +196,21 @@ export default function SupplierTeamTab({ token, supplierId, organizationId, can
             </div>
           </div>
           {canManageAccess && (
-            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-            <Input
-              label="Email сотрудника"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="manager@company.kz"
-              inputMode="email"
-            />
-            <Button className="min-h-11" onClick={() => void inviteManager()} loading={savingInvite} disabled={savingInvite}>
-              <UserPlus size={15} /> Пригласить менеджера
-            </Button>
-          </div>
-            <p className="text-xs text-txt-muted">Сотрудник присоединится по одноразовому коду. Укажите email, чтобы ограничить приглашение конкретным адресом.</p>
+            <>
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                <Input
+                  label="Email сотрудника"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="manager@company.kz"
+                  inputMode="email"
+                />
+                <Button className="min-h-11" onClick={() => void inviteManager()} loading={savingInvite} disabled={savingInvite}>
+                  <UserPlus size={15} /> Пригласить менеджера
+                </Button>
+              </div>
+              <p className="text-xs text-txt-muted">Сотрудник присоединится по одноразовому коду. Укажите email, чтобы ограничить приглашение конкретным адресом.</p>
+            </>
           )}
         </CardContent>
       </Card>
