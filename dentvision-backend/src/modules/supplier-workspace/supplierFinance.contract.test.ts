@@ -55,7 +55,7 @@ describe('Supplier finance availability contract', () => {
 
   it('does not render financial KPIs in seller workspace views', () => {
     expect(ui).toContain("const canViewFinance = canAccessSupplierWorkspaceTab('finance', me?.myRole, me?.workspacePermissions)");
-    expect(ui).toContain("const canViewOrders = hasSupplierWorkspacePermission('orders.read', me?.myRole, me?.workspacePermissions)");
+    expect(ui).toContain("const canWrite = hasSupplierWorkspacePermission('shop.write', me?.myRole, me?.workspacePermissions)");
     expect(ui).toContain("const canManageOrders = hasSupplierWorkspacePermission('orders.manage', me?.myRole, me?.workspacePermissions)");
     expect(ui).toContain('{canViewFinance && <StatCell icon={<Wallet size={16} />} label="К выплате"');
     expect(ui).toContain('{canViewFinance && <StatCell icon={<TrendingUp size={16} />} label="Выручка 30 дн"');
