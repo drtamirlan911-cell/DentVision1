@@ -443,7 +443,11 @@ export async function listPayouts(filters: PayoutFilters = {}) {
 export async function transitionPayout(
   payoutId: string,
   next: PayoutStatus,
-  opts: { actorUserId?: string | null } = {},
+  opts: {
+    actorUserId?: string | null;
+    /** Called in the same DB transaction as the status and ledger transition. */
+    onTransition?: (tx: Prisma.TransactionClient) => Promise<void>;
+  } = {},
 ) {
   return prisma.$transaction(async (tx) => {
     // Serialize every transition for this payout. Without a transaction-scoped
@@ -508,6 +512,9 @@ export async function transitionPayout(
     }
 
     const updated = await tx.payout.update({ where: { id: payoutId }, data: { status: next } });
+    // Audit the status decision before commit so a failed audit rolls back the
+    // wallet debit, balanced ledger entries, status change and notification.
+    await opts.onTransition?.(tx);
     // Amount comes from the row fetched before the update, not from what
     // `.update()` returns — that call's `data` only carries `{ status }`.
     await notifyPayoutRequester(
