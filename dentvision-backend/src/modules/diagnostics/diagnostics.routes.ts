@@ -283,8 +283,10 @@ async function resolveLaboratoryCashierReferralIds(
 async function canManagePartnerCatalog(user: AuthRequest['user']): Promise<boolean> {
   if (!user) return false;
   if (user.role === 'SUPERADMIN') return true;
-  // Cashiers can collect payments but must never change the catalogue/equipment.
-  return hasPartnerManagementSuffix(await activePartnerRoleKeys(user), false);
+  // Keep the vertical-specific manager-role boundary, but also enforce the
+  // current scoped IAM grant so a personal DENY cannot be bypassed by title.
+  return hasPartnerManagementSuffix(await activePartnerRoleKeys(user), false)
+    && hasPartnerScopedPermission(user, 'lab.write');
 }
 
 async function canManageDiagnosticCenterTeam(user: AuthRequest['user']): Promise<boolean> {
@@ -1638,7 +1640,7 @@ diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/modality', asyn
     if (!centerAccess) return res.status(403).json({ ok: false, error: 'Нет активного контекста диагностического центра' });
     const worklistManagerRoles = await activePartnerRoleKeys(req.user);
     const canManageWorklistEquipment = hasPartnerManagementSuffix(worklistManagerRoles, false)
-      && (centerAccess.permissions.includes('diagnostics.write') || centerAccess.permissions.includes('*'));
+      && hasCenterBookingWriteAccess(centerAccess);
     if (!canManageWorklistEquipment) return res.status(403).json({ ok: false, error: 'Недостаточно прав для назначения оборудования' });
     const scopedReferralIds = await resolveDiagnosticCenterReferralIds(centerId, centerAccess);
     if (scopedReferralIds && !scopedReferralIds.includes(referralId)) {
