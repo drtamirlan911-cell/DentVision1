@@ -1108,9 +1108,14 @@ iamRouter.delete('/members/:userId', async (req: AuthRequest, res) => {
         await tx.personRole.deleteMany({
           where: { personId: person.id, scopeType: 'organization', scopeId: organization.id },
         });
-        // Keep the Person identity for historical work-item references and audit
-        // history. Removing the scoped role + active branch memberships revokes
-        // workspace access without erasing the employee's historical identity.
+        // Retain the historical Person, but expire personal permission exceptions
+        // in this organization so a future re-invite cannot restore old access.
+        await tx.personPermissionOverride.updateMany({
+          where: { personId: person.id, scopeType: 'organization', scopeId: organization.id },
+          data: { expiresAt: new Date() },
+        });
+        // Removing the scoped role + active branch memberships revokes workspace
+        // access without erasing the employee's historical identity.
       }
 
       }
