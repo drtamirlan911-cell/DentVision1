@@ -125,6 +125,11 @@ describe('resolveClinicBranchAccess — canonical IAM', () => {
   });
 
   it('uses a verified legacy ClinicMember branch only when canonical BranchMember rows are absent', async () => {
+    personFindFirst.mockResolvedValue({
+      id: 'person-1',
+      userId: 'user-1',
+      personRoles: [{ role: { key: 'doctor' } }],
+    });
     branchFindMany.mockResolvedValue([]);
     clinicMemberFindUnique.mockResolvedValue({ branchId: 'branch-legacy' });
     branchFindFirst.mockResolvedValue({ id: 'branch-legacy' });

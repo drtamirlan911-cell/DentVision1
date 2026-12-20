@@ -87,7 +87,7 @@ export function clinicBranchRoleScope(role: string): ClinicBranchScope | null {
 export async function resolveOrganizationBranches(
   organizationId: string,
   roleScope: RoleScope,
-  person: { id: string } | null,
+  person: { id: string; userId: string } | null,
   legacyClinicId?: string,
 ): Promise<string[]> {
   const branchMembership = roleScope === 'ORGANIZATION'
