@@ -195,7 +195,18 @@ async function authorizeOrganizationBranch(
   return { allowed: true as const, member };
 }
 async function organizationPerson(userId: string, organizationId: string) {
-  return prisma.person.findFirst({ where: { userId, organizationId }, select: { id: true } });
+  // Person identities are retained after offboarding for historical records.
+  // A Person row alone is not proof of current organization membership.
+  return prisma.person.findFirst({
+    where: {
+      userId,
+      organizationId,
+      personRoles: {
+        some: { scopeType: 'organization', scopeId: organizationId },
+      },
+    },
+    select: { id: true },
+  });
 }
 
 async function syncClinicBranchAssignment(userId: string, clinicId: string, branchId: string, active: boolean): Promise<boolean> {
@@ -614,7 +625,16 @@ branchesRouter.get('/:id/members', async (req: AuthRequest, res) => {
       SELECT p."id", p."userId" AS user_id, p."fullName" AS full_name, COALESCE(u."email",p."email") AS email, p."personType" AS person_type, bm."active" AS active
       FROM "branch_members" bm JOIN "persons" p ON p."id"=bm."personId"
       LEFT JOIN "users" u ON u."id"=p."userId"
-      WHERE bm."branchId"=${branchId} AND bm."active" = true ORDER BY p."fullName"`;
+      WHERE bm."branchId"=${branchId}
+        AND bm."active" = true
+        AND EXISTS (
+          SELECT 1
+          FROM "person_roles" pr
+          WHERE pr."personId" = p."id"
+            AND pr."scopeType" = 'organization'
+            AND pr."scopeId" = ${branch.organization_id}
+        )
+      ORDER BY p."fullName"`;
     return res.json({ok:true,data:rows.map(r=>({id:r.id,userId:r.user_id,name:r.full_name,email:r.email,role:r.person_type,branchId,active:r.active}))});
   } catch(error){console.error('[branches] members list',error);return res.status(500).json({ok:false,error:'Не удалось получить сотрудников филиала'});}
 });

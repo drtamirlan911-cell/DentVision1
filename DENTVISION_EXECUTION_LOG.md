@@ -3923,3 +3923,15 @@ PR #372 / branch `audit/commercial-readiness-20261219`.
 - Added regression coverage for role projection, dashboard projection, endpoint wiring, date-window query options and removal of the broad date-only order reads.
 - Source changes committed as `3da2e72f4cc57b32aa9d03f9aee3065842b07822`; tests and CI have intentionally not been run yet, in accordance with the current implementation block.
 - RB-035 remains OPEN; this is a focused source-level hardening, not certification of the full role/tenant/branch/session/mutation matrix. No production/staging data, PHI, payment provider, deployment or main-branch write was involved.
+
+
+## 2026-12-20 — Branch billing target resolution and live partner membership
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- Branch billing quote and branch creation now derive the target organization type from the active canonical Organization row, rather than the caller's currently selected JWT workspace. Clinic subscription lookup uses that row's `originalId`; partner laboratory billing distinguishes medical vs dental lab using canonical organization settings.
+- Organization-scoped clinic branch creation persists the canonical clinic ID even when the client supplies only `organizationId`, preventing the new branch from being stored as a non-clinic branch.
+- Partner branch assignment now requires a Person with an active `person_roles` row in the exact target organization. A retained Person identity used for history is no longer treated as proof of current membership.
+- Partner branch roster reads also filter through the exact active organization-role relationship so stale branch-member rows for offboarded staff are not disclosed.
+- Added regression coverage for target-organization pricing, laboratory type resolution and active-membership filtering. Tests and CI remain deferred to the consolidated verification stage.
+- The changes are focused RB-035/RB-branch billing hardening; the global authorization matrix and full concurrency/monetization acceptance remain OPEN. No production data, PHI, payment, deployment or main-branch write was performed.

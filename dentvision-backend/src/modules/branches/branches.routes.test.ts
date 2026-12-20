@@ -69,6 +69,22 @@ describe('branch route authorization contract', () => {
     expect(route).toContain('branch.organization_id, branch, false, true');
     expect(route).toContain('branch.clinic_id, branch, false, true');
   });
+  it('requires a live organization-scoped role before partner branch assignment or roster disclosure', () => {
+    const helperStart = source.indexOf('async function organizationPerson');
+    const helperEnd = source.indexOf('async function syncClinicBranchAssignment', helperStart);
+    const helper = source.slice(helperStart, helperEnd);
+    expect(helper).toContain("personRoles:");
+    expect(helper).toContain("some: { scopeType: 'organization', scopeId: organizationId }");
+
+    const rosterStart = source.indexOf("branchesRouter.get('/:id/members'");
+    const rosterEnd = source.indexOf("branchesRouter.post('/:id/members/:userId'", rosterStart);
+    const roster = source.slice(rosterStart, rosterEnd);
+    expect(roster).toContain('EXISTS (');
+    expect(roster).toContain('FROM "person_roles" pr');
+    expect(roster).toContain("pr." + '"scopeType" = \'organization\'');
+    expect(roster).toContain('pr."scopeId" = ${branch.organization_id}');
+  });
+
   it('keeps the explicit Super Admin branch bypass separate from partner IAM overrides', () => {
     expect(source).toContain('isSuperadmin = false');
     expect(source).toContain("new Set(isSuperadmin ? ['*'] : await resolveUserPermissions(userId, organizationId, role))");
