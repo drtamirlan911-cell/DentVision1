@@ -4,6 +4,7 @@ import {
   chooseDefaultActiveCenterBranch,
   choosePublicCenterBranch,
   hasCenterBookingWriteAccess,
+  hasCenterBookingStaffWriteAccess,
   hasCenterBookingFinanceReadAccess,
   hasCenterBookingFinanceManageAccess,
   resolveCenterBookingRoleScope,
@@ -93,6 +94,15 @@ describe('diagnostic center booking access scope', () => {
 
 
 describe('diagnostic center finance capability', () => {
+  it('requires effective staff.write or staff.manage in addition to diagnostics.write for assignments', () => {
+    expect(hasCenterBookingStaffWriteAccess({ permissions: ['staff.write'] })).toBe(true);
+    expect(hasCenterBookingStaffWriteAccess({ permissions: ['staff.manage'] })).toBe(true);
+    expect(hasCenterBookingStaffWriteAccess({ permissions: ['staff.read'] })).toBe(false);
+    expect(hasCenterBookingStaffWriteAccess({ permissions: ['diagnostics.write'] })).toBe(false);
+    expect(hasCenterBookingStaffWriteAccess({ permissions: [] })).toBe(false);
+    expect(hasCenterBookingStaffWriteAccess({ permissions: ['*'] })).toBe(true);
+  });
+
   it('exposes payment details only with effective billing.read', () => {
     expect(hasCenterBookingFinanceReadAccess({
       permissions: ['billing.read'],
