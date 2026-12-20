@@ -39,6 +39,8 @@ describe('supplier self-service registration input', () => {
     expect(parseSupplierRegistrationInput({ name: 'A' }).ok).toBe(false);
     expect(parseSupplierRegistrationInput({ name: 'x'.repeat(161) }).ok).toBe(false);
     expect(parseSupplierRegistrationInput({ name: 'Dental\nSupply' }).ok).toBe(false);
+    expect(parseSupplierRegistrationInput({ name: `Dental${String.fromCharCode(0, 31, 127)}Supply` }).ok).toBe(false);
+    expect(parseSupplierRegistrationInput({ name: 'Dental Supply', email: `sales${String.fromCharCode(0)}@example.kz` }).ok).toBe(false);
   });
 
   it('requires an object body and bounds contact fields', () => {
