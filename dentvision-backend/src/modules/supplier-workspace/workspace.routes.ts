@@ -234,7 +234,7 @@ supplierWorkspaceRouter.get('/me', async (req: AuthRequest, res) => {
 
 supplierWorkspaceRouter.patch('/me', requireSupplierWrite, async (req: AuthRequest, res) => {
   const parsed = parseSupplierProfilePatch(req.body);
-  if (!parsed.ok) {
+  if (parsed.ok === false) {
     return res.status(400).json({
       ok: false,
       error: parsed.error,
