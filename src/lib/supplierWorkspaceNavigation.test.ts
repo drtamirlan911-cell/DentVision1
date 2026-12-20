@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canAccessSupplierWorkspaceTab, hasSupplierWorkspacePermission, isSupplierWorkspaceScope, resolveSupplierWorkspaceTab } from './supplierWorkspaceNavigation';
+import { canAccessSupplierWorkspaceTab, canManageSupplierCashbackRules, hasSupplierWorkspacePermission, isSupplierWorkspaceScope, resolveSupplierWorkspaceTab } from './supplierWorkspaceNavigation';
 
 describe('supplier workspace URL tabs', () => {
   it('keeps ordinary operational tabs available to supplier roles', () => {
@@ -26,6 +26,14 @@ describe('supplier workspace URL tabs', () => {
     expect(resolveSupplierWorkspaceTab('delivery', 'manager')).toBe('delivery');
     expect(resolveSupplierWorkspaceTab('delivery', 'seller')).toBe('overview');
     expect(canAccessSupplierWorkspaceTab('delivery', 'qc_specialist')).toBe(false);
+  });
+
+  it('loads cashback rules only for roles with effective shop.write permission', () => {
+    expect(canManageSupplierCashbackRules('owner')).toBe(true);
+    expect(canManageSupplierCashbackRules('manager')).toBe(true);
+    expect(canManageSupplierCashbackRules('seller')).toBe(false);
+    expect(canManageSupplierCashbackRules('seller', ['shop.write'])).toBe(true);
+    expect(canManageSupplierCashbackRules('manager', ['shop.read'])).toBe(false);
   });
 
   it('allows team only for the supplier owner', () => {
