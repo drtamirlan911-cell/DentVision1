@@ -213,7 +213,8 @@ describe('medical laboratory assigned-work authorization contract', () => {
     const start = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/assignments'");
     const end = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/assignments/:assignmentId/revoke'", start);
     const route = routes.slice(start, end);
-    expect(route).toContain("medicalLabRoleAllows(roleKeys, 'order.assign')");
+    expect(route).toContain("requireMedicalLabCapability(req.user, 'order.assign')");
+    expect(route).not.toContain("medicalLabRoleAllows(roleKeys, 'order.assign')");
     expect(route).toContain("role: { key: expectedRoleKey }");
     expect(route).toContain("assignmentRole === 'validator'");
     expect(route).toContain("qualityControl.decision !== 'passed'");
