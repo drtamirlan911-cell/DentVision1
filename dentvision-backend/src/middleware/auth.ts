@@ -128,7 +128,7 @@ export function isBranchContextRecoveryPath(pathname: string): boolean {
  */
 /** Canonical partner roles with ORGANIZATION scope may select any active branch in their own tenant. */
 export function isOrganizationWidePartnerRoleKey(roleKey: string): boolean {
-  const normalized = String(roleKey || '').trim().replace(/\\./g, '_').toUpperCase();
+  const normalized = String(roleKey || '').trim().replace(/\./g, '_').toUpperCase();
   return PARTNER_ROLE_BY_KEY[normalized]?.defaultScope === 'ORGANIZATION';
 }
 
