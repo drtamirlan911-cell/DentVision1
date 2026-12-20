@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { branchMatchesOrganization, isBranchContextRecoveryPath, isOrganizationBranchManagerRoleKey, mergeBranchIds, resolveAssignedBranchId, shouldHydrateTenantContext, shouldRejectUnassignedBranchSelection, shouldUseLegacyClinicFallback } from './auth.js';
+import { branchMatchesOrganization, isBranchContextRecoveryPath, isOrganizationBranchManagerRoleKey, isOrganizationWidePartnerRoleKey, mergeBranchIds, resolveAssignedBranchId, shouldHydrateTenantContext, shouldRejectUnassignedBranchSelection, shouldUseLegacyClinicFallback } from './auth.js';
 
 const authSource = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/middleware/auth.ts'), 'utf8');
 
@@ -14,6 +14,32 @@ describe('global platform-owner context boundary', () => {
     expect(shouldHydrateTenantContext('OWNER', false)).toBe(true);
     expect(shouldHydrateTenantContext('SUPERADMIN', false)).toBe(true);
     expect(shouldHydrateTenantContext('OWNER', true)).toBe(false);
+  });
+});
+
+describe('canonical partner organization branch scope', () => {
+  it.each([
+    'DIAGNOSTIC_OWNER', 'DIAGNOSTIC_ADMIN', 'DIAGNOSTIC_FINANCE', 'DIAGNOSTIC_QUALITY',
+    'MEDICAL_LAB_OWNER', 'MEDICAL_LAB_ADMIN', 'MEDICAL_LAB_FINANCE', 'MEDICAL_LAB_QUALITY',
+    'DENTAL_LAB_OWNER', 'DENTAL_LAB_ADMIN', 'QC_SPECIALIST', 'LAB_FINANCE',
+    'diagnostic.finance', 'medical_lab.quality',
+  ])('treats organization-scoped partner role as organization branch scope: %s', (role) => {
+    expect(isOrganizationWidePartnerRoleKey(role)).toBe(true);
+  });
+
+  it.each([
+    'DIAGNOSTIC_MANAGER', 'DIAGNOSTIC_OPERATOR', 'RADIOLOGIST',
+    'MEDICAL_LAB_MANAGER', 'MEDICAL_LAB_TECHNICIAN', 'MEDICAL_LAB_VALIDATOR',
+    'DENTAL_LAB_MANAGER', 'DENTAL_TECHNICIAN', 'CAD_DESIGNER',
+    'diagnostic.manager', 'dental_technician',
+  ])('keeps branch/assigned/own roles scoped to their assignments: %s', (role) => {
+    expect(isOrganizationWidePartnerRoleKey(role)).toBe(false);
+  });
+
+  it('hydrates the organization-wide branch allow-list from canonical role scope, not only OWNER/ADMIN enum roles', () => {
+    expect(authSource).toContain('activeOrganizationRoleKeys.some(isOrganizationWidePartnerRoleKey)');
+    expect(authSource).toContain("|| hasOrganizationWidePartnerScope");
+    expect(authSource).toContain('roleKeys.some(isOrganizationWidePartnerRoleKey)');
   });
 });
 

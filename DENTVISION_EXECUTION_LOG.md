@@ -3965,3 +3965,13 @@ PR #372 / branch `audit/commercial-readiness-20261219`.
 - The same recovery boundary now covers a tenant token whose organization-scoped PersonRole has been revoked. Recovery endpoints can return the caller to the global identity layer so they can choose another active workspace; the revoked organization is not hydrated into request permissions.
 - Branch membership and organization manager checks remain live and unchanged for ordinary requests. Recovery routes do not set `effectiveBranchId` unless current membership or organization-manager authority still exists.
 - Added focused policy tests for revoked branch access, live assignment, organization manager access, and recovery-only route guards. No test runner/CI executed in this implementation block.
+
+
+## 2026-12-20 — Canonical organization-wide branch scope alignment
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- Aligned branch selection and auth middleware with the canonical partner role registry. Roles marked `ORGANIZATION` (including diagnostic/lab finance and quality roles) can carry an active branch context across the organization; `BRANCH` roles still require a live BranchMember assignment; `ASSIGNED`/`OWN` roles still cannot switch to a general branch workspace.
+- The branch list endpoint now reads all scoped PersonRole rows for the exact active organization so multi-role users receive cumulative scope rather than whichever row happened to be returned first. Organization-scope finance/quality users can view the branch directory needed to select a work location; owner/admin directory visibility still respects effective `staff.read` and explicit DENY behavior.
+- Resource-level permissions remain authoritative. Organization branch scope does not grant patient, finance, staff, billing, or diagnostic permissions by itself; it only resolves the branch allow-list used by downstream tenant routes.
+- Added regression coverage for canonical role scopes and branch directory alignment. No tests/build/CI have been executed in this implementation block.

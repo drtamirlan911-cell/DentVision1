@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import prisma from '../../lib/prisma.js';
-import { authenticate } from '../../middleware/auth.js';
+import { authenticate, isOrganizationWidePartnerRoleKey } from '../../middleware/auth.js';
 import { loadClinicAccess, blockClinicWrites } from '../../middleware/planGate.js';
 import type { AuthRequest } from '../../types/index.js';
 import { uid } from '../../lib/helpers.js';
@@ -425,10 +425,23 @@ branchesRouter.get('/', async (req: AuthRequest, res) => {
         || effectivePermissions.has('staff.read')
         || effectivePermissions.has('staff.write')
         || effectivePermissions.has('staff.manage');
-      // An owner/admin sees all branches only while effective IAM permits staff.read.
-      // A personal DENY falls back to the caller's own branch memberships.
+      const scopedRoleRows = await prisma.personRole.findMany({
+        where: {
+          scopeType: 'organization',
+          scopeId: resolvedOrganizationId,
+          person: { userId: req.user!.id, organizationId: resolvedOrganizationId },
+        },
+        select: { role: { select: { key: true } } },
+      });
+      const scopedRoleKeys = scopedRoleRows.map((row) => String(row.role.key || '').trim());
+      const hasOrganizationManagerRole = scopedRoleKeys.some(isOrganizationBranchManagerRole)
+        || isOrganizationBranchManagerRole(roleKey);
+      const hasOrganizationScopeRole = scopedRoleKeys.some(isOrganizationWidePartnerRoleKey);
+      // Org-scope finance/quality roles need the active branch directory to
+      // select a permitted branch. Owner/admin still require effective staff.read
+      // for organization-wide directory visibility; explicit DENY stays narrow.
       const canReadAllBranches = req.user?.role === 'SUPERADMIN'
-        || (isOrganizationBranchManagerRole(roleKey) && hasStaffRead);
+        || (hasOrganizationManagerRole ? hasStaffRead : hasOrganizationScopeRole);
       // JWT branchIds are only a context hint and can be stale after staff
       // offboarding or branch unassignment. Resolve scoped access from the live
       // Person → BranchMember graph on every directory request.

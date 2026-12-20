@@ -63,9 +63,10 @@ describe('branch route authorization contract', () => {
     expect(source).toContain("billingPermissions.has('billing.read')");
     expect(source).toContain('Нет эффективного разрешения billing.read');
   });
-  it('limits organization branch directory to effective staff.read or assigned branches', () => {
+  it('aligns partner branch directory visibility with canonical organization role scope', () => {
     expect(source).toContain("effectivePermissions.has('staff.read')");
-    expect(source).toContain('isOrganizationBranchManagerRole(roleKey) && hasStaffRead');
+    expect(source).toContain('scopedRoleKeys.some(isOrganizationWidePartnerRoleKey)');
+    expect(source).toContain('hasOrganizationManagerRole ? hasStaffRead : hasOrganizationScopeRole');
     expect(source).toContain('canReadAllBranches} OR "id" = ANY');
     expect(source).toContain('assignedBranchIds');
   });
