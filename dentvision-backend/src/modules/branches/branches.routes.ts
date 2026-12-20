@@ -206,7 +206,7 @@ async function authorizeOrganizationBranch(
       return { allowed: true as const, member };
     }
 
-    const roleDefinition = PARTNER_ROLE_BY_KEY[role.replace(/\\./g, '_').toUpperCase()];
+    const roleDefinition = PARTNER_ROLE_BY_KEY[role.replace(/\./g, '_').toUpperCase()];
     if (roleDefinition?.defaultScope !== 'BRANCH') {
       return { allowed: false as const, status: 403, error: 'Просмотр состава доступен только в пределах назначенного филиала' };
     }
