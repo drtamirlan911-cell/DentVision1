@@ -24,6 +24,8 @@ const { tx, prismaMock } = vi.hoisted(() => {
     transaction: { create: vi.fn() },
     lecturer: { findUnique: vi.fn() },
     supplierMember: { findMany: vi.fn() },
+    person: { findMany: vi.fn() },
+    personPermissionOverride: { findMany: vi.fn() },
     laboratoryMember: { findMany: vi.fn() },
     diagnosticCenterMember: { findMany: vi.fn() },
     organization: { findFirst: vi.fn() },
@@ -404,20 +406,51 @@ describe('notifies the requester on every transition', () => {
     });
   });
 
-  it('notifies every linked member of a supplier, not just one', async () => {
+  it('notifies only supplier members with effective billing.read access', async () => {
     payoutAt('requested', 'SUPPLIER', 'sup-1');
-    tx.supplierMember.findMany.mockResolvedValue([{ userId: 'u1' }, { userId: 'u2' }]);
+    tx.supplierMember.findMany.mockResolvedValue([
+      { id: 'member-owner', userId: 'u1', role: 'owner' },
+      { id: 'member-manager-denied', userId: 'u2', role: 'manager' },
+      { id: 'member-seller-allowed', userId: 'u3', role: 'seller' },
+      { id: 'member-seller', userId: 'u4', role: 'seller' },
+    ]);
+    tx.person.findMany.mockResolvedValue([
+      { id: 'person-owner', originalId: 'member-owner', userId: 'u1' },
+      { id: 'person-manager-denied', originalId: 'member-manager-denied', userId: 'u2' },
+      { id: 'person-seller-allowed', originalId: 'member-seller-allowed', userId: 'u3' },
+      { id: 'person-seller', originalId: 'member-seller', userId: 'u4' },
+    ]);
+    tx.personPermissionOverride.findMany.mockResolvedValue([
+      { personId: 'person-manager-denied', effect: 'DENY', permission: { key: 'billing.read' } },
+      { personId: 'person-seller-allowed', effect: 'ALLOW', permission: { key: 'billing.read' } },
+    ]);
 
     await transitionPayout('p1', 'rejected');
 
-    expect(tx.supplierMember.findMany).toHaveBeenCalledWith({ where: { supplierId: 'sup-1' }, select: { userId: true } });
-    expect(tx.notification.create).toHaveBeenCalledTimes(2);
-    expect(tx.notification.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ userId: 'u1', title: 'Заявка на выплату отклонена' }),
+    expect(tx.supplierMember.findMany).toHaveBeenCalledWith({
+      where: { supplierId: 'sup-1' },
+      select: { id: true, userId: true, role: true },
     });
-    expect(tx.notification.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ userId: 'u2', title: 'Заявка на выплату отклонена' }),
+    expect(tx.organization.findFirst).toHaveBeenCalledWith({
+      where: {
+        type: 'SUPPLIER_COMPANY',
+        originalType: 'Supplier',
+        originalId: 'sup-1',
+        archivedAt: null,
+      },
+      select: { id: true },
     });
+    expect(tx.personPermissionOverride.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        scopeType: 'organization',
+        scopeId: 'org-1',
+        scopeKey: 'organization:org-1',
+      }),
+    }));
+    const notifiedIds = tx.notification.create.mock.calls.map((call: any) => call[0].data.userId);
+    expect(notifiedIds).toEqual(expect.arrayContaining(['u1', 'u3']));
+    expect(notifiedIds).not.toContain('u2');
+    expect(notifiedIds).not.toContain('u4');
   });
 
   it('notifies laboratory management and finance members for a PARTNER wallet', async () => {
