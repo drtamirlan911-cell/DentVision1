@@ -188,6 +188,8 @@ export interface PartnerEconomicsReconciliationRow {
   ledgerCreditMinor: bigint;
   balanced: boolean;
   amountsMatchSnapshot: boolean;
+  ledgerRoutingIntact: boolean;
+  transactionMetadataIntact: boolean;
   ruleSnapshotIntact: boolean;
 }
 
@@ -200,35 +202,114 @@ export async function reconcilePartnerEconomics(
   if (opts.vertical) where.refType = opts.vertical;
   if (opts.partnerId) where.meta = { path: ['partnerId'], equals: opts.partnerId };
   if (opts.branchId) where.meta = { path: ['branchId'], equals: opts.branchId };
-  const transactions = await db.transaction.findMany({ where, include: { ledgerEntries: { include: { wallet: { select: { ownerType: true, ownerId: true } } } } }, orderBy: { createdAt: 'asc' } });
+  const transactions = await db.transaction.findMany({
+    where,
+    include: { ledgerEntries: { include: { wallet: { select: { ownerType: true, ownerId: true } } } } },
+    orderBy: { createdAt: 'asc' },
+  });
   const scopedTransactions = opts.branchId
     ? transactions.filter((transaction) => {
         const meta = (transaction.meta || {}) as Record<string, unknown>;
         return meta.branchId === opts.branchId;
       })
     : transactions;
-  const rows = scopedTransactions.map((transaction) => {
+  const rows = scopedTransactions.map((transaction): PartnerEconomicsReconciliationRow => {
     const meta = (transaction.meta || {}) as Record<string, unknown>;
     const grossMinor = BigInt(transaction.amount);
     const commissionMinor = BigInt(String(meta.commissionMinor ?? '0'));
     const partnerRevenueMinor = BigInt(String(meta.partnerRevenueMinor ?? '0'));
-    const ledgerDebitMinor = transaction.ledgerEntries.filter((e) => e.direction === 'debit').reduce((s, e) => s + BigInt(e.amount), 0n);
-    const ledgerCreditMinor = transaction.ledgerEntries.filter((e) => e.direction === 'credit').reduce((s, e) => s + BigInt(e.amount), 0n);
+    const entries = transaction.ledgerEntries || [];
+    const debits = entries.filter((entry) => entry.direction === 'debit');
+    const credits = entries.filter((entry) => entry.direction === 'credit');
+    const ledgerDebitMinor = debits.reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
+    const ledgerCreditMinor = credits.reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
     const balanced = ledgerDebitMinor === ledgerCreditMinor && ledgerDebitMinor === grossMinor;
-    const amountsMatchSnapshot = ledgerCreditMinor === partnerRevenueMinor + commissionMinor;
+
+    // Do not stop at total equality: money must route from the system gateway
+    // to exactly this partner and the platform wallet, with no third-party
+    // wallet receiving or funding a hidden leg of the same economics record.
+    const partnerId = String(meta.partnerId || '');
+    const ledgerRoutingIntact = Boolean(partnerId)
+      && entries.length === 3
+      && debits.length === 1
+      && credits.length === 2
+      && debits[0]?.wallet?.ownerType === 'GATEWAY'
+      && debits[0]?.wallet?.ownerId === 'system'
+      && BigInt(debits[0]?.amount ?? 0) === grossMinor
+      && credits.filter((entry) => entry.wallet?.ownerType === 'PARTNER' && entry.wallet?.ownerId === partnerId).length === 1
+      && credits.filter((entry) => entry.wallet?.ownerType === 'PLATFORM' && entry.wallet?.ownerId === 'system').length === 1
+      && BigInt(credits.find((entry) => entry.wallet?.ownerType === 'PARTNER' && entry.wallet?.ownerId === partnerId)?.amount ?? 0) === partnerRevenueMinor
+      && BigInt(credits.find((entry) => entry.wallet?.ownerType === 'PLATFORM' && entry.wallet?.ownerId === 'system')?.amount ?? 0) === commissionMinor;
+
+    const amountsMatchSnapshot = commissionMinor >= 0n
+      && partnerRevenueMinor >= 0n
+      && partnerRevenueMinor + commissionMinor === grossMinor
+      && ledgerCreditMinor === partnerRevenueMinor + commissionMinor;
+
+    const transactionMetadataIntact = transaction.type === 'partner_economics'
+      && transaction.status === 'completed'
+      && transaction.currency === 'KZT'
+      && transaction.refType === meta.vertical
+      && Boolean(transaction.refId)
+      && transaction.refId === meta.operationId
+      && Boolean(partnerId);
+
     const storedRule = (meta.rule || {}) as Record<string, unknown>;
+    const costs = (meta.costs || {}) as Record<string, unknown>;
+    const parseSnapshotMinor = (value: unknown): bigint | null => {
+      if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'bigint') return null;
+      const text = String(value).trim();
+      if (!/^(0|[1-9]\\d*)$/.test(text)) return null;
+      try { return BigInt(text); } catch { return null; }
+    };
+    const minFeeMinor = parseSnapshotMinor(storedRule.minFeeMinor);
+    const maxFeeMinor = storedRule.maxFeeMinor === null ? null : parseSnapshotMinor(storedRule.maxFeeMinor);
+    const subscriptionMinor = parseSnapshotMinor(storedRule.subscriptionMinor);
+    const costKeys = ['payment', 'ai', 'storage', 'support', 'refundReserve', 'tax'] as const;
+    const costsIntact = costKeys.every((key) => parseSnapshotMinor(costs[key]) !== null);
     const ruleSnapshotIntact =
-      Number.isInteger(Number(meta.economicsVersion)) &&
-      Number(meta.economicsVersion) > 0 &&
-      Number.isInteger(Number(meta.economicsVersion)) &&
-      Number.isFinite(Number(storedRule.percentBps)) &&
-      typeof storedRule.effectiveFrom === 'string' &&
-      storedRule.effectiveFrom.length > 0 &&
-      storedRule.minFeeMinor !== undefined &&
-      storedRule.subscriptionMinor !== undefined;
-    return { transactionId: transaction.id, vertical: transaction.refType as PartnerVertical, operationId: transaction.refId || '', partnerId: String(meta.partnerId || ''), grossMinor, commissionMinor, partnerRevenueMinor, ledgerDebitMinor, ledgerCreditMinor, balanced, amountsMatchSnapshot, ruleSnapshotIntact };
-  });
-  return { rows, discrepancies: rows.filter((row) => !row.balanced || !row.amountsMatchSnapshot || !row.ruleSnapshotIntact).length };
+      Number.isInteger(Number(meta.economicsVersion))
+      && Number(meta.economicsVersion) > 0
+      && typeof meta.policyVersion === 'string'
+      && meta.policyVersion.trim().length > 0
+      && Number.isInteger(Number(storedRule.percentBps))
+      && Number(storedRule.percentBps) >= 0
+      && Number(storedRule.percentBps) <= 10_000
+      && typeof storedRule.effectiveFrom === 'string'
+      && Number.isFinite(Date.parse(storedRule.effectiveFrom))
+      && minFeeMinor !== null
+      && (storedRule.maxFeeMinor === null || maxFeeMinor !== null)
+      && (maxFeeMinor === null || minFeeMinor <= maxFeeMinor)
+      && subscriptionMinor !== null
+      && costsIntact;
+
+    return {
+      transactionId: transaction.id,
+      vertical: transaction.refType as PartnerVertical,
+      operationId: transaction.refId || '',
+      partnerId,
+      grossMinor,
+      commissionMinor,
+      partnerRevenueMinor,
+      ledgerDebitMinor,
+      ledgerCreditMinor,
+      balanced,
+      amountsMatchSnapshot,
+      ledgerRoutingIntact,
+      transactionMetadataIntact,
+      ruleSnapshotIntact,
+    };
+  });;
+  return {
+    rows,
+    discrepancies: rows.filter((row) =>
+      !row.balanced
+      || !row.amountsMatchSnapshot
+      || !row.ledgerRoutingIntact
+      || !row.transactionMetadataIntact
+      || !row.ruleSnapshotIntact,
+    ).length,
+  };
 }
 
 export function canonicalPartnerEconomicsRules(): PartnerEconomicsRule[] {
