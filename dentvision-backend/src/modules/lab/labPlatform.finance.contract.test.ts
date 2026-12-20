@@ -65,8 +65,12 @@ describe('Dental Laboratory Finance Hub and payout boundaries', () => {
     expect(resolver).toContain('db.personRole.findMany');
     expect(resolver).toContain("medical_lab_finance");
     expect(resolver).toContain("dental_lab_owner");
-    expect(resolver).toContain('new Set([...legacyLabMembers, ...legacyDiagnosticMembers]');
-    expect(resolver).toContain('.concat(canonicalUserIds)');
+    // Verify the actual de-duplication path without coupling the contract to
+    // whitespace or the exact line wrapping of the implementation.
+    expect(resolver).toContain('const candidateUserIds = [...new Set(');
+    expect(resolver).toContain('[...legacyLabMembers, ...legacyDiagnosticMembers].map((member) => member.userId).concat(canonicalUserIds)');
+    expect(resolver).toContain('permissionKeysBlockedBy(key)');
+    expect(resolver).toContain("permissionsSatisfy(effective, 'billing.read')");
     expect(resolver).toContain('labId: ownerId');
     expect(resolver).toContain("role: { in: ['owner', 'admin', 'manager', 'director', 'lab_manager', 'lab_finance', 'finance', 'accountant'] }");
   });
