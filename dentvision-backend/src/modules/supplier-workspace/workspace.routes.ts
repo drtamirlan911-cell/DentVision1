@@ -112,6 +112,7 @@ const requireSupplierPayout = requireSupplierPermission('billing.manage', 'Не�
 const requireSupplierTeamManage = requireSupplierPermission('staff.manage', 'Управление командой требует отдельного права staff.manage');
 const requireSupplierOrdersRead = requireSupplierPermission('orders.read', 'Просмотр заказов и данных покупателей требует отдельного права orders.read');
 const requireSupplierOrdersManage = requireSupplierPermission('orders.manage', 'Управление заказами требует отдельного права orders.manage');
+const requireSupplierCatalogRead = requireSupplierPermission('shop.read', 'Просмотр каталога поставщика требует права shop.read');
 
 supplierWorkspaceRouter.use(requireSupplierContext);
 
@@ -426,7 +427,7 @@ supplierWorkspaceRouter.delete('/documents/:documentId', requireSupplierWrite, a
   }
 });
 
-supplierWorkspaceRouter.get('/dashboard', async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.get('/dashboard', requireSupplierCatalogRead, async (req: AuthRequest, res) => {
   try {
     const [data, overrides] = await Promise.all([
       buildSupplierDashboard(req.user!.supplierId!),
@@ -440,7 +441,7 @@ supplierWorkspaceRouter.get('/dashboard', async (req: AuthRequest, res) => {
   }
 });
 
-supplierWorkspaceRouter.get('/insights', async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.get('/insights', requireSupplierCatalogRead, async (req: AuthRequest, res) => {
   try {
     const [insights, overrides] = await Promise.all([
       buildSupplierInsights(req.user!.supplierId!),
@@ -1290,7 +1291,7 @@ supplierWorkspaceRouter.post('/promotions', requireSupplierWrite, async (req: Au
   }
 });
 
-supplierWorkspaceRouter.get('/cashback-rules', async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.get('/cashback-rules', requireSupplierWrite, async (req: AuthRequest, res) => {
   try {
     const rules = await prisma.cashbackRule.findMany({
       where: { ownerType: 'SUPPLIER', ownerId: req.user!.supplierId! },
@@ -1486,7 +1487,7 @@ supplierWorkspaceRouter.delete('/cashback-rules/:id', requireSupplierWrite, asyn
 });
 
 
-supplierWorkspaceRouter.get('/products', async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.get('/products', requireSupplierCatalogRead, async (req: AuthRequest, res) => {
   const products = await prisma.product.findMany({
     where: { supplierId: req.user!.supplierId },
     orderBy: { createdAt: 'desc' },
@@ -1592,7 +1593,7 @@ supplierWorkspaceRouter.post('/payouts', requireSupplierPayout, async (req: Auth
   }
 });
 
-supplierWorkspaceRouter.get('/analytics', async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.get('/analytics', requireSupplierCatalogRead, async (req: AuthRequest, res) => {
   try {
     const dash = await buildSupplierDashboard(req.user!.supplierId!);
     const analytics = {
@@ -1621,7 +1622,7 @@ supplierWorkspaceRouter.get('/analytics', async (req: AuthRequest, res) => {
 
 // ─── Delivery Zones ───
 
-supplierWorkspaceRouter.get('/delivery-zones', requireSupplierContext, async (req: AuthRequest, res) => {
+supplierWorkspaceRouter.get('/delivery-zones', requireSupplierWrite, async (req: AuthRequest, res) => {
   try {
     const zones = await prisma.deliveryZone.findMany({
       where: { supplierId: req.user!.supplierId },
