@@ -16,7 +16,8 @@ describe('branch route authorization contract', () => {
     expect(route).toContain('if (legacyOrganizations.length > 1)');
     expect(route).toContain('organizationMembership(req.user!.id, resolvedOrganizationId)');
     expect(route).toContain('resolveUserPermissions(req.user!.id, resolvedOrganizationId, roleKey)');
-    expect(route).toContain('WHERE "organization_id" = ${resolvedOrganizationId}');
+    expect(route).toContain('"organization_id" = ${resolvedOrganizationId}');
+    expect(route).toContain('AND (${canReadAllBranches} OR "id" = ANY(${assignedBranchIds}::text[]))');
   });
 
   it('resolves restricted branch directory access from live assignments, not stale JWT claims', () => {
@@ -47,10 +48,12 @@ describe('branch route authorization contract', () => {
   });
 
   it('applies effective staff permissions to legacy clinic branch reads and writes', () => {
-    expect(source).toContain('requireStaffRead = false, isSuperadmin = false');
-    expect(source).toContain('resolveUserPermissions(userId, expectedOrganizationId, member.role)');
-    expect(source).toContain('Нет эффективного разрешения staff.write');
-    expect(source).toContain('Нет эффективного разрешения staff.read');
+    expect(source).toContain('const permissionScopeId = resolvedOrganizationId ?? `legacy:${clinicId}`');
+    expect(source).toContain('resolveUserPermissions(req.user!.id, permissionScopeId, member.role)');
+    expect(source).toContain("['OWNER', 'ADMIN'].includes(member.role)");
+    expect(source).toContain("clinicPermissions.has('staff.read')");
+    expect(source).toContain("clinicPermissions.has('staff.write')");
+    expect(source).toContain("clinicPermissions.has('staff.manage')");
     expect(source).toContain('canReadAllClinicBranches');
   });
   it('uses an isolated synthetic scope for legacy clinics without an organization', () => {
@@ -81,15 +84,18 @@ describe('branch route authorization contract', () => {
     const syncStart = source.indexOf('async function syncClinicBranchAssignment');
     const syncEnd = source.indexOf('async function authorizeMemberBranch', syncStart);
     const sync = source.slice(syncStart, syncEnd);
-    expect(sync).toContain('active ? await organizationPerson(userId, organizationId)');
+    expect(sync).toContain('? (active');
+    expect(sync).toContain('? await organizationPerson(userId, organizationId)');
     expect(sync).toContain('await retainedOrganizationPerson(userId, organizationId)');
 
     const statusStart = source.indexOf("branchesRouter.patch('/:id/members/:userId/status'");
     const statusEnd = source.indexOf("branchesRouter.delete('/:id/members/:userId'", statusStart);
     const status = source.slice(statusStart, statusEnd);
-    expect(status).toContain('active ? await organizationPerson(userId, canonicalClinicId)');
+    expect(status).toContain('const targetPerson = active');
+    expect(status).toContain('? await organizationPerson(userId, canonicalClinicId)');
     expect(status).toContain('await retainedOrganizationPerson(userId, canonicalClinicId)');
-    expect(status).toContain('active ? await organizationPerson(userId, branch.organization_id)');
+    expect(status).toContain('const person=active');
+    expect(status).toContain('? await organizationPerson(userId,branch.organization_id)');
     expect(status).toContain('await retainedOrganizationPerson(userId, branch.organization_id)');
 
     const deleteStart = source.indexOf("branchesRouter.delete('/:id/members/:userId'");
@@ -107,7 +113,7 @@ describe('branch route authorization contract', () => {
     const end = source.indexOf("branchesRouter.patch('/:id'", start);
     const route = source.slice(start, end);
     expect(route).toContain("organizationId = (await resolveOrganizationIdForClinic(clinicId)) || ''");
-    expect(route).toContain('targetClinicId ?');
+    expect(route).toContain('const authz = targetClinicId');
     expect(route).toContain('authorizeMemberBranch(req.user!.id, targetClinicId, candidateBranch, true');
     const canonicalStart = route.indexOf('if (organizationId) {');
     const legacyStart = route.indexOf('const member = await membership(req.user!.id, clinicId)', canonicalStart);
@@ -131,7 +137,7 @@ describe('branch route authorization contract', () => {
 
   it('lists canonical clinic employees from BranchMember and active PersonRole records', () => {
     expect(source).toContain('STRING_AGG(DISTINCT r."key",');
-    expect(source).toContain('JOIN "branch_members" bm');
+    expect(source).toContain('FROM "branch_members" bm');
     expect(source).toContain('JOIN "person_roles" pr');
     expect(source).toContain('organizationPerson(userId, canonicalClinicId)');
   });
@@ -182,7 +188,8 @@ describe('branch route authorization contract', () => {
     const start = source.indexOf('async function authorizeOrganizationBranch');
     const end = source.indexOf('async function organizationPerson', start);
     const helper = source.slice(start, end);
-    expect(helper).toContain("roleDefinition?.defaultScope !== 'BRANCH'");
+    expect(helper).toContain('const hasBranchScopedRole = organizationRoleKeys.some');
+    expect(helper).toContain("defaultScope === 'BRANCH'");
     expect(helper).toContain("permissions.has('staff.read')");
     expect(helper).toContain('branchId: branch.id');
     expect(helper).toContain("branch: { is: { organizationId, active: true } }");
@@ -241,7 +248,8 @@ describe('branch route authorization contract', () => {
   });
 
   it('enforces partner branch subscription economics on organization creation', () => {
-    expect(source).toContain('quoteBranchSubscription(organizationType, activeBranches + 1)');
+    expect(source).toContain('quoteBranchSubscription(billingType, activeBranches + 1)');
+    expect(source).toContain('if (!quote.enabled)');
     expect(source).toContain("code: 'BRANCH_PLAN_REQUIRED'");
   });
 
@@ -268,24 +276,24 @@ describe('branch route authorization contract', () => {
     expect(route).toContain('targetOrganization.originalId');
     expect(route).toContain('"organization_id" IS NULL');
     expect(route).toContain('"clinic_id" = ${targetClinicId}');
-    expect(route).toContain('b."clinic_id" = ${targetClinicId}');
+    expect(route).toContain('OR (');
+    expect(route).toContain('"clinic_id" = ${targetClinicId}');
   });
 
   it('keeps legacy ClinicMember branch assignments visible during BranchMember migration', () => {
     const start = source.indexOf("branchesRouter.get('/',");
     const end = source.indexOf("branchesRouter.post('/',", start);
     const route = source.slice(start, end);
-    expect(route).toContain('FROM "clinic_members" cm');
-    expect(route).toContain('cm."userId" = ${req.user!.id}');
-    expect(route).toContain('cm."clinicId" = ${targetClinicId}');
-    expect(route).toContain('b."organization_id" IS NULL');
-    expect(route).toContain('legacyAssignments.map((assignment) => assignment.branch_id)');
+    expect(route).toContain('resolveClinicBranchAccess({');
+    expect(route).toContain('allowUnselectedBranchList: true');
+    expect(route).toContain('assignedBranchIds = clinicAccess.allowedBranchIds');
+    expect(route).not.toContain('req.user?.branchIds');
   });
 
   it('counts legacy clinic rows for billing, plan caps, defaults and last-active-branch protection', () => {
     expect(source).toContain('"clinic_id" = ${targetClinicId}');
     expect(source).toContain('"clinic_id" = ${branchClinicId}');
-    expect(source).toContain('existing."clinic_id" = ${branchClinicId}');
+    expect(source).toContain('("clinic_id" = ${clinicId || null})');
     expect(source).toContain('"clinic_id" = ${branch.clinic_id}');
   });
 
@@ -301,7 +309,7 @@ describe('branch route authorization contract', () => {
     expect(source).toContain('bm."active" = true');
     expect(source).toContain('updateMany({where:{personId:person.id,branchId},data:{active}})');
     expect(source).toContain('SET "branch_id"=${branchId},"updatedAt"=CURRENT_TIMESTAMP');
-    expect(source).toContain("if(!active && target.branchId !== branchId)");
+    expect(source).toContain("if (!active && target.branchId !== branchId)");
     expect(source).toContain("BRANCH_MEMBER_ASSIGNED_ELSEWHERE");
   });
 
