@@ -9,7 +9,7 @@ vi.mock('../config.js', () => ({
   },
 }));
 
-import { isOriginAllowedByPolicy } from './cors.js';
+import { isOriginAllowedByPolicy, resolveSseCorsHeaders } from './cors.js';
 
 describe('isOriginAllowedByPolicy', () => {
   const production = {
@@ -57,5 +57,28 @@ describe('isOriginAllowedByPolicy', () => {
     expect(isOriginAllowedByPolicy('http://localhost:9999', { production: false, origins: [] })).toBe(false);
     expect(isOriginAllowedByPolicy('http://127.0.0.1:9999', { production: false, origins: [] })).toBe(false);
     expect(isOriginAllowedByPolicy('https://attacker.vercel.app', { production: false, origins: [] })).toBe(false);
+  });
+});
+
+
+describe('resolveSseCorsHeaders', () => {
+  const allowOrigin = (origin: string | undefined) => origin === 'https://dentvision.example.kz';
+
+  it('echoes only the exact trusted origin and includes the SSE request headers', () => {
+    expect(resolveSseCorsHeaders('https://dentvision.example.kz', allowOrigin)).toEqual(expect.objectContaining({
+      'Access-Control-Allow-Origin': 'https://dentvision.example.kz',
+      'Access-Control-Allow-Credentials': 'true',
+      'Access-Control-Allow-Methods': 'GET, OPTIONS',
+      'Access-Control-Allow-Headers': expect.stringContaining('Cache-Control'),
+      Vary: 'Origin',
+    }));
+  });
+
+  it('rejects an untrusted origin instead of falling back to a configured origin', () => {
+    expect(resolveSseCorsHeaders('https://attacker.example', allowOrigin)).toBeNull();
+  });
+
+  it('does not synthesize an allow-origin header for non-browser requests', () => {
+    expect(resolveSseCorsHeaders(undefined, allowOrigin)).toEqual({});
   });
 });
