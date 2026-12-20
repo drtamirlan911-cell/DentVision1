@@ -19,6 +19,7 @@ import {
   centerBookingScopeWhere,
   resolveCenterBookingAccess,
   hasCenterBookingWriteAccess,
+  hasCenterBookingClinicalReadAccess,
   hasCenterBookingStaffWriteAccess,
   hasCenterBookingFinanceReadAccess,
   hasCenterBookingFinanceManageAccess,
@@ -628,7 +629,7 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
     const canManageBilling = hasCenterBookingFinanceManageAccess(access);
     const canManageBookings = access.scope !== 'assigned' && hasCenterBookingWriteAccess(access);
     const canReadClinicalDetail = canReadDiagnosticCenterClinicalDetail(access.roleKeys)
-      && (access.permissions.includes('diagnostics.read') || access.permissions.includes('*'));
+      && hasCenterBookingClinicalReadAccess(access);
     const canManageAssignments = canManageDiagnosticEncounterAssignments(access.roleKeys)
       && canManageBookings
       && hasCenterBookingStaffWriteAccess(access);
