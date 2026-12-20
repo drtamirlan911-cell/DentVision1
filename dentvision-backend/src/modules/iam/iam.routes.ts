@@ -341,30 +341,36 @@ iamRouter.get('/me/contexts', async (req: AuthRequest, res) => {
     if (req.user?.organizationId) {
       const activeOrgId = req.user.organizationId;
       const activePerson = persons.find((person) => person.organization?.id === activeOrgId);
-      const activeRole = activePerson?.personRoles
-        ?.find((personRole) =>
+      const activeRoleKeys = (activePerson?.personRoles || [])
+        .filter((personRole) =>
           personRole.scopeType === 'organization' &&
           personRole.scopeId === activeOrgId &&
           (/^(diagnostic_|medical_lab_|dental_lab_|employer_|lab_coordinator|dental_technician|cad_designer|ceramist|orthodontic_technician|qc_specialist|lab_finance)/i.test(personRole.role.key) ||
             academyRolePattern.test(personRole.role.key)),
-        )?.role.key;
+        )
+        .map((personRole) => personRole.role.key);
+      const activeRole = Array.from(new Set(activeRoleKeys)).join(',');
       if (activePerson?.organization && !activePerson.organization.archivedAt && activeRole) {
         const org = activePerson.organization;
         const scopeType = ({ CLINIC: 'CLINIC', DIAGNOSTIC_CENTER: 'DIAGNOSTIC_CENTER', LABORATORY: 'LABORATORY', SUPPLIER_COMPANY: 'SUPPLIER', SUPPLIER: 'SUPPLIER', ACADEMY: 'ACADEMY', PARTNER: 'PARTNER', EMPLOYER: 'EMPLOYER' } as Record<string, ScopeType>)[org.type];
         const scopeId = org.originalId || org.id;
         const id = scopeType ? (scopeType + ':' + scopeId) : null;
         if (scopeType && id && !contexts.some((context) => context.id === id)) {
+          const activeBranchIds = shouldAttachMemberPartnerBranchHint(activeRole)
+            ? Array.from(new Set((activePerson.branchMemberships || [])
+                .filter((membership) =>
+                  membership.branch?.active !== false && membership.branch?.organizationId === org.id,
+                )
+                .map((membership) => membership.branchId)))
+            : [];
           contexts.push({
             id,
             scopeType,
             scopeId,
             organizationId: org.id,
-            ...(shouldAttachMemberPartnerBranchHint(activeRole)
-              ? {
-                  branchId: activePerson.branchMemberships?.find((membership) =>
-                    membership.branch?.active !== false && membership.branch?.organizationId === org.id,
-                  )?.branchId,
-                }
+            ...(activeBranchIds.length === 1 ? { branchId: activeBranchIds[0] } : {}),
+            ...(shouldAttachMemberPartnerBranchHint(activeRole) && activeBranchIds.length !== 1
+              ? { branchSelectionRequired: true }
               : {}),
             name: org.name,
             roleKey: activeRole,

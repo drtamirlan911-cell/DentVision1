@@ -4027,3 +4027,13 @@ PR #372 / branch `audit/commercial-readiness-20261219`.
 - WorkspaceSwitcher now loads the selected target organization's branch directory when a context requires explicit selection. It does not replace the current token or workspace until the user selects a currently permitted branch.
 - The same branch picker handles no-assignment cases with an actionable message instead of making a blind switch request or displaying an arbitrary branch. After selection it switches context, updates the workspace cache and navigates to the target workspace.
 - Added context-builder and frontend contract coverage for zero, one and multiple branch assignments. Tests/build/CI remain deferred to the consolidated verification stage.
+
+
+## 2026-12-20 — IAM active-context fallback branch selection parity
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- Hardened the fallback context reconstruction path used when a canonical workspace is present in the JWT but was not emitted by the normal context merger. It now carries every active canonical organization role rather than an arbitrary first role.
+- The fallback attaches an implicit branch only when exactly one active, organization-matching BranchMember exists. Zero or multiple assignments carry `branchSelectionRequired`, matching the primary context builder and the WorkspaceSwitcher explicit-selection flow.
+- This closes the alternate read-model path that could otherwise reintroduce the arbitrary-first-branch behavior after it was removed from the main context builder.
+- Added source-contract coverage. Tests/build/CI remain deferred.

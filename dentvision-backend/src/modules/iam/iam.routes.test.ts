@@ -208,6 +208,22 @@ describe('PLATFORM_OWNER global IAM boundary', () => {
   });
 });
 
+describe('IAM active workspace branch-selection fallback', () => {
+  const source = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/iam/iam.routes.ts'), 'utf8');
+
+  it('keeps all active canonical roles and never picks the first branch for a multi-assigned fallback context', () => {
+    const start = source.indexOf('const activeRoleKeys =');
+    const end = source.indexOf('// Return only active default/selected branch display hints', start);
+    const fallback = source.slice(start, end);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(fallback).toContain('.filter((personRole) =>');
+    expect(fallback).toContain('Array.from(new Set(activeRoleKeys)).join');
+    expect(fallback).toContain('activeBranchIds.length === 1');
+    expect(fallback).toContain('activeBranchIds.length !== 1');
+    expect(fallback).not.toContain('branchMemberships?.find');
+  });
+});
+
 describe('IAM partner context archive and legacy branch protection', () => {
   const source = readFileSync(resolve(process.cwd(), 'dentvision-backend/src/modules/iam/iam.routes.ts'), 'utf8');
 
