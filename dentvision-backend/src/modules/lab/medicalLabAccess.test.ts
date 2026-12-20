@@ -4,9 +4,9 @@ import { isMedicalLabAssignmentRole, medicalLabAssignmentRoleForWorkspaceRole, m
 describe('medical laboratory scoped role capabilities', () => {
   it('applies individual finance ALLOW and DENY overrides after the role baseline', () => {
     expect(medicalLabCanManageFinance(['medical_lab_owner'], { permissions: [], denied: [] })).toBe(true);
-    expect(medicalLabCanManageFinance(['medical_lab_manager'], { permissions: ['finance.manage'], denied: [] })).toBe(true);
-    expect(medicalLabCanManageFinance(['medical_lab_manager'], { permissions: ['finance.manage'], denied: ['finance.manage'] })).toBe(false);
-    expect(medicalLabCanManageFinance(['medical_lab_finance'], { permissions: [], denied: ['finance.manage'] })).toBe(false);
+    expect(medicalLabCanManageFinance(['medical_lab_manager'], { permissions: ['billing.manage'], denied: [] })).toBe(true);
+    expect(medicalLabCanManageFinance(['medical_lab_manager'], { permissions: ['billing.manage'], denied: ['billing.manage'] })).toBe(false);
+    expect(medicalLabCanManageFinance(['medical_lab_finance'], { permissions: [], denied: ['billing.manage'] })).toBe(false);
     expect(medicalLabCanManageFinance(['medical_lab_technician'], { permissions: [], denied: [] })).toBe(false);
   });
 
@@ -21,8 +21,58 @@ describe('medical laboratory scoped role capabilities', () => {
     })).not.toContain('finance.manage');
 
     expect(medicalLabEffectiveCapabilities(['medical_lab_technician'], {
-      permissions: ['finance.manage'], denied: ['finance.read'],
+      permissions: ['finance.manage'], denied: ['billing.read'],
     })).not.toContain('finance.read');
+  });
+
+  it('applies canonical organization DENY overrides to operational capabilities', () => {
+    const roles = ['medical_lab_owner'];
+    const baseline = {
+      permissions: ['lab.read', 'lab.write', 'lab.manage', 'medical.read', 'staff.read', 'staff.write', 'staff.manage'],
+      denied: [],
+    };
+    const deniedWrite = medicalLabEffectiveCapabilities(roles, {
+      ...baseline,
+      permissions: ['lab.read', 'staff.read', 'staff.write', 'staff.manage'],
+      denied: ['lab.write', 'lab.manage'],
+    });
+    expect(deniedWrite).not.toContain('specimen.collect');
+    expect(deniedWrite).not.toContain('order.assign');
+    expect(deniedWrite).not.toContain('result.write');
+    expect(deniedWrite).toContain('intake.read');
+
+    const deniedClinical = medicalLabEffectiveCapabilities(roles, {
+      ...baseline,
+      permissions: ['lab.read', 'lab.write', 'staff.read', 'staff.write', 'staff.manage'],
+      denied: ['medical.read', 'lab.manage'],
+    });
+    expect(deniedClinical).not.toContain('result.verify');
+    expect(deniedClinical).not.toContain('result.interpret');
+    expect(deniedClinical).not.toContain('quality.perform');
+  });
+
+  it('requires canonical permission keys for role-derived staff and intake capabilities', () => {
+    expect(medicalLabEffectiveCapabilities(['medical_lab_owner'], {
+      permissions: ['lab.read', 'lab.write', 'lab.manage', 'medical.read', 'billing.read', 'billing.manage'],
+      denied: ['staff.read', 'staff.write', 'staff.manage'],
+    })).not.toContain('staff.read');
+
+    expect(medicalLabEffectiveCapabilities(['medical_lab_owner'], {
+      permissions: ['lab.write', 'lab.manage', 'medical.read', 'billing.read', 'billing.manage'],
+      denied: ['lab.read'],
+    })).not.toContain('intake.read');
+  });
+
+  it('supports canonical billing ALLOW while preserving DENY precedence', () => {
+    expect(medicalLabEffectiveCapabilities(['medical_lab_manager'], {
+      permissions: ['lab.read', 'lab.write', 'billing.read', 'billing.manage'],
+      denied: [],
+    })).toEqual(expect.arrayContaining(['finance.read', 'finance.manage']));
+
+    expect(medicalLabEffectiveCapabilities(['medical_lab_manager'], {
+      permissions: ['lab.read', 'lab.write', 'billing.manage'],
+      denied: ['billing.read', 'billing.manage'],
+    })).not.toContain('finance.manage');
   });
 
   it('allows payment only for non-cancelled direct lab order states', () => {
