@@ -70,12 +70,24 @@ describe('branch route authorization contract', () => {
     expect(source).toContain('canReadAllBranches} OR "id" = ANY');
     expect(source).toContain('assignedBranchIds');
   });
-  it('requires effective staff.read before opening a branch workspace', () => {
+  it('authorizes branch workspace by canonical scope and live assignment, not staff.read', () => {
     const start = source.indexOf("branchesRouter.post('/:id/workspace'");
     const end = source.indexOf("branchesRouter.get('/:id/members'", start);
     const route = source.slice(start, end);
-    expect(route).toContain('branch.organization_id, branch, false, true');
-    expect(route).toContain('branch.clinic_id, branch, false, true');
+    expect(route).toContain('authorizeOrganizationBranchWorkspace(req.user!.id, branch.organization_id, branch)');
+    expect(route).toContain('authorizeMemberBranch(req.user!.id, branch.clinic_id, branch, false, false');
+  });
+
+  it('keeps branch workspace scope limited to ORGANIZATION roles or active BRANCH assignments', () => {
+    const start = source.indexOf('async function authorizeOrganizationBranchWorkspace');
+    const end = source.indexOf('async function organizationPerson', start);
+    const helper = source.slice(start, end);
+    expect(helper).toContain('roleKeys.some(isOrganizationWidePartnerRoleKey)');
+    expect(helper).toContain("defaultScope === 'BRANCH'");
+    expect(helper).toContain('branchId: branch.id');
+    expect(helper).toContain('active: true');
+    expect(helper).toContain('branch: { is: { organizationId } }');
+    expect(helper).not.toContain("permissions.has('staff.read')");
   });
   it('allows branch-scoped managers to read only their assigned branch roster', () => {
     const start = source.indexOf('async function authorizeOrganizationBranch');

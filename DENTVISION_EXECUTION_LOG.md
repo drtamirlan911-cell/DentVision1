@@ -3995,3 +3995,14 @@ PR #372 / branch `audit/commercial-readiness-20261219`.
 - During canonical/legacy branch directory reads, merge current active `ClinicMember.branch_id` assignments with canonical `BranchMember` assignments. This keeps older clinic memberships selectable while their assignment rows are migrated, but only when the branch belongs to the exact canonical clinic (by organization ID or null-organization legacy mapping) and remains active.
 - Renamed the branch alias in the first-default SQL predicate to avoid using a potentially keyword-like identifier.
 - Partner non-clinic tenant behavior is unchanged. Tests/CI remain deferred.
+
+
+## 2026-12-20 — Branch workspace entry separated from staff roster permission
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- The branch workspace context endpoint now authorizes by canonical scope: organization-scope roles may open an active branch in their own organization; branch-scope roles may open only a branch with a live active BranchMember assignment. Assigned-task/own-scope roles remain outside general branch workspaces.
+- Removed the unrelated `staff.read` requirement from workspace entry. Operators, technicians and branch managers can select their authorized operational context without receiving staff roster visibility.
+- The team roster endpoint remains separate and still requires effective `staff.read`; branch mutations remain restricted to organization owner/admin and effective `staff.write`/`staff.manage`.
+- Legacy clinic workspace entry continues to use clinic scope authorization, without requiring staff roster permissions.
+- Added focused contract coverage; no tests/build/CI executed.

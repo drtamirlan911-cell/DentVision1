@@ -235,6 +235,55 @@ async function authorizeOrganizationBranch(
   }
   return { allowed: true as const, member };
 }
+async function authorizeOrganizationBranchWorkspace(
+  userId: string,
+  organizationId: string,
+  branch: BranchRow,
+) {
+  if (branch.organization_id && branch.organization_id !== organizationId) {
+    return { allowed: false as const, status: 403, error: 'Филиал принадлежит другой организации' };
+  }
+  const member = await organizationMembership(userId, organizationId);
+  if (!member) return { allowed: false as const, status: 403, error: 'Вы не являетесь участником этой организации' };
+
+  const roleRows = await prisma.personRole.findMany({
+    where: {
+      scopeType: 'organization',
+      scopeId: organizationId,
+      person: { userId, organizationId },
+    },
+    select: { role: { select: { key: true } } },
+  });
+  const roleKeys = roleRows.map((row) => String(row.role.key || '').trim());
+  const hasOrganizationScope = isOrganizationBranchManagerRole(member.role_key)
+    || roleKeys.some(isOrganizationWidePartnerRoleKey);
+  if (hasOrganizationScope) return { allowed: true as const, member };
+
+  const hasBranchScope = roleKeys.some((roleKey) => {
+    const normalized = String(roleKey || '').trim().toUpperCase().replaceAll('.', '_');
+    return PARTNER_ROLE_BY_KEY[normalized]?.defaultScope === 'BRANCH';
+  });
+  if (!hasBranchScope) {
+    return { allowed: false as const, status: 403, error: 'Роль не поддерживает рабочий контекст филиала' };
+  }
+
+  const person = await organizationPerson(userId, organizationId);
+  if (!person) return { allowed: false as const, status: 403, error: 'Не найдена активная роль сотрудника в организации' };
+  const assignment = await prisma.branchMember.findFirst({
+    where: {
+      personId: person.id,
+      branchId: branch.id,
+      active: true,
+      branch: { is: { organizationId } },
+    },
+    select: { id: true },
+  });
+  if (!assignment) {
+    return { allowed: false as const, status: 403, error: 'Нет действующего назначения в этот филиал' };
+  }
+  return { allowed: true as const, member };
+}
+
 async function organizationPerson(userId: string, organizationId: string) {
   // Person identities are retained after offboarding for historical records.
   // A Person row alone is not proof of current organization membership.
@@ -744,9 +793,9 @@ branchesRouter.post('/:id/workspace', async (req: AuthRequest, res) => {
     const branch = await loadBranch(branchId);
     if (!branch) return res.status(404).json({ ok: false, error: 'Филиал не найден' });
     const authz = branch.organization_id && !branch.clinic_id
-      ? await authorizeOrganizationBranch(req.user!.id, branch.organization_id, branch, false, true, req.user?.role === 'SUPERADMIN')
+      ? await authorizeOrganizationBranchWorkspace(req.user!.id, branch.organization_id, branch)
       : branch.clinic_id
-        ? await authorizeMemberBranch(req.user!.id, branch.clinic_id, branch, false, true, req.user?.role === 'SUPERADMIN')
+        ? await authorizeMemberBranch(req.user!.id, branch.clinic_id, branch, false, false, req.user?.role === 'SUPERADMIN')
         : { allowed: false, status: 404, error: 'Филиал не связан с организацией' };
     if (!authz.allowed) return res.status(authz.status).json({ ok: false, error: authz.error });
     if (!branch.active) return res.status(409).json({ ok: false, error: 'Архивный филиал нельзя открыть как рабочее пространство', code: 'BRANCH_ARCHIVED' });
