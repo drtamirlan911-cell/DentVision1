@@ -60,7 +60,8 @@ describe('medical laboratory assigned-work authorization contract', () => {
     const start = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/assignments'");
     const end = routes.indexOf("medicalLabLifecycleRouter.post('/orders/:id/assignments/:assignmentId/revoke'", start);
     const route = routes.slice(start, end);
-    expect(route).toContain("medicalLabRoleAllows(roleKeys, 'order.assign')");
+    expect(route).toContain("requireMedicalLabCapability(req.user, 'order.assign')");
+    expect(route).not.toContain("medicalLabRoleAllows(roleKeys, 'order.assign')");
     expect(route).toContain("role: { key: expectedRoleKey }");
     expect(route).toContain("assignmentRole === 'validator'");
     expect(route).toContain("qualityControl.decision !== 'passed'");
@@ -157,7 +158,9 @@ describe('medical laboratory assigned-work authorization contract', () => {
     expect(route).toContain("action: 'MEDICAL_LAB_ORDER_ASSIGNMENT_REVOKED'");
     expect(route).toContain('}, tx);');
     expect(route).toContain('const rows = await prisma.$transaction(async (tx) =>');
-
+    expect(route).toContain('canManageMedicalLabOrderAssignments(req.user)');
+    expect(route).toContain("requireMedicalLabCapability(user, 'order.assign')");
+    expect(route).toContain('canAccessOrder(req.user!, order, true)');
     expect(route).not.toContain('DELETE FROM "medical_lab_order_assignments"');
   });
 
