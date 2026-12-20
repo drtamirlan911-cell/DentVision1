@@ -50,14 +50,14 @@ describe('medical laboratory direct-intake route contract', () => {
     expect(INTAKE_ROUTES).toContain('FOR UPDATE');
   });
 
-  it('exposes saved-price QR payment only to effective finance managers of direct laboratory orders', () => {
+  it('exposes saved-price QR payment only to effective finance readers of direct laboratory orders', () => {
     const detailStart = ROUTES.indexOf("medicalLabLifecycleRouter.get('/orders/:id'");
     const detailEnd = ROUTES.indexOf('\nmedicalLabLifecycleRouter.', detailStart + 1);
     const detailRoute = ROUTES.slice(detailStart, detailEnd === -1 ? ROUTES.length : detailEnd);
     expect(ROUTES).toContain('medicalLabEffectiveCapabilities(roles, policy)');
     expect(detailRoute).toContain("order.source !== 'CLINIC_REFERRAL'");
     expect(detailRoute).toContain("String(req.user?.organizationType || '').toUpperCase() === 'LABORATORY'");
-    expect(detailRoute).toContain("capabilities.includes('finance.manage')");
+    expect(detailRoute).toContain("capabilities.includes('finance.read')");
     expect(detailRoute).toContain("refType: 'medical_lab_order'");
     expect(detailRoute).toContain("status: { in: ['pending', 'paid', 'refunded'] }");
     expect(detailRoute).toContain('amountMinor: currentPayment.amount.toString()');
