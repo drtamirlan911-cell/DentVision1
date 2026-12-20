@@ -159,6 +159,24 @@ describe('branch route authorization contract', () => {
     expect(source).toContain('Нельзя отключить единственный активный филиал');
   });
 
+  it('includes legacy clinic branches in a canonical organization directory and live assignment scope', () => {
+    const start = source.indexOf("branchesRouter.get('/',");
+    const end = source.indexOf("branchesRouter.post('/',", start);
+    const route = source.slice(start, end);
+    expect(route).toContain('targetOrganization.type');
+    expect(route).toContain('targetOrganization.originalId');
+    expect(route).toContain('"organization_id" IS NULL');
+    expect(route).toContain('"clinic_id" = ${targetClinicId}');
+    expect(route).toContain('b."clinic_id" = ${targetClinicId}');
+  });
+
+  it('counts legacy clinic rows for billing, plan caps, defaults and last-active-branch protection', () => {
+    expect(source).toContain('"clinic_id" = ${targetClinicId}');
+    expect(source).toContain('"clinic_id" = ${branchClinicId}');
+    expect(source).toContain('existing."clinic_id" = ${branchClinicId}');
+    expect(source).toContain('"clinic_id" = ${branch.clinic_id}');
+  });
+
   it('exposes an authorization-gated branch workspace context endpoint', () => {
     expect(source).toContain("branchesRouter.post('/:id/workspace'");
     expect(source).toContain('context: { organizationId: branch.organization_id, clinicId: branch.clinic_id, branchId: branch.id }');

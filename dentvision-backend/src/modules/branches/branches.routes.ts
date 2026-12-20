@@ -358,7 +358,15 @@ branchesRouter.get('/billing-quote', async (req: AuthRequest, res) => {
     }
     const rows = await prisma.$queryRaw<Array<{ count: bigint }>>`
       SELECT COUNT(*)::bigint AS count FROM "branches"
-      WHERE "organization_id" = ${effectiveOrganizationId} AND "active" = true
+      WHERE "active" = true
+        AND (
+          "organization_id" = ${effectiveOrganizationId}
+          OR (
+            ${targetType === 'CLINIC' && Boolean(targetClinicId)}
+            AND "organization_id" IS NULL
+            AND "clinic_id" = ${targetClinicId}
+          )
+        )
     `;
     const activeBranches = Number(rows[0]?.count ?? 0);
     const billingType = resolveBranchBillingOrganizationType(targetOrganization.type, targetOrganization.settings);
@@ -410,6 +418,14 @@ branchesRouter.get('/', async (req: AuthRequest, res) => {
         }
         if (legacyOrganizations.length === 1) resolvedOrganizationId = legacyOrganizations[0].id;
       }
+      const targetOrganization = await prisma.organization.findFirst({
+        where: { id: resolvedOrganizationId, archivedAt: null },
+        select: { id: true, type: true, originalId: true },
+      });
+      if (!targetOrganization) return res.status(404).json({ ok: false, error: 'Организация не найдена' });
+      const targetClinicId = String(targetOrganization.type || '').toUpperCase() === 'CLINIC'
+        ? String(targetOrganization.originalId || '').trim()
+        : '';
       const member = await organizationMembership(req.user!.id, resolvedOrganizationId);
       if (!member) return res.status(403).json({ ok: false, error: 'Вы не являетесь участником этой организации' });
       if (String(member.role_key || '').toLowerCase().startsWith('platform_')) {
@@ -455,7 +471,14 @@ branchesRouter.get('/', async (req: AuthRequest, res) => {
             JOIN "branches" b ON b."id" = bm."branchId"
             WHERE bm."personId" = ${person.id}
               AND bm."active" = true
-              AND b."organization_id" = ${resolvedOrganizationId}
+              AND (
+                b."organization_id" = ${resolvedOrganizationId}
+                OR (
+                  ${Boolean(targetClinicId)}
+                  AND b."organization_id" IS NULL
+                  AND b."clinic_id" = ${targetClinicId}
+                )
+              )
               AND b."active" = true
           `;
           assignedBranchIds = assignments.map((assignment) => assignment.branch_id);
@@ -465,7 +488,14 @@ branchesRouter.get('/', async (req: AuthRequest, res) => {
         SELECT "id", "organization_id", "clinic_id", "code", "name", "city", "address", "phone", "active",
           "isDefault" AS is_default, "settings", "created_at" AS created_at, "updated_at" AS updated_at
         FROM "branches"
-        WHERE "organization_id" = ${resolvedOrganizationId}
+        WHERE (
+            "organization_id" = ${resolvedOrganizationId}
+            OR (
+              ${Boolean(targetClinicId)}
+              AND "organization_id" IS NULL
+              AND "clinic_id" = ${targetClinicId}
+            )
+          )
           AND (${canReadAllBranches} OR "id" = ANY(${assignedBranchIds}::text[]))
         ORDER BY "isDefault" DESC, "created_at" ASC
       `;
@@ -526,7 +556,15 @@ branchesRouter.post('/', enforceTargetClinicTrial, async (req: AuthRequest, res)
       if (billingType === 'CLINIC') {
         const activeRows = await prisma.$queryRaw<Array<{ count: bigint }>>`
           SELECT COUNT(*)::bigint AS count FROM "branches"
-          WHERE "organization_id" = ${organizationId} AND "active" = true
+          WHERE "active" = true
+            AND (
+              "organization_id" = ${organizationId}
+              OR (
+                ${Boolean(branchClinicId)}
+                AND "organization_id" IS NULL
+                AND "clinic_id" = ${branchClinicId}
+              )
+            )
         `;
         const activeBranches = Number(activeRows[0]?.count ?? 0);
         let plan: string | undefined;
@@ -571,7 +609,15 @@ branchesRouter.post('/', enforceTargetClinicTrial, async (req: AuthRequest, res)
           ("id", "organization_id", "clinic_id", "code", "name", "city", "address", "phone", "active", "isDefault", "created_at", "updated_at", "settings")
         VALUES
           (${branchId}, ${organizationId}, ${branchClinicId || null}, ${branchCode}, ${name.trim()}, ${city || null}, ${address || null}, ${phone || null}, true,
-            NOT EXISTS (SELECT 1 FROM "branches" WHERE "organization_id" = ${organizationId}), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ${settings ?? null})
+            NOT EXISTS (
+              SELECT 1 FROM "branches" existing
+              WHERE existing."organization_id" = ${organizationId}
+                OR (
+                  ${Boolean(branchClinicId)}
+                  AND existing."organization_id" IS NULL
+                  AND existing."clinic_id" = ${branchClinicId}
+                )
+            ), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ${settings ?? null})
         RETURNING "id", "organization_id", "clinic_id", "code", "name", "city", "address", "phone", "active", "isDefault" AS is_default, "settings", "created_at" AS created_at, "updated_at" AS updated_at
       `;
       await auditFromReq(req, { action: 'branch.created', entity: 'branch', entityId: branchId, details: { organizationId, code: branchCode } });
@@ -636,7 +682,18 @@ branchesRouter.patch('/:id', enforceTargetClinicTrial, async (req: AuthRequest, 
       return res.status(409).json({ ok: false, error: 'Филиал не связан с организацией' });
     }
     if (active === false && branch.is_default) {
-      const counts = await prisma.$queryRaw<Array<{ count: bigint }>>`SELECT COUNT(*)::bigint AS count FROM "branches" WHERE "organization_id" = ${branch.organization_id} AND "active" = true`;
+      const counts = await prisma.$queryRaw<Array<{ count: bigint }>>`
+        SELECT COUNT(*)::bigint AS count FROM "branches"
+        WHERE "active" = true
+          AND (
+            "organization_id" = ${branch.organization_id}
+            OR (
+              ${Boolean(branch.clinic_id)}
+              AND "organization_id" IS NULL
+              AND "clinic_id" = ${branch.clinic_id}
+            )
+          )
+      `;
       if (Number(counts[0]?.count ?? 0) <= 1) return res.status(409).json({ ok: false, error: 'Нельзя отключить единственный активный филиал' });
     }
     const nextCode = code === undefined ? branch.code : normalizeBranchCode(code, 'BRANCH');

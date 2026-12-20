@@ -3975,3 +3975,14 @@ PR #372 / branch `audit/commercial-readiness-20261219`.
 - The branch list endpoint now reads all scoped PersonRole rows for the exact active organization so multi-role users receive cumulative scope rather than whichever row happened to be returned first. Organization-scope finance/quality users can view the branch directory needed to select a work location; owner/admin directory visibility still respects effective `staff.read` and explicit DENY behavior.
 - Resource-level permissions remain authoritative. Organization branch scope does not grant patient, finance, staff, billing, or diagnostic permissions by itself; it only resolves the branch allow-list used by downstream tenant routes.
 - Added regression coverage for canonical role scopes and branch directory alignment. No tests/build/CI have been executed in this implementation block.
+
+
+## 2026-12-20 — Canonical/legacy clinic branch inventory and billing parity
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- Canonical Clinic workspaces now include legacy branches whose `organization_id` is still null but whose `clinic_id` matches the canonical Organization's `originalId`. The directory and live BranchMember filter use the same tenant predicate.
+- Active branch counts used by clinic billing quotes and canonical branch creation include both canonical organization-owned rows and legacy clinic rows. This prevents under-counted branch subscription charges and quota bypass during staged migration.
+- The first-branch default calculation now recognizes legacy clinic rows and will not create a second default branch in the same clinic.
+- The last-active-default-branch guard counts the full clinic set, including legacy rows, so it does not block a valid archive or allow a clinic to lose its only active default due to split ownership fields.
+- Partner non-clinic organizations retain the existing organization_id-only scope. Source/contract coverage added; tests and CI are deferred.
