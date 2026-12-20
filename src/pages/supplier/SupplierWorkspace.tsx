@@ -371,6 +371,7 @@ export default function SupplierWorkspace() {
   }
 
   const canWrite = hasSupplierWorkspacePermission('shop.write', me?.myRole, me?.workspacePermissions)
+  const canManageOrders = hasSupplierWorkspacePermission('orders.manage', me?.myRole, me?.workspacePermissions)
   const canManageDelivery = canAccessSupplierWorkspaceTab('delivery', me?.myRole, me?.workspacePermissions)
   const canViewFinance = canAccessSupplierWorkspaceTab('finance', me?.myRole, me?.workspacePermissions)
   const canRequestPayout = hasSupplierWorkspacePermission('billing.manage', me?.myRole, me?.workspacePermissions)
