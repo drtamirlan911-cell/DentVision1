@@ -218,8 +218,67 @@ async function canManagePartnerBilling(user: AuthRequest['user']): Promise<boole
 async function canManagePartnerSettlement(user: AuthRequest['user']): Promise<boolean> {
   if (!user) return false;
   if (user.role === 'SUPERADMIN') return true;
-  // Issuing a platform-fee invoice is a billing-management action, not a job-title check.
-  return hasPartnerScopedPermission(user, 'billing.manage');
+  // Settlement rows aggregate a whole partner organization. Branch finance
+  // roles can operate their own branch but must not read/pay organization totals.
+  const roles = await activePartnerRoleKeys(user);
+  const hasOrganizationFinanceRole = roles.some((key) => {
+    const definition = PARTNER_ROLE_BY_KEY[String(key || '').toUpperCase()];
+    return definition?.defaultScope === 'ORGANIZATION'
+      && (definition.permissions.includes('billing.manage') || definition.permissions.includes('billing.read'));
+  });
+  return hasOrganizationFinanceRole && hasPartnerScopedPermission(user, 'billing.manage');
+}
+
+async function canReadPartnerSettlements(user: AuthRequest['user']): Promise<boolean> {
+  if (!user) return false;
+  if (user.role === 'SUPERADMIN') return true;
+  const roles = await activePartnerRoleKeys(user);
+  const hasOrganizationFinanceRole = roles.some((key) => {
+    const definition = PARTNER_ROLE_BY_KEY[String(key || '').toUpperCase()];
+    return definition?.defaultScope === 'ORGANIZATION'
+      && (definition.permissions.includes('billing.read') || definition.permissions.includes('billing.manage'));
+  });
+  return hasOrganizationFinanceRole && hasPartnerScopedPermission(user, 'billing.read');
+}
+
+/**
+ * A lab referral has no trusted partner-side branch field of its own.
+ * Use its diagnostic-booking link as the branch authority, never Referral.branchId
+ * (that field belongs to the originating clinic). Unlinked legacy referrals are
+ * intentionally hidden from branch-scoped cashier roles.
+ */
+async function resolveLaboratoryCashierReferralIds(
+  labId: string,
+  user: AuthRequest['user'],
+): Promise<string[] | undefined> {
+  if (user?.role === 'SUPERADMIN') return undefined;
+  if (!user?.id) return [];
+  const roles = await activePartnerRoleKeys(user);
+  const definitions = roles
+    .map((key) => PARTNER_ROLE_BY_KEY[String(key || '').toUpperCase()])
+    .filter((definition): definition is NonNullable<typeof definition> => Boolean(definition));
+  const canReadOrganizationBilling = definitions.some((definition) =>
+    definition.defaultScope === 'ORGANIZATION'
+    && (definition.permissions.includes('billing.manage') || definition.permissions.includes('billing.read')),
+  );
+  if (canReadOrganizationBilling) return undefined;
+  const hasBranchFinanceRole = definitions.some((definition) =>
+    definition.defaultScope === 'BRANCH' && definition.permissions.includes('billing.manage'),
+  );
+  if (!hasBranchFinanceRole) return [];
+  const branchId = String(user.branchId || user.assignedBranchId || '').trim();
+  const activeBranchIds = new Set((user.branchIds || []).map((id) => String(id)));
+  if (!branchId || !activeBranchIds.has(branchId)) return [];
+  const rows = await prisma.$queryRaw<Array<{ referralId: string }>>`
+    SELECT DISTINCT referral."id" AS "referralId"
+    FROM "referrals" AS referral
+    INNER JOIN "diagnostic_bookings" AS booking
+      ON booking."referralId" = referral."id"
+     AND booking."labId" = ${labId}
+     AND booking."branchId" = ${branchId}
+    WHERE referral."labId" = ${labId}
+  `;
+  return rows.map((row) => row.referralId);
 }
 async function canManagePartnerCatalog(user: AuthRequest['user']): Promise<boolean> {
   if (!user) return false;
@@ -787,8 +846,7 @@ diagnosticsRouter.get('/settlements', async (req: AuthRequest, res) => {
   try {
     const isSuperadmin = req.user?.role === 'SUPERADMIN';
     const activeScope = resolveActivePartnerSettlementScope(req.user);
-    const canReadSettlements = isSuperadmin
-      || await hasPartnerScopedPermission(req.user, 'billing.read');
+    const canReadSettlements = isSuperadmin || await canReadPartnerSettlements(req.user);
     if (!activeScope && !isSuperadmin || !canReadSettlements) {
       return res.status(403).json({ ok: false, error: 'Расчёты доступны сотрудникам с правом billing.read в активном партнёрском кабинете.' } satisfies ApiResponse);
     }
@@ -2026,6 +2084,10 @@ diagnosticsRouter.post('/laboratories/:id/cashier/collect', async (req: AuthRequ
     const referralId = String(req.body?.referralId || '');
     const cost = parseReferralCost(req.body?.cost, { allowZero: false });
     if (!referralId || cost === null) return res.status(400).json({ ok: false, error: 'Некорректные данные оплаты: сумма должна быть положительной и содержать не более двух знаков после запятой' });
+    const scopedReferralIds = await resolveLaboratoryCashierReferralIds(String(req.params.id), req.user);
+    if (scopedReferralIds && !scopedReferralIds.includes(referralId)) {
+      return res.status(404).json({ ok: false, error: 'Направление не найдено в активном филиале лаборатории' });
+    }
     const existingReferral = await prisma.referral.findUnique({ where: { id: referralId }, select: { id: true, labId: true } });
     if (!existingReferral || existingReferral.labId !== req.params.id) return res.status(404).json({ ok: false, error: 'Направление лаборатории не найдено' });
     const payment = await prisma.$transaction(async (tx) => {
