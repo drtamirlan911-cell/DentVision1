@@ -3,6 +3,7 @@ import { permissionsSatisfy } from '../../lib/permissions.js';
 export type MedicalLabCapability =
   | 'specimen.collect'
   | 'specimen.receive'
+  | 'order.read'
   | 'order.process'
   | 'order.cancel'
   | 'order.assign'
@@ -20,14 +21,14 @@ export type MedicalLabCapability =
   | 'intake.configure';
 
 const ROLE_CAPABILITIES: Record<string, readonly MedicalLabCapability[]> = {
-  medical_lab_owner: ['specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'order.assign', 'quality.perform', 'finance.read', 'finance.manage', 'staff.read', 'staff.write', 'staff.manage', 'intake.read', 'intake.manage', 'intake.configure'],
-  medical_lab_admin: ['specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'order.assign', 'quality.perform', 'finance.read', 'staff.read', 'staff.write', 'intake.read', 'intake.manage', 'intake.configure'],
-  medical_lab_manager: ['specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'order.assign', 'quality.perform', 'finance.read', 'staff.read', 'intake.read', 'intake.manage'],
-  medical_lab_reception: ['specimen.collect', 'specimen.receive', 'order.cancel', 'finance.read', 'intake.read', 'intake.manage'],
-  medical_lab_technician: ['specimen.collect', 'specimen.receive', 'order.process', 'result.write'],
-  medical_lab_validator: ['result.verify'],
-  medical_lab_doctor: ['result.interpret'],
-  medical_lab_quality: ['quality.perform'],
+  medical_lab_owner: ['order.read', 'specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'order.assign', 'quality.perform', 'finance.read', 'finance.manage', 'staff.read', 'staff.write', 'staff.manage', 'intake.read', 'intake.manage', 'intake.configure'],
+  medical_lab_admin: ['order.read', 'specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'order.assign', 'quality.perform', 'finance.read', 'staff.read', 'staff.write', 'intake.read', 'intake.manage', 'intake.configure'],
+  medical_lab_manager: ['order.read', 'specimen.collect', 'specimen.receive', 'order.process', 'order.cancel', 'order.assign', 'quality.perform', 'finance.read', 'staff.read', 'intake.read', 'intake.manage'],
+  medical_lab_reception: ['order.read', 'specimen.collect', 'specimen.receive', 'order.cancel', 'finance.read', 'intake.read', 'intake.manage'],
+  medical_lab_technician: ['order.read', 'specimen.collect', 'specimen.receive', 'order.process', 'result.write'],
+  medical_lab_validator: ['order.read', 'result.verify'],
+  medical_lab_doctor: ['order.read', 'result.interpret'],
+  medical_lab_quality: ['order.read', 'quality.perform'],
   medical_lab_finance: ['finance.read', 'finance.manage'],
 };
 
@@ -54,6 +55,7 @@ export function medicalLabRoleAllows(
 export const MEDICAL_LAB_CAPABILITY_PERMISSIONS: Readonly<Record<MedicalLabCapability, readonly string[]>> = {
   'specimen.collect': ['lab.write'],
   'specimen.receive': ['lab.write'],
+  'order.read': ['lab.read'],
   'order.process': ['lab.write'],
   'order.cancel': ['lab.write'],
   'order.assign': ['lab.write'],
