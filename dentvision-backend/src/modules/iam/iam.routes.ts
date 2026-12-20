@@ -363,7 +363,8 @@ iamRouter.get('/me/contexts', async (req: AuthRequest, res) => {
                 .filter((membership) =>
                   membership.branch?.active !== false && membership.branch?.organizationId === org.id,
                 )
-                .map((membership) => membership.branchId)))
+                .map((membership) => membership.branchId)
+                .filter((branchId): branchId is string => typeof branchId === 'string' && branchId.length > 0)))
             : [];
           contexts.push({
             id,
