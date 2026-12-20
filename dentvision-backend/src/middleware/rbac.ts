@@ -171,7 +171,6 @@ export function requireClinicBiAccess(req: AuthRequest, res: Response, next: Nex
  * PLATFORM_OWNER even if the account carries a stale clinic assignment.
  */
 export function requireBiDashboardAccess(req: AuthRequest, res: Response, next: NextFunction) {
-  if (req.user?.role === 'PLATFORM_OWNER') return next();
   return requireClinicBiAccess(req, res, next);
 }
 
