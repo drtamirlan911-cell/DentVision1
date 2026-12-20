@@ -19,6 +19,8 @@ import {
   centerBookingScopeWhere,
   resolveCenterBookingAccess,
   hasCenterBookingWriteAccess,
+  hasCenterBookingFinanceReadAccess,
+  hasCenterBookingFinanceManageAccess,
   resolveCenterBookingCreateBranch,
   resolvePublicCenterBookingBranch,
 } from './diagnosticCenterBookingAccess.js';
@@ -621,12 +623,8 @@ publicDiagnosticsBookingRouter.get('/diagnostics/center/:centerId/bookings', aut
       return res.status(403).json({ ok: false, error: 'Нет доступа к рабочей очереди этого диагностического центра' });
     }
     const bookingScope = centerBookingScopeWhere(centerId, access);
-    const canReadFinance = Boolean(access.superAdmin)
-      || access.permissions.includes('billing.read')
-      || access.permissions.includes('*');
-    const canManageBilling = Boolean(access.superAdmin)
-      || access.permissions.includes('billing.manage')
-      || access.permissions.includes('*');
+    const canReadFinance = hasCenterBookingFinanceReadAccess(access);
+    const canManageBilling = hasCenterBookingFinanceManageAccess(access);
     const canManageBookings = access.scope !== 'assigned' && hasCenterBookingWriteAccess(access);
     const canReadClinicalDetail = canReadDiagnosticCenterClinicalDetail(access.roleKeys);
     const canManageAssignments = canManageDiagnosticEncounterAssignments(access.roleKeys) && canManageBookings;
