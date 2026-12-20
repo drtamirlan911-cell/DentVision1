@@ -48,6 +48,7 @@ describe('supplier insight access boundary', () => {
       orders: [{ id: 'order-1', buyerName: 'Buyer' }],
       returns: [{ id: 'return-1', reason: 'Private reason' }],
       payouts: [{ id: 'payout-1', amount: '1000' }],
+      demandTop: [{ id: 'demand-1', type: 'demand', metric: 25 }],
     };
 
     const seller = projectSupplierDashboardForRole(dashboard, 'seller', noOverrides);
@@ -55,8 +56,17 @@ describe('supplier insight access boundary', () => {
     expect(seller).not.toHaveProperty('orders');
     expect(seller).not.toHaveProperty('returns');
     expect(seller).not.toHaveProperty('payouts');
+    expect(seller).not.toHaveProperty('demandTop');
     expect(seller.kpis).not.toHaveProperty('balanceMinor');
-    expect(projectSupplierDashboardForRole(dashboard, 'manager', noOverrides).insights).toEqual(insights);
+    const manager = projectSupplierDashboardForRole(dashboard, 'manager', noOverrides);
+    expect(manager.insights).toEqual(insights);
+    expect(manager.demandTop).toEqual([{ id: 'demand-1', type: 'demand', metric: 25 }]);
+
+    const allowedSeller = projectSupplierDashboardForRole(dashboard, 'seller', { allowed: ['orders.read'], denied: [] });
+    expect(allowedSeller.demandTop).toEqual([{ id: 'demand-1', type: 'demand', metric: 25 }]);
+
+    const deniedManager = projectSupplierDashboardForRole(dashboard, 'manager', { allowed: ['orders.read'], denied: ['orders.read'] });
+    expect(deniedManager).not.toHaveProperty('demandTop');
   });
 
   it('wires the standalone insights endpoint through effective permission projection', () => {
