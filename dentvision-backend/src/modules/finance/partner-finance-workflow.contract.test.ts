@@ -79,6 +79,19 @@ describe('partner payout, cashier and reconciliation boundaries', () => {
     expect(route).toContain("action: 'diagnostics.referral.mark_paid'");
   });
 
+  it('requires effective billing.read for partner wallet lists and individual wallet reads', () => {
+    const list = between(financeRoutes, "financeRouter.get('/wallets'", "financeRouter.get('/wallets/:ownerType/:ownerId'");
+    const detail = between(financeRoutes, "financeRouter.get('/wallets/:ownerType/:ownerId'", "financeRouter.get('/transactions'");
+    expect(list).toContain('hasActivePartnerWalletReadAccess(req.user)');
+    expect(list).toContain('canReadPartnerWallet');
+    expect(list).toContain('partnerOwnerId && canReadPartnerWallet');
+    expect(detail).toContain("ownerType === 'PARTNER'");
+    expect(detail).toContain('hasActivePartnerWalletReadAccess(req.user)');
+    expect(detail).toContain("effective право billing.read");
+    expect(financeRoutes).toContain('organizationOriginalId: user.organizationOriginalId');
+    expect(financeRoutes).toContain('hasPartnerFinanceReadPermission(user.id, user.organizationId)');
+  });
+
   it('supports branch-scoped partner economics reconciliation with strict period and filter validation', () => {
     const route = between(
       financeRoutes,
