@@ -1415,9 +1415,22 @@ medicalLabLifecycleRouter.get('/orders/:id', async (req: AuthRequest, res) => {
       : { permissions: [], denied: [] };
     const capabilities = medicalLabEffectiveCapabilities(roleKeys, permissionPolicy);
     const canManageAssignments = capabilities.includes('order.assign');
+    const isLaboratoryWorkspace = String(req.user?.organizationType || '').toUpperCase() === 'LABORATORY';
+    const canReadFinancialDetails = !isLaboratoryWorkspace || capabilities.includes('finance.read');
+    const canReadDirectCustomerIdentity = !isLaboratoryWorkspace || capabilities.includes('intake.read');
     const isDirectLabOrder = !order.clinicId
       && order.source !== 'CLINIC_REFERRAL'
-      && String(req.user?.organizationType || '').toUpperCase() === 'LABORATORY';
+      && isLaboratoryWorkspace;
+    const visibleOrder = isLaboratoryWorkspace
+      ? {
+        ...order,
+        directCustomerName: canReadDirectCustomerIdentity ? order.directCustomerName : null,
+        directCustomerPhone: canReadDirectCustomerIdentity ? order.directCustomerPhone : null,
+      }
+      : order;
+    const visibleTests = isLaboratoryWorkspace && !canReadFinancialDetails
+      ? tests.map((test: Record<string, unknown>) => ({ ...test, priceMinor: null }))
+      : tests;
     const currentPayment = isDirectLabOrder && capabilities.includes('finance.read')
       ? await prisma.payment.findFirst({
         where: { refType: 'medical_lab_order', refId: order.id, status: { in: ['pending', 'paid', 'refunded'] } },
@@ -1446,8 +1459,8 @@ medicalLabLifecycleRouter.get('/orders/:id', async (req: AuthRequest, res) => {
     return res.json({
       ok: true,
       data: {
-        order,
-        tests: serializeBigInt(tests),
+        order: visibleOrder,
+        tests: serializeBigInt(visibleTests),
         events,
         specimens,
         specimenEvents,
@@ -1462,7 +1475,7 @@ medicalLabLifecycleRouter.get('/orders/:id', async (req: AuthRequest, res) => {
           createdAt: currentPayment.createdAt,
           providerProvisioning: paymentMeta.providerProvisioning || null,
         } : null,
-        isLaboratoryWorkspace: String(req.user?.organizationType || '').toUpperCase() === 'LABORATORY',
+        isLaboratoryWorkspace,
       },
     } satisfies ApiResponse);
   } catch (e: any) { return res.status(500).json({ ok: false, error: e.message || 'Ошибка направления' } satisfies ApiResponse); }
