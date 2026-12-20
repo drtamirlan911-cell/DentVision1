@@ -60,6 +60,14 @@ describe('Dental laboratory independent workspace IAM contract', () => {
     expect(lifecycle).toContain("hasLabPermission(membership, 'lab.read')");
   });
 
+  it('redacts direct B2B finance fields when billing.read is denied even to a manager role', () => {
+    const directOrders = routeBetween("labPlatformRouter.get('/direct-orders'", "labPlatformRouter.patch('/direct-orders/:id/status'");
+    expect(directOrders).toContain("hasLabPermission(membership, 'billing.read')");
+    expect(directOrders).toContain('canReadDirectOrderFinance');
+    expect(directOrders).toContain('projectDentalLabDirectOrderCommercialFields(order, membership.role, canReadDirectOrderFinance)');
+    expect(directOrders).toContain('projectDentalLabDirectOrderEventNote(event.note, membership.role, canReadDirectOrderFinance)');
+  });
+
   it('requires effective write permission for workflow, technician assignment, QC, remake and delivery', () => {
     const operations = [
       ["labPlatformRouter.patch('/orders/:id/status'", "labPlatformRouter.post('/orders/:id/shipment'"],
