@@ -53,6 +53,27 @@ export const SUPPLIER_SHOP_SELECT = {
   },
 } satisfies Prisma.SupplierSelect;
 
+export const SUPPLIER_WORKSPACE_READONLY_PROFILE_SELECT = {
+  id: true,
+  name: true,
+  kind: true,
+  city: true,
+  phone: true,
+  email: true,
+  status: true,
+  logo: true,
+  description: true,
+  returnPolicy: true,
+  minOrderPrice: true,
+  rating: true,
+  reviewCount: true,
+  orderCount: true,
+  isActive: true,
+  createdAt: true,
+  updatedAt: true,
+  _count: { select: { products: true } },
+} satisfies Prisma.SupplierSelect;
+
 export const SUPPLIER_WORKSPACE_PROFILE_SELECT = {
   id: true,
   name: true,
@@ -76,3 +97,9 @@ export const SUPPLIER_WORKSPACE_PROFILE_SELECT = {
   updatedAt: true,
   _count: { select: { products: true } },
 } satisfies Prisma.SupplierSelect;
+
+
+/** Legal identity fields are available only to members with the profile-write capability. */
+export function supplierWorkspaceProfileSelect(canManageProfile: boolean) {
+  return canManageProfile ? SUPPLIER_WORKSPACE_PROFILE_SELECT : SUPPLIER_WORKSPACE_READONLY_PROFILE_SELECT;
+}
