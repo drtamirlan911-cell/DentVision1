@@ -105,7 +105,32 @@ export async function resolveOrganizationBranches(
     select: { id: true },
     orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
   });
-  return uniqueIds(rows);
+  const canonicalAssignments = uniqueIds(rows);
+  if (roleScope === 'ORGANIZATION' || canonicalAssignments.length > 0 || !legacyClinicId || !person) {
+    return canonicalAssignments;
+  }
+
+  // During migration, older clinic memberships may still carry the only branch
+  // assignment. Use that shadow row only when no canonical BranchMember exists,
+  // and re-check the branch against the exact clinic + active status.
+  const legacyMembership = await prisma.clinicMember.findUnique({
+    where: { userId_clinicId: { userId: person.userId, clinicId: legacyClinicId } },
+    select: { branchId: true },
+  }) as { branchId: string | null } | null;
+  const legacyBranchId = String(legacyMembership?.branchId || '').trim();
+  if (!legacyBranchId) return canonicalAssignments;
+  const legacyBranch = await prisma.branch.findFirst({
+    where: {
+      id: legacyBranchId,
+      active: true,
+      OR: [
+        { organizationId },
+        { organizationId: null, clinicId: legacyClinicId },
+      ],
+    },
+    select: { id: true },
+  });
+  return legacyBranch?.id ? [legacyBranch.id] : canonicalAssignments;
 }
 
 /** Compatibility path used only when the Clinic has no canonical Organization row. */
@@ -204,6 +229,7 @@ export async function resolveClinicBranchAccess(
       where: { userId, organizationId: organization.id },
       select: {
         id: true,
+        userId: true,
         personRoles: {
           where: { scopeType: 'organization', scopeId: organization.id },
           select: { role: { select: { key: true } } },

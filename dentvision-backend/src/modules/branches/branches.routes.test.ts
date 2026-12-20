@@ -70,6 +70,13 @@ describe('branch route authorization contract', () => {
     expect(source).toContain('canReadAllBranches} OR "id" = ANY');
     expect(source).toContain('assignedBranchIds');
   });
+  it('keeps explicit clinic directory resolution inside the route error boundary', () => {
+    const start = source.indexOf("branchesRouter.get('/',");
+    const end = source.indexOf("branchesRouter.post('/',", start);
+    const route = source.slice(start, end);
+    expect(route.indexOf('try {')).toBeLessThan(route.indexOf('resolveOrganizationIdForClinic(clinicId)'));
+  });
+
   it('uses the canonical Clinic resolver for clinic branch routes instead of ClinicMember-only authorization', () => {
     expect(source).toContain("import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js'");
     expect(source).toContain('requestedBranchId: branch.id');

@@ -526,9 +526,11 @@ branchesRouter.get('/', async (req: AuthRequest, res) => {
   const clinicId = String(req.query.clinicId || '');
   // Resolve an explicit clinicId only to that clinic's canonical Organization;
   // never substitute a different currently selected organization from the token.
-  const explicitClinicOrganizationId = clinicId ? await resolveOrganizationIdForClinic(clinicId) : null;
-  const organizationId = String(req.query.organizationId || explicitClinicOrganizationId || (clinicId ? '' : req.user?.organizationId || ''));
+  let organizationId = String(req.query.organizationId || (clinicId ? '' : req.user?.organizationId || ''));
   try {
+    if (!organizationId && clinicId) {
+      organizationId = (await resolveOrganizationIdForClinic(clinicId)) || '';
+    }
     if (organizationId) {
       // Partner catalogues expose their legacy vertical entity ID, while branch
       // records are owned by the canonical Organization ID. Resolve that alias

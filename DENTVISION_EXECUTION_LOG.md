@@ -4063,3 +4063,13 @@ PR #372 / branch `audit/commercial-readiness-20261219`.
 - Explicit `clinicId` directory requests resolve only to their matching canonical Organization when one exists.
 - Billing quote now uses organization scope plus effective billing permission, not an Owner/Admin name check. This does not grant team or branch mutation capability.
 - Added source-contract coverage. Runtime tests/build/CI have not been executed.
+
+
+## 2026-12-20 — Clinic assignment migration fallback and error boundary
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- Canonical Clinic BRANCH/ASSIGNED scope reads prefer active BranchMember rows. Only when none exist do they consult the caller's legacy ClinicMember.branchId, and then verify the target Branch is active and maps to the same canonical Organization or legacy clinicId.
+- Organization-scope roles never use the legacy single-branch fallback. Multiple canonical assignments remain cumulative and never collapse to an arbitrary branch.
+- Moved explicit clinicId-to-Organization resolution inside the branch-list route's try/catch so a database lookup failure is handled by the route's normal error response rather than an unhandled rejection.
+- Added focused source/test coverage. No test runner executed.

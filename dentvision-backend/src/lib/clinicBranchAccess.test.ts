@@ -124,6 +124,30 @@ describe('resolveClinicBranchAccess — canonical IAM', () => {
     }))).resolves.toMatchObject({ roleScope: 'ORGANIZATION', canManageBranches: false });
   });
 
+  it('uses a verified legacy ClinicMember branch only when canonical BranchMember rows are absent', async () => {
+    branchFindMany.mockResolvedValue([]);
+    clinicMemberFindUnique.mockResolvedValue({ branchId: 'branch-legacy' });
+    branchFindFirst.mockResolvedValue({ id: 'branch-legacy' });
+    await expect(resolveClinicBranchAccess(accessInput({
+      role: 'DOCTOR',
+      requestedBranchId: 'branch-legacy',
+    }))).resolves.toMatchObject({
+      roleScope: 'ASSIGNED',
+      branchId: 'branch-legacy',
+      allowedBranchIds: ['branch-legacy'],
+    });
+    expect(branchFindFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        id: 'branch-legacy',
+        active: true,
+        OR: [
+          { organizationId: 'org-1' },
+          { organizationId: null, clinicId: 'clinic-1' },
+        ],
+      }),
+    }));
+  });
+
   it('includes null-organization clinic rows mapped by clinicId in canonical allow-lists', async () => {
     branchFindMany.mockResolvedValue([{ id: 'branch-legacy' }]);
     await resolveClinicBranchAccess(accessInput({
