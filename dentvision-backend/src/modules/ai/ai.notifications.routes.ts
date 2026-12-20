@@ -1,6 +1,6 @@
 import { Router, Response, Request } from 'express';
 import { EventEmitter } from 'events';
-import { isOriginAllowed } from '../../lib/cors.js';
+import { resolveSseCorsHeaders } from '../../lib/cors.js';
 import { resolveClinicAccess } from '../../lib/orgContext.js';
 import { authenticate } from '../../middleware/auth.js';
 import { issueSseTicket, consumeSseTicket } from '../../lib/sseTicket.js';
@@ -71,6 +71,12 @@ router.get('/stream', async (req: Request, res: Response) => {
     return;
   }
 
+  const corsHeaders = resolveSseCorsHeaders(req.headers.origin);
+  if (!corsHeaders) {
+    res.status(403).json({ ok: false, error: 'Origin is not allowed' });
+    return;
+  }
+
   const userId = consumeSseTicket(ticket, SSE_SCOPE);
   if (!userId) {
     res.status(401).json({ ok: false, error: 'Invalid or expired ticket' });
@@ -79,14 +85,11 @@ router.get('/stream', async (req: Request, res: Response) => {
   const access = await resolveClinicAccess(userId, clinicId);
   if (!access) { res.status(403).json({ ok: false, error: 'Нет доступа к клинике' }); return; }
 
-  const origin = req.headers.origin || '';
-  const allowedOrigin = isOriginAllowed(origin) ? origin : process.env.CORS_ORIGIN || '';
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-cache',
     Connection: 'keep-alive',
-    'Access-Control-Allow-Origin': allowedOrigin,
-    'Access-Control-Allow-Headers': 'Cache-Control',
+    ...corsHeaders,
   });
 
   res.write(`data: ${JSON.stringify({ id: `connect-${Date.now()}`, type: 'agent_status', data: { status: 'connected', message: 'SSE connection established' }, timestamp: new Date().toISOString(), clinicId })}\n\n`);
