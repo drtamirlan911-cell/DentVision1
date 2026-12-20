@@ -56,6 +56,17 @@ describe('partner payout, cashier and reconciliation boundaries', () => {
     expect(request).toContain('}, tx)');
   });
 
+  it('lets medical-lab billing.read users inspect direct-order payment status without granting write actions', () => {
+    const detail = between(
+      medicalLabRoutes,
+      "medicalLabLifecycleRouter.get('/orders/:id'",
+      "medicalLabLifecycleRouter.post('/orders/:id/specimens'",
+    );
+    expect(detail).toContain("capabilities.includes('finance.read')");
+    expect(detail).not.toContain("capabilities.includes('finance.manage')\n      ?");
+    expect(detail).toContain('amountMinor: currentPayment.amount.toString()');
+  });
+
   it('keeps dental-lab payout requests and audit atomic, behind effective billing.manage', () => {
     const finance = between(dentalLabRoutes, "labPlatformRouter.get('/finance'", "labPlatformRouter.post('/payouts'");
     const request = between(dentalLabRoutes, "labPlatformRouter.post('/payouts'", "labPlatformRouter.get('/inquiries'");
