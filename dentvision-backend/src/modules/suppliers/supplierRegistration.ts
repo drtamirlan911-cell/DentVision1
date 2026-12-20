@@ -21,14 +21,20 @@ export type SupplierRegistrationParseResult =
   | { ok: true; data: SupplierRegistrationInput }
   | { ok: false; error: string };
 
-const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
+function hasControlCharacters(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code < 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
 
 function optionalText(value: unknown, maxLength: number, field: string): string | undefined {
   if (value == null || value === '') return undefined;
   if (typeof value !== 'string') throw new Error(`${field}: строковое значение недопустимо`);
   const normalized = value.trim();
   if (!normalized) return undefined;
-  if (normalized.length > maxLength || CONTROL_CHARACTERS.test(normalized)) {
+  if (normalized.length > maxLength || hasControlCharacters(normalized)) {
     throw new Error(`${field}: превышена допустимая длина или формат поля`);
   }
   return normalized;
