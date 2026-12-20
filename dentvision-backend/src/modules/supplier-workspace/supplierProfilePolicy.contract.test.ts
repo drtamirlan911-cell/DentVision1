@@ -14,7 +14,7 @@ describe('supplier legal identity edit authorization', () => {
     expect(route).toContain('getChangedSupplierIdentityFields(current, b)');
     expect(route).toContain("current.status !== 'pending'");
     expect(route).toContain("'SUPPLIER_LEGAL_IDENTITY_LOCKED'");
-    expect(route).toContain('select: SUPPLIER_WORKSPACE_PROFILE_SELECT');
+    expect(route).toContain('select: { id: true, status: true, name: true, bin: true, legalAddress: true, contactPerson: true }');
   });
 
   it('keeps contact and operational updates separate from legal identity checks', () => {
