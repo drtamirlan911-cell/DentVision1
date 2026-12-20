@@ -326,13 +326,16 @@ describe('diagnostics route contract', () => {
     expect(detailRoute).toContain('events');
   });
 
-  it('minimizes patient names in the worklist for finance-only partner roles', () => {
+  it('minimizes patient names and finance fields using effective permissions in the worklist', () => {
     const start = source.indexOf("diagnosticsRouter.get('/centers/:id/worklist'");
     const end = source.indexOf("diagnosticsRouter.get('/centers/:centerId/worklist/:referralId'", start);
     const worklistRoute = source.slice(start, end);
-    expect(worklistRoute).toContain('canReadDiagnosticCenterClinicalDetail(roleKeys)');
+    expect(worklistRoute).toContain("hasPartnerScopedPermission(req.user, 'medical.read')");
+    expect(worklistRoute).toContain("hasPartnerScopedPermission(req.user, 'billing.read')");
     expect(worklistRoute).toContain("patientName: 'Пациент'");
-    expect(worklistRoute).toContain('activePartnerRoleKeys(req.user)');
+    expect(worklistRoute).toContain('redactPartnerReferralFinancials');
+    expect(worklistRoute).not.toContain('partnerRoleKeysHavePermission(roleKeys,');
+    expect(worklistRoute).not.toContain('canReadDiagnosticCenterClinicalDetail(roleKeys)');
   });
 
   it('checks the clinical-detail capability before fetching the full referral payload', () => {
