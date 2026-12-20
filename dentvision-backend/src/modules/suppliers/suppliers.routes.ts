@@ -96,7 +96,7 @@ async function ensureSupplierLegalPartner(
 // POST /api/suppliers/register — self-serve, idempotent and transactionally provisioned.
 suppliersRouter.post('/register', async (req: AuthRequest, res) => {
   const parsed = parseSupplierRegistrationInput(req.body);
-  if (!parsed.ok) {
+  if (parsed.ok === false) {
     return res.status(400).json({
       ok: false,
       error: parsed.error,
