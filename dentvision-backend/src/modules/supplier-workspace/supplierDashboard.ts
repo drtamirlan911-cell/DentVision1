@@ -65,12 +65,24 @@ export function projectSupplierAnalyticsForRole<T extends Record<string, unknown
   role?: string | null,
   overrides: ScopedPermissionOverrides = { allowed: [], denied: [] },
 ) {
-  if (canViewSupplierFinance(role, overrides)) return analytics;
-
   const safeAnalytics = { ...analytics };
-  for (const key of ['balanceMinor', 'earnedMinor', 'revenue30', 'currency']) {
-    delete safeAnalytics[key];
+
+  if (!canViewSupplierFinance(role, overrides)) {
+    for (const key of ['balanceMinor', 'earnedMinor', 'revenue30', 'currency']) {
+      delete safeAnalytics[key];
+    }
   }
+
+  // The standalone analytics endpoint carries the same order-derived signals
+  // as the dashboard. Apply the identical orders.read boundary here as well.
+  if (Array.isArray(safeAnalytics.insights)) {
+    safeAnalytics.insights = projectSupplierInsightsForRole(
+      safeAnalytics.insights as SupplierInsight[],
+      role,
+      overrides,
+    );
+  }
+
   return safeAnalytics;
 }
 
