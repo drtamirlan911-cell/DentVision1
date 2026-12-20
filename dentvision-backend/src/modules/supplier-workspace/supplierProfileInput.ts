@@ -80,8 +80,8 @@ export function parseSupplierProfilePatch(input: unknown): SupplierProfileParseR
     } else if (key === 'bin') {
       if (value === null) data.bin = null;
       else {
-        const bin = value.replace(/[\\s-]/g, '');
-        if (!/^\\d{12}$/.test(bin)) return { ok: false, error: 'БИН должен содержать 12 цифр' };
+        const bin = value.replace(/[\s-]/g, '');
+        if (!/^\d{12}$/.test(bin)) return { ok: false, error: 'БИН должен содержать 12 цифр' };
         data.bin = bin;
       }
     } else if (key === 'legalAddress') data.legalAddress = value;
@@ -90,8 +90,8 @@ export function parseSupplierProfilePatch(input: unknown): SupplierProfileParseR
     else if (key === 'phone') {
       if (value === null) data.phone = null;
       else {
-        const phone = value.replace(/[\\s()-]/g, '');
-        if (!/^\\+?\\d{7,15}$/.test(phone)) {
+        const phone = value.replace(/[\s()-]/g, '');
+        if (!/^\+?\d{7,15}$/.test(phone)) {
           return { ok: false, error: 'Укажите корректный телефон с кодом страны' };
         }
         data.phone = phone;
@@ -100,7 +100,7 @@ export function parseSupplierProfilePatch(input: unknown): SupplierProfileParseR
       if (value === null) data.email = null;
       else {
         const email = value.toLowerCase();
-        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(email)) {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
           return { ok: false, error: 'Укажите корректный email' };
         }
         data.email = email;
