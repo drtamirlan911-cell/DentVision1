@@ -50,6 +50,11 @@ export function centerBookingScopeWhere(centerId: string, access: CenterBookingA
 }
 
 /** Uses the effective organization policy, including personal ALLOW/DENY overrides. */
+export function hasCenterBookingClinicalReadAccess(access: Pick<CenterBookingAccess, 'permissions' | 'superAdmin'>): boolean {
+  return Boolean(access.superAdmin)
+    || permissionsSatisfy(new Set(access.permissions), 'diagnostics.read');
+}
+
 export function hasCenterBookingWriteAccess(access: Pick<CenterBookingAccess, 'permissions' | 'superAdmin'>): boolean {
   return Boolean(access.superAdmin)
     || permissionsSatisfy(new Set(access.permissions), 'diagnostics.write');
