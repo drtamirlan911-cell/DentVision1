@@ -22,6 +22,13 @@ describe('WorkspaceSwitcher multi-branch entry flow', () => {
     expect(source).toContain('const targetWorkspace = pendingWorkspace || current')
   })
 
+  it('clears a pending target when the menu is dismissed or navigates to all workspaces', () => {
+    const outsideStart = source.indexOf('const onDoc')
+    const outsideEnd = source.indexOf('const onViewport', outsideStart)
+    expect(source.slice(outsideStart, outsideEnd)).toContain('setPendingWorkspace(null)')
+    expect(source).toContain("setPendingWorkspace(null); navigate('/workspaces')")
+  })
+
   it('shows an explicit offboarding/assignment message when there are no active branches', () => {
     expect(source).toContain('Нет действующих назначений. Обратитесь к администратору организации.')
   })
