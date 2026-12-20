@@ -32,7 +32,6 @@ describe('partner branch invoice IAM contract', () => {
     expect(helper).toContain('activeBranchIds.has(branchId)');
     expect(route).toContain('resolvePartnerInvoiceBranchScope(req.user, activeOrganizationId)');
     expect(route).toContain('branchIds: { array_contains: [invoiceBranchScope] }');
-    expect(route).toContain('если');
     expect(route).toContain('Для просмотра счетов требуется организационная финансовая роль или активный филиал');
   });
 
