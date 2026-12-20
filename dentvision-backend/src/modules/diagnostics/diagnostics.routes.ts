@@ -15,6 +15,7 @@ import { parseTengeToMinor } from '../../lib/money.js';
 import { assertClinicOrgAccess, assertOrgAccess, resolveClinicAccess, resolveOrganizationIdForClinic } from '../../lib/orgContext.js';
 import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js';
 import { permissionAllowedWithOverrides, resolveUserPermissionOverrides, resolveUserPermissions } from '../../lib/resolvePermissions.js';
+import { permissionsSatisfy } from '../../lib/permissions.js';
 import { CLINIC_ROLE_BY_KEY } from '../../lib/clinicRoleAccessRegistry.js';
 import { PARTNER_ROLE_BY_KEY, isPartnerOrganizationOwnerRole } from '../../lib/roleAccessRegistry.js';
 import { resolveClinicAccess as resolveClinicSubscriptionAccess } from '../billing/planEntitlements.js';
@@ -28,7 +29,7 @@ import { parseDicomPart10Metadata } from './dicomMetadata.js';
 import { listSettlements, paySettlement, type SettlementOwnerType } from './settlement.service.js';
 import { resolveActivePartnerSettlementScope, resolveSettlementPaymentPublicError, settlementBelongsToActiveScope } from './settlementAccess.js';
 import { canManageDiagnosticCenterCatalogRoleKeys, canManageDiagnosticCenterTeamRoleKeys, resolveDiagnosticCenterTeamBranchId } from './diagnosticCenterTeamAccess.js';
-import { resolveCenterBookingAccess, hasCenterBookingStaffWriteAccess, hasCenterBookingClinicalReadAccess, hasCenterBookingFinanceManageAccess } from '../public/diagnosticCenterBookingAccess.js';
+import { resolveCenterBookingAccess, hasCenterBookingStaffWriteAccess, hasCenterBookingClinicalReadAccess, hasCenterBookingFinanceManageAccess, hasCenterBookingWriteAccess } from '../public/diagnosticCenterBookingAccess.js';
 
 const diagnosticRegistrationLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
@@ -549,7 +550,7 @@ async function hasDiagnosticCenterPermission(
 ): Promise<boolean> {
   if (!user || !centerId) return false;
   const access = await resolveCenterBookingAccess(user, centerId);
-  return Boolean(access && (access.permissions.includes(permission) || access.permissions.includes('*')));
+  return Boolean(access && permissionsSatisfy(new Set(access.permissions), permission));
 }
 
 /**
