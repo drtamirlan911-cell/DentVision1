@@ -19,6 +19,7 @@ import { writeAuditLog } from '../compliance/audit.service.js';
 import { safeErrorKind } from '../../lib/safeError.js';
 import { isPartnerOrganizationOwnerRole } from '../../lib/roleAccessRegistry.js';
 import { resolveUserPermissionPolicy } from '../../lib/resolvePermissions.js';
+import { permissionsSatisfy } from '../../lib/permissions.js';
 import { canLabManageFinance, canLabManageShipment, canLabMemberChangeStatus, canLabMemberReadOrders, canLabReadFinance, isDentalLabWorkspaceOrganizationSettings, isLabLogisticsRole, isLabManagerRole, isLabOrganizationWideRole, isLabQualityRole, labMemberOrderReadScope, resolveLabActiveBranchIds, validateLabQualityControl, validateLabRemakeDecision } from './labPlatform.authorization.js';
 import { isLabCoordinatorRole, isLabTechnicianRole, dentalLabInquiryBranchScope } from './labPlatform.authorization.js';
 import { isDentalLabInquiryTransitionAllowed, isPublishedDentalLabSettings } from './dentalLabPublicIntake.js';
@@ -124,7 +125,29 @@ async function resolveLab(req: AuthRequest) {
     where: { labId, userId: user.id },
     include: { lab: true },
   });
-  return membership || null;
+  if (!membership) return null;
+
+  // Keep the legacy membership for vertical-specific production workflow
+  // semantics, but attach the current organization-scoped IAM policy. Every
+  // read/write/finance route can then enforce a personal DENY without relying
+  // only on a possibly stale LaboratoryMember.role string.
+  const permissionPolicy = await resolveUserPermissionPolicy(user.id, organizationId);
+  return {
+    ...membership,
+    organizationId,
+    effectivePermissions: permissionPolicy.permissions,
+    deniedPermissions: permissionPolicy.denied,
+  };
+}
+
+function hasLabPermission(
+  membership: { effectivePermissions?: readonly string[]; deniedPermissions?: readonly string[] } | null | undefined,
+  requiredPermission: string,
+): boolean {
+  if (!membership) return false;
+  const permissions = new Set((membership.effectivePermissions || []).map((key) => String(key || '').trim()));
+  const denied = new Set((membership.deniedPermissions || []).map((key) => String(key || '').trim()));
+  return !denied.has(requiredPermission) && permissionsSatisfy(permissions, requiredPermission);
 }
 
 function metaOf(files: unknown): LabMeta {
@@ -895,8 +918,8 @@ labPlatformRouter.get('/dashboard', async (req: AuthRequest, res) => {
 labPlatformRouter.get('/finance', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !canLabReadFinance(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Финансовая аналитика доступна организации и назначенной финансовой роли лаборатории' } satisfies ApiResponse);
+    if (!membership || !canLabReadFinance(membership.role) || !hasLabPermission(membership, 'billing.read')) {
+      return res.status(403).json({ ok: false, error: 'Финансовая аналитика доступна только при эффективном праве billing.read в активной лаборатории' } satisfies ApiResponse);
     }
     const wallet = await getOrCreateWallet('PARTNER', membership.labId);
     const [available, payouts, economics] = await Promise.all([
@@ -914,7 +937,7 @@ labPlatformRouter.get('/finance', async (req: AuthRequest, res) => {
       data: serializeBigInt({
         wallet,
         availableBalanceMinor: available,
-        canRequestPayout: canLabManageFinance(membership.role),
+        canRequestPayout: canLabManageFinance(membership.role) && hasLabPermission(membership, 'billing.manage'),
         payouts,
         economics: {
           period: economics.period,
@@ -933,8 +956,8 @@ labPlatformRouter.get('/finance', async (req: AuthRequest, res) => {
 labPlatformRouter.post('/payouts', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !canLabManageFinance(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Запрос выплаты доступен только владельцу или назначенной финансовой роли с billing.manage' } satisfies ApiResponse);
+    if (!membership || !canLabManageFinance(membership.role) || !hasLabPermission(membership, 'billing.manage')) {
+      return res.status(403).json({ ok: false, error: 'Запрос выплаты требует эффективного права billing.manage в активной лаборатории' } satisfies ApiResponse);
     }
     const rawAmount = req.body?.amount;
     if (typeof rawAmount !== 'string' && typeof rawAmount !== 'number') {
@@ -1140,8 +1163,8 @@ labPlatformRouter.patch('/inquiries/:id', async (req: AuthRequest, res) => {
 labPlatformRouter.get('/direct-orders', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !canLabMemberReadOrders(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Нет доступа к производственной очереди лаборатории' } satisfies ApiResponse);
+    if (!membership || !canLabMemberReadOrders(membership.role) || !hasLabPermission(membership, 'lab.read')) {
+      return res.status(403).json({ ok: false, error: 'Производственная очередь требует эффективного права lab.read в активной лаборатории' } satisfies ApiResponse);
     }
     const scope = resolveDentalLabDirectOrderReadScope({
       role: membership.role, labId: membership.labId, userId: req.user!.id, branchIds: activeLabBranchIdsForRequest(req),
@@ -1205,7 +1228,9 @@ labPlatformRouter.get('/direct-orders', async (req: AuthRequest, res) => {
 labPlatformRouter.patch('/direct-orders/:id/status', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership) return res.status(403).json({ ok: false, error: 'Нет доступа к лаборатории' } satisfies ApiResponse);
+    if (!membership || !hasLabPermission(membership, 'lab.write')) {
+      return res.status(403).json({ ok: false, error: 'Изменение B2B-заказа требует эффективного права lab.write в активной лаборатории' } satisfies ApiResponse);
+    }
     const scope = resolveDentalLabDirectOrderReadScope({
       role: membership.role, labId: membership.labId, userId: req.user!.id, branchIds: activeLabBranchIdsForRequest(req),
     });
@@ -1264,8 +1289,9 @@ labPlatformRouter.patch('/direct-orders/:id/status', async (req: AuthRequest, re
 labPlatformRouter.patch('/direct-orders/:id/technician', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !isLabManagerRole(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Назначать техника может только руководитель лаборатории' } satisfies ApiResponse);
+    if (!membership || !isLabManagerRole(membership.role)
+      || !hasLabPermission(membership, 'lab.write')) {
+      return res.status(403).json({ ok: false, error: 'Назначение техника требует руководящей роли и эффективного права lab.write' } satisfies ApiResponse);
     }
     const scope = resolveDentalLabDirectOrderReadScope({
       role: membership.role, labId: membership.labId, userId: req.user!.id, branchIds: activeLabBranchIdsForRequest(req),
