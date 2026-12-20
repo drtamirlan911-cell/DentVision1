@@ -389,8 +389,8 @@ labPlatformRouter.get('/available-laboratories/:id/services', requirePermission(
 labPlatformRouter.get('/services', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !isLabOrganizationWideRole(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Общий каталог услуг и цены доступны только ролям уровня всей лаборатории' } satisfies ApiResponse);
+    if (!membership || !isLabOrganizationWideRole(membership.role) || !hasLabPermission(membership, 'lab.read')) {
+      return res.status(403).json({ ok: false, error: 'Каталог услуг доступен только организации с эффективным правом lab.read' } satisfies ApiResponse);
     }
     const services = await prisma.dentalLabService.findMany({
       where: { labId: membership.labId },
@@ -405,8 +405,8 @@ labPlatformRouter.get('/services', async (req: AuthRequest, res) => {
 labPlatformRouter.post('/services', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !isLabOrganizationWideRole(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Общий каталог услуг управляется на уровне всей лаборатории' } satisfies ApiResponse);
+    if (!membership || !isLabOrganizationWideRole(membership.role) || !hasLabPermission(membership, 'lab.write')) {
+      return res.status(403).json({ ok: false, error: 'Изменение каталога услуг требует эффективного права lab.write' } satisfies ApiResponse);
     }
     const data = parseDentalLabService(req.body);
     if (!data) return res.status(400).json({ ok: false, error: 'Проверьте код, название, категорию, цену и срок выполнения услуги' } satisfies ApiResponse);
@@ -423,8 +423,8 @@ labPlatformRouter.post('/services', async (req: AuthRequest, res) => {
 labPlatformRouter.patch('/services/:id', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !isLabOrganizationWideRole(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Изменять общий каталог и цены может только организация-wide роль лаборатории' } satisfies ApiResponse);
+    if (!membership || !isLabOrganizationWideRole(membership.role) || !hasLabPermission(membership, 'lab.write')) {
+      return res.status(403).json({ ok: false, error: 'Изменение каталога услуг требует эффективного права lab.write' } satisfies ApiResponse);
     }
     const patch = parseDentalLabService(req.body, true);
     if (!patch || Object.keys(patch).length === 0) {
@@ -462,10 +462,11 @@ function validMaterialNote(value: unknown): string | null {
 labPlatformRouter.get('/materials', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !canReadDentalLabMaterials(membership.role) || isLabLogisticsRole(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Материалы доступны производственным и управляющим ролям лаборатории' } satisfies ApiResponse);
+    if (!membership || !canReadDentalLabMaterials(membership.role) || isLabLogisticsRole(membership.role) || !hasLabPermission(membership, 'lab.read')) {
+      return res.status(403).json({ ok: false, error: 'Материалы доступны производственным ролям с эффективным правом lab.read' } satisfies ApiResponse);
     }
     const manager = isLabOrganizationWideRole(membership.role);
+    const canReadMaterialCosts = isLabManagerRole(membership.role) && hasLabPermission(membership, 'billing.read');
     const now = new Date();
     const [materials, stockRows] = await Promise.all([
       prisma.dentalLabMaterial.findMany({
@@ -509,7 +510,7 @@ labPlatformRouter.get('/materials', async (req: AuthRequest, res) => {
           supplierLotNumber: lot.supplierLotNumber,
           remainingQuantityMilli: lot.remainingQuantityMilli.toString(),
           receivedQuantityMilli: lot.receivedQuantityMilli.toString(),
-          ...(manager ? { unitCostMinor: lot.unitCostMinor.toString(), currency: lot.currency } : {}),
+          ...(canReadMaterialCosts ? { unitCostMinor: lot.unitCostMinor.toString(), currency: lot.currency } : {}),
           receivedAt: lot.receivedAt,
           expiresAt: lot.expiresAt,
           expired: Boolean(lot.expiresAt && lot.expiresAt.getTime() <= nowMillis),
@@ -528,8 +529,8 @@ labPlatformRouter.get('/materials', async (req: AuthRequest, res) => {
 labPlatformRouter.post('/materials', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !isLabOrganizationWideRole(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Общий склад материалов управляется на уровне всей лаборатории' } satisfies ApiResponse);
+    if (!membership || !isLabOrganizationWideRole(membership.role) || !hasLabPermission(membership, 'lab.write')) {
+      return res.status(403).json({ ok: false, error: 'Изменение общего склада требует эффективного права lab.write' } satisfies ApiResponse);
     }
     const draft = parseDentalLabMaterialDraft(req.body);
     if (!draft) return res.status(400).json({ ok: false, error: 'Проверьте код, название, категорию, единицу и минимальный остаток материала' } satisfies ApiResponse);
@@ -557,8 +558,8 @@ labPlatformRouter.post('/materials', async (req: AuthRequest, res) => {
 labPlatformRouter.post('/materials/:id/lots', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !isLabOrganizationWideRole(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Приход в общий склад доступен только организации-wide роли лаборатории' } satisfies ApiResponse);
+    if (!membership || !isLabOrganizationWideRole(membership.role) || !hasLabPermission(membership, 'lab.write')) {
+      return res.status(403).json({ ok: false, error: 'Приход в общий склад требует эффективного права lab.write' } satisfies ApiResponse);
     }
     const materialId = String(req.params.id || '');
     const lotNumber = String(req.body?.lotNumber || '').trim();
@@ -639,8 +640,8 @@ labPlatformRouter.post('/materials/:id/lots', async (req: AuthRequest, res) => {
 labPlatformRouter.get('/orders/:id/material-consumptions', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !canReadDentalLabMaterials(membership.role) || isLabLogisticsRole(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Нет доступа к учёту материалов заказа' } satisfies ApiResponse);
+    if (!membership || !canReadDentalLabMaterials(membership.role) || isLabLogisticsRole(membership.role) || !hasLabPermission(membership, 'lab.read')) {
+      return res.status(403).json({ ok: false, error: 'История материалов требует эффективного права lab.read' } satisfies ApiResponse);
     }
     const readScope = labMemberOrderReadScope({
       role: membership.role,
@@ -664,13 +665,13 @@ labPlatformRouter.get('/orders/:id/material-consumptions', async (req: AuthReque
       },
       orderBy: { consumedAt: 'asc' },
     });
-    const manager = isLabManagerRole(membership.role);
+    const canReadMaterialCosts = isLabManagerRole(membership.role) && hasLabPermission(membership, 'billing.read');
     const data = rows.map((row) => ({
       id: row.id,
       material: row.material,
       lot: row.lot,
       quantityMilli: row.quantityMilli.toString(),
-      ...(manager ? {
+      ...(canReadMaterialCosts ? {
         unitCostMinorSnapshot: row.unitCostMinorSnapshot.toString(),
         totalCostMinorSnapshot: row.totalCostMinorSnapshot.toString(),
       } : {}),
@@ -691,8 +692,8 @@ labPlatformRouter.get('/orders/:id/material-consumptions', async (req: AuthReque
 labPlatformRouter.post('/orders/:id/material-consumptions', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || (!isLabOrganizationWideRole(membership.role) && !isLabTechnicianRole(membership.role))) {
-      return res.status(403).json({ ok: false, error: 'Списание материалов доступно менеджеру или производственному технику лаборатории' } satisfies ApiResponse);
+    if (!membership || (!isLabOrganizationWideRole(membership.role) && !isLabTechnicianRole(membership.role)) || !hasLabPermission(membership, 'lab.write')) {
+      return res.status(403).json({ ok: false, error: 'Списание материалов требует производственной роли и эффективного права lab.write' } satisfies ApiResponse);
     }
     const orderId = String(req.params.id || '');
     const materialId = String(req.body?.materialId || '');
@@ -834,8 +835,8 @@ labPlatformRouter.post('/orders/:id/material-consumptions', async (req: AuthRequ
 labPlatformRouter.post('/orders/:id/material-consumptions/:consumptionId/reversal', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !isLabOrganizationWideRole(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Корректировать общий склад может только организация-wide роль лаборатории' } satisfies ApiResponse);
+    if (!membership || !isLabOrganizationWideRole(membership.role) || !hasLabPermission(membership, 'lab.write')) {
+      return res.status(403).json({ ok: false, error: 'Возврат списания требует эффективного права lab.write' } satisfies ApiResponse);
     }
     const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
     if (reason.length < 10 || reason.length > 2000) {
@@ -900,8 +901,10 @@ labPlatformRouter.post('/orders/:id/material-consumptions/:consumptionId/reversa
 labPlatformRouter.get('/dashboard', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || (!canLabMemberReadOrders(membership.role) && !canLabManageFinance(membership.role))) return res.status(403).json({ ok: false, error: 'Нет доступа к кабинету лаборатории' } satisfies ApiResponse);
-    if (!canLabMemberReadOrders(membership.role)) {
+    const canReadOperations = Boolean(membership && canLabMemberReadOrders(membership.role) && hasLabPermission(membership, 'lab.read'));
+    const canReadFinance = Boolean(membership && canLabReadFinance(membership.role) && hasLabPermission(membership, 'billing.read'));
+    if (!membership || (!canReadOperations && !canReadFinance)) return res.status(403).json({ ok: false, error: 'Нет доступа к кабинету лаборатории' } satisfies ApiResponse);
+    if (!canReadOperations) {
       return res.json({ ok: true, data: { lab: membership.lab, membershipRole: membership.role, totals: { all: 0, active: 0, dueSoon: 0, overdue: 0 }, byStatus: {}, priority: [] } } satisfies ApiResponse);
     }
     const orders = await ordersForLab(membership.labId, membership.role, req.user!.id, undefined, activeLabBranchIdsForRequest(req));
@@ -1341,7 +1344,7 @@ labPlatformRouter.patch('/direct-orders/:id/technician', async (req: AuthRequest
 labPlatformRouter.get('/orders', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !canLabMemberReadOrders(membership.role)) return res.status(403).json({ ok: false, error: 'Нет доступа к кабинету лаборатории' } satisfies ApiResponse);
+    if (!membership || !canLabMemberReadOrders(membership.role) || !hasLabPermission(membership, 'lab.read')) return res.status(403).json({ ok: false, error: 'Заказы и история требуют эффективного права lab.read' } satisfies ApiResponse);
     const status = req.query.status ? String(req.query.status) : undefined;
     const orders = await ordersForLab(membership.labId, membership.role, req.user!.id, status, activeLabBranchIdsForRequest(req));
     if (!orders) return res.status(403).json({ ok: false, error: 'Нет доступа к производственной очереди' } satisfies ApiResponse);
@@ -1352,7 +1355,7 @@ labPlatformRouter.get('/orders', async (req: AuthRequest, res) => {
 labPlatformRouter.get('/orders/:id/lifecycle', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !canLabMemberReadOrders(membership.role)) return res.status(403).json({ ok: false, error: 'Нет доступа к кабинету лаборатории' } satisfies ApiResponse);
+    if (!membership || !canLabMemberReadOrders(membership.role) || !hasLabPermission(membership, 'lab.read')) return res.status(403).json({ ok: false, error: 'Заказы и история требуют эффективного права lab.read' } satisfies ApiResponse);
     const readScope = labMemberOrderReadScope({ role: membership.role, userId: req.user!.id, labId: membership.labId, branchIds: activeLabBranchIdsForRequest(req) });
     if (!readScope) return res.status(403).json({ ok: false, error: 'Нет доступа к истории производственных работ' } satisfies ApiResponse);
     const existing = await prisma.labOrder.findFirst({
@@ -1375,7 +1378,7 @@ labPlatformRouter.get('/orders/:id/lifecycle', async (req: AuthRequest, res) => 
 labPlatformRouter.patch('/orders/:id/status', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership) return res.status(403).json({ ok: false, error: 'Нет доступа к кабинету лаборатории' } satisfies ApiResponse);
+    if (!membership || !hasLabPermission(membership, 'lab.write')) return res.status(403).json({ ok: false, error: 'Изменение этапа заказа требует эффективного права lab.write' } satisfies ApiResponse);
     const next = String(req.body?.status || '');
     const orderScope = labOrderScopeForMember(membership.role, req.user!.id, membership.labId, activeLabBranchIdsForRequest(req));
     if (!orderScope) return res.status(403).json({ ok: false, error: 'Нет доступа к заказам назначенного филиала' } satisfies ApiResponse);
@@ -1424,8 +1427,8 @@ function isSecureLabEvidenceUrl(value: unknown): boolean {
 labPlatformRouter.post('/orders/:id/shipment', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !canLabManageShipment(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Регистрировать отгрузку могут владелец, менеджер или сотрудник логистики лаборатории' } satisfies ApiResponse);
+    if (!membership || !canLabManageShipment(membership.role) || !hasLabPermission(membership, 'lab.write')) {
+      return res.status(403).json({ ok: false, error: 'Отгрузка требует профильной роли и эффективного права lab.write' } satisfies ApiResponse);
     }
     const orderScope = labOrderScopeForMember(membership.role, req.user!.id, membership.labId, activeLabBranchIdsForRequest(req));
     if (!orderScope) return res.status(403).json({ ok: false, error: 'Нет доступа к заказам назначенного филиала' } satisfies ApiResponse);
@@ -1515,8 +1518,8 @@ labPlatformRouter.post('/orders/:id/shipment', async (req: AuthRequest, res) => 
 labPlatformRouter.post('/orders/:id/shipment/delivery-confirmation', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !canLabManageShipment(membership.role)) {
-      return res.status(403).json({ ok: false, error: 'Подтверждать вручение может владелец, менеджер или сотрудник логистики лаборатории' } satisfies ApiResponse);
+    if (!membership || !canLabManageShipment(membership.role) || !hasLabPermission(membership, 'lab.write')) {
+      return res.status(403).json({ ok: false, error: 'Подтверждение вручения требует профильной роли и эффективного права lab.write' } satisfies ApiResponse);
     }
     const orderScope = labOrderScopeForMember(membership.role, req.user!.id, membership.labId, activeLabBranchIdsForRequest(req));
     if (!orderScope) return res.status(403).json({ ok: false, error: 'Нет доступа к заказам назначенного филиала' } satisfies ApiResponse);
@@ -1598,7 +1601,7 @@ labPlatformRouter.patch('/orders/:id/technician', async (req: AuthRequest, res) 
   try {
     const membership = await resolveLab(req);
     if (!membership) return res.status(403).json({ ok: false, error: 'Нет доступа к кабинету лаборатории' } satisfies ApiResponse);
-    if (!isLabManagerRole(membership.role)) return res.status(403).json({ ok: false, error: 'Назначать техников может только владелец или менеджер лаборатории' } satisfies ApiResponse);
+    if (!isLabManagerRole(membership.role) || !hasLabPermission(membership, 'lab.write')) return res.status(403).json({ ok: false, error: 'Назначение техника требует руководящей роли и эффективного права lab.write' } satisfies ApiResponse);
     const technicianId = req.body?.technicianId ? String(req.body.technicianId) : null;
     const orderScope = labOrderScopeForMember(membership.role, req.user!.id, membership.labId, activeLabBranchIdsForRequest(req));
     if (!orderScope) return res.status(403).json({ ok: false, error: 'Нет доступа к заказам назначенного филиала' } satisfies ApiResponse);
@@ -1636,7 +1639,7 @@ labPlatformRouter.patch('/orders/:id/qc', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
     if (!membership) return res.status(403).json({ ok: false, error: 'Нет доступа к кабинету лаборатории' } satisfies ApiResponse);
-    if (!isLabManagerRole(membership.role) && !isLabQualityRole(membership.role)) return res.status(403).json({ ok: false, error: 'Подтверждать QC может только владелец, менеджер или специалист качества лаборатории' } satisfies ApiResponse);
+    if ((!isLabManagerRole(membership.role) && !isLabQualityRole(membership.role)) || !hasLabPermission(membership, 'lab.write')) return res.status(403).json({ ok: false, error: 'QC требует профильной роли и эффективного права lab.write' } satisfies ApiResponse);
     const orderScope = labOrderScopeForMember(membership.role, req.user!.id, membership.labId, activeLabBranchIdsForRequest(req));
     if (!orderScope) return res.status(403).json({ ok: false, error: 'Нет доступа к заказам назначенного филиала' } satisfies ApiResponse);
     const submission = validateLabQualityControl(req.body?.checks, req.body?.note);
@@ -1691,7 +1694,7 @@ labPlatformRouter.patch('/orders/:id/remake-request', async (req: AuthRequest, r
   try {
     const membership = await resolveLab(req);
     if (!membership) return res.status(403).json({ ok: false, error: 'Нет доступа к кабинету лаборатории' } satisfies ApiResponse);
-    if (!isLabManagerRole(membership.role)) return res.status(403).json({ ok: false, error: 'Решать запросы переделки может только владелец или менеджер лаборатории' } satisfies ApiResponse);
+    if (!isLabManagerRole(membership.role) || !hasLabPermission(membership, 'lab.write')) return res.status(403).json({ ok: false, error: 'Решение по переделке требует руководящей роли и эффективного права lab.write' } satisfies ApiResponse);
     const decision = validateLabRemakeDecision(req.body?.decision, req.body?.note);
     if (!decision) return res.status(400).json({ ok: false, error: 'Выберите решение; при отклонении укажите причину от 5 до 2000 символов' } satisfies ApiResponse);
     const orderScope = labOrderScopeForMember(membership.role, req.user!.id, membership.labId, activeLabBranchIdsForRequest(req));
@@ -1772,7 +1775,7 @@ labPlatformRouter.post('/orders/:id/invoice', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
     if (!membership) return res.status(403).json({ ok: false, error: 'Нет доступа к кабинету лаборатории' } satisfies ApiResponse);
-    if (!canLabManageFinance(membership.role)) return res.status(403).json({ ok: false, error: 'Выставлять счета может только владелец или финансовый сотрудник с billing.manage' } satisfies ApiResponse);
+    if (!canLabManageFinance(membership.role) || !hasLabPermission(membership, 'billing.manage')) return res.status(403).json({ ok: false, error: 'Выставление счёта требует финансовой роли и эффективного права billing.manage' } satisfies ApiResponse);
     const invoiceOrderScope = labOrderScopeForMember(
       membership.role, req.user!.id, membership.labId, activeLabBranchIdsForRequest(req),
     ) || (canLabManageFinance(membership.role)
