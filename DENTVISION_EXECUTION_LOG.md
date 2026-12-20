@@ -3910,3 +3910,16 @@ PR #372 / `audit/commercial-readiness-20261219`.
 - The settlement payment-request audit event is now idempotent across retries/concurrency, using a unique deterministic IdempotencyRecord key and transactional audit write. Non-unique persistence failures still surface as safe 500.
 - Added E2E tenant isolation: center owner sees own CENTER settlement only, cannot widen scope by query parameters, and cannot issue a payment link for a LAB settlement from another organization (404). Asserts no Payment/settlement-payment reservation was created; synthetic rows are cleaned.
 - No real Kaspi gateway call, production payment or partner settlement was performed.
+
+
+## 2026-12-20 — Supplier workspace insight privacy and seller-scoped demand aggregation
+
+PR #372 / branch `audit/commercial-readiness-20261219`.
+
+- Found that order-derived supplier insights (demand growth and open returns/disputes) were returned to every active supplier member without requiring effective `orders.read`; this affected both the standalone insights endpoint and dashboard-embedded insights.
+- Added a shared server-side insight projection. Catalogue-only sellers retain stock, price, rating and promotion recommendations; demand and open-return signals require `orders.read`. Effective organization-scoped ALLOW/DENY overrides are respected, with DENY precedence.
+- Replaced the demand calculation's broad date-only order reads with supplier-scoped candidate selection based on persisted order-line seller identity, preserving the existing legacy ownership fallback. The candidate query is bounded to the 28-day comparison window and deliberately omits the 200-order dashboard limit.
+- ORM demand reads select only order items, creation time and the legacy supplier owner; buyer and clinic identity fields are not selected. Individual lines are rechecked against seller snapshot/order owner before their quantities contribute to a supplier's metrics.
+- Added regression coverage for role projection, dashboard projection, endpoint wiring, date-window query options and removal of the broad date-only order reads.
+- Source changes committed as `3da2e72f4cc57b32aa9d03f9aee3065842b07822`; tests and CI have intentionally not been run yet, in accordance with the current implementation block.
+- RB-035 remains OPEN; this is a focused source-level hardening, not certification of the full role/tenant/branch/session/mutation matrix. No production/staging data, PHI, payment provider, deployment or main-branch write was involved.

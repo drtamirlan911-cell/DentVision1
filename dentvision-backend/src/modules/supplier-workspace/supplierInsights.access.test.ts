@@ -83,6 +83,7 @@ describe('supplier insight access boundary', () => {
     expect(start).toBeGreaterThanOrEqual(0);
     expect(insightBuilder).toContain('buildSupplierOrderCandidatesQuery(supplierId, productIds, {');
     expect(insightBuilder).toContain('select: { items: true, createdAt: true, supplierId: true }');
-    expect(insightBuilder).not.toContain('prisma.order.findMany({\n    where: { createdAt');
+    expect(insightBuilder).not.toContain('where: { createdAt: { gte: recentFrom } }');
+    expect(insightBuilder).not.toContain('where: { createdAt: { gte: prevFrom, lt: prevTo } }');
   });
 });
