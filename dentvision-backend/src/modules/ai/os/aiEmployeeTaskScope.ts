@@ -40,6 +40,7 @@ type ActiveOrganization = {
 
 export type ActivePerson = {
   id: string;
+  userId: string | null;
   personType: string;
   originalId: string | null;
   personRoles: Array<{ role: { key: string } }>;
@@ -121,6 +122,7 @@ export async function resolveAiEmployeeTaskScope(user: AuthUser): Promise<AiEmpl
       where: { userId: user.id, organizationId: organization.id },
       select: {
         id: true,
+        userId: true,
         personType: true,
         originalId: true,
         personRoles: {
