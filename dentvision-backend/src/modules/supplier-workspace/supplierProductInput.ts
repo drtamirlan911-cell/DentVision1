@@ -22,7 +22,7 @@ export type SupplierProductParseResult<T extends SupplierProductWriteData = Supp
   | { ok: true; data: T }
   | { ok: false; error: string };
 
-const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f];
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
 const MAX_PRISMA_INT = 2_147_483_647;
 const MAX_PRODUCT_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_PRODUCT_IMAGE_URL_LENGTH = 2_000;
