@@ -147,7 +147,7 @@ describe('diagnostics route contract', () => {
     const readHelperEnd = source.indexOf('async function resolveLaboratoryCashierReferralIds', readHelperStart);
     expect(source.slice(readHelperStart, readHelperEnd)).toContain("hasPartnerScopedPermission(user, 'billing.read')");
     expect(readRoute).toContain('canRequestPayment: await canManagePartnerSettlement(req.user)');
-    expect(readRoute).not.toContain('canManagePartnerSettlement(req.user)))');
+    expect(readRoute).toContain('canReadSettlements');
     expect(payRoute).toContain('canManagePartnerSettlement(req.user)');
     expect(source).toContain("hasOrganizationFinanceRole && hasPartnerScopedPermission(user, 'billing.manage')");
   });
