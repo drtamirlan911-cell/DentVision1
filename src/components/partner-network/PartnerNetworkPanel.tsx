@@ -112,7 +112,7 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
     onError: (error: any) => setNotice(error?.message || 'Не удалось изменить статус связи.'),
   })
 
-  const connections = connectionsQuery.data || []
+  const connections = useMemo(() => connectionsQuery.data ?? [], [connectionsQuery.data])
   const existingPartnerIds = useMemo(
     () => new Set(connections.map((item: any) => item.partner?.id).filter(Boolean)),
     [connections],
@@ -122,7 +122,7 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
     [connections],
   )
   const clinicDirectory = clinicDirectoryQuery.data || []
-  const locations = directoryQuery.data || []
+  const locations = useMemo(() => directoryQuery.data ?? [], [directoryQuery.data])
   const groupedLocations = useMemo(() => {
     const groups = new Map<string, any>()
     for (const row of locations) {

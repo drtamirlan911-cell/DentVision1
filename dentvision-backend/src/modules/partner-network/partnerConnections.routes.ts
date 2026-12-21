@@ -6,13 +6,13 @@ import { permissionsSatisfy } from '../../lib/permissions.js';
 import { uid } from '../../lib/helpers.js';
 import { auditFromReq } from '../compliance/audit.service.js';
 import { safeErrorKind } from '../../lib/safeError.js';
-import { canTransitionPartnerConnection, isSupportedPartnerPair, parsePartnerConnectionScopes } from './partnerConnectionPolicy.js';
+import { PARTNER_PROVIDER_ORGANIZATION_TYPES, canTransitionPartnerConnection, isSupportedPartnerPair, parsePartnerConnectionScopes } from './partnerConnectionPolicy.js';
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
 
 export const partnerConnectionsRouter = Router();
 partnerConnectionsRouter.use(authenticate);
 
-const CONNECTION_ORGANIZATION_TYPES = ['CLINIC', ...PARTNER_TYPES] as const;
+const CONNECTION_ORGANIZATION_TYPES = ['CLINIC', ...PARTNER_PROVIDER_ORGANIZATION_TYPES] as const;
 
 type OrganizationSummary = {
   id: string;
@@ -313,12 +313,6 @@ partnerConnectionsRouter.post('/:id/decision', async (req: AuthRequest, res) => 
         },
       });
       if (update.count !== 1) return false;
-      if (nextStatus === 'TERMINATED') {
-        await tx.partnerConnectionScopeProposal.updateMany({
-          where: { connectionId: current.id, status: 'PENDING' },
-          data: { status: 'SUPERSEDED', decidedAt: new Date() },
-        });
-      }
       await tx.partnerConnectionEvent.create({
         data: {
           id: uid(),
@@ -409,11 +403,11 @@ partnerConnectionsRouter.post('/:id/status', async (req: AuthRequest, res) => {
 partnerConnectionsRouter.post('/:id/scopes/propose', async (req: AuthRequest, res) => {
   const actorOrganizationId = String(req.body?.organizationId || '').trim();
   const parsedScopes = parsePartnerConnectionScopes(req.body?.scopes);
-  if (!actorOrganizationId || !parsedScopes.ok) {
-    return res.status(400).json({
-      ok: false,
-      error: !actorOrganizationId ? 'organizationId обязателен' : parsedScopes.error,
-    } satisfies ApiResponse);
+  if (!actorOrganizationId) {
+    return res.status(400).json({ ok: false, error: 'organizationId обязателен' } satisfies ApiResponse);
+  }
+  if (parsedScopes.ok === false) {
+    return res.status(400).json({ ok: false, error: parsedScopes.error } satisfies ApiResponse);
   }
   const normalized = parsedScopes.scopes;
   try {

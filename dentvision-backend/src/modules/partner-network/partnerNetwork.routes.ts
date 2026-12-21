@@ -335,7 +335,7 @@ partnerNetworkRouter.get('/clinic-directory', async (req: AuthRequest, res) => {
         city: (organization.originalId && cityByClinicId.get(organization.originalId)) || organization.branches[0]?.city || null,
         branches: organization.branches.map((branch) => ({ id: branch.id, name: branch.name, city: branch.city })),
       }));
-    return res.json({ ok: true, data: result, meta: { count: result.length, limit: 200 } } satisfies ApiResponse);
+    return res.json({ ok: true, data: result, meta: { count: result.length, limit: 200 } } satisfies ApiResponse & { meta: { count: number; limit: number } });
   } catch (error) {
     console.error('[partner-network] clinic directory', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось загрузить каталог клиник' } satisfies ApiResponse);
