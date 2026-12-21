@@ -629,8 +629,9 @@ describe('partner economics transparency read model', () => {
     expect(result.totals.contributionMarginMinor).toBe(65_000n);
     expect(result.rows[0].economicsVersion).toBe(1);
     expect(result.rows[0].branchId).toBe('branch-1');
-    expect(result.rows[0].payoutStatus).toBe('approved');
-    expect(result.rows[0].payoutAmountMinor).toBe(930_000n);
+    // Organization-level payouts are deliberately suppressed in branch reports.
+    expect(result.rows[0].payoutStatus).toBeNull();
+    expect(result.rows[0].payoutAmountMinor).toBeNull();
   });
 
   it('intersects partner and branch filters and suppresses organization-level payouts in branch reports', async () => {
