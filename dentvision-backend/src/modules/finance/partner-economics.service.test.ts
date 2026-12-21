@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculatePartnerEconomics, buildPartnerEconomicsDashboard, canonicalPartnerEconomicsRules, getPartnerEconomicsTransparency, reconcilePartnerEconomics, recordPartnerEconomics } from './partner-economics.service.js';
+import { calculatePartnerEconomics, buildPartnerEconomicsDashboard, canonicalPartnerEconomicsRules, getPartnerEconomicsTransparency, reconcilePartnerEconomics, recordPartnerEconomics, monthlyPartnerGmv } from './partner-economics.service.js';
 
 const [diagnostic, analysis, dentalLab] = canonicalPartnerEconomicsRules();
 
@@ -21,6 +21,37 @@ const base = {
   refundReserveMinor: 0n,
   taxMinor: 0n,
 };
+
+describe('monthly partner GMV after refunds', () => {
+  it('subtracts current-month refund reversals before the next tier is selected', async () => {
+    const tx = {
+      transaction: {
+        findMany: async () => [
+          { type: 'partner_economics', amount: 100_000_000n, meta: { partnerId: 'lab-1' } },
+          { type: 'partner_refund', amount: 20_000_000n, meta: { partnerId: 'lab-1' } },
+          { type: 'partner_economics', amount: 10_000_000n, meta: { partnerId: 'lab-2' } },
+        ],
+      },
+    } as any;
+
+    const result = await monthlyPartnerGmv('DENTAL_LAB', 'lab-1', new Date('2026-12-21T00:00:00.000Z'), tx);
+    expect(result).toBe(80_000_000n);
+  });
+
+  it('does not allow net GMV to become negative after refunds', async () => {
+    const tx = {
+      transaction: {
+        findMany: async () => [
+          { type: 'partner_economics', amount: 10_000n, meta: { partnerId: 'lab-1' } },
+          { type: 'partner_refund', amount: 20_000n, meta: { partnerId: 'lab-1' } },
+        ],
+      },
+    } as any;
+
+    const result = await monthlyPartnerGmv('MEDICAL_ANALYSIS', 'lab-1', new Date('2026-12-21T00:00:00.000Z'), tx);
+    expect(result).toBe(0n);
+  });
+});
 
 describe('dental laboratory monthly GMV tier resolution at settlement', () => {
   it('includes the current case before selecting its commission tier', async () => {
