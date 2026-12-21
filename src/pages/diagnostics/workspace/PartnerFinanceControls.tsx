@@ -64,6 +64,7 @@ interface FinanceCloseRecord {
   commissionMinor: string;
   partnerNetMinor: string;
   payoutMinor: string;
+  reservedPayoutMinor?: string;
   discrepancyCount: number;
 }
 
@@ -349,8 +350,11 @@ export function PartnerFinanceControls({
               <p className="font-medium text-txt-primary">{new Date(close.periodStart).toLocaleDateString('ru-RU')} — {new Date(close.periodEnd).toLocaleDateString('ru-RU')}</p>
               <p className="mt-1 text-txt-muted">Хеш: {close.snapshotHash.slice(0, 16)}…</p>
             </div>
-            <div className="text-right">
-              <p className="font-semibold text-txt-primary">{formatMinor(close.grossMinor)}</p>
+            <div className="min-w-[190px] text-right">
+              <p className="font-semibold text-txt-primary">Оборот {formatMinor(close.grossMinor)}</p>
+              <p className="mt-1 text-txt-muted">Выплачено: {formatMinor(close.payoutMinor)}</p>
+              <p className="text-txt-muted">В резерве: {formatMinor(close.reservedPayoutMinor ?? '0')}</p>
+              <p className="text-txt-muted">Свободно: {formatMinor(BigInt(close.partnerNetMinor) - BigInt(close.payoutMinor) - BigInt(close.reservedPayoutMinor ?? '0'))}</p>
               <Badge variant={close.hashValid === false || close.discrepancyCount > 0 ? 'error' : 'success'}>{close.hashValid === false ? 'Хеш не совпадает' : close.discrepancyCount > 0 ? 'Расхождения' : 'Целостность подтверждена'}</Badge>
             </div>
           </div>
