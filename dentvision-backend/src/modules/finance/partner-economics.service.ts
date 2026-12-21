@@ -71,7 +71,7 @@ function fromStoredRule(row: { domain: string; percentBps: number; splitJson: un
   const tiers = Array.isArray(raw.volumeTiers) ? raw.volumeTiers.map((tier) => {
     const t = tier as Record<string, unknown>;
     return { upToMinor: t.upToMinor == null ? null : toBigInt(t.upToMinor, 0n), percentBps: Number(t.percentBps) || 0 };
-  }) : undefined;
+  }) : CANONICAL_RULES[vertical].volumeTiers;
   return {
     vertical, version: Number(raw.economicsVersion) || 1,
     effectiveFrom: typeof raw.effectiveFrom === 'string' ? raw.effectiveFrom : CANONICAL_RULES[vertical].effectiveFrom,
