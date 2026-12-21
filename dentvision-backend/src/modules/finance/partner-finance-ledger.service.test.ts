@@ -227,6 +227,21 @@ describe('immutable partner period close', () => {
     expect(prismaMock.partnerFinancePeriodClose.create).not.toHaveBeenCalled();
   });
 
+  it('rejects a branch close after the organization period was sealed', async () => {
+    prismaMock.partnerFinancePeriodClose.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'organization-close' });
+    await expect(closePartnerFinancePeriod({
+      vertical: 'DIAGNOSTIC_3D',
+      partnerId: 'center-1',
+      branchId: 'branch-a',
+      periodStart: new Date('2026-11-01T00:00:00.000Z'),
+      periodEnd: new Date('2026-12-01T00:00:00.000Z'),
+      actorUserId: 'finance-user',
+    }, prismaMock as never)).rejects.toMatchObject({ code: 'PERIOD_CLOSED' });
+    expect(prismaMock.partnerFinancePeriodClose.create).not.toHaveBeenCalled();
+  });
+
   it('persists a hash-sealed snapshot for a fully reconciled elapsed month', async () => {
     prismaMock.transaction.findMany.mockResolvedValue([]);
     prismaMock.payment.findMany.mockResolvedValue([]);
