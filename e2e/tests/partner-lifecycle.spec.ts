@@ -3521,6 +3521,111 @@ test.describe('Partner operational lifecycle', () => {
     expect(settledEconomicsRows).toHaveLength(1);
     expect(settledEconomicsRows[0].ledgerEntries.reduce((sum: bigint, entry: any) => sum + entry.amount, 0n)).toBe(10_400_000n);
 
+    const payoutFinance = await api.get(`${BASE}/api/lab-orders/platform/finance`, {
+      headers: auth(dentalLabOwnerToken),
+    });
+    const payoutFinanceBody = await payoutFinance.json();
+    expect(payoutFinance.status(), JSON.stringify(payoutFinanceBody)).toBe(200);
+    const payoutAvailableMinor = BigInt(String(payoutFinanceBody.data.availableBalanceMinor || '0'));
+    expect(payoutAvailableMinor).toBeGreaterThan(0n);
+    const payoutAmountTenge = `${payoutAvailableMinor / 100n}.${(payoutAvailableMinor % 100n).toString().padStart(2, '0')}`;
+    const partnerWalletBeforePayout = await prisma.wallet.findFirst({
+      where: { ownerType: 'PARTNER', ownerId: fixtureDentalLabId, currency: 'KZT' },
+      select: { id: true, balance: true },
+    });
+    expect(partnerWalletBeforePayout).toBeTruthy();
+    expect(partnerWalletBeforePayout!.balance).toBeGreaterThanOrEqual(payoutAvailableMinor);
+
+    const payoutRequestKey = `partner-003-positive-payout-${order.id}`;
+    const concurrentPayoutRequests = await Promise.all([
+      api.post(`${BASE}/api/lab-orders/platform/payouts`, {
+        headers: { ...auth(dentalLabOwnerToken), 'Idempotency-Key': payoutRequestKey },
+        data: { amount: payoutAmountTenge },
+      }),
+      api.post(`${BASE}/api/lab-orders/platform/payouts`, {
+        headers: { ...auth(dentalLabOwnerToken), 'Idempotency-Key': payoutRequestKey },
+        data: { amount: payoutAmountTenge },
+      }),
+    ]);
+    const concurrentPayoutBodies = await Promise.all(concurrentPayoutRequests.map((response) => response.json()));
+    expect(
+      concurrentPayoutRequests.map((response) => response.status()).sort((a, b) => a - b),
+      JSON.stringify(concurrentPayoutBodies),
+    ).toEqual([201, 201]);
+    const payoutIds = new Set(concurrentPayoutBodies.map((body) => body.data.id));
+    expect(payoutIds.size).toBe(1);
+    const payoutId = String(concurrentPayoutBodies[0].data.id);
+
+    const conflictingPayoutRetry = await api.post(`${BASE}/api/lab-orders/platform/payouts`, {
+      headers: { ...auth(dentalLabOwnerToken), 'Idempotency-Key': payoutRequestKey },
+      data: { amount: `${(payoutAvailableMinor + 1n) / 100n}.${((payoutAvailableMinor + 1n) % 100n).toString().padStart(2, '0')}` },
+    });
+    const conflictingPayoutBody = await conflictingPayoutRetry.json();
+    expect(conflictingPayoutRetry.status(), JSON.stringify(conflictingPayoutBody)).toBe(409);
+    expect(conflictingPayoutBody.code).toBe('IDEMPOTENCY_CONFLICT');
+
+    const requestedPayout = await prisma.payout.findUnique({
+      where: { requestKey: payoutRequestKey },
+      select: { id: true, walletId: true, amount: true, status: true, requestKey: true },
+    });
+    expect(requestedPayout).toMatchObject({
+      id: payoutId,
+      walletId: partnerWalletBeforePayout!.id,
+      amount: payoutAvailableMinor,
+      status: 'requested',
+      requestKey: payoutRequestKey,
+    });
+
+    const payoutApproval = await api.post(`${BASE}/api/finance/payouts/${payoutId}/status`, {
+      headers: auth(superadminToken),
+      data: { status: 'approved' },
+    });
+    const payoutApprovalBody = await payoutApproval.json();
+    expect(payoutApproval.status(), JSON.stringify(payoutApprovalBody)).toBe(200);
+    expect(payoutApprovalBody.data.status).toBe('approved');
+
+    const payoutPayment = await api.post(`${BASE}/api/finance/payouts/${payoutId}/status`, {
+      headers: auth(superadminToken),
+      data: { status: 'paid' },
+    });
+    const payoutPaymentBody = await payoutPayment.json();
+    expect(payoutPayment.status(), JSON.stringify(payoutPaymentBody)).toBe(200);
+    expect(payoutPaymentBody.data.status).toBe('paid');
+
+    const duplicatePayoutPayment = await api.post(`${BASE}/api/finance/payouts/${payoutId}/status`, {
+      headers: auth(superadminToken),
+      data: { status: 'paid' },
+    });
+    expect(duplicatePayoutPayment.status(), await duplicatePayoutPayment.text()).toBe(400);
+
+    const completedPayout = await prisma.payout.findUnique({
+      where: { id: payoutId },
+      select: { id: true, walletId: true, amount: true, status: true },
+    });
+    expect(completedPayout).toMatchObject({ status: 'paid', amount: payoutAvailableMinor });
+    const payoutTransactions = await prisma.transaction.findMany({
+      where: { type: 'payout', refType: 'payout', refId: payoutId },
+      include: { ledgerEntries: true },
+    });
+    expect(payoutTransactions).toHaveLength(1);
+    expect(payoutTransactions[0].amount).toBe(payoutAvailableMinor);
+    expect(payoutTransactions[0].ledgerEntries).toHaveLength(2);
+    expect(payoutTransactions[0].ledgerEntries).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        walletId: partnerWalletBeforePayout!.id,
+        direction: 'debit',
+        amount: payoutAvailableMinor,
+      }),
+    ]));
+    expect(payoutTransactions[0].ledgerEntries.some((entry: any) =>
+      entry.walletId !== partnerWalletBeforePayout!.id && entry.direction === 'credit' && entry.amount === payoutAvailableMinor,
+    )).toBe(true);
+    const partnerWalletAfterPayout = await prisma.wallet.findUnique({
+      where: { id: partnerWalletBeforePayout!.id },
+      select: { balance: true },
+    });
+    expect(partnerWalletAfterPayout?.balance).toBe(partnerWalletBeforePayout!.balance - payoutAvailableMinor);
+
     const lifecycle = await api.get(`${BASE}/api/lab-orders/platform/orders/${order.id}/lifecycle`, {
       headers: auth(dentalLabOwnerToken),
     });

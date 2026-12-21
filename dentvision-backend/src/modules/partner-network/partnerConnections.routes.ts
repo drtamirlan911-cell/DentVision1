@@ -7,6 +7,7 @@ import { uid } from '../../lib/helpers.js';
 import { auditFromReq } from '../compliance/audit.service.js';
 import { safeErrorKind } from '../../lib/safeError.js';
 import { PARTNER_PROVIDER_ORGANIZATION_TYPES, canTransitionPartnerConnection, isSupportedPartnerPair, parsePartnerConnectionScopes } from './partnerConnectionPolicy.js';
+import { parsePartnerAgreementTerms } from './partnerAgreementPolicy.js';
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
 
 export const partnerConnectionsRouter = Router();
@@ -431,11 +432,11 @@ partnerConnectionsRouter.post('/:id/status', async (req: AuthRequest, res) => {
 partnerConnectionsRouter.post('/:id/agreements', async (req: AuthRequest, res) => {
   const actorOrganizationId = String(req.body?.organizationId || '').trim();
   const parsedTerms = parsePartnerAgreementTerms(req.body?.terms);
-  if (!actorOrganizationId || !parsedTerms.ok) {
-    return res.status(400).json({
-      ok: false,
-      error: !actorOrganizationId ? 'organizationId обязателен' : parsedTerms.error,
-    } satisfies ApiResponse);
+  if (!actorOrganizationId) {
+    return res.status(400).json({ ok: false, error: 'organizationId обязателен' } satisfies ApiResponse);
+  }
+  if (parsedTerms.ok === false) {
+    return res.status(400).json({ ok: false, error: parsedTerms.error } satisfies ApiResponse);
   }
   try {
     const connection = await prisma.partnerConnection.findUnique({ where: { id: String(req.params.id) } });

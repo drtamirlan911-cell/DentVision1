@@ -8,6 +8,7 @@ import { permissionsSatisfy } from '../../lib/permissions.js';
 import { auditFromReq } from '../compliance/audit.service.js';
 import { safeErrorKind } from '../../lib/safeError.js';
 import { parseTengeToMinor } from '../../lib/money.js';
+import { uid } from '../../lib/helpers.js';
 import { partnerConnectionsRouter } from './partnerConnections.routes.js';
 import {
   canPublishPartnerWorkLocation,
@@ -505,7 +506,7 @@ partnerNetworkRouter.get('/locations/:id/service-candidates', async (req: AuthRe
 // Service identity is verified against the exact legacy entity linked to this Organization.
 partnerNetworkRouter.put('/locations/:id/services', async (req: AuthRequest, res) => {
   const parsed = parsePartnerLocationServices(req.body?.services);
-  if (!parsed.ok) return res.status(400).json({ ok: false, error: parsed.error } satisfies ApiResponse);
+  if (parsed.ok === false) return res.status(400).json({ ok: false, error: parsed.error } satisfies ApiResponse);
   try {
     const access = await authorizeLocationOwner(req.user!.id, String(req.params.id), 'staff.write');
     if (!access.location) return res.status(404).json({ ok: false, error: 'Рабочая точка не найдена' } satisfies ApiResponse);

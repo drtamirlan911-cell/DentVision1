@@ -4,9 +4,9 @@
 
 ## Summary
 
-- Mounted routers: **72**
-- Unique route handlers: **844**
-- Registered HTTP routes after mount: **764**
+- Mounted routers: **73**
+- Unique route handlers: **869**
+- Registered HTTP routes after mount: **779**
 - Routes without detected web/mobile consumer: **118**
 - Prisma models: **185**
 - Background jobs: **13**
@@ -92,6 +92,7 @@ Identity -> Active Workspace -> Organization -> Branch -> Role -> Permission -> 
 | /api/developer | developerRouter | 6 | 0 |
 | /api/v1 | v1Router | 1 | 1 |
 | /api/partners | partnersRouter | 9 | 0 |
+| /api/partner-network | partnerNetworkRouter | 15 | 2 |
 | /api/workflows | workflowRouter | 5 | 0 |
 | /api/data | dataRouter | 5 | 1 |
 
