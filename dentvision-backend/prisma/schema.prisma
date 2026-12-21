@@ -2394,6 +2394,37 @@ model Payout {
   @@map("payouts")
 }
 
+/// Immutable, hash-sealed close of a partner finance period.
+/// One row per organization/branch scope and period; closed rows are never updated.
+model PartnerFinancePeriodClose {
+  id                    String   @id @default(uuid())
+  vertical              String
+  partnerId             String
+  scopeKey              String   // "ORG" or the exact branch ID; never NULL in the unique key
+  branchId              String?
+  periodStart           DateTime
+  periodEnd             DateTime // exclusive
+  grossMinor            BigInt   @default(0)
+  refundMinor           BigInt   @default(0)
+  commissionMinor       BigInt   @default(0)
+  partnerNetMinor       BigInt   @default(0)
+  payoutMinor           BigInt   @default(0)
+  transactionCount      Int      @default(0)
+  refundCount           Int      @default(0)
+  payoutCount           Int      @default(0)
+  discrepancyCount      Int      @default(0)
+  snapshot              Json
+  snapshotHash          String
+  closedByUserId        String?
+  closedAt              DateTime @default(now())
+  createdAt             DateTime @default(now())
+
+  @@unique([vertical, partnerId, scopeKey, periodStart, periodEnd])
+  @@index([partnerId, periodStart, periodEnd])
+  @@index([vertical, scopeKey, periodStart, periodEnd])
+  @@map("partner_finance_period_closes")
+}
+
 model Dispute {
   id        String    @id @default(uuid())
   refType   String
