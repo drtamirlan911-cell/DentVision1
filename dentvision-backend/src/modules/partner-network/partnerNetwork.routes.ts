@@ -7,6 +7,7 @@ import { resolveUserPermissionPolicy } from '../../lib/resolvePermissions.js';
 import { permissionsSatisfy } from '../../lib/permissions.js';
 import { auditFromReq } from '../compliance/audit.service.js';
 import { safeErrorKind } from '../../lib/safeError.js';
+import { partnerConnectionsRouter } from './partnerConnections.routes.js';
 import {
   canPublishPartnerWorkLocation,
   haversineDistanceKm,
@@ -16,6 +17,7 @@ import {
 
 export const partnerNetworkRouter = Router();
 partnerNetworkRouter.use(authenticate);
+partnerNetworkRouter.use('/connections', partnerConnectionsRouter);
 
 const PARTNER_ORGANIZATION_TYPES = ['DIAGNOSTIC_CENTER', 'LABORATORY'] as const;
 const DIRECTORY_TAKE = 400;
