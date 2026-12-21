@@ -4,7 +4,7 @@ const prismaMock = vi.hoisted(() => {
   const mock: any = {
     partnerFinancePeriodClose: { findFirst: vi.fn(), create: vi.fn(), findMany: vi.fn() },
     transaction: { findFirst: vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn() },
-    payment: { findMany: vi.fn() },
+    payment: { findMany: vi.fn(), findUnique: vi.fn() },
     payout: { findMany: vi.fn() },
     wallet: { findUnique: vi.fn(), update: vi.fn() },
     $executeRaw: vi.fn(),
@@ -32,6 +32,7 @@ beforeEach(() => {
   prismaMock.partnerFinancePeriodClose.findFirst.mockResolvedValue(null);
   prismaMock.transaction.findMany.mockResolvedValue([]);
   prismaMock.payment.findMany.mockResolvedValue([]);
+  prismaMock.payment.findUnique.mockResolvedValue(null);
   prismaMock.payout.findMany.mockResolvedValue([]);
   prismaMock.wallet.findUnique.mockResolvedValue(null);
 });
@@ -114,6 +115,7 @@ describe('partner refund write idempotency', () => {
         vertical: 'MEDICAL_ANALYSIS',
         commissionMinor: '1000',
         partnerRevenueMinor: '9000',
+        paymentId: 'source-payment',
       },
       ledgerEntries: [
         { direction: 'debit', amount: 10000n, wallet: { id: 'gateway-wallet', ownerType: 'GATEWAY', ownerId: 'system' } },
@@ -127,6 +129,10 @@ describe('partner refund write idempotency', () => {
     const persisted = new Map<string, any>();
     prismaMock.transaction.findUnique.mockImplementation(async ({ where }: any) => persisted.get(where.id) ?? null);
     prismaMock.transaction.findFirst.mockResolvedValue(originalSale());
+    prismaMock.payment.findUnique.mockResolvedValue({
+      amount: 10_000n, status: 'paid', sellerId: 'lab-1', sellerType: 'LABORATORY',
+      domain: 'medical_lab', currency: 'KZT', refType: 'medical_lab_order', refId: 'order-1',
+    });
     prismaMock.transaction.findMany.mockResolvedValue([]);
     prismaMock.transaction.create.mockImplementation(async ({ data }: any) => {
       const row = { ...data, id: data.id };
@@ -150,6 +156,10 @@ describe('partner refund write idempotency', () => {
     const persisted = new Map<string, any>();
     prismaMock.transaction.findUnique.mockImplementation(async ({ where }: any) => persisted.get(where.id) ?? null);
     prismaMock.transaction.findFirst.mockResolvedValue(originalSale());
+    prismaMock.payment.findUnique.mockResolvedValue({
+      amount: 10_000n, status: 'paid', sellerId: 'lab-1', sellerType: 'LABORATORY',
+      domain: 'medical_lab', currency: 'KZT', refType: 'medical_lab_order', refId: 'order-1',
+    });
     prismaMock.transaction.findMany.mockResolvedValue([]);
     prismaMock.transaction.create.mockImplementation(async ({ data }: any) => {
       const row = { ...data, id: data.id };
