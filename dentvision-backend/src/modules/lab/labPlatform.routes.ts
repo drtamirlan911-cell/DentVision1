@@ -1190,6 +1190,15 @@ labPlatformRouter.get('/direct-orders', async (req: AuthRequest, res) => {
     });
     const canReadDirectOrderFinance = canLabReadFinance(membership.role)
       && hasLabPermission(membership, 'billing.read');
+    const directOrderPayments = canReadDirectOrderFinance && rows.length
+      ? await prisma.payment.findMany({
+          where: { domain: 'dental_lab', sellerType: 'PARTNER', sellerId: membership.labId,
+            refType: 'dental_lab_direct_order', refId: { in: rows.map((order) => order.id) }, status: 'paid' },
+          select: { id: true, refId: true, provider: true, amount: true, createdAt: true },
+          orderBy: { createdAt: 'desc' },
+        })
+      : [];
+    const directOrderPaymentByRef = new Map(directOrderPayments.map((payment) => [payment.refId, payment]));
     return res.json({
       ok: true,
       data: rows.map((order) => ({
@@ -1206,6 +1215,9 @@ labPlatformRouter.get('/direct-orders', async (req: AuthRequest, res) => {
         specification: order.specification,
         quotedTurnaroundDays: order.quotedTurnaroundDays,
         status: order.status,
+        paymentMethod: canReadDirectOrderFinance ? directOrderPaymentByRef.get(order.id)?.provider ?? null : null,
+        paymentAmountMinor: canReadDirectOrderFinance ? directOrderPaymentByRef.get(order.id)?.amount.toString() ?? null : null,
+        paymentAt: canReadDirectOrderFinance ? directOrderPaymentByRef.get(order.id)?.createdAt ?? null : null,
         branchId: order.branchId,
         branchName: order.branch?.name || null,
         assignedTechnicianId: order.assignedTechnicianId,
@@ -1288,6 +1300,97 @@ labPlatformRouter.patch('/direct-orders/:id/status', async (req: AuthRequest, re
   } catch (error) {
     console.error('[LabPlatform] direct B2B order status update error:', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось изменить статус самостоятельного заказа' } satisfies ApiResponse);
+  }
+});
+
+labPlatformRouter.post('/direct-orders/:id/collect-payment', async (req: AuthRequest, res) => {
+  try {
+    const membership = await resolveLab(req);
+    if (!membership || !canLabManageFinance(membership.role) || !hasLabPermission(membership, 'billing.manage')) {
+      return res.status(403).json({ ok: false, error: 'Приём оплаты по прямым заказам требует финансовой роли и права billing.manage' } satisfies ApiResponse);
+    }
+    const scope = resolveDentalLabDirectOrderReadScope({
+      role: membership.role, labId: membership.labId, userId: req.user!.id, branchIds: activeLabBranchIdsForRequest(req),
+    });
+    if (!scope) return res.status(403).json({ ok: false, error: 'Нет доступа к прямым заказам активного филиала' } satisfies ApiResponse);
+    const orderId = String(req.params.id || '').trim();
+    const paymentMethod = req.body?.paymentMethod === undefined ? 'cash' : req.body.paymentMethod;
+    if (!orderId) return res.status(400).json({ ok: false, error: 'Укажите прямой заказ' } satisfies ApiResponse);
+    if (!['cash', 'card', 'other'].includes(paymentMethod)) {
+      return res.status(400).json({ ok: false, error: 'Допустимые способы оплаты: наличные, карта или другое' } satisfies ApiResponse);
+    }
+
+    const outcome = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "dental_lab_direct_orders" WHERE "id"=${orderId} AND "labId"=${membership.labId} FOR UPDATE`;
+      const order = await tx.dentalLabDirectOrder.findFirst({ where: { id: orderId, ...(scope as any) } });
+      if (!order) return { kind: 'not_found' as const };
+      if (order.paymentStatus === 'paid') return { kind: 'already_paid' as const };
+      if (order.status === 'cancelled' || order.acceptedAmountMinor <= 0n) return { kind: 'not_collectable' as const };
+
+      const existing = await tx.payment.findFirst({
+        where: { domain: 'dental_lab', sellerType: 'PARTNER', sellerId: membership.labId,
+          refType: 'dental_lab_direct_order', refId: order.id, status: 'paid' },
+        select: { id: true },
+      });
+      if (existing) return { kind: 'payment_exists' as const };
+
+      const payment = await tx.payment.create({
+        data: {
+          provider: paymentMethod,
+          amount: order.acceptedAmountMinor,
+          currency: 'KZT',
+          status: 'paid',
+          refType: 'dental_lab_direct_order',
+          refId: order.id,
+          domain: 'dental_lab',
+          sellerType: 'PARTNER',
+          sellerId: membership.labId,
+          meta: { source: 'dental_lab_direct_order_cashier', branchId: order.branchId, actorUserId: req.user!.id },
+        },
+      });
+      const updated = await tx.dentalLabDirectOrder.update({
+        where: { id: order.id },
+        data: { paymentStatus: 'paid' },
+      });
+      await tx.dentalLabDirectOrderEvent.create({
+        data: {
+          id: uid(), directOrderId: order.id, fromStatus: order.status, toStatus: order.status,
+          actorType: 'STAFF', actorUserId: req.user!.id,
+          note: 'Оплата зафиксирована: ' + paymentMethod + ', ' + order.acceptedAmountMinor.toString() + ' тиын.',
+        },
+      });
+      await writeAuditLog({
+        action: 'DENTAL_LAB_DIRECT_ORDER_PAYMENT_COLLECTED',
+        entity: 'dental_lab_direct_order',
+        entityId: order.id,
+        details: {
+          laboratoryId: membership.labId,
+          branchId: order.branchId,
+          amountMinor: order.acceptedAmountMinor.toString(),
+          paymentMethod,
+          paymentId: payment.id,
+        },
+        userId: req.user!.id,
+      }, tx);
+      return { kind: 'paid' as const, order: updated, payment };
+    });
+
+    if (outcome.kind === 'not_found') return res.status(404).json({ ok: false, error: 'Прямой заказ не найден в доступном филиале' } satisfies ApiResponse);
+    if (outcome.kind === 'already_paid' || outcome.kind === 'payment_exists') {
+      return res.status(409).json({ ok: false, error: 'Оплата по этому заказу уже зарегистрирована' } satisfies ApiResponse);
+    }
+    if (outcome.kind === 'not_collectable') return res.status(409).json({ ok: false, error: 'Нельзя принять оплату по отменённому заказу или заказу с нулевой суммой' } satisfies ApiResponse);
+    return res.json({
+      ok: true,
+      data: {
+        id: outcome.order.id,
+        paymentStatus: outcome.order.paymentStatus,
+        payment: { id: outcome.payment.id, provider: outcome.payment.provider, amountMinor: outcome.payment.amount.toString(), createdAt: outcome.payment.createdAt },
+      },
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[LabPlatform] direct-order payment collection failed:', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось зарегистрировать оплату прямого заказа' } satisfies ApiResponse);
   }
 });
 
