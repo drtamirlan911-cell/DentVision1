@@ -142,7 +142,7 @@ export function PartnerLocationsTab({ organizationId }: { organizationId: string
               Выездные и логистические зоны не создают оплачиваемый филиал.
             </p>
           </div>
-          <Badge tone="info">Профиль партнёра</Badge>
+          <Badge variant="info">Профиль партнёра</Badge>
         </div>
 
         <div className="grid gap-3 md:grid-cols-2">
@@ -262,7 +262,7 @@ export function PartnerLocationsTab({ organizationId }: { organizationId: string
                   <h4 className="font-semibold text-txt-primary">{location.name}</h4>
                   <p className="mt-1 text-xs text-txt-muted">{LOCATION_TYPES.find((item) => item.value === location.locationType)?.label || location.locationType}</p>
                 </div>
-                <Badge tone={location.publicationStatus === 'VERIFIED' ? 'success' : location.publicationStatus === 'REJECTED' ? 'danger' : 'neutral'}>
+                <Badge variant={location.publicationStatus === 'VERIFIED' ? 'success' : location.publicationStatus === 'REJECTED' ? 'error' : 'default'}>
                   {STATUS_LABELS[location.publicationStatus] || location.publicationStatus}
                 </Badge>
               </div>
