@@ -252,6 +252,41 @@ export async function recordPartnerEconomics(
       return existing;
     }
 
+    if (input.paymentId) {
+      const payment = await tx.payment.findUnique({
+        where: { id: input.paymentId },
+        select: {
+          amount: true,
+          status: true,
+          sellerId: true,
+          sellerType: true,
+          domain: true,
+          currency: true,
+          refType: true,
+          refId: true,
+        },
+      });
+      const expectedSource = input.vertical === 'DIAGNOSTIC_3D'
+        ? { domain: 'diagnostics', sellerType: 'DIAGNOSTIC_CENTER', refType: 'diagnostic_booking' }
+        : input.vertical === 'MEDICAL_ANALYSIS'
+          ? { domain: 'medical_lab', sellerType: 'LABORATORY', refType: 'medical_lab_order' }
+          : { domain: 'dental_lab', sellerType: 'LABORATORY', refType: 'dental_lab_order' };
+      if (!payment
+        || payment.status !== 'paid'
+        || payment.currency !== 'KZT'
+        || payment.amount !== input.grossMinor
+        || payment.sellerId !== input.partnerId
+        || payment.domain !== expectedSource.domain
+        || payment.sellerType !== expectedSource.sellerType
+        || payment.refType !== expectedSource.refType
+        || payment.refId !== input.operationId) {
+        throw new PartnerEconomicsOperationError(
+          'INVALID_OPERATION',
+          'Начисление отклонено: связанный платёж не подтверждён или не совпадает по сумме, владельцу и типу операции',
+        );
+      }
+    }
+
     await assertPartnerFinancePeriodOpen({ vertical: input.vertical, partnerId: input.partnerId, branchId: input.branchId }, tx);
     // The current settled case contributes to the month in which its rate is resolved.
     // Resolve the tier from prior settlements plus this case, not the prior total alone.
