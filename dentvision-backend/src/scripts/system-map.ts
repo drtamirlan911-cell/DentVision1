@@ -548,7 +548,7 @@ function resolveClientPathValues(
     }
     return [{ path, dynamic: true }];
   }
-  if (ts.isBinaryExpression(expression) && expression.operatorToken.kind === ts.SyntaxKind.Plus) {
+  if (ts.isBinaryExpression(expression) && expression.operatorToken.kind === ts.SyntaxKind.PlusToken) {
     const left = resolveClientPathValues(expression.left, sourceFile, depth + 1);
     const right = resolveClientPathValues(expression.right, sourceFile, depth + 1);
     return left.flatMap((a) => right.map((b) => ({
