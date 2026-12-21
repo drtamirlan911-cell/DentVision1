@@ -166,7 +166,7 @@ export function PartnerCashRegister({ kind, organizationId }: Props) {
             {raw.records.map((record) => (
               <div key={record.id} className="grid grid-cols-1 gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-txt-primary">Направление {record.referralId ? record.referralId.slice(0, 12) : 'без ссылки'}</p>
+                  <p className="truncate text-sm font-medium text-txt-primary">{record.source === 'booking' ? 'Прямая запись' : 'Направление'} {record.referralId ? record.referralId.slice(0, 12) : 'без ссылки'}</p>
                   <p className="mt-0.5 text-xs text-txt-muted">{formatDate(record.createdAt)}</p>
                 </div>
                 <Badge variant="outline">{METHOD_LABEL[record.method]}</Badge>
