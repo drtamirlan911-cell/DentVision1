@@ -6,6 +6,7 @@ const prismaMock = vi.hoisted(() => {
     transaction: { findFirst: vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn() },
     payment: { findMany: vi.fn() },
     payout: { findMany: vi.fn() },
+    wallet: { update: vi.fn() },
     $executeRaw: vi.fn(),
   };
   mock.$transaction = vi.fn(async (fn: (tx: unknown) => unknown) => fn(mock));
@@ -17,6 +18,7 @@ vi.mock('./finance.service.js', () => ({ getOrCreateWallet: vi.fn() }));
 
 const {
   allocatePartnerRefund,
+  recordPartnerRefund,
   buildPartnerFinanceBranchBreakdown,
   assertPartnerFinancePeriodOpen,
   reconcilePartnerFinance,
@@ -82,6 +84,79 @@ describe('partner refund split allocation', () => {
       grossMinor: 10_000n, totalCommissionMinor: 2_000n, totalPartnerNetMinor: 9_000n,
       alreadyRefundedMinor: 0n, alreadyReversedCommissionMinor: 0n, refundMinor: 1n,
     })).toThrowError(PartnerFinanceError);
+  });
+});
+
+describe('partner refund write idempotency', () => {
+  const input = {
+    vertical: 'MEDICAL_ANALYSIS' as const,
+    partnerId: 'lab-1',
+    operationId: 'order-1',
+    amountMinor: 1000n,
+    reason: 'Корректировка оплаты заказа',
+    externalReference: 'REF-2026-001',
+    idempotencyKey: 'refund-request-2026-001',
+    actorUserId: 'finance-user',
+  };
+
+  function originalSale() {
+    return {
+      id: 'sale-source',
+      type: 'partner_economics',
+      status: 'completed',
+      amount: 10000n,
+      currency: 'KZT',
+      refType: 'MEDICAL_ANALYSIS',
+      refId: 'order-1',
+      meta: {
+        partnerId: 'lab-1',
+        vertical: 'MEDICAL_ANALYSIS',
+        commissionMinor: '1000',
+        partnerRevenueMinor: '9000',
+      },
+      ledgerEntries: [
+        { direction: 'debit', amount: 10000n, wallet: { id: 'gateway-wallet', ownerType: 'GATEWAY', ownerId: 'system' } },
+        { direction: 'credit', amount: 9000n, wallet: { id: 'partner-wallet', ownerType: 'PARTNER', ownerId: 'lab-1' } },
+        { direction: 'credit', amount: 1000n, wallet: { id: 'platform-wallet', ownerType: 'PLATFORM', ownerId: 'system' } },
+      ],
+    };
+  }
+
+  it('returns the persisted refund on an exact retry without posting a second journal entry', async () => {
+    const persisted = new Map<string, any>();
+    prismaMock.transaction.findUnique.mockImplementation(async ({ where }: any) => persisted.get(where.id) ?? null);
+    prismaMock.transaction.findFirst.mockResolvedValue(originalSale());
+    prismaMock.transaction.findMany.mockResolvedValue([]);
+    prismaMock.transaction.create.mockImplementation(async ({ data }: any) => {
+      const row = { ...data, id: data.id };
+      persisted.set(data.id, row);
+      return row;
+    });
+
+    const first = await recordPartnerRefund(input, prismaMock as never);
+    const second = await recordPartnerRefund(input, prismaMock as never);
+
+    expect(second).toEqual(first);
+    expect(prismaMock.transaction.create).toHaveBeenCalledOnce();
+    expect(prismaMock.wallet.update).toHaveBeenCalledTimes(3);
+  });
+
+  it('rejects reuse of a refund idempotency key with a different amount', async () => {
+    const persisted = new Map<string, any>();
+    prismaMock.transaction.findUnique.mockImplementation(async ({ where }: any) => persisted.get(where.id) ?? null);
+    prismaMock.transaction.findFirst.mockResolvedValue(originalSale());
+    prismaMock.transaction.findMany.mockResolvedValue([]);
+    prismaMock.transaction.create.mockImplementation(async ({ data }: any) => {
+      const row = { ...data, id: data.id };
+      persisted.set(data.id, row);
+      return row;
+    });
+
+    await recordPartnerRefund(input, prismaMock as never);
+    await expect(recordPartnerRefund({ ...input, amountMinor: 2000n }, prismaMock as never))
+      .rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+    expect(prismaMock.transaction.create).toHaveBeenCalledOnce();
+    expect(prismaMock.wallet.update).toHaveBeenCalledTimes(3);
   });
 });
 
