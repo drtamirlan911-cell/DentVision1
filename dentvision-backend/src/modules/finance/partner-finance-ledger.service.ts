@@ -796,7 +796,13 @@ export async function closePartnerFinancePeriod(input: ClosePartnerFinancePeriod
       input.branchId ? Promise.resolve([]) : tx.payout.findMany({
         where: {
           wallet: { ownerType: 'PARTNER', ownerId: input.partnerId },
-          status: { in: ['requested', 'approved'] },
+          createdAt: { lt: input.periodEnd },
+          OR: [
+            { status: { in: ['requested', 'approved'] } },
+            // If a reservation was paid/rejected only after period end, it
+            // was still a held liability at the closing boundary.
+            { status: { in: ['paid', 'rejected'] }, updatedAt: { gte: input.periodEnd } },
+          ],
         },
         select: { id: true, amount: true, status: true, createdAt: true, updatedAt: true },
         orderBy: { createdAt: 'asc' },
