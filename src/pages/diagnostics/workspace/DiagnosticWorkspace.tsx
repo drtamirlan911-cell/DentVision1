@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { useQuery } from '@tanstack/react-query'
-import { Building2, CalendarClock, FileText, FlaskConical, TrendingUp, Users, Wallet } from 'lucide-react'
+import { Building2, CalendarClock, FileText, FlaskConical, MapPin, TrendingUp, Users, Wallet } from 'lucide-react'
 
 import { Card } from '@/components/ui/ds/Card'
 import { HeroStat, PageHeader } from '@/components/ui/ds/StatCard'
@@ -33,6 +33,7 @@ import { DiagnosticCenterPayouts } from './DiagnosticCenterPayouts'
 import { PartnerFinanceControls } from './PartnerFinanceControls'
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling'
 import { TeamTab } from './TeamTab'
+import { PartnerLocationsTab } from './PartnerLocationsTab'
 import { WorklistTab } from './WorklistTab'
 import { ModalitiesTab } from './ModalitiesTab'
 import { canManageDiagnosticEquipmentCatalog } from './branchManagementAccess'
@@ -247,6 +248,9 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
     ...(canReadTeam ? [
       { id: 'team', label: 'Сотрудники', icon: <Users size={14} /> },
     ] : []),
+    ...(canReadTeam && isOwnOrg ? [
+      { id: 'locations', label: 'Филиалы и география', icon: <MapPin size={14} /> },
+    ] : []),
   ]
 
   // The role-aware drawer owns cross-section navigation. Keep only the
@@ -448,6 +452,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
                 {partnerBillingOrganizationId && canReadOrganizationFinance && <PartnerBranchSubscriptionBilling key={partnerBillingOrganizationId} organizationId={partnerBillingOrganizationId} canReadBilling={canReadPartnerBilling} canManageBilling={canManagePartnerBilling} />}
               </div>}
               {activeTab === 'services' && <ServicesTab config={config} orgId={orgId} />}
+              {activeTab === 'locations' && isOwnOrg && <PartnerLocationsTab organizationId={teamOrganizationId} />}
               {activeTab === 'payments' && <PaymentsTab config={config} orgId={orgId} cacheScope={partnerCashRegisterCacheScope} />}
               {activeTab === 'team' && (
                 <TeamTab
