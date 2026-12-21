@@ -356,8 +356,16 @@ export async function reconcilePartnerFinance(
     .map((row) => asMeta(row.meta).paymentId)
     .filter((id): id is string => typeof id === 'string' && id.length > 0))];
   const payments = paymentIds.length
-    ? await db.payment.findMany({ where: { id: { in: paymentIds } }, select: { id: true, amount: true, status: true, sellerId: true, refId: true, createdAt: true } })
+    ? await db.payment.findMany({
+        where: { id: { in: paymentIds } },
+        select: { id: true, amount: true, status: true, sellerId: true, sellerType: true, domain: true, currency: true, refType: true, refId: true, createdAt: true },
+      })
     : [];
+  const paymentSourceIdentity = input.vertical === 'DIAGNOSTIC_3D'
+    ? { domain: 'diagnostics', sellerType: 'DIAGNOSTIC_CENTER', refType: 'diagnostic_booking' }
+    : input.vertical === 'MEDICAL_ANALYSIS'
+      ? { domain: 'medical_lab', sellerType: 'LABORATORY', refType: 'medical_lab_order' }
+      : { domain: 'dental_lab', sellerType: 'LABORATORY', refType: 'dental_lab_order' };
   const paymentsById = new Map(payments.map((payment) => [payment.id, payment]));
   const refundSourceIds = [...new Set(rows
     .filter((row) => row.type === 'partner_refund')
@@ -444,6 +452,12 @@ export async function reconcilePartnerFinance(
           if (BigInt(payment.amount) !== BigInt(row.amount)) discrepancies.push({ transactionId: row.id, code: 'SOURCE_PAYMENT_AMOUNT_MISMATCH', message: 'Сумма платежа не совпадает с оборотом' });
           if (payment.sellerId !== input.partnerId) discrepancies.push({ transactionId: row.id, code: 'SOURCE_PAYMENT_PARTNER_MISMATCH', message: 'Платёж принадлежит другому партнёру' });
           if (payment.refId !== row.refId) discrepancies.push({ transactionId: row.id, code: 'SOURCE_PAYMENT_REFERENCE_MISMATCH', message: 'Платёж привязан к другому заказу или операции' });
+          if (payment.domain !== paymentSourceIdentity.domain
+            || payment.sellerType !== paymentSourceIdentity.sellerType
+            || payment.refType !== paymentSourceIdentity.refType
+            || payment.currency !== 'KZT') {
+            discrepancies.push({ transactionId: row.id, code: 'SOURCE_PAYMENT_SCOPE_MISMATCH', message: 'Платёж относится к другому домену, продавцу, типу операции или валюте' });
+          }
         }
       }
     } else {
