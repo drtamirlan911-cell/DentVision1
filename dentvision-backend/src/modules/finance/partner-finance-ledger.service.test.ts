@@ -33,6 +33,7 @@ beforeEach(() => {
   prismaMock.transaction.findMany.mockResolvedValue([]);
   prismaMock.payment.findMany.mockResolvedValue([]);
   prismaMock.payout.findMany.mockResolvedValue([]);
+  prismaMock.wallet.findUnique.mockResolvedValue(null);
 });
 
 describe('partner refund split allocation', () => {
@@ -416,6 +417,34 @@ describe('immutable partner period close', () => {
     expect(result).toBe(existing);
     expect(prismaMock.partnerFinancePeriodClose.create).not.toHaveBeenCalled();
     expect(prismaMock.transaction.findMany).not.toHaveBeenCalled();
+  });
+
+  it('locks gateway, partner, platform and available funds before reading the month snapshot', async () => {
+    prismaMock.transaction.findMany.mockResolvedValue([]);
+    prismaMock.payment.findMany.mockResolvedValue([]);
+    prismaMock.payout.findMany.mockResolvedValue([]);
+    prismaMock.wallet.findUnique.mockResolvedValue({ id: 'partner-wallet' });
+    prismaMock.partnerFinancePeriodClose.create.mockImplementation(async ({ data }: any) => ({ id: 'close-locked', ...data }));
+
+    await closePartnerFinancePeriod({
+      vertical: 'MEDICAL_ANALYSIS',
+      partnerId: 'lab-locked',
+      periodStart: new Date('2026-11-01T00:00:00.000Z'),
+      periodEnd: new Date('2026-12-01T00:00:00.000Z'),
+      actorUserId: 'finance-user',
+    }, prismaMock as never);
+
+    expect(prismaMock.$executeRaw).toHaveBeenCalledTimes(5);
+    expect(prismaMock.$executeRaw.mock.invocationCallOrder[0])
+      .toBeLessThan(prismaMock.wallet.findUnique.mock.invocationCallOrder[0]);
+    expect(prismaMock.$executeRaw.mock.invocationCallOrder[1])
+      .toBeLessThan(prismaMock.wallet.findUnique.mock.invocationCallOrder[0]);
+    expect(prismaMock.$executeRaw.mock.invocationCallOrder[2])
+      .toBeLessThan(prismaMock.wallet.findUnique.mock.invocationCallOrder[0]);
+    expect(prismaMock.wallet.findUnique.mock.invocationCallOrder[0])
+      .toBeLessThan(prismaMock.$executeRaw.mock.invocationCallOrder[4]);
+    expect(prismaMock.$executeRaw.mock.invocationCallOrder[4])
+      .toBeLessThan(prismaMock.transaction.findMany.mock.invocationCallOrder[0]);
   });
 
   it('persists a hash-sealed snapshot for a fully reconciled elapsed month', async () => {
