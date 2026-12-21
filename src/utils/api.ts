@@ -308,6 +308,10 @@ export async function updatePartnerConnectionStatus(id: string, organizationId: 
     body: JSON.stringify({ organizationId, status }),
   });
 }
+export async function getPartnerConnectionScopeOptions(connectionId: string, organizationId: string): Promise<any> {
+  const result = await apiRequest(`/api/partner-network/connections/${encodeURIComponent(connectionId)}/scope-options?organizationId=${encodeURIComponent(organizationId)}`);
+  return result?.data || result;
+}
 export async function proposePartnerConnectionScopes(id: string, organizationId: string, scopes: Array<{ clinicBranchId?: string | null; partnerWorkLocationId?: string | null; serviceCategories?: string[] }>): Promise<any> {
   return apiRequest(`/api/partner-network/connections/${encodeURIComponent(id)}/scopes/propose`, {
     method: 'POST',
