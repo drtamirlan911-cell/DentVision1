@@ -2584,6 +2584,8 @@ test.describe('Partner operational lifecycle', () => {
         },
         select: { id: true, branchId: true },
       });
+      expect(directCashBooking.id).toBeTruthy();
+      expect(directCashBooking.branchId).toBe(labCashierBranch!.id);
       const concurrentLabCollections = await Promise.all([
         api.post(cashierPath, {
           headers: auth(medicalLabFinanceToken),
