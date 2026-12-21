@@ -38,7 +38,7 @@ export interface DomainEventMap {
   'diagnostics.encounter.result_amended': { centerId: string; encounterId: string; bookingId: string; resultId: string; previousVersion: number; version: number; userId: string; branchId?: string; requiresRedelivery: true };
   'labOrder.created': { clinicId: string; labOrderId: string; patientId?: string; doctorId?: string; treatmentCaseId?: string; userId?: string };
   'labOrder.status_changed': { clinicId: string; labOrderId: string; patientId?: string; doctorId?: string; treatmentCaseId?: string; status: string; previousStatus?: string; userId?: string };
-  'labOrder.assigned': { clinicId: string; labOrderId: string; laboratoryId: string; laboratoryName: string; patientId?: string; doctorId?: string; treatmentCaseId?: string; userId?: string };
+  'labOrder.assigned': { clinicId: string; labOrderId: string; laboratoryId: string; laboratoryName: string; partnerConnectionId?: string; partnerWorkLocationId?: string; partnerServiceMappingId?: string; patientId?: string; doctorId?: string; treatmentCaseId?: string; userId?: string };
   'labOrder.qc_passed': { clinicId: string; labOrderId: string; laboratoryId: string; status: string; previousStatus: string; userId?: string };
   'labOrder.qc_failed': { clinicId: string; labOrderId: string; laboratoryId: string; status: string; previousStatus: string; userId?: string };
   'labOrder.remake_requested': { clinicId: string; labOrderId: string; laboratoryId: string; requestId: string; userId?: string };

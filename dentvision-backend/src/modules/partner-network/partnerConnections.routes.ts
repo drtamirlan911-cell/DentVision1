@@ -325,13 +325,15 @@ partnerConnectionsRouter.get('/assignment-options', async (req: AuthRequest, res
             ? terms.servicePriceOverrides as Record<string, unknown>
             : {};
           const agreementPrice = priceOverrides[String(service.id)];
+          const cataloguePrice = service as unknown as { price?: unknown; defaultPrice?: unknown };
+          const basePrice = cataloguePrice.price ?? cataloguePrice.defaultPrice;
           let priceMinor: string | null = null;
           if (typeof agreementPrice === 'string' && /^[0-9]{1,15}$/.test(agreementPrice)) {
             priceMinor = BigInt(agreementPrice).toString();
           } else if (mapping.priceMinorOverride != null) {
             priceMinor = String(mapping.priceMinorOverride);
-          } else if (service.price != null || service.defaultPrice != null) {
-            try { priceMinor = parseTengeToMinor(String(service.price ?? service.defaultPrice)).toString(); } catch { priceMinor = null; }
+          } else if (basePrice != null) {
+            try { priceMinor = parseTengeToMinor(String(basePrice)).toString(); } catch { priceMinor = null; }
           }
           return [{
             mappingId: mapping.id,
@@ -369,7 +371,6 @@ partnerConnectionsRouter.get('/assignment-options', async (req: AuthRequest, res
     return res.json({
       ok: true,
       data: result,
-      meta: { clinicBranchId, partners: result.length, workLocations: result.reduce((sum, item: any) => sum + item.locations.length, 0) },
     } satisfies ApiResponse);
   } catch (error) {
     console.error('[partner-network] referral assignment options', safeErrorKind(error));

@@ -48,6 +48,7 @@ describe('clinic dental-lab partner-network assignment', () => {
     expect(assignmentOptions).toContain('const isDentalLab');
     expect(assignmentOptions).toContain('mapping.dentalLabService');
     expect(assignmentOptions).toContain("type: isDiagnosticCenter ? 'DIAGNOSTIC_CENTER' : isMedicalLab ? 'MEDICAL_LAB' : 'DENTAL_LAB'");
+    expect(assignmentOptions).toContain('const basePrice = cataloguePrice.price ?? cataloguePrice.defaultPrice');
   });
 
   it('uses exact tiyn agreement price when issuing the invoice', () => {
