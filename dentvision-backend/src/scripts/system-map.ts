@@ -22,7 +22,8 @@ export interface RouteOccurrence {
   router: string;
   mountId: string;
   dynamicPath: boolean;
-  clientStatus: 'STATIC_PATH_MATCH' | 'DYNAMIC_TEMPLATE_MATCH' | 'NO_STATIC_MATCH' | 'DYNAMIC_SERVER_PATH';
+  clientStatus: 'STATIC_METHOD_MATCH' | 'DYNAMIC_METHOD_MATCH' | 'PATH_METHOD_MISMATCH' | 'NO_CLIENT_CONTRACT_MATCH' | 'DYNAMIC_SERVER_PATH';
+  clientMethods: string[];
 }
 
 export interface SystemMapReport {
@@ -31,7 +32,8 @@ export interface SystemMapReport {
   mountedRouteOccurrenceCount: number;
   staticClientMatchCount: number;
   possibleClientMatchCount: number;
-  noStaticClientMatchCount: number;
+  pathMethodMismatchCount: number;
+  noClientContractMatchCount: number;
   dynamicServerRouteCount: number;
   prismaModelCount: number;
   compiledRoleKeyCount: number;
@@ -43,9 +45,11 @@ export interface SystemMapReport {
     routeOccurrences: number;
     staticMatches: number;
     possibleMatches: number;
+    methodMismatches: number;
     noStaticMatches: number;
   }>;
-  routesWithoutStaticClientMatch: RouteOccurrence[];
+  routesWithoutClientContractMatch: RouteOccurrence[];
+  routesWithMethodMismatch: RouteOccurrence[];
   unmountedRouterCandidates: Array<{ file: string; router: string; declaredRoutes: number }>;
   jobs: Array<{
     file: string;
@@ -79,8 +83,11 @@ interface NestedRouterMount {
 
 interface ClientReference {
   path: string;
+  method: string;
+  file: string;
   dynamic: boolean;
 }
+
 
 interface SourceInfo {
   relativePath: string;
@@ -508,6 +515,115 @@ function collectMountedRoutes(
   return routes;
 }
 
+function normalizeClientPath(value: string): string | null {
+  const apiIndex = value.indexOf('/api');
+  const candidate = apiIndex >= 0 ? value.slice(apiIndex) : value;
+  const normalized = normalizePath(candidate);
+  return normalized === '/api' || normalized.startsWith('/api/') ? normalized : null;
+}
+
+function resolveClientPathValues(
+  expression: ts.Expression | undefined,
+  sourceFile: ts.SourceFile,
+  depth = 0,
+): Array<{ path: string; dynamic: boolean }> {
+  if (!expression || depth > 8) return [{ path: DYNAMIC_SEGMENT, dynamic: true }];
+  if (ts.isParenthesizedExpression(expression) || ts.isAsExpression(expression)
+    || ts.isTypeAssertionExpression(expression) || ts.isNonNullExpression(expression)) {
+    return resolveClientPathValues(expression.expression, sourceFile, depth + 1);
+  }
+  if (ts.isStringLiteral(expression) || ts.isNoSubstitutionTemplateLiteral(expression)) {
+    return [{ path: expression.text, dynamic: false }];
+  }
+  if (ts.isTemplateExpression(expression)) {
+    let path = expression.head.text;
+    for (const span of expression.templateSpans) {
+      const inner = resolveClientPathValues(span.expression, sourceFile, depth + 1);
+      path += (inner[0]?.path || DYNAMIC_SEGMENT) + span.literal.text;
+    }
+    return [{ path, dynamic: true }];
+  }
+  if (ts.isBinaryExpression(expression) && expression.operatorToken.kind === ts.SyntaxKind.Plus) {
+    const left = resolveClientPathValues(expression.left, sourceFile, depth + 1);
+    const right = resolveClientPathValues(expression.right, sourceFile, depth + 1);
+    return left.flatMap((a) => right.map((b) => ({
+      path: a.path + b.path,
+      dynamic: a.dynamic || b.dynamic,
+    })));
+  }
+  if (ts.isConditionalExpression(expression)) {
+    return [
+      ...resolveClientPathValues(expression.whenTrue, sourceFile, depth + 1),
+      ...resolveClientPathValues(expression.whenFalse, sourceFile, depth + 1),
+    ];
+  }
+  if (ts.isIdentifier(expression)) {
+    for (const statement of sourceFile.statements) {
+      if (!ts.isVariableStatement(statement)) continue;
+      for (const declaration of statement.declarationList.declarations) {
+        if (ts.isIdentifier(declaration.name) && declaration.name.text === expression.text && declaration.initializer) {
+          return resolveClientPathValues(declaration.initializer, sourceFile, depth + 1)
+            .map((candidate) => ({ ...candidate, dynamic: true }));
+        }
+      }
+    }
+  }
+  return [{ path: DYNAMIC_SEGMENT, dynamic: true }];
+}
+
+function requestMethodFromOptions(
+  expression: ts.Expression | undefined,
+  defaultMethod = 'GET',
+): string {
+  if (!expression) return defaultMethod;
+  if (!ts.isObjectLiteralExpression(expression)) return 'UNKNOWN';
+  let found: string | null = null;
+  for (const property of expression.properties) {
+    if (ts.isSpreadAssignment(property)) return 'UNKNOWN';
+    if (!ts.isPropertyAssignment(property)) continue;
+    const name = property.name;
+    const key = ts.isIdentifier(name) || ts.isStringLiteral(name) ? name.text : '';
+    if (key !== 'method') continue;
+    const value = property.initializer;
+    if (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)) {
+      found = value.text.toUpperCase();
+    } else {
+      return 'UNKNOWN';
+    }
+  }
+  return found || defaultMethod;
+}
+
+function findLocalApiBase(sourceFile: ts.SourceFile): string | null {
+  let base: string | null = null;
+  for (const statement of sourceFile.statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    for (const declaration of statement.declarationList.declarations) {
+      if (!ts.isIdentifier(declaration.name) || declaration.name.text !== 'BASE' || !declaration.initializer) continue;
+      for (const candidate of resolveClientPathValues(declaration.initializer, sourceFile)) {
+        const path = normalizeClientPath(candidate.path);
+        if (path) {
+          base = path;
+          break;
+        }
+      }
+    }
+  }
+  if (!base) return null;
+  const text = sourceFile.getText();
+  // Only treat BASE as an API prefix when a local fetch helper actually interpolates it.
+  const helperUsesBase = /\$\{\s*BASE\s*\}/.test(text) && /fetch\s*\(/.test(text);
+  return helperUsesBase ? base : null;
+}
+
+function combineClientBase(base: string | null, path: string): string | null {
+  const direct = normalizeClientPath(path);
+  if (direct) return direct;
+  if (!base) return null;
+  const normalizedRelative = normalizePath(path);
+  return normalizeClientPath(base + (normalizedRelative === '/' ? '' : normalizedRelative));
+}
+
 function collectClientReferences(repoRoot: string): ClientReference[] {
   const roots = [join(repoRoot, 'src'), join(repoRoot, 'android', 'app', 'src', 'main')];
   const files = roots.flatMap((root) => walkFiles(root, (filePath) => {
@@ -517,25 +633,34 @@ function collectClientReferences(repoRoot: string): ClientReference[] {
       && !/\/(test|androidTest)\//.test(filePath.replace(/\\/g, '/'));
   }));
   const references: ClientReference[] = [];
+  const seen = new Set<string>();
 
-  const add = (value: string, filePath: string, dynamic: boolean) => {
-    const path = normalizePath(value);
-    if (path === '/api' || path.startsWith('/api/')) {
-      references.push({
-        path,
-        dynamic,
-      });
-    }
+  const add = (path: string, method: string, filePath: string, dynamic: boolean) => {
+    const normalized = normalizeClientPath(path);
+    if (!normalized) return;
+    const reference: ClientReference = {
+      path: normalized,
+      method,
+      file: relative(repoRoot, filePath).replace(/\\/g, '/'),
+      dynamic: dynamic || normalized.includes(DYNAMIC_SEGMENT),
+    };
+    const key = [reference.path, reference.method, reference.file, reference.dynamic ? 'dynamic' : 'static'].join('|');
+    if (seen.has(key)) return;
+    seen.add(key);
+    references.push(reference);
   };
 
   for (const filePath of files) {
     const text = readFileSync(filePath, 'utf8');
     const extension = filePath.slice(filePath.lastIndexOf('.')).toLowerCase();
     if (extension === '.kt' || extension === '.java') {
-      const pattern = /['"]([^'"]*\/api\/[^'"]*)['"]/g;
-      for (const match of text.matchAll(pattern)) add(match[1], filePath, false);
+      const annotation = /@(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s*\(\s*["']([^"']+)["']\s*\)/g;
+      for (const match of text.matchAll(annotation)) {
+        add(match[2], match[1], filePath, /[{}]/.test(match[2]));
+      }
       continue;
     }
+
     const source = ts.createSourceFile(
       filePath,
       text,
@@ -543,44 +668,82 @@ function collectClientReferences(repoRoot: string): ClientReference[] {
       true,
       extension === '.tsx' || extension === '.jsx' ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
     );
+    const base = findLocalApiBase(source);
     const visit = (node: ts.Node): void => {
-      if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-        add(node.text, filePath, false);
-      } else if (ts.isTemplateExpression(node)) {
-        let value = node.head.text;
-        for (const span of node.templateSpans) value += DYNAMIC_SEGMENT + span.literal.text;
-        add(value, filePath, true);
+      if (ts.isCallExpression(node)) {
+        let callName = '';
+        let pathIndex = 0;
+        let optionsIndex = 1;
+        let methodFromName = 'GET';
+        let usesBase = false;
+        const callee = node.expression;
+
+        if (ts.isIdentifier(callee)) {
+          callName = callee.text;
+          if (callName === 'apiRequest' || callName === 'apiRequestOptional' || callName === 'fetch') {
+            pathIndex = 0;
+            optionsIndex = 1;
+          } else if (callName === 'supplierFetch') {
+            pathIndex = 0;
+            optionsIndex = 2;
+          } else if (callName === 'request' && base) {
+            pathIndex = 0;
+            optionsIndex = 1;
+            usesBase = true;
+          }
+        } else if (ts.isPropertyAccessExpression(callee)) {
+          const method = callee.name.text.toUpperCase();
+          if (ROUTE_METHODS.has(method)) {
+            callName = 'method-client';
+            methodFromName = method;
+            pathIndex = 0;
+            optionsIndex = 1;
+          }
+        }
+
+        if (callName && node.arguments[pathIndex]) {
+          const paths = resolveClientPathValues(node.arguments[pathIndex], source);
+          const method = requestMethodFromOptions(node.arguments[optionsIndex], methodFromName);
+          for (const candidate of paths) {
+            const resolvedPath = usesBase
+              ? combineClientBase(base, candidate.path)
+              : normalizeClientPath(candidate.path);
+            if (!resolvedPath) continue;
+            add(resolvedPath, method, filePath, candidate.dynamic);
+          }
+        }
       }
       ts.forEachChild(node, visit);
     };
     visit(source);
   }
+
   return references;
 }
 
 function routeClientMatch(
-  routePath: string,
-  dynamicServerPath: boolean,
+  route: RouteOccurrence,
   clients: ClientReference[],
-): RouteOccurrence['clientStatus'] {
-  if (dynamicServerPath || routePath === '<dynamic>') return 'DYNAMIC_SERVER_PATH';
-  const routeParts = normalizePath(routePath).split('/').filter(Boolean);
-  let staticMatch = false;
-  let dynamicMatch = false;
+): { status: RouteOccurrence['clientStatus']; methods: string[] } {
+  if (route.dynamicPath || route.path === '<dynamic>') {
+    return { status: 'DYNAMIC_SERVER_PATH', methods: [] };
+  }
 
+  const routeParts = normalizePath(route.path).split('/').filter(Boolean);
+  const pathMatches: ClientReference[] = [];
   for (const client of clients) {
     const clientParts = normalizePath(client.path).split('/').filter(Boolean);
     if (routeParts.length !== clientParts.length) continue;
-
     let matches = true;
-    let containsDynamicSegment = client.dynamic;
+    let hasDynamicPart = client.dynamic;
     for (let index = 0; index < routeParts.length; index += 1) {
       const routePart = routeParts[index];
       const clientPart = clientParts[index];
-      const routeIsDynamic = routePart.startsWith(':') || routePart.startsWith('*');
-      const clientIsDynamic = clientPart.includes(DYNAMIC_SEGMENT);
-      if (routeIsDynamic || clientIsDynamic) {
-        containsDynamicSegment = true;
+      const routeIsParameter = routePart.startsWith(':') || routePart.startsWith('*');
+      const clientIsParameter = clientPart.includes(DYNAMIC_SEGMENT)
+        || (clientPart.startsWith('{') && clientPart.endsWith('}'));
+      if (routeIsParameter || clientIsParameter) {
+        hasDynamicPart = true;
         continue;
       }
       if (routePart !== clientPart) {
@@ -588,14 +751,27 @@ function routeClientMatch(
         break;
       }
     }
-    if (!matches) continue;
-    if (containsDynamicSegment) dynamicMatch = true;
-    else staticMatch = true;
+    if (matches) pathMatches.push({ ...client, dynamic: hasDynamicPart });
   }
 
-  if (staticMatch) return 'STATIC_PATH_MATCH';
-  if (dynamicMatch) return 'DYNAMIC_TEMPLATE_MATCH';
-  return 'NO_STATIC_MATCH';
+  if (!pathMatches.length) return { status: 'NO_CLIENT_CONTRACT_MATCH', methods: [] };
+  const matchingMethods = [...new Set(pathMatches
+    .filter((client) => client.method === route.method || client.method === 'UNKNOWN' || route.method === 'ALL'
+      || (route.method === 'GET' && client.method === 'HEAD'))
+    .map((client) => client.method))].sort();
+
+  if (!matchingMethods.length) {
+    return {
+      status: 'PATH_METHOD_MISMATCH',
+      methods: [...new Set(pathMatches.map((client) => client.method))].sort(),
+    };
+  }
+
+  const staticPathMatch = pathMatches.some((client) => !client.dynamic && matchingMethods.includes(client.method));
+  return {
+    status: staticPathMatch ? 'STATIC_METHOD_MATCH' : 'DYNAMIC_METHOD_MATCH',
+    methods: matchingMethods,
+  };
 }
 
 function collectJobInventory(registry: SourceRegistry, backendSrc: string): SystemMapReport['jobs'] {
@@ -692,14 +868,15 @@ export function analyzeSystemMap(options: SystemMapOptions): SystemMapReport {
       router: 'app',
       mountId: 'app',
       dynamicPath: route.dynamicPath,
-      clientStatus: 'NO_STATIC_MATCH',
+      clientStatus: 'NO_CLIENT_CONTRACT_MATCH',
+      clientMethods: [],
     });
   }
 
   const clients = collectClientReferences(repoRoot);
   const analysedRoutes = routeOccurrences.map((route) => {
-    const clientStatus = routeClientMatch(route.path, route.dynamicPath, clients);
-    return { ...route, clientStatus };
+    const match = routeClientMatch(route, clients);
+    return { ...route, clientStatus: match.status, clientMethods: match.methods };
   });
 
   const unmountedRouterCandidates: SystemMapReport['unmountedRouterCandidates'] = [];
@@ -726,32 +903,38 @@ export function analyzeSystemMap(options: SystemMapOptions): SystemMapReport {
       router: mount.router.routerName,
       file: registry.relativePath(mount.router.filePath),
       routeOccurrences: ownRoutes.length,
-      staticMatches: ownRoutes.filter((route) => route.clientStatus === 'STATIC_PATH_MATCH').length,
-      possibleMatches: ownRoutes.filter((route) => route.clientStatus === 'DYNAMIC_TEMPLATE_MATCH').length,
-      noStaticMatches: ownRoutes.filter((route) => route.clientStatus === 'NO_STATIC_MATCH').length,
+      staticMatches: ownRoutes.filter((route) => route.clientStatus === 'STATIC_METHOD_MATCH').length,
+      possibleMatches: ownRoutes.filter((route) => route.clientStatus === 'DYNAMIC_METHOD_MATCH').length,
+      methodMismatches: ownRoutes.filter((route) => route.clientStatus === 'PATH_METHOD_MISMATCH').length,
+      noStaticMatches: ownRoutes.filter((route) => route.clientStatus === 'NO_CLIENT_CONTRACT_MATCH').length,
     };
   });
 
   const compiledRoleKeys = Object.keys(ROLE_PERMISSIONS).sort();
   const dynamicRoutes = analysedRoutes.filter((route) => route.clientStatus === 'DYNAMIC_SERVER_PATH').length;
   if (dynamicRoutes) warnings.push(dynamicRoutes + ' route occurrence(s) use computed server paths; static client reachability cannot be established for them.');
-  const routesWithoutStaticClientMatch = analysedRoutes
-    .filter((route) => route.clientStatus === 'NO_STATIC_MATCH')
+  const routesWithoutClientContractMatch = analysedRoutes
+    .filter((route) => route.clientStatus === 'NO_CLIENT_CONTRACT_MATCH')
+    .sort((a, b) => (a.path + a.method).localeCompare(b.path + b.method));
+  const routesWithMethodMismatch = analysedRoutes
+    .filter((route) => route.clientStatus === 'PATH_METHOD_MISMATCH')
     .sort((a, b) => (a.path + a.method).localeCompare(b.path + b.method));
 
   return {
     mountedRouterCount: mounts.length,
     uniqueRouteDeclarationCount: uniqueRouteDeclarations(analysedRoutes),
     mountedRouteOccurrenceCount: analysedRoutes.length,
-    staticClientMatchCount: analysedRoutes.filter((route) => route.clientStatus === 'STATIC_PATH_MATCH').length,
-    possibleClientMatchCount: analysedRoutes.filter((route) => route.clientStatus === 'DYNAMIC_TEMPLATE_MATCH').length,
-    noStaticClientMatchCount: routesWithoutStaticClientMatch.length,
+    staticClientMatchCount: analysedRoutes.filter((route) => route.clientStatus === 'STATIC_METHOD_MATCH').length,
+    possibleClientMatchCount: analysedRoutes.filter((route) => route.clientStatus === 'DYNAMIC_METHOD_MATCH').length,
+    pathMethodMismatchCount: routesWithMethodMismatch.length,
+    noClientContractMatchCount: routesWithoutClientContractMatch.length,
     dynamicServerRouteCount: analysedRoutes.filter((route) => route.clientStatus === 'DYNAMIC_SERVER_PATH').length,
     prismaModelCount: countPrismaModels(schemaPath),
     compiledRoleKeyCount: compiledRoleKeys.length,
     compiledRoleKeys,
     routers,
-    routesWithoutStaticClientMatch,
+    routesWithoutClientContractMatch,
+    routesWithMethodMismatch,
     unmountedRouterCandidates,
     jobs: collectJobInventory(registry, backendSrc),
     analysisWarnings: [...new Set(warnings)].sort(),
@@ -765,31 +948,44 @@ export function renderSystemMap(report: SystemMapReport): string {
   lines.push('- Mounted routers: **' + report.mountedRouterCount + '**');
   lines.push('- Unique route declarations reachable from the backend entrypoint: **' + report.uniqueRouteDeclarationCount + '**');
   lines.push('- Mounted route occurrences after router prefixes: **' + report.mountedRouteOccurrenceCount + '**');
-  lines.push('- Routes with static client path matches: **' + report.staticClientMatchCount + '**');
-  lines.push('- Routes with possible dynamic/template client matches: **' + report.possibleClientMatchCount + '**');
-  lines.push('- Routes without a detected static client path: **' + report.noStaticClientMatchCount + '**');
+  lines.push('- Routes with static client path and HTTP-method matches: **' + report.staticClientMatchCount + '**');
+  lines.push('- Routes with dynamic/template client and HTTP-method matches: **' + report.possibleClientMatchCount + '**');
+  lines.push('- Routes with a path match but incompatible client HTTP method: **' + report.pathMethodMismatchCount + '**');
+  lines.push('- Routes without a detected client path/method contract: **' + report.noClientContractMatchCount + '**');
   lines.push('- Routes whose server path is dynamic or unsupported: **' + report.dynamicServerRouteCount + '**');
   lines.push('- Prisma models: **' + report.prismaModelCount + '**');
   lines.push('- Compiled role keys in ROLE_PERMISSIONS: **' + report.compiledRoleKeyCount + '**');
   lines.push('');
 
   lines.push('## Mounted API routers', '');
-  lines.push('| Prefix | Router | Source | Routes | Static client matches | Possible matches | No static match |');
-  lines.push('|---|---|---|---:|---:|---:|---:|');
+  lines.push('| Prefix | Router | Source | Routes | Static method matches | Dynamic method matches | Method mismatch | No contract match |');
+  lines.push('|---|---|---|---:|---:|---:|---:|---:|');
   for (const router of report.routers) {
     lines.push('| ' + router.prefix + ' | ' + router.router + ' | ' + router.file + ' | '
-      + router.routeOccurrences + ' | ' + router.staticMatches + ' | ' + router.possibleMatches + ' | ' + router.noStaticMatches + ' |');
+      + router.routeOccurrences + ' | ' + router.staticMatches + ' | ' + router.possibleMatches + ' | '
+      + router.methodMismatches + ' | ' + router.noStaticMatches + ' |');
   }
 
-  lines.push('', '## Routes without a detected static client path', '');
-  lines.push('These are review candidates, not proof of dead code. They may be consumed by third-party clients, webhooks, external booking widgets, generated clients, server-to-server calls, or paths assembled dynamically.', '');
-  if (!report.routesWithoutStaticClientMatch.length) {
-    lines.push('No unmatched static paths were detected.', '');
+  lines.push('', '## Server paths without a detected client contract', '');
+  lines.push('These routes have no statically detected web or Android request with a compatible path and method. They may be external integrations, generated clients, other server-to-server consumers, or unsupported client call shapes; this is not proof of dead code.', '');
+  if (!report.routesWithoutClientContractMatch.length) {
+    lines.push('No routes without a client path/method contract were detected.', '');
   } else {
-    lines.push('| Method | Mounted path | Router | Source |');
+    lines.push('| Server method | Mounted path | Router | Source |');
     lines.push('|---|---|---|---|');
-    for (const route of report.routesWithoutStaticClientMatch) {
+    for (const route of report.routesWithoutClientContractMatch) {
       lines.push('| ' + route.method + ' | ' + route.path + ' | ' + route.router + ' | ' + route.file + ' |');
+    }
+  }
+
+  lines.push('', '## Client paths that match but use another HTTP method', '');
+  if (!report.routesWithMethodMismatch.length) {
+    lines.push('No path/method mismatches were detected.', '');
+  } else {
+    lines.push('| Server method | Client method(s) | Mounted path | Router | Source |');
+    lines.push('|---|---|---|---|---|');
+    for (const route of report.routesWithMethodMismatch) {
+      lines.push('| ' + route.method + ' | ' + (route.clientMethods.join(', ') || 'unknown') + ' | ' + route.path + ' | ' + route.router + ' | ' + route.file + ' |');
     }
   }
 
@@ -822,7 +1018,9 @@ export function renderSystemMap(report: SystemMapReport): string {
   lines.push('## Analysis boundaries', '');
   lines.push('- Routes are discovered from static app.use mounts and nested router.use calls, resolving relative imports, named exports, default exports, and barrel re-exports.');
   lines.push('- HTTP route registrations are read from TypeScript syntax trees, including router.route(path).get(...) registrations. Computed route paths are reported separately.');
-  lines.push('- Client matching compares normalized path shapes and treats route parameters as wildcards. It does not inspect HTTP methods or prove a runtime request is actually made.');
+  lines.push('- Client contracts are extracted from apiRequest/apiRequestOptional/fetch/supplierFetch calls, module-local request wrappers with API BASE prefixes, method-style HTTP clients, and Retrofit HTTP annotations.');
+  lines.push('- Matching compares HTTP method and normalized path shape; server parameters, client template segments and Retrofit {parameter} segments are treated as wildcards.');
+  lines.push('- A static call-site match is evidence of a request declaration, not proof that the UI path is reachable or that the request succeeds at runtime.');
   lines.push('- No static client match does not mean an endpoint is unused. External consumers must be checked before removal.');
   lines.push('- Unmounted router and unreferenced job reports are candidates for manual review, not automatic deletion instructions.');
   lines.push('');
