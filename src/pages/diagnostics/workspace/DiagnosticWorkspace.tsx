@@ -102,7 +102,12 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
   const canReadFinance = isSuperadmin || iam.hasPermission('billing.read')
   const canManageBilling = isSuperadmin || iam.hasPermission('billing.manage')
   const canReadPartnerBilling = isSuperadmin || canReadFinance || iam.hasPermission('billing.manage') || iam.hasPermission('finance.manage')
-  const canReadOrganizationFinance = canReadPartnerBilling && !/(branch|cashier)/.test(roleKey)
+  const organizationFinanceAccessQuery = useQuery({
+    queryKey: ['diagnostics', 'organization-finance-access', kind, orgId],
+    queryFn: () => api.getDiagnosticsPartnerFinanceAccess(kind, orgId),
+    enabled: Boolean(orgId) && canReadPartnerBilling,
+  })
+  const canReadOrganizationFinance = isSuperadmin || organizationFinanceAccessQuery.data?.canReadOrganizationFinance === true
   const canManagePartnerBilling = isSuperadmin || iam.hasPermission('billing.manage') || iam.hasPermission('finance.manage')
   const canManageCatalog = kind === 'CENTER'
     ? canManageDiagnosticEquipmentCatalog(activeWorkspace?.roleKey, iam.hasPermission('diagnostics.manage'), isSuperadmin)
