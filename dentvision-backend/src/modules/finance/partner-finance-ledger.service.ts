@@ -547,7 +547,9 @@ export async function reconcilePartnerFinance(
   return {
     checkedTransactions: rows.length,
     checkedPayments: payments.length,
+    sourcePaymentIds: [...paymentsById.keys()].sort(),
     checkedPayouts,
+    payoutIds: payoutRows.map((row) => row.id).sort(),
     payoutMinor: payoutMinor.toString(),
     discrepancies,
     discrepancyCount: discrepancies.length,
@@ -654,6 +656,8 @@ export async function closePartnerFinancePeriod(input: ClosePartnerFinancePeriod
       branches: branchBreakdown,
       reconciliation,
       sourceTransactionIds: rows.map((row) => row.id).sort(),
+      sourcePaymentIds: reconciliation.sourcePaymentIds,
+      payoutRequestIds: reconciliation.payoutIds,
       payoutTransactionIds: payouts.map((row) => row.id).sort(),
       closedAt: new Date().toISOString(),
       closedByUserId: input.actorUserId,
