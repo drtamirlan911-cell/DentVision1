@@ -75,7 +75,7 @@ describe('resolveSseCorsHeaders', () => {
       'Access-Control-Allow-Origin': 'https://dentvision.example.kz',
       'Access-Control-Allow-Credentials': 'true',
       'Access-Control-Allow-Methods': 'GET, OPTIONS',
-      'Access-Control-Allow-Headers': expect.stringContaining('Cache-Control'),
+      'Access-Control-Allow-Headers': expect.stringContaining('Idempotency-Key'),
       Vary: 'Origin',
     }));
   });
