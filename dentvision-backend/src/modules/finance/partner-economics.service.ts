@@ -313,6 +313,15 @@ export interface PartnerEconomicsReconciliationRow {
   ruleSnapshotIntact: boolean;
 }
 
+export function commissionRuleScopeMatchesOperation(ruleScopeId: unknown, operationBranchId: unknown): boolean {
+  // Global rules can be inherited by any branch; a branch override must match
+  // the branch that produced the original transaction.
+  if (ruleScopeId === null || ruleScopeId === undefined) return true;
+  return typeof ruleScopeId === 'string'
+    && typeof operationBranchId === 'string'
+    && ruleScopeId === operationBranchId;
+}
+
 export async function reconcilePartnerEconomics(
   opts: { from?: Date; to?: Date; partnerId?: string; vertical?: PartnerVertical; branchId?: string } = {},
   db: Prisma.TransactionClient | typeof prisma = prisma,
@@ -425,7 +434,7 @@ export async function reconcilePartnerEconomics(
       && Number(storedRule.percentBps) <= 10_000
       && typeof storedRule.effectiveFrom === 'string'
       && Number.isFinite(Date.parse(storedRule.effectiveFrom))
-      && (storedRule.scopeId == null || typeof storedRule.scopeId === 'string')
+      && commissionRuleScopeMatchesOperation(storedRule.scopeId, meta.branchId)
       && minFeeMinor !== null
       && (storedRule.maxFeeMinor === null || maxFeeMinor !== null)
       && (maxFeeMinor === null || minFeeMinor <= maxFeeMinor)
