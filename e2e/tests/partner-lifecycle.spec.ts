@@ -2406,6 +2406,34 @@ test.describe('Partner operational lifecycle', () => {
     expect(ownerCapabilities.status()).toBe(200);
     expect((await ownerCapabilities.json()).data.capabilities).toEqual(expect.arrayContaining(['finance.read', 'finance.manage']));
 
+    const financeContexts = await api.get(BASE + '/api/iam/me/contexts', {
+      headers: auth(medicalLabFinanceToken),
+    });
+    expect(financeContexts.status(), await financeContexts.text()).toBe(200);
+    const labFinanceContext = ((await financeContexts.json()).data?.contexts || []).find((context: any) =>
+      context.scopeType === 'LABORATORY' && context.organizationId === fixtureLabOrganizationId,
+    );
+    expect(labFinanceContext?.scopeId).toBe(fixtureLabId);
+
+    const referralCashRegister = await api.get(
+      `${BASE}/api/diagnostics/laboratories/${encodeURIComponent(labFinanceContext.scopeId)}/cashier/register`,
+      { headers: auth(medicalLabFinanceToken) },
+    );
+    const referralCashRegisterBody = await referralCashRegister.json();
+    expect(referralCashRegister.status(), JSON.stringify(referralCashRegisterBody)).toBe(200);
+    expect(referralCashRegisterBody.data.reconciliation).toMatchObject({
+      expectedPaidMinor: '0',
+      recordedPaidMinor: '0',
+      differenceMinor: '0',
+      complete: true,
+    });
+
+    const technicianCannotReadReferralCashRegister = await api.get(
+      `${BASE}/api/diagnostics/laboratories/${encodeURIComponent(fixtureLabId)}/cashier/register`,
+      { headers: auth(medicalLabTechnicianToken) },
+    );
+    expect(technicianCannotReadReferralCashRegister.status()).toBe(403);
+
     const financeRead = await api.get(BASE + '/api/lab-orders/medical-laboratory/finance', {
       headers: auth(medicalLabFinanceToken),
     });
