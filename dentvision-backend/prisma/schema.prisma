@@ -2380,10 +2380,11 @@ model PartnerBranchSubscriptionInvoice {
 
 
 model Payout {
-  id       String @id @default(uuid())
-  walletId String
-  amount   BigInt
-  status   String @default("requested")
+  id         String  @id @default(uuid())
+  walletId   String
+  amount     BigInt
+  status     String  @default("requested")
+  requestKey String? @unique
 
   wallet Wallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
 
