@@ -12,7 +12,7 @@
 - Routes without a detected static client path: **171**
 - Routes whose server path is dynamic or unsupported: **0**
 - Prisma models: **192**
-- Compiled role-permission entries: **12**
+- Compiled role keys in ROLE_PERMISSIONS: **12**
 
 ## Mounted API routers
 
