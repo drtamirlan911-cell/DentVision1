@@ -403,6 +403,32 @@ export async function reconcilePartnerFinance(
       })
     : [];
   const refundSourcesById = new Map(refundSources.map((row) => [row.id, row]));
+  // Reconciliation for a selected month must still enforce the lifetime
+  // cumulative refund limit of the source sale. Load every reversal for each
+  // referenced source, including refunds posted in earlier/later periods.
+  const allSourceRefunds = refundSourceIds.length
+    ? await db.transaction.findMany({
+        where: {
+          type: 'partner_refund',
+          refType: input.vertical,
+          OR: refundSourceIds.map((sourceId) => ({
+            meta: { path: ['originalTransactionId'], equals: sourceId },
+          })),
+        },
+        select: { id: true, amount: true, meta: true, refId: true },
+      })
+    : [];
+  const allRefundTotalsBySource = new Map<string, { amount: bigint; commission: bigint; partnerNet: bigint }>();
+  for (const refund of allSourceRefunds) {
+    const meta = asMeta(refund.meta);
+    const sourceId = typeof meta.originalTransactionId === 'string' ? meta.originalTransactionId : '';
+    if (!sourceId) continue;
+    const total = allRefundTotalsBySource.get(sourceId) ?? { amount: 0n, commission: 0n, partnerNet: 0n };
+    total.amount += BigInt(refund.amount);
+    total.commission += tryReadMinor(meta.commissionReversalMinor) ?? 0n;
+    total.partnerNet += tryReadMinor(meta.partnerRevenueReversalMinor) ?? 0n;
+    allRefundTotalsBySource.set(sourceId, total);
+  }
   // A refund must continue to reconcile to its original payment even when the
   // source sale belongs to an earlier reporting period and is not in the ledger rows.
   const paymentIds = [...new Set([
@@ -596,16 +622,17 @@ export async function reconcilePartnerFinance(
     }
   }
 
-  for (const [sourceId, totals] of refundTotalsBySource) {
+  for (const [sourceId, periodTotals] of refundTotalsBySource) {
     const source = refundSourcesById.get(sourceId);
     const sourceMeta = asMeta(source?.meta);
+    const lifetimeTotals = allRefundTotalsBySource.get(sourceId) ?? periodTotals;
     const sourceGross = source ? BigInt(source.amount) : 0n;
     const sourceCommission = tryReadMinor(sourceMeta.commissionMinor) ?? 0n;
     const sourcePartnerNet = tryReadMinor(sourceMeta.partnerRevenueMinor) ?? 0n;
-    if (totals.amount > sourceGross
-      || totals.commission > sourceCommission
-      || totals.partnerNet > sourcePartnerNet
-      || totals.commission + totals.partnerNet !== totals.amount) {
+    if (lifetimeTotals.amount > sourceGross
+      || lifetimeTotals.commission > sourceCommission
+      || lifetimeTotals.partnerNet > sourcePartnerNet
+      || lifetimeTotals.commission + lifetimeTotals.partnerNet !== lifetimeTotals.amount) {
       discrepancies.push({
         transactionId: sourceId,
         code: 'REFUND_CUMULATIVE_LIMIT_EXCEEDED',
