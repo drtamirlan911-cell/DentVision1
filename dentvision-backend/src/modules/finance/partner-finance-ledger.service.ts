@@ -368,22 +368,11 @@ export async function reconcilePartnerFinance(
   db: Db = prisma,
 ) {
   const rows = await getPartnerFinanceLedgerRows(input, db);
-  const paymentIds = [...new Set(rows
-    .filter((row) => row.type === 'partner_economics')
-    .map((row) => asMeta(row.meta).paymentId)
-    .filter((id): id is string => typeof id === 'string' && id.length > 0))];
-  const payments = paymentIds.length
-    ? await db.payment.findMany({
-        where: { id: { in: paymentIds } },
-        select: { id: true, amount: true, status: true, sellerId: true, sellerType: true, domain: true, currency: true, refType: true, refId: true, createdAt: true },
-      })
-    : [];
   const paymentSourceIdentity = input.vertical === 'DIAGNOSTIC_3D'
     ? { domain: 'diagnostics', sellerType: 'DIAGNOSTIC_CENTER', refType: 'diagnostic_booking' }
     : input.vertical === 'MEDICAL_ANALYSIS'
       ? { domain: 'medical_lab', sellerType: 'LABORATORY', refType: 'medical_lab_order' }
       : { domain: 'dental_lab', sellerType: 'LABORATORY', refType: 'dental_lab_order' };
-  const paymentsById = new Map(payments.map((payment) => [payment.id, payment]));
   const refundSourceIds = [...new Set(rows
     .filter((row) => row.type === 'partner_refund')
     .map((row) => asMeta(row.meta).originalTransactionId)
@@ -395,6 +384,21 @@ export async function reconcilePartnerFinance(
       })
     : [];
   const refundSourcesById = new Map(refundSources.map((row) => [row.id, row]));
+  // A refund must continue to reconcile to its original payment even when the
+  // source sale belongs to an earlier reporting period and is not in the ledger rows.
+  const paymentIds = [...new Set([
+    ...rows
+      .filter((row) => row.type === 'partner_economics')
+      .map((row) => asMeta(row.meta).paymentId),
+    ...refundSources.map((source) => asMeta(source.meta).paymentId),
+  ].filter((id): id is string => typeof id === 'string' && id.length > 0))];
+  const payments = paymentIds.length
+    ? await db.payment.findMany({
+        where: { id: { in: paymentIds } },
+        select: { id: true, amount: true, status: true, sellerId: true, sellerType: true, domain: true, currency: true, refType: true, refId: true, createdAt: true },
+      })
+    : [];
+  const paymentsById = new Map(payments.map((payment) => [payment.id, payment]));
 
   // Payout rows are organization-level. A branch report must not allocate an
   // organization-wide payout to whichever branch happens to be active.
@@ -539,6 +543,18 @@ export async function reconcilePartnerFinance(
           }
           if (!originalPaymentId || asMeta(row.meta).originalPaymentId !== originalPaymentId) {
             discrepancies.push({ transactionId: row.id, code: 'REFUND_SOURCE_PAYMENT_MISMATCH', message: 'Возврат не связан с тем же исходным подтверждённым платежом' });
+          } else {
+            const sourcePayment = paymentsById.get(originalPaymentId);
+            if (!sourcePayment) {
+              discrepancies.push({ transactionId: row.id, code: 'REFUND_SOURCE_PAYMENT_MISSING', message: 'Исходный платёж возврата не найден' });
+            } else if (sourcePayment.status !== 'paid' || BigInt(sourcePayment.amount) !== BigInt(source.amount)
+              || sourcePayment.sellerId !== input.partnerId || sourcePayment.refId !== source.refId
+              || sourcePayment.domain !== paymentSourceIdentity.domain
+              || sourcePayment.sellerType !== paymentSourceIdentity.sellerType
+              || sourcePayment.refType !== paymentSourceIdentity.refType
+              || sourcePayment.currency !== 'KZT') {
+              discrepancies.push({ transactionId: row.id, code: 'REFUND_SOURCE_PAYMENT_INVALID', message: 'Исходный платёж возврата не подтверждён или не совпадает с партнёром, суммой и заказом' });
+            }
           }
           const refundGross = tryReadMinor(meta.refundGrossMinor);
           if (refundGross === null || refundGross !== BigInt(row.amount)) {
