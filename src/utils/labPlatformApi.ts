@@ -104,8 +104,9 @@ export interface LabPlatformPayout {
   updatedAt: string;
 }
 export interface LabPlatformFinance {
-  wallet: { id: string; ownerType: 'PARTNER'; ownerId: string; currency: string; balance: string };
-  availableBalanceMinor: string;
+  scope: { kind: 'organization' | 'branch'; branchId: string | null };
+  wallet: { id: string; ownerType: 'PARTNER'; ownerId: string; currency: string; balance: string } | null;
+  availableBalanceMinor: string | null;
   canRequestPayout: boolean;
   payouts: LabPlatformPayout[];
   directOrderCashRegister: {
