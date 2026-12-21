@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, CheckCircle2, Clock3, MapPin, Plus, RefreshCw } from 'lucide-react'
+import { Archive, CheckCircle2, Clock3, ListChecks, MapPin, Plus, RefreshCw, Save } from 'lucide-react'
 import { Card } from '@/components/ui/ds/Card'
 import { Badge } from '@/components/ui/ds/Badge'
 import * as api from '@/utils/api'
@@ -41,6 +41,192 @@ const HOST_STATUS_LABELS: Record<string, string> = {
 
 function splitCsv(value: string): string[] {
   return Array.from(new Set(value.split(',').map((item) => item.trim()).filter(Boolean)))
+}
+
+type ServiceDraft = {
+  selected: boolean;
+  priceOverride: string;
+  turnaround: string;
+}
+
+function locationServiceKey(service: any): string {
+  return service.vertical + ':' + service.serviceId
+}
+
+function minorToTengeInput(value: string | null | undefined): string {
+  if (!value) return ''
+  try {
+    const minor = BigInt(value)
+    const whole = minor / 100n
+    const fraction = String(minor % 100n).padStart(2, '0')
+    return fraction === '00' ? String(whole) : String(whole) + '.' + fraction
+  } catch {
+    return ''
+  }
+}
+
+function tengeInputToMinor(value: string): string | null {
+  const normalized = value.trim().replace(',', '.')
+  if (!normalized) return null
+  const match = /^(\d{1,13})(?:\.(\d{1,2}))?$/.exec(normalized)
+  if (!match) return null
+  const whole = BigInt(match[1])
+  const fraction = BigInt((match[2] || '').padEnd(2, '0'))
+  return (whole * 100n + fraction).toString()
+}
+
+const TURNAROUND_UNIT_LABELS: Record<string, string> = {
+  MINUTES: 'мин.',
+  HOURS: 'ч.',
+  DAYS: 'дн.',
+}
+
+const SERVICE_VERTICAL_LABELS: Record<string, string> = {
+  DIAGNOSTIC_STUDY: 'Диагностика',
+  MEDICAL_LAB_TEST: 'Медицинский анализ',
+  DENTAL_LAB_SERVICE: 'Зуботехническая работа',
+}
+
+function LocationServiceEditor({ locationId }: { locationId: string }) {
+  const queryClient = useQueryClient()
+  const [expanded, setExpanded] = useState(false)
+  const [draft, setDraft] = useState<Record<string, ServiceDraft>>({})
+  const [saveMessage, setSaveMessage] = useState('')
+
+  const query = useQuery({
+    queryKey: ['partner-network', 'location-services', locationId],
+    queryFn: () => api.getPartnerLocationServiceCandidates(locationId),
+    enabled: Boolean(locationId && expanded),
+    staleTime: 30_000,
+  })
+
+  useEffect(() => {
+    if (!query.data?.services) return
+    const next: Record<string, ServiceDraft> = {}
+    for (const service of query.data.services) {
+      next[locationServiceKey(service)] = {
+        selected: service.assigned === true,
+        priceOverride: minorToTengeInput(service.priceMinorOverride),
+        turnaround: service.locationTurnaroundValue == null ? '' : String(service.locationTurnaroundValue),
+      }
+    }
+    setDraft(next)
+  }, [query.data])
+
+  const services = query.data?.services || []
+  const selectedCount = services.filter((service: any) => draft[locationServiceKey(service)]?.selected).length
+
+  const saveMutation = useMutation({
+    mutationFn: () => {
+      const payload = services
+        .filter((service: any) => draft[locationServiceKey(service)]?.selected)
+        .map((service: any) => {
+          const value = draft[locationServiceKey(service)] || { selected: false, priceOverride: '', turnaround: '' }
+          const priceMinorOverride = value.priceOverride.trim() ? tengeInputToMinor(value.priceOverride) : null
+          if (value.priceOverride.trim() && priceMinorOverride === null) {
+            throw new Error('Цена должна быть числом с точностью не более двух знаков после запятой.')
+          }
+          const turnaroundValue = value.turnaround.trim() ? Number(value.turnaround) : null
+          if (turnaroundValue !== null && (!Number.isSafeInteger(turnaroundValue) || turnaroundValue < 0)) {
+            throw new Error('Срок выполнения должен быть целым неотрицательным числом.')
+          }
+          const turnaroundUnit = service.vertical === 'DIAGNOSTIC_STUDY'
+            ? 'MINUTES'
+            : service.vertical === 'MEDICAL_LAB_TEST' ? 'HOURS' : 'DAYS'
+          return {
+            vertical: service.vertical,
+            serviceId: service.serviceId,
+            priceMinorOverride,
+            turnaroundValue,
+            turnaroundUnit: turnaroundValue === null ? null : turnaroundUnit,
+          }
+        })
+      return api.setPartnerLocationServices(locationId, payload)
+    },
+    onSuccess: () => {
+      setSaveMessage('Услуги рабочей точки сохранены.')
+      queryClient.invalidateQueries({ queryKey: ['partner-network', 'location-services', locationId] })
+      queryClient.invalidateQueries({ queryKey: ['partner-network', 'directory'] })
+    },
+    onError: (error: any) => setSaveMessage(error?.message || 'Не удалось сохранить услуги.'),
+  })
+
+  return (
+    <div className="mt-3 rounded-lg border border-bdr-subtle">
+      <button type="button" onClick={() => setExpanded((value) => !value)} aria-expanded={expanded} className="flex min-h-11 w-full items-center justify-between gap-2 px-3 text-left">
+        <span className="inline-flex items-center gap-2 text-sm font-medium text-txt-primary"><ListChecks size={15} />Услуги этой точки</span>
+        <span className="text-xs text-txt-muted">{expanded ? 'Свернуть' : 'Настроить'}{selectedCount ? ` · ${selectedCount} выбрано` : ''}</span>
+      </button>
+      {expanded && (
+        <div className="space-y-3 border-t border-bdr-subtle p-3">
+          <p className="text-xs text-txt-muted">
+            Выберите услуги из действующего каталога вашей организации. Цена и срок здесь могут отличаться от общего прайса, но саму услугу нужно сначала создать в соответствующем каталоге.
+          </p>
+          {query.isLoading && <p className="text-sm text-txt-muted">Загрузка каталога услуг…</p>}
+          {query.isError && <p className="text-sm text-red-400">Не удалось загрузить услуги. Проверьте доступ к каталогу организации.</p>}
+          {!query.isLoading && !query.isError && services.length === 0 && (
+            <p className="rounded-lg border border-dashed border-bdr-subtle p-3 text-xs text-txt-muted">
+              В основном каталоге пока нет активных услуг. Сначала добавьте исследования, анализы или зуботехнические работы в соответствующем разделе.
+            </p>
+          )}
+          <div className="space-y-2">
+            {services.map((service: any) => {
+              const key = locationServiceKey(service)
+              const value = draft[key] || { selected: service.assigned === true, priceOverride: '', turnaround: '' }
+              const basePrice = minorToTengeInput(service.basePriceMinor)
+              const unit = service.vertical === 'DIAGNOSTIC_STUDY'
+                ? 'MINUTES'
+                : service.vertical === 'MEDICAL_LAB_TEST' ? 'HOURS' : 'DAYS'
+              return (
+                <div key={key} className="rounded-lg bg-surface-2 p-3">
+                  <label className="flex items-start gap-2">
+                    <input type="checkbox" checked={value.selected} onChange={(event) => setDraft((current) => ({
+                      ...current,
+                      [key]: { ...value, selected: event.target.checked },
+                    }))} className="mt-1" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium text-txt-primary">{service.name}</span>
+                      <span className="mt-0.5 block text-xs text-txt-muted">{SERVICE_VERTICAL_LABELS[service.vertical] || service.vertical} · {String(service.category || '')}</span>
+                      {service.description && <span className="mt-1 block text-xs text-txt-muted">{service.description}</span>}
+                      <span className="mt-1 block text-xs text-txt-muted">
+                        Каталожная цена: {basePrice ? `${basePrice} ₸` : 'не задана'}
+                        {service.turnaroundValue != null ? ` · Срок: ${service.turnaroundValue} ${TURNAROUND_UNIT_LABELS[service.turnaroundUnit] || ''}` : ''}
+                      </span>
+                    </span>
+                  </label>
+                  {value.selected && (
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                      <label className="space-y-1 text-xs text-txt-muted">
+                        <span>Цена в этой точке, ₸ (пусто — общий прайс)</span>
+                        <input value={value.priceOverride} onChange={(event) => setDraft((current) => ({
+                          ...current,
+                          [key]: { ...value, priceOverride: event.target.value },
+                        }))} inputMode="decimal" placeholder={basePrice || 'Без изменения'} className="min-h-9 w-full rounded-md border border-bdr-subtle bg-surface-1 px-2 text-sm text-txt-primary" />
+                      </label>
+                      <label className="space-y-1 text-xs text-txt-muted">
+                        <span>Срок в {TURNAROUND_UNIT_LABELS[unit]}</span>
+                        <input value={value.turnaround} onChange={(event) => setDraft((current) => ({
+                          ...current,
+                          [key]: { ...value, turnaround: event.target.value },
+                        }))} inputMode="numeric" placeholder={service.turnaroundValue == null ? 'Без изменения' : String(service.turnaroundValue)} className="min-h-9 w-full rounded-md border border-bdr-subtle bg-surface-1 px-2 text-sm text-txt-primary" />
+                      </label>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+          {saveMessage && <p role="status" className="text-xs text-txt-muted">{saveMessage}</p>}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-txt-muted">Снятие галочки исключает услугу из этой точки, но не удаляет её из каталога организации.</p>
+            <button type="button" disabled={saveMutation.isPending || query.isLoading || query.isError} onClick={() => saveMutation.mutate()} className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-dv-gold px-3 text-xs font-semibold text-black disabled:opacity-40">
+              <Save size={14} />Сохранить услуги
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
 }
 
 export function PartnerLocationsTab({ organizationId }: { organizationId: string }) {
@@ -277,6 +463,7 @@ export function PartnerLocationsTab({ organizationId }: { organizationId: string
                   <p className="text-xs">Координаты: {Number(location.latitude).toFixed(5)}, {Number(location.longitude).toFixed(5)}</p>
                 )}
               </div>
+              <LocationServiceEditor locationId={location.id} />
               <div className="mt-3 flex flex-wrap gap-2">
                 {location.publicationStatus !== 'VERIFIED' && location.publicationStatus !== 'PENDING_REVIEW' && (
                   <button type="button" disabled={submitMutation.isPending || (location.locationType === 'HOSTED_AT_CLINIC' && location.hostApprovalStatus !== 'APPROVED')} onClick={() => submitMutation.mutate(location.id)} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-bdr-subtle px-3 text-xs font-medium text-txt-primary disabled:opacity-40">
