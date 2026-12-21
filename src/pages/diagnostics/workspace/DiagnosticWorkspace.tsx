@@ -420,7 +420,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
               {activeTab === 'finance' && <div className="space-y-4">
                 {kind === 'CENTER' && canReadOrganizationFinance && <DiagnosticCenterPayouts centerId={orgId} />}
                 {canReadOrganizationFinance ? <DiagnosticSettlements /> : <p className="text-xs text-txt-muted">Общие расчёты и выплаты доступны в организационном финансовом контексте. Филиальные сотрудники работают с кассовым журналом своего филиала.</p>}
-                {partnerBillingOrganizationId && <PartnerBranchSubscriptionBilling key={partnerBillingOrganizationId} organizationId={partnerBillingOrganizationId} canReadBilling={canReadPartnerBilling} canManageBilling={canManagePartnerBilling} />}
+                {partnerBillingOrganizationId && canReadOrganizationFinance && <PartnerBranchSubscriptionBilling key={partnerBillingOrganizationId} organizationId={partnerBillingOrganizationId} canReadBilling={canReadPartnerBilling} canManageBilling={canManagePartnerBilling} />}
               </div>}
               {activeTab === 'services' && <ServicesTab config={config} orgId={orgId} />}
               {activeTab === 'payments' && <PaymentsTab config={config} orgId={orgId} />}
