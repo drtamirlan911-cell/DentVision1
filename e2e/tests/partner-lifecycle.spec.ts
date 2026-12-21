@@ -2434,6 +2434,14 @@ test.describe('Partner operational lifecycle', () => {
     );
     expect(technicianCannotReadReferralCashRegister.status()).toBe(403);
 
+    const branchManagerCashRegister = await api.get(
+      `${BASE}/api/diagnostics/laboratories/${encodeURIComponent(fixtureLabId)}/cashier/register`,
+      { headers: auth(medicalLabManagerToken) },
+    );
+    const branchManagerCashRegisterBody = await branchManagerCashRegister.json();
+    expect(branchManagerCashRegister.status(), JSON.stringify(branchManagerCashRegisterBody)).toBe(200);
+    expect(branchManagerCashRegisterBody.data.reconciliation.complete).toBe(true);
+
     const financeRead = await api.get(BASE + '/api/lab-orders/medical-laboratory/finance', {
       headers: auth(medicalLabFinanceToken),
     });
