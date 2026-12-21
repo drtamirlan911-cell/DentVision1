@@ -5,6 +5,7 @@ import { Card } from '@/components/ui/ds/Card'
 import { Badge } from '@/components/ui/ds/Badge'
 import * as api from '@/utils/api'
 import { PartnerAgreementsPanel } from './PartnerAgreementsPanel'
+import { PartnerConnectionScopesPanel } from './PartnerConnectionScopesPanel'
 
 type Mode = 'CLINIC' | 'PARTNER'
 
@@ -400,6 +401,9 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
               </div>
               {connection.scopes?.length > 0 && (
                 <p className="mt-2 text-xs text-txt-muted">Согласованные области: {connection.scopes.length}</p>
+              )}
+              {['ACTIVE', 'PAUSED'].includes(connection.status) && (
+                <PartnerConnectionScopesPanel connection={connection} organizationId={organizationId} />
               )}
               {['ACTIVE', 'PAUSED'].includes(connection.status) && (
                 <PartnerAgreementsPanel connection={connection} organizationId={organizationId} />
