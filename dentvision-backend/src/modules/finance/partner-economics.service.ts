@@ -130,7 +130,7 @@ export async function recordPartnerEconomics(input: PartnerEconomicsInput & { op
     kind: 'partner_economics', operationId: input.operationId, vertical: input.vertical, partnerId: input.partnerId,
     economicsVersion: breakdown.rule.version,
     policyVersion: PARTNER_ECONOMICS_POLICY_VERSION,
-    rule: { percentBps: breakdown.rule.percentBps, minFeeMinor: breakdown.rule.minFeeMinor.toString(), maxFeeMinor: breakdown.rule.maxFeeMinor?.toString() ?? null, subscriptionMinor: breakdown.rule.subscriptionMinor.toString(), effectiveFrom: breakdown.rule.effectiveFrom },
+    rule: { percentBps: breakdown.rule.percentBps, minFeeMinor: breakdown.rule.minFeeMinor.toString(), maxFeeMinor: breakdown.rule.maxFeeMinor?.toString() ?? null, subscriptionMinor: breakdown.rule.subscriptionMinor.toString(), effectiveFrom: breakdown.rule.effectiveFrom, volumeTiers: breakdown.rule.volumeTiers?.map((tier) => ({ upToMinor: tier.upToMinor?.toString() ?? null, percentBps: tier.percentBps })) ?? null },
     commissionMinor: breakdown.commissionMinor.toString(), partnerRevenueMinor: breakdown.partnerRevenueMinor.toString(), contributionMarginMinor: breakdown.contributionMarginMinor.toString(), contributionMarginBps: breakdown.contributionMarginBps, status: breakdown.status,
     costs: { payment: breakdown.paymentCostMinor.toString(), ai: breakdown.aiCostMinor.toString(), storage: breakdown.storageCostMinor.toString(), support: breakdown.supportCostMinor.toString(), refundReserve: breakdown.refundReserveMinor.toString(), tax: breakdown.taxMinor.toString() },
     branchId: input.branchId ?? null,
