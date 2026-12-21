@@ -74,6 +74,25 @@ describe('partner network architecture contracts', () => {
     expect(connectionRoutes).toContain("decision === 'ACCEPT' ? 'ACTIVE' : 'REJECTED'");
   });
 
+  it('exposes only referral assignment choices for an active authorized clinic branch', () => {
+    const start = connectionRoutes.indexOf("partnerConnectionsRouter.get('/assignment-options'");
+    const end = connectionRoutes.indexOf('// Initiator can be a clinic', start);
+    const route = connectionRoutes.slice(start, end);
+    expect(route).toContain("organizationAccess(req.user!.id, organizationId, 'staff.read')");
+    expect(route).toContain("access.organization.type !== 'CLINIC'");
+    expect(route).toContain('organizationId, active: true');
+    expect(route).toContain("status: 'ACTIVE'");
+    expect(route).toContain('clinicBranchId: null');
+    expect(route).toContain('partnerWorkLocation');
+    expect(route).toContain('partnerWorkLocationService');
+    expect(route).toContain("publicationStatus !== 'VERIFIED'");
+    expect(route).toContain("hostApprovalStatus !== 'APPROVED'");
+    expect(route).toContain("mapping.vertical !== 'DIAGNOSTIC_STUDY'");
+    expect(route).toContain("mapping.vertical !== 'MEDICAL_LAB_TEST'");
+    expect(route).toContain('connectionId: connection.id');
+    expect(route).toContain('mappingId: mapping.id');
+  });
+
   it('returns scope choices only inside an existing authorized clinic-partner connection', () => {
     expect(connectionRoutes).toContain("get('/:id/scope-options'");
     expect(connectionRoutes).toContain("actorCanAccessConnection(req.user!.id, organizationId, connection, 'staff.read')");
