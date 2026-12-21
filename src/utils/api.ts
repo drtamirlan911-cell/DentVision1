@@ -1033,6 +1033,16 @@ export const createDiagnosticsLabTest = (labId: string, data: { name: string; ca
 export const collectDiagnosticsLabCashierPayment = (labId: string, payload: { referralId: string; cost: number }) => apiRequest(`/api/diagnostics/laboratories/${labId}/cashier/collect`, { method: 'POST', body: JSON.stringify(payload) });
 export async function getDiagnosticsLabDashboard(labId: string): Promise<any> { return getDiagnosticsDashboard({ labId }); }
 export const getDiagnosticsLabPayments = (labId: string) => getDiagnosticReferrals({ labId });
+export type DiagnosticsPartnerCashRegisterKind = 'CENTER' | 'LAB';
+export async function getDiagnosticsPartnerCashRegister(kind: DiagnosticsPartnerCashRegisterKind, ownerId: string, params: { from?: string; to?: string } = {}): Promise<any> {
+  const segment = kind === 'CENTER' ? 'centers' : 'laboratories';
+  const query = new URLSearchParams();
+  if (params.from) query.set('from', params.from);
+  if (params.to) query.set('to', params.to);
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  return apiRequest(`/api/diagnostics/${segment}/${encodeURIComponent(ownerId)}/cashier/register${suffix}`);
+}
+
 export interface DiagnosticsSettlementsResponse {
   items: Array<{
     id: string;
