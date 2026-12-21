@@ -1,13 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const prismaMock = vi.hoisted(() => ({
-  partnerFinancePeriodClose: { findFirst: vi.fn(), create: vi.fn(), findMany: vi.fn() },
-  transaction: { findFirst: vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn() },
-  payment: { findMany: vi.fn() },
-  payout: { findMany: vi.fn() },
-  $transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn(prismaMock)),
-  $executeRaw: vi.fn(),
-}));
+const prismaMock = vi.hoisted(() => {
+  const mock: any = {
+    partnerFinancePeriodClose: { findFirst: vi.fn(), create: vi.fn(), findMany: vi.fn() },
+    transaction: { findFirst: vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn() },
+    payment: { findMany: vi.fn() },
+    payout: { findMany: vi.fn() },
+    $executeRaw: vi.fn(),
+  };
+  mock.$transaction = vi.fn(async (fn: (tx: unknown) => unknown) => fn(mock));
+  return mock;
+});
 
 vi.mock('../../lib/prisma.js', () => ({ default: prismaMock }));
 vi.mock('./finance.service.js', () => ({ getOrCreateWallet: vi.fn() }));
