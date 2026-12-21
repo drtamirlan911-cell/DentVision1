@@ -19,6 +19,21 @@ export class PartnerFinanceError extends Error {
   }
 }
 
+function canonicalJsonValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map((item) => canonicalJsonValue(item));
+  if (value && typeof value === 'object') {
+    const input = value as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.keys(input).sort().map((key) => [key, canonicalJsonValue(input[key])]),
+    );
+  }
+  return value;
+}
+
+export function partnerFinanceSnapshotHash(snapshot: unknown): string {
+  return createHash('sha256').update(JSON.stringify(canonicalJsonValue(snapshot))).digest('hex');
+}
+
 function asMeta(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown>
@@ -643,7 +658,7 @@ export async function closePartnerFinancePeriod(input: ClosePartnerFinancePeriod
       closedAt: new Date().toISOString(),
       closedByUserId: input.actorUserId,
     };
-    const snapshotHash = createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
+    const snapshotHash = partnerFinanceSnapshotHash(snapshot);
 
     return tx.partnerFinancePeriodClose.create({
       data: {
@@ -675,7 +690,7 @@ export async function listPartnerFinancePeriodCloses(
   input: { vertical: PartnerFinanceVertical; partnerId: string; branchId?: string | null; take?: number },
   db: Db = prisma,
 ) {
-  return db.partnerFinancePeriodClose.findMany({
+  const closes = await db.partnerFinancePeriodClose.findMany({
     where: {
       vertical: input.vertical,
       partnerId: input.partnerId,
@@ -684,4 +699,8 @@ export async function listPartnerFinancePeriodCloses(
     orderBy: { periodStart: 'desc' },
     take: Math.min(Math.max(input.take ?? 24, 1), 100),
   });
+  return closes.map((close) => ({
+    ...close,
+    hashValid: partnerFinanceSnapshotHash(close.snapshot) === close.snapshotHash,
+  }));
 }
