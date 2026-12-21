@@ -168,7 +168,7 @@ export async function validatePartnerReferralAssignment(
       return candidateConnectionScopeMatches(candidateConnection.scopes, {
         clinicBranchId,
         locationId: location.id,
-        serviceCategory: source.category,
+        serviceCategory: String(source.category || ''),
         category: input.category,
         vertical,
         serviceName: source.name,
