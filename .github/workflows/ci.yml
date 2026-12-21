@@ -117,6 +117,7 @@ jobs:
       CORS_ORIGIN: http://127.0.0.1:3000,http://localhost:3000
       FRONTEND_URL: http://127.0.0.1:3000
       SEED_E2E_FIXTURES: 'true'
+      RB035_FINANCE_INTEGRATION: 'true'
       VISUAL_EVIDENCE_DIR: e2e/visual-evidence/${{ github.run_id }}
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dentvision?connection_limit=20&pool_timeout=30
       RATE_LIMIT_API_MAX: '100000'
@@ -156,6 +157,11 @@ jobs:
         working-directory: dentvision-backend
       - name: Sync Prisma schema for the isolated E2E database
         run: npx prisma db push --skip-generate
+        working-directory: dentvision-backend
+      - name: Apply RB-035 period-close and payout idempotency migrations
+        run: |
+          npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261221090000_partner_finance_period_closes/migration.sql
+          npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261221100000_partner_payout_idempotency/migration.sql
         working-directory: dentvision-backend
       - name: Apply organization-scoped legal partner context migration
         run: npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/20261123130000_legal_partner_contexts/migration.sql
@@ -252,6 +258,9 @@ jobs:
         working-directory: dentvision-backend
       - name: Seed canonical IAM roles and E2E partner contexts
         run: npx tsx prisma/seed-permissions.ts
+        working-directory: dentvision-backend
+      - name: Run RB-035 PostgreSQL concurrency and recovery acceptance
+        run: npx tsx src/modules/finance/partner-finance-concurrency.integration.ts
         working-directory: dentvision-backend
       - name: Start backend
         run: nohup npx tsx src/index.ts > /tmp/backend.log 2>&1 &
