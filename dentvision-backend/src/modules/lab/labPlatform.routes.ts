@@ -1062,6 +1062,10 @@ labPlatformRouter.post('/payouts', async (req: AuthRequest, res) => {
     if (!membership || !canLabManageFinance(membership.role) || !hasLabPermission(membership, 'billing.manage')) {
       return res.status(403).json({ ok: false, error: 'Запрос выплаты требует эффективного права billing.manage в активной лаборатории' } satisfies ApiResponse);
     }
+    const financeScope = await resolveDentalLabFinanceScope(req, membership);
+    if (!financeScope || financeScope.kind !== 'organization') {
+      return res.status(403).json({ ok: false, error: 'Запрашивать выплату можно только из организационного финансового кабинета' } satisfies ApiResponse);
+    }
     const rawAmount = req.body?.amount;
     if (typeof rawAmount !== 'string' && typeof rawAmount !== 'number') {
       return res.status(400).json({ ok: false, error: 'Укажите сумму выплаты в тенге' } satisfies ApiResponse);
@@ -1125,14 +1129,14 @@ labPlatformRouter.get('/finance/ledger', async (req: AuthRequest, res) => {
     if (!membership || !canLabReadFinance(membership.role) || !hasLabPermission(membership, 'billing.read')) {
       return res.status(403).json({ ok: false, error: 'Финансовый журнал требует права billing.read организации зуботехнической лаборатории' } satisfies ApiResponse);
     }
+    const scope = await resolveDentalLabFinanceScope(req, membership, req.query.branchId);
+    if (!scope) return res.status(403).json({ ok: false, error: 'Для финансового журнала выберите доступный филиал' } satisfies ApiResponse);
     const from = req.query.from ? parseDentalLabFinanceDate(req.query.from) : undefined;
     const to = req.query.to ? parseDentalLabFinanceDate(req.query.to) : undefined;
     if ((req.query.from && !from) || (req.query.to && !to) || (from && to && from >= to)) {
       return res.status(400).json({ ok: false, error: 'Некорректный период финансового журнала' } satisfies ApiResponse);
     }
-    const branchId = await resolveDentalLabFinanceBranchId(membership, req.query.branchId);
-    if (req.query.branchId && !branchId) return res.status(404).json({ ok: false, error: 'Филиал не принадлежит активной лаборатории' } satisfies ApiResponse);
-    const filter = { vertical: 'DENTAL_LAB' as const, partnerId: membership.labId, branchId: branchId || undefined, from: from || undefined, to: to || undefined };
+    const filter = { vertical: 'DENTAL_LAB' as const, partnerId: membership.labId, branchId: scope.branchId || undefined, from: from || undefined, to: to || undefined };
     const [rows, reconciliation] = await Promise.all([
       getPartnerFinanceLedgerRows(filter),
       reconcilePartnerFinance(filter),
@@ -1140,14 +1144,14 @@ labPlatformRouter.get('/finance/ledger', async (req: AuthRequest, res) => {
     return res.json({
       ok: true,
       data: {
-        scope: { partnerId: membership.labId, branchId: branchId ?? null },
+        scope: { ...scope, partnerId: membership.labId },
         period: { from: from ?? null, to: to ?? null },
         records: rows.slice(-300).map((row) => ({
           id: row.id, type: row.type, amountMinor: row.amount.toString(),
           operationId: row.refId, meta: row.meta, createdAt: row.createdAt,
         })),
         reconciliation,
-        branchBreakdown: branchId ? [] : buildPartnerFinanceBranchBreakdown(rows.map((row) => ({
+        branchBreakdown: scope.kind === 'branch' ? [] : buildPartnerFinanceBranchBreakdown(rows.map((row) => ({
           type: row.type, amount: BigInt(row.amount), meta: row.meta,
         }))),
       },
@@ -1164,6 +1168,8 @@ labPlatformRouter.post('/finance/refunds', async (req: AuthRequest, res) => {
     if (!membership || !canLabManageFinance(membership.role) || !hasLabPermission(membership, 'billing.manage')) {
       return res.status(403).json({ ok: false, error: 'Возврат требует права billing.manage организации зуботехнической лаборатории' } satisfies ApiResponse);
     }
+    const scope = await resolveDentalLabFinanceScope(req, membership);
+    if (!scope) return res.status(403).json({ ok: false, error: 'Для возврата выберите доступный филиал' } satisfies ApiResponse);
     const operationId = String(req.body?.operationId || '').trim();
     if (!operationId) return res.status(400).json({ ok: false, error: 'Укажите исходную операцию' } satisfies ApiResponse);
     const source = await prisma.transaction.findFirst({
@@ -1172,6 +1178,9 @@ labPlatformRouter.post('/finance/refunds', async (req: AuthRequest, res) => {
     });
     const meta = (source?.meta || {}) as Record<string, unknown>;
     if (!source || meta.partnerId !== membership.labId) return res.status(404).json({ ok: false, error: 'Исходная операция лаборатории не найдена' } satisfies ApiResponse);
+    if (scope.kind === 'branch' && meta.branchId !== scope.branchId) {
+      return res.status(404).json({ ok: false, error: 'Операция не найдена в активном филиале' } satisfies ApiResponse);
+    }
     const amountMinor = req.body?.amountMinor !== undefined ? BigInt(String(req.body.amountMinor)) : parseTengeToMinor(req.body?.amount);
     const result = await prisma.$transaction(async (tx) => {
       const refund = await recordPartnerRefund({
@@ -1202,9 +1211,11 @@ labPlatformRouter.get('/finance/period-closes', async (req: AuthRequest, res) =>
     if (!membership || !canLabReadFinance(membership.role) || !hasLabPermission(membership, 'billing.read')) {
       return res.status(403).json({ ok: false, error: 'История закрытия требует права billing.read' } satisfies ApiResponse);
     }
-    const branchId = await resolveDentalLabFinanceBranchId(membership, req.query.branchId);
-    if (req.query.branchId && !branchId) return res.status(404).json({ ok: false, error: 'Филиал не принадлежит активной лаборатории' } satisfies ApiResponse);
-    const closes = await listPartnerFinancePeriodCloses({ vertical: 'DENTAL_LAB', partnerId: membership.labId, branchId });
+    const scope = await resolveDentalLabFinanceScope(req, membership, req.query.branchId);
+    if (!scope) return res.status(403).json({ ok: false, error: 'Для истории закрытия выберите доступный филиал' } satisfies ApiResponse);
+    const closes = await listPartnerFinancePeriodCloses({
+      vertical: 'DENTAL_LAB', partnerId: membership.labId, branchId: scope.branchId,
+    });
     return res.json({ ok: true, data: serializeBigInt(closes) } satisfies ApiResponse);
   } catch (error) {
     console.error('[LabPlatform] period close list failed:', safeErrorKind(error));
@@ -1218,21 +1229,21 @@ labPlatformRouter.post('/finance/period-closes', async (req: AuthRequest, res) =
     if (!membership || !canLabManageFinance(membership.role) || !hasLabPermission(membership, 'billing.manage')) {
       return res.status(403).json({ ok: false, error: 'Закрытие периода требует права billing.manage' } satisfies ApiResponse);
     }
+    const scope = await resolveDentalLabFinanceScope(req, membership, req.body?.branchId);
+    if (!scope) return res.status(403).json({ ok: false, error: 'Для закрытия выберите доступный филиал' } satisfies ApiResponse);
     const periodStart = parseDentalLabFinanceDate(req.body?.periodStart);
     const periodEnd = parseDentalLabFinanceDate(req.body?.periodEnd);
     if (!periodStart || !periodEnd) return res.status(400).json({ ok: false, error: 'Укажите начало и конец периода' } satisfies ApiResponse);
-    const branchId = await resolveDentalLabFinanceBranchId(membership, req.body?.branchId);
-    if (req.body?.branchId && !branchId) return res.status(404).json({ ok: false, error: 'Филиал не принадлежит активной лаборатории' } satisfies ApiResponse);
     const close = await prisma.$transaction(async (tx) => {
       const result = await closePartnerFinancePeriod({
-        vertical: 'DENTAL_LAB', partnerId: membership.labId, branchId,
+        vertical: 'DENTAL_LAB', partnerId: membership.labId, branchId: scope.branchId,
         periodStart, periodEnd, actorUserId: req.user!.id,
       }, tx);
       await writeAuditLog({
         action: 'DENTAL_LAB_PARTNER_PERIOD_CLOSED',
         entity: 'partner_finance_period_close',
         entityId: result.id,
-        details: { laboratoryId: membership.labId, branchId, periodStart: periodStart.toISOString(), periodEnd: periodEnd.toISOString(), snapshotHash: result.snapshotHash },
+        details: { laboratoryId: membership.labId, branchId: scope.branchId, periodStart: periodStart.toISOString(), periodEnd: periodEnd.toISOString(), snapshotHash: result.snapshotHash },
         userId: req.user!.id,
       }, tx);
       return result;
