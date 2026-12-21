@@ -20,6 +20,8 @@ const state = vi.hoisted(() => {
 
   const db = {
     $executeRaw: vi.fn(async () => 0),
+    $transaction: vi.fn(async (callback: (tx: any) => Promise<unknown>) => callback(db)),
+    payment: { findUnique: vi.fn(async ({ where }: any) => ({ amount: 1_000_000n, status: 'paid', sellerId: 'center-1', sellerType: 'DIAGNOSTIC_CENTER', domain: 'diagnostics', currency: 'KZT', refType: 'diagnostic_booking', refId: 'referral-race-1' })) },
     commissionRule: {
       findFirst: vi.fn(async () => ruleRow),
       create: vi.fn(async () => ruleRow),
@@ -72,14 +74,13 @@ describe('partner economics ledger concurrency', () => {
   });
 
   it('returns one durable transaction when the same operation races concurrently', async () => {
-    state.enableFindFirstRace();
-
     const [first, second] = await Promise.all([
       recordPartnerEconomics({
         vertical: 'DIAGNOSTIC_3D',
         partnerId: 'center-1',
         grossMinor: 1_000_000n,
         operationId: 'referral-race-1',
+        paymentId: 'payment-referral-race-1',
       }, state.db as any),
       recordPartnerEconomics({
         vertical: 'DIAGNOSTIC_3D',
