@@ -173,6 +173,88 @@ export function reconcilePartnerCashRows(
   };
 }
 
+export interface PartnerCashBookingRow {
+  id: string;
+  priceMinorSnapshot: bigint | null;
+  branchId: string | null;
+}
+
+export interface PartnerCashBookingReconciliation {
+  expectedPaidMinor: string;
+  recordedPaidMinor: string;
+  paidBookingCount: number;
+  orphanPaymentCount: number;
+  missingReferenceCount: number;
+  duplicateReferenceCount: number;
+  amountMismatchCount: number;
+  invalidPriceCount: number;
+  byMethod: Record<PartnerCashPaymentMethod, { count: number; amountMinor: string }>;
+}
+
+/** Reconcile cash receipts for independent WALK_IN/PUBLIC_ONLINE bookings. */
+export function reconcilePartnerCashBookingRows(
+  payments: PartnerCashPaymentRow[],
+  bookings: PartnerCashBookingRow[],
+): PartnerCashBookingReconciliation {
+  const bookingsById = new Map(bookings.map((booking) => [booking.id, booking]));
+  const paymentsByBooking = new Map<string, PartnerCashPaymentRow[]>();
+  const byMethod: PartnerCashBookingReconciliation['byMethod'] = {
+    cash: { count: 0, amountMinor: '0' },
+    card: { count: 0, amountMinor: '0' },
+    other: { count: 0, amountMinor: '0' },
+  };
+  let expectedPaidMinor = 0n;
+  let recordedPaidMinor = 0n;
+  let orphanPaymentCount = 0;
+  let duplicateReferenceCount = 0;
+  let amountMismatchCount = 0;
+  let invalidPriceCount = 0;
+
+  for (const payment of payments) {
+    recordedPaidMinor += payment.amount;
+    const method = parsePartnerCashPaymentMethod(payment.provider) ?? 'other';
+    byMethod[method].count += 1;
+    byMethod[method].amountMinor = (BigInt(byMethod[method].amountMinor) + payment.amount).toString();
+    if (!payment.refId) continue;
+    const rows = paymentsByBooking.get(payment.refId) ?? [];
+    rows.push(payment);
+    paymentsByBooking.set(payment.refId, rows);
+  }
+
+  for (const [bookingId, rows] of paymentsByBooking) {
+    const booking = bookingsById.get(bookingId);
+    if (!booking) {
+      orphanPaymentCount += rows.length;
+      continue;
+    }
+    if (booking.priceMinorSnapshot === null || booking.priceMinorSnapshot <= 0n) {
+      invalidPriceCount += 1;
+      amountMismatchCount += 1;
+      continue;
+    }
+    expectedPaidMinor += booking.priceMinorSnapshot;
+    if (rows.length > 1) {
+      duplicateReferenceCount += 1;
+      amountMismatchCount += 1;
+    } else if (rows[0].amount !== booking.priceMinorSnapshot) {
+      amountMismatchCount += 1;
+    }
+  }
+
+  const missingReferenceCount = payments.filter((payment) => !payment.refId).length;
+  return {
+    expectedPaidMinor: expectedPaidMinor.toString(),
+    recordedPaidMinor: recordedPaidMinor.toString(),
+    paidBookingCount: bookings.length,
+    orphanPaymentCount,
+    missingReferenceCount,
+    duplicateReferenceCount,
+    amountMismatchCount,
+    invalidPriceCount,
+    byMethod,
+  };
+}
+
 export interface GetPartnerCashRegisterInput {
   ownerType: PartnerCashOwnerType;
   ownerId: string;
@@ -268,55 +350,24 @@ export async function getPartnerCashRegister(input: GetPartnerCashRegisterInput)
         select: { id: true, priceMinorSnapshot: true, branchId: true },
       })
     : [];
-  const bookingsById = new Map(bookings.map((booking) => [booking.id, booking]));
-  const paymentsByBooking = new Map<string, PartnerCashPaymentRow[]>();
-  for (const payment of bookingPayments) {
-    if (!payment.refId) continue;
-    const matches = paymentsByBooking.get(payment.refId) ?? [];
-    matches.push(payment);
-    paymentsByBooking.set(payment.refId, matches);
-  }
-
-  let bookingExpectedMinor = 0n;
-  let bookingRecordedMinor = 0n;
-  let bookingOrphanCount = 0;
-  let bookingDuplicateCount = 0;
-  let bookingMismatchCount = 0;
-  let bookingInvalidPriceCount = 0;
+  const bookingReconciliation = reconcilePartnerCashBookingRows(bookingPayments, bookings);
+  const totalExpected = BigInt(base.expectedPaidMinor) + BigInt(bookingReconciliation.expectedPaidMinor);
+  const totalRecorded = BigInt(base.recordedPaidMinor) + BigInt(bookingReconciliation.recordedPaidMinor);
   const byMethod = {
-    cash: { ...base.byMethod.cash },
-    card: { ...base.byMethod.card },
-    other: { ...base.byMethod.other },
+    cash: {
+      count: base.byMethod.cash.count + bookingReconciliation.byMethod.cash.count,
+      amountMinor: (BigInt(base.byMethod.cash.amountMinor) + BigInt(bookingReconciliation.byMethod.cash.amountMinor)).toString(),
+    },
+    card: {
+      count: base.byMethod.card.count + bookingReconciliation.byMethod.card.count,
+      amountMinor: (BigInt(base.byMethod.card.amountMinor) + BigInt(bookingReconciliation.byMethod.card.amountMinor)).toString(),
+    },
+    other: {
+      count: base.byMethod.other.count + bookingReconciliation.byMethod.other.count,
+      amountMinor: (BigInt(base.byMethod.other.amountMinor) + BigInt(bookingReconciliation.byMethod.other.amountMinor)).toString(),
+    },
   };
-  for (const payment of bookingPayments) {
-    bookingRecordedMinor += payment.amount;
-    const method = parsePartnerCashPaymentMethod(payment.provider) ?? 'other';
-    byMethod[method].count += 1;
-    byMethod[method].amountMinor = (BigInt(byMethod[method].amountMinor) + payment.amount).toString();
-  }
-  for (const [bookingId, rows] of paymentsByBooking) {
-    const booking = bookingsById.get(bookingId);
-    if (!booking) {
-      bookingOrphanCount += rows.length;
-      continue;
-    }
-    if (booking.priceMinorSnapshot === null || booking.priceMinorSnapshot < 0n) {
-      bookingInvalidPriceCount += 1;
-      bookingMismatchCount += 1;
-      continue;
-    }
-    bookingExpectedMinor += booking.priceMinorSnapshot;
-    if (rows.length > 1) {
-      bookingDuplicateCount += 1;
-      bookingMismatchCount += 1;
-    } else if (rows[0].amount !== booking.priceMinorSnapshot) {
-      bookingMismatchCount += 1;
-    }
-  }
-  const bookingMissingReferenceCount = bookingPayments.filter((payment) => !payment.refId).length;
-  const totalExpected = BigInt(base.expectedPaidMinor) + bookingExpectedMinor;
-  const totalRecorded = BigInt(base.recordedPaidMinor) + bookingRecordedMinor;
-  const totalBookingCount = bookings.length;
+  const totalBookingCount = bookingReconciliation.paidBookingCount;
 
   const records = [
     ...payments.map((payment) => ({
@@ -347,14 +398,14 @@ export async function getPartnerCashRegister(input: GetPartnerCashRegisterInput)
       differenceMinor: (totalExpected - totalRecorded).toString(),
       paymentCount: base.paymentCount + bookingPayments.length,
       paidOperationCount: base.paidOperationCount + totalBookingCount,
-      orphanPaymentCount: base.orphanPaymentCount + bookingOrphanCount + bookingMissingReferenceCount,
-      duplicateReferenceCount: base.duplicateReferenceCount + bookingDuplicateCount,
-      amountMismatchCount: base.amountMismatchCount + bookingMismatchCount,
-      invalidOperationAmountCount: base.invalidOperationAmountCount + bookingInvalidPriceCount,
+      orphanPaymentCount: base.orphanPaymentCount + bookingReconciliation.orphanPaymentCount + bookingReconciliation.missingReferenceCount,
+      duplicateReferenceCount: base.duplicateReferenceCount + bookingReconciliation.duplicateReferenceCount,
+      amountMismatchCount: base.amountMismatchCount + bookingReconciliation.amountMismatchCount,
+      invalidOperationAmountCount: base.invalidOperationAmountCount + bookingReconciliation.invalidPriceCount,
       byMethod,
       directBookingCount: totalBookingCount,
       directBookingPaymentCount: totalBookingPaymentRows,
-      directBookingMismatchCount: bookingMismatchCount,
+      directBookingMismatchCount: bookingReconciliation.amountMismatchCount,
       complete: totalPaymentRows <= REGISTER_ROW_LIMIT
         && totalPaidOperations <= REGISTER_ROW_LIMIT
         && totalBookingPaymentRows <= REGISTER_ROW_LIMIT,
