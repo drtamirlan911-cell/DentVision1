@@ -14,6 +14,24 @@ const PARTNER_TYPES = [
   { value: 'DENTAL_LAB', label: 'Зуботехнические лаборатории' },
 ]
 
+const PARTNER_VERTICAL_LABELS: Record<string, string> = {
+  DIAGNOSTIC_CENTER: 'Диагностический центр',
+  MEDICAL_LAB: 'Медицинская лаборатория',
+  DENTAL_LAB: 'Зуботехническая лаборатория',
+}
+
+function formatMinorTenge(value: string | number | null | undefined): string {
+  if (value == null || value === '') return 'Цена по запросу'
+  try {
+    const minor = BigInt(value)
+    const whole = String(minor / 100n)
+    const fraction = String(minor % 100n).padStart(2, '0')
+    return fraction === '00' ? whole + ' ₸' : whole + ',' + fraction + ' ₸'
+  } catch {
+    return 'Цена по запросу'
+  }
+}
+
 const STATUS: Record<string, { label: string; variant: 'default' | 'success' | 'warning' | 'error' }> = {
   REQUESTED: { label: 'Ожидает ответа', variant: 'warning' },
   ACTIVE: { label: 'Активна', variant: 'success' },
@@ -33,15 +51,17 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
   const [city, setCity] = useState('')
   const [partnerType, setPartnerType] = useState('')
   const [category, setCategory] = useState('')
+  const [service, setService] = useState('')
   const [notice, setNotice] = useState('')
   const [showDirectory, setShowDirectory] = useState(true)
 
   const directoryQuery = useQuery({
-    queryKey: ['partner-network', 'directory', city, partnerType, category],
+    queryKey: ['partner-network', 'directory', city, partnerType, category, service],
     queryFn: () => api.searchPartnerDirectory({
       city: city.trim() || undefined,
       partnerType: partnerType || undefined,
       category: category.trim() || undefined,
+      service: service.trim() || undefined,
     }),
     enabled: Boolean(organizationId && mode === 'CLINIC' && showDirectory),
     staleTime: 30_000,
@@ -111,7 +131,7 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
       const current = groups.get(key) || {
         id: key,
         name: row.partnerName,
-        type: row.partnerType,
+        type: row.partnerVertical || row.partnerType,
         logo: row.partnerLogo,
         locations: [],
       }
@@ -236,6 +256,7 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
               {PARTNER_TYPES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
             </select>
             <input value={category} onChange={(event) => setCategory(event.target.value)} placeholder="Услуга: CBCT, OPG…" className="min-h-10 rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
+            <input value={service} onChange={(event) => setService(event.target.value)} placeholder="Название исследования или работы" className="min-h-10 rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
           </div>
           {directoryQuery.isLoading && <p className="text-sm text-txt-muted">Поиск партнёров…</p>}
           {directoryQuery.isError && <p className="text-sm text-red-400">Не удалось загрузить каталог партнёров.</p>}
@@ -248,7 +269,7 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <h4 className="font-semibold text-txt-primary">{partner.name}</h4>
-                      <p className="mt-1 text-xs text-txt-muted">{partner.type === 'DIAGNOSTIC_CENTER' ? 'Диагностический центр' : partner.type === 'LABORATORY' ? 'Лаборатория' : partner.type}</p>
+                      <p className="mt-1 text-xs text-txt-muted">{PARTNER_VERTICAL_LABELS[partner.type] || partner.type}</p>
                     </div>
                     <Badge variant="success"><ShieldCheck size={12} />Проверен</Badge>
                   </div>
@@ -258,7 +279,20 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
                         <p className="font-medium text-txt-primary">{location.name}</p>
                         <p className="mt-1 flex items-center gap-1"><MapPin size={12} />{[location.city, location.address].filter(Boolean).join(', ') || 'Адрес по запросу'}</p>
                         <p className="mt-1">{(location.serviceCategories || []).join(' · ')}</p>
+
                         <p className="mt-1">{(location.serviceModes || []).join(' · ')}</p>
+                        {(location.services || []).length > 0 && (
+                          <div className="mt-2 border-t border-bdr-subtle pt-2">
+                            <p className="mb-1 font-medium text-txt-primary">Доступные услуги в этой точке</p>
+                            {(location.services || []).map((item: any) => (
+                              <div key={item.vertical + ':' + item.serviceId} className="flex flex-wrap items-start justify-between gap-2 py-1">
+                                <span className="min-w-0 flex-1 text-txt-primary">{item.name}</span>
+                                <span className="shrink-0">{formatMinorTenge(item.priceMinor)}</span>
+                                {item.turnaroundValue != null && <span className="shrink-0 text-txt-muted">{item.turnaroundValue} {item.turnaroundUnit === 'MINUTES' ? 'мин.' : item.turnaroundUnit === 'HOURS' ? 'ч.' : 'дн.'}</span>}
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
