@@ -78,6 +78,18 @@ describe('partner payout, cashier and reconciliation boundaries', () => {
     expect(request).toContain('}, tx)');
   });
 
+  it('passes a stable client idempotency key into diagnostic-center payout creation', () => {
+    const request = between(
+      diagnosticsRoutes,
+      "diagnosticsRouter.post('/centers/:id/payouts'",
+      "function parsePartnerFinanceDate",
+    );
+    expect(request).toContain("req.get('Idempotency-Key') || undefined");
+    expect(request).toContain("requestPayout({ ownerType: 'PARTNER', ownerId: centerId, amountMinor, idempotencyKey:");
+    expect(request).toContain("action: 'DIAGNOSTIC_CENTER_PAYOUT_REQUESTED'");
+    expect(request).toContain('}, tx)');
+  });
+
   it('limits cashier payment collection to the exact active owner context and records audit transactionally', () => {
     const route = between(diagnosticsRoutes, "diagnosticsRouter.post('/referrals/:id/mark-paid'", "diagnosticsRouter.");
     expect(route).toContain('isActiveClinicContext(req.user, clinicId)');
