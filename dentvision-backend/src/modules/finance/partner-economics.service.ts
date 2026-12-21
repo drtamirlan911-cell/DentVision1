@@ -119,7 +119,7 @@ export function calculatePartnerEconomics(input: PartnerEconomicsInput, rule: Pa
 export async function recordPartnerEconomics(input: PartnerEconomicsInput & { operationId: string }, db: Prisma.TransactionClient | typeof prisma = prisma) {
   const existing = await db.transaction.findFirst({ where: { type: 'partner_economics', refType: input.vertical, refId: input.operationId } });
   if (existing) return existing;
-  await assertPartnerFinancePeriodOpen({ vertical: input.vertical, partnerId: input.partnerId, branchId: input.branchId });
+  await assertPartnerFinancePeriodOpen({ vertical: input.vertical, partnerId: input.partnerId, branchId: input.branchId }, db);
   // The current settled case contributes to the month in which its rate is resolved.
   // Resolve the tier from prior settlements plus this case, not the prior total alone.
   const monthlyGmvMinor = input.monthlyGmvMinor ?? (await monthlyPartnerGmv(input.vertical, input.partnerId, new Date(), db)) + input.grossMinor;
