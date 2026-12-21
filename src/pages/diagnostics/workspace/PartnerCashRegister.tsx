@@ -88,9 +88,9 @@ export function PartnerCashRegister({ kind, organizationId }: Props) {
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-txt-primary">Кассовый журнал</h2>
+          <h2 className="text-base font-semibold text-txt-primary">Кассовый журнал по направлениям</h2>
           <p className="mt-1 text-xs text-txt-muted">
-            Поступления по направлениям · {new Date(raw.period.from).toLocaleDateString('ru-RU')} — {new Date(raw.period.to).toLocaleDateString('ru-RU')}
+            Прямые поступления центра или лаборатории по направлениям · {new Date(raw.period.from).toLocaleDateString('ru-RU')} — {new Date(raw.period.to).toLocaleDateString('ru-RU')}
           </p>
         </div>
         <Button variant="secondary" size="sm" onClick={() => query.refetch()} loading={query.isFetching} icon={<RefreshCw size={14} />}>
