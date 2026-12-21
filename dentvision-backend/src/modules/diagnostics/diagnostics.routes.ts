@@ -1814,15 +1814,9 @@ diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/assignees', asy
     if (req.user?.role !== 'SUPERADMIN' && !centerAccess) {
       return res.status(403).json({ ok: false, error: 'Нет активного контекста диагностического центра' });
     }
-    if (req.user?.role !== 'SUPERADMIN' && !centerAccess!.permissions.includes('staff.read')) {
-      return res.status(403).json({ ok: false, error: 'Нет эффективного разрешения staff.read для назначения сотрудников' });
-    }
-    if (req.user?.role !== 'SUPERADMIN' && !centerAccess!.permissions.includes('diagnostics.write')) {
-      return res.status(403).json({ ok: false, error: 'Нет эффективного разрешения diagnostics.write для назначения сотрудников' });
-    }
-    if (req.user?.role !== 'SUPERADMIN' && !hasCenterBookingStaffWriteAccess(centerAccess!)) {
-      return res.status(403).json({ ok: false, error: 'Назначение сотрудников требует эффективного права staff.write или staff.manage' });
-    }
+    // Resolve the manager's branch boundary before fine-grained write checks.
+    // An out-of-branch referral must be indistinguishable from a missing one,
+    // even when this manager lacks staff.write for an in-branch assignment.
     const branchId = req.user?.role === 'SUPERADMIN'
       ? undefined
       : resolveDiagnosticCenterTeamBranchId(roleKeys, {
@@ -1838,6 +1832,15 @@ diagnosticsRouter.patch('/centers/:centerId/worklist/:referralId/assignees', asy
       if (!scopedReferralIds?.includes(referralId)) {
         return res.status(404).json({ ok: false, error: 'Исследование не найдено в активном филиале центра' });
       }
+    }
+    if (req.user?.role !== 'SUPERADMIN' && !centerAccess!.permissions.includes('staff.read')) {
+      return res.status(403).json({ ok: false, error: 'Нет эффективного разрешения staff.read для назначения сотрудников' });
+    }
+    if (req.user?.role !== 'SUPERADMIN' && !centerAccess!.permissions.includes('diagnostics.write')) {
+      return res.status(403).json({ ok: false, error: 'Нет эффективного разрешения diagnostics.write для назначения сотрудников' });
+    }
+    if (req.user?.role !== 'SUPERADMIN' && !hasCenterBookingStaffWriteAccess(centerAccess!)) {
+      return res.status(403).json({ ok: false, error: 'Назначение сотрудников требует эффективного права staff.write или staff.manage' });
     }
     const hasOperator = Object.prototype.hasOwnProperty.call(req.body || {}, 'operatorUserId');
     const hasRadiologist = Object.prototype.hasOwnProperty.call(req.body || {}, 'radiologistUserId');
