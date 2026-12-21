@@ -320,6 +320,16 @@ export async function decidePartnerConnectionScopeProposal(id: string, proposalI
     body: JSON.stringify({ organizationId, decision }),
   });
 }
+export async function getPartnerLocationHostRequests(organizationId: string): Promise<any[]> {
+  const result = await apiRequest(`/api/partner-network/host-requests?organizationId=${encodeURIComponent(organizationId)}`);
+  return Array.isArray(result) ? result : (result?.data || []);
+}
+export async function decidePartnerLocationHostRequest(locationId: string, decision: 'APPROVE' | 'REJECT' | 'REVOKE'): Promise<any> {
+  return apiRequest(`/api/partner-network/locations/${encodeURIComponent(locationId)}/host-decision`, {
+    method: 'POST',
+    body: JSON.stringify({ decision }),
+  });
+}
 export async function getPartnerLocationServiceCandidates(locationId: string): Promise<any> {
   const result = await apiRequest(`/api/partner-network/locations/${encodeURIComponent(locationId)}/service-candidates`);
   return result?.data || result;
