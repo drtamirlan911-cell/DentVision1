@@ -2372,7 +2372,7 @@ diagnosticsRouter.post('/referrals/:id/mark-paid', requireReferralAccess(true), 
         priceMinorSnapshot: referralScope.partnerPriceMinorSnapshot,
         allowZero: true,
       });
-      if (!resolvedCost.ok) {
+      if (resolvedCost.ok === false) {
         return res.status(resolvedCost.code === 'PARTNER_AGREED_PRICE_MISMATCH' ? 409 : 400)
           .json({ ok: false, error: resolvedCost.error, code: resolvedCost.code });
       }
@@ -2468,7 +2468,7 @@ diagnosticsRouter.post('/centers/:id/cashier/collect', async (req: AuthRequest, 
       priceMinorSnapshot: referral.partnerPriceMinorSnapshot,
       allowZero: false,
     });
-    if (!resolvedPrice.ok) return res.status(resolvedPrice.code === 'PARTNER_AGREED_PRICE_MISMATCH' ? 409 : 400)
+    if (resolvedPrice.ok === false) return res.status(resolvedPrice.code === 'PARTNER_AGREED_PRICE_MISMATCH' ? 409 : 400)
       .json({ ok: false, error: resolvedPrice.error, code: resolvedPrice.code });
     const cost = resolvedPrice.costTenge;
     if (!hasCenterBookingClinicalReadAccess(centerAccess)
@@ -2535,7 +2535,7 @@ diagnosticsRouter.post('/laboratories/:id/cashier/collect', async (req: AuthRequ
       priceMinorSnapshot: existingReferral.partnerPriceMinorSnapshot,
       allowZero: false,
     });
-    if (!resolvedPrice.ok) return res.status(resolvedPrice.code === 'PARTNER_AGREED_PRICE_MISMATCH' ? 409 : 400)
+    if (resolvedPrice.ok === false) return res.status(resolvedPrice.code === 'PARTNER_AGREED_PRICE_MISMATCH' ? 409 : 400)
       .json({ ok: false, error: resolvedPrice.error, code: resolvedPrice.code });
     const cost = resolvedPrice.costTenge;
     const payment = await prisma.$transaction(async (tx) => {
