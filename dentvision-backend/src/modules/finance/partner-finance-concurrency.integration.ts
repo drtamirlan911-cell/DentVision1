@@ -82,7 +82,7 @@ async function run(): Promise<void> {
       externalId: `RB035-${runId}`,
       amount: 100_000n,
       currency: 'KZT',
-      status: 'paid',
+      status: 'pending',
       refType: 'medical_lab_order',
       refId: operationId,
       domain: 'medical_lab',
@@ -95,8 +95,21 @@ async function run(): Promise<void> {
     vertical, partnerId, grossMinor: 100_000n,
     operationId, paymentId: payment.id, monthlyGmvMinor: 100_000n,
   };
+  const initialSettlement = await prisma.$transaction(async (tx) => {
+    const claimed = await tx.payment.updateMany({
+      where: { id: payment.id, status: { not: 'paid' } },
+      data: { status: 'paid' },
+    });
+    assert(claimed.count === 1, 'one payment confirmation must win the pending→paid compare-and-set');
+    return recordPartnerEconomics(economicsInput, tx);
+  });
+  const duplicateClaim = await prisma.$transaction((tx) => tx.payment.updateMany({
+    where: { id: payment.id, status: { not: 'paid' } },
+    data: { status: 'paid' },
+  }));
+  assert(duplicateClaim.count === 0, 'a second payment callback must not claim an already-paid payment');
   const economicsResults = await Promise.all(Array.from({ length: 12 }, () => recordPartnerEconomics(economicsInput)));
-  const economicsIds = new Set(economicsResults.map((row) => row.id));
+  const economicsIds = new Set([initialSettlement.id, ...economicsResults.map((row) => row.id)]);
   assert(economicsIds.size === 1, 'parallel identical settlement retries must return one transaction id');
   const economicsRows = await prisma.transaction.findMany({
     where: { type: 'partner_economics', refType: vertical, refId: operationId },
