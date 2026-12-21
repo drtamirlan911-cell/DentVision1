@@ -591,7 +591,7 @@ export default function DentalLabPlatform() {
       </div>}
       {effectiveTab === 'services' && canManageServices && <DentalLabServicesTab canManage={canManageServices} cacheScope={workspaceCacheScope} />}
       {effectiveTab === 'inquiries' && canManageQc && <DentalLabInquiriesTab cacheScope={workspaceCacheScope} />}
-      {effectiveTab === 'direct_orders' && canReadOrders && <DentalLabDirectOrdersTab cacheScope={workspaceCacheScope} canAssignTechnician={canManageQc} canViewCommercials={canReadFinance} canManageFinance={canManageFinance} />}
+      {effectiveTab === 'direct_orders' && canReadOrders && <DentalLabDirectOrdersTab cacheScope={workspaceCacheScope} canAssignTechnician={canManageQc} canViewCommercials={canReadFinance} canManageFinance={canManagePartnerFinance} />}
       {effectiveTab === 'materials' && canReadMaterials && <DentalLabMaterialsTab canManage={canManageServices} canConsume={canConsumeMaterials} cacheScope={workspaceCacheScope} />}
       {effectiveTab === 'team' && <div className="space-y-3">
         <Card padding="md">
@@ -667,7 +667,7 @@ export default function DentalLabPlatform() {
                 </div>}
               </Card>
               <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
-                {canManageFinance && finance.data.canRequestPayout ? (
+                {canManagePartnerFinance && finance.data.canRequestPayout ? (
                   <Card padding="md" className="space-y-3">
                     <div><h3 className="text-sm font-semibold text-txt-primary">Запрос выплаты</h3><p className="mt-1 text-xs text-txt-muted">Сумма резервируется на время рассмотрения. Проводка выполняется только после статуса «Выплачена».</p></div>
                     <label className="block space-y-1 text-xs text-txt-secondary">Сумма, ₸
