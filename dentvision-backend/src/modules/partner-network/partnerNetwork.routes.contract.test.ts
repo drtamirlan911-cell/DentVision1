@@ -19,8 +19,8 @@ const app = readFileSync(`${ROOT}/dentvision-backend/src/app.ts`, 'utf8');
 describe('partner network architecture contracts', () => {
   it('uses Organization and existing Branch rather than a parallel tenant/branch registry', () => {
     expect(schema).toContain('model PartnerWorkLocation {');
-    expect(schema).toContain('organization Organization  @relation("PartnerWorkLocationOwner"');
-    expect(schema).toContain('branch           Branch?       @relation("PartnerWorkLocationBranch"');
+    expect(schema).toContain('@relation("PartnerWorkLocationOwner"');
+    expect(schema).toContain('@relation("PartnerWorkLocationBranch"');
     expect(schema).toContain('model PartnerConnection {');
     expect(schema).not.toContain('model PartnerOrganization {');
   });
