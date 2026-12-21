@@ -770,7 +770,7 @@ export function renderSystemMap(report: SystemMapReport): string {
   lines.push('- Routes without a detected static client path: **' + report.noStaticClientMatchCount + '**');
   lines.push('- Routes whose server path is dynamic or unsupported: **' + report.dynamicServerRouteCount + '**');
   lines.push('- Prisma models: **' + report.prismaModelCount + '**');
-  lines.push('- Compiled role-permission entries: **' + report.compiledRoleKeyCount + '**');
+  lines.push('- Compiled role keys in ROLE_PERMISSIONS: **' + report.compiledRoleKeyCount + '**');
   lines.push('');
 
   lines.push('## Mounted API routers', '');
