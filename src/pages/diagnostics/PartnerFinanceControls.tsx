@@ -86,11 +86,34 @@ interface PartnerFinanceLedgerData {
   }>;
 }
 
+interface PartnerFinanceDateRange {
+  from: string;
+  to: string;
+}
+
+function defaultPartnerFinanceDates(): { fromDate: string; toDate: string } {
+  const today = new Date();
+  const from = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 11, 1));
+  return {
+    fromDate: from.toISOString().slice(0, 10),
+    toDate: today.toISOString().slice(0, 10),
+  };
+}
+
+function toUtcDateRange(fromDate: string, toDate: string): PartnerFinanceDateRange | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDate) || !/^\d{4}-\d{2}-\d{2}$/.test(toDate)) return null;
+  const from = new Date(`${fromDate}T00:00:00.000Z`);
+  const parts = toDate.split('-').map(Number);
+  const toExclusive = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + 1));
+  if (Number.isNaN(from.getTime()) || Number.isNaN(toExclusive.getTime()) || from >= toExclusive) return null;
+  return { from: from.toISOString(), to: toExclusive.toISOString() };
+}
+
 interface Props {
   cacheKey: string;
   title: string;
   canManage: boolean;
-  loadLedger: (branchId?: string | null) => Promise<PartnerFinanceLedgerData>;
+  loadLedger: (branchId?: string | null, period?: PartnerFinanceDateRange) => Promise<PartnerFinanceLedgerData>;
   loadPeriodCloses: (branchId?: string | null) => Promise<PartnerFinanceClose[]>;
   recordRefund: (payload: PartnerFinanceRefundPayload) => Promise<unknown>;
   closePeriod: (payload: PartnerFinancePeriodPayload) => Promise<PartnerFinanceClose>;
@@ -149,6 +172,10 @@ export function PartnerFinanceControls({
 }: Props) {
   const queryClient = useQueryClient();
   const toast = useToast();
+  const initialLedgerDates = defaultPartnerFinanceDates();
+  const [fromDate, setFromDate] = useState(initialLedgerDates.fromDate);
+  const [toDate, setToDate] = useState(initialLedgerDates.toDate);
+  const ledgerPeriod = useMemo(() => toUtcDateRange(fromDate, toDate), [fromDate, toDate]);
   const [periodMonth, setPeriodMonth] = useState(previousMonthValue);
   const [selectedBranchId, setSelectedBranchId] = useState<string>('__all__');
   const [refundIdempotencyKey, setRefundIdempotencyKey] = useState(() => crypto.randomUUID());
@@ -170,8 +197,9 @@ export function PartnerFinanceControls({
 
   const requestedBranchId = branchId || (selectedBranchId === '__all__' ? undefined : selectedBranchId || undefined);
   const ledgerQuery = useQuery({
-    queryKey: ['partner-finance-ledger', cacheKey, requestedBranchId || 'all'],
-    queryFn: () => loadLedger(requestedBranchId),
+    queryKey: ['partner-finance-ledger', cacheKey, requestedBranchId || 'all', fromDate, toDate],
+    queryFn: () => ledgerPeriod ? loadLedger(requestedBranchId, ledgerPeriod) : Promise.reject(new Error('Выберите корректный период')),
+    enabled: Boolean(ledgerPeriod),
     refetchInterval: 60_000,
   });
   const closesQuery = useQuery({
@@ -235,6 +263,7 @@ export function PartnerFinanceControls({
   const closeMonthKey = `${periodMonth}:${effectiveBranchId || 'ORG'}`;
   const alreadyClosed = closedPeriods.has(closeMonthKey);
 
+  if (!ledgerPeriod) return <Card padding="md"><p className="text-sm text-error">Укажите корректный диапазон дат для просмотра финансового журнала.</p></Card>;
   if (ledgerQuery.isPending) return <Card padding="lg"><Skeleton className="h-56" /></Card>;
   if (ledgerQuery.isError || !ledger || !reconciliation) {
     return <QueryError what="финансовый ledger партнёра" onRetry={() => ledgerQuery.refetch()} />;
@@ -246,8 +275,17 @@ export function PartnerFinanceControls({
         <div>
           <h2 className="text-base font-semibold text-txt-primary">{title}</h2>
           <p className="mt-1 text-xs text-txt-muted">
-            {effectiveBranchId ? 'Филиальный финансовый контекст' : 'Организационный ledger'} · {reconciliation.checkedTransactions} проводок · {reconciliation.checkedPayments} связанных платежей
+            {effectiveBranchId ? 'Филиальный финансовый контекст' : 'Организационный ledger'} · {reconciliation.checkedTransactions} проводок · {reconciliation.checkedPayments} связанных платежей · {fromDate} — {toDate}
           </p>
+          <div className="mt-2 flex flex-wrap items-end gap-2">
+            <label className="space-y-1 text-[11px] text-txt-muted">С даты
+              <input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} className="block min-h-9 rounded-lg border border-bdr-subtle bg-surface-1 px-2 text-xs text-txt-primary" />
+            </label>
+            <label className="space-y-1 text-[11px] text-txt-muted">По дату включительно
+              <input type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} className="block min-h-9 rounded-lg border border-bdr-subtle bg-surface-1 px-2 text-xs text-txt-primary" />
+            </label>
+            {!ledgerPeriod && <p className="text-xs text-error">Некорректные границы периода</p>}
+          </div>
           {!branchId && branchOptions.length > 0 && (
             <label className="mt-2 inline-flex flex-wrap items-center gap-2 text-xs text-txt-muted">
               Аналитика:
