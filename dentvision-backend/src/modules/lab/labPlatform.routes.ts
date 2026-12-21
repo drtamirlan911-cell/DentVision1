@@ -1199,7 +1199,7 @@ labPlatformRouter.post('/finance/refunds', async (req: AuthRequest, res) => {
     });
     return res.status(201).json({ ok: true, data: serializeBigInt(result) } satisfies ApiResponse);
   } catch (error) {
-    if (error instanceof PartnerFinanceError) return res.status(error.code === 'REFUND_LIMIT' || error.code === 'PERIOD_CLOSED' ? 409 : 400).json({ ok: false, error: error.message, code: error.code } satisfies ApiResponse);
+    if (error instanceof PartnerFinanceError) return res.status(['REFUND_LIMIT', 'PERIOD_CLOSED', 'IDEMPOTENCY_CONFLICT'].includes(error.code) ? 409 : 400).json({ ok: false, error: error.message, code: error.code } satisfies ApiResponse);
     console.error('[LabPlatform] partner refund failed:', safeErrorKind(error));
     return res.status(400).json({ ok: false, error: error instanceof Error ? error.message : 'Не удалось провести возврат' } satisfies ApiResponse);
   }
@@ -1250,7 +1250,7 @@ labPlatformRouter.post('/finance/period-closes', async (req: AuthRequest, res) =
     });
     return res.status(201).json({ ok: true, data: serializeBigInt(close) } satisfies ApiResponse);
   } catch (error) {
-    if (error instanceof PartnerFinanceError) return res.status(error.code === 'PERIOD_NOT_ELAPSED' ? 409 : 400).json({ ok: false, error: error.message, code: error.code } satisfies ApiResponse);
+    if (error instanceof PartnerFinanceError) return res.status((error.code === 'PERIOD_NOT_ELAPSED' || error.code === 'CLOSE_CONFLICT') ? 409 : 400).json({ ok: false, error: error.message, code: error.code } satisfies ApiResponse);
     console.error('[LabPlatform] partner period close failed:', safeErrorKind(error));
     return res.status(400).json({ ok: false, error: error instanceof Error ? error.message : 'Не удалось закрыть период' } satisfies ApiResponse);
   }
