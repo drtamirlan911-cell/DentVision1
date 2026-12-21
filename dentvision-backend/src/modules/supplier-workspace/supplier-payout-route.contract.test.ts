@@ -38,6 +38,7 @@ describe('supplier payout route contract', () => {
     expect(route).toContain('ownerId: req.user!.supplierId!');
     expect(route).toContain('await prisma.$transaction');
     expect(route).toContain('await requestPayout(');
+    expect(route).toContain("req.get('Idempotency-Key') || undefined");
     expect(route).toContain('await writeAuditLog(');
     expect(route).toContain('created.amount.toString()');
   });
