@@ -2552,7 +2552,7 @@ test.describe('Partner operational lifecycle', () => {
         patientId,
         doctorId,
         patientName: 'RB-035 laboratory cashier E2E',
-        category: 'LAB',
+        category: 'HISTOLOGY',
         studyType: 'Independent laboratory direct cashier',
         complaints: 'Synthetic E2E fixture',
         labId: fixtureLabId,
