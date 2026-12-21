@@ -67,8 +67,9 @@ export interface MedicalLabCapabilities {
   capabilities: string[];
 }
 export interface MedicalLabFinance {
-  wallet: { id: string; ownerType: 'PARTNER'; ownerId: string; currency: string; balance: string };
-  availableBalanceMinor: string;
+  scope: { kind: 'organization' | 'branch'; branchId?: string };
+  wallet: { id: string; ownerType: 'PARTNER'; ownerId: string; currency: string; balance: string } | null;
+  availableBalanceMinor: string | null;
   canRequestPayout: boolean;
   payouts: Array<{ id: string; amount: string; status: 'requested' | 'approved' | 'paid' | 'rejected'; createdAt: string; updatedAt: string }>;
   economics: {
@@ -113,6 +114,33 @@ export const revokeMedicalLabOrderAssignment = (id: string, assignmentId: string
 
 export const getMedicalLabCapabilities = () => request<MedicalLabCapabilities>('/capabilities');
 export const getMedicalLabFinance = () => request<MedicalLabFinance>('/finance');
+
+export interface MedicalLabCashRegister {
+  scope: { kind: 'organization' | 'branch'; branchId?: string };
+  period: { from: string; to: string };
+  records: Array<{ id: string; orderId: string | null; provider: string; amountMinor: string; createdAt: string }>;
+  reconciliation: {
+    expectedPaidMinor: string;
+    recordedPaidMinor: string;
+    differenceMinor: string;
+    paidOrderCount: number;
+    paymentCount: number;
+    orphanPaymentCount: number;
+    duplicateReferenceCount: number;
+    amountMismatchCount: number;
+    invalidOrderAmountCount: number;
+    complete: boolean;
+    totalPaymentRows: number;
+    byMethod: Record<'cash' | 'card' | 'other', { count: number; amountMinor: string }>;
+  };
+}
+export const getMedicalLabCashRegister = (params: { from?: string; to?: string } = {}) => {
+  const query = new URLSearchParams();
+  if (params.from) query.set('from', params.from);
+  if (params.to) query.set('to', params.to);
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  return request<MedicalLabCashRegister>(`/cash-register${suffix}`);
+};
 export const requestMedicalLabPayout = (amount: string) =>
   request<{ id: string; amount: string; status: 'requested' }>(
     '/payouts',
