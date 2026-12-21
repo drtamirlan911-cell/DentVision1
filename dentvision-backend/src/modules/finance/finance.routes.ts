@@ -11,7 +11,7 @@ import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
 import { permissionsSatisfy } from '../../lib/permissions.js';
 import type { ExpenseCategory } from '@prisma/client';
 import { getOrCreateWallet, recordSale, ledgerNetBalance } from './finance.service.js';
-import { reconcilePartnerEconomics, getPartnerEconomicsTransparency, buildPartnerEconomicsDashboard, PARTNER_VERTICALS, type PartnerVertical } from './partner-economics.service.js';
+import { reconcilePartnerEconomics, getPartnerEconomicsTransparency, buildPartnerEconomicsDashboard, getPartnerEconomicsRule, PARTNER_VERTICALS, type PartnerVertical } from './partner-economics.service.js';
 import { revenueBySource } from './revenue.service.js';
 import {
   PAYOUT_STATUSES,
@@ -453,6 +453,11 @@ financeRouter.post('/commission-rules', requirePermission('finance.manage'), asy
     // economics transaction still uses its own frozen snapshot; this history
     // explains which policy was active for new operations at a given time.
     const normalizedScopeId = scopeId || null;
+    // Seed partner verticals from their canonical policy before editing. This
+    // preserves dental-lab volume tiers and fee limits on the first admin edit.
+    if (normalizedScopeId === null && (Object.values(PARTNER_VERTICALS) as string[]).includes(String(domain))) {
+      await getPartnerEconomicsRule(domain as PartnerVertical);
+    }
     const existing = await prisma.commissionRule.findFirst({ where: { domain, scopeId: normalizedScopeId } });
     const now = new Date();
     const previous = existing?.splitJson && typeof existing.splitJson === 'object' && !Array.isArray(existing.splitJson)
