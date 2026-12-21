@@ -24,7 +24,7 @@ function branchSubscriptionUnitMinor(vertical: PartnerVertical): bigint {
 }
 
 export interface PartnerEconomicsRule {
-  vertical: PartnerVertical; version: number; effectiveFrom: string; percentBps: number;
+  vertical: PartnerVertical; version: number; effectiveFrom: string; percentBps: number; scopeId?: string | null;
   minFeeMinor: bigint; maxFeeMinor: bigint | null; subscriptionMinor: bigint; volumeTiers?: VolumeTier[];
 }
 export interface PartnerEconomicsInput {
@@ -63,7 +63,7 @@ const asJson = (rule: PartnerEconomicsRule, history: Prisma.InputJsonValue[] = [
   history,
 });
 
-function fromStoredRule(row: { domain: string; percentBps: number; splitJson: unknown }): PartnerEconomicsRule | null {
+function fromStoredRule(row: { domain: string; percentBps: number; splitJson: unknown; scopeId?: string | null }): PartnerEconomicsRule | null {
   if (!(row.domain in PARTNER_VERTICALS)) return null;
   const vertical = row.domain as PartnerVertical;
   const raw = (row.splitJson || {}) as Record<string, unknown>;
@@ -74,19 +74,31 @@ function fromStoredRule(row: { domain: string; percentBps: number; splitJson: un
   }) : undefined;
   return {
     vertical, version: Number(raw.economicsVersion) || 1,
-    effectiveFrom: typeof raw.effectiveFrom === 'string' ? raw.effectiveFrom : new Date().toISOString(),
+    effectiveFrom: typeof raw.effectiveFrom === 'string' ? raw.effectiveFrom : CANONICAL_RULES[vertical].effectiveFrom,
     percentBps: row.percentBps,
+    scopeId: row.scopeId ?? null,
     minFeeMinor: toBigInt(raw.minFeeMinor, CANONICAL_RULES[vertical].minFeeMinor),
     maxFeeMinor: raw.maxFeeMinor == null ? CANONICAL_RULES[vertical].maxFeeMinor : toBigInt(raw.maxFeeMinor, CANONICAL_RULES[vertical].maxFeeMinor ?? 0n),
     subscriptionMinor: toBigInt(raw.subscriptionMinor, CANONICAL_RULES[vertical].subscriptionMinor), volumeTiers: tiers,
   };
 }
 
-export async function getPartnerEconomicsRule(vertical: PartnerVertical, db: Prisma.TransactionClient | typeof prisma = prisma): Promise<PartnerEconomicsRule> {
+export async function getPartnerEconomicsRule(
+  vertical: PartnerVertical,
+  db: Prisma.TransactionClient | typeof prisma = prisma,
+  scopeId?: string | null,
+): Promise<PartnerEconomicsRule> {
   const canonical = CANONICAL_RULES[vertical];
+  if (scopeId) {
+    // A branch-specific policy wins over the global default. Reading an
+    // existing row is transactionally consistent; no branch row is seeded
+    // implicitly, so absent overrides continue to inherit the global rule.
+    const scoped = await db.commissionRule.findFirst({ where: { domain: vertical, scopeId } });
+    if (scoped) return fromStoredRule(scoped) || { ...canonical, scopeId };
+  }
   // CommissionRule has a nullable scopeId, so a normal find-or-create is not
-  // concurrency-safe in PostgreSQL: UNIQUE constraints allow multiple NULLs.
-  // Serialize initialization per vertical without changing the existing schema.
+  // concurrency-safe in PostgreSQL: a UNIQUE constraint permits multiple NULLs.
+  // Serialize global initialization per vertical without changing the schema.
   await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`dentvision.partner-economics:${vertical}`}))`;
   const existing = await db.commissionRule.findFirst({ where: { domain: vertical, scopeId: null } });
   if (existing) return fromStoredRule(existing) || canonical;
@@ -122,8 +134,9 @@ export async function recordPartnerEconomics(input: PartnerEconomicsInput & { op
   await assertPartnerFinancePeriodOpen({ vertical: input.vertical, partnerId: input.partnerId, branchId: input.branchId }, db);
   // The current settled case contributes to the month in which its rate is resolved.
   // Resolve the tier from prior settlements plus this case, not the prior total alone.
-  const monthlyGmvMinor = input.monthlyGmvMinor ?? (await monthlyPartnerGmv(input.vertical, input.partnerId, new Date(), db)) + input.grossMinor;
-  const rule = await getPartnerEconomicsRule(input.vertical, db);
+  const rule = await getPartnerEconomicsRule(input.vertical, db, input.branchId);
+  const ruleBranchId = rule.scopeId ? input.branchId : undefined;
+  const monthlyGmvMinor = input.monthlyGmvMinor ?? (await monthlyPartnerGmv(input.vertical, input.partnerId, new Date(), db, ruleBranchId)) + input.grossMinor;
   const breakdown = calculatePartnerEconomics({ ...input, monthlyGmvMinor }, rule);
   const id = createHash('sha256').update(`partner-economics:${input.vertical}:${input.operationId}`).digest('hex').slice(0, 32);
   const meta = {
@@ -173,13 +186,24 @@ export async function recordPartnerEconomics(input: PartnerEconomicsInput & { op
     throw error;
   }
 }
-export async function monthlyPartnerGmv(vertical: PartnerVertical, partnerId: string, at = new Date(), db: Prisma.TransactionClient | typeof prisma = prisma): Promise<bigint> {
+export async function monthlyPartnerGmv(
+  vertical: PartnerVertical,
+  partnerId: string,
+  at = new Date(),
+  db: Prisma.TransactionClient | typeof prisma = prisma,
+  branchId?: string | null,
+): Promise<bigint> {
   const start = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1));
   const rows = await db.transaction.findMany({
     where: {
       type: { in: ['partner_economics', 'partner_refund'] },
       refType: vertical,
       createdAt: { gte: start },
+      meta: {
+        path: ['partnerId'],
+        equals: partnerId,
+      },
+      ...(branchId ? { AND: [{ meta: { path: ['branchId'], equals: branchId } }] } : {}),
     },
     select: { type: true, amount: true, meta: true },
   });
