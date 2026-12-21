@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS "partner_finance_period_closes" (
   "commissionMinor" BIGINT NOT NULL DEFAULT 0,
   "partnerNetMinor" BIGINT NOT NULL DEFAULT 0,
   "payoutMinor" BIGINT NOT NULL DEFAULT 0,
+  "reservedPayoutMinor" BIGINT NOT NULL DEFAULT 0,
+  "reservedPayoutCount" INTEGER NOT NULL DEFAULT 0,
   "transactionCount" INTEGER NOT NULL DEFAULT 0,
   "refundCount" INTEGER NOT NULL DEFAULT 0,
   "payoutCount" INTEGER NOT NULL DEFAULT 0,
