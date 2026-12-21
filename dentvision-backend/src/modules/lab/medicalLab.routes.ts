@@ -1211,33 +1211,56 @@ medicalLabLifecycleRouter.get('/cash-register', async (req: AuthRequest, res) =>
     const period = parseMedicalLabCashRegisterRange(req);
     if (!period) return res.status(400).json({ ok: false, error: 'Укажите корректный период не более 93 дней' } satisfies ApiResponse);
 
-    let branchOrderIds: string[] | null = null;
-    let branchOrderScopeComplete = true;
-    if (financeScope.kind === 'branch') {
-      const branchOrderRows = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
-        `SELECT "id"
-           FROM "medical_lab_orders"
-          WHERE "labId"=$1
-            AND "clinicId" IS NULL
-            AND "laboratoryBranchId"=$2
-            AND "source" IN ('WALK_IN','PUBLIC_ONLINE')
-          ORDER BY "createdAt" DESC
-          LIMIT 5001`,
-        labId,
-        financeScope.branchId,
-      );
-      branchOrderIds = branchOrderRows.map((row) => row.id);
-      branchOrderScopeComplete = branchOrderRows.length <= 5000;
-    }
+    // Settled partner-economics transactions form the expected side of the
+    // reconciliation. They are written atomically with successful gateway
+    // confirmation and contain the paymentId, branchId and immutable gross.
+    const economicsWhere = {
+      type: 'partner_economics',
+      status: 'completed',
+      refType: 'MEDICAL_ANALYSIS',
+      createdAt: { gte: period.from, lt: period.to },
+      AND: [
+        { meta: { path: ['partnerId'], equals: labId } },
+        ...(financeScope.kind === 'branch'
+          ? [{ meta: { path: ['branchId'], equals: financeScope.branchId } }]
+          : []),
+      ],
+    } as const;
+    const [economicsRows, totalEconomicsRows] = await Promise.all([
+      prisma.transaction.findMany({
+        where: economicsWhere,
+        select: { id: true, amount: true, refId: true, meta: true, createdAt: true },
+        orderBy: { createdAt: 'desc' },
+        take: 1001,
+      }),
+      prisma.transaction.count({ where: economicsWhere }),
+    ]);
 
+    const scopedEconomicsRows = economicsRows.filter((row) => {
+      const meta = (row.meta || {}) as Record<string, unknown>;
+      return meta.partnerId === labId
+        && (financeScope.kind !== 'branch' || meta.branchId === financeScope.branchId);
+    });
+    const linkedPaymentIds = [...new Set(scopedEconomicsRows
+      .map((row) => String(((row.meta || {}) as Record<string, unknown>).paymentId || '').trim())
+      .filter(Boolean))];
+
+    // Include both (a) payments linked to settlements in the selected period,
+    // even when the pending QR itself was created earlier, and (b) unlinked
+    // paid rows created in the period, so orphan records are also visible.
     const paymentWhere = {
       domain: 'medical_lab',
       sellerType: 'LABORATORY',
       sellerId: labId,
       refType: 'medical_lab_order',
       status: 'paid',
-      createdAt: { gte: period.from, lt: period.to },
-      ...(branchOrderIds !== null ? { refId: { in: branchOrderIds } } : {}),
+      ...(financeScope.kind === 'branch'
+        ? { meta: { path: ['branchId'], equals: financeScope.branchId } }
+        : {}),
+      OR: [
+        ...(linkedPaymentIds.length ? [{ id: { in: linkedPaymentIds } }] : []),
+        { createdAt: { gte: period.from, lt: period.to } },
+      ],
     } as const;
     const [paymentRows, totalPaymentRows] = await Promise.all([
       prisma.payment.findMany({
@@ -1249,63 +1272,18 @@ medicalLabLifecycleRouter.get('/cash-register', async (req: AuthRequest, res) =>
       prisma.payment.count({ where: paymentWhere }),
     ]);
 
-    const orderIds = [...new Set(paymentRows.map((payment) => payment.refId).filter((id): id is string => Boolean(id)))];
-    const orderTestRows = orderIds.length
-      ? await prisma.$queryRawUnsafe<Array<{
-          id: string;
-          labId: string | null;
-          clinicId: string | null;
-          source: string;
-          branchId: string | null;
-          priceMinor: bigint | number | string | null;
-          catalogPrice: unknown;
-        }>>(
-          `SELECT o."id", o."labId", o."clinicId", o."source",
-                  o."laboratoryBranchId" AS "branchId",
-                  ot."priceMinor" AS "priceMinor", lt."price" AS "catalogPrice"
-             FROM "medical_lab_orders" AS o
-             JOIN "medical_lab_order_tests" AS ot ON ot."orderId"=o."id"
-             LEFT JOIN "laboratory_tests" AS lt ON lt."id"=ot."testId"
-            WHERE o."id" = ANY($1::text[])
-              AND o."labId" = $2`,
-          orderIds,
-          labId,
-        )
-      : [];
-
-    const expectedByOrder = new Map<string, { expectedAmountMinor: bigint | null; branchId: string | null }>();
-    for (const row of orderTestRows) {
-      const isDirectOrder = !row.clinicId && (row.source === 'WALK_IN' || row.source === 'PUBLIC_ONLINE');
-      let existing = expectedByOrder.get(row.id);
-      if (!existing) {
-        existing = { expectedAmountMinor: 0n, branchId: row.branchId };
-        expectedByOrder.set(row.id, existing);
-      }
-      if (existing.expectedAmountMinor === null) continue;
-      if (isDirectOrder && row.priceMinor == null) {
-        existing.expectedAmountMinor = null;
-        continue;
-      }
-      try {
-        const lineAmount = row.priceMinor != null
-          ? BigInt(row.priceMinor)
-          : tengeToMinor(Number(row.catalogPrice ?? 0) || 0);
-        existing.expectedAmountMinor += lineAmount;
-      } catch {
-        existing.expectedAmountMinor = null;
-      }
-    }
-
-    const scopedOrders = [...expectedByOrder.entries()]
-      .filter(([, order]) => financeScope.kind !== 'branch' || order.branchId === financeScope.branchId)
-      .map(([id, order]) => ({ id, expectedAmountMinor: order.expectedAmountMinor, branchId: order.branchId }));
-    const scopedOrderIds = new Set(scopedOrders.map((order) => order.id));
-    const scopedPayments = paymentRows.filter((payment) =>
-      financeScope.kind !== 'branch' || Boolean(payment.refId && scopedOrderIds.has(payment.refId)),
-    );
+    const operations = scopedEconomicsRows.map((row) => {
+      const meta = (row.meta || {}) as Record<string, unknown>;
+      return {
+        id: row.id,
+        paymentId: typeof meta.paymentId === 'string' && meta.paymentId.trim() ? meta.paymentId : null,
+        grossAmountMinor: row.amount,
+        branchId: typeof meta.branchId === 'string' ? meta.branchId : null,
+      };
+    });
     const reconciliation = reconcileMedicalLabCashRegister(
-      scopedOrders,
-      scopedPayments.map((payment) => ({
+      operations,
+      paymentRows.map((payment) => ({
         id: payment.id,
         refId: payment.refId,
         provider: payment.provider,
@@ -1319,7 +1297,7 @@ medicalLabLifecycleRouter.get('/cash-register', async (req: AuthRequest, res) =>
       data: {
         scope: financeScope,
         period,
-        records: scopedPayments.slice(0, 50).map((payment) => ({
+        records: paymentRows.slice(0, 50).map((payment) => ({
           id: payment.id,
           orderId: payment.refId,
           provider: payment.provider,
@@ -1328,8 +1306,9 @@ medicalLabLifecycleRouter.get('/cash-register', async (req: AuthRequest, res) =>
         })),
         reconciliation: {
           ...reconciliation,
-          complete: totalPaymentRows <= 1000 && branchOrderScopeComplete,
-          totalPaymentRows: financeScope.kind === 'branch' ? scopedPayments.length : totalPaymentRows,
+          complete: totalPaymentRows <= 1000 && totalEconomicsRows <= 1000,
+          totalPaymentRows,
+          totalSettledOperations: totalEconomicsRows,
         },
       },
     } satisfies ApiResponse);
