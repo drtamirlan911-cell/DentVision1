@@ -190,6 +190,8 @@ describe('partner finance reconciliation', () => {
         return [{
           id: 'payout-ledger-1',
           type: 'payout',
+          status: 'completed',
+          currency: 'KZT',
           amount: 3000n,
           refId: 'payout-1',
           ledgerEntries: [
@@ -201,10 +203,12 @@ describe('partner finance reconciliation', () => {
       return [{
         id: 'sale-1',
         type: 'partner_economics',
+        status: 'completed',
+        currency: 'KZT',
         amount: 10000n,
         refType: 'MEDICAL_ANALYSIS',
         refId: 'order-1',
-        meta: { partnerId: 'lab-1', vertical: 'MEDICAL_ANALYSIS', paymentId: 'payment-1', commissionMinor: '1000', partnerRevenueMinor: '9000' },
+        meta: { partnerId: 'lab-1', vertical: 'MEDICAL_ANALYSIS', operationId: 'order-1', paymentId: 'payment-1', commissionMinor: '1000', partnerRevenueMinor: '9000' },
         ledgerEntries: [
           { direction: 'debit', amount: 10000n, wallet: { ownerType: 'GATEWAY', ownerId: 'system' } },
           { direction: 'credit', amount: 9000n, wallet: { ownerType: 'PARTNER', ownerId: 'lab-1' } },
@@ -239,17 +243,21 @@ describe('partner finance reconciliation', () => {
     prismaMock.transaction.findMany.mockResolvedValue([{
       id: 'sale-misrouted',
       type: 'partner_economics',
+      status: 'completed',
+      currency: 'KZT',
       amount: 10000n,
       refType: 'MEDICAL_ANALYSIS',
       refId: 'order-misrouted',
-      meta: { partnerId: 'lab-1', vertical: 'MEDICAL_ANALYSIS', commissionMinor: '1000', partnerRevenueMinor: '9000' },
+      meta: { partnerId: 'lab-1', vertical: 'MEDICAL_ANALYSIS', operationId: 'order-misrouted', commissionMinor: '1000', partnerRevenueMinor: '9000' },
       ledgerEntries: [
         { direction: 'debit', amount: 10000n, wallet: { ownerType: 'GATEWAY', ownerId: 'system' } },
         { direction: 'credit', amount: 9000n, wallet: { ownerType: 'PARTNER', ownerId: 'lab-other' } },
         { direction: 'credit', amount: 1000n, wallet: { ownerType: 'PARTNER', ownerId: 'lab-1' } },
       ],
     }]);
-    prismaMock.payment.findMany.mockResolvedValue([]);
+    prismaMock.payment.findMany.mockResolvedValue([
+      { id: 'payment-source', amount: 10_000n, status: 'paid', sellerId: 'lab-1', sellerType: 'LABORATORY', domain: 'medical_lab', currency: 'KZT', refType: 'medical_lab_order', refId: 'order-1' },
+    ]);
     prismaMock.payout.findMany.mockResolvedValue([]);
 
     const result = await reconcilePartnerFinance({
@@ -268,18 +276,37 @@ describe('partner finance reconciliation', () => {
   it('flags a balanced refund whose reversals are routed to the wrong wallets', async () => {
     prismaMock.transaction.findMany.mockImplementation(async ({ where }: any) => {
       if (where?.id?.in) {
-        return [{ id: 'sale-source', refId: 'order-1', meta: { partnerId: 'lab-1' } }];
+        return [{
+          id: 'sale-source',
+          amount: 10_000n,
+          status: 'completed',
+          currency: 'KZT',
+          refId: 'order-1',
+          meta: {
+            partnerId: 'lab-1',
+            vertical: 'MEDICAL_ANALYSIS',
+            operationId: 'order-1',
+            paymentId: 'payment-source',
+            commissionMinor: '100',
+            partnerRevenueMinor: '9900',
+          },
+        }];
       }
       return [{
         id: 'refund-misrouted',
         type: 'partner_refund',
+        status: 'completed',
+        currency: 'KZT',
         amount: 1000n,
         refType: 'MEDICAL_ANALYSIS',
         refId: 'order-1',
         meta: {
           partnerId: 'lab-1',
           vertical: 'MEDICAL_ANALYSIS',
+          operationId: 'order-1',
           originalTransactionId: 'sale-source',
+          originalPaymentId: 'payment-source',
+          refundGrossMinor: '1000',
           commissionReversalMinor: '100',
           partnerRevenueReversalMinor: '900',
         },
