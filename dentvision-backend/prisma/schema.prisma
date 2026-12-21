@@ -387,6 +387,7 @@ model PartnerWorkLocation {
   connectionScopes PartnerConnectionScope[]
   services PartnerWorkLocationService[]
   referrals Referral[]
+  labOrders LabOrder[]
 
   @@index([organizationId, publicationStatus, archivedAt])
   @@index([organizationId, locationType])
@@ -424,6 +425,7 @@ model PartnerWorkLocationService {
   @@index([dentalLabServiceId])
   @@map("partner_work_location_services")
   referrals Referral[]
+  labOrders LabOrder[]
 }
 
 /// A commercial relationship between two independent tenants.
@@ -453,6 +455,7 @@ model PartnerConnection {
   requestedToOrganization Organization @relation("PartnerConnectionRequestedTo", fields: [requestedToOrganizationId], references: [id], onDelete: Restrict)
   scopes    PartnerConnectionScope[]
   referrals Referral[]
+  labOrders LabOrder[]
   scopeProposals PartnerConnectionScopeProposal[]
   events    PartnerConnectionEvent[]
   agreements PartnerAgreement[]
@@ -553,6 +556,7 @@ model PartnerAgreement {
   @@index([connectionId, status, version])
   @@map("partner_agreements")
   referrals Referral[]
+  labOrders LabOrder[]
 }
 
 model Booking {
@@ -1156,6 +1160,12 @@ model LabOrder {
   serviceId            String?
   serviceNameSnapshot  String?
   servicePriceSnapshot Int?
+  partnerConnectionId String? @map("partner_connection_id")
+  partnerWorkLocationId String? @map("partner_work_location_id")
+  partnerServiceMappingId String? @map("partner_service_mapping_id")
+  partnerAgreementId String? @map("partner_agreement_id")
+  partnerAgreementVersion Int? @map("partner_agreement_version")
+  partnerPriceMinorSnapshot BigInt? @map("partner_price_minor_snapshot")
 
   /// Who ordered the work.
   ///
@@ -1172,6 +1182,10 @@ model LabOrder {
   patient Patient? @relation(fields: [patientId], references: [id], onDelete: SetNull)
   doctor  User?    @relation("LabOrderDoctor", fields: [doctorId], references: [id], onDelete: SetNull)
   treatmentCase TreatmentCase? @relation(fields: [treatmentCaseId], references: [id], onDelete: SetNull)
+  partnerConnection PartnerConnection? @relation(fields: [partnerConnectionId], references: [id], onDelete: Restrict)
+  partnerWorkLocation PartnerWorkLocation? @relation(fields: [partnerWorkLocationId], references: [id], onDelete: Restrict)
+  partnerServiceMapping PartnerWorkLocationService? @relation(fields: [partnerServiceMappingId], references: [id], onDelete: Restrict)
+  partnerAgreement PartnerAgreement? @relation(fields: [partnerAgreementId], references: [id], onDelete: Restrict)
   dentalLabService DentalLabService? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
   dentalLabInvoice DentalLabInvoice?
   dentalLabShipments DentalLabShipment[]
@@ -1187,6 +1201,10 @@ model LabOrder {
   @@index([doctorId])
   @@index([treatmentCaseId])
   @@index([serviceId])
+  @@index([partnerConnectionId])
+  @@index([partnerWorkLocationId])
+  @@index([partnerServiceMappingId])
+  @@index([partnerAgreementId])
   @@map("lab_orders")
 }
 

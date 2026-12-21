@@ -201,3 +201,12 @@ Partner workspace:
 - Extended clinic assignment-options to return dental-lab services from verified work locations and the active agreement price override in tiyn.
 - Replaced the clinic's broad dental-lab selector with one concrete approved-network choice: laboratory, location and published service.
 - The independent public/direct B2B intake remains separate; only clinic-originated handoff is gated by the bilateral partner relationship.
+
+## Implementation checkpoint — 2026-12-21 (dental laboratory order handoff)
+
+- Extended the clinic assignment-options endpoint to include dental laboratories and their verified work locations, published dental services, agreement price overrides and exact prices in minor units.
+- The clinic selector now exposes only dental labs and services available through the active scope for the order's clinic branch.
+- The assignment API rejects requests that omit any relationship identifier and revalidates the branch, active bilateral connection, verified location, host consent, catalogue ownership, active mapping and allowed scope inside the write transaction.
+- Clinic-created dental-lab orders persist partner connection/location/service IDs, accepted agreement version and exact price in tiyn. Invoice creation uses this stored amount rather than recalculating from the current catalogue.
+- Historical orders remain unassigned with NULL snapshot fields. Independent direct B2B inquiries stay separate and are not forced through a clinic referral connection.
+- Added an additive migration and source-contract tests; the migration is committed but has not been applied to any database.

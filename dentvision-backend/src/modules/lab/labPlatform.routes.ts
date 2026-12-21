@@ -2177,7 +2177,12 @@ labPlatformRouter.post('/orders/:id/invoice', async (req: AuthRequest, res) => {
       });
       if (!order) return { kind: 'not_found' as const };
       if (order.status !== 'delivered') return { kind: 'not_delivered' as const };
-      if (!order.serviceId || !order.serviceNameSnapshot || !Number.isSafeInteger(order.servicePriceSnapshot) || Number(order.servicePriceSnapshot) <= 0) {
+      const invoiceAmountMinor = order.partnerPriceMinorSnapshot ?? (
+        Number.isSafeInteger(order.servicePriceSnapshot) && Number(order.servicePriceSnapshot) > 0
+          ? parseTengeToMinor(String(order.servicePriceSnapshot))
+          : null
+      );
+      if (!order.serviceId || !order.serviceNameSnapshot || invoiceAmountMinor == null || invoiceAmountMinor <= 0n) {
         return { kind: 'price_snapshot_missing' as const };
       }
       const meta = metaOf(order.files);
@@ -2198,7 +2203,7 @@ labPlatformRouter.post('/orders/:id/invoice', async (req: AuthRequest, res) => {
           branchId: order.patient?.branchId ?? null,
           serviceId: order.serviceId,
           serviceNameSnapshot: order.serviceNameSnapshot,
-          amountMinor: parseTengeToMinor(String(order.servicePriceSnapshot)),
+          amountMinor: invoiceAmountMinor,
           status: 'issued',
           issuedByUserId: req.user!.id,
           notes: typeof req.body?.notes === 'string' ? req.body.notes.trim().slice(0, 1000) || null : null,
@@ -2373,33 +2378,173 @@ labPlatformRouter.post('/assign', requirePermission('appointment.write'), async 
     const clinicId = req.user?.clinicId;
     if (!clinicId) return res.status(403).json({ ok: false, error: 'Действие доступно из клиники' } satisfies ApiResponse);
     if (!(await requireClinicAssignmentWritable(req, res, clinicId))) return;
-    const orderId = String(req.body?.orderId || ''), laboratoryId = String(req.body?.laboratoryId || '');
-    const serviceId = req.body?.serviceId ? String(req.body.serviceId) : null;
-    if (!orderId || !laboratoryId) return res.status(400).json({ ok: false, error: 'orderId и laboratoryId обязательны' } satisfies ApiResponse);
-    const lab = await prisma.laboratory.findUnique({ where: { id: laboratoryId }, select: { id: true, name: true, active: true } });
-    if (!lab || !lab.active) return res.status(404).json({ ok: false, error: 'Активная зуботехническая лаборатория не найдена', code: 'LAB_PARTNER_NOT_AVAILABLE' } satisfies ApiResponse);
-    const organization = await prisma.organization.findFirst({
-      where: { type: 'LABORATORY', originalType: 'Laboratory', originalId: lab.id, archivedAt: null },
-      select: { settings: true },
+    const orderId = String(req.body?.orderId || '').trim();
+    const laboratoryId = String(req.body?.laboratoryId || '').trim();
+    const serviceId = String(req.body?.serviceId || '').trim();
+    const connectionId = String(req.body?.partnerConnectionId || '').trim();
+    const locationId = String(req.body?.partnerWorkLocationId || '').trim();
+    const mappingId = String(req.body?.partnerServiceMappingId || '').trim();
+    if (!orderId || !laboratoryId || !serviceId || !connectionId || !locationId || !mappingId) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Для передачи нужны заказ, лаборатория, активная партнёрская связь, рабочая точка и опубликованная услуга.',
+        code: 'LAB_PARTNER_ASSIGNMENT_INCOMPLETE',
+      } satisfies ApiResponse);
+    }
+
+    const lab = await prisma.laboratory.findUnique({
+      where: { id: laboratoryId },
+      select: { id: true, name: true, active: true },
     });
-    if (!organization || !isVerifiedDentalLabSettings(organization.settings)) {
-      return res.status(404).json({ ok: false, error: 'Лаборатория не прошла проверку или не опубликована как зуботехнический партнёр.', code: 'LAB_PARTNER_NOT_AVAILABLE' } satisfies ApiResponse);
+    if (!lab || !lab.active) {
+      return res.status(404).json({
+        ok: false, error: 'Активная зуботехническая лаборатория не найдена', code: 'LAB_PARTNER_NOT_AVAILABLE',
+      } satisfies ApiResponse);
+    }
+    const [partnerOrganization, clinicOrganization] = await Promise.all([
+      prisma.organization.findFirst({
+        where: { type: 'LABORATORY', originalType: 'Laboratory', originalId: lab.id, archivedAt: null },
+        select: { id: true, settings: true },
+      }),
+      prisma.organization.findFirst({
+        where: { type: 'CLINIC', originalType: 'Clinic', originalId: clinicId, archivedAt: null },
+        select: { id: true },
+      }),
+    ]);
+    if (!partnerOrganization || !isVerifiedDentalLabSettings(partnerOrganization.settings)) {
+      return res.status(404).json({
+        ok: false, error: 'Лаборатория не прошла проверку или не опубликована как зуботехнический партнёр.',
+        code: 'LAB_PARTNER_NOT_AVAILABLE',
+      } satisfies ApiResponse);
+    }
+    if (!clinicOrganization) {
+      return res.status(409).json({
+        ok: false, error: 'Клиника ещё не связана с организацией DentVision.',
+        code: 'CLINIC_ORGANIZATION_NOT_LINKED',
+      } satisfies ApiResponse);
     }
 
     await ensureDentalLabOrderEventsTable();
     const outcome = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "lab_orders" WHERE "id"=${orderId} AND "clinicId"=${clinicId} FOR UPDATE`;
-      const existing = await tx.labOrder.findFirst({ where: { id: orderId, clinicId, ...branchScopedClinicLabOrder(req) } });
+      const existing = await tx.labOrder.findFirst({
+        where: { id: orderId, clinicId, ...branchScopedClinicLabOrder(req) },
+        include: { patient: { select: { branchId: true } } },
+      });
       if (!existing) return { kind: 'not_found' as const };
       const meta = metaOf(existing.files);
-      if (meta.laboratoryId === lab.id) return { kind: 'idempotent' as const, order: existing };
-      if (meta.laboratoryId) return { kind: 'already_assigned' as const };
-      if (existing.status !== 'pending') return { kind: 'invalid_status' as const };
+      if (meta.laboratoryId && meta.laboratoryId !== lab.id) return { kind: 'already_assigned' as const };
+      if (existing.status !== 'pending' && meta.laboratoryId !== lab.id) return { kind: 'invalid_status' as const };
 
-      const selectedService = serviceId
-        ? await tx.dentalLabService.findFirst({ where: { id: serviceId, labId: lab.id, active: true } })
-        : null;
-      if (serviceId && !selectedService) return { kind: 'invalid_service' as const };
+      const clinicBranchId = existing.branchId || existing.patient?.branchId || null;
+      if (!clinicBranchId) return { kind: 'clinic_branch_required' as const };
+      const clinicBranch = await tx.branch.findFirst({
+        where: { id: clinicBranchId, organizationId: clinicOrganization.id, active: true },
+        select: { id: true },
+      });
+      if (!clinicBranch) return { kind: 'clinic_branch_invalid' as const };
+
+      const connection = await tx.partnerConnection.findFirst({
+        where: {
+          id: connectionId,
+          clinicOrganizationId: clinicOrganization.id,
+          partnerOrganizationId: partnerOrganization.id,
+          status: 'ACTIVE',
+        },
+        include: {
+          scopes: { where: { active: true } },
+          agreements: { where: { status: 'ACTIVE' }, orderBy: { version: 'desc' }, take: 1 },
+        },
+      });
+      if (!connection) return { kind: 'connection_inactive' as const };
+
+      const location = await tx.partnerWorkLocation.findFirst({
+        where: {
+          id: locationId,
+          organizationId: partnerOrganization.id,
+          archivedAt: null,
+          publicationStatus: 'VERIFIED',
+          OR: [
+            { locationType: { not: 'HOSTED_AT_CLINIC' } },
+            { locationType: 'HOSTED_AT_CLINIC', hostApprovalStatus: 'APPROVED' },
+          ],
+        },
+        include: {
+          branch: { select: { id: true, active: true, organizationId: true } },
+          hostOrganization: { select: { id: true, archivedAt: true } },
+          hostBranch: { select: { id: true, active: true, organizationId: true } },
+        },
+      });
+      if (!location) return { kind: 'location_unavailable' as const };
+      if (location.locationType === 'OWN_BRANCH'
+        && (!location.branch?.active || location.branch.organizationId !== partnerOrganization.id)) {
+        return { kind: 'location_unavailable' as const };
+      }
+      if (location.locationType === 'HOSTED_AT_CLINIC'
+        && (!location.hostOrganization || location.hostOrganization.archivedAt
+          || location.hostApprovalStatus !== 'APPROVED'
+          || (location.hostBranchId && (!location.hostBranch?.active || location.hostBranch.organizationId !== location.hostOrganizationId)))) {
+        return { kind: 'host_consent_unavailable' as const };
+      }
+
+      const mapping = await tx.partnerWorkLocationService.findFirst({
+        where: {
+          id: mappingId,
+          locationId: location.id,
+          vertical: 'DENTAL_LAB_SERVICE',
+          dentalLabServiceId: serviceId,
+          isActive: true,
+        },
+        include: {
+          dentalLabService: {
+            select: { id: true, labId: true, name: true, category: true, defaultPrice: true, turnaroundDays: true, active: true },
+          },
+        },
+      });
+      const service = mapping?.dentalLabService;
+      if (!mapping || !service || !service.active || service.labId !== lab.id) {
+        return { kind: 'invalid_service' as const };
+      }
+
+      const categoryValues = [
+        String(service.category || '').trim().toLowerCase(),
+        'dental_lab_service',
+        String(service.name || '').trim().toLowerCase(),
+      ];
+      const scopeMatches = connection.scopes.some((scope) => {
+        const allowed = new Set((scope.serviceCategories || []).map((value) => String(value).trim().toLowerCase()));
+        return (!scope.clinicBranchId || scope.clinicBranchId === clinicBranchId)
+          && (!scope.partnerWorkLocationId || scope.partnerWorkLocationId === location.id)
+          && (allowed.size === 0 || allowed.has('*') || categoryValues.some((value) => value && allowed.has(value)));
+      });
+      if (!scopeMatches) return { kind: 'scope_denied' as const };
+
+      const agreement = connection.agreements[0] || null;
+      const terms = agreement?.terms && typeof agreement.terms === 'object' && !Array.isArray(agreement.terms)
+        ? agreement.terms as Record<string, unknown>
+        : {};
+      const overrides = terms.servicePriceOverrides && typeof terms.servicePriceOverrides === 'object' && !Array.isArray(terms.servicePriceOverrides)
+        ? terms.servicePriceOverrides as Record<string, unknown>
+        : {};
+      const agreementPrice = overrides[service.id];
+      let priceMinor: bigint;
+      if (typeof agreementPrice === 'string' && /^[0-9]{1,15}$/.test(agreementPrice)) {
+        priceMinor = BigInt(agreementPrice);
+      } else if (mapping.priceMinorOverride != null) {
+        priceMinor = BigInt(mapping.priceMinorOverride);
+      } else {
+        priceMinor = parseTengeToMinor(String(service.defaultPrice));
+      }
+
+      if (meta.laboratoryId === lab.id) {
+        const sameAssignment = existing.partnerConnectionId === connection.id
+          && existing.partnerWorkLocationId === location.id
+          && existing.partnerServiceMappingId === mapping.id;
+        return sameAssignment
+          ? { kind: 'idempotent' as const, order: existing }
+          : { kind: 'already_assigned' as const };
+      }
+
       const currentFiles = existing.files && typeof existing.files === 'object' && !Array.isArray(existing.files)
         ? existing.files as Record<string, unknown>
         : {};
@@ -2407,28 +2552,53 @@ labPlatformRouter.post('/assign', requirePermission('appointment.write'), async 
         where: { id: existing.id },
         data: {
           labName: lab.name,
-          ...(selectedService ? {
-            serviceId: selectedService.id,
-            serviceNameSnapshot: selectedService.name,
-            servicePriceSnapshot: selectedService.defaultPrice,
-            price: selectedService.defaultPrice,
-          } : {}),
+          serviceId: service.id,
+          serviceNameSnapshot: service.name,
+          servicePriceSnapshot: Number(priceMinor / 100n),
+          price: Number(priceMinor / 100n),
+          partnerConnectionId: connection.id,
+          partnerWorkLocationId: location.id,
+          partnerServiceMappingId: mapping.id,
+          partnerAgreementId: agreement?.id || null,
+          partnerAgreementVersion: agreement?.version || null,
+          partnerPriceMinorSnapshot: priceMinor,
           files: { ...currentFiles, meta: { ...meta, laboratoryId: lab.id } },
         },
       });
-      await appendEventInTransaction(tx, order, null, order.status, req.user!.id, `Передан в лабораторию: ${lab.name}`);
+      await appendEventInTransaction(
+        tx,
+        order,
+        null,
+        order.status,
+        req.user!.id,
+        'Передан в лабораторию: ' + lab.name + '; рабочая точка: ' + location.name + '; услуга: ' + service.name,
+      );
       return { kind: 'assigned' as const, order };
     });
 
     if (outcome.kind === 'not_found') return res.status(404).json({ ok: false, error: 'Заказ не найден в вашей клинике' } satisfies ApiResponse);
-    if (outcome.kind === 'already_assigned') return res.status(409).json({ ok: false, error: 'Заказ уже передан другой лаборатории. Переназначение без закрытия текущего цикла запрещено.', code: 'LAB_ORDER_ALREADY_ASSIGNED' } satisfies ApiResponse);
+    if (outcome.kind === 'already_assigned') return res.status(409).json({ ok: false, error: 'Заказ уже передан в другую лабораторию, рабочую точку или услугу. Переназначение без закрытия текущего цикла запрещено.', code: 'LAB_ORDER_ALREADY_ASSIGNED' } satisfies ApiResponse);
     if (outcome.kind === 'invalid_status') return res.status(409).json({ ok: false, error: 'Передать можно только новый заказ со статусом «Ожидает».', code: 'LAB_ORDER_NOT_ASSIGNABLE' } satisfies ApiResponse);
-    if (outcome.kind === 'invalid_service') return res.status(400).json({ ok: false, error: 'Выбранная услуга отсутствует, отключена или принадлежит другой лаборатории.', code: 'LAB_SERVICE_NOT_AVAILABLE' } satisfies ApiResponse);
+    if (outcome.kind === 'invalid_service') return res.status(400).json({ ok: false, error: 'Услуга не опубликована в выбранной точке или принадлежит другой лаборатории.', code: 'LAB_SERVICE_NOT_AVAILABLE' } satisfies ApiResponse);
+    if (outcome.kind === 'connection_inactive') return res.status(409).json({ ok: false, error: 'Партнёрская связь неактивна или не относится к этой клинике и лаборатории.', code: 'PARTNER_CONNECTION_INACTIVE' } satisfies ApiResponse);
+    if (outcome.kind === 'location_unavailable') return res.status(409).json({ ok: false, error: 'Рабочая точка лаборатории не проверена или больше неактивна.', code: 'PARTNER_LOCATION_UNAVAILABLE' } satisfies ApiResponse);
+    if (outcome.kind === 'host_consent_unavailable') return res.status(409).json({ ok: false, error: 'Согласие клиники на размещение рабочей точки отсутствует или отозвано.', code: 'HOST_CONSENT_UNAVAILABLE' } satisfies ApiResponse);
+    if (outcome.kind === 'scope_denied') return res.status(403).json({ ok: false, error: 'Выбранный филиал, рабочая точка или услуга не входят в согласованную область сотрудничества.', code: 'PARTNER_CONNECTION_SCOPE_DENIED' } satisfies ApiResponse);
+    if (outcome.kind === 'clinic_branch_required') return res.status(409).json({ ok: false, error: 'Передача заказа требует определённого филиала клиники.', code: 'CLINIC_BRANCH_REQUIRED' } satisfies ApiResponse);
+    if (outcome.kind === 'clinic_branch_invalid') return res.status(403).json({ ok: false, error: 'Филиал заказа неактивен или не принадлежит организации клиники.', code: 'CLINIC_BRANCH_INVALID' } satisfies ApiResponse);
 
     const order = outcome.order;
     if (outcome.kind === 'assigned') {
-      publish('labOrder.assigned', { clinicId, labOrderId: order.id, laboratoryId: lab.id, laboratoryName: lab.name, patientId: order.patientId || undefined, doctorId: order.doctorId || undefined, treatmentCaseId: await caseIdOf(order.id) || undefined, userId: req.user?.id });
+      publish('labOrder.assigned', {
+        clinicId, labOrderId: order.id, laboratoryId: lab.id, laboratoryName: lab.name,
+        partnerConnectionId: connectionId, partnerWorkLocationId: locationId, partnerServiceMappingId: mappingId,
+        patientId: order.patientId || undefined, doctorId: order.doctorId || undefined,
+        treatmentCaseId: await caseIdOf(order.id) || undefined, userId: req.user?.id,
+      });
     }
     return res.json({ ok: true, data: { ...serialize({ ...order, treatmentCaseId: await caseIdOf(order.id) }), assignmentIdempotent: outcome.kind === 'idempotent' } } satisfies ApiResponse);
-  } catch (error) { console.error('[LabPlatform] assign error:', safeErrorKind(error)); return res.status(500).json({ ok: false, error: 'Не удалось передать заказ лаборатории' } satisfies ApiResponse); }
+  } catch (error) {
+    console.error('[LabPlatform] assign error:', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось передать заказ лаборатории' } satisfies ApiResponse);
+  }
 });
