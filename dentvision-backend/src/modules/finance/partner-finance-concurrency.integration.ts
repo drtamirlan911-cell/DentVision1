@@ -177,16 +177,50 @@ async function run(): Promise<void> {
   const totalRefundMinor = refundRows.reduce((sum, row) => sum + row.amount, 0n);
   assert(refundRows.length === 2 && totalRefundMinor === 61_001n, 'refund retries must not duplicate money movement');
 
+  // Payout availability must be funded by an actual settled gateway receipt,
+  // not by an artificial positive wallet balance. This keeps the test on the
+  // same money path used by partner production payouts.
+  const payoutFundingOperationId = `payout-funding-${runId}`;
+  const payoutFundingPayment = await prisma.payment.create({
+    data: {
+      provider: 'kaspi_qr',
+      externalId: `RB035-PAYOUT-FUNDING-${runId}`,
+      amount: 100_000n,
+      currency: 'KZT',
+      status: 'pending',
+      refType: 'medical_lab_order',
+      refId: payoutFundingOperationId,
+      domain: 'medical_lab',
+      sellerType: 'LABORATORY',
+      sellerId: payoutPartnerId,
+      meta: { acceptance: 'RB-035 disposable PostgreSQL CI payout funding' },
+    },
+  });
+  const payoutFundingClaim = await prisma.payment.updateMany({
+    where: { id: payoutFundingPayment.id, status: 'pending' },
+    data: { status: 'paid' },
+  });
+  assert(payoutFundingClaim.count === 1, 'payout-funding gateway receipt must be claimed as paid once');
+  await recordPartnerEconomics({
+    vertical,
+    partnerId: payoutPartnerId,
+    grossMinor: 100_000n,
+    operationId: payoutFundingOperationId,
+    paymentId: payoutFundingPayment.id,
+    monthlyGmvMinor: 100_000n,
+  });
+  const payoutWallet = await prisma.wallet.findUnique({
+    where: { ownerType_ownerId_currency: { ownerType: 'PARTNER', ownerId: payoutPartnerId, currency: 'KZT' } },
+  });
+  assert(payoutWallet?.balance === 94_000n, 'payout wallet must be funded by the partner share of the confirmed receipt');
+
   // Payout creation is idempotent by request key and concurrent holds cannot
   // claim more than the wallet contains.
-  const payoutWallet = await prisma.wallet.create({
-    data: { ownerType: 'PARTNER', ownerId: payoutPartnerId, currency: 'KZT', balance: 50_000n },
-  });
   const requestKey = `rb035-payout-${runId}`;
   const payoutInput = {
     ownerType: 'PARTNER' as const,
     ownerId: payoutPartnerId,
-    amountMinor: 30_000n,
+    amountMinor: 60_000n,
     currency: 'KZT',
     idempotencyKey: requestKey,
   };
@@ -204,7 +238,7 @@ async function run(): Promise<void> {
   const additionalRequests = await Promise.allSettled([1, 2].map((index) => requestPayout({
     ownerType: 'PARTNER',
     ownerId: payoutPartnerId,
-    amountMinor: 15_000n,
+    amountMinor: 20_000n,
     currency: 'KZT',
     idempotencyKey: `rb035-payout-extra-${runId}-${index}`,
   })));
@@ -242,7 +276,7 @@ async function run(): Promise<void> {
     where: { type: 'payout', refType: 'payout', refId: payoutFirst.id },
   }) === 1, 'parallel payout completion must create exactly one ledger transaction');
   const walletAfterPaid = await prisma.wallet.findUnique({ where: { id: payoutWallet.id } });
-  assert(walletAfterPaid?.balance === 20_000n, 'successful payout must debit the partner wallet exactly once');
+  assert(walletAfterPaid?.balance === 34_000n, 'successful payout must debit the partner wallet exactly once, leaving the unpaid reservation intact');
 
   // The month close is a durable hash-sealed boundary; exact retries return
   // the same evidence, and backdated writes are rejected after the seal.
