@@ -23,6 +23,16 @@ import {
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
 import { auditFromReq } from '../compliance/audit.service.js';
 import { issuePartnerBranchSubscriptionInvoice, PartnerBranchBillingError } from '../billing/partnerBranchBilling.service.js';
+import {
+  buildPartnerFinanceBranchBreakdown,
+  closePartnerFinancePeriod,
+  listPartnerFinancePeriodCloses,
+  PartnerFinanceError,
+  reconcilePartnerFinance,
+  recordPartnerRefund,
+  getPartnerFinanceLedgerRows,
+  type PartnerFinanceVertical,
+} from './partner-finance-ledger.service.js';
 
 // Finance Core (Phase 4, DENTVISION_V2_INTEGRATION_PLAN.md §6). Wallets, ledger,
 // transactions and commission rules. Amounts are minor units (тиын) and returned
@@ -652,6 +662,162 @@ financeRouter.post('/payouts/:id/status', requirePermission('finance.manage'), a
       return res.status(code).json({ ok: false, error: e.message } satisfies ApiResponse);
     }
     throw e;
+  }
+});
+
+// ─── Partner financial ledger: refunds, branch analytics and period close ───
+
+function parseFinanceDate(value: unknown): Date | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function parsePartnerFinanceVertical(value: unknown): PartnerFinanceVertical | null {
+  const vertical = String(value || '').trim();
+  return (Object.values(PARTNER_VERTICALS) as string[]).includes(vertical)
+    ? vertical as PartnerFinanceVertical
+    : null;
+}
+
+financeRouter.get('/partners/:vertical/:partnerId/ledger', requirePermission('finance.manage'), async (req: AuthRequest, res) => {
+  if (!requirePlatformFinance(req, res)) return;
+  try {
+    const vertical = parsePartnerFinanceVertical(req.params.vertical);
+    const partnerId = String(req.params.partnerId || '').trim();
+    if (!vertical || !partnerId) return res.status(400).json({ ok: false, error: 'Некорректный вертикальный модуль или партнёр' } satisfies ApiResponse);
+    const from = req.query.from ? parseFinanceDate(req.query.from) : undefined;
+    const to = req.query.to ? parseFinanceDate(req.query.to) : undefined;
+    if ((req.query.from && !from) || (req.query.to && !to) || (from && to && from >= to)) {
+      return res.status(400).json({ ok: false, error: 'Некорректные границы периода' } satisfies ApiResponse);
+    }
+    const branchId = typeof req.query.branchId === 'string' ? req.query.branchId.trim() || undefined : undefined;
+    const filter = { vertical, partnerId, branchId, from: from || undefined, to: to || undefined };
+    const [rows, reconciliation] = await Promise.all([
+      getPartnerFinanceLedgerRows(filter),
+      reconcilePartnerFinance(filter),
+    ]);
+    const branchBreakdown = buildPartnerFinanceBranchBreakdown(rows.map((row) => ({
+      type: row.type, amount: BigInt(row.amount), meta: row.meta,
+    })));
+    return res.json({
+      ok: true,
+      data: {
+        scope: { vertical, partnerId, branchId: branchId ?? null },
+        period: { from: from ?? null, to: to ?? null },
+        records: rows.slice(-500).map((row) => ({
+          id: row.id, type: row.type, amountMinor: row.amount.toString(),
+          operationId: row.refId, meta: row.meta, createdAt: row.createdAt,
+        })),
+        reconciliation,
+        branchBreakdown,
+      },
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[finance] partner ledger read failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить финансовый журнал партнёра' } satisfies ApiResponse);
+  }
+});
+
+financeRouter.post('/partners/:vertical/:partnerId/refunds', requirePermission('finance.manage'), async (req: AuthRequest, res) => {
+  if (!requirePlatformFinance(req, res)) return;
+  try {
+    const vertical = parsePartnerFinanceVertical(req.params.vertical);
+    const partnerId = String(req.params.partnerId || '').trim();
+    const operationId = String(req.body?.operationId || '').trim();
+    if (!vertical || !partnerId || !operationId) {
+      return res.status(400).json({ ok: false, error: 'vertical, partnerId и operationId обязательны' } satisfies ApiResponse);
+    }
+    let amountMinor: bigint;
+    try {
+      if (req.body?.amountMinor !== undefined) {
+        const raw = String(req.body.amountMinor);
+        if (!/^[1-9]\d*$/.test(raw)) throw new Error('invalid amountMinor');
+        amountMinor = BigInt(raw);
+      } else {
+        amountMinor = parseTengeToMinor(req.body?.amount);
+      }
+    } catch {
+      return res.status(400).json({ ok: false, error: 'Укажите положительную сумму возврата в тенге или тиынах' } satisfies ApiResponse);
+    }
+    const transaction = await prisma.$transaction(async (tx) => {
+      const refund = await recordPartnerRefund({
+        vertical,
+        partnerId,
+        operationId,
+        amountMinor,
+        reason: String(req.body?.reason || ''),
+        externalReference: String(req.body?.externalReference || ''),
+        idempotencyKey: String(req.body?.idempotencyKey || ''),
+        actorUserId: req.user!.id,
+      }, tx);
+      await auditFromReq(req, {
+        action: 'partner_finance.refund_recorded',
+        entity: 'transaction',
+        entityId: refund.id,
+        details: { vertical, partnerId, operationId, amountMinor: amountMinor.toString(), externalReference: String(req.body?.externalReference || '') },
+      }, tx);
+      return refund;
+    });
+    return res.status(201).json({ ok: true, data: serializeBigInt(transaction) } satisfies ApiResponse);
+  } catch (error) {
+    if (error instanceof PartnerFinanceError) {
+      const status = error.code === 'SOURCE_NOT_FOUND' ? 404
+        : error.code === 'REFUND_LIMIT' || error.code === 'IDEMPOTENCY_CONFLICT' || error.code === 'PERIOD_CLOSED' ? 409
+          : 400;
+      return res.status(status).json({ ok: false, error: error.message, code: error.code } satisfies ApiResponse);
+    }
+    console.error('[finance] partner refund failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось провести финансовый возврат партнёра' } satisfies ApiResponse);
+  }
+});
+
+financeRouter.get('/partners/:vertical/:partnerId/period-closes', requirePermission('finance.manage'), async (req: AuthRequest, res) => {
+  if (!requirePlatformFinance(req, res)) return;
+  try {
+    const vertical = parsePartnerFinanceVertical(req.params.vertical);
+    const partnerId = String(req.params.partnerId || '').trim();
+    if (!vertical || !partnerId) return res.status(400).json({ ok: false, error: 'Некорректный вертикальный модуль или партнёр' } satisfies ApiResponse);
+    const branchId = typeof req.query.branchId === 'string' ? req.query.branchId.trim() || undefined : undefined;
+    const closes = await listPartnerFinancePeriodCloses({ vertical, partnerId, branchId, take: Number(req.query.take) || 24 });
+    return res.json({ ok: true, data: serializeBigInt(closes) } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[finance] partner period closes read failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить закрытые финансовые периоды' } satisfies ApiResponse);
+  }
+});
+
+financeRouter.post('/partners/:vertical/:partnerId/period-closes', requirePermission('finance.manage'), async (req: AuthRequest, res) => {
+  if (!requirePlatformFinance(req, res)) return;
+  try {
+    const vertical = parsePartnerFinanceVertical(req.params.vertical);
+    const partnerId = String(req.params.partnerId || '').trim();
+    const periodStart = parseFinanceDate(req.body?.periodStart);
+    const periodEnd = parseFinanceDate(req.body?.periodEnd);
+    const branchId = typeof req.body?.branchId === 'string' ? req.body.branchId.trim() || null : null;
+    if (!vertical || !partnerId || !periodStart || !periodEnd) {
+      return res.status(400).json({ ok: false, error: 'vertical, partnerId, periodStart и periodEnd обязательны' } satisfies ApiResponse);
+    }
+    const close = await prisma.$transaction(async (tx) => {
+      const created = await closePartnerFinancePeriod({
+        vertical, partnerId, branchId, periodStart, periodEnd, actorUserId: req.user!.id,
+      }, tx);
+      await auditFromReq(req, {
+        action: 'partner_finance.period_closed',
+        entity: 'partner_finance_period_close',
+        entityId: created.id,
+        details: { vertical, partnerId, branchId, periodStart: periodStart.toISOString(), periodEnd: periodEnd.toISOString(), snapshotHash: created.snapshotHash, discrepancyCount: created.discrepancyCount },
+      }, tx);
+      return created;
+    });
+    return res.status(201).json({ ok: true, data: serializeBigInt(close) } satisfies ApiResponse);
+  } catch (error) {
+    if (error instanceof PartnerFinanceError) {
+      const status = error.code === 'PERIOD_NOT_ELAPSED' ? 409 : 400;
+      return res.status(status).json({ ok: false, error: error.message, code: error.code } satisfies ApiResponse);
+    }
+    console.error('[finance] partner period close failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось закрыть финансовый период партнёра' } satisfies ApiResponse);
   }
 });
 
