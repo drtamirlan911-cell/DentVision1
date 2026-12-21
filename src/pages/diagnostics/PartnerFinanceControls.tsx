@@ -155,6 +155,7 @@ export function PartnerFinanceControls({
   });
   const ledger = ledgerQuery.data;
   const closes = closesQuery.data || [];
+  const effectiveBranchId = branchId || ledger?.scope.branchId || null;
   const reconciliation = ledger?.reconciliation;
   const discrepancies = reconciliation?.discrepancies || [];
   const branchRows = ledger?.branchBreakdown || [];
@@ -188,7 +189,7 @@ export function PartnerFinanceControls({
     mutationFn: () => {
       const bounds = monthBounds(periodMonth);
       if (!bounds) throw new Error('Выберите корректный календарный месяц');
-      return closePeriod({ ...bounds, branchId: branchId || null });
+      return closePeriod({ ...bounds, branchId: effectiveBranchId });
     },
     onSuccess: () => {
       toast.success('Финансовый период закрыт и зафиксирован');
@@ -215,7 +216,7 @@ export function PartnerFinanceControls({
         <div>
           <h2 className="text-base font-semibold text-txt-primary">{title}</h2>
           <p className="mt-1 text-xs text-txt-muted">
-            {branchId ? 'Филиальный финансовый контекст' : 'Организационный ledger'} · {reconciliation.checkedTransactions} проводок · {reconciliation.checkedPayments} связанных платежей
+            {effectiveBranchId ? 'Филиальный финансовый контекст' : 'Организационный ledger'} · {reconciliation.checkedTransactions} проводок · {reconciliation.checkedPayments} связанных платежей
           </p>
         </div>
         <Button size="sm" variant="secondary" onClick={() => {
