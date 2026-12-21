@@ -195,6 +195,150 @@ partnerConnectionsRouter.get('/', async (req: AuthRequest, res) => {
   }
 });
 
+// Clinic referral form options: only active relationships and currently agreed branch/location/service scopes.
+partnerConnectionsRouter.get('/assignment-options', async (req: AuthRequest, res) => {
+  const organizationId = String(req.query.organizationId || '').trim();
+  const clinicBranchId = String(req.query.clinicBranchId || '').trim();
+  if (!organizationId || !clinicBranchId) {
+    return res.status(400).json({ ok: false, error: 'organizationId и clinicBranchId обязательны' } satisfies ApiResponse);
+  }
+  try {
+    const access = await organizationAccess(req.user!.id, organizationId, 'staff.read');
+    if (!access.organization || access.organization.type !== 'CLINIC') {
+      return res.status(404).json({ ok: false, error: 'Клиника не найдена' } satisfies ApiResponse);
+    }
+    if (!access.allowed) {
+      return res.status(403).json({ ok: false, error: 'Нет права staff.read в этой клинике' } satisfies ApiResponse);
+    }
+
+    const clinicBranch = await prisma.branch.findFirst({
+      where: { id: clinicBranchId, organizationId, active: true },
+      select: { id: true },
+    });
+    if (!clinicBranch) {
+      return res.status(404).json({ ok: false, error: 'Филиал неактивен или не принадлежит выбранной клинике' } satisfies ApiResponse);
+    }
+
+    const rows = await prisma.partnerConnection.findMany({
+      where: {
+        clinicOrganizationId: organizationId,
+        status: 'ACTIVE',
+        scopes: {
+          some: {
+            active: true,
+            OR: [{ clinicBranchId: null }, { clinicBranchId }],
+          },
+        },
+      },
+      include: {
+        partnerOrganization: { select: { id: true, name: true, type: true, logo: true, originalType: true, originalId: true, settings: true } },
+        scopes: {
+          where: {
+            active: true,
+            OR: [{ clinicBranchId: null }, { clinicBranchId }],
+          },
+          include: {
+            partnerWorkLocation: {
+              include: {
+                branch: { select: { id: true, active: true, organizationId: true } },
+                hostOrganization: { select: { id: true, archivedAt: true } },
+                hostBranch: { select: { id: true, active: true, organizationId: true } },
+                services: {
+                  where: { isActive: true },
+                  include: {
+                    diagnosticStudy: { select: { id: true, name: true, category: true, description: true, price: true, durationMin: true, active: true, centerId: true } },
+                    laboratoryTest: { select: { id: true, name: true, category: true, description: true, price: true, turnaroundHr: true, active: true, labId: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      orderBy: { updatedAt: 'desc' },
+      take: 300,
+    });
+
+    const result = rows.map((connection) => {
+      const partner = connection.partnerOrganization;
+      const isDiagnosticCenter = partner.type === 'DIAGNOSTIC_CENTER'
+        && partner.originalType === 'DiagnosticCenter'
+        && Boolean(partner.originalId);
+      const isMedicalLab = partner.type === 'LABORATORY'
+        && partner.originalType === 'Laboratory'
+        && Boolean(partner.originalId)
+        && (() => {
+          const settings = partner.settings && typeof partner.settings === 'object' && !Array.isArray(partner.settings)
+            ? partner.settings as Record<string, unknown>
+            : {};
+          const vertical = String(settings.laboratoryType || settings.selfServiceType || '').toUpperCase();
+          return vertical.includes('MEDICAL') || vertical.includes('CLINICAL');
+        })();
+      if (!isDiagnosticCenter && !isMedicalLab) return null;
+
+      const locations = connection.scopes.flatMap((scope) => {
+        const location = scope.partnerWorkLocation;
+        if (!location || location.organizationId !== partner.id || location.archivedAt
+          || location.publicationStatus !== 'VERIFIED') return [];
+        if (location.locationType === 'OWN_BRANCH'
+          && (!location.branch?.active || location.branch.organizationId !== partner.id)) return [];
+        if (location.locationType === 'HOSTED_AT_CLINIC'
+          && (!location.hostOrganization || location.hostOrganization.archivedAt
+            || location.hostApprovalStatus !== 'APPROVED'
+            || (location.hostBranchId && (!location.hostBranch?.active || location.hostBranch.organizationId !== location.hostOrganizationId)))) return [];
+
+        const services = location.services.flatMap((mapping) => {
+          const service = isDiagnosticCenter ? mapping.diagnosticStudy : mapping.laboratoryTest;
+          if (!service || !service.active) return [];
+          if (isDiagnosticCenter && (mapping.vertical !== 'DIAGNOSTIC_STUDY' || mapping.diagnosticStudy?.centerId !== partner.originalId)) return [];
+          if (isMedicalLab && (mapping.vertical !== 'MEDICAL_LAB_TEST' || mapping.laboratoryTest?.labId !== partner.originalId)) return [];
+          if (scope.serviceCategories.length > 0) {
+            const allowed = new Set(scope.serviceCategories.map((value) => value.toLowerCase()));
+            const category = String(service.category || '').toLowerCase();
+            const vertical = String(mapping.vertical || '').toLowerCase();
+            if (!allowed.has('*') && !allowed.has(category) && !allowed.has(vertical)) return [];
+          }
+          return [{
+            mappingId: mapping.id,
+            serviceId: service.id,
+            vertical: mapping.vertical,
+            name: service.name,
+            category: service.category,
+            description: service.description || null,
+            priceMinorOverride: mapping.priceMinorOverride == null ? null : String(mapping.priceMinorOverride),
+            turnaroundValue: mapping.turnaroundValue,
+            turnaroundUnit: mapping.turnaroundUnit,
+            defaultTurnaround: isDiagnosticCenter ? mapping.diagnosticStudy?.durationMin ?? null : mapping.laboratoryTest?.turnaroundHr ?? null,
+          }];
+        });
+        if (services.length === 0) return [];
+        return [{
+          connectionId: connection.id,
+          locationId: location.id,
+          locationName: location.name,
+          locationType: location.locationType,
+          city: location.city,
+          services,
+        }];
+      });
+      return locations.length ? {
+        connectionId: connection.id,
+        partner: { id: partner.id, name: partner.name, type: isDiagnosticCenter ? 'DIAGNOSTIC_CENTER' : 'MEDICAL_LAB', logo: partner.logo },
+        locations,
+      } : null;
+    }).filter(Boolean);
+
+    return res.json({
+      ok: true,
+      data: result,
+      meta: { clinicBranchId, partners: result.length, workLocations: result.reduce((sum, item: any) => sum + item.locations.length, 0) },
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[partner-network] referral assignment options', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить доступные варианты направления партнёрам' } satisfies ApiResponse);
+  }
+});
+
 // Initiator can be a clinic or a partner. The stored pair is always normalized
 // as one clinic + one provider organization, regardless of invitation direction.
 partnerConnectionsRouter.post('/', async (req: AuthRequest, res) => {
