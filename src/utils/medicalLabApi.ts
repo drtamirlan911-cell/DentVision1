@@ -164,10 +164,14 @@ export const getMedicalLabCashRegister = (params: { from?: string; to?: string }
   const suffix = query.toString() ? `?${query.toString()}` : '';
   return request<MedicalLabCashRegister>(`/cash-register${suffix}`);
 };
-export const requestMedicalLabPayout = (amount: string) =>
+export const requestMedicalLabPayout = (amount: string, idempotencyKey = crypto.randomUUID()) =>
   request<{ id: string; amount: string; status: 'requested' }>(
     '/payouts',
-    { method: 'POST', body: JSON.stringify({ amount: amount.trim() }) },
+    {
+      method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
+      body: JSON.stringify({ amount: amount.trim() }),
+    },
   );
 
 export const listMedicalLabOrders = (params: { patientId?: string; caseId?: string; status?: string } = {}) => {
