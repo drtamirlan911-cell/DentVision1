@@ -26,7 +26,7 @@ const STAGES: Array<{ id: MedicalLabStatus; label: string }> = [
 const NEXT: Partial<Record<MedicalLabStatus, MedicalLabStatus>> = { ordered: 'sample_collected', sample_collected: 'received', received: 'processing' };
 const EMPTY_ORDERS: MedicalLabOrder[] = [];
 
-function formatMinor(value: string | number | bigint): string {
+function formatMinor(value: string | number | bigint | null | undefined): string {
   let minor: bigint;
   try { minor = BigInt(String(value ?? '0')); } catch { minor = 0n; }
   const whole = (minor / 100n).toLocaleString('ru-RU');
