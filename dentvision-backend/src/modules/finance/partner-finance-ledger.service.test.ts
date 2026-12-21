@@ -392,6 +392,32 @@ describe('immutable partner period close', () => {
     expect(prismaMock.partnerFinancePeriodClose.create).not.toHaveBeenCalled();
   });
 
+  it('returns the existing immutable snapshot when the same month is closed again', async () => {
+    const existing = {
+      id: 'close-existing',
+      vertical: 'MEDICAL_ANALYSIS',
+      partnerId: 'lab-1',
+      scopeKey: 'ORG',
+      periodStart: new Date('2026-11-01T00:00:00.000Z'),
+      periodEnd: new Date('2026-12-01T00:00:00.000Z'),
+      snapshot: { schemaVersion: 1, totals: { grossMinor: '125000' } },
+      snapshotHash: 'persisted-hash',
+    };
+    prismaMock.partnerFinancePeriodClose.findFirst.mockResolvedValue(existing);
+
+    const result = await closePartnerFinancePeriod({
+      vertical: 'MEDICAL_ANALYSIS',
+      partnerId: 'lab-1',
+      periodStart: existing.periodStart,
+      periodEnd: existing.periodEnd,
+      actorUserId: 'finance-user-retry',
+    }, prismaMock as never);
+
+    expect(result).toBe(existing);
+    expect(prismaMock.partnerFinancePeriodClose.create).not.toHaveBeenCalled();
+    expect(prismaMock.transaction.findMany).not.toHaveBeenCalled();
+  });
+
   it('persists a hash-sealed snapshot for a fully reconciled elapsed month', async () => {
     prismaMock.transaction.findMany.mockResolvedValue([]);
     prismaMock.payment.findMany.mockResolvedValue([]);
