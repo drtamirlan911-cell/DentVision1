@@ -336,6 +336,8 @@ model Branch {
   clinic       Clinic?       @relation(fields: [clinicId], references: [id], onDelete: SetNull)
   clinicMembers ClinicMember[] @relation("ClinicMemberBranch")
   members       BranchMember[] @relation("BranchMemberBranch")
+  partnerWorkLocation PartnerWorkLocation? @relation("PartnerWorkLocationBranch")
+  hostedPartnerWorkLocations PartnerWorkLocation[] @relation("PartnerWorkLocationHostBranch")
   labOrders     LabOrder[]
   dentalLabInquiries DentalLabInquiry[]
   dentalLabDirectOrders DentalLabDirectOrder[]
@@ -347,6 +349,48 @@ model Branch {
   @@index([organizationId, active])
   @@index([clinicId])
   @@map("branches")
+}
+
+model PartnerWorkLocation {
+  id                  String   @id @default(uuid())
+  organizationId      String   @map("organization_id")
+  branchId            String?  @unique @map("branch_id")
+  locationType        String   @default("OWN_BRANCH") @map("location_type")
+  name                String
+  city                String?
+  address             String?
+  latitude            Decimal? @db.Decimal(9, 6)
+  longitude           Decimal? @db.Decimal(9, 6)
+  contactPhone        String?  @map("contact_phone")
+  serviceCategories   String[] @default([]) @map("service_categories")
+  serviceModes        String[] @default([]) @map("service_modes")
+  serviceArea         Json?    @map("service_area")
+  workingHours        Json?    @map("working_hours")
+  hostOrganizationId  String?  @map("host_organization_id")
+  hostBranchId        String?  @map("host_branch_id")
+  hostApprovalStatus  String   @default("NOT_REQUIRED") @map("host_approval_status")
+  publicationStatus   String   @default("DRAFT") @map("publication_status")
+  isAddressPublic     Boolean  @default(false) @map("is_address_public")
+  isContactPublic     Boolean  @default(false) @map("is_contact_public")
+  createdByUserId     String   @map("created_by_user_id")
+  reviewedByUserId    String?  @map("reviewed_by_user_id")
+  reviewedAt          DateTime? @map("reviewed_at")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+  archivedAt          DateTime? @map("archived_at")
+
+  organization     Organization  @relation("PartnerWorkLocationOwner", fields: [organizationId], references: [id], onDelete: Cascade)
+  branch           Branch?       @relation("PartnerWorkLocationBranch", fields: [branchId], references: [id], onDelete: SetNull)
+  hostOrganization Organization? @relation("PartnerWorkLocationHost", fields: [hostOrganizationId], references: [id], onDelete: Restrict)
+  hostBranch       Branch?       @relation("PartnerWorkLocationHostBranch", fields: [hostBranchId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, publicationStatus, archivedAt])
+  @@index([organizationId, locationType])
+  @@index([city, publicationStatus])
+  @@index([hostOrganizationId, hostApprovalStatus])
+  @@index([hostBranchId])
+  @@index([latitude, longitude])
+  @@map("partner_work_locations")
 }
 
 model Booking {
@@ -4570,6 +4614,8 @@ model Organization {
   persons     Person[]
   invitations OrganizationInvitation[]
   branches     Branch[]
+  partnerWorkLocations PartnerWorkLocation[] @relation("PartnerWorkLocationOwner")
+  hostedPartnerWorkLocations PartnerWorkLocation[] @relation("PartnerWorkLocationHost")
   partnerBranchSubscriptionInvoices PartnerBranchSubscriptionInvoice[]
   legalPartnerContext LegalPartnerContext?
   employerVacancies JobVacancy[] @relation("EmployerJobVacancies")
