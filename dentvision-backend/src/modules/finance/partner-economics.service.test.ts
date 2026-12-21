@@ -22,6 +22,47 @@ const base = {
   taxMinor: 0n,
 };
 
+describe('branch-specific partner commission rules', () => {
+  it('prefers a scoped branch rule and preserves canonical defaults when fields are absent', async () => {
+    const db = {
+      $executeRaw: async () => undefined,
+      commissionRule: {
+        findFirst: async ({ where }: any) => where.scopeId === 'branch-a'
+          ? { domain: 'DENTAL_LAB', scopeId: 'branch-a', percentBps: 650, splitJson: { economicsVersion: 3, effectiveFrom: '2026-12-01T00:00:00.000Z' } }
+          : null,
+        create: async () => { throw new Error('A branch override must not create a global rule'); },
+      },
+    } as any;
+    const { getPartnerEconomicsRule } = await import('./partner-economics.service.js');
+    const rule = await getPartnerEconomicsRule('DENTAL_LAB', db, 'branch-a');
+    expect(rule.scopeId).toBe('branch-a');
+    expect(rule.percentBps).toBe(650);
+    expect(rule.volumeTiers).toEqual(dentalLab.volumeTiers);
+    expect(rule.minFeeMinor).toBe(dentalLab.minFeeMinor);
+  });
+
+  it('falls back to the global rule when the branch has no override', async () => {
+    const db = {
+      $executeRaw: async () => undefined,
+      commissionRule: {
+        findFirst: async ({ where }: any) => where.scopeId === null
+          ? { domain: 'DENTAL_LAB', scopeId: null, percentBps: 800, splitJson: {
+              economicsVersion: 4, effectiveFrom: '2026-12-01T00:00:00.000Z',
+              minFeeMinor: '50000', maxFeeMinor: '1500000', subscriptionMinor: '2990000',
+              volumeTiers: [{ upToMinor: '100000000', percentBps: 1000 }, { upToMinor: null, percentBps: 500 }],
+            } }
+          : null,
+        create: async () => { throw new Error('The global rule fixture already exists'); },
+      },
+    } as any;
+    const { getPartnerEconomicsRule } = await import('./partner-economics.service.js');
+    const rule = await getPartnerEconomicsRule('DENTAL_LAB', db, 'branch-b');
+    expect(rule.scopeId).toBeNull();
+    expect(rule.percentBps).toBe(800);
+    expect(rule.volumeTiers).toHaveLength(2);
+  });
+});
+
 describe('monthly partner GMV after refunds', () => {
   it('subtracts current-month refund reversals before the next tier is selected', async () => {
     const tx = {
