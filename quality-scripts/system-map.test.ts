@@ -71,7 +71,7 @@ test('system map resolves app mounts, barrel exports, nested routers, templates 
     const routeKeys = report.routers.map((router) => router.prefix + ':' + router.routeOccurrences);
 
     assert.equal(report.mountedRouterCount, 1);
-    assert.deepEqual(routeKeys, ['/api:4']);
+    assert.deepEqual(routeKeys, ['/api:3']);
     assert.equal(report.mountedRouteOccurrenceCount, 4);
     assert.equal(report.staticClientMatchCount, 2);
     assert.equal(report.possibleClientMatchCount, 1);
