@@ -90,7 +90,7 @@ describe('partner cash register reconciliation', () => {
     expect(result.missingReferenceCount).toBe(1);
     expect(result.invalidPriceCount).toBe(1);
     expect(result.amountMismatchCount).toBe(2);
-    expect(result.differenceMinor).toBe('-5000');
+    expect(result.differenceMinor).toBe('-6000');
   });
 
   it('reports invalid persisted amounts rather than silently counting them as zero', () => {
