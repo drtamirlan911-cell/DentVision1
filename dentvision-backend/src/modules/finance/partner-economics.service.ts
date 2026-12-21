@@ -220,7 +220,7 @@ export async function recordPartnerEconomics(input: PartnerEconomicsInput & { op
     kind: 'partner_economics', operationId: input.operationId, vertical: input.vertical, partnerId: input.partnerId,
     economicsVersion: breakdown.rule.version,
     policyVersion: PARTNER_ECONOMICS_POLICY_VERSION,
-    rule: { percentBps: breakdown.rule.percentBps, minFeeMinor: breakdown.rule.minFeeMinor.toString(), maxFeeMinor: breakdown.rule.maxFeeMinor?.toString() ?? null, subscriptionMinor: breakdown.rule.subscriptionMinor.toString(), effectiveFrom: breakdown.rule.effectiveFrom, volumeTiers: breakdown.rule.volumeTiers?.map((tier) => ({ upToMinor: tier.upToMinor?.toString() ?? null, percentBps: tier.percentBps })) ?? null },
+    rule: { scopeId: breakdown.rule.scopeId ?? null, percentBps: breakdown.rule.percentBps, minFeeMinor: breakdown.rule.minFeeMinor.toString(), maxFeeMinor: breakdown.rule.maxFeeMinor?.toString() ?? null, subscriptionMinor: breakdown.rule.subscriptionMinor.toString(), effectiveFrom: breakdown.rule.effectiveFrom, volumeTiers: breakdown.rule.volumeTiers?.map((tier) => ({ upToMinor: tier.upToMinor?.toString() ?? null, percentBps: tier.percentBps })) ?? null },
     commissionMinor: breakdown.commissionMinor.toString(), partnerRevenueMinor: breakdown.partnerRevenueMinor.toString(), contributionMarginMinor: breakdown.contributionMarginMinor.toString(), contributionMarginBps: breakdown.contributionMarginBps, status: breakdown.status,
     costs: { payment: breakdown.paymentCostMinor.toString(), ai: breakdown.aiCostMinor.toString(), storage: breakdown.storageCostMinor.toString(), support: breakdown.supportCostMinor.toString(), refundReserve: breakdown.refundReserveMinor.toString(), tax: breakdown.taxMinor.toString() },
     branchId: input.branchId ?? null,
@@ -345,6 +345,25 @@ export async function reconcilePartnerEconomics(
       if (!/^(0|[1-9]\d*)$/.test(text)) return null;
       try { return BigInt(text); } catch { return null; }
     };
+    const storedVolumeTiersIntact = (value: unknown): boolean => {
+      if (value == null) return true;
+      if (!Array.isArray(value) || value.length > 20) return false;
+      let previousThreshold = -1n;
+      for (let index = 0; index < value.length; index += 1) {
+        const item = value[index];
+        if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+        const tier = item as Record<string, unknown>;
+        if (!Number.isInteger(tier.percentBps) || Number(tier.percentBps) < 0 || Number(tier.percentBps) > 10_000) return false;
+        if (tier.upToMinor === null) {
+          if (index !== value.length - 1) return false;
+          continue;
+        }
+        const threshold = parseSnapshotMinor(tier.upToMinor);
+        if (threshold === null || threshold <= previousThreshold) return false;
+        previousThreshold = threshold;
+      }
+      return true;
+    };
     const commissionSnapshot = parseSnapshotMinor(meta.commissionMinor);
     const partnerRevenueSnapshot = parseSnapshotMinor(meta.partnerRevenueMinor);
     const commissionMinor = commissionSnapshot ?? 0n;
@@ -401,10 +420,12 @@ export async function reconcilePartnerEconomics(
       && Number(storedRule.percentBps) <= 10_000
       && typeof storedRule.effectiveFrom === 'string'
       && Number.isFinite(Date.parse(storedRule.effectiveFrom))
+      && (storedRule.scopeId == null || typeof storedRule.scopeId === 'string')
       && minFeeMinor !== null
       && (storedRule.maxFeeMinor === null || maxFeeMinor !== null)
       && (maxFeeMinor === null || minFeeMinor <= maxFeeMinor)
       && subscriptionMinor !== null
+      && storedVolumeTiersIntact(storedRule.volumeTiers)
       && costsIntact;
 
     return {
