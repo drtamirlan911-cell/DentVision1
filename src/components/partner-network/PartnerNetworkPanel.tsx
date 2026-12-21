@@ -281,7 +281,7 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
                     <h4 className="font-semibold text-txt-primary">{clinic.name}</h4>
                     <p className="mt-1 text-xs text-txt-muted">{clinic.city || clinic.branches?.[0]?.city || 'Город не указан'}</p>
                   </div>
-                  <Badge variant="info">Открыта для партнёров</Badge>
+                  <Badge variant="success">Открыта для партнёров</Badge>
                 </div>
                 {(clinic.branches || []).length > 0 && (
                   <div className="mt-3 space-y-1 text-xs text-txt-muted">
