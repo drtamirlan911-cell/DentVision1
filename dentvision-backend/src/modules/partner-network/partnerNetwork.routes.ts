@@ -792,6 +792,45 @@ partnerNetworkRouter.post('/locations/:id/review', requirePlatformOps, async (re
   }
 });
 
+// A partner can renew a rejected/revoked placement request; clinic consent remains explicit.
+partnerNetworkRouter.post('/locations/:id/host-request', async (req: AuthRequest, res) => {
+  try {
+    const current = await prisma.partnerWorkLocation.findFirst({
+      where: { id: String(req.params.id), archivedAt: null },
+      include: {
+        hostOrganization: { select: { id: true, type: true, archivedAt: true } },
+        hostBranch: { select: { id: true, active: true, organizationId: true } },
+      },
+    });
+    if (!current || current.locationType !== 'HOSTED_AT_CLINIC' || !current.hostOrganization
+      || current.hostOrganization.type !== 'CLINIC' || current.hostOrganization.archivedAt) {
+      return res.status(404).json({ ok: false, error: 'Рабочая точка с действующей клиникой-хозяином не найдена' } satisfies ApiResponse);
+    }
+    const access = await authorizeLocationOwner(req.user!.id, current.id, 'staff.write');
+    if (!access.allowed) return res.status(403).json({ ok: false, error: 'Нет права staff.write в организации партнёра' } satisfies ApiResponse);
+    if (current.hostApprovalStatus !== 'REJECTED') {
+      return res.status(409).json({ ok: false, error: 'Повторный запрос доступен только после отказа или отзыва согласия' } satisfies ApiResponse);
+    }
+    if (current.hostBranchId && (!current.hostBranch?.active || current.hostBranch.organizationId !== current.hostOrganizationId)) {
+      return res.status(409).json({ ok: false, error: 'Выбранный филиал клиники больше не активен' } satisfies ApiResponse);
+    }
+    const updated = await prisma.partnerWorkLocation.update({
+      where: { id: current.id },
+      data: { hostApprovalStatus: 'PENDING', publicationStatus: 'DRAFT' },
+    });
+    await auditFromReq(req, {
+      action: 'partner_work_location.host_requested_again',
+      entity: 'partner_work_location',
+      entityId: updated.id,
+      details: { hostOrganizationId: current.hostOrganizationId },
+    });
+    return res.json({ ok: true, data: updated } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[partner-network] host request renew', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось повторно запросить согласие клиники' } satisfies ApiResponse);
+  }
+});
+
 partnerNetworkRouter.post('/locations/:id/host-decision', async (req: AuthRequest, res) => {
   const decision = String(req.body?.decision || '').trim().toUpperCase();
   if (!['APPROVE', 'REJECT', 'REVOKE'].includes(decision)) {
