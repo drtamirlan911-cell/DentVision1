@@ -189,6 +189,34 @@ export async function recordPartnerRefund(input: PartnerRefundInput, db: Db = pr
     const originalGross = BigInt(original.amount);
     const totalCommission = readMinor(originalMeta.commissionMinor, 'commissionMinor');
     const totalPartnerNet = readMinor(originalMeta.partnerRevenueMinor, 'partnerRevenueMinor');
+
+    const partnerEntry = original.ledgerEntries.find((entry) =>
+      entry.direction === 'credit' && entry.wallet.ownerType === 'PARTNER' && entry.wallet.ownerId === input.partnerId);
+    const platformEntry = original.ledgerEntries.find((entry) =>
+      entry.direction === 'credit' && entry.wallet.ownerType === 'PLATFORM' && entry.wallet.ownerId === 'system');
+    const gatewayEntry = original.ledgerEntries.find((entry) =>
+      entry.direction === 'debit' && entry.wallet.ownerType === 'GATEWAY' && entry.wallet.ownerId === 'system');
+    if (!partnerEntry || !platformEntry || !gatewayEntry
+      || BigInt(partnerEntry.amount) !== totalPartnerNet
+      || BigInt(platformEntry.amount) !== totalCommission
+      || BigInt(gatewayEntry.amount) !== originalGross) {
+      throw new PartnerFinanceError('INVALID_REFERENCE', 'Исходная двойная проводка повреждена; автоматический возврат заблокирован');
+    }
+
+    const wallets = [
+      // Match recordPartnerEconomics lock order exactly: gateway, partner, platform.
+      { id: gatewayEntry.wallet.id, key: 'dentvision.partner-wallet:GATEWAY:system:KZT' },
+      { id: partnerEntry.wallet.id, key: `dentvision.partner-wallet:PARTNER:${input.partnerId}:KZT` },
+      { id: platformEntry.wallet.id, key: 'dentvision.partner-wallet:PLATFORM:system:KZT' },
+    ];
+    // Acquire the wallet-funds lock BEFORE reading cumulative refunds. Without
+    // this ordering, two distinct idempotency keys can both calculate against
+    // the same old refund total and jointly exceed the source payment.
+    for (const wallet of wallets) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${wallet.key}))`;
+    }
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'wallet-funds:' + partnerEntry.wallet.id}))`;
+
     const previousRefunds = await tx.transaction.findMany({
       where: {
         type: 'partner_refund',
@@ -211,32 +239,6 @@ export async function recordPartnerRefund(input: PartnerRefundInput, db: Db = pr
       alreadyReversedCommissionMinor,
       refundMinor: input.amountMinor,
     });
-
-    const partnerEntry = original.ledgerEntries.find((entry) =>
-      entry.direction === 'credit' && entry.wallet.ownerType === 'PARTNER' && entry.wallet.ownerId === input.partnerId);
-    const platformEntry = original.ledgerEntries.find((entry) =>
-      entry.direction === 'credit' && entry.wallet.ownerType === 'PLATFORM' && entry.wallet.ownerId === 'system');
-    const gatewayEntry = original.ledgerEntries.find((entry) =>
-      entry.direction === 'debit' && entry.wallet.ownerType === 'GATEWAY' && entry.wallet.ownerId === 'system');
-    if (!partnerEntry || !platformEntry || !gatewayEntry
-      || BigInt(partnerEntry.amount) !== totalPartnerNet
-      || BigInt(platformEntry.amount) !== totalCommission
-      || BigInt(gatewayEntry.amount) !== originalGross) {
-      throw new PartnerFinanceError('INVALID_REFERENCE', 'Исходная двойная проводка повреждена; автоматический возврат заблокирован');
-    }
-
-    const wallets = [
-      // Match recordPartnerEconomics lock order exactly: gateway, partner, platform.
-      { id: gatewayEntry.wallet.id, key: 'dentvision.partner-wallet:GATEWAY:system:KZT' },
-      { id: partnerEntry.wallet.id, key: `dentvision.partner-wallet:PARTNER:${input.partnerId}:KZT` },
-      { id: platformEntry.wallet.id, key: 'dentvision.partner-wallet:PLATFORM:system:KZT' },
-    ];
-    // First use the same ordering as partner-economics writes, then reserve the
-    // partner wallet against simultaneous payout requests/transitions.
-    for (const wallet of wallets) {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${wallet.key}))`;
-    }
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'wallet-funds:' + partnerEntry.wallet.id}))`;
 
     const transaction = await tx.transaction.create({
       data: {
