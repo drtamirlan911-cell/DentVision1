@@ -31,3 +31,20 @@ CREATE INDEX IF NOT EXISTS "partner_finance_period_closes_partnerId_periodStart_
   ON "partner_finance_period_closes" ("partnerId", "periodStart", "periodEnd");
 CREATE INDEX IF NOT EXISTS "partner_finance_period_closes_vertical_scopeKey_periodStart_periodEnd_idx"
   ON "partner_finance_period_closes" ("vertical", "scopeKey", "periodStart", "periodEnd");
+
+-- Closed periods are accounting evidence. Prevent application code (and
+-- accidental admin UPDATEs) from rewriting a signed snapshot in place.
+CREATE OR REPLACE FUNCTION prevent_partner_finance_period_close_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RAISE EXCEPTION 'partner finance period close snapshots are immutable';
+END;
+$$;
+
+DROP TRIGGER IF EXISTS partner_finance_period_closes_immutable
+  ON "partner_finance_period_closes";
+CREATE TRIGGER partner_finance_period_closes_immutable
+  BEFORE UPDATE OR DELETE ON "partner_finance_period_closes"
+  FOR EACH ROW EXECUTE FUNCTION prevent_partner_finance_period_close_mutation();
