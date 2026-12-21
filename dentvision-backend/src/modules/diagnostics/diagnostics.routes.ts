@@ -1061,7 +1061,7 @@ diagnosticsRouter.get('/centers/:id/finance/ledger', async (req: AuthRequest, re
     }
     const requestedBranchId = typeof req.query.branchId === 'string' ? req.query.branchId.trim() : '';
     const branchId = access.scope === 'branch' ? access.branchId : requestedBranchId || undefined;
-    if (access.scope === 'assigned' || (access.scope === 'branch' && !branchId)) {
+    if (access.scope === 'branch' && !branchId) {
       return res.status(403).json({ ok: false, error: 'Для финансового журнала нужен филиальный или организационный контекст' } satisfies ApiResponse);
     }
     if (access.scope === 'organization' && branchId) {
@@ -1104,7 +1104,7 @@ diagnosticsRouter.post('/centers/:id/finance/refunds', async (req: AuthRequest, 
       return res.status(403).json({ ok: false, error: 'Нет доступа к центру' } satisfies ApiResponse);
     }
     const access = await resolveCenterBookingAccess(req.user, centerId);
-    if (!access || !hasCenterBookingFinanceManageAccess(access) || access.scope === 'assigned') {
+    if (!access || !hasCenterBookingFinanceManageAccess(access)) {
       return res.status(403).json({ ok: false, error: 'Возврат требует права billing.manage в активном филиале или организации' } satisfies ApiResponse);
     }
     const operationId = String(req.body?.operationId || '').trim();
@@ -1156,12 +1156,12 @@ diagnosticsRouter.get('/centers/:id/finance/period-closes', async (req: AuthRequ
     const centerId = String(req.params.id);
     if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId)) return res.status(403).json({ ok: false, error: 'Нет доступа к центру' } satisfies ApiResponse);
     const access = await resolveCenterBookingAccess(req.user, centerId);
-    if (!access || !hasCenterBookingFinanceReadAccess(access) || access.scope === 'assigned') {
+    if (!access || !hasCenterBookingFinanceReadAccess(access)) {
       return res.status(403).json({ ok: false, error: 'История закрытия требует права billing.read' } satisfies ApiResponse);
     }
     const requestedBranchId = typeof req.query.branchId === 'string' ? req.query.branchId.trim() : '';
     const branchId = access.scope === 'branch' ? access.branchId : requestedBranchId || undefined;
-    if (access.scope === 'assigned' || (access.scope === 'branch' && !branchId)) {
+    if (access.scope === 'branch' && !branchId) {
       return res.status(403).json({ ok: false, error: 'История закрытия требует филиального или организационного контекста' } satisfies ApiResponse);
     }
     if (access.scope === 'organization' && branchId) {
@@ -1184,7 +1184,7 @@ diagnosticsRouter.post('/centers/:id/finance/period-closes', async (req: AuthReq
     const centerId = String(req.params.id);
     if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId)) return res.status(403).json({ ok: false, error: 'Нет доступа к центру' } satisfies ApiResponse);
     const access = await resolveCenterBookingAccess(req.user, centerId);
-    if (!access || !hasCenterBookingFinanceManageAccess(access) || access.scope === 'assigned') {
+    if (!access || !hasCenterBookingFinanceManageAccess(access)) {
       return res.status(403).json({ ok: false, error: 'Закрытие периода требует права billing.manage' } satisfies ApiResponse);
     }
     const periodStart = parsePartnerFinanceDate(req.body?.periodStart);
@@ -1192,7 +1192,7 @@ diagnosticsRouter.post('/centers/:id/finance/period-closes', async (req: AuthReq
     if (!periodStart || !periodEnd) return res.status(400).json({ ok: false, error: 'Укажите начало и конец периода' } satisfies ApiResponse);
     const requestedBranchId = typeof req.body?.branchId === 'string' ? req.body.branchId.trim() : '';
     const branchId = access.scope === 'branch' ? access.branchId : requestedBranchId || null;
-    if (access.scope === 'assigned' || (access.scope === 'branch' && !branchId)) {
+    if (access.scope === 'branch' && !branchId) {
       return res.status(403).json({ ok: false, error: 'Закрытие периода требует филиального или организационного контекста' } satisfies ApiResponse);
     }
     if (access.scope === 'organization' && branchId) {
