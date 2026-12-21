@@ -2415,17 +2415,10 @@ diagnosticsRouter.get('/centers/:id/cashier/register', async (req: AuthRequest, 
     const period = parsePartnerCashRegisterRange(req);
     if (!period) return res.status(400).json({ ok: false, error: 'Укажите корректный период не более 93 дней' } satisfies ApiResponse);
     const allowedReferralIds = await resolveDiagnosticCenterReferralIds(centerId, access);
-    const bookingRows = access.scope === 'organization'
-      ? undefined
-      : access.scope === 'branch'
-        ? await prisma.diagnosticBooking.findMany({
-            where: { centerId, branchId: access.branchId, source: { in: ['WALK_IN', 'PUBLIC_ONLINE'] } },
-            select: { id: true },
-          })
-        : [];
-    const allowedBookingIds = bookingRows?.map((booking) => booking.id);
+    const allowedBookingIds = access.scope === 'assigned' ? [] : undefined;
+    const bookingBranchId = access.scope === 'branch' ? access.branchId : undefined;
     const data = await getPartnerCashRegister({
-      ownerType: 'CENTER', ownerId: centerId, ...period, allowedReferralIds, allowedBookingIds,
+      ownerType: 'CENTER', ownerId: centerId, ...period, allowedReferralIds, allowedBookingIds, bookingBranchId,
     });
     return res.json({ ok: true, data } satisfies ApiResponse);
   } catch (error) {
