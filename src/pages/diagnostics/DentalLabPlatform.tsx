@@ -714,7 +714,7 @@ export default function DentalLabPlatform() {
               />
             </div>)}
 
-      {effectiveTab === 'finance' && canReadFinance && billingOrganizationId && (
+      {effectiveTab === 'finance' && canReadFinance && finance.data?.scope.kind === 'organization' && billingOrganizationId && (
         <PartnerBranchSubscriptionBilling
           organizationId={billingOrganizationId}
           canReadBilling={canReadFinance}
