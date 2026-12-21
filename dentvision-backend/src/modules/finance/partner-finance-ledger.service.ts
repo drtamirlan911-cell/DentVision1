@@ -85,6 +85,13 @@ export async function assertPartnerFinancePeriodOpen(
 ): Promise<void> {
   const at = input.at ?? new Date();
   const applicableScopes = ['ORG', ...(input.branchId ? [input.branchId] : [])];
+  // Organization lock serializes branch and organization close operations;
+  // branch lock narrows the conflict set for branch-specific closes.
+  const { periodStart } = partnerFinanceMonthBounds(at);
+  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`partner-period-close:${input.vertical}:${input.partnerId}:ORG:${periodStart.toISOString()}`}))`;
+  if (input.branchId) {
+    await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`partner-period-close:${input.vertical}:${input.partnerId}:${input.branchId}:${periodStart.toISOString()}`}))`;
+  }
   // The optional delegate guard keeps isolated service tests/backfill adapters
   // compatible; generated Prisma clients always expose this model.
   const periodCloseDelegate = (db as any).partnerFinancePeriodClose;
@@ -199,13 +206,16 @@ export async function recordPartnerRefund(input: PartnerRefundInput, db: Db = pr
     }
 
     const wallets = [
-      { id: partnerEntry.wallet.id, key: `partner-wallet:${input.partnerId}` },
-      { id: platformEntry.wallet.id, key: 'partner-wallet:PLATFORM:system:KZT' },
-      { id: gatewayEntry.wallet.id, key: 'partner-wallet:GATEWAY:system:KZT' },
+      { id: partnerEntry.wallet.id, key: `dentvision.partner-wallet:PARTNER:${input.partnerId}:KZT` },
+      { id: platformEntry.wallet.id, key: 'dentvision.partner-wallet:PLATFORM:system:KZT' },
+      { id: gatewayEntry.wallet.id, key: 'dentvision.partner-wallet:GATEWAY:system:KZT' },
     ].sort((a, b) => a.id.localeCompare(b.id));
+    // First use the same ordering as partner-economics writes, then reserve the
+    // partner wallet against simultaneous payout requests/transitions.
     for (const wallet of wallets) {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${wallet.key}))`;
     }
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'wallet-funds:' + partnerEntry.wallet.id}))`;
 
     const transaction = await tx.transaction.create({
       data: {
