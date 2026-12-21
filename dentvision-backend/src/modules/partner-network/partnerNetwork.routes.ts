@@ -18,7 +18,6 @@ import {
 import {
   parsePartnerLocationServices,
   partnerServiceVerticalForOrganization,
-  serviceIdFieldForVertical,
   serviceVerticalAllowedForPartner,
 } from './partnerLocationServices.js';
 
@@ -212,6 +211,7 @@ function publicLocationProjection(location: any, distanceKm?: number) {
     partnerName: location.organization.name,
     partnerType: location.organization.type,
     partnerLogo: location.organization.logo,
+    partnerVertical: partnerServiceVerticalForOrganization(location.organization),
     location: {
       id: location.id,
       name: location.name,
@@ -349,6 +349,7 @@ partnerNetworkRouter.get('/directory', async (req: AuthRequest, res) => {
     const city = String(req.query.city || '').trim().slice(0, 100);
     const category = String(req.query.category || '').trim().slice(0, 80);
     const serviceId = String(req.query.serviceId || '').trim().slice(0, 120);
+    const serviceName = String(req.query.service || '').trim().slice(0, 120);
     const locationType = String(req.query.locationType || '').trim().toUpperCase();
     const partnerType = String(req.query.partnerType || '').trim().toUpperCase();
     const latitude = validSearchCoordinate(req.query.latitude, -90, 90);
@@ -374,11 +375,18 @@ partnerNetworkRouter.get('/directory', async (req: AuthRequest, res) => {
         ...(city ? { city: { contains: city, mode: 'insensitive' as const } } : {}),
         ...(category ? { serviceCategories: { has: category } } : {}),
         ...(locationType ? { locationType } : {}),
-        ...(serviceId ? { services: { some: { isActive: true, OR: [
-          { diagnosticStudy: { id: serviceId, active: true } },
-          { laboratoryTest: { id: serviceId, active: true } },
-          { dentalLabService: { id: serviceId, active: true } },
-        ] } } } : {}),
+        ...((serviceId || serviceName) ? { AND: [
+          ...(serviceId ? [{ services: { some: { isActive: true, OR: [
+            { diagnosticStudy: { id: serviceId, active: true } },
+            { laboratoryTest: { id: serviceId, active: true } },
+            { dentalLabService: { id: serviceId, active: true } },
+          ] } } }] : []),
+          ...(serviceName ? [{ services: { some: { isActive: true, OR: [
+            { diagnosticStudy: { name: { contains: serviceName, mode: 'insensitive' as const }, active: true } },
+            { laboratoryTest: { name: { contains: serviceName, mode: 'insensitive' as const }, active: true } },
+            { dentalLabService: { name: { contains: serviceName, mode: 'insensitive' as const }, active: true } },
+          ] } } }] : []),
+        ] } : {}),
         organization: { archivedAt: null, type: { in: [...PARTNER_ORGANIZATION_TYPES] } },
       },
       include: {
