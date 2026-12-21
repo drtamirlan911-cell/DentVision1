@@ -336,6 +336,7 @@ export interface DentalLabDirectOrder {
   quoteNote: string | null;
   status: DentalLabDirectOrderStatus;
   paymentStatus: 'unpaid' | 'pending' | 'paid' | 'partially_refunded' | 'refunded' | null;
+  canViewFinancials: boolean;
   paymentMethod: string | null;
   paymentAmountMinor: string | null;
   paymentAt: string | null;
