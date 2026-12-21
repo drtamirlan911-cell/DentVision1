@@ -281,7 +281,7 @@ async function notifyPayoutRequester(
 
 export class PayoutError extends Error {
   constructor(
-    public code: 'NOT_FOUND' | 'INSUFFICIENT_FUNDS' | 'BAD_TRANSITION' | 'INVALID_AMOUNT',
+    public code: 'NOT_FOUND' | 'INSUFFICIENT_FUNDS' | 'BAD_TRANSITION' | 'INVALID_AMOUNT' | 'INVALID_REFERENCE' | 'IDEMPOTENCY_CONFLICT',
     message: string,
   ) {
     super(message);
@@ -371,23 +371,49 @@ export interface RequestPayoutInput {
   ownerId: string;
   amountMinor: bigint;
   currency?: string;
+  /** Stable client key (Idempotency-Key header) for retry-safe request creation. */
+  idempotencyKey?: string;
 }
 
 /**
- * File a payout request against what is genuinely available.
- *
- * One function for both workspaces: the lecturer and supplier routes had the
- * same balance check copied into each, and each was wrong the same way.
+ * File a payout request against genuinely available funds. The owner-wallet
+ * lock serializes wallet initialization and monetary writers; wallet-funds
+ * then serializes balance/hold calculation with refunds and payout execution.
  */
 export async function requestPayout(input: RequestPayoutInput, db: Db = prisma) {
   if (input.amountMinor <= 0n) {
     throw new PayoutError('INVALID_AMOUNT', 'Сумма выплаты должна быть больше нуля');
   }
+  const currency = input.currency || 'KZT';
+  const idempotencyKey = input.idempotencyKey?.trim();
+  if (input.idempotencyKey !== undefined
+    && (!idempotencyKey || idempotencyKey.length < 12 || idempotencyKey.length > 120)) {
+    throw new PayoutError('INVALID_REFERENCE', 'Ключ идемпотентности должен содержать от 12 до 120 символов');
+  }
 
   const createRequest = async (tx: Prisma.TransactionClient) => {
-    const wallet = await getOrCreateWallet(input.ownerType, input.ownerId, input.currency || 'KZT', tx);
-    // Serialize requests for the same wallet so concurrent requests cannot
-    // both observe the same available balance.
+    if (idempotencyKey) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'payout-request:' + idempotencyKey}))`;
+      const existing = await tx.payout.findUnique({
+        where: { requestKey: idempotencyKey },
+        include: { wallet: { select: { ownerType: true, ownerId: true, currency: true } } },
+      });
+      if (existing) {
+        const sameRequest = existing.wallet.ownerType === input.ownerType
+          && existing.wallet.ownerId === input.ownerId
+          && existing.wallet.currency === currency
+          && existing.amount === input.amountMinor;
+        if (!sameRequest) {
+          throw new PayoutError('IDEMPOTENCY_CONFLICT', 'Ключ идемпотентности уже использован для другой выплаты');
+        }
+        return existing;
+      }
+    }
+
+    // Use the same owner lock as partner-economics and refund postings. It
+    // protects the read→create wallet path when the first payout arrives.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`dentvision.partner-wallet:${input.ownerType}:${input.ownerId}:${currency}`}))`;
+    const wallet = await getOrCreateWallet(input.ownerType, input.ownerId, currency, tx);
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'wallet-funds:' + wallet.id}))`;
     const available = await availableBalanceMinor(wallet.id, tx);
     if (available < input.amountMinor) {
@@ -397,12 +423,15 @@ export async function requestPayout(input: RequestPayoutInput, db: Db = prisma) 
       );
     }
     return tx.payout.create({
-      data: { walletId: wallet.id, amount: input.amountMinor, status: 'requested' },
+      data: {
+        walletId: wallet.id,
+        amount: input.amountMinor,
+        status: 'requested',
+        ...(idempotencyKey ? { requestKey: idempotencyKey } : {}),
+      },
     });
   };
 
-  // Routes may pass their transaction client to keep the payout row and its
-  // audit event atomic. Standalone callers retain the service-owned transaction.
   return db === prisma
     ? prisma.$transaction(createRequest)
     : createRequest(db as Prisma.TransactionClient);
@@ -471,9 +500,14 @@ export async function transitionPayout(
     }
 
     if (next === 'paid') {
-      // Refunds and payouts share the same wallet-funds advisory lock. The
-      // conditional debit remains the final invariant even if another writer
-      // does not participate in that lock protocol.
+      // Every writer uses one global order: GATEWAY → owner → PLATFORM →
+      // wallet-funds. Refunds use this same sequence. Taking wallet-funds
+      // before wallet-owner locks would deadlock against a refund that already
+      // holds the GATEWAY lock and is waiting for wallet-funds.
+      const currency = payout.wallet.currency;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`dentvision.partner-wallet:GATEWAY:system:${currency}`}))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`dentvision.partner-wallet:${payout.wallet.ownerType}:${payout.wallet.ownerId}:${currency}`}))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`dentvision.partner-wallet:PLATFORM:system:${currency}`}))`;
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'wallet-funds:' + payout.walletId}))`;
       const debited = await tx.wallet.updateMany({
         where: { id: payout.walletId, balance: { gte: payout.amount } },
