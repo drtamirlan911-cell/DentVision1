@@ -1,10 +1,11 @@
-export interface MedicalLabPaidOrderForCashRegister {
+export interface MedicalLabSettledOperation {
   id: string;
-  expectedAmountMinor: bigint | null;
+  paymentId: string | null;
+  grossAmountMinor: bigint;
   branchId: string | null;
 }
 
-export interface MedicalLabPaidPaymentForCashRegister {
+export interface MedicalLabPaidPaymentRow {
   id: string;
   refId: string | null;
   provider: string;
@@ -16,21 +17,26 @@ export interface MedicalLabCashRegisterReconciliation {
   expectedPaidMinor: string;
   recordedPaidMinor: string;
   differenceMinor: string;
-  paidOrderCount: number;
+  settledOperationCount: number;
   paymentCount: number;
+  missingPaymentCount: number;
   orphanPaymentCount: number;
-  duplicateReferenceCount: number;
+  duplicatePaymentLinkCount: number;
   amountMismatchCount: number;
-  invalidOrderAmountCount: number;
   byMethod: Record<'cash' | 'card' | 'other', { count: number; amountMinor: string }>;
 }
 
+/**
+ * Partner-economics transactions are the accounting source of truth for
+ * settled lab sales. The external Payment row must match its server-recorded
+ * paymentId and gross amount; this detects both missing payment rows and
+ * paid gateway records that never reached the partner ledger.
+ */
 export function reconcileMedicalLabCashRegister(
-  orders: MedicalLabPaidOrderForCashRegister[],
-  payments: MedicalLabPaidPaymentForCashRegister[],
+  operations: MedicalLabSettledOperation[],
+  payments: MedicalLabPaidPaymentRow[],
 ): MedicalLabCashRegisterReconciliation {
-  const orderById = new Map(orders.map((order) => [order.id, order]));
-  const paymentsByOrder = new Map<string, MedicalLabPaidPaymentForCashRegister[]>();
+  const operationsByPaymentId = new Map<string, MedicalLabSettledOperation[]>();
   const byMethod: MedicalLabCashRegisterReconciliation['byMethod'] = {
     cash: { count: 0, amountMinor: '0' },
     card: { count: 0, amountMinor: '0' },
@@ -39,43 +45,57 @@ export function reconcileMedicalLabCashRegister(
 
   let expectedPaidMinor = 0n;
   let recordedPaidMinor = 0n;
-  let invalidOrderAmountCount = 0;
-  for (const order of orders) {
-    if (order.expectedAmountMinor === null || order.expectedAmountMinor < 0n) invalidOrderAmountCount += 1;
-    else expectedPaidMinor += order.expectedAmountMinor;
+  for (const operation of operations) {
+    expectedPaidMinor += operation.grossAmountMinor;
+    if (!operation.paymentId) continue;
+    const rows = operationsByPaymentId.get(operation.paymentId) ?? [];
+    rows.push(operation);
+    operationsByPaymentId.set(operation.paymentId, rows);
   }
 
+  const paymentsById = new Map<string, MedicalLabPaidPaymentRow[]>();
   for (const payment of payments) {
     recordedPaidMinor += payment.amount;
-    const method = payment.provider === 'cash' ? 'cash' : payment.provider === 'card' ? 'card' : 'other';
+    const provider = String(payment.provider || '').toLowerCase();
+    const method = provider === 'cash' ? 'cash' : provider === 'card' ? 'card' : 'other';
     byMethod[method].count += 1;
     byMethod[method].amountMinor = (BigInt(byMethod[method].amountMinor) + payment.amount).toString();
-    if (!payment.refId) continue;
-    const rows = paymentsByOrder.get(payment.refId) ?? [];
+    const rows = paymentsById.get(payment.id) ?? [];
     rows.push(payment);
-    paymentsByOrder.set(payment.refId, rows);
+    paymentsById.set(payment.id, rows);
   }
 
+  let missingPaymentCount = 0;
   let amountMismatchCount = 0;
-  for (const [orderId, rows] of paymentsByOrder) {
-    const order = orderById.get(orderId);
-    if (!order) continue;
-    if (order.expectedAmountMinor === null || rows.length !== 1 || rows[0].amount !== order.expectedAmountMinor) amountMismatchCount += 1;
+  let duplicatePaymentLinkCount = 0;
+  for (const operation of operations) {
+    if (!operation.paymentId) {
+      missingPaymentCount += 1;
+      continue;
+    }
+    const linkedOperations = operationsByPaymentId.get(operation.paymentId) ?? [];
+    const linkedPayments = paymentsById.get(operation.paymentId) ?? [];
+    if (linkedOperations.length > 1) duplicatePaymentLinkCount += 1;
+    if (linkedPayments.length !== 1) {
+      missingPaymentCount += 1;
+      continue;
+    }
+    if (linkedPayments[0].amount !== operation.grossAmountMinor) amountMismatchCount += 1;
   }
 
-  const duplicateReferenceCount = [...paymentsByOrder.values()].filter((rows) => rows.length > 1).length;
-  const orphanPaymentCount = payments.filter((payment) => !payment.refId || !orderById.has(payment.refId)).length;
+  const referencedPaymentIds = new Set(operations.map((operation) => operation.paymentId).filter((id): id is string => Boolean(id)));
+  const orphanPaymentCount = payments.filter((payment) => !referencedPaymentIds.has(payment.id)).length;
 
   return {
     expectedPaidMinor: expectedPaidMinor.toString(),
     recordedPaidMinor: recordedPaidMinor.toString(),
     differenceMinor: (expectedPaidMinor - recordedPaidMinor).toString(),
-    paidOrderCount: orders.length,
+    settledOperationCount: operations.length,
     paymentCount: payments.length,
+    missingPaymentCount,
     orphanPaymentCount,
-    duplicateReferenceCount,
+    duplicatePaymentLinkCount,
     amountMismatchCount,
-    invalidOrderAmountCount,
     byMethod,
   };
 }
