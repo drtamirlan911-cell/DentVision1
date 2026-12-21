@@ -6,6 +6,7 @@ import {
   assertPartnerFinancePeriodOpen,
   closePartnerFinancePeriod,
   partnerFinanceSnapshotHash,
+  reconcilePartnerFinance,
   recordPartnerRefund,
 } from './partner-finance-ledger.service.js';
 import { PayoutError, requestPayout, transitionPayout } from './payout.service.js';
@@ -65,9 +66,24 @@ async function run(): Promise<void> {
 
   // Concurrent retries of one settled operation must post exactly once.
   const operationId = `parallel-${runId}`;
+  const payment = await prisma.payment.create({
+    data: {
+      provider: 'kaspi_qr',
+      externalId: `RB035-${runId}`,
+      amount: 100_000n,
+      currency: 'KZT',
+      status: 'paid',
+      refType: 'medical_lab_order',
+      refId: operationId,
+      domain: 'medical_lab',
+      sellerType: 'LABORATORY',
+      sellerId: partnerId,
+      meta: { acceptance: 'RB-035 disposable PostgreSQL CI fixture' },
+    },
+  });
   const economicsInput = {
     vertical, partnerId, grossMinor: 100_000n,
-    operationId, monthlyGmvMinor: 100_000n,
+    operationId, paymentId: payment.id, monthlyGmvMinor: 100_000n,
   };
   const economicsResults = await Promise.all(Array.from({ length: 12 }, () => recordPartnerEconomics(economicsInput)));
   const economicsIds = new Set(economicsResults.map((row) => row.id));
@@ -85,6 +101,16 @@ async function run(): Promise<void> {
     .filter((entry) => entry.direction === 'credit')
     .reduce((sum, entry) => sum + entry.amount, 0n);
   assert(saleDebit === 100_000n && saleCredit === 100_000n, 'parallel settlement must remain balanced');
+  const currentMonthStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
+  const nextMonthStart = new Date(Date.UTC(currentMonthStart.getUTCFullYear(), currentMonthStart.getUTCMonth() + 1, 1));
+  const incomingPaymentReconciliation = await reconcilePartnerFinance({
+    vertical,
+    partnerId,
+    from: currentMonthStart,
+    to: nextMonthStart,
+  });
+  assert(incomingPaymentReconciliation.checkedPayments === 1, 'paid gateway receipt must be tied to the partner ledger entry');
+  assert(incomingPaymentReconciliation.discrepancyCount === 0, 'paid gateway receipt, amount, owner, domain and order reference must reconcile');
   await expectCode(
     recordPartnerEconomics({ ...economicsInput, grossMinor: 100_001n }),
     'IDEMPOTENCY_CONFLICT',
