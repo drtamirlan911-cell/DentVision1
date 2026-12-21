@@ -27,6 +27,83 @@ export interface PartnerEconomicsRule {
   vertical: PartnerVertical; version: number; effectiveFrom: string; percentBps: number; scopeId?: string | null;
   minFeeMinor: bigint; maxFeeMinor: bigint | null; subscriptionMinor: bigint; volumeTiers?: VolumeTier[];
 }
+export type PartnerEconomicsPolicyOverrides = {
+  minFeeMinor?: string;
+  maxFeeMinor?: string | null;
+  subscriptionMinor?: string;
+  volumeTiers?: Array<{ upToMinor: string | null; percentBps: number }>;
+};
+
+export type PartnerEconomicsPolicyValidation =
+  | { ok: true; value: PartnerEconomicsPolicyOverrides }
+  | { ok: false; error: string };
+
+export function validatePartnerEconomicsPolicyOverrides(value: unknown): PartnerEconomicsPolicyValidation {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return { ok: false, error: 'splitJson должен быть объектом комиссионной политики' };
+  }
+  const input = value as Record<string, unknown>;
+  const output: PartnerEconomicsPolicyOverrides = {};
+  const parseMinor = (raw: unknown, field: string, nullable = false): string | null => {
+    if (nullable && raw === null) return null;
+    if (typeof raw !== 'string' && typeof raw !== 'number' && typeof raw !== 'bigint') {
+      throw new Error(`${field}: ожидается целая сумма в тиынах`);
+    }
+    const text = String(raw);
+    if (!/^(0|[1-9]\d*)$/.test(text)) throw new Error(`${field}: ожидается неотрицательная целая сумма в тиынах`);
+    return text;
+  };
+  try {
+    if (Object.prototype.hasOwnProperty.call(input, 'minFeeMinor')) {
+      output.minFeeMinor = parseMinor(input.minFeeMinor, 'minFeeMinor')!;
+    }
+    if (Object.prototype.hasOwnProperty.call(input, 'maxFeeMinor')) {
+      output.maxFeeMinor = parseMinor(input.maxFeeMinor, 'maxFeeMinor', true);
+    }
+    if (Object.prototype.hasOwnProperty.call(input, 'subscriptionMinor')) {
+      output.subscriptionMinor = parseMinor(input.subscriptionMinor, 'subscriptionMinor')!;
+    }
+    if (Object.prototype.hasOwnProperty.call(input, 'volumeTiers')) {
+      if (!Array.isArray(input.volumeTiers) || input.volumeTiers.length > 20) {
+        return { ok: false, error: 'volumeTiers должен быть массивом не более чем из 20 ступеней' };
+      }
+      const tiers: Array<{ upToMinor: string | null; percentBps: number }> = [];
+      let previousThreshold = -1n;
+      for (let index = 0; index < input.volumeTiers.length; index += 1) {
+        const raw = input.volumeTiers[index];
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+          return { ok: false, error: `volumeTiers[${index}] должен быть объектом` };
+        }
+        const tier = raw as Record<string, unknown>;
+        if (!Number.isInteger(tier.percentBps) || Number(tier.percentBps) < 0 || Number(tier.percentBps) > 10_000) {
+          return { ok: false, error: `volumeTiers[${index}].percentBps должен быть целым числом от 0 до 10000` };
+        }
+        const upToMinor = parseMinor(tier.upToMinor, `volumeTiers[${index}].upToMinor`, true);
+        if (upToMinor === null) {
+          if (index !== input.volumeTiers.length - 1) {
+            return { ok: false, error: 'Бесконечный порог объёма может быть только последней ступенью' };
+          }
+        } else {
+          const threshold = BigInt(upToMinor);
+          if (threshold <= previousThreshold) {
+            return { ok: false, error: 'Пороги объёма должны строго возрастать без повторов' };
+          }
+          previousThreshold = threshold;
+        }
+        tiers.push({ upToMinor, percentBps: Number(tier.percentBps) });
+      }
+      output.volumeTiers = tiers;
+    }
+    if (output.minFeeMinor !== undefined && output.maxFeeMinor !== undefined && output.maxFeeMinor !== null
+      && BigInt(output.maxFeeMinor) < BigInt(output.minFeeMinor)) {
+      return { ok: false, error: 'maxFeeMinor не может быть меньше minFeeMinor' };
+    }
+    return { ok: true, value: output };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'Некорректная комиссионная политика' };
+  }
+}
+
 export interface PartnerEconomicsInput {
   vertical: PartnerVertical; partnerId: string; grossMinor: bigint; monthlyGmvMinor?: bigint;
   paymentCostMinor?: bigint; aiCostMinor?: bigint; storageCostMinor?: bigint;
