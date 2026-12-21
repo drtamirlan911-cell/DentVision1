@@ -35,7 +35,7 @@ type OrganizationAccess = {
 async function authorizeOrganization(
   userId: string,
   organizationId: string,
-  permission: 'staff.read' | 'staff.write',
+  permission: 'staff.read' | 'staff.write' | 'settings.manage',
   allowedTypes: readonly string[] = PARTNER_ORGANIZATION_TYPES,
 ): Promise<{ organization: OrganizationAccess | null; allowed: boolean }> {
   const organization = await prisma.organization.findFirst({
@@ -136,6 +136,111 @@ function publicLocationProjection(location: any, distanceKm?: number) {
     distanceKm: distanceKm === undefined ? null : Math.round(distanceKm * 10) / 10,
   };
 }
+
+// A clinic opts in before partner organizations can discover it.
+partnerNetworkRouter.get('/clinic-discovery-visibility', async (req: AuthRequest, res) => {
+  const organizationId = String(req.query.organizationId || '').trim();
+  if (!organizationId) return res.status(400).json({ ok: false, error: 'organizationId обязателен' } satisfies ApiResponse);
+  try {
+    const access = await authorizeOrganization(req.user!.id, organizationId, 'staff.read', ['CLINIC']);
+    if (!access.organization) return res.status(404).json({ ok: false, error: 'Клиника не найдена' } satisfies ApiResponse);
+    if (!access.allowed) return res.status(403).json({ ok: false, error: 'Нет права читать настройки клиники' } satisfies ApiResponse);
+    const settings = access.organization.settings && typeof access.organization.settings === 'object' && !Array.isArray(access.organization.settings)
+      ? access.organization.settings as Record<string, unknown>
+      : {};
+    return res.json({ ok: true, data: { enabled: settings.partnerDiscoveryVisible === true } } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[partner-network] clinic discovery visibility read', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить настройки видимости клиники' } satisfies ApiResponse);
+  }
+});
+
+partnerNetworkRouter.patch('/clinic-discovery-visibility', async (req: AuthRequest, res) => {
+  const organizationId = String(req.body?.organizationId || '').trim();
+  const enabled = req.body?.enabled;
+  if (!organizationId || typeof enabled !== 'boolean') {
+    return res.status(400).json({ ok: false, error: 'Укажите organizationId и логическое значение enabled' } satisfies ApiResponse);
+  }
+  try {
+    const access = await authorizeOrganization(req.user!.id, organizationId, 'settings.manage', ['CLINIC']);
+    if (!access.organization) return res.status(404).json({ ok: false, error: 'Клиника не найдена' } satisfies ApiResponse);
+    if (!access.allowed) return res.status(403).json({ ok: false, error: 'Разрешить поиск клиники могут только пользователи с правом settings.manage' } satisfies ApiResponse);
+    const settings = access.organization.settings && typeof access.organization.settings === 'object' && !Array.isArray(access.organization.settings)
+      ? access.organization.settings as Record<string, unknown>
+      : {};
+    await prisma.organization.update({
+      where: { id: organizationId },
+      data: { settings: { ...settings, partnerDiscoveryVisible: enabled } as any },
+    });
+    await auditFromReq(req, {
+      action: 'partner_network.clinic_discovery_visibility_updated',
+      entity: 'organization',
+      entityId: organizationId,
+      details: { enabled },
+    });
+    return res.json({ ok: true, data: { enabled } } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[partner-network] clinic discovery visibility update', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось изменить видимость клиники' } satisfies ApiResponse);
+  }
+});
+
+// Clinic discovery for partners is opt-in. Only active legacy clinic records
+// and their public branch names/cities are returned; addresses and contacts
+// remain private until the clinic chooses to share them through an agreement.
+partnerNetworkRouter.get('/clinic-directory', async (req: AuthRequest, res) => {
+  const city = String(req.query.city || '').trim().slice(0, 100);
+  try {
+    const organizations = await prisma.organization.findMany({
+      where: {
+        type: 'CLINIC',
+        originalType: 'Clinic',
+        originalId: { not: null },
+        archivedAt: null,
+        settings: { path: ['partnerDiscoveryVisible'], equals: true },
+        ...(city ? {
+          OR: [
+            { branches: { some: { active: true, city: { contains: city, mode: 'insensitive' } } } },
+            { address: { contains: city, mode: 'insensitive' } },
+          ],
+        } : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+        logo: true,
+        originalId: true,
+        branches: {
+          where: { active: true, ...(city ? { city: { contains: city, mode: 'insensitive' as const } } : {}) },
+          select: { id: true, name: true, city: true },
+          orderBy: [{ city: 'asc' }, { name: 'asc' }],
+        },
+      },
+      orderBy: { name: 'asc' },
+      take: 200,
+    });
+    const clinicIds = organizations.map((organization) => organization.originalId).filter((id): id is string => Boolean(id));
+    const activeClinics = await prisma.clinic.findMany({
+      where: { id: { in: clinicIds }, active: true },
+      select: { id: true, city: true },
+    });
+    const activeClinicIds = new Set(activeClinics.map((clinic) => clinic.id));
+    const cityByClinicId = new Map(activeClinics.map((clinic) => [clinic.id, clinic.city]));
+    const result = organizations
+      .filter((organization) => Boolean(organization.originalId && activeClinicIds.has(organization.originalId)))
+      .map((organization) => ({
+        id: organization.id,
+        name: organization.name,
+        logo: organization.logo,
+        city: (organization.originalId && cityByClinicId.get(organization.originalId)) || organization.branches[0]?.city || null,
+        branches: organization.branches.map((branch) => ({ id: branch.id, name: branch.name, city: branch.city })),
+      }));
+    return res.json({ ok: true, data: result, meta: { count: result.length, limit: 200 } } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[partner-network] clinic directory', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить каталог клиник' } satisfies ApiResponse);
+  }
+});
 
 // Public business data only. The directory never includes patients, staff,
 // organization settings, legal identifiers, internal notes or private contacts.
