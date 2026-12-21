@@ -174,8 +174,8 @@ export const getLabPlatformFinancePeriodCloses = (branchId?: string) =>
 export const closeLabPlatformFinancePeriod = (payload: { periodStart: string; periodEnd: string; branchId?: string | null }) =>
   request<any>('/finance/period-closes', { method: 'POST', body: JSON.stringify(payload) });
 
-export const requestLabPlatformPayout = (amount: string) =>
-  request<LabPlatformPayout>('/payouts', { method: 'POST', body: JSON.stringify({ amount: amount.trim() }) });
+export const requestLabPlatformPayout = (amount: string, idempotencyKey = crypto.randomUUID()) =>
+  request<LabPlatformPayout>('/payouts', { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey }, body: JSON.stringify({ amount: amount.trim() }) });
 export const getLabPlatformOrders = (status?: string) => request<LabPlatformOrder[]>(status ? `/orders?status=${encodeURIComponent(status)}` : '/orders');
 export interface LabPlatformLifecycleEvent {
   id: string;
