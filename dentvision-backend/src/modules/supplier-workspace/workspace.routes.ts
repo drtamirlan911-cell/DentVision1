@@ -1598,7 +1598,7 @@ supplierWorkspaceRouter.post('/payouts', requireSupplierPayout, async (req: Auth
   // available — balance minus everything already requested and unresolved.
   try {
     const payout = await prisma.$transaction(async (tx) => {
-      const created = await requestPayout({ ownerType: 'SUPPLIER', ownerId: req.user!.supplierId!, amountMinor: minor }, tx);
+      const created = await requestPayout({ ownerType: 'SUPPLIER', ownerId: req.user!.supplierId!, amountMinor: minor, idempotencyKey: req.get('Idempotency-Key') || undefined }, tx);
       await writeAuditLog({
         action: 'SUPPLIER_PAYOUT_REQUESTED',
         entity: 'payout',
