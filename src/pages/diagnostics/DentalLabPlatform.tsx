@@ -321,8 +321,10 @@ export default function DentalLabPlatform() {
   // The active organization-scoped membership is authoritative. Finance-only
   // roles do not have lab.read and must not request the production dashboard.
   const scopedAccess = resolveDentalLabRoleCapabilities(workspaceRoleScope);
+  const hasEffectiveFinanceRead = iam.hasPermission('billing.read');
+  const hasEffectiveFinanceManage = iam.hasPermission('billing.manage');
   const dashboardEnabled = shouldLoadDentalLabProductionDashboard(workspaceRoleScope);
-  const financeOnly = scopedAccess.canReadFinance && !dashboardEnabled;
+  const financeOnly = (scopedAccess.canReadFinance || hasEffectiveFinanceRead) && !dashboardEnabled;
   const dashboard = useQuery({
     queryKey: ['lab-platform', workspaceCacheScope, 'dashboard'],
     queryFn: getLabPlatformDashboard,
@@ -336,7 +338,7 @@ export default function DentalLabPlatform() {
     canManageQc,
     canPerformQc,
     canManageShipping,
-    canReadFinance,
+    canReadFinance: canReadFinanceByRole,
     canManageFinance,
     canManageServices,
     canReadMaterials,
@@ -344,7 +346,12 @@ export default function DentalLabPlatform() {
     canConsumeMaterials,
     canReadOrders,
   } = resolveDentalLabRoleCapabilities(memberRole);
-  const availableTabIds = getDentalLabAvailableTabs(memberRole)
+  const canReadFinance = canReadFinanceByRole || hasEffectiveFinanceRead;
+  const canManagePartnerFinance = canManageFinance || hasEffectiveFinanceManage;
+  const availableTabIdsBase = getDentalLabAvailableTabs(memberRole);
+  const availableTabIds = canReadFinance && !availableTabIdsBase.includes('finance')
+    ? [...availableTabIdsBase, 'finance']
+    : availableTabIdsBase
   const fallbackTab = canPerformQc && !canManageQc ? 'quality'
     : canReadProduction ? 'board'
       : canReadFinance ? 'finance'
@@ -698,7 +705,7 @@ export default function DentalLabPlatform() {
               <PartnerFinanceControls
                 cacheKey={`dental-lab:${workspaceCacheScope}`}
                 title="Возвраты, сверка ledger и закрытие периодов"
-                canManage={canManageFinance}
+                canManage={canManagePartnerFinance}
                 branchId={finance.data.scope.kind === 'branch' ? finance.data.scope.branchId : undefined}
                 loadLedger={(branchId) => getLabPlatformFinanceLedger({ branchId: branchId || undefined })}
                 loadPeriodCloses={(branchId) => getLabPlatformFinancePeriodCloses(branchId || undefined)}
@@ -711,7 +718,7 @@ export default function DentalLabPlatform() {
         <PartnerBranchSubscriptionBilling
           organizationId={billingOrganizationId}
           canReadBilling={canReadFinance}
-          canManageBilling={canManageFinance}
+          canManageBilling={canManagePartnerFinance}
         />
       )}
     </div>
