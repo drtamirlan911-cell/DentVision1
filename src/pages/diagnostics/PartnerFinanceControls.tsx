@@ -209,6 +209,14 @@ export function PartnerFinanceControls({
     queryKey: ['partner-finance-period-closes', cacheKey, requestedBranchId || 'all'],
     queryFn: () => loadPeriodCloses(requestedBranchId),
   });
+  const closeBounds = useMemo(() => monthBounds(periodMonth), [periodMonth]);
+  const closePreviewQuery = useQuery({
+    queryKey: ['partner-finance-close-preview', cacheKey, requestedBranchId || 'all', periodMonth],
+    queryFn: () => closeBounds
+      ? loadLedger(requestedBranchId, { from: closeBounds.periodStart, to: closeBounds.periodEnd })
+      : Promise.reject(new Error('Выберите корректный календарный месяц')),
+    enabled: Boolean(canManage && closeBounds),
+  });
   const ledger = ledgerQuery.data;
   const closes = closesQuery.data ?? EMPTY_PARTNER_FINANCE_CLOSES;
   const effectiveBranchId = branchId || (selectedBranchId === '__all__' ? null : selectedBranchId || ledger?.scope.branchId || null);
@@ -220,6 +228,7 @@ export function PartnerFinanceControls({
     if (options.length) setBranchOptions(options);
   }, [branchRows]);
   const hasVariance = (reconciliation?.discrepancyCount || discrepancies.length) > 0;
+  const closeDiscrepancyCount = closePreviewQuery.data?.reconciliation?.discrepancyCount ?? closePreviewQuery.data?.reconciliation?.discrepancies.length ?? 0;
 
   const refundAmountTenge = minorTextToTenge(refundAmount);
   const refundMutation = useMutation({
@@ -248,9 +257,8 @@ export function PartnerFinanceControls({
 
   const closeMutation = useMutation({
     mutationFn: () => {
-      const bounds = monthBounds(periodMonth);
-      if (!bounds) throw new Error('Выберите корректный календарный месяц');
-      return closePeriod({ ...bounds, branchId: effectiveBranchId });
+      if (!closeBounds) throw new Error('Выберите корректный календарный месяц');
+      return closePeriod({ ...closeBounds, branchId: effectiveBranchId });
     },
     onSuccess: () => {
       toast.success('Финансовый период закрыт и зафиксирован');
@@ -459,11 +467,13 @@ export function PartnerFinanceControls({
         <Card padding="md" className="space-y-3">
           <div className="flex items-center gap-2"><Archive size={16} /><h3 className="text-sm font-semibold text-txt-primary">Закрытие финансового периода</h3></div>
           <p className="text-xs text-txt-muted">Закрывается полный календарный месяц UTC. Снимок и его SHA-256 фиксируются в базе; повторное закрытие вернёт существующий снимок без перезаписи.</p>
+          {closePreviewQuery.isError && <p className="text-xs text-error">Не удалось предварительно сверить выбранный месяц. Закрытие заблокировано до успешной проверки.</p>}
+          {closePreviewQuery.data && <p className="text-xs text-txt-muted">Предварительная сверка выбранного месяца: {closePreviewQuery.data.reconciliation.checkedTransactions} операций, расхождений: {closeDiscrepancyCount}.</p>}
           <div className="flex flex-wrap items-end gap-3">
             <label className="space-y-1 text-xs text-txt-muted">Месяц
               <input type="month" value={periodMonth} onChange={(event) => setPeriodMonth(event.target.value)} className="block min-h-10 rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
             </label>
-            <Button size="sm" loading={closeMutation.isPending} disabled={closeMutation.isPending || alreadyClosed || !monthBounds(periodMonth)} onClick={() => closeMutation.mutate()}>
+            <Button size="sm" loading={closeMutation.isPending || closePreviewQuery.isPending} disabled={closeMutation.isPending || closePreviewQuery.isPending || closePreviewQuery.isError || closeDiscrepancyCount > 0 || alreadyClosed || !closeBounds} onClick={() => closeMutation.mutate()}>
               {alreadyClosed ? 'Период уже закрыт' : 'Закрыть период'}
             </Button>
           </div>
