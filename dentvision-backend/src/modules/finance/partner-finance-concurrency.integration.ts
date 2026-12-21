@@ -380,6 +380,7 @@ async function run(): Promise<void> {
       payoutMinor?: string;
       reservedPayoutMinor?: string;
       partnerCashMovementMinor?: string;
+      partnerAvailableAfterReservationsMinor?: string;
     };
     reconciliation?: { checkedPayments?: number; checkedPayouts?: number; discrepancyCount?: number };
   };
@@ -389,6 +390,7 @@ async function run(): Promise<void> {
   assert(snapshot.totals?.payoutMinor === '60000', 'closed month must include the completed partner payout');
   assert(snapshot.totals?.reservedPayoutMinor === '250000', 'closed month must preserve the outstanding payout reservation');
   assert(snapshot.totals?.partnerCashMovementMinor === '410000', 'closed month must calculate the remaining partner cash movement');
+  assert(snapshot.totals?.partnerAvailableAfterReservationsMinor === '160000', 'closed month must calculate freely available cash after payout reserves');
   assert(snapshot.reconciliation?.checkedPayments === 1
     && snapshot.reconciliation.checkedPayouts === 2
     && snapshot.reconciliation.discrepancyCount === 0, 'month close must reconcile the confirmed receipt and paid payout');
