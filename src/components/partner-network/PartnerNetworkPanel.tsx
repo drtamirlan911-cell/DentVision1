@@ -1,0 +1,263 @@
+import { useMemo, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Building2, CheckCircle2, Clock3, MapPin, PauseCircle, Search, Send, ShieldCheck, XCircle } from 'lucide-react'
+import { Card } from '@/components/ui/ds/Card'
+import { Badge } from '@/components/ui/ds/Badge'
+import * as api from '@/utils/api'
+
+type Mode = 'CLINIC' | 'PARTNER'
+
+const PARTNER_TYPES = [
+  { value: '', label: 'Все типы партнёров' },
+  { value: 'DIAGNOSTIC_CENTER', label: 'Диагностические центры' },
+  { value: 'MEDICAL_LAB', label: 'Медицинские лаборатории' },
+  { value: 'DENTAL_LAB', label: 'Зуботехнические лаборатории' },
+]
+
+const STATUS: Record<string, { label: string; variant: 'default' | 'success' | 'warning' | 'error' }> = {
+  REQUESTED: { label: 'Ожидает ответа', variant: 'warning' },
+  ACTIVE: { label: 'Активна', variant: 'success' },
+  PAUSED: { label: 'Приостановлена', variant: 'default' },
+  REJECTED: { label: 'Отклонена', variant: 'error' },
+  TERMINATED: { label: 'Завершена', variant: 'default' },
+  EXPIRED: { label: 'Истекла', variant: 'default' },
+}
+
+function statusBadge(status: string) {
+  const item = STATUS[status] || STATUS.REQUESTED
+  return <Badge variant={item.variant} dot>{item.label}</Badge>
+}
+
+export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: string; mode: Mode }) {
+  const queryClient = useQueryClient()
+  const [city, setCity] = useState('')
+  const [partnerType, setPartnerType] = useState('')
+  const [category, setCategory] = useState('')
+  const [notice, setNotice] = useState('')
+  const [showDirectory, setShowDirectory] = useState(mode === 'CLINIC')
+
+  const directoryQuery = useQuery({
+    queryKey: ['partner-network', 'directory', city, partnerType, category],
+    queryFn: () => api.searchPartnerDirectory({
+      city: city.trim() || undefined,
+      partnerType: partnerType || undefined,
+      category: category.trim() || undefined,
+    }),
+    enabled: Boolean(organizationId && mode === 'CLINIC' && showDirectory),
+    staleTime: 30_000,
+  })
+  const connectionsQuery = useQuery({
+    queryKey: ['partner-network', 'connections', organizationId],
+    queryFn: () => api.getPartnerConnections(organizationId),
+    enabled: Boolean(organizationId),
+    staleTime: 15_000,
+  })
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['partner-network', 'connections', organizationId] })
+  const requestMutation = useMutation({
+    mutationFn: (partnerOrganizationId: string) => api.requestPartnerConnection(organizationId, partnerOrganizationId),
+    onSuccess: () => { setNotice('Предложение сотрудничества отправлено. Оно появится у партнёра во входящих заявках.'); refresh() },
+    onError: (error: any) => setNotice(error?.message || 'Не удалось отправить приглашение. Проверьте права и статус связи.'),
+  })
+  const decisionMutation = useMutation({
+    mutationFn: ({ id, decision }: { id: string; decision: 'ACCEPT' | 'REJECT' }) => api.decidePartnerConnection(id, organizationId, decision),
+    onSuccess: (_data, variables) => {
+      setNotice(variables.decision === 'ACCEPT' ? 'Сотрудничество подтверждено.' : 'Предложение отклонено.')
+      refresh()
+    },
+    onError: (error: any) => setNotice(error?.message || 'Не удалось обработать предложение.'),
+  })
+  const statusMutation = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: 'ACTIVE' | 'PAUSED' | 'TERMINATED' }) => api.updatePartnerConnectionStatus(id, organizationId, status),
+    onSuccess: () => { setNotice('Статус партнёрской связи обновлён.'); refresh() },
+    onError: (error: any) => setNotice(error?.message || 'Не удалось изменить статус связи.'),
+  })
+
+  const connections = connectionsQuery.data || []
+  const existingPartnerIds = useMemo(
+    () => new Set(connections.map((item: any) => item.partner?.id).filter(Boolean)),
+    [connections],
+  )
+  const locations = directoryQuery.data || []
+  const groupedLocations = useMemo(() => {
+    const groups = new Map<string, any>()
+    for (const row of locations) {
+      const key = row.partnerOrganizationId
+      if (!key) continue
+      const current = groups.get(key) || {
+        id: key,
+        name: row.partnerName,
+        type: row.partnerType,
+        logo: row.partnerLogo,
+        locations: [],
+      }
+      current.locations.push(row.location)
+      groups.set(key, current)
+    }
+    return [...groups.values()]
+  }, [locations])
+
+  const pendingIncoming = connections.filter((item: any) =>
+    item.status === 'REQUESTED' && item.requestedToOrganizationId === organizationId,
+  )
+  const pendingOutgoing = connections.filter((item: any) =>
+    item.status === 'REQUESTED' && item.requestedByOrganizationId === organizationId,
+  )
+  const activeConnections = connections.filter((item: any) => ['ACTIVE', 'PAUSED'].includes(item.status))
+  const closedConnections = connections.filter((item: any) => ['REJECTED', 'TERMINATED', 'EXPIRED'].includes(item.status))
+
+  if (!organizationId) {
+    return <Card className="p-5"><p className="text-sm text-txt-muted">Сначала выберите активный рабочий контекст организации.</p></Card>
+  }
+
+  return (
+    <div className="space-y-4" data-testid="partner-network-panel">
+      <Card className="space-y-3 p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="rounded-xl bg-dv-gold/10 p-2 text-dv-gold"><Building2 size={21} /></div>
+            <div>
+              <h2 className="text-base font-semibold text-txt-primary">{mode === 'CLINIC' ? 'Партнёрская сеть клиники' : 'Клиники-партнёры'}</h2>
+              <p className="mt-1 max-w-3xl text-sm text-txt-muted">
+                {mode === 'CLINIC'
+                  ? 'Находите диагностические центры и лаборатории, отправляйте предложения и управляйте подтверждённым сотрудничеством.'
+                  : 'Управляйте отношениями с клиниками. Ваша организация и сотрудники остаются независимыми от каждой клиники.'}
+              </p>
+            </div>
+          </div>
+          <div className="flex gap-2">
+            {mode === 'CLINIC' && (
+              <button type="button" onClick={() => setShowDirectory((value) => !value)} className="min-h-9 rounded-lg border border-bdr-subtle px-3 text-sm text-txt-primary">
+                {showDirectory ? 'Скрыть каталог' : 'Найти партнёра'}
+              </button>
+            )}
+            <button type="button" onClick={() => refresh()} className="min-h-9 rounded-lg border border-bdr-subtle px-3 text-sm text-txt-primary">Обновить</button>
+          </div>
+        </div>
+        {notice && <p role="status" className="rounded-lg bg-surface-2 px-3 py-2 text-sm text-txt-primary">{notice}</p>}
+        <div className="grid grid-cols-3 gap-2">
+          <div className="rounded-lg bg-surface-2 p-3"><p className="text-xl font-semibold text-txt-primary">{activeConnections.length}</p><p className="text-xs text-txt-muted">Активных связей</p></div>
+          <div className="rounded-lg bg-surface-2 p-3"><p className="text-xl font-semibold text-txt-primary">{pendingIncoming.length}</p><p className="text-xs text-txt-muted">Входящих заявок</p></div>
+          <div className="rounded-lg bg-surface-2 p-3"><p className="text-xl font-semibold text-txt-primary">{pendingOutgoing.length}</p><p className="text-xs text-txt-muted">Исходящих заявок</p></div>
+        </div>
+      </Card>
+
+      {mode === 'CLINIC' && showDirectory && (
+        <Card className="space-y-3 p-4">
+          <div>
+            <h3 className="font-semibold text-txt-primary">Найти партнёра</h3>
+            <p className="text-xs text-txt-muted">Каталог показывает только опубликованные и проверенные рабочие точки.</p>
+          </div>
+          <div className="grid gap-2 md:grid-cols-3">
+            <label className="relative">
+              <Search size={15} className="absolute left-3 top-3 text-txt-muted" />
+              <input value={city} onChange={(event) => setCity(event.target.value)} placeholder="Город" className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 pl-9 pr-3 text-sm text-txt-primary" />
+            </label>
+            <select value={partnerType} onChange={(event) => setPartnerType(event.target.value)} className="min-h-10 rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary">
+              {PARTNER_TYPES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+            </select>
+            <input value={category} onChange={(event) => setCategory(event.target.value)} placeholder="Услуга: CBCT, OPG…" className="min-h-10 rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
+          </div>
+          {directoryQuery.isLoading && <p className="text-sm text-txt-muted">Поиск партнёров…</p>}
+          {directoryQuery.isError && <p className="text-sm text-red-400">Не удалось загрузить каталог партнёров.</p>}
+          {!directoryQuery.isLoading && groupedLocations.length === 0 && <p className="rounded-lg border border-dashed border-bdr-subtle p-5 text-center text-sm text-txt-muted">По заданным параметрам проверенные партнёры не найдены.</p>}
+          <div className="grid gap-3 lg:grid-cols-2">
+            {groupedLocations.map((partner: any) => {
+              const connected = existingPartnerIds.has(partner.id)
+              return (
+                <div key={partner.id} className="rounded-xl border border-bdr-subtle p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h4 className="font-semibold text-txt-primary">{partner.name}</h4>
+                      <p className="mt-1 text-xs text-txt-muted">{partner.type === 'DIAGNOSTIC_CENTER' ? 'Диагностический центр' : partner.type === 'LABORATORY' ? 'Лаборатория' : partner.type}</p>
+                    </div>
+                    <Badge variant="success"><ShieldCheck size={12} />Проверен</Badge>
+                  </div>
+                  <div className="mt-3 space-y-2">
+                    {partner.locations.map((location: any) => (
+                      <div key={location.id} className="rounded-lg bg-surface-2 p-2 text-xs text-txt-muted">
+                        <p className="font-medium text-txt-primary">{location.name}</p>
+                        <p className="mt-1 flex items-center gap-1"><MapPin size={12} />{[location.city, location.address].filter(Boolean).join(', ') || 'Адрес по запросу'}</p>
+                        <p className="mt-1">{(location.serviceCategories || []).join(' · ')}</p>
+                        <p className="mt-1">{(location.serviceModes || []).join(' · ')}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mt-3">
+                    <button type="button" disabled={connected || requestMutation.isPending} onClick={() => requestMutation.mutate(partner.id)} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-dv-gold px-3 text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-40">
+                      <Send size={14} />{connected ? 'Уже есть связь / заявка' : 'Предложить сотрудничество'}
+                    </button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </Card>
+      )}
+
+      <Card className="space-y-3 p-4">
+        <div>
+          <h3 className="font-semibold text-txt-primary">{mode === 'CLINIC' ? 'Мои партнёры и заявки' : 'Связи с клиниками'}</h3>
+          <p className="text-xs text-txt-muted">Отношения между организациями не открывают полный доступ к пациентам, персоналу или финансам другой стороны.</p>
+        </div>
+        {connectionsQuery.isLoading && <p className="text-sm text-txt-muted">Загрузка партнёрских связей…</p>}
+        {connectionsQuery.isError && <p className="text-sm text-red-400">Не удалось загрузить партнёрские связи.</p>}
+        {pendingIncoming.map((connection: any) => (
+          <div key={connection.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-bdr-subtle p-3">
+            <div className="min-w-0">
+              <p className="font-medium text-txt-primary">{mode === 'CLINIC' ? connection.partner?.name : connection.clinic?.name}</p>
+              <p className="mt-1 text-xs text-txt-muted">Входящее предложение · {new Date(connection.requestedAt).toLocaleDateString('ru-RU')}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={decisionMutation.isPending} onClick={() => decisionMutation.mutate({ id: connection.id, decision: 'ACCEPT' })} className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-dv-gold px-3 text-xs font-semibold text-black"><CheckCircle2 size={14} />Принять</button>
+              <button type="button" disabled={decisionMutation.isPending} onClick={() => decisionMutation.mutate({ id: connection.id, decision: 'REJECT' })} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-bdr-subtle px-3 text-xs text-txt-primary"><XCircle size={14} />Отклонить</button>
+            </div>
+          </div>
+        ))}
+        {connections.filter((connection: any) => !pendingIncoming.some((item: any) => item.id === connection.id)).map((connection: any) => {
+          const counterparty = mode === 'CLINIC' ? connection.partner : connection.clinic
+          return (
+            <div key={connection.id} className="rounded-xl border border-bdr-subtle p-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-semibold text-txt-primary">{counterparty?.name || 'Организация-партнёр'}</p>
+                  <p className="mt-1 text-xs text-txt-muted">{connection.status === 'REQUESTED' ? 'Исходящее приглашение' : 'Партнёрская связь'}</p>
+                </div>
+                {statusBadge(connection.status)}
+              </div>
+              {connection.scopes?.length > 0 && (
+                <p className="mt-2 text-xs text-txt-muted">Согласованные области: {connection.scopes.length}</p>
+              )}
+              {connection.status === 'ACTIVE' && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button type="button" disabled={statusMutation.isPending} onClick={() => statusMutation.mutate({ id: connection.id, status: 'PAUSED' })} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-bdr-subtle px-3 text-xs text-txt-primary"><PauseCircle size={14} />Приостановить</button>
+                  <button type="button" disabled={statusMutation.isPending} onClick={() => {
+                    if (window.confirm('Завершить сотрудничество? История направлений и заказов сохранится.')) statusMutation.mutate({ id: connection.id, status: 'TERMINATED' })
+                  }} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-bdr-subtle px-3 text-xs text-red-400"><XCircle size={14} />Завершить</button>
+                </div>
+              )}
+              {connection.status === 'PAUSED' && (
+                <button type="button" disabled={statusMutation.isPending} onClick={() => statusMutation.mutate({ id: connection.id, status: 'ACTIVE' })} className="mt-3 inline-flex min-h-9 items-center gap-1 rounded-lg border border-bdr-subtle px-3 text-xs text-txt-primary"><CheckCircle2 size={14} />Возобновить</button>
+              )}
+            </div>
+          )
+        })}
+        {!connectionsQuery.isLoading && connections.length === 0 && <p className="rounded-lg border border-dashed border-bdr-subtle p-5 text-center text-sm text-txt-muted">Партнёрских связей пока нет.</p>}
+      </Card>
+
+      {closedConnections.length > 0 && (
+        <Card className="space-y-2 p-4">
+          <h3 className="font-semibold text-txt-primary">Архив отношений</h3>
+          {closedConnections.map((connection: any) => (
+            <div key={connection.id} className="flex items-center justify-between gap-3 border-b border-bdr-subtle py-2 last:border-0">
+              <span className="text-sm text-txt-primary">{(mode === 'CLINIC' ? connection.partner?.name : connection.clinic?.name) || 'Организация'}</span>
+              {statusBadge(connection.status)}
+            </div>
+          ))}
+        </Card>
+      )}
+    </div>
+  )
+}
+
+export default PartnerNetworkPanel
