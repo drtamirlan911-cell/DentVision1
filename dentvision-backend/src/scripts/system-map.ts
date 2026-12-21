@@ -174,7 +174,7 @@ function getRouteDeclarations(sourceFile: ts.SourceFile, routerName: string): Ro
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
       const method = node.expression.name.text.toLowerCase();
-      if (ROUTE_METHODS.has(method)) {
+      if (ROUTE_METHODS.has(method.toLowerCase())) {
         const receiver = node.expression.expression;
         let pathExpression: ts.Expression | undefined;
         if (ts.isIdentifier(receiver) && receiver.text === routerName) {
@@ -694,7 +694,7 @@ function collectClientReferences(repoRoot: string): ClientReference[] {
           }
         } else if (ts.isPropertyAccessExpression(callee)) {
           const method = callee.name.text.toUpperCase();
-          if (ROUTE_METHODS.has(method)) {
+          if (ROUTE_METHODS.has(method.toLowerCase())) {
             callName = 'method-client';
             methodFromName = method;
             pathIndex = 0;
