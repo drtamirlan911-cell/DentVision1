@@ -44,6 +44,7 @@ describe('partner economics ledger idempotency', () => {
       partnerId: 'center-1',
       grossMinor: 10_000n * 100n,
       operationId: 'ref-atomic-1',
+      paymentId: 'payment-ref-atomic-1',
     };
 
     const first = await recordPartnerEconomics(input, db);
