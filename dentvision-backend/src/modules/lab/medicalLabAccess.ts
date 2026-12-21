@@ -178,6 +178,7 @@ const ORGANIZATION_FINANCE_ROLES = new Set([
 const BRANCH_FINANCE_ROLES = new Set([
   'medical_lab_manager',
   'medical_lab_reception',
+  'medical_lab_technician',
 ]);
 
 /**
