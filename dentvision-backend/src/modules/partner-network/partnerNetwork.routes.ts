@@ -473,10 +473,10 @@ partnerNetworkRouter.get('/locations/:id/service-candidates', async (req: AuthRe
         dentalLabService: { select: { id: true, name: true, category: true, description: true, material: true, defaultPrice: true, turnaroundDays: true, active: true } },
       },
     });
-    const byService = new Map(
+    const byService = new Map<string, typeof mappings[number]>(
       mappings.map((mapping) => [mapping.vertical + ':' + (
         mapping.diagnosticStudyId || mapping.laboratoryTestId || mapping.dentalLabServiceId
-      ), mapping]),
+      ), mapping] as const),
     );
     const services = catalog.services.map((service: any) => {
       const mapping = byService.get(service.vertical + ':' + service.serviceId);
