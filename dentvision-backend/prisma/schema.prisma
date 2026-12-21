@@ -338,6 +338,7 @@ model Branch {
   members       BranchMember[] @relation("BranchMemberBranch")
   partnerWorkLocation PartnerWorkLocation? @relation("PartnerWorkLocationBranch")
   hostedPartnerWorkLocations PartnerWorkLocation[] @relation("PartnerWorkLocationHostBranch")
+  partnerClinicConnectionScopes PartnerConnectionScope[] @relation("PartnerConnectionClinicBranch")
   labOrders     LabOrder[]
   dentalLabInquiries DentalLabInquiry[]
   dentalLabDirectOrders DentalLabDirectOrder[]
@@ -383,6 +384,7 @@ model PartnerWorkLocation {
   branch           Branch?       @relation("PartnerWorkLocationBranch", fields: [branchId], references: [id], onDelete: SetNull)
   hostOrganization Organization? @relation("PartnerWorkLocationHost", fields: [hostOrganizationId], references: [id], onDelete: Restrict)
   hostBranch       Branch?       @relation("PartnerWorkLocationHostBranch", fields: [hostBranchId], references: [id], onDelete: Restrict)
+  connectionScopes PartnerConnectionScope[]
 
   @@index([organizationId, publicationStatus, archivedAt])
   @@index([organizationId, locationType])
@@ -391,6 +393,108 @@ model PartnerWorkLocation {
   @@index([hostBranchId])
   @@index([latitude, longitude])
   @@map("partner_work_locations")
+}
+
+/// A commercial relationship between two independent tenants.
+/// Staff membership and clinical referrals do not implicitly create this relation.
+model PartnerConnection {
+  id                       String   @id @default(uuid())
+  clinicOrganizationId     String   @map("clinic_organization_id")
+  partnerOrganizationId    String   @map("partner_organization_id")
+  requestedByOrganizationId String  @map("requested_by_organization_id")
+  requestedToOrganizationId String  @map("requested_to_organization_id")
+  status                   String   @default("REQUESTED")
+  message                  String?
+  requestedByUserId        String   @map("requested_by_user_id")
+  respondedByUserId        String?  @map("responded_by_user_id")
+  requestedAt              DateTime @default(now()) @map("requested_at")
+  respondedAt              DateTime? @map("responded_at")
+  activatedAt              DateTime? @map("activated_at")
+  pausedAt                 DateTime? @map("paused_at")
+  terminatedAt             DateTime? @map("terminated_at")
+  expiresAt                DateTime? @map("expires_at")
+  createdAt                DateTime @default(now()) @map("created_at")
+  updatedAt                DateTime @updatedAt @map("updated_at")
+
+  clinicOrganization Organization @relation("PartnerConnectionClinic", fields: [clinicOrganizationId], references: [id], onDelete: Restrict)
+  partnerOrganization Organization @relation("PartnerConnectionPartner", fields: [partnerOrganizationId], references: [id], onDelete: Restrict)
+  requestedByOrganization Organization @relation("PartnerConnectionRequestedBy", fields: [requestedByOrganizationId], references: [id], onDelete: Restrict)
+  requestedToOrganization Organization @relation("PartnerConnectionRequestedTo", fields: [requestedToOrganizationId], references: [id], onDelete: Restrict)
+  scopes    PartnerConnectionScope[]
+  events    PartnerConnectionEvent[]
+  agreements PartnerAgreement[]
+
+  @@unique([clinicOrganizationId, partnerOrganizationId])
+  @@index([clinicOrganizationId, status, updatedAt])
+  @@index([partnerOrganizationId, status, updatedAt])
+  @@index([requestedToOrganizationId, status, requestedAt])
+  @@map("partner_connections")
+}
+
+/// An optional operating scope. Null branch/location means that dimension
+/// is organization-wide; serviceCategories still constrains the allowed work.
+model PartnerConnectionScope {
+  id                       String   @id @default(uuid())
+  connectionId             String   @map("connection_id")
+  clinicBranchId           String?  @map("clinic_branch_id")
+  partnerWorkLocationId    String?  @map("partner_work_location_id")
+  serviceCategories        String[] @default([]) @map("service_categories")
+  active                   Boolean  @default(true)
+  createdAt                DateTime @default(now()) @map("created_at")
+  updatedAt                DateTime @updatedAt @map("updated_at")
+
+  connection PartnerConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  clinicBranch Branch? @relation("PartnerConnectionClinicBranch", fields: [clinicBranchId], references: [id], onDelete: Restrict)
+  partnerWorkLocation PartnerWorkLocation? @relation(fields: [partnerWorkLocationId], references: [id], onDelete: Restrict)
+
+  @@index([connectionId, active])
+  @@index([clinicBranchId])
+  @@index([partnerWorkLocationId])
+  @@map("partner_connection_scopes")
+}
+
+/// Append-only state history for invitations, acceptance, suspension and termination.
+model PartnerConnectionEvent {
+  id                  String   @id @default(uuid())
+  connectionId        String   @map("connection_id")
+  actorOrganizationId String   @map("actor_organization_id")
+  actorUserId         String   @map("actor_user_id")
+  action              String
+  fromStatus          String?  @map("from_status")
+  toStatus            String   @map("to_status")
+  note                String?
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  connection PartnerConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  actorOrganization Organization @relation("PartnerConnectionEventActor", fields: [actorOrganizationId], references: [id], onDelete: Restrict)
+
+  @@index([connectionId, createdAt])
+  @@index([actorOrganizationId, createdAt])
+  @@map("partner_connection_events")
+}
+
+/// Versioned commercial terms. The latest accepted version governs new orders;
+/// historic versions remain available for audit and financial reconciliation.
+model PartnerAgreement {
+  id                  String   @id @default(uuid())
+  connectionId        String   @map("connection_id")
+  version             Int
+  status              String   @default("DRAFT")
+  terms               Json
+  createdByOrganizationId String @map("created_by_organization_id")
+  createdByUserId     String   @map("created_by_user_id")
+  acceptedByOrganizationId String? @map("accepted_by_organization_id")
+  acceptedByUserId    String?  @map("accepted_by_user_id")
+  effectiveAt         DateTime? @map("effective_at")
+  expiresAt           DateTime? @map("expires_at")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  connection PartnerConnection @relation(fields: [connectionId], references: [id], onDelete: Restrict)
+
+  @@unique([connectionId, version])
+  @@index([connectionId, status, version])
+  @@map("partner_agreements")
 }
 
 model Booking {
@@ -4616,6 +4720,11 @@ model Organization {
   branches     Branch[]
   partnerWorkLocations PartnerWorkLocation[] @relation("PartnerWorkLocationOwner")
   hostedPartnerWorkLocations PartnerWorkLocation[] @relation("PartnerWorkLocationHost")
+  clinicPartnerConnections PartnerConnection[] @relation("PartnerConnectionClinic")
+  partnerOrganizationConnections PartnerConnection[] @relation("PartnerConnectionPartner")
+  requestedPartnerConnections PartnerConnection[] @relation("PartnerConnectionRequestedBy")
+  receivedPartnerConnections PartnerConnection[] @relation("PartnerConnectionRequestedTo")
+  partnerConnectionEvents PartnerConnectionEvent[] @relation("PartnerConnectionEventActor")
   partnerBranchSubscriptionInvoices PartnerBranchSubscriptionInvoice[]
   legalPartnerContext LegalPartnerContext?
   employerVacancies JobVacancy[] @relation("EmployerJobVacancies")
