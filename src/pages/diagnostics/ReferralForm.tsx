@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -60,7 +60,7 @@ const GENDERS = [
 ];
 
 export default function ReferralForm() {
-  const { user, clinic, clinics, activeMembership } = useAuth();
+  const { user, clinic, activeMembership, activeWorkspace } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -109,7 +109,8 @@ export default function ReferralForm() {
   }, [prefillPatient]);
 
   const selectedClinicId = clinic?.id || activeMembership?.clinicId || '';
-  const clinicCity = clinic?.city || '';
+  const clinicOrganizationId = activeWorkspace?.organizationId || ecosystemContext.organizationId || '';
+  const clinicBranchId = (prefillPatient as any)?.branchId || ecosystemContext.branchId || activeWorkspace?.branchId || '';
   type ReferralDraftFile = { id: string; fileName: string; fileType: string; fileSize?: number; file?: File; fileUrl?: string };
   const [files, setFiles] = useState<ReferralDraftFile[]>([]);
   const [referralId, setReferralId] = useState<string | null>(null);
@@ -184,53 +185,45 @@ export default function ReferralForm() {
     }
   }, [files, toast]);
 
-  // Filter centers by clinic city when the clinic has one; otherwise show all.
-  const centersQuery = useQuery({
-    queryKey: queryKeys.diagnostics.centers(clinicCity || undefined),
-    queryFn: () => api.getDiagnosticCenters(undefined, clinicCity || undefined),
-    staleTime: 60_000,
+  // A referral can be sent only through an active bilateral relationship,
+  // an approved scope and a verified location/service mapping.
+  const partnerAssignmentsQuery = useQuery({
+    queryKey: ['partner-referral-assignment-options', clinicOrganizationId, clinicBranchId],
+    queryFn: () => api.getPartnerReferralAssignmentOptions(clinicOrganizationId, clinicBranchId),
+    enabled: Boolean(clinicOrganizationId && clinicBranchId),
+    staleTime: 30_000,
   });
-  const { data: centersData } = centersQuery;
-  const centers = useMemo(() => (centersData?.data || []).map((c: any) => ({ value: c.id, label: c.city ? `${c.name} (${c.city})` : c.name })), [centersData]);
-
-  const labsQuery = useQuery({
-    queryKey: queryKeys.diagnostics.labs(),
-    queryFn: () => api.getDiagnosticLaboratories(),
-    staleTime: 60_000,
-  });
-  const { data: labsData } = labsQuery;
-  const labs = useMemo(() => (labsData?.data || []).map((l: any) => ({ value: l.id, label: l.city ? `${l.name} (${l.city})` : l.name })), [labsData]);
-
-  const { data: centerStudiesData } = useQuery({
-    queryKey: queryKeys.diagnostics.centerPricing(form.centerId),
-    queryFn: () => api.getDiagnosticsCenterPricing(form.centerId),
-    enabled: !!form.centerId && category === '3D',
-  });
-  const centerStudies = useMemo(() => ((centerStudiesData?.data || []) as any[]).filter((s: any) => s.active), [centerStudiesData]);
-
-  const { data: labTestsData } = useQuery({
-    queryKey: queryKeys.diagnostics.labPricing(form.labId),
-    queryFn: () => api.getDiagnosticsLabPricing(form.labId),
-    enabled: !!form.labId && category === 'LABORATORY',
-  });
-  const labTests = useMemo(() => ((labTestsData?.data || []) as any[]).filter((t: any) => t.active), [labTestsData]);
-
-  const orgHasServices = category === '3D' ? centerStudies.length > 0 : labTests.length > 0;
-  const orgStudies = category === '3D' ? centerStudies : labTests;
-
-  // When the doctor picks a center/lab that has services, pre-select the first one
-  useEffect(() => {
-    if (orgHasServices && orgStudies.length > 0) {
-      const valid = orgStudies.some((s: any) => s.name === form.studyType);
-      if (!valid) {
-        update('studyType', orgStudies[0].name);
-        update('studyCategory', orgStudies[0].category);
-      }
-    }
-  }, [form.centerId, form.labId, category, orgHasServices]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const clinicsOpts = useMemo(() =>
-    (clinics || []).map((c: any) => ({ value: c.id, label: c.name })), [clinics]);
+  const partnerAssignmentChoices = useMemo(() => (
+    (partnerAssignmentsQuery.data || []).flatMap((partner: any) => (
+      (partner.locations || []).flatMap((location: any) => (
+        (location.services || []).map((service: any) => {
+          const priceLabel = service.priceMinor == null
+            ? ''
+            : ` · ${(Number(service.priceMinor) / 100).toLocaleString('ru-RU')} ₸`;
+          const cityLabel = location.city ? ` · ${location.city}` : '';
+          return {
+            value: String(service.mappingId),
+            label: `${partner.partner.name} · ${location.locationName}${cityLabel} — ${service.name}${priceLabel}`,
+            partner,
+            location,
+            service,
+          };
+        })
+      ))
+    ))
+  ), [partnerAssignmentsQuery.data]);
+  const availablePartnerChoices = useMemo(
+    () => partnerAssignmentChoices.filter((choice: any) => (
+      category === '3D'
+        ? choice.partner.partner.type === 'DIAGNOSTIC_CENTER'
+        : choice.partner.partner.type === 'MEDICAL_LAB'
+    )),
+    [partnerAssignmentChoices, category],
+  );
+  const [selectedPartnerServiceId, setSelectedPartnerServiceId] = useState('');
+  const selectedPartnerChoice = partnerAssignmentChoices.find(
+    (choice: any) => choice.value === selectedPartnerServiceId,
+  ) || null;
 
   const createMutation = useMutation({
     mutationFn: (data: any) => api.createDiagnosticReferral(data),
@@ -254,6 +247,10 @@ export default function ReferralForm() {
     }
     if (!form.patientName.trim()) { toast.warn('Введите имя пациента'); return; }
     if (!form.studyType) { toast.warn('Выберите тип исследования'); return; }
+    if (selectedClinicId && (form.centerId || form.labId) && !selectedPartnerChoice) {
+      toast.warn('Выберите партнёра, рабочую точку и опубликованную услугу из согласованной сети.');
+      return;
+    }
 
     const payload = {
       patientId: initialPatientId || undefined,
@@ -267,6 +264,7 @@ export default function ReferralForm() {
       allergies: form.allergies || undefined,
       specialNotes: form.specialNotes || undefined,
       clinicId: selectedClinicId,
+      branchId: clinicBranchId || undefined,
       doctorId: user!.id,
       category: (form.studyCategory || form.studyType) as any,
       studyType: form.studyType,
@@ -278,6 +276,9 @@ export default function ReferralForm() {
       priority: form.priority as any,
       centerId: form.centerId || undefined,
       labId: form.labId || undefined,
+      partnerConnectionId: selectedPartnerChoice?.partner.connectionId || undefined,
+      partnerWorkLocationId: selectedPartnerChoice?.location.locationId || undefined,
+      partnerServiceMappingId: selectedPartnerChoice?.service.mappingId || undefined,
       anatomicalSites: teeth.length > 0 ? { teeth } : undefined,
     };
 
@@ -300,18 +301,15 @@ export default function ReferralForm() {
         }
       />
 
-      {(centersQuery.isError || labsQuery.isError) && (
-        <QueryError
-          what={centersQuery.isError ? 'список центров' : 'список лабораторий'}
-          onRetry={() => { centersQuery.refetch(); labsQuery.refetch(); }}
-        />
+      {partnerAssignmentsQuery.isError && (
+        <QueryError what="согласованную партнёрскую сеть" onRetry={() => void partnerAssignmentsQuery.refetch()} />
       )}
 
       <Card padding="md">
         <label className="text-xs font-bold text-txt-muted uppercase tracking-wider mb-3 block">Тип диагностики</label>
         <div className="flex flex-wrap gap-2">
           {CATEGORIES.map(c => (
-            <button key={c.value} type="button" onClick={() => { setCategory(c.value); const first = STUDY_TYPES[c.value][0]?.value || ''; update('studyType', first); update('studyCategory', first); }}
+            <button key={c.value} type="button" onClick={() => { setCategory(c.value); setSelectedPartnerServiceId(''); update('centerId', ''); update('labId', ''); const first = STUDY_TYPES[c.value][0]?.value || ''; update('studyType', first); update('studyCategory', first); }}
               className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all border min-h-11 ${category === c.value ? 'bg-dv-gold/10 border-dv-gold/40 text-dv-gold' : 'bg-surface-1 border-bdr-subtle text-txt-muted hover:text-txt-primary'}`}>
               {c.icon}{c.label}
             </button>
@@ -345,60 +343,55 @@ export default function ReferralForm() {
         </div>
       </Card>
 
-      {category === '3D' && (
-        <Card padding="md">
-          <div className="flex items-center gap-2 mb-4">
-            <Building2 size={16} className="text-dv-gold" />
-            <h2 className="text-sm font-bold text-txt-primary">Диагностический центр</h2>
-          </div>
-          {centers.length > 0 ? (
-            <Select label="Центр" value={form.centerId} onChange={e => { update('centerId', e.target.value); update('studyType', ''); update('studyCategory', ''); }}
-              options={[{ value: '', label: 'Не выбран' }, ...centers]} />
-          ) : (
-            <p className="text-xs text-txt-muted italic">Нет доступных центров. Добавьте центр через SuperAdmin или регистрацию.</p>
-          )}
-        </Card>
-      )}
-
-      {category === 'LABORATORY' && (
-        <Card padding="md">
-          <div className="flex items-center gap-2 mb-4">
-            <FlaskRoundIcon size={16} className="text-dv-gold" />
-            <h2 className="text-sm font-bold text-txt-primary">Лаборатория</h2>
-          </div>
-          {labs.length > 0 ? (
-            <Select label="Лаборатория" value={form.labId} onChange={e => { update('labId', e.target.value); update('studyType', ''); update('studyCategory', ''); }}
-              options={[{ value: '', label: 'Не выбрана' }, ...labs]} />
-          ) : (
-            <p className="text-xs text-txt-muted italic">Нет доступных лабораторий. Добавьте лабораторию через SuperAdmin или регистрацию.</p>
-          )}
-        </Card>
-      )}
-
       <Card padding="md">
         <div className="flex items-center gap-2 mb-4">
-          <Microscope size={16} className="text-dv-gold" />
-          <h2 className="text-sm font-bold text-txt-primary">Исследование</h2>
+          <Building2 size={16} className="text-dv-gold" />
+          <h2 className="text-sm font-bold text-txt-primary">
+            {category === '3D' ? 'Диагностический центр и рабочая точка' : 'Медицинская лаборатория и рабочая точка'}
+          </h2>
         </div>
-        {orgHasServices ? (
-          <>
-            <Select label="Услуга *" value={form.studyType} placeholder="Выберите услугу"
-              onChange={e => { const name = e.target.value; const s = orgStudies.find((x: any) => x.name === name); update('studyType', name); update('studyCategory', s?.category || name); }}
-              options={orgStudies.map((s: any) => ({ value: s.name, label: `${s.name}${Number(s.price) > 0 ? ` — ${Number(s.price).toLocaleString()} ₸` : ''}` }))} />
-            {form.studyType && (() => {
-              const chosen = orgStudies.find((x: any) => x.name === form.studyType);
-              if (!chosen || !Number(chosen.price)) return null;
-              return <p className="mt-2 text-sm text-txt-muted">Цена по прайсу центра: <span className="font-semibold text-dv-gold">{Number(chosen.price).toLocaleString()} ₸</span></p>;
-            })()}
-          </>
-        ) : (
-          <>
-            <Select label="Тип исследования *" value={form.studyType} onChange={e => { update('studyType', e.target.value); update('studyCategory', e.target.value); }}
-              options={currentStudies.map(s => ({ value: s.value, label: s.label }))} />
-            {(form.centerId || form.labId) && (
-              <p className="mt-2 text-xs text-txt-muted italic">У выбранного учреждения пока нет прайс-листа. Выберите тип исследования вручную — центр установит цену при принятии.</p>
-            )}
-          </>
+        {!clinicOrganizationId
+          ? <p className="text-xs text-txt-muted">Не определена организация клиники. Откройте форму из рабочего кабинета клиники.</p>
+          : !clinicBranchId
+            ? <p className="text-xs text-txt-muted">Для направления нужно определить филиал пациента. Проверьте филиал в карточке пациента или контекст рабочего кабинета.</p>
+            : partnerAssignmentsQuery.isLoading
+              ? <p className="text-xs text-txt-muted">Загружаем подтверждённых партнёров, рабочие точки и услуги…</p>
+              : availablePartnerChoices.length === 0
+                ? <p className="text-xs text-txt-muted">Нет активных партнёров с подтверждённой связью, согласованной областью работы и опубликованными услугами для этого типа направления.</p>
+                : <Select
+                    label="Партнёр · рабочая точка · услуга *"
+                    value={selectedPartnerServiceId}
+                    onChange={event => {
+                      const choice = availablePartnerChoices.find((item: any) => item.value === event.target.value);
+                      setSelectedPartnerServiceId(choice?.value || '');
+                      if (!choice) {
+                        update('centerId', '');
+                        update('labId', '');
+                        return;
+                      }
+                      const isDiagnosticCenter = choice.partner.partner.type === 'DIAGNOSTIC_CENTER';
+                      setCategory(isDiagnosticCenter ? '3D' : 'LABORATORY');
+                      update('centerId', isDiagnosticCenter ? choice.partner.partner.legacyId : '');
+                      update('labId', isDiagnosticCenter ? '' : choice.partner.partner.legacyId);
+                      update('studyType', choice.service.name);
+                      update('studyCategory', choice.service.category || choice.service.vertical || choice.service.name);
+                    }}
+                    options={[{ value: '', label: '— Выберите согласованную услугу —' }, ...availablePartnerChoices.map((choice: any) => ({ value: choice.value, label: choice.label }))]}
+                  />
+        }
+        {selectedPartnerChoice && (
+          <div className="mt-3 rounded-lg border border-bdr-subtle bg-surface-1 p-3 text-xs text-txt-secondary">
+            <p className="font-semibold text-txt-primary">{selectedPartnerChoice.partner.partner.name} · {selectedPartnerChoice.location.locationName}</p>
+            <p className="mt-1">Услуга: {selectedPartnerChoice.service.name}</p>
+            <p className="mt-1">
+              Цена на дату направления: {selectedPartnerChoice.service.priceMinor == null
+                ? 'будет согласована при принятии'
+                : (Number(selectedPartnerChoice.service.priceMinor) / 100).toLocaleString('ru-RU') + ' ₸'}
+            </p>
+            {selectedPartnerChoice.service.agreementVersion
+              ? <p className="mt-1 text-txt-muted">Коммерческое соглашение: версия {selectedPartnerChoice.service.agreementVersion}</p>
+              : null}
+          </div>
         )}
       </Card>
 

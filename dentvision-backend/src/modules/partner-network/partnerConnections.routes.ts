@@ -8,6 +8,7 @@ import { auditFromReq } from '../compliance/audit.service.js';
 import { safeErrorKind } from '../../lib/safeError.js';
 import { PARTNER_PROVIDER_ORGANIZATION_TYPES, canTransitionPartnerConnection, isSupportedPartnerPair, parsePartnerConnectionScopes } from './partnerConnectionPolicy.js';
 import { parsePartnerAgreementTerms } from './partnerAgreementPolicy.js';
+import { parseTengeToMinor } from '../../lib/money.js';
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
 
 export const partnerConnectionsRouter = Router();
@@ -232,6 +233,12 @@ partnerConnectionsRouter.get('/assignment-options', async (req: AuthRequest, res
       },
       include: {
         partnerOrganization: { select: { id: true, name: true, type: true, logo: true, originalType: true, originalId: true, settings: true } },
+        agreements: {
+          where: { status: 'ACTIVE' },
+          orderBy: { version: 'desc' },
+          take: 1,
+          select: { id: true, version: true, terms: true },
+        },
         scopes: {
           where: {
             active: true,
@@ -298,6 +305,22 @@ partnerConnectionsRouter.get('/assignment-options', async (req: AuthRequest, res
             const vertical = String(mapping.vertical || '').toLowerCase();
             if (!allowed.has('*') && !allowed.has(category) && !allowed.has(vertical)) return [];
           }
+          const activeAgreement = connection.agreements?.[0] || null;
+          const terms = activeAgreement?.terms && typeof activeAgreement.terms === 'object' && !Array.isArray(activeAgreement.terms)
+            ? activeAgreement.terms as Record<string, unknown>
+            : {};
+          const priceOverrides = terms.servicePriceOverrides && typeof terms.servicePriceOverrides === 'object' && !Array.isArray(terms.servicePriceOverrides)
+            ? terms.servicePriceOverrides as Record<string, unknown>
+            : {};
+          const agreementPrice = priceOverrides[String(service.id)];
+          let priceMinor: string | null = null;
+          if (typeof agreementPrice === 'string' && /^\\d{1,15}$/.test(agreementPrice)) {
+            priceMinor = BigInt(agreementPrice).toString();
+          } else if (mapping.priceMinorOverride != null) {
+            priceMinor = String(mapping.priceMinorOverride);
+          } else if (service.price != null) {
+            try { priceMinor = parseTengeToMinor(String(service.price)).toString(); } catch { priceMinor = null; }
+          }
           return [{
             mappingId: mapping.id,
             serviceId: service.id,
@@ -306,6 +329,9 @@ partnerConnectionsRouter.get('/assignment-options', async (req: AuthRequest, res
             category: service.category,
             description: service.description || null,
             priceMinorOverride: mapping.priceMinorOverride == null ? null : String(mapping.priceMinorOverride),
+            priceMinor,
+            agreementId: activeAgreement?.id || null,
+            agreementVersion: activeAgreement?.version || null,
             turnaroundValue: mapping.turnaroundValue,
             turnaroundUnit: mapping.turnaroundUnit,
             defaultTurnaround: isDiagnosticCenter ? mapping.diagnosticStudy?.durationMin ?? null : mapping.laboratoryTest?.turnaroundHr ?? null,
@@ -323,7 +349,7 @@ partnerConnectionsRouter.get('/assignment-options', async (req: AuthRequest, res
       });
       return locations.length ? {
         connectionId: connection.id,
-        partner: { id: partner.id, name: partner.name, type: isDiagnosticCenter ? 'DIAGNOSTIC_CENTER' : 'MEDICAL_LAB', logo: partner.logo },
+        partner: { id: partner.id, legacyId: partner.originalId, name: partner.name, type: isDiagnosticCenter ? 'DIAGNOSTIC_CENTER' : 'MEDICAL_LAB', logo: partner.logo },
         locations,
       } : null;
     }).filter(Boolean);

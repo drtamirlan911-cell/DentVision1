@@ -2166,10 +2166,16 @@ diagnosticsRouter.post('/referrals', async (req: AuthRequest, res) => {
     delete data.partnerConnectionId;
     delete data.partnerWorkLocationId;
     delete data.partnerServiceMappingId;
+    delete data.partnerAgreementId;
+    delete data.partnerAgreementVersion;
+    delete data.partnerPriceMinorSnapshot;
     if (partnerAssignment?.ok) {
       data.partnerConnectionId = partnerAssignment.partnerConnectionId;
       data.partnerWorkLocationId = partnerAssignment.partnerWorkLocationId;
       data.partnerServiceMappingId = partnerAssignment.partnerServiceMappingId;
+      data.partnerAgreementId = partnerAssignment.partnerAgreementId;
+      data.partnerAgreementVersion = partnerAssignment.partnerAgreementVersion;
+      data.partnerPriceMinorSnapshot = partnerAssignment.partnerPriceMinorSnapshot;
     }
     delete data.id;
     delete data.status;

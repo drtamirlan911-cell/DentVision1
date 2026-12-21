@@ -18,6 +18,14 @@ const schema = readFileSync(
   `${ROOT}/dentvision-backend/prisma/schema.prisma`,
   'utf8',
 );
+const referralForm = readFileSync(
+  `${ROOT}/src/pages/diagnostics/ReferralForm.tsx`,
+  'utf8',
+);
+const connectionRoutes = readFileSync(
+  `${ROOT}/dentvision-backend/src/modules/partner-network/partnerConnections.routes.ts`,
+  'utf8',
+);
 
 describe('clinic referral partner-network assignment contract', () => {
   it('requires a canonical clinic and exactly one canonical partner vertical', () => {
@@ -74,6 +82,27 @@ describe('clinic referral partner-network assignment contract', () => {
     expect(service).toContain('partnerConnectionId: data.partnerConnectionId');
     expect(service).toContain('partnerWorkLocationId: data.partnerWorkLocationId');
     expect(service).toContain('partnerServiceMappingId: data.partnerServiceMappingId');
+    expect(service).toContain('partnerAgreementId: data.partnerAgreementId');
+    expect(service).toContain('partnerAgreementVersion: data.partnerAgreementVersion');
+    expect(service).toContain('BigInt(data.partnerPriceMinorSnapshot)');
+    expect(routes).toContain('partnerAssignment.partnerAgreementId');
+    expect(routes).toContain('partnerAssignment.partnerPriceMinorSnapshot');
+  });
+
+  it('uses the active network assignment options in the clinic referral form', () => {
+    expect(referralForm).toContain('api.getPartnerReferralAssignmentOptions(clinicOrganizationId, clinicBranchId)');
+    expect(referralForm).toContain('partnerConnectionId: selectedPartnerChoice?.partner.connectionId');
+    expect(referralForm).toContain('partnerWorkLocationId: selectedPartnerChoice?.location.locationId');
+    expect(referralForm).toContain('partnerServiceMappingId: selectedPartnerChoice?.service.mappingId');
+    expect(referralForm).toContain('branchId: clinicBranchId');
+    expect(referralForm).not.toContain('api.getDiagnosticCenters(undefined, clinicCity || undefined)');
+  });
+
+  it('returns only active agreements and exposes the effective price snapshot to the assignment selector', () => {
+    expect(connectionRoutes).toContain("where: { status: 'ACTIVE' }");
+    expect(connectionRoutes).toContain('legacyId: partner.originalId');
+    expect(connectionRoutes).toContain('priceMinor,');
+    expect(connectionRoutes).toContain('agreementVersion: activeAgreement?.version || null');
   });
 
   it('prevents changing the assigned partner through a generic referral update', () => {

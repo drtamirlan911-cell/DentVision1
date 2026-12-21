@@ -185,3 +185,13 @@ Partner workspace:
 - The referral record carries the connection, work-location and service-mapping foreign keys for audit and future financial reconciliation.
 - The existing referral form remains compatible when it supplies only the old partner ID and service name: the API auto-resolves the new IDs only when exactly one active scoped work location/service matches. If several match, the API returns an explicit selection-required conflict rather than choosing arbitrarily.
 - Generic referral updates cannot retarget an already created referral to another partner. Existing historical records remain unmodified.
+
+## Implementation checkpoint — 2026-12-21 (clinic referral handoff)
+
+- Replaced the clinic referral form's broad centre/laboratory picker with the authenticated partner-network assignment endpoint. The form now offers only active bilateral connections, the selected clinic branch's approved scope, verified partner work locations and currently published service mappings.
+- A clinic user selects one concrete partner + location + service. The referral request carries the exact connection, location, mapping and patient/clinic branch IDs; the server repeats all ownership, publication, host-consent, active-connection and scope checks before persistence.
+- Assignment options expose the partner's legacy center/lab ID for the existing referral workflow, but no longer let the form choose an arbitrary centre or laboratory outside the agreed network.
+- The endpoint now resolves the effective display price in this order: active agreement service-price override, location-level price override, then the current source catalogue price. It also returns the active agreement version for the form's confirmation.
+- Referral creation discards any client-supplied agreement or price snapshot, then stores the validated agreement ID/version and price in minor units (tiyn). Existing historical referrals remain NULL; later catalogue or agreement edits do not rewrite the referral's original commercial snapshot.
+- Contract tests cover the clinic form's use of the network endpoint, explicit branch/location/service handoff, server-owned snapshot persistence, active agreement version and effective price projection.
+- This is implementation work in PR #372 only. It does not deploy migrations or write to production. Exact-HEAD CI and the full browser journey still need to run before merge.
