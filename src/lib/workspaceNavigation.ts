@@ -325,6 +325,12 @@ export function getWorkspaceNavigationGroups(scopeType?: string | null, roleKey?
     }
 
     if (clinicAdministrators) {
+      groups.push(group('clinic-network', 'Партнёрская сеть', [
+        item('partners', 'Партнёры', '/crm/partners', 'partners'),
+      ]))
+    }
+
+    if (clinicAdministrators) {
       groups.push(group('clinic-management', 'Управление клиникой', [
         item('staff', 'Сотрудники', '/crm/staff', 'staff'),
         item('inventory', 'Склад и материалы', '/crm/inventory', 'inventory'),
