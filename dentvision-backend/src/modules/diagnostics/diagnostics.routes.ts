@@ -1,4 +1,5 @@
 import { safeErrorKind } from '../../lib/safeError.js';
+import { validatePartnerReferralAssignment } from '../partner-network/partnerReferralAccess.js';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import rateLimit from 'express-rate-limit';
 import multer from 'multer';
@@ -2133,7 +2134,43 @@ diagnosticsRouter.post('/referrals', async (req: AuthRequest, res) => {
       if (!lab) return res.status(404).json({ ok: false, error: 'Лаборатория не найдена' });
     }
 
+    let partnerAssignment: Awaited<ReturnType<typeof validatePartnerReferralAssignment>> | null = null;
+    if (body.centerId || body.labId) {
+      partnerAssignment = await validatePartnerReferralAssignment({
+        clinicId,
+        clinicBranchId: targetBranchId,
+        centerId: body.centerId ? String(body.centerId) : null,
+        labId: body.labId ? String(body.labId) : null,
+        partnerConnectionId: body.partnerConnectionId ? String(body.partnerConnectionId) : null,
+        partnerWorkLocationId: body.partnerWorkLocationId ? String(body.partnerWorkLocationId) : null,
+        partnerServiceMappingId: body.partnerServiceMappingId ? String(body.partnerServiceMappingId) : null,
+        category: String(body.category || ''),
+        studyType: String(body.studyType || ''),
+      });
+      if (!partnerAssignment.ok) {
+        return res.status(partnerAssignment.status).json({
+          ok: false,
+          error: partnerAssignment.error,
+          code: partnerAssignment.code,
+        } satisfies ApiResponse);
+      }
+    } else if (body.partnerConnectionId || body.partnerWorkLocationId || body.partnerServiceMappingId) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Рабочая точка, услуга и партнёрская связь допустимы только вместе с назначением центра или лаборатории',
+        code: 'PARTNER_ASSIGNMENT_TARGET_REQUIRED',
+      } satisfies ApiResponse);
+    }
+
     const data = { ...body, clinicId, patientId, branchId: targetBranchId, doctorId };
+    delete data.partnerConnectionId;
+    delete data.partnerWorkLocationId;
+    delete data.partnerServiceMappingId;
+    if (partnerAssignment?.ok) {
+      data.partnerConnectionId = partnerAssignment.partnerConnectionId;
+      data.partnerWorkLocationId = partnerAssignment.partnerWorkLocationId;
+      data.partnerServiceMappingId = partnerAssignment.partnerServiceMappingId;
+    }
     delete data.id;
     delete data.status;
     delete data.cost;
@@ -2177,7 +2214,7 @@ diagnosticsRouter.get('/referrals/:id', requireReferralAccess(true), async (req:
     return res.status(500).json({ ok: false, error: 'Не удалось загрузить направление' } satisfies ApiResponse);
   }
 });
-diagnosticsRouter.patch('/referrals/:id', requireReferralAccess(), async (req: AuthRequest, res) => { try { const allowed = ['patientName','patientIin','patientBirth','patientGender','patientPhone','patientEmail','pregnancy','allergies','specialNotes','category','studyType','anatomicalSites','complaints','preliminaryDx','studyGoal','commentForDoctor','commentForLab','priority','centerId','labId','scheduledDate','scheduledTime']; const data: Record<string, unknown> = {}; for (const key of allowed) if (key in req.body) data[key] = req.body[key]; if (data.centerId) { const center = await svc.getCenter(String(data.centerId)); if (!center) return res.status(404).json({ ok: false, error: 'Диагностический центр не найден' }); } if (data.labId) { const lab = await svc.getLaboratory(String(data.labId)); if (!lab) return res.status(404).json({ ok: false, error: 'Лаборатория не найдена' }); } return res.json({ ok: true, data: await svc.updateReferral(req.params.id, data, req.user!.id) } satisfies ApiResponse); } catch (e: any) { return res.status(400).json({ ok: false, error: e.message } satisfies ApiResponse); } });
+diagnosticsRouter.patch('/referrals/:id', requireReferralAccess(), async (req: AuthRequest, res) => { try { const allowed = ['patientName','patientIin','patientBirth','patientGender','patientPhone','patientEmail','pregnancy','allergies','specialNotes','category','studyType','anatomicalSites','complaints','preliminaryDx','studyGoal','commentForDoctor','commentForLab','priority','scheduledDate','scheduledTime']; const data: Record<string, unknown> = {}; for (const key of allowed) if (key in req.body) data[key] = req.body[key]; if (data.centerId) { const center = await svc.getCenter(String(data.centerId)); if (!center) return res.status(404).json({ ok: false, error: 'Диагностический центр не найден' }); } if (data.labId) { const lab = await svc.getLaboratory(String(data.labId)); if (!lab) return res.status(404).json({ ok: false, error: 'Лаборатория не найдена' }); } return res.json({ ok: true, data: await svc.updateReferral(req.params.id, data, req.user!.id) } satisfies ApiResponse); } catch (e: any) { return res.status(400).json({ ok: false, error: e.message } satisfies ApiResponse); } });
 diagnosticsRouter.post('/referrals/:id/status', requireReferralAccess(true), async (req: AuthRequest, res) => {
   try {
     const status = String(req.body?.status || '').trim().toUpperCase();
