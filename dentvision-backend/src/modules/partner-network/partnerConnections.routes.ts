@@ -26,7 +26,7 @@ type OrganizationSummary = {
 async function organizationAccess(
   userId: string,
   organizationId: string,
-  permission: 'staff.read' | 'staff.write',
+  permission: 'staff.read' | 'staff.write' | 'billing.read' | 'billing.manage',
 ): Promise<{ organization: OrganizationSummary | null; allowed: boolean }> {
   const organization = await prisma.organization.findFirst({
     where: { id: organizationId, type: { in: [...CONNECTION_ORGANIZATION_TYPES] }, archivedAt: null },
@@ -64,7 +64,7 @@ function normalizeMessage(value: unknown): string | null {
   return message || null;
 }
 
-function publicConnection(connection: any) {
+function publicConnection(connection: any, permissions: { canReadAgreementTerms?: boolean; canManageAgreements?: boolean } = {}) {
   return {
     id: connection.id,
     status: connection.status,
@@ -88,6 +88,10 @@ function publicConnection(connection: any) {
     } : null,
     requestedByOrganizationId: connection.requestedByOrganizationId,
     requestedToOrganizationId: connection.requestedToOrganizationId,
+    permissions: {
+      canReadAgreementTerms: permissions.canReadAgreementTerms === true,
+      canManageAgreements: permissions.canManageAgreements === true,
+    },
     scopes: (connection.scopes || []).filter((scope: any) => scope.active).map((scope: any) => ({
       id: scope.id,
       clinicBranchId: scope.clinicBranchId,
@@ -98,7 +102,7 @@ function publicConnection(connection: any) {
       id: agreement.id,
       version: agreement.version,
       status: agreement.status,
-      terms: agreement.terms,
+      terms: permissions.canReadAgreementTerms ? agreement.terms : null,
       createdByOrganizationId: agreement.createdByOrganizationId,
       createdAt: agreement.createdAt,
       effectiveAt: agreement.effectiveAt,
@@ -144,7 +148,7 @@ async function actorCanAccessConnection(
   userId: string,
   organizationId: string,
   connection: { clinicOrganizationId: string; partnerOrganizationId: string },
-  permission: 'staff.read' | 'staff.write',
+  permission: 'staff.read' | 'staff.write' | 'billing.read' | 'billing.manage',
 ): Promise<boolean> {
   if (organizationId !== connection.clinicOrganizationId && organizationId !== connection.partnerOrganizationId) return false;
   const access = await organizationAccess(userId, organizationId, permission);
@@ -159,6 +163,12 @@ partnerConnectionsRouter.get('/', async (req: AuthRequest, res) => {
     const access = await organizationAccess(req.user!.id, organizationId, 'staff.read');
     if (!access.organization) return res.status(404).json({ ok: false, error: 'Организация не найдена' } satisfies ApiResponse);
     if (!access.allowed) return res.status(403).json({ ok: false, error: 'Нет права staff.read в этой организации' } satisfies ApiResponse);
+    const policy = await resolveUserPermissionPolicy(req.user!.id, organizationId);
+    const effective = new Set(policy.permissions);
+    const connectionPermissions = {
+      canReadAgreementTerms: permissionsSatisfy(effective, 'billing.read'),
+      canManageAgreements: permissionsSatisfy(effective, 'billing.manage'),
+    };
     const rows = await prisma.partnerConnection.findMany({
       where: {
         OR: [
@@ -177,7 +187,7 @@ partnerConnectionsRouter.get('/', async (req: AuthRequest, res) => {
       orderBy: [{ updatedAt: 'desc' }],
       take: 200,
     });
-    return res.json({ ok: true, data: rows.map(publicConnection) } satisfies ApiResponse);
+    return res.json({ ok: true, data: rows.map((row) => publicConnection(row, connectionPermissions)) } satisfies ApiResponse);
   } catch (error) {
     console.error('[partner-network] connection list', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось получить партнёрские связи' } satisfies ApiResponse);
@@ -429,7 +439,7 @@ partnerConnectionsRouter.post('/:id/agreements', async (req: AuthRequest, res) =
     if (connection.status !== 'ACTIVE') {
       return res.status(409).json({ ok: false, error: 'Новое соглашение создаётся только для активного сотрудничества' } satisfies ApiResponse);
     }
-    if (!(await actorCanAccessConnection(req.user!.id, actorOrganizationId, connection, 'staff.write'))) {
+    if (!(await actorCanAccessConnection(req.user!.id, actorOrganizationId, connection, 'billing.manage'))) {
       return res.status(403).json({ ok: false, error: 'Нет права создавать соглашение в этой партнёрской связи' } satisfies ApiResponse);
     }
 
@@ -660,7 +670,7 @@ partnerConnectionsRouter.post('/:id/agreements/:agreementId/decision', async (re
       details: { connectionId: connection.id, organizationId: actorOrganizationId },
     });
     const result = await loadConnection(connection.id);
-    return res.json({ ok: true, data: result ? publicConnection(result) : null } satisfies ApiResponse);
+    return res.json({ ok: true, data: result ? publicConnection(result, { canReadAgreementTerms: true, canManageAgreements: true }) : null } satisfies ApiResponse);
   } catch (error) {
     console.error('[partner-network] agreement decision', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось обработать согласование коммерческих условий' } satisfies ApiResponse);
