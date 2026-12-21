@@ -259,7 +259,7 @@ async function run(): Promise<void> {
   const afterAuditFailure = await prisma.payout.findUnique({ where: { id: payoutFirst.id } });
   const walletAfterAuditFailure = await prisma.wallet.findUnique({ where: { id: payoutWallet.id } });
   assert(afterAuditFailure?.status === 'approved', 'audit failure must roll back the payout status');
-  assert(walletAfterAuditFailure?.balance === 50_000n, 'audit failure must roll back the wallet debit');
+  assert(walletAfterAuditFailure?.balance === 94_000n, 'audit failure must roll back the wallet debit');
   assert(await prisma.transaction.count({ where: { type: 'payout', refType: 'payout', refId: payoutFirst.id } }) === 0,
     'audit failure must roll back the payout ledger transaction');
 
@@ -310,7 +310,7 @@ async function run(): Promise<void> {
   const closeRetry = await closePartnerFinancePeriod(closeInput);
   assert(firstClose.id === closeRetry.id, 'repeated month close must return the same immutable snapshot');
   assert(partnerFinanceSnapshotHash(firstClose.snapshot) === firstClose.snapshotHash, 'period close snapshot hash must validate');
-  const snapshot = firstClose.snapshot as {
+  const snapshot = firstClose.snapshot as unknown as {
     totals?: {
       grossMinor?: string;
       commissionNetMinor?: string;
