@@ -298,6 +298,8 @@ async function run(): Promise<void> {
   const rejectedRequest = additionalRequests.find((item) => item.status === 'rejected') as PromiseRejectedResult | undefined;
   assert(rejectedRequest && rejectedRequest.reason instanceof PayoutError
     && rejectedRequest.reason.code === 'INSUFFICIENT_FUNDS', 'the over-reserving payout request must fail with INSUFFICIENT_FUNDS');
+  const reservedPayoutRequest = additionalRequests.find((item) => item.status === 'fulfilled') as PromiseFulfilledResult<Awaited<ReturnType<typeof requestPayout>>> | undefined;
+  assert(reservedPayoutRequest, 'one additional payout reservation must exist for the period close fixture');
 
   await transitionPayout(payoutFirst.id, 'approved');
   let auditFailureObserved = false;
@@ -351,6 +353,13 @@ async function run(): Promise<void> {
   await prisma.payment.update({ where: { id: payoutFundingPayment.id }, data: { createdAt: closeTimestamp } });
   await prisma.transaction.update({ where: { id: payoutLedger.id }, data: { createdAt: closeTimestamp } });
   await prisma.payout.update({ where: { id: payoutFirst.id }, data: { updatedAt: closeTimestamp } });
+  // The still-open reservation was originally created in the current month;
+  // move this disposable CI fixture to the previous month-end boundary so the
+  // close snapshot proves it includes reservations that existed at period end.
+  await prisma.payout.update({
+    where: { id: reservedPayoutRequest.value.id },
+    data: { createdAt: closeTimestamp, updatedAt: closeTimestamp },
+  });
 
   const closeInput = {
     vertical,
@@ -381,7 +390,7 @@ async function run(): Promise<void> {
   assert(snapshot.totals?.reservedPayoutMinor === '250000', 'closed month must preserve the outstanding payout reservation');
   assert(snapshot.totals?.partnerCashMovementMinor === '410000', 'closed month must calculate the remaining partner cash movement');
   assert(snapshot.reconciliation?.checkedPayments === 1
-    && snapshot.reconciliation.checkedPayouts === 1
+    && snapshot.reconciliation.checkedPayouts === 2
     && snapshot.reconciliation.discrepancyCount === 0, 'month close must reconcile the confirmed receipt and paid payout');
   await expectCode(
     assertPartnerFinancePeriodOpen({
