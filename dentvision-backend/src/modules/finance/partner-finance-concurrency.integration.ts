@@ -1,0 +1,232 @@
+import { randomUUID } from 'node:crypto';
+
+import prisma from '../../lib/prisma.js';
+import { recordPartnerEconomics } from './partner-economics.service.js';
+import {
+  assertPartnerFinancePeriodOpen,
+  closePartnerFinancePeriod,
+  partnerFinanceSnapshotHash,
+  recordPartnerRefund,
+} from './partner-finance-ledger.service.js';
+import { PayoutError, requestPayout, transitionPayout } from './payout.service.js';
+
+function assert(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(`RB-035 integration assertion failed: ${message}`);
+}
+
+async function expectCode(promise: Promise<unknown>, expectedCode: string): Promise<void> {
+  try {
+    await promise;
+  } catch (error) {
+    const code = error && typeof error === 'object' ? (error as { code?: unknown }).code : undefined;
+    assert(code === expectedCode, `expected ${expectedCode}, received ${String(code)}`);
+    return;
+  }
+  throw new Error(`RB-035 integration assertion failed: expected rejection ${expectedCode}`);
+}
+
+async function run(): Promise<void> {
+  assert(process.env.RB035_FINANCE_INTEGRATION === 'true', 'integration flag must be explicitly enabled');
+  assert(process.env.GITHUB_ACTIONS === 'true', 'this destructive-fixture test is CI-only');
+  const databaseUrl = process.env.DATABASE_URL;
+  assert(Boolean(databaseUrl), 'DATABASE_URL must be configured for isolated CI PostgreSQL');
+  const host = new URL(databaseUrl!).hostname;
+  assert(host === 'localhost' || host === '127.0.0.1', 'database host must be the disposable local CI PostgreSQL service');
+
+  const runId = randomUUID();
+  const partnerId = `rb035-${runId}`;
+  const rollbackPartnerId = `rb035-rollback-${runId}`;
+  const refundPartnerId = `rb035-refund-${runId}`;
+  const payoutPartnerId = `rb035-payout-${runId}`;
+  const closePartnerId = `rb035-close-${runId}`;
+  const vertical = 'MEDICAL_ANALYSIS' as const;
+
+  // A failure after all ledger writes must roll the complete unit of work back.
+  const rollbackOperationId = `rollback-${runId}`;
+  let rollbackObserved = false;
+  try {
+    await prisma.$transaction(async (tx) => {
+      await recordPartnerEconomics({
+        vertical, partnerId: rollbackPartnerId, grossMinor: 100_000n,
+        operationId: rollbackOperationId, monthlyGmvMinor: 100_000n,
+      }, tx);
+      throw new Error('RB035_INTENTIONAL_ROLLBACK');
+    });
+  } catch (error) {
+    rollbackObserved = error instanceof Error && error.message === 'RB035_INTENTIONAL_ROLLBACK';
+  }
+  assert(rollbackObserved, 'intentional transaction failure must propagate');
+  assert(await prisma.transaction.count({
+    where: { type: 'partner_economics', refType: vertical, refId: rollbackOperationId },
+  }) === 0, 'economic transaction must roll back after an outer failure');
+  assert(await prisma.wallet.count({
+    where: { ownerType: 'PARTNER', ownerId: rollbackPartnerId, currency: 'KZT' },
+  }) === 0, 'partner wallet initialization must roll back with the transaction');
+
+  // Concurrent retries of one settled operation must post exactly once.
+  const operationId = `parallel-${runId}`;
+  const economicsInput = {
+    vertical, partnerId, grossMinor: 100_000n,
+    operationId, monthlyGmvMinor: 100_000n,
+  };
+  const economicsResults = await Promise.all(Array.from({ length: 12 }, () => recordPartnerEconomics(economicsInput)));
+  const economicsIds = new Set(economicsResults.map((row) => row.id));
+  assert(economicsIds.size === 1, 'parallel identical settlement retries must return one transaction id');
+  const economicsRows = await prisma.transaction.findMany({
+    where: { type: 'partner_economics', refType: vertical, refId: operationId },
+    include: { ledgerEntries: true },
+  });
+  assert(economicsRows.length === 1, 'parallel settlement retries must persist exactly one transaction');
+  assert(economicsRows[0].ledgerEntries.length === 3, 'partner settlement must persist exactly three double-entry rows');
+  const saleDebit = economicsRows[0].ledgerEntries
+    .filter((entry) => entry.direction === 'debit')
+    .reduce((sum, entry) => sum + entry.amount, 0n);
+  const saleCredit = economicsRows[0].ledgerEntries
+    .filter((entry) => entry.direction === 'credit')
+    .reduce((sum, entry) => sum + entry.amount, 0n);
+  assert(saleDebit === 100_000n && saleCredit === 100_000n, 'parallel settlement must remain balanced');
+  await expectCode(
+    recordPartnerEconomics({ ...economicsInput, grossMinor: 100_001n }),
+    'IDEMPOTENCY_CONFLICT',
+  );
+
+  // Distinct refund keys must still serialize cumulative allocation against
+  // the same original operation; the combined amount may never exceed gross.
+  const refundSourceOperationId = `refund-source-${runId}`;
+  await recordPartnerEconomics({
+    vertical, partnerId: refundPartnerId, grossMinor: 100_000n,
+    operationId: refundSourceOperationId, monthlyGmvMinor: 100_000n,
+  });
+  const refundInputs = [1, 2].map((index) => ({
+    vertical,
+    partnerId: refundPartnerId,
+    operationId: refundSourceOperationId,
+    amountMinor: 60_001n,
+    reason: 'Проверка конкурентного возврата',
+    externalReference: `RB035-REFUND-${runId}-${index}`,
+    idempotencyKey: `rb035-refund-key-${runId}-${index}`,
+    actorUserId: 'rb035-ci',
+  }));
+  const refundRace = await Promise.allSettled(refundInputs.map((input) => recordPartnerRefund(input)));
+  assert(refundRace.filter((item) => item.status === 'fulfilled').length === 1, 'only one of two over-refunding parallel requests may commit');
+  const failedRefund = refundRace.find((item) => item.status === 'rejected') as PromiseRejectedResult | undefined;
+  assert(failedRefund && (failedRefund.reason as { code?: string }).code === 'REFUND_LIMIT', 'losing concurrent refund must fail with REFUND_LIMIT');
+  const retryRefundInput = {
+    ...refundInputs[0],
+    amountMinor: 1_000n,
+    externalReference: `RB035-REFUND-RETRY-${runId}`,
+    idempotencyKey: `rb035-refund-retry-${runId}`,
+  };
+  const refundRetries = await Promise.all([
+    recordPartnerRefund(retryRefundInput),
+    recordPartnerRefund(retryRefundInput),
+  ]);
+  assert(refundRetries[0].id === refundRetries[1].id, 'same refund idempotency key must return one persisted refund');
+  const refundRows = await prisma.transaction.findMany({
+    where: { type: 'partner_refund', refType: vertical, refId: refundSourceOperationId },
+  });
+  const totalRefundMinor = refundRows.reduce((sum, row) => sum + row.amount, 0n);
+  assert(refundRows.length === 2 && totalRefundMinor === 61_001n, 'refund retries must not duplicate money movement');
+
+  // Payout creation is idempotent by request key and concurrent holds cannot
+  // claim more than the wallet contains.
+  const payoutWallet = await prisma.wallet.create({
+    data: { ownerType: 'PARTNER', ownerId: payoutPartnerId, currency: 'KZT', balance: 50_000n },
+  });
+  const requestKey = `rb035-payout-${runId}`;
+  const payoutInput = {
+    ownerType: 'PARTNER' as const,
+    ownerId: payoutPartnerId,
+    amountMinor: 30_000n,
+    currency: 'KZT',
+    idempotencyKey: requestKey,
+  };
+  const [payoutFirst, payoutRetry] = await Promise.all([
+    requestPayout(payoutInput),
+    requestPayout(payoutInput),
+  ]);
+  assert(payoutFirst.id === payoutRetry.id, 'parallel identical payout requests must return one payout id');
+  assert(await prisma.payout.count({ where: { requestKey } }) === 1, 'one payout request key must persist one payout row');
+  await expectCode(
+    requestPayout({ ...payoutInput, amountMinor: 31_000n }),
+    'IDEMPOTENCY_CONFLICT',
+  );
+
+  const additionalRequests = await Promise.allSettled([1, 2].map((index) => requestPayout({
+    ownerType: 'PARTNER',
+    ownerId: payoutPartnerId,
+    amountMinor: 15_000n,
+    currency: 'KZT',
+    idempotencyKey: `rb035-payout-extra-${runId}-${index}`,
+  })));
+  assert(additionalRequests.filter((item) => item.status === 'fulfilled').length === 1, 'concurrent payout holds must not exceed the available balance');
+  const rejectedRequest = additionalRequests.find((item) => item.status === 'rejected') as PromiseRejectedResult | undefined;
+  assert(rejectedRequest && rejectedRequest.reason instanceof PayoutError
+    && rejectedRequest.reason.code === 'INSUFFICIENT_FUNDS', 'the over-reserving payout request must fail with INSUFFICIENT_FUNDS');
+
+  await transitionPayout(payoutFirst.id, 'approved');
+  await expectCode(
+    transitionPayout(payoutFirst.id, 'paid', {
+      onTransition: async () => { throw new Error('RB035_INTENTIONAL_AUDIT_FAILURE'); },
+    }),
+    'INTEGRATION_EXPECTED_AUDIT_FAILURE',
+  ).catch(async (error) => {
+    // The service deliberately propagates the callback's original error.
+    if (error instanceof Error && error.message.includes('expected rejection INTEGRATION_EXPECTED_AUDIT_FAILURE')) {
+      throw new Error('RB-035 integration assertion failed: audit failure should propagate unchanged');
+    }
+  });
+  const afterAuditFailure = await prisma.payout.findUnique({ where: { id: payoutFirst.id } });
+  const walletAfterAuditFailure = await prisma.wallet.findUnique({ where: { id: payoutWallet.id } });
+  assert(afterAuditFailure?.status === 'approved', 'audit failure must roll back the payout status');
+  assert(walletAfterAuditFailure?.balance === 50_000n, 'audit failure must roll back the wallet debit');
+  assert(await prisma.transaction.count({ where: { type: 'payout', refType: 'payout', refId: payoutFirst.id } }) === 0,
+    'audit failure must roll back the payout ledger transaction');
+
+  const payoutTransitions = await Promise.allSettled([
+    transitionPayout(payoutFirst.id, 'paid'),
+    transitionPayout(payoutFirst.id, 'paid'),
+  ]);
+  assert(payoutTransitions.filter((item) => item.status === 'fulfilled').length === 1, 'parallel payout completion must post exactly once');
+  assert(await prisma.payout.count({
+    where: { id: payoutFirst.id, status: 'paid' },
+  }) === 1, 'one final payout state must be paid');
+  assert(await prisma.transaction.count({
+    where: { type: 'payout', refType: 'payout', refId: payoutFirst.id },
+  }) === 1, 'parallel payout completion must create exactly one ledger transaction');
+  const walletAfterPaid = await prisma.wallet.findUnique({ where: { id: payoutWallet.id } });
+  assert(walletAfterPaid?.balance === 20_000n, 'successful payout must debit the partner wallet exactly once');
+
+  // The month close is a durable hash-sealed boundary; exact retries return
+  // the same evidence, and backdated writes are rejected after the seal.
+  const now = new Date();
+  const periodEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const periodStart = new Date(Date.UTC(periodEnd.getUTCFullYear(), periodEnd.getUTCMonth() - 1, 1));
+  const closeInput = {
+    vertical,
+    partnerId: closePartnerId,
+    periodStart,
+    periodEnd,
+    actorUserId: 'rb035-ci',
+  };
+  const firstClose = await closePartnerFinancePeriod(closeInput);
+  const closeRetry = await closePartnerFinancePeriod(closeInput);
+  assert(firstClose.id === closeRetry.id, 'repeated month close must return the same immutable snapshot');
+  assert(partnerFinanceSnapshotHash(firstClose.snapshot) === firstClose.snapshotHash, 'period close snapshot hash must validate');
+  await expectCode(
+    assertPartnerFinancePeriodOpen({
+      vertical, partnerId: closePartnerId,
+      at: new Date(periodStart.getTime() + 1_000),
+    }),
+    'PERIOD_CLOSED',
+  );
+
+  console.log('RB-035 PostgreSQL acceptance passed: rollback, parallel settlement retries, refund limits, payout idempotency, concurrent holds, payout rollback/deduplication and immutable month close.');
+}
+
+run().catch((error) => {
+  console.error('RB-035 PostgreSQL acceptance failed:', error instanceof Error ? error.message : 'unknown error');
+  process.exitCode = 1;
+}).finally(async () => {
+  await prisma.$disconnect();
+});
