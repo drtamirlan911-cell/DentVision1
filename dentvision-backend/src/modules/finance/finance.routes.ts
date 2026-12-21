@@ -503,10 +503,17 @@ financeRouter.post('/commission-rules', requirePermission('finance.manage'), asy
             policy: Object.fromEntries(Object.entries(previous).filter(([key]) => key !== 'history')),
           }].slice(-100)
         : priorHistory;
-      const nextSplitJson = {
+      const candidatePolicy = {
         ...canonicalPolicy,
         ...previous,
         ...incoming,
+      };
+      if (partnerVertical) {
+        const mergedValidation = validatePartnerEconomicsPolicyOverrides(candidatePolicy);
+        if (!mergedValidation.ok) throw new PartnerFinanceError('INVALID_REFERENCE', mergedValidation.error);
+      }
+      const nextSplitJson = {
+        ...candidatePolicy,
         economicsVersion: version,
         effectiveFrom: now.toISOString(),
         history,
@@ -537,6 +544,9 @@ financeRouter.post('/commission-rules', requirePermission('finance.manage'), asy
     });
     return res.status(201).json({ ok: true, data: rule } satisfies ApiResponse);
   } catch (error) {
+    if (error instanceof PartnerFinanceError && error.code === 'INVALID_REFERENCE') {
+      return res.status(400).json({ ok: false, error: error.message, code: error.code } satisfies ApiResponse);
+    }
     console.error('Commission rule error:', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Ошибка при создании правила комиссии' } satisfies ApiResponse);
   }
