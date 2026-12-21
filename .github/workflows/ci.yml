@@ -74,6 +74,8 @@ jobs:
           npm audit --json > security-audit/root-npm-audit.json || true
           (cd dentvision-backend && npm audit --json > ../security-audit/backend-npm-audit.json || true)
           node -e "for (const f of ['security-audit/root-npm-audit.json','security-audit/backend-npm-audit.json']) { try { const r=require('./'+f); console.log(f, JSON.stringify(r.metadata?.vulnerabilities || {})); } catch (e) { console.error(f, 'report unavailable:', e.message); } }"
+      - name: Test system-map AST analysis
+        run: npx tsx --test quality-scripts/system-map.test.ts
       - name: Generate system map
         run: npm run system-map --prefix dentvision-backend
       - name: Output generated system map for reconciliation
