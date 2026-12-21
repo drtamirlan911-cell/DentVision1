@@ -423,6 +423,7 @@ model PartnerWorkLocationService {
   @@index([laboratoryTestId])
   @@index([dentalLabServiceId])
   @@map("partner_work_location_services")
+  referrals Referral[]
 }
 
 /// A commercial relationship between two independent tenants.
