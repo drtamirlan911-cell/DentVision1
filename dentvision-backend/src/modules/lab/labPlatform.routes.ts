@@ -1070,7 +1070,7 @@ labPlatformRouter.get('/finance', async (req: AuthRequest, res) => {
 labPlatformRouter.post('/payouts', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !canLabManageFinance(membership.role) || !hasLabPermission(membership, 'billing.manage')) {
+    if (!membership || !hasLabPermission(membership, 'billing.manage')) {
       return res.status(403).json({ ok: false, error: 'Запрос выплаты требует эффективного права billing.manage в активной лаборатории' } satisfies ApiResponse);
     }
     const financeScope = await resolveDentalLabFinanceScope(req, membership);
@@ -1575,13 +1575,11 @@ labPlatformRouter.patch('/direct-orders/:id/status', async (req: AuthRequest, re
 labPlatformRouter.post('/direct-orders/:id/collect-payment', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !canLabManageFinance(membership.role) || !hasLabPermission(membership, 'billing.manage')) {
-      return res.status(403).json({ ok: false, error: 'Приём оплаты по прямым заказам требует финансовой роли и права billing.manage' } satisfies ApiResponse);
+    if (!membership || !hasLabPermission(membership, 'billing.manage')) {
+      return res.status(403).json({ ok: false, error: 'Приём оплаты по прямым заказам требует эффективного права billing.manage' } satisfies ApiResponse);
     }
-    const scope = resolveDentalLabDirectOrderReadScope({
-      role: membership.role, labId: membership.labId, userId: req.user!.id, branchIds: activeLabBranchIdsForRequest(req),
-    });
-    if (!scope) return res.status(403).json({ ok: false, error: 'Нет доступа к прямым заказам активного филиала' } satisfies ApiResponse);
+    const financeScope = await resolveDentalLabFinanceScope(req, membership);
+    if (!financeScope) return res.status(403).json({ ok: false, error: 'Нет доступа к финансовым операциям активного филиала' } satisfies ApiResponse);
     const orderId = String(req.params.id || '').trim();
     const paymentMethod = req.body?.paymentMethod === undefined ? 'cash' : req.body.paymentMethod;
     if (!orderId) return res.status(400).json({ ok: false, error: 'Укажите прямой заказ' } satisfies ApiResponse);
@@ -1591,7 +1589,13 @@ labPlatformRouter.post('/direct-orders/:id/collect-payment', async (req: AuthReq
 
     const outcome = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "dental_lab_direct_orders" WHERE "id"=${orderId} AND "labId"=${membership.labId} FOR UPDATE`;
-      const order = await tx.dentalLabDirectOrder.findFirst({ where: { id: orderId, ...(scope as any) } });
+      const order = await tx.dentalLabDirectOrder.findFirst({
+        where: {
+          id: orderId,
+          labId: membership.labId,
+          ...(financeScope.kind === 'branch' ? { branchId: financeScope.branchId } : {}),
+        },
+      });
       if (!order) return { kind: 'not_found' as const };
       if (order.paymentStatus === 'paid') return { kind: 'already_paid' as const };
       if (order.status === 'cancelled' || order.acceptedAmountMinor <= 0n) return { kind: 'not_collectable' as const };
