@@ -131,7 +131,7 @@ describe('partner finance reconciliation', () => {
       }];
     });
     prismaMock.payment.findMany.mockResolvedValue([
-      { id: 'payment-1', amount: 10000n, status: 'paid', sellerId: 'lab-1', createdAt },
+      { id: 'payment-1', amount: 10000n, status: 'paid', sellerId: 'lab-1', refId: 'order-1', createdAt },
     ]);
     prismaMock.payout.findMany.mockResolvedValue([
       { id: 'payout-1', amount: 3000n, status: 'paid', updatedAt: createdAt },
@@ -156,7 +156,7 @@ describe('partner finance reconciliation', () => {
   it('flags paid payout requests that have no corresponding payout ledger transaction', async () => {
     prismaMock.transaction.findMany.mockResolvedValue([]);
     prismaMock.payout.findMany.mockResolvedValue([
-      { id: 'payout-missing', amount: 5000n, updatedAt: new Date('2026-11-15T12:00:00.000Z') },
+      { id: 'payout-missing', amount: 5000n, status: 'paid', updatedAt: new Date('2026-11-15T12:00:00.000Z') },
     ]);
 
     const result = await reconcilePartnerFinance({
