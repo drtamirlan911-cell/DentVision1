@@ -456,7 +456,7 @@ financeRouter.post('/commission-rules', requirePermission('finance.manage'), asy
     const partnerPolicyOverrides = partnerVertical && splitJson != null
       ? validatePartnerEconomicsPolicyOverrides(splitJson)
       : null;
-    if (partnerPolicyOverrides && !partnerPolicyOverrides.ok) {
+    if (partnerPolicyOverrides && 'error' in partnerPolicyOverrides) {
       return res.status(400).json({ ok: false, error: partnerPolicyOverrides.error } satisfies ApiResponse);
     }
     const rule = await prisma.$transaction(async (tx) => {
@@ -509,7 +509,7 @@ financeRouter.post('/commission-rules', requirePermission('finance.manage'), asy
       };
       if (partnerVertical) {
         const mergedValidation = validatePartnerEconomicsPolicyOverrides(candidatePolicy);
-        if (!mergedValidation.ok) throw new PartnerFinanceError('INVALID_REFERENCE', mergedValidation.error);
+        if ('error' in mergedValidation) throw new PartnerFinanceError('INVALID_REFERENCE', mergedValidation.error);
       }
       const nextSplitJson = {
         ...candidatePolicy,
