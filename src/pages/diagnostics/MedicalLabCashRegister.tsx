@@ -40,7 +40,7 @@ export function MedicalLabCashRegister({ cacheScope }: Props) {
   const data = query.data;
   const rec = data?.reconciliation;
   const discrepancyCount = rec
-    ? rec.orphanPaymentCount + rec.duplicateReferenceCount + rec.amountMismatchCount + rec.invalidOrderAmountCount
+    ? rec.missingPaymentCount + rec.orphanPaymentCount + rec.duplicatePaymentLinkCount + rec.amountMismatchCount
     : 0;
 
   if (query.isPending) return <Card padding="lg"><Skeleton className="h-48" /></Card>;
@@ -65,7 +65,7 @@ export function MedicalLabCashRegister({ cacheScope }: Props) {
         <Card padding="md">
           <div className="flex items-center gap-2 text-xs text-txt-muted"><ArrowDownUp size={15} /> По ценам заказов</div>
           <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatMinor(rec.expectedPaidMinor)}</p>
-          <p className="mt-1 text-xs text-txt-muted">{rec.paidOrderCount} оплаченных заказов</p>
+          <p className="mt-1 text-xs text-txt-muted">{rec.settledOperationCount} расчётных операций</p>
         </Card>
         <Card padding="md">
           <div className="flex items-center gap-2 text-xs text-txt-muted"><Wallet size={15} /> Успешные платежи</div>
@@ -95,10 +95,10 @@ export function MedicalLabCashRegister({ cacheScope }: Props) {
         <Card padding="md" className="space-y-2">
           <h4 className="text-sm font-semibold text-txt-primary">Контроль сверки</h4>
           <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
-            <p className="text-txt-muted">Платёж без заказа лаборатории: <strong className="text-txt-primary">{rec.orphanPaymentCount}</strong></p>
-            <p className="text-txt-muted">Повторные оплаты одного заказа: <strong className="text-txt-primary">{rec.duplicateReferenceCount}</strong></p>
-            <p className="text-txt-muted">Сумма не совпадает со снимком заказа: <strong className="text-txt-primary">{rec.amountMismatchCount}</strong></p>
-            <p className="text-txt-muted">Некорректная цена в данных: <strong className="text-txt-primary">{rec.invalidOrderAmountCount}</strong></p>
+            <p className="text-txt-muted">Платёж без расчётной проводки: <strong className="text-txt-primary">{rec.orphanPaymentCount}</strong></p>
+            <p className="text-txt-muted">Повторная привязка платежа к расчётной операции: <strong className="text-txt-primary">{rec.duplicatePaymentLinkCount}</strong></p>
+            <p className="text-txt-muted">Сумма платежа не совпадает с проводкой: <strong className="text-txt-primary">{rec.amountMismatchCount}</strong></p>
+            <p className="text-txt-muted">Нет подтверждённой кассовой записи: <strong className="text-txt-primary">{rec.missingPaymentCount}</strong></p>
           </div>
           {!rec.complete && <p className="text-xs text-warning">Объём журнала превышает лимит выборки или область филиала слишком велика. Сверка неполная.</p>}
         </Card>
