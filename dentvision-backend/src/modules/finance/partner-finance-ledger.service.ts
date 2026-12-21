@@ -639,6 +639,21 @@ export async function closePartnerFinancePeriod(input: ClosePartnerFinancePeriod
       }
     }
 
+    // Freeze every writer that can alter the ledger or payout snapshot while
+    // the month is reconciled and sealed. Use the same wallet order as sale,
+    // refund and payout execution. The owner lock also serializes payout
+    // reservations which only touch the partner wallet.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'dentvision.partner-wallet:GATEWAY:system:KZT'}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`dentvision.partner-wallet:PARTNER:${input.partnerId}:KZT`}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'dentvision.partner-wallet:PLATFORM:system:KZT'}))`;
+    const partnerWallet = await tx.wallet.findUnique({
+      where: { ownerType_ownerId_currency: { ownerType: 'PARTNER', ownerId: input.partnerId, currency: 'KZT' } },
+      select: { id: true },
+    });
+    if (partnerWallet) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'wallet-funds:' + partnerWallet.id}))`;
+    }
+
     const rows = await getPartnerFinanceLedgerRows({
       vertical: input.vertical, partnerId: input.partnerId, branchId: input.branchId,
       from: input.periodStart, to: input.periodEnd,
