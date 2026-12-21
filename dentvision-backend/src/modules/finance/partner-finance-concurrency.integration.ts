@@ -164,6 +164,88 @@ async function run(): Promise<void> {
     'IDEMPOTENCY_CONFLICT',
   );
 
+  // Verify both other partner verticals use their own gateway receipt identity
+  // and commission policy, rather than accepting a payment from another domain.
+  const verticalFixtures = [
+    {
+      vertical: 'DIAGNOSTIC_3D' as const,
+      partnerId: `rb035-center-${runId}`,
+      operationId: `center-booking-${runId}`,
+      domain: 'diagnostics',
+      sellerType: 'DIAGNOSTIC_CENTER',
+      refType: 'diagnostic_booking',
+      expectedCommissionMinor: 70_000n,
+      expectedPartnerMinor: 930_000n,
+    },
+    {
+      vertical: 'DENTAL_LAB' as const,
+      partnerId: `rb035-dental-lab-${runId}`,
+      operationId: `dental-case-${runId}`,
+      domain: 'dental_lab',
+      sellerType: 'LABORATORY',
+      refType: 'dental_lab_order',
+      expectedCommissionMinor: 80_000n,
+      expectedPartnerMinor: 920_000n,
+    },
+  ];
+  for (const fixture of verticalFixtures) {
+    const sourcePayment = await prisma.payment.create({
+      data: {
+        provider: 'kaspi_qr',
+        externalId: `RB035-${fixture.vertical}-${runId}`,
+        amount: 1_000_000n,
+        currency: 'KZT',
+        status: 'pending',
+        refType: fixture.refType,
+        refId: fixture.operationId,
+        domain: fixture.domain,
+        sellerType: fixture.sellerType,
+        sellerId: fixture.partnerId,
+        meta: { acceptance: 'RB-035 per-vertical source payment fixture' },
+      },
+    });
+    const operationInput = {
+      vertical: fixture.vertical,
+      partnerId: fixture.partnerId,
+      grossMinor: 1_000_000n,
+      operationId: fixture.operationId,
+      paymentId: sourcePayment.id,
+      monthlyGmvMinor: 1_000_000n,
+    };
+    await prisma.$transaction(async (tx) => {
+      const claimed = await tx.payment.updateMany({
+        where: { id: sourcePayment.id, status: 'pending' },
+        data: { status: 'paid' },
+      });
+      assert(claimed.count === 1, `${fixture.vertical} receipt must be claimed exactly once`);
+      await recordPartnerEconomics(operationInput, tx);
+    });
+    const [retryA, retryB] = await Promise.all([
+      recordPartnerEconomics(operationInput),
+      recordPartnerEconomics(operationInput),
+    ]);
+    assert(retryA.id === retryB.id, `${fixture.vertical} parallel retries must resolve to one ledger transaction`);
+    const verticalReconciliation = await reconcilePartnerFinance({
+      vertical: fixture.vertical,
+      partnerId: fixture.partnerId,
+      from: currentMonthStart,
+      to: nextMonthStart,
+    });
+    assert(verticalReconciliation.checkedPayments === 1 && verticalReconciliation.discrepancyCount === 0,
+      `${fixture.vertical} receipt and partner ledger must reconcile`);
+    const verticalTransaction = await prisma.transaction.findUnique({
+      where: { id: retryA.id },
+      include: { ledgerEntries: { include: { wallet: true } } },
+    });
+    assert(verticalTransaction?.ledgerEntries.filter((entry) => entry.direction === 'credit'
+      && entry.wallet.ownerType === 'PLATFORM').reduce((sum, entry) => sum + entry.amount, 0n) === fixture.expectedCommissionMinor,
+      `${fixture.vertical} commission policy must apply to the source receipt`);
+    assert(verticalTransaction?.ledgerEntries.filter((entry) => entry.direction === 'credit'
+      && entry.wallet.ownerType === 'PARTNER' && entry.wallet.ownerId === fixture.partnerId)
+      .reduce((sum, entry) => sum + entry.amount, 0n) === fixture.expectedPartnerMinor,
+      `${fixture.vertical} partner share must credit the exact partner wallet`);
+  }
+
   // Distinct refund keys must still serialize cumulative allocation against
   // the same original operation; the combined amount may never exceed gross.
   const refundSourceOperationId = `refund-source-${runId}`;
