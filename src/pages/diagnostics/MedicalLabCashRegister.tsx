@@ -52,7 +52,7 @@ export function MedicalLabCashRegister({ cacheScope }: Props) {
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold text-txt-primary">Кассовый журнал подтверждённых оплат</h3>
+          <h3 className="text-sm font-semibold text-txt-primary">Оплаты заказов лаборатории</h3>
           <p className="mt-1 text-xs text-txt-muted">
             {data.scope.kind === 'branch' ? `Активный филиал · ${data.scope.branchId || '—'}` : 'Вся организация'}
             {' · '}{new Date(data.period.from).toLocaleDateString('ru-RU')} — {new Date(data.period.to).toLocaleDateString('ru-RU')}
