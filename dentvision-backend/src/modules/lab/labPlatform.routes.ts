@@ -963,7 +963,7 @@ labPlatformRouter.get('/dashboard', async (req: AuthRequest, res) => {
 labPlatformRouter.get('/finance', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !canLabReadFinance(membership.role) || !hasLabPermission(membership, 'billing.read')) {
+    if (!membership || !hasLabPermission(membership, 'billing.read')) {
       return res.status(403).json({ ok: false, error: 'Финансовая аналитика доступна только при эффективном праве billing.read в активной лаборатории' } satisfies ApiResponse);
     }
     const scope = await resolveDentalLabFinanceScope(req, membership, req.query.branchId);
@@ -1026,7 +1026,6 @@ labPlatformRouter.get('/finance', async (req: AuthRequest, res) => {
         wallet,
         availableBalanceMinor: available,
         canRequestPayout: scope.kind === 'organization'
-          && canLabManageFinance(membership.role)
           && hasLabPermission(membership, 'billing.manage'),
         payouts,
         directOrderCashRegister: {
@@ -1126,7 +1125,7 @@ async function resolveDentalLabFinanceBranchId(
 labPlatformRouter.get('/finance/ledger', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !canLabReadFinance(membership.role) || !hasLabPermission(membership, 'billing.read')) {
+    if (!membership || !hasLabPermission(membership, 'billing.read')) {
       return res.status(403).json({ ok: false, error: 'Финансовый журнал требует права billing.read организации зуботехнической лаборатории' } satisfies ApiResponse);
     }
     const scope = await resolveDentalLabFinanceScope(req, membership, req.query.branchId);
@@ -1165,8 +1164,8 @@ labPlatformRouter.get('/finance/ledger', async (req: AuthRequest, res) => {
 labPlatformRouter.post('/finance/refunds', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !canLabManageFinance(membership.role) || !hasLabPermission(membership, 'billing.manage')) {
-      return res.status(403).json({ ok: false, error: 'Возврат требует права billing.manage организации зуботехнической лаборатории' } satisfies ApiResponse);
+    if (!membership || !hasLabPermission(membership, 'billing.manage')) {
+      return res.status(403).json({ ok: false, error: 'Возврат требует права billing.manage в активном финансовом контексте лаборатории' } satisfies ApiResponse);
     }
     const scope = await resolveDentalLabFinanceScope(req, membership);
     if (!scope) return res.status(403).json({ ok: false, error: 'Для возврата выберите доступный филиал' } satisfies ApiResponse);
@@ -1208,7 +1207,7 @@ labPlatformRouter.post('/finance/refunds', async (req: AuthRequest, res) => {
 labPlatformRouter.get('/finance/period-closes', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !canLabReadFinance(membership.role) || !hasLabPermission(membership, 'billing.read')) {
+    if (!membership || !hasLabPermission(membership, 'billing.read')) {
       return res.status(403).json({ ok: false, error: 'История закрытия требует права billing.read' } satisfies ApiResponse);
     }
     const scope = await resolveDentalLabFinanceScope(req, membership, req.query.branchId);
@@ -1226,8 +1225,8 @@ labPlatformRouter.get('/finance/period-closes', async (req: AuthRequest, res) =>
 labPlatformRouter.post('/finance/period-closes', async (req: AuthRequest, res) => {
   try {
     const membership = await resolveLab(req);
-    if (!membership || !canLabManageFinance(membership.role) || !hasLabPermission(membership, 'billing.manage')) {
-      return res.status(403).json({ ok: false, error: 'Закрытие периода требует права billing.manage' } satisfies ApiResponse);
+    if (!membership || !hasLabPermission(membership, 'billing.manage')) {
+      return res.status(403).json({ ok: false, error: 'Закрытие периода требует права billing.manage в активном финансовом контексте лаборатории' } satisfies ApiResponse);
     }
     const scope = await resolveDentalLabFinanceScope(req, membership, req.body?.branchId);
     if (!scope) return res.status(403).json({ ok: false, error: 'Для закрытия выберите доступный филиал' } satisfies ApiResponse);
