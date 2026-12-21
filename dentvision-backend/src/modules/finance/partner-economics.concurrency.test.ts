@@ -18,7 +18,7 @@ const state = vi.hoisted(() => {
     },
   };
 
-  const db = {
+  const db: any = {
     $executeRaw: vi.fn(async () => 0),
     $transaction: vi.fn(async (callback: (tx: any) => Promise<unknown>) => callback(db)),
     payment: { findUnique: vi.fn(async ({ where }: any) => ({ amount: 1_000_000n, status: 'paid', sellerId: 'center-1', sellerType: 'DIAGNOSTIC_CENTER', domain: 'diagnostics', currency: 'KZT', refType: 'diagnostic_booking', refId: String(where.id).replace(/^payment-/, '') })) },
