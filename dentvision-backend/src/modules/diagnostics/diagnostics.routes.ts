@@ -32,13 +32,13 @@ import { parseDicomPart10Metadata } from './dicomMetadata.js';
 import { listSettlements, paySettlement, type SettlementOwnerType } from './settlement.service.js';
 import { getPartnerCashRegister, parsePartnerCashPaymentMethod, recordPartnerCashPayment } from './partnerCashRegister.service.js';
 import {
+  buildPartnerFinanceBranchBreakdown,
   closePartnerFinancePeriod,
   getPartnerFinanceLedgerRows,
   reconcilePartnerFinance,
   recordPartnerRefund,
   listPartnerFinancePeriodCloses,
   PartnerFinanceError,
-  type PartnerFinanceVertical,
 } from '../finance/partner-finance-ledger.service.js';
 import { resolveActivePartnerSettlementScope, resolveSettlementPaymentPublicError, settlementBelongsToActiveScope } from './settlementAccess.js';
 import { canManageDiagnosticCenterCatalogRoleKeys, canManageDiagnosticCenterTeamRoleKeys, resolveDiagnosticCenterTeamBranchId } from './diagnosticCenterTeamAccess.js';
@@ -1043,8 +1043,18 @@ diagnosticsRouter.get('/centers/:id/finance/ledger', async (req: AuthRequest, re
     if ((req.query.from && !from) || (req.query.to && !to) || (from && to && from >= to)) {
       return res.status(400).json({ ok: false, error: 'Некорректный период финансового журнала' } satisfies ApiResponse);
     }
-    const branchId = access.scope === 'branch' ? access.branchId : (typeof req.query.branchId === 'string' ? req.query.branchId : undefined);
-    if (access.scope === 'assigned') return res.status(403).json({ ok: false, error: 'Для финансового журнала нужен филиальный или организационный контекст' } satisfies ApiResponse);
+    const requestedBranchId = typeof req.query.branchId === 'string' ? req.query.branchId.trim() : '';
+    const branchId = access.scope === 'branch' ? access.branchId : requestedBranchId || undefined;
+    if (access.scope === 'assigned' || (access.scope === 'branch' && !branchId)) {
+      return res.status(403).json({ ok: false, error: 'Для финансового журнала нужен филиальный или организационный контекст' } satisfies ApiResponse);
+    }
+    if (access.scope === 'organization' && branchId) {
+      const branch = await prisma.branch.findFirst({
+        where: { id: branchId, organizationId: req.user!.organizationId, active: true },
+        select: { id: true },
+      });
+      if (!branch) return res.status(404).json({ ok: false, error: 'Филиал не принадлежит активному диагностическому центру' } satisfies ApiResponse);
+    }
     const filter = { vertical: 'DIAGNOSTIC_3D' as const, partnerId: centerId, branchId, from: from || undefined, to: to || undefined };
     const [rows, reconciliation] = await Promise.all([
       getPartnerFinanceLedgerRows(filter),
@@ -1060,6 +1070,9 @@ diagnosticsRouter.get('/centers/:id/finance/ledger', async (req: AuthRequest, re
           operationId: row.refId, meta: row.meta, createdAt: row.createdAt,
         })),
         reconciliation,
+        branchBreakdown: branchId ? [] : buildPartnerFinanceBranchBreakdown(rows.map((row) => ({
+          type: row.type, amount: BigInt(row.amount), meta: row.meta,
+        }))),
       },
     } satisfies ApiResponse);
   } catch (error) {
@@ -1130,7 +1143,18 @@ diagnosticsRouter.get('/centers/:id/finance/period-closes', async (req: AuthRequ
     if (!access || !hasCenterBookingFinanceReadAccess(access) || access.scope === 'assigned') {
       return res.status(403).json({ ok: false, error: 'История закрытия требует права billing.read' } satisfies ApiResponse);
     }
-    const branchId = access.scope === 'branch' ? access.branchId : (typeof req.query.branchId === 'string' ? req.query.branchId : undefined);
+    const requestedBranchId = typeof req.query.branchId === 'string' ? req.query.branchId.trim() : '';
+    const branchId = access.scope === 'branch' ? access.branchId : requestedBranchId || undefined;
+    if (access.scope === 'assigned' || (access.scope === 'branch' && !branchId)) {
+      return res.status(403).json({ ok: false, error: 'История закрытия требует филиального или организационного контекста' } satisfies ApiResponse);
+    }
+    if (access.scope === 'organization' && branchId) {
+      const branch = await prisma.branch.findFirst({
+        where: { id: branchId, organizationId: req.user!.organizationId, active: true },
+        select: { id: true },
+      });
+      if (!branch) return res.status(404).json({ ok: false, error: 'Филиал не принадлежит активному диагностическому центру' } satisfies ApiResponse);
+    }
     const closes = await listPartnerFinancePeriodCloses({ vertical: 'DIAGNOSTIC_3D', partnerId: centerId, branchId });
     return res.json({ ok: true, data: serializeBigInt(closes) } satisfies ApiResponse);
   } catch (error) {
@@ -1150,7 +1174,18 @@ diagnosticsRouter.post('/centers/:id/finance/period-closes', async (req: AuthReq
     const periodStart = parsePartnerFinanceDate(req.body?.periodStart);
     const periodEnd = parsePartnerFinanceDate(req.body?.periodEnd);
     if (!periodStart || !periodEnd) return res.status(400).json({ ok: false, error: 'Укажите начало и конец периода' } satisfies ApiResponse);
-    const branchId = access.scope === 'branch' ? access.branchId : null;
+    const requestedBranchId = typeof req.body?.branchId === 'string' ? req.body.branchId.trim() : '';
+    const branchId = access.scope === 'branch' ? access.branchId : requestedBranchId || null;
+    if (access.scope === 'assigned' || (access.scope === 'branch' && !branchId)) {
+      return res.status(403).json({ ok: false, error: 'Закрытие периода требует филиального или организационного контекста' } satisfies ApiResponse);
+    }
+    if (access.scope === 'organization' && branchId) {
+      const branch = await prisma.branch.findFirst({
+        where: { id: branchId, organizationId: req.user!.organizationId, active: true },
+        select: { id: true },
+      });
+      if (!branch) return res.status(404).json({ ok: false, error: 'Филиал не принадлежит активному диагностическому центру' } satisfies ApiResponse);
+    }
     const close = await prisma.$transaction(async (tx) => {
       const result = await closePartnerFinancePeriod({
         vertical: 'DIAGNOSTIC_3D', partnerId: centerId, branchId,
