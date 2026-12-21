@@ -353,6 +353,59 @@ export async function reconcilePartnerFinance(
     ? await db.payment.findMany({ where: { id: { in: paymentIds } }, select: { id: true, amount: true, status: true, sellerId: true, createdAt: true } })
     : [];
   const paymentsById = new Map(payments.map((payment) => [payment.id, payment]));
+  const refundSourceIds = [...new Set(rows
+    .filter((row) => row.type === 'partner_refund')
+    .map((row) => asMeta(row.meta).originalTransactionId)
+    .filter((id): id is string => typeof id === 'string' && id.length > 0))];
+  const refundSources = refundSourceIds.length
+    ? await db.transaction.findMany({
+        where: { id: { in: refundSourceIds }, type: 'partner_economics', refType: input.vertical },
+        select: { id: true, meta: true, refId: true },
+      })
+    : [];
+  const refundSourcesById = new Map(refundSources.map((row) => [row.id, row]));
+
+  // Payout rows are organization-level. A branch report must not allocate an
+  // organization-wide payout to whichever branch happens to be active.
+  const payoutRows = !input.branchId
+    ? await db.payout.findMany({
+        where: {
+          status: 'paid',
+          wallet: { ownerType: 'PARTNER', ownerId: input.partnerId },
+          ...(input.from || input.to ? {
+            updatedAt: {
+              ...(input.from ? { gte: input.from } : {}),
+              ...(input.to ? { lt: input.to } : {}),
+            },
+          } : {}),
+        },
+        select: { id: true, amount: true, updatedAt: true },
+        orderBy: { updatedAt: 'asc' },
+        take: 1000,
+      })
+    : [];
+  const payoutIds = payoutRows.map((row) => row.id);
+  const payoutTransactions = payoutIds.length
+    ? await db.transaction.findMany({
+        where: {
+          type: 'payout',
+          refType: 'payout',
+          refId: { in: payoutIds },
+          ...(input.from || input.to ? {
+            createdAt: {
+              ...(input.from ? { gte: input.from } : {}),
+              ...(input.to ? { lt: input.to } : {}),
+            },
+          } : {}),
+        },
+        include: {
+          ledgerEntries: {
+            include: { wallet: { select: { ownerType: true, ownerId: true } } },
+          },
+        },
+      })
+    : [];
+  const payoutTransactionById = new Map(payoutTransactions.map((row) => [row.refId, row]));
   const discrepancies: Array<{ transactionId: string; code: string; message: string }> = [];
 
   for (const row of rows) {
@@ -382,7 +435,17 @@ export async function reconcilePartnerFinance(
       }
     } else {
       const originalId = typeof meta.originalTransactionId === 'string' ? meta.originalTransactionId : '';
-      if (!originalId) discrepancies.push({ transactionId: row.id, code: 'REFUND_SOURCE_MISSING', message: 'Возврат не содержит ссылку на исходную операцию' });
+      if (!originalId) {
+        discrepancies.push({ transactionId: row.id, code: 'REFUND_SOURCE_MISSING', message: 'Возврат не содержит ссылку на исходную операцию' });
+      } else {
+        const source = refundSourcesById.get(originalId);
+        const sourceMeta = asMeta(source?.meta);
+        if (!source) {
+          discrepancies.push({ transactionId: row.id, code: 'REFUND_SOURCE_NOT_FOUND', message: 'Исходная операция возврата не найдена' });
+        } else if (sourceMeta.partnerId !== input.partnerId || source.refId !== row.refId) {
+          discrepancies.push({ transactionId: row.id, code: 'REFUND_SOURCE_PARTNER_MISMATCH', message: 'Возврат ссылается на операцию другого партнёра или заказа' });
+        }
+      }
       const commission = readMinor(meta.commissionReversalMinor, 'commissionReversalMinor');
       const partnerNet = readMinor(meta.partnerRevenueReversalMinor, 'partnerRevenueReversalMinor');
       if (commission + partnerNet !== BigInt(row.amount)) {
@@ -390,9 +453,45 @@ export async function reconcilePartnerFinance(
       }
     }
   }
+  let payoutMinor = 0n;
+  let checkedPayouts = 0;
+  for (const payout of payoutRows) {
+    // If a report has a date window, only reconcile payouts whose paid ledger
+    // transaction falls in that exact window.
+    const transaction = payoutTransactionById.get(payout.id);
+    if (!transaction) {
+      const payoutDate = payout.updatedAt;
+      if ((input.from && (!payoutDate || payoutDate < input.from))
+        || (input.to && (!payoutDate || payoutDate >= input.to))) continue;
+      discrepancies.push({ transactionId: payout.id, code: 'PAYOUT_LEDGER_MISSING', message: 'Выплаченная заявка не имеет бухгалтерской проводки' });
+      checkedPayouts += 1;
+      continue;
+    }
+    const expected = BigInt(payout.amount);
+    payoutMinor += expected;
+    checkedPayouts += 1;
+    if (BigInt(transaction.amount) !== expected) {
+      discrepancies.push({ transactionId: transaction.id, code: 'PAYOUT_AMOUNT_MISMATCH', message: 'Сумма проводки выплаты не совпадает с заявкой' });
+    }
+    const debits = transaction.ledgerEntries.filter((entry) => entry.direction === 'debit');
+    const credits = transaction.ledgerEntries.filter((entry) => entry.direction === 'credit');
+    const partnerDebit = debits.filter((entry) => entry.wallet.ownerType === 'PARTNER' && entry.wallet.ownerId === input.partnerId)
+      .reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
+    const gatewayCredit = credits.filter((entry) => entry.wallet.ownerType === 'GATEWAY' && entry.wallet.ownerId === 'system')
+      .reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
+    if (partnerDebit !== expected || gatewayCredit !== expected) {
+      discrepancies.push({ transactionId: transaction.id, code: 'PAYOUT_LEDGER_UNBALANCED', message: 'Дебет кошелька партнёра и кредит шлюза не совпадают с суммой выплаты' });
+    }
+  }
+  if (payoutRows.length >= 1000) {
+    discrepancies.push({ transactionId: 'partner-payouts', code: 'PAYOUT_RECONCILIATION_LIMIT', message: 'Достигнут лимит выборки выплат; сверка может быть неполной' });
+  }
+
   return {
     checkedTransactions: rows.length,
     checkedPayments: payments.length,
+    checkedPayouts,
+    payoutMinor: payoutMinor.toString(),
     discrepancies,
     discrepancyCount: discrepancies.length,
     ledgerGrossMinor: rows.filter((row) => row.type === 'partner_economics').reduce((sum, row) => sum + BigInt(row.amount), 0n).toString(),
