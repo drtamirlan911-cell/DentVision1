@@ -189,10 +189,23 @@ describe('partner economics operation idempotency', () => {
       .toBeLessThan(tx.transaction.findFirst.mock.invocationCallOrder[0]);
   });
 
+  it('requires a source payment id for every new partner credit', async () => {
+    const tx = {
+      $executeRaw: vi.fn(async () => undefined),
+      transaction: { findFirst: vi.fn(async () => null), create: vi.fn() },
+      payment: { findUnique: vi.fn() },
+    } as any;
+
+    await expect(recordPartnerEconomics({ ...input, paymentId: undefined }, tx))
+      .rejects.toMatchObject({ code: 'INVALID_OPERATION' });
+    expect(tx.payment.findUnique).not.toHaveBeenCalled();
+    expect(tx.transaction.create).not.toHaveBeenCalled();
+  });
+
   it('refuses partner credit when the source payment is not paid', async () => {
     const tx = {
       $executeRaw: vi.fn(async () => undefined),
-      transaction: { findFirst: vi.fn(async () => null) },
+      transaction: { findFirst: vi.fn(async () => null), create: vi.fn() },
       payment: {
         findUnique: vi.fn(async () => ({
           amount: 100_000n,
@@ -210,7 +223,7 @@ describe('partner economics operation idempotency', () => {
     await expect(recordPartnerEconomics(input, tx))
       .rejects.toMatchObject({ code: 'INVALID_OPERATION' });
     expect(tx.payment.findUnique).toHaveBeenCalledOnce();
-    expect(tx.transaction.create).toBeUndefined();
+    expect(tx.transaction.create).not.toHaveBeenCalled();
   });
 
   it('refuses partner credit when a paid source payment has the wrong owner or amount', async () => {
