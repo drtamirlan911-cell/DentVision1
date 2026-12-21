@@ -77,18 +77,28 @@ Two counts are deliberately separate:
 
 This distinction prevents a reused router from being mistaken for either a new handler or a missing endpoint.
 
-### 4. Client path-shape matching
+### 4. Client API contract matching
 
-The analyzer scans TypeScript/JavaScript web source and Kotlin/Java Android production source for \`/api/...\` string paths and template paths. It normalizes slash separators and compares path segments. A server parameter such as \`:id\` is treated as a wildcard; a client template segment is also treated as dynamic.
+The analyzer now reads request call sites rather than collecting every string that happens to contain `/api`. It extracts the HTTP method and URL path from:
 
-The result has four meanings:
+- web `apiRequest` and `apiRequestOptional` calls;
+- direct `fetch`, method-style clients such as `api.get(...)`, and the supplier API wrapper;
+- module-local `request(path, init)` helpers when the helper builds its URL from a `BASE` constant, such as the dental-lab and medical-lab API modules;
+- Android Retrofit annotations such as `@GET`, `@POST`, `@PATCH` and `@DELETE`.
 
-- \`STATIC_PATH_MATCH\`: a literal client path has the same normalized segment shape.
-- \`DYNAMIC_TEMPLATE_MATCH\`: a client or server path contains a dynamic segment and the path shape is compatible.
-- \`NO_STATIC_MATCH\`: no compatible static path string was found in the scanned web/Android source.
-- \`DYNAMIC_SERVER_PATH\`: the server path itself is computed or unsupported by the static parser.
+The local base-prefix resolver recognizes a URL such as `const BASE = `${API_URL}/api/lab-orders/platform`` and combines it with relative calls such as `request('/orders')`. Android Retrofit paths such as `@GET("api/diagnostics/referrals")` are normalized to the same `/api/...` route shape.
 
-These labels do not compare HTTP verbs, do not validate authorization and do not prove an HTTP request is executed. A route with no static match is a review candidate, not “dead code”.
+Path comparison treats server `:id` segments, client template expressions and Retrofit `{id}` placeholders as dynamic parameters. HTTP methods are compared separately from path shape.
+
+The resulting statuses are:
+
+- `STATIC_METHOD_MATCH`: a literal client path and HTTP method match the server route.
+- `DYNAMIC_METHOD_MATCH`: the method matches and the compatible path contains a dynamic parameter/template.
+- `PATH_METHOD_MISMATCH`: the path shape is used by the client, but only with a different HTTP method.
+- `NO_CLIENT_CONTRACT_MATCH`: no compatible path/method request was found in the scanned web or Android source.
+- `DYNAMIC_SERVER_PATH`: the server path is computed or unsupported by the static route parser.
+
+These findings still do not prove the UI route is reachable, authorization is correct or the request succeeds at runtime. A path/method mismatch or missing client contract is a review candidate, not proof of dead code. External webhooks, partner integrations, generated clients and other server-to-server consumers remain possible.
 
 ### 5. Unmounted router candidates
 
