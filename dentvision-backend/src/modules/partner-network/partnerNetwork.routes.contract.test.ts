@@ -74,6 +74,15 @@ describe('partner network architecture contracts', () => {
     expect(connectionRoutes).toContain("decision === 'ACCEPT' ? 'ACTIVE' : 'REJECTED'");
   });
 
+  it('returns scope choices only inside an existing authorized clinic-partner connection', () => {
+    expect(connectionRoutes).toContain("get('/:id/scope-options'");
+    expect(connectionRoutes).toContain("actorCanAccessConnection(req.user!.id, organizationId, connection, 'staff.read')");
+    expect(connectionRoutes).toContain('organizationId: connection.clinicOrganizationId, active: true');
+    expect(connectionRoutes).toContain("publicationStatus: 'VERIFIED'");
+    expect(connectionRoutes).toContain("hostApprovalStatus: { in: ['NOT_REQUIRED', 'APPROVED'] }");
+    expect(connectionRoutes).toContain('partnerLocations: partnerLocations.map');
+  });
+
   it('requires the other organization to approve changes to branch/location/service scopes', () => {
     expect(connectionRoutes).toContain("post('/:id/scopes/propose'");
     expect(connectionRoutes).toContain("post('/:id/scopes/:proposalId/decision'");
