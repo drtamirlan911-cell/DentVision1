@@ -108,6 +108,22 @@ export interface LabPlatformFinance {
   availableBalanceMinor: string;
   canRequestPayout: boolean;
   payouts: LabPlatformPayout[];
+  directOrderCashRegister: {
+    expectedPaidMinor: string;
+    recordedPaidMinor: string;
+    differenceMinor: string;
+    paidOrderCount: number;
+    paymentCount: number;
+    missingPaymentCount: number;
+    orphanPaymentCount: number;
+    duplicateReferenceCount: number;
+    amountMismatchCount: number;
+    complete: boolean;
+    totalPaidOrders: number;
+    totalPaymentRows: number;
+    byMethod: Record<'cash' | 'card' | 'other', { count: number; amountMinor: string }>;
+    records: Array<{ id: string; orderId: string | null; method: string; amountMinor: string; createdAt: string }>;
+  };
   economics: {
     period: { from: string | null; to: string | null };
     totals: {
