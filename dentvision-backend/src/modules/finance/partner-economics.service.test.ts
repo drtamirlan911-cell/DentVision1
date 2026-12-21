@@ -161,6 +161,52 @@ describe('monthly partner GMV after refunds', () => {
   });
 });
 
+describe('partner economics operation idempotency', () => {
+  const input = {
+    vertical: 'MEDICAL_ANALYSIS' as const,
+    partnerId: 'lab-1',
+    grossMinor: 100_000n,
+    operationId: 'order-retry-1',
+    paymentId: 'payment-retry-1',
+  };
+
+  it('takes an operation lock before looking up and returning the committed operation', async () => {
+    const existing = {
+      id: 'economics-existing',
+      amount: 100_000n,
+      meta: { partnerId: 'lab-1', vertical: 'MEDICAL_ANALYSIS', branchId: null, paymentId: 'payment-retry-1' },
+    };
+    const tx = {
+      $executeRaw: vi.fn(async () => undefined),
+      transaction: { findFirst: vi.fn(async () => existing) },
+    } as any;
+
+    const result = await recordPartnerEconomics(input, tx);
+
+    expect(result).toBe(existing);
+    expect(tx.$executeRaw).toHaveBeenCalledOnce();
+    expect(tx.$executeRaw.mock.invocationCallOrder[0])
+      .toBeLessThan(tx.transaction.findFirst.mock.invocationCallOrder[0]);
+  });
+
+  it('rejects reuse of an operation id with a different amount or owner', async () => {
+    const existing = {
+      id: 'economics-existing',
+      amount: 100_000n,
+      meta: { partnerId: 'lab-1', vertical: 'MEDICAL_ANALYSIS', branchId: null, paymentId: 'payment-retry-1' },
+    };
+    const tx = {
+      $executeRaw: vi.fn(async () => undefined),
+      transaction: { findFirst: vi.fn(async () => existing) },
+    } as any;
+
+    await expect(recordPartnerEconomics({ ...input, grossMinor: 110_000n }, tx))
+      .rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+    await expect(recordPartnerEconomics({ ...input, partnerId: 'lab-other' }, tx))
+      .rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+  });
+});
+
 describe('dental laboratory monthly GMV tier resolution at settlement', () => {
   it('includes the current case before selecting its commission tier', async () => {
     const tx = {
