@@ -28,7 +28,9 @@ describe('clinic referral partner-network assignment contract', () => {
   });
 
   it('requires explicit connection, published work location and selected service mapping', () => {
-    expect(access).toContain('PARTNER_NETWORK_ASSIGNMENT_REQUIRED');
+    expect(access).toContain('PARTNER_ASSIGNMENT_INCOMPLETE');
+    expect(access).toContain('PARTNER_LOCATION_SELECTION_REQUIRED');
+    expect(access).toContain('explicitAssignmentCount === 0');
     expect(access).toContain('partnerConnectionId');
     expect(access).toContain('partnerWorkLocationId');
     expect(access).toContain('partnerServiceMappingId');
@@ -48,8 +50,8 @@ describe('clinic referral partner-network assignment contract', () => {
     expect(access).toContain("connection.status !== 'ACTIVE'");
     expect(access).toContain('connection.clinicOrganizationId !== clinicOrganization.id');
     expect(access).toContain('connection.partnerOrganizationId !== partnerOrganization.id');
-    expect(access).toContain('scope.clinicBranchId === clinicBranchId');
-    expect(access).toContain('scope.partnerWorkLocationId === locationId');
+    expect(access).toContain('scope.clinicBranchId === value.clinicBranchId');
+    expect(access).toContain('scope.partnerWorkLocationId === value.locationId');
     expect(access).toContain('scope.serviceCategories');
     expect(access).toContain('PARTNER_CONNECTION_SCOPE_DENIED');
   });
