@@ -303,6 +303,12 @@ export function PartnerLocationsTab({ organizationId }: { organizationId: string
     onError: (error: any) => setMessage(error?.message || 'Не удалось отправить точку на проверку.'),
   })
 
+  const hostRequestMutation = useMutation({
+    mutationFn: (id: string) => api.requestPartnerLocationHostApproval(id),
+    onSuccess: () => { setMessage('Запрос на размещение повторно отправлен клинике.'); refresh() },
+    onError: (error: any) => setMessage(error?.message || 'Не удалось повторно запросить согласие клиники.'),
+  })
+
   const archiveMutation = useMutation({
     mutationFn: (id: string) => api.archivePartnerWorkLocation(id),
     onSuccess: () => { setMessage('Рабочая точка архивирована и больше не отображается в каталоге.'); refresh() },
@@ -468,6 +474,11 @@ export function PartnerLocationsTab({ organizationId }: { organizationId: string
                 {location.publicationStatus !== 'VERIFIED' && location.publicationStatus !== 'PENDING_REVIEW' && (
                   <button type="button" disabled={submitMutation.isPending || (location.locationType === 'HOSTED_AT_CLINIC' && location.hostApprovalStatus !== 'APPROVED')} onClick={() => submitMutation.mutate(location.id)} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-bdr-subtle px-3 text-xs font-medium text-txt-primary disabled:opacity-40">
                     <CheckCircle2 size={14} />Отправить на проверку
+                  </button>
+                )}
+                {location.locationType === 'HOSTED_AT_CLINIC' && location.hostApprovalStatus === 'REJECTED' && (
+                  <button type="button" disabled={hostRequestMutation.isPending} onClick={() => hostRequestMutation.mutate(location.id)} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-bdr-subtle px-3 text-xs font-medium text-txt-primary disabled:opacity-40">
+                    <CheckCircle2 size={14} />Запросить согласие повторно
                   </button>
                 )}
                 {location.publicationStatus === 'PENDING_REVIEW' && <span className="inline-flex items-center gap-1 text-xs text-amber-400"><Clock3 size={14} />Ожидает проверки DentVision</span>}
