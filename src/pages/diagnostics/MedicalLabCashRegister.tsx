@@ -65,12 +65,12 @@ export function MedicalLabCashRegister({ cacheScope }: Props) {
         <Card padding="md">
           <div className="flex items-center gap-2 text-xs text-txt-muted"><ArrowDownUp size={15} /> По проведённым начислениям</div>
           <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatMinor(rec.expectedPaidMinor)}</p>
-          <p className="mt-1 text-xs text-txt-muted">{rec.settledOperationCount} расчётных операций</p>
+          <p className="mt-1 text-xs text-txt-muted">{rec.totalSettledOperations} расчётных операций</p>
         </Card>
         <Card padding="md">
           <div className="flex items-center gap-2 text-xs text-txt-muted"><Wallet size={15} /> Успешные платежи</div>
           <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatMinor(rec.recordedPaidMinor)}</p>
-          <p className="mt-1 text-xs text-txt-muted">{rec.paymentCount} записей</p>
+          <p className="mt-1 text-xs text-txt-muted">{rec.totalPaymentRows} записей</p>
         </Card>
         <Card padding="md">
           <div className="flex items-center gap-2 text-xs text-txt-muted"><ReceiptText size={15} /> Разница</div>
@@ -91,7 +91,7 @@ export function MedicalLabCashRegister({ cacheScope }: Props) {
         ))}
       </div>
 
-      {(discrepancyCount > 0 || !rec.complete) && (
+      {(discrepancyCount > 0 || !rec.complete || rec.differenceMinor !== '0') && (
         <Card padding="md" className="space-y-2">
           <h4 className="text-sm font-semibold text-txt-primary">Контроль сверки</h4>
           <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
