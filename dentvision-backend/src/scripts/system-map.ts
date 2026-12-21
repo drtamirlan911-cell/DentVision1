@@ -498,7 +498,8 @@ function collectMountedRoutes(
     router: router.routerName,
     mountId,
     dynamicPath: route.dynamicPath,
-    clientStatus: 'NO_STATIC_MATCH' as const,
+    clientStatus: 'NO_CLIENT_CONTRACT_MATCH' as const,
+    clientMethods: [],
   }));
 
   for (const nested of registry.nestedMounts(router.filePath, router.routerName)) {
