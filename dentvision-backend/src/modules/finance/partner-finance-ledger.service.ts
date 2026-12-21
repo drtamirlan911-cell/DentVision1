@@ -144,6 +144,7 @@ export async function recordPartnerRefund(input: PartnerRefundInput, db: Db = pr
       const meta = asMeta(existing.meta);
       if (existing.type !== 'partner_refund' || meta.idempotencyKey !== idempotencyKey
         || meta.partnerId !== input.partnerId || meta.operationId !== input.operationId
+        || meta.reason !== reason || meta.externalReference !== externalReference
         || existing.amount !== input.amountMinor || existing.refType !== input.vertical) {
         throw new PartnerFinanceError('IDEMPOTENCY_CONFLICT', 'Ключ идемпотентности уже использован для другой операции');
       }
@@ -206,10 +207,11 @@ export async function recordPartnerRefund(input: PartnerRefundInput, db: Db = pr
     }
 
     const wallets = [
+      // Match recordPartnerEconomics lock order exactly: gateway, partner, platform.
+      { id: gatewayEntry.wallet.id, key: 'dentvision.partner-wallet:GATEWAY:system:KZT' },
       { id: partnerEntry.wallet.id, key: `dentvision.partner-wallet:PARTNER:${input.partnerId}:KZT` },
       { id: platformEntry.wallet.id, key: 'dentvision.partner-wallet:PLATFORM:system:KZT' },
-      { id: gatewayEntry.wallet.id, key: 'dentvision.partner-wallet:GATEWAY:system:KZT' },
-    ].sort((a, b) => a.id.localeCompare(b.id));
+    ];
     // First use the same ordering as partner-economics writes, then reserve the
     // partner wallet against simultaneous payout requests/transitions.
     for (const wallet of wallets) {
