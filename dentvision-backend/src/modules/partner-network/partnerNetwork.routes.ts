@@ -425,12 +425,8 @@ partnerNetworkRouter.get('/directory', async (req: AuthRequest, res) => {
     if (partnerType === 'MEDICAL_LAB' || partnerType === 'DENTAL_LAB') {
       results = results.filter(({ row }) => {
         if (row.organization.type !== 'LABORATORY') return false;
-        const settings = row.organization.settings && typeof row.organization.settings === 'object'
-          ? row.organization.settings as Record<string, unknown>
-          : {};
-        const vertical = String(settings.laboratoryType || settings.selfServiceType || '').toUpperCase();
-        const isDental = vertical.includes('DENTAL');
-        return partnerType === 'DENTAL_LAB' ? isDental : !isDental;
+        const vertical = partnerServiceVerticalForOrganization(row.organization);
+        return vertical === partnerType;
       });
     }
     if (radiusKm !== null && latitude !== null && longitude !== null) {
@@ -718,6 +714,10 @@ partnerNetworkRouter.patch('/locations/:id', async (req: AuthRequest, res) => {
         ...parsed.data,
         // Any public profile change must be reviewed again before discovery.
         publicationStatus: 'DRAFT',
+        ...(current.locationType === 'HOSTED_AT_CLINIC'
+          && ['city', 'address', 'latitude', 'longitude'].some((key) => Object.prototype.hasOwnProperty.call(parsed.data, key))
+          ? { hostApprovalStatus: 'PENDING' }
+          : {}),
         reviewedAt: null,
         reviewedByUserId: null,
       } as any,
@@ -734,7 +734,11 @@ partnerNetworkRouter.post('/locations/:id/submit', async (req: AuthRequest, res)
   try {
     const current = await prisma.partnerWorkLocation.findFirst({
       where: { id: String(req.params.id), archivedAt: null },
-      include: { branch: { select: { id: true, active: true, organizationId: true } } },
+      include: {
+        branch: { select: { id: true, active: true, organizationId: true } },
+        hostOrganization: { select: { id: true, archivedAt: true } },
+        hostBranch: { select: { id: true, active: true, organizationId: true } },
+      },
     });
     if (!current) return res.status(404).json({ ok: false, error: 'Рабочая точка не найдена' } satisfies ApiResponse);
     const access = await authorizeLocationOwner(req.user!.id, current.id, 'staff.write');
@@ -743,8 +747,13 @@ partnerNetworkRouter.post('/locations/:id/submit', async (req: AuthRequest, res)
     if (current.locationType === 'OWN_BRANCH' && (!current.branch?.active || current.branch.organizationId !== current.organizationId)) {
       return res.status(409).json({ ok: false, error: 'Собственный филиал должен быть активным и принадлежать этой организации' } satisfies ApiResponse);
     }
-    if (current.locationType === 'HOSTED_AT_CLINIC' && current.hostApprovalStatus !== 'APPROVED') {
-      return res.status(409).json({ ok: false, error: 'Сначала получите подтверждение клиники, на территории которой работает партнёр', code: 'HOST_APPROVAL_REQUIRED' } satisfies ApiResponse);
+    if (current.locationType === 'HOSTED_AT_CLINIC' && (
+      current.hostApprovalStatus !== 'APPROVED'
+      || !current.hostOrganization
+      || Boolean(current.hostOrganization.archivedAt)
+      || Boolean(current.hostBranchId && (!current.hostBranch?.active || current.hostBranch.organizationId !== current.hostOrganizationId))
+    )) {
+      return res.status(409).json({ ok: false, error: 'Сначала получите подтверждение действующей клиники и её активного филиала', code: 'HOST_APPROVAL_REQUIRED' } satisfies ApiResponse);
     }
     const updated = await prisma.partnerWorkLocation.update({
       where: { id: current.id },
@@ -785,8 +794,8 @@ partnerNetworkRouter.post('/locations/:id/review', requirePlatformOps, async (re
 
 partnerNetworkRouter.post('/locations/:id/host-decision', async (req: AuthRequest, res) => {
   const decision = String(req.body?.decision || '').trim().toUpperCase();
-  if (!['APPROVE', 'REJECT'].includes(decision)) {
-    return res.status(400).json({ ok: false, error: 'decision должен быть APPROVE или REJECT' } satisfies ApiResponse);
+  if (!['APPROVE', 'REJECT', 'REVOKE'].includes(decision)) {
+    return res.status(400).json({ ok: false, error: 'decision должен быть APPROVE, REJECT или REVOKE' } satisfies ApiResponse);
   }
   try {
     const current = await prisma.partnerWorkLocation.findFirst({
@@ -798,16 +807,70 @@ partnerNetworkRouter.post('/locations/:id/host-decision', async (req: AuthReques
     }
     const authorized = await authorizeHostDecision(req.user!.id, current.hostOrganizationId!);
     if (!authorized) return res.status(403).json({ ok: false, error: 'Подтвердить размещение может только владелец или администратор принимающей клиники' } satisfies ApiResponse);
-    if (current.hostApprovalStatus !== 'PENDING') return res.status(409).json({ ok: false, error: 'Запрос уже обработан клиникой' } satisfies ApiResponse);
+    if (decision === 'REVOKE' ? current.hostApprovalStatus !== 'APPROVED' : current.hostApprovalStatus !== 'PENDING') {
+      return res.status(409).json({ ok: false, error: decision === 'REVOKE' ? 'Отозвать можно только действующее согласие' : 'Запрос уже обработан клиникой' } satisfies ApiResponse);
+    }
     const updated = await prisma.partnerWorkLocation.update({
       where: { id: current.id },
-      data: { hostApprovalStatus: decision === 'APPROVE' ? 'APPROVED' : 'REJECTED' },
+      data: {
+        hostApprovalStatus: decision === 'APPROVE' ? 'APPROVED' : 'REJECTED',
+        ...(decision === 'REVOKE' ? { publicationStatus: 'SUSPENDED' } : {}),
+      },
     });
-    await auditFromReq(req, { action: decision === 'APPROVE' ? 'partner_work_location.host_approved' : 'partner_work_location.host_rejected', entity: 'partner_work_location', entityId: updated.id, details: { hostOrganizationId: current.hostOrganizationId } });
+    await auditFromReq(req, {
+      action: decision === 'APPROVE' ? 'partner_work_location.host_approved' : decision === 'REJECT' ? 'partner_work_location.host_rejected' : 'partner_work_location.host_revoked',
+      entity: 'partner_work_location',
+      entityId: updated.id,
+      details: { hostOrganizationId: current.hostOrganizationId },
+    });
     return res.json({ ok: true, data: updated } satisfies ApiResponse);
   } catch (error) {
     console.error('[partner-network] host decision', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось обработать запрос на размещение' } satisfies ApiResponse);
+  }
+});
+
+// Host clinic controls the consent to operate a partner work point on its premises.
+partnerNetworkRouter.get('/host-requests', async (req: AuthRequest, res) => {
+  const organizationId = String(req.query.organizationId || '').trim();
+  if (!organizationId) return res.status(400).json({ ok: false, error: 'organizationId обязателен' } satisfies ApiResponse);
+  try {
+    const access = await authorizeOrganization(req.user!.id, organizationId, 'staff.read', ['CLINIC']);
+    if (!access.organization) return res.status(404).json({ ok: false, error: 'Клиника не найдена' } satisfies ApiResponse);
+    if (!access.allowed && req.user?.role !== 'SUPERADMIN') {
+      return res.status(403).json({ ok: false, error: 'Нет права staff.read в этой клинике' } satisfies ApiResponse);
+    }
+    const rows = await prisma.partnerWorkLocation.findMany({
+      where: {
+        hostOrganizationId: organizationId,
+        locationType: 'HOSTED_AT_CLINIC',
+        archivedAt: null,
+      },
+      include: {
+        organization: { select: { id: true, name: true, type: true, logo: true } },
+        hostBranch: { select: { id: true, name: true, city: true, active: true } },
+      },
+      orderBy: [{ hostApprovalStatus: 'asc' }, { updatedAt: 'desc' }],
+      take: 200,
+    });
+    return res.json({
+      ok: true,
+      data: rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        city: row.city,
+        address: row.address,
+        serviceCategories: row.serviceCategories,
+        serviceModes: row.serviceModes,
+        hostApprovalStatus: row.hostApprovalStatus,
+        publicationStatus: row.publicationStatus,
+        hostBranch: row.hostBranch,
+        partner: row.organization,
+      })),
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[partner-network] host requests list', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить запросы на размещение' } satisfies ApiResponse);
   }
 });
 
