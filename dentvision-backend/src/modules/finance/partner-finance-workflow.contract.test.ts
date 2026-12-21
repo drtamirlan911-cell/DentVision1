@@ -29,7 +29,7 @@ function between(source: string, startMarker: string, endMarker: string): string
 
 describe('partner payout, cashier and reconciliation boundaries', () => {
   it('commits payout state, double-entry ledger and audit through one transaction callback', () => {
-    const route = between(financeRoutes, "financeRouter.post('/payouts/:id/status'", '// ─── Platform operating expenses');
+    const route = between(financeRoutes, "financeRouter.post('/payouts/:id/status'", '\n});');
     expect(route).toContain("onTransition: (tx) => auditFromReq(req,");
     expect(route).toContain('}, tx)');
     expect(route).not.toContain('await auditFromReq(req');
