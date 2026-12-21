@@ -846,7 +846,7 @@ financeRouter.post('/partners/:vertical/:partnerId/period-closes', requirePermis
     return res.status(201).json({ ok: true, data: serializeBigInt(close) } satisfies ApiResponse);
   } catch (error) {
     if (error instanceof PartnerFinanceError) {
-      const status = error.code === 'PERIOD_NOT_ELAPSED' ? 409 : 400;
+      const status = (error.code === 'PERIOD_NOT_ELAPSED' || error.code === 'CLOSE_CONFLICT') ? 409 : 400;
       return res.status(status).json({ ok: false, error: error.message, code: error.code } satisfies ApiResponse);
     }
     console.error('[finance] partner period close failed', safeErrorKind(error));
