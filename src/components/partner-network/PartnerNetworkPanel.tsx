@@ -34,7 +34,7 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
   const [partnerType, setPartnerType] = useState('')
   const [category, setCategory] = useState('')
   const [notice, setNotice] = useState('')
-  const [showDirectory, setShowDirectory] = useState(mode === 'CLINIC')
+  const [showDirectory, setShowDirectory] = useState(true)
 
   const directoryQuery = useQuery({
     queryKey: ['partner-network', 'directory', city, partnerType, category],
@@ -51,6 +51,25 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
     queryFn: () => api.getPartnerConnections(organizationId),
     enabled: Boolean(organizationId),
     staleTime: 15_000,
+  })
+  const clinicDirectoryQuery = useQuery({
+    queryKey: ['partner-network', 'clinic-directory', city],
+    queryFn: () => api.searchPartnerClinicDirectory(city),
+    enabled: Boolean(organizationId && mode === 'PARTNER' && showDirectory),
+    staleTime: 30_000,
+  })
+  const clinicVisibilityQuery = useQuery({
+    queryKey: ['partner-network', 'clinic-discovery-visibility', organizationId],
+    queryFn: () => api.getPartnerClinicDiscoveryVisibility(organizationId),
+    enabled: Boolean(organizationId && mode === 'CLINIC'),
+  })
+  const clinicVisibilityMutation = useMutation({
+    mutationFn: (enabled: boolean) => api.setPartnerClinicDiscoveryVisibility(organizationId, enabled),
+    onSuccess: () => {
+      setNotice('Настройка видимости клиники обновлена.')
+      queryClient.invalidateQueries({ queryKey: ['partner-network', 'clinic-discovery-visibility', organizationId] })
+    },
+    onError: (error: any) => setNotice(error?.message || 'Не удалось изменить видимость клиники. Нужны права управления настройками.'),
   })
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['partner-network', 'connections', organizationId] })
@@ -78,6 +97,11 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
     () => new Set(connections.map((item: any) => item.partner?.id).filter(Boolean)),
     [connections],
   )
+  const existingClinicIds = useMemo(
+    () => new Set(connections.map((item: any) => item.clinic?.id).filter(Boolean)),
+    [connections],
+  )
+  const clinicDirectory = clinicDirectoryQuery.data || []
   const locations = directoryQuery.data || []
   const groupedLocations = useMemo(() => {
     const groups = new Map<string, any>()
@@ -126,11 +150,9 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
             </div>
           </div>
           <div className="flex gap-2">
-            {mode === 'CLINIC' && (
-              <button type="button" onClick={() => setShowDirectory((value) => !value)} className="min-h-9 rounded-lg border border-bdr-subtle px-3 text-sm text-txt-primary">
-                {showDirectory ? 'Скрыть каталог' : 'Найти партнёра'}
-              </button>
-            )}
+            <button type="button" onClick={() => setShowDirectory((value) => !value)} className="min-h-9 rounded-lg border border-bdr-subtle px-3 text-sm text-txt-primary">
+              {showDirectory ? 'Скрыть каталог' : mode === 'CLINIC' ? 'Найти партнёра' : 'Найти клинику'}
+            </button>
             <button type="button" onClick={() => refresh()} className="min-h-9 rounded-lg border border-bdr-subtle px-3 text-sm text-txt-primary">Обновить</button>
           </div>
         </div>
@@ -141,6 +163,63 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
           <div className="rounded-lg bg-surface-2 p-3"><p className="text-xl font-semibold text-txt-primary">{pendingOutgoing.length}</p><p className="text-xs text-txt-muted">Исходящих заявок</p></div>
         </div>
       </Card>
+
+      {mode === 'CLINIC' && (
+        <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <div>
+            <h3 className="font-semibold text-txt-primary">Видимость клиники в каталоге для партнёров</h3>
+            <p className="text-xs text-txt-muted">Партнёрские организации увидят только название, город и публичные названия филиалов. Контакты и адреса не раскрываются.</p>
+          </div>
+          <label className="flex items-center gap-2 text-sm text-txt-primary">
+            <input
+              type="checkbox"
+              checked={clinicVisibilityQuery.data === true}
+              disabled={clinicVisibilityMutation.isPending || clinicVisibilityQuery.isLoading}
+              onChange={(event) => clinicVisibilityMutation.mutate(event.target.checked)}
+            />
+            Разрешить партнёрам находить клинику
+          </label>
+        </Card>
+      )}
+
+      {mode === 'PARTNER' && showDirectory && (
+        <Card className="space-y-3 p-4">
+          <div>
+            <h3 className="font-semibold text-txt-primary">Найти клинику</h3>
+            <p className="text-xs text-txt-muted">Показываются только клиники, которые самостоятельно включили видимость в партнёрском каталоге.</p>
+          </div>
+          <input value={city} onChange={(event) => setCity(event.target.value)} placeholder="Город" className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary md:max-w-sm" />
+          {clinicDirectoryQuery.isLoading && <p className="text-sm text-txt-muted">Поиск клиник…</p>}
+          {clinicDirectoryQuery.isError && <p className="text-sm text-red-400">Не удалось загрузить каталог клиник.</p>}
+          {!clinicDirectoryQuery.isLoading && clinicDirectory.length === 0 && <p className="rounded-lg border border-dashed border-bdr-subtle p-5 text-center text-sm text-txt-muted">Пока нет клиник, открытых для поиска партнёрами.</p>}
+          <div className="grid gap-3 lg:grid-cols-2">
+            {clinicDirectory.map((clinic: any) => (
+              <div key={clinic.id} className="rounded-xl border border-bdr-subtle p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h4 className="font-semibold text-txt-primary">{clinic.name}</h4>
+                    <p className="mt-1 text-xs text-txt-muted">{clinic.city || clinic.branches?.[0]?.city || 'Город не указан'}</p>
+                  </div>
+                  <Badge variant="info">Открыта для партнёров</Badge>
+                </div>
+                {(clinic.branches || []).length > 0 && (
+                  <div className="mt-3 space-y-1 text-xs text-txt-muted">
+                    {clinic.branches.map((branch: any) => <p key={branch.id}>{branch.name}{branch.city ? ' · ' + branch.city : ''}</p>)}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  disabled={existingClinicIds.has(clinic.id) || requestMutation.isPending}
+                  onClick={() => requestMutation.mutate(clinic.id)}
+                  className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg bg-dv-gold px-3 text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Send size={14} />{existingClinicIds.has(clinic.id) ? 'Уже есть связь / заявка' : 'Предложить сотрудничество'}
+                </button>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       {mode === 'CLINIC' && showDirectory && (
         <Card className="space-y-3 p-4">
