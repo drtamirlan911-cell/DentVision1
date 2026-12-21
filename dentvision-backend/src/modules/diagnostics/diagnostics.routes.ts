@@ -1127,7 +1127,7 @@ diagnosticsRouter.post('/centers/:id/finance/refunds', async (req: AuthRequest, 
     return res.status(201).json({ ok: true, data: serializeBigInt(result) } satisfies ApiResponse);
   } catch (error) {
     if (error instanceof PartnerFinanceError) {
-      const status = error.code === 'SOURCE_NOT_FOUND' ? 404 : error.code === 'REFUND_LIMIT' || error.code === 'PERIOD_CLOSED' ? 409 : 400;
+      const status = error.code === 'SOURCE_NOT_FOUND' ? 404 : ['REFUND_LIMIT', 'PERIOD_CLOSED', 'IDEMPOTENCY_CONFLICT'].includes(error.code) ? 409 : 400;
       return res.status(status).json({ ok: false, error: error.message, code: error.code } satisfies ApiResponse);
     }
     console.error('[diagnostics] center refund failed', safeErrorKind(error));
@@ -1201,7 +1201,7 @@ diagnosticsRouter.post('/centers/:id/finance/period-closes', async (req: AuthReq
     });
     return res.status(201).json({ ok: true, data: serializeBigInt(close) } satisfies ApiResponse);
   } catch (error) {
-    if (error instanceof PartnerFinanceError) return res.status(error.code === 'PERIOD_NOT_ELAPSED' ? 409 : 400).json({ ok: false, error: error.message, code: error.code } satisfies ApiResponse);
+    if (error instanceof PartnerFinanceError) return res.status((error.code === 'PERIOD_NOT_ELAPSED' || error.code === 'CLOSE_CONFLICT') ? 409 : 400).json({ ok: false, error: error.message, code: error.code } satisfies ApiResponse);
     console.error('[diagnostics] center period close failed', safeErrorKind(error));
     return res.status(400).json({ ok: false, error: error instanceof Error ? error.message : 'Не удалось закрыть период центра' } satisfies ApiResponse);
   }
