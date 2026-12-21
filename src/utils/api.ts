@@ -325,7 +325,7 @@ export async function submitPartnerWorkLocation(id: string): Promise<any> {
 export async function archivePartnerWorkLocation(id: string): Promise<any> {
   return apiRequest(`/api/partner-network/locations/${encodeURIComponent(id)}/archive`, { method: 'POST', body: JSON.stringify({}) });
 }
-export async function searchPartnerDirectory(params: { city?: string; category?: string; partnerType?: string; latitude?: number; longitude?: number; radiusKm?: number } = {}): Promise<any[]> {
+export async function searchPartnerDirectory(params: { city?: string; category?: string; service?: string; serviceId?: string; partnerType?: string; latitude?: number; longitude?: number; radiusKm?: number } = {}): Promise<any[]> {
   const query = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => { if (value !== undefined && value !== '') query.set(key, String(value)); });
   const result = await apiRequest(`/api/partner-network/directory${query.size ? `?${query}` : ''}`);
