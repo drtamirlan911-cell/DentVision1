@@ -552,6 +552,7 @@ model PartnerAgreement {
   @@unique([connectionId, version])
   @@index([connectionId, status, version])
   @@map("partner_agreements")
+  referrals Referral[]
 }
 
 model Booking {
@@ -4127,6 +4128,11 @@ model Referral {
   @@index([settlementId])
   @@index([treatmentCaseId])
   @@map("referrals")
+  partnerAgreementId String? @map("partner_agreement_id")
+  partnerAgreementVersion Int? @map("partner_agreement_version")
+  partnerPriceMinorSnapshot BigInt? @map("partner_price_minor_snapshot")
+  partnerAgreement PartnerAgreement? @relation(fields: [partnerAgreementId], references: [id], onDelete: Restrict)
+  @@index([partnerAgreementId])
 }
 
 /// Periodic platform-commission settlement owed by a diagnostic center / lab.
