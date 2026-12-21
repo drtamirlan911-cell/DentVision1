@@ -113,7 +113,7 @@ describe('Dental Laboratory Finance Hub and payout boundaries', () => {
 
   it('wires the finance tab to server-authoritative decimal-string payout requests', () => {
     expect(api).toContain("getLabPlatformFinance = () => request<LabPlatformFinance>('/finance')");
-    expect(api).toContain("requestLabPlatformPayout = (amount: string)");
+    expect(api).toContain("requestLabPlatformPayout = (amount: string, idempotencyKey: string = crypto.randomUUID())");
     expect(workspaceNavigation).toContain("item('finance', 'Счета и выплаты', '/diagnostics/lab?workspace=dental-lab&tab=finance', 'diagnostics')");
     expect(ui).toContain("effectiveTab === 'finance' && (!canReadFinance");
     expect(ui).toContain('function payoutAmountToMinor(value: string): bigint | null');
