@@ -17,7 +17,7 @@ import { hasAcceptedLatestDentalLabDelivery } from './dentalLabAcceptance.js';
 import { createNotificationForClinic } from '../../services/notification.service.js';
 import { writeAuditLog } from '../compliance/audit.service.js';
 import { safeErrorKind } from '../../lib/safeError.js';
-import { isPartnerOrganizationOwnerRole } from '../../lib/roleAccessRegistry.js';
+import { PARTNER_ROLE_BY_KEY, isPartnerOrganizationOwnerRole } from '../../lib/roleAccessRegistry.js';
 import { resolveUserPermissionPolicy } from '../../lib/resolvePermissions.js';
 import { canLabManageFinance, canLabManageShipment, canLabMemberChangeStatus, canLabMemberReadOrders, canLabReadFinance, hasLabEffectivePermission, isDentalLabWorkspaceOrganizationSettings, isLabLogisticsRole, isLabManagerRole, isLabOrganizationWideRole, isLabQualityRole, labMemberOrderReadScope, resolveLabActiveBranchIds, validateLabQualityControl, validateLabRemakeDecision } from './labPlatform.authorization.js';
 import { isLabCoordinatorRole, isLabTechnicianRole, dentalLabInquiryBranchScope } from './labPlatform.authorization.js';
@@ -244,6 +244,38 @@ function activeLabBranchIdsForRequest(req: AuthRequest): string[] {
     req.user?.branchId || req.user?.assignedBranchId,
     req.user?.branchIds || [],
   );
+}
+
+type DentalLabFinanceScope = { kind: 'organization'; branchId: string | null } | { kind: 'branch'; branchId: string };
+
+async function resolveDentalLabFinanceScope(
+  req: AuthRequest,
+  membership: { organizationId: string; role: string },
+  requestedBranchId?: unknown,
+): Promise<DentalLabFinanceScope | null> {
+  const role = String(membership.role || '').trim().toLowerCase();
+  const roleKey = ({
+    owner: 'DENTAL_LAB_OWNER',
+    admin: 'DENTAL_LAB_ADMIN',
+    manager: 'DENTAL_LAB_MANAGER',
+    lab_manager: 'DENTAL_LAB_MANAGER',
+    lab_finance: 'LAB_FINANCE',
+    finance: 'LAB_FINANCE',
+    accountant: 'LAB_FINANCE',
+  } as Record<string, string>)[role];
+  const definition = roleKey ? PARTNER_ROLE_BY_KEY[roleKey] : undefined;
+  const branchScoped = definition?.defaultScope === 'BRANCH' || role === 'lab_manager';
+  if (branchScoped) {
+    const branches = activeLabBranchIdsForRequest(req);
+    return branches.length === 1 ? { kind: 'branch', branchId: branches[0] } : null;
+  }
+  const requested = String(requestedBranchId || '').trim();
+  if (!requested) return { kind: 'organization', branchId: null };
+  const branch = await prisma.branch.findFirst({
+    where: { id: requested, organizationId: membership.organizationId, active: true },
+    select: { id: true },
+  });
+  return branch ? { kind: 'organization', branchId: branch.id } : null;
 }
 
 function labOrderScopeForMember(role: string, userId: string, labId: string, branchIds: readonly string[] = []) {
