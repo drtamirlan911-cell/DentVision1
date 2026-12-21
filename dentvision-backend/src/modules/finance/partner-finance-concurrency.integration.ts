@@ -120,19 +120,26 @@ async function run(): Promise<void> {
     vertical, partnerId, grossMinor: 500_000n,
     operationId, paymentId: payment.id, monthlyGmvMinor: 500_000n,
   };
-  const initialSettlement = await prisma.$transaction(async (tx) => {
+  // Two independent webhook transactions race to claim one pending receipt.
+  // Exactly one compare-and-set may win and only its transaction may post the
+  // partner economics journal.
+  const paymentCallbacks = await Promise.all([1, 2].map(() => prisma.$transaction(async (tx) => {
     const claimed = await tx.payment.updateMany({
-      where: { id: payment.id, status: { not: 'paid' } },
+      where: { id: payment.id, status: 'pending' },
       data: { status: 'paid' },
     });
-    assert(claimed.count === 1, 'one payment confirmation must win the pending→paid compare-and-set');
+    if (claimed.count === 0) return null;
+    assert(claimed.count === 1, 'payment callback compare-and-set must claim at most one row');
     return recordPartnerEconomics(economicsInput, tx);
-  });
+  })));
+  const acceptedCallbacks = paymentCallbacks.filter((item): item is NonNullable<typeof item> => item !== null);
+  assert(acceptedCallbacks.length === 1, 'only one concurrent payment webhook may claim the receipt');
+  const initialSettlement = acceptedCallbacks[0];
   const duplicateClaim = await prisma.$transaction((tx) => tx.payment.updateMany({
-    where: { id: payment.id, status: { not: 'paid' } },
+    where: { id: payment.id, status: 'pending' },
     data: { status: 'paid' },
   }));
-  assert(duplicateClaim.count === 0, 'a second payment callback must not claim an already-paid payment');
+  assert(duplicateClaim.count === 0, 'a later duplicate payment callback must not claim an already-paid payment');
   const economicsResults = await Promise.all(Array.from({ length: 12 }, () => recordPartnerEconomics(economicsInput)));
   const economicsIds = new Set([initialSettlement.id, ...economicsResults.map((row) => row.id)]);
   assert(economicsIds.size === 1, 'parallel identical settlement retries must return one transaction id');
