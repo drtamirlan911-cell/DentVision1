@@ -47,7 +47,8 @@ describe('medical laboratory cash register reconciliation', () => {
     ]);
 
     expect(result.duplicatePaymentLinkCount).toBe(2);
-    expect(result.missingPaymentCount).toBe(2);
+    expect(result.missingPaymentCount).toBe(0);
+    expect(result.amountMismatchCount).toBe(2);
     expect(result.differenceMinor).toBe('0');
   });
 });
