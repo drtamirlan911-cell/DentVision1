@@ -320,6 +320,9 @@ export interface DentalLabDirectOrder {
   quoteNote: string | null;
   status: DentalLabDirectOrderStatus;
   paymentStatus: 'unpaid' | 'pending' | 'paid' | 'partially_refunded' | 'refunded' | null;
+  paymentMethod: string | null;
+  paymentAmountMinor: string | null;
+  paymentAt: string | null;
   branchId: string | null;
   branchName: string | null;
   assignedTechnicianId: string | null;
@@ -334,6 +337,11 @@ export const updateLabPlatformDirectOrderStatus = (id: string, status: DentalLab
   request<Pick<DentalLabDirectOrder, 'id' | 'status' | 'completedAt'>>(
     '/direct-orders/' + encodeURIComponent(id) + '/status',
     { method: 'PATCH', body: JSON.stringify({ status, ...(note ? { note } : {}) }) },
+  );
+export const recordLabPlatformDirectOrderPayment = (id: string, paymentMethod: 'cash' | 'card' | 'other') =>
+  request<{ id: string; paymentStatus: 'paid'; payment: { id: string; provider: string; amountMinor: string; createdAt: string } }>(
+    '/direct-orders/' + encodeURIComponent(id) + '/collect-payment',
+    { method: 'POST', body: JSON.stringify({ paymentMethod }) },
   );
 export const assignLabPlatformDirectOrderTechnician = (id: string, technicianId: string | null) =>
   request<{ id: string; assignedTechnicianId: string | null }>(
