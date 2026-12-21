@@ -199,7 +199,6 @@ export async function getPartnerCashRegister(input: GetPartnerCashRegisterInput)
     };
   }
 
-  const ownerField = input.ownerType === 'CENTER' ? 'centerId' : 'labId';
   const paymentWhere: Prisma.PaymentWhereInput = {
     domain: 'diagnostics',
     sellerType: 'PARTNER',
@@ -210,7 +209,7 @@ export async function getPartnerCashRegister(input: GetPartnerCashRegisterInput)
     ...(input.allowedReferralIds ? { refId: { in: input.allowedReferralIds } } : {}),
   };
   const operationWhere: Prisma.ReferralWhereInput = {
-    [ownerField]: input.ownerId,
+    ...(input.ownerType === 'CENTER' ? { centerId: input.ownerId } : { labId: input.ownerId }),
     paid: true,
     paidAt: { gte: input.from, lt: input.to },
     ...(input.allowedReferralIds ? { id: { in: input.allowedReferralIds } } : {}),
