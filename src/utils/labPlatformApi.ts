@@ -151,6 +151,28 @@ export interface LabPlatformFinance {
   };
 }
 export const getLabPlatformFinance = () => request<LabPlatformFinance>('/finance');
+export interface DentalLabFinanceRefundPayload {
+  operationId: string;
+  amount: string;
+  reason: string;
+  externalReference: string;
+  idempotencyKey: string;
+}
+export const getLabPlatformFinanceLedger = (params: { from?: string; to?: string; branchId?: string } = {}) => {
+  const query = new URLSearchParams();
+  if (params.from) query.set('from', params.from);
+  if (params.to) query.set('to', params.to);
+  if (params.branchId) query.set('branchId', params.branchId);
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  return request<any>(`/finance/ledger${suffix}`);
+};
+export const recordLabPlatformFinanceRefund = (payload: DentalLabFinanceRefundPayload) =>
+  request<any>('/finance/refunds', { method: 'POST', body: JSON.stringify(payload) });
+export const getLabPlatformFinancePeriodCloses = (branchId?: string) =>
+  request<any[]>(`/finance/period-closes${branchId ? `?branchId=${encodeURIComponent(branchId)}` : ''}`);
+export const closeLabPlatformFinancePeriod = (payload: { periodStart: string; periodEnd: string; branchId?: string | null }) =>
+  request<any>('/finance/period-closes', { method: 'POST', body: JSON.stringify(payload) });
+
 export const requestLabPlatformPayout = (amount: string) =>
   request<LabPlatformPayout>('/payouts', { method: 'POST', body: JSON.stringify({ amount: amount.trim() }) });
 export const getLabPlatformOrders = (status?: string) => request<LabPlatformOrder[]>(status ? `/orders?status=${encodeURIComponent(status)}` : '/orders');
