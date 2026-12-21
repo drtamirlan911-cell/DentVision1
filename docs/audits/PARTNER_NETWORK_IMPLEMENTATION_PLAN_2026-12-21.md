@@ -210,3 +210,11 @@ Partner workspace:
 - Clinic-created dental-lab orders persist partner connection/location/service IDs, accepted agreement version and exact price in tiyn. Invoice creation uses this stored amount rather than recalculating from the current catalogue.
 - Historical orders remain unassigned with NULL snapshot fields. Independent direct B2B inquiries stay separate and are not forced through a clinic referral connection.
 - Added an additive migration and source-contract tests; the migration is committed but has not been applied to any database.
+
+## Implementation checkpoint — 2026-12-21 (agreement commission and referral cash ledger)
+
+- Settlement generation now resolves `commissionBps` from the exact historical `PartnerAgreement` id/version stored on the referral. Later contract versions do not rewrite earlier cases; global tariffs remain the fallback for legacy/no-agreement referrals.
+- A signed agreement's percentage is treated as exact per-case commission, including a valid 0 BPS; platform global minimums, caps and volume tiers no longer override a bilateral rate.
+- Before settlement, a partner-assigned paid referral must have one matching paid KZT `partner_referral_cash` receipt from that partner. Its exact amount and source are validated before partner economics are booked. Duplicate or missing receipts on newly assigned referrals block settlement instead of creating synthetic ledger rows.
+- The partner economics ledger captures referral gross, partner net and platform commission from the same receipt. Existing direct-order sources retain their prior identities; historical unassigned referrals without a Payment row keep the older settlement calculation without an invented payment/ledger source.
+- The settlement idempotency lock in partner economics makes retries reuse the same source operation. Zero-commission agreements still credit the partner's full receipt in economics while producing no platform-fee settlement.
