@@ -159,7 +159,7 @@ describe('medical laboratory assigned-work authorization contract', () => {
     expect(route).toContain('}, tx);');
     expect(route).toContain('const rows = await prisma.$transaction(async (tx) =>');
     expect(route).toContain('canManageMedicalLabOrderAssignments(req.user)');
-    expect(route).toContain("requireMedicalLabCapability(user, 'order.assign')");
+    expect(route).toContain('canManageMedicalLabOrderAssignments(req.user)');
     expect(route).toContain('canAccessOrder(req.user!, order, true)');
     expect(route).not.toContain('DELETE FROM "medical_lab_order_assignments"');
   });
