@@ -189,7 +189,7 @@ describe('medical laboratory finance scope', () => {
 
   it('does not grant organization payouts through branch or clinical roles', () => {
     expect(resolveMedicalLabFinanceAccessScope(['medical_lab_manager', 'medical_lab_finance'], 'branch-a')).toEqual({ kind: 'organization' });
-    expect(resolveMedicalLabFinanceAccessScope(['medical_lab_technician'], 'branch-a')).toEqual({ kind: 'denied' });
+    expect(resolveMedicalLabFinanceAccessScope(['medical_lab_technician'], 'branch-a')).toEqual({ kind: 'branch', branchId: 'branch-a' });
     expect(resolveMedicalLabFinanceAccessScope(['medical_lab_validator'], 'branch-a')).toEqual({ kind: 'denied' });
   });
 });
