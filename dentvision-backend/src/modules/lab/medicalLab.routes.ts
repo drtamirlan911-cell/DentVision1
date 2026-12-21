@@ -1419,7 +1419,7 @@ medicalLabLifecycleRouter.post('/payouts', async (req: AuthRequest, res) => {
 
     try {
       const payout = await prisma.$transaction(async (tx) => {
-        const created = await requestPayout({ ownerType: 'PARTNER', ownerId: labId, amountMinor }, tx);
+        const created = await requestPayout({ ownerType: 'PARTNER', ownerId: labId, amountMinor, idempotencyKey: req.get('Idempotency-Key') || undefined }, tx);
         await writeAuditLog({
           action: 'MEDICAL_LAB_PAYOUT_REQUESTED',
           entity: 'payout',
