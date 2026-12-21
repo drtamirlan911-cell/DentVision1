@@ -14,7 +14,7 @@ type PaymentMethod = 'cash' | 'card' | 'other';
 
 function parseAmountMinor(value: string): bigint | null {
   const normalized = value.trim().replace(',', '.');
-  if (!/^\\d+(?:\\.\\d{1,2})?$/.test(normalized)) return null;
+  if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) return null;
   const [whole, fraction = ''] = normalized.split('.');
   try {
     return BigInt(whole) * 100n + BigInt((fraction + '00').slice(0, 2));
