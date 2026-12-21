@@ -452,6 +452,34 @@ export async function reconcilePartnerFinance(
     if (debitTotal !== BigInt(row.amount) || creditTotal !== BigInt(row.amount)) {
       discrepancies.push({ transactionId: row.id, code: 'UNBALANCED_LEDGER', message: 'Дебет и кредит не равны сумме операции' });
     }
+    // A balanced journal is not sufficient: every side must reach the
+    // intended owner wallet. Otherwise money can be routed to the wrong
+    // partner/platform account while totals still reconcile mathematically.
+    if (row.type === 'partner_economics') {
+      const expectedCommission = tryReadMinor(meta.commissionMinor);
+      const expectedPartnerNet = tryReadMinor(meta.partnerRevenueMinor);
+      const gatewayDebits = debits.filter((entry) => entry.wallet.ownerType === 'GATEWAY' && entry.wallet.ownerId === 'system');
+      const partnerCredits = credits.filter((entry) => entry.wallet.ownerType === 'PARTNER' && entry.wallet.ownerId === input.partnerId);
+      const platformCredits = credits.filter((entry) => entry.wallet.ownerType === 'PLATFORM' && entry.wallet.ownerId === 'system');
+      if (entries.length !== 3 || debits.length !== 1 || credits.length !== 2
+        || gatewayDebits.length !== 1 || BigInt(gatewayDebits[0]?.amount ?? 0) !== BigInt(row.amount)
+        || partnerCredits.length !== 1 || expectedPartnerNet === null || BigInt(partnerCredits[0]?.amount ?? 0) !== expectedPartnerNet
+        || platformCredits.length !== 1 || expectedCommission === null || BigInt(platformCredits[0]?.amount ?? 0) !== expectedCommission) {
+        discrepancies.push({ transactionId: row.id, code: 'ECONOMICS_LEDGER_ROUTING_MISMATCH', message: 'Проводка оборота зачислена не на те кошельки партнёра, платформы или шлюза' });
+      }
+    } else {
+      const expectedCommissionReversal = tryReadMinor(meta.commissionReversalMinor);
+      const expectedPartnerReversal = tryReadMinor(meta.partnerRevenueReversalMinor);
+      const partnerDebits = debits.filter((entry) => entry.wallet.ownerType === 'PARTNER' && entry.wallet.ownerId === input.partnerId);
+      const platformDebits = debits.filter((entry) => entry.wallet.ownerType === 'PLATFORM' && entry.wallet.ownerId === 'system');
+      const gatewayCredits = credits.filter((entry) => entry.wallet.ownerType === 'GATEWAY' && entry.wallet.ownerId === 'system');
+      if (entries.length !== 3 || debits.length !== 2 || credits.length !== 1
+        || partnerDebits.length !== 1 || expectedPartnerReversal === null || BigInt(partnerDebits[0]?.amount ?? 0) !== expectedPartnerReversal
+        || platformDebits.length !== 1 || expectedCommissionReversal === null || BigInt(platformDebits[0]?.amount ?? 0) !== expectedCommissionReversal
+        || gatewayCredits.length !== 1 || BigInt(gatewayCredits[0]?.amount ?? 0) !== BigInt(row.amount)) {
+        discrepancies.push({ transactionId: row.id, code: 'REFUND_LEDGER_ROUTING_MISMATCH', message: 'Сторно возврата списано не с тех кошельков партнёра и платформы либо не возвращено шлюзу' });
+      }
+    }
     if (row.type === 'partner_economics') {
       const commission = tryReadMinor(meta.commissionMinor);
       const partnerNet = tryReadMinor(meta.partnerRevenueMinor);
