@@ -31,9 +31,18 @@ import { authorizeDiagnosticCenterStatusTransition, canReadDiagnosticCenterClini
 import { parseDicomPart10Metadata } from './dicomMetadata.js';
 import { listSettlements, paySettlement, type SettlementOwnerType } from './settlement.service.js';
 import { getPartnerCashRegister, parsePartnerCashPaymentMethod, recordPartnerCashPayment } from './partnerCashRegister.service.js';
+import {
+  closePartnerFinancePeriod,
+  getPartnerFinanceLedgerRows,
+  reconcilePartnerFinance,
+  recordPartnerRefund,
+  listPartnerFinancePeriodCloses,
+  PartnerFinanceError,
+  type PartnerFinanceVertical,
+} from '../finance/partner-finance-ledger.service.js';
 import { resolveActivePartnerSettlementScope, resolveSettlementPaymentPublicError, settlementBelongsToActiveScope } from './settlementAccess.js';
 import { canManageDiagnosticCenterCatalogRoleKeys, canManageDiagnosticCenterTeamRoleKeys, resolveDiagnosticCenterTeamBranchId } from './diagnosticCenterTeamAccess.js';
-import { resolveCenterBookingAccess, hasCenterBookingStaffWriteAccess, hasCenterBookingClinicalReadAccess, hasCenterBookingFinanceManageAccess, hasCenterBookingWriteAccess } from '../public/diagnosticCenterBookingAccess.js';
+import { resolveCenterBookingAccess, hasCenterBookingStaffWriteAccess, hasCenterBookingClinicalReadAccess, hasCenterBookingFinanceReadAccess, hasCenterBookingFinanceManageAccess, hasCenterBookingWriteAccess } from '../public/diagnosticCenterBookingAccess.js';
 
 const diagnosticRegistrationLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
@@ -1010,6 +1019,156 @@ diagnosticsRouter.post('/centers/:id/payouts', async (req: AuthRequest, res) => 
   } catch (error) {
     console.error('[diagnostics] center payout request failed', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось создать запрос на выплату диагностического центра' } satisfies ApiResponse);
+  }
+});
+
+function parsePartnerFinanceDate(value: unknown): Date | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+diagnosticsRouter.get('/centers/:id/finance/ledger', async (req: AuthRequest, res) => {
+  try {
+    const centerId = String(req.params.id);
+    if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId)) {
+      return res.status(403).json({ ok: false, error: 'Нет доступа к центру' } satisfies ApiResponse);
+    }
+    const access = await resolveCenterBookingAccess(req.user, centerId);
+    if (!access || !hasCenterBookingFinanceReadAccess(access)) {
+      return res.status(403).json({ ok: false, error: 'Журнал требует права billing.read в активном финансовом контексте центра' } satisfies ApiResponse);
+    }
+    const from = req.query.from ? parsePartnerFinanceDate(req.query.from) : undefined;
+    const to = req.query.to ? parsePartnerFinanceDate(req.query.to) : undefined;
+    if ((req.query.from && !from) || (req.query.to && !to) || (from && to && from >= to)) {
+      return res.status(400).json({ ok: false, error: 'Некорректный период финансового журнала' } satisfies ApiResponse);
+    }
+    const branchId = access.scope === 'branch' ? access.branchId : (typeof req.query.branchId === 'string' ? req.query.branchId : undefined);
+    if (access.scope === 'assigned') return res.status(403).json({ ok: false, error: 'Для финансового журнала нужен филиальный или организационный контекст' } satisfies ApiResponse);
+    const filter = { vertical: 'DIAGNOSTIC_3D' as const, partnerId: centerId, branchId, from: from || undefined, to: to || undefined };
+    const [rows, reconciliation] = await Promise.all([
+      getPartnerFinanceLedgerRows(filter),
+      reconcilePartnerFinance(filter),
+    ]);
+    return res.json({
+      ok: true,
+      data: {
+        scope: { partnerId: centerId, branchId: branchId ?? null },
+        period: { from: from ?? null, to: to ?? null },
+        records: rows.slice(-300).map((row) => ({
+          id: row.id, type: row.type, amountMinor: row.amount.toString(),
+          operationId: row.refId, meta: row.meta, createdAt: row.createdAt,
+        })),
+        reconciliation,
+      },
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[diagnostics] center finance ledger read failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить финансовый ledger центра' } satisfies ApiResponse);
+  }
+});
+
+diagnosticsRouter.post('/centers/:id/finance/refunds', async (req: AuthRequest, res) => {
+  try {
+    const centerId = String(req.params.id);
+    if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId)) {
+      return res.status(403).json({ ok: false, error: 'Нет доступа к центру' } satisfies ApiResponse);
+    }
+    const access = await resolveCenterBookingAccess(req.user, centerId);
+    if (!access || !hasCenterBookingFinanceManageAccess(access) || access.scope === 'assigned') {
+      return res.status(403).json({ ok: false, error: 'Возврат требует права billing.manage в активном филиале или организации' } satisfies ApiResponse);
+    }
+    const operationId = String(req.body?.operationId || '').trim();
+    if (!operationId) return res.status(400).json({ ok: false, error: 'Укажите исходную операцию' } satisfies ApiResponse);
+    const source = await prisma.transaction.findFirst({
+      where: { type: 'partner_economics', refType: 'DIAGNOSTIC_3D', refId: operationId },
+      select: { meta: true },
+    });
+    const sourceMeta = (source?.meta || {}) as Record<string, unknown>;
+    if (!source || sourceMeta.partnerId !== centerId) {
+      return res.status(404).json({ ok: false, error: 'Исходная операция центра не найдена' } satisfies ApiResponse);
+    }
+    const sourceBranchId = typeof sourceMeta.branchId === 'string' ? sourceMeta.branchId : null;
+    if (access.scope === 'branch' && sourceBranchId !== access.branchId) {
+      return res.status(404).json({ ok: false, error: 'Операция не найдена в активном филиале' } satisfies ApiResponse);
+    }
+    const amountMinor = req.body?.amountMinor !== undefined
+      ? BigInt(String(req.body.amountMinor))
+      : parseTengeToMinor(req.body?.amount);
+    const result = await prisma.$transaction(async (tx) => {
+      const refund = await recordPartnerRefund({
+        vertical: 'DIAGNOSTIC_3D', partnerId: centerId, operationId, amountMinor,
+        reason: String(req.body?.reason || ''),
+        externalReference: String(req.body?.externalReference || ''),
+        idempotencyKey: String(req.body?.idempotencyKey || ''),
+        actorUserId: req.user!.id,
+      }, tx);
+      await auditFromReq(req, {
+        action: 'partner_finance.refund_recorded',
+        entity: 'transaction',
+        entityId: refund.id,
+        details: { vertical: 'DIAGNOSTIC_3D', centerId, operationId, branchId: sourceBranchId, amountMinor: amountMinor.toString() },
+      }, tx);
+      return refund;
+    });
+    return res.status(201).json({ ok: true, data: serializeBigInt(result) } satisfies ApiResponse);
+  } catch (error) {
+    if (error instanceof PartnerFinanceError) {
+      const status = error.code === 'SOURCE_NOT_FOUND' ? 404 : error.code === 'REFUND_LIMIT' || error.code === 'PERIOD_CLOSED' ? 409 : 400;
+      return res.status(status).json({ ok: false, error: error.message, code: error.code } satisfies ApiResponse);
+    }
+    console.error('[diagnostics] center refund failed', safeErrorKind(error));
+    return res.status(400).json({ ok: false, error: error instanceof Error ? error.message : 'Не удалось провести возврат центра' } satisfies ApiResponse);
+  }
+});
+
+diagnosticsRouter.get('/centers/:id/finance/period-closes', async (req: AuthRequest, res) => {
+  try {
+    const centerId = String(req.params.id);
+    if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId)) return res.status(403).json({ ok: false, error: 'Нет доступа к центру' } satisfies ApiResponse);
+    const access = await resolveCenterBookingAccess(req.user, centerId);
+    if (!access || !hasCenterBookingFinanceReadAccess(access) || access.scope === 'assigned') {
+      return res.status(403).json({ ok: false, error: 'История закрытия требует права billing.read' } satisfies ApiResponse);
+    }
+    const branchId = access.scope === 'branch' ? access.branchId : (typeof req.query.branchId === 'string' ? req.query.branchId : undefined);
+    const closes = await listPartnerFinancePeriodCloses({ vertical: 'DIAGNOSTIC_3D', partnerId: centerId, branchId });
+    return res.json({ ok: true, data: serializeBigInt(closes) } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[diagnostics] center period closes read failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить закрытые периоды центра' } satisfies ApiResponse);
+  }
+});
+
+diagnosticsRouter.post('/centers/:id/finance/period-closes', async (req: AuthRequest, res) => {
+  try {
+    const centerId = String(req.params.id);
+    if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId)) return res.status(403).json({ ok: false, error: 'Нет доступа к центру' } satisfies ApiResponse);
+    const access = await resolveCenterBookingAccess(req.user, centerId);
+    if (!access || !hasCenterBookingFinanceManageAccess(access) || access.scope === 'assigned') {
+      return res.status(403).json({ ok: false, error: 'Закрытие периода требует права billing.manage' } satisfies ApiResponse);
+    }
+    const periodStart = parsePartnerFinanceDate(req.body?.periodStart);
+    const periodEnd = parsePartnerFinanceDate(req.body?.periodEnd);
+    if (!periodStart || !periodEnd) return res.status(400).json({ ok: false, error: 'Укажите начало и конец периода' } satisfies ApiResponse);
+    const branchId = access.scope === 'branch' ? access.branchId : null;
+    const close = await prisma.$transaction(async (tx) => {
+      const result = await closePartnerFinancePeriod({
+        vertical: 'DIAGNOSTIC_3D', partnerId: centerId, branchId,
+        periodStart, periodEnd, actorUserId: req.user!.id,
+      }, tx);
+      await auditFromReq(req, {
+        action: 'partner_finance.period_closed',
+        entity: 'partner_finance_period_close',
+        entityId: result.id,
+        details: { vertical: 'DIAGNOSTIC_3D', centerId, branchId, periodStart: periodStart.toISOString(), periodEnd: periodEnd.toISOString(), snapshotHash: result.snapshotHash },
+      }, tx);
+      return result;
+    });
+    return res.status(201).json({ ok: true, data: serializeBigInt(close) } satisfies ApiResponse);
+  } catch (error) {
+    if (error instanceof PartnerFinanceError) return res.status(error.code === 'PERIOD_NOT_ELAPSED' ? 409 : 400).json({ ok: false, error: error.message, code: error.code } satisfies ApiResponse);
+    console.error('[diagnostics] center period close failed', safeErrorKind(error));
+    return res.status(400).json({ ok: false, error: error instanceof Error ? error.message : 'Не удалось закрыть период центра' } satisfies ApiResponse);
   }
 });
 
