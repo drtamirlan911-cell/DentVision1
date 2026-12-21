@@ -620,15 +620,25 @@ export async function closePartnerFinancePeriod(input: ClosePartnerFinancePeriod
     if (reconciliation.discrepancyCount > 0) {
       throw new PartnerFinanceError('CLOSE_CONFLICT', `Период нельзя закрыть: обнаружено финансовых расхождений — ${reconciliation.discrepancyCount}. Сначала устраните их и повторите закрытие.`);
     }
-    const payouts = input.branchId ? [] : await tx.transaction.findMany({
-      where: {
-        type: 'payout', refType: 'payout',
-        createdAt: { gte: input.periodStart, lt: input.periodEnd },
-        ledgerEntries: { some: { direction: 'debit', wallet: { ownerType: 'PARTNER', ownerId: input.partnerId } } },
-      },
-      include: { ledgerEntries: true },
-      orderBy: { createdAt: 'asc' },
-    });
+    const [payouts, reservedPayouts] = await Promise.all([
+      input.branchId ? Promise.resolve([]) : tx.transaction.findMany({
+        where: {
+          type: 'payout', refType: 'payout',
+          createdAt: { gte: input.periodStart, lt: input.periodEnd },
+          ledgerEntries: { some: { direction: 'debit', wallet: { ownerType: 'PARTNER', ownerId: input.partnerId } } },
+        },
+        include: { ledgerEntries: true },
+        orderBy: { createdAt: 'asc' },
+      }),
+      input.branchId ? Promise.resolve([]) : tx.payout.findMany({
+        where: {
+          wallet: { ownerType: 'PARTNER', ownerId: input.partnerId },
+          status: { in: ['requested', 'approved'] },
+        },
+        select: { id: true, amount: true, status: true, createdAt: true, updatedAt: true },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ]);
 
     const economics = rows.filter((row) => row.type === 'partner_economics');
     const refunds = rows.filter((row) => row.type === 'partner_refund');
@@ -639,6 +649,7 @@ export async function closePartnerFinancePeriod(input: ClosePartnerFinancePeriod
     const partnerNet = economics.reduce((sum, row) => sum + readMinor(asMeta(row.meta).partnerRevenueMinor, 'partnerRevenueMinor'), 0n);
     const partnerNetReversed = refunds.reduce((sum, row) => sum + readMinor(asMeta(row.meta).partnerRevenueReversalMinor, 'partnerRevenueReversalMinor'), 0n);
     const payout = payouts.reduce((sum, row) => sum + BigInt(row.amount), 0n);
+    const reservedPayout = reservedPayouts.reduce((sum, row) => sum + BigInt(row.amount), 0n);
     const branchBreakdown = input.branchId ? [] : buildPartnerFinanceBranchBreakdown(rows.map((row) => ({
       type: row.type, amount: BigInt(row.amount), meta: row.meta,
     })));
@@ -660,6 +671,7 @@ export async function closePartnerFinancePeriod(input: ClosePartnerFinancePeriod
         partnerNetReversedMinor: partnerNetReversed.toString(),
         partnerNetAfterRefundMinor: (partnerNet - partnerNetReversed).toString(),
         payoutMinor: payout.toString(),
+        reservedPayoutMinor: reservedPayout.toString(),
         partnerCashMovementMinor: (partnerNet - partnerNetReversed - payout).toString(),
       },
       counts: {
@@ -667,6 +679,7 @@ export async function closePartnerFinancePeriod(input: ClosePartnerFinancePeriod
         economics: economics.length,
         refunds: refunds.length,
         payouts: payouts.length,
+        reservedPayouts: reservedPayouts.length,
       },
       branches: branchBreakdown,
       reconciliation,
@@ -695,6 +708,8 @@ export async function closePartnerFinancePeriod(input: ClosePartnerFinancePeriod
         transactionCount: rows.length,
         refundCount: refunds.length,
         payoutCount: payouts.length,
+        reservedPayoutMinor: reservedPayout,
+        reservedPayoutCount: reservedPayouts.length,
         discrepancyCount: reconciliation.discrepancyCount,
         snapshot: snapshot as Prisma.InputJsonValue,
         snapshotHash,
