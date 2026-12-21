@@ -61,7 +61,7 @@ describe('partner refund split allocation', () => {
 
     expect(first.commissionReversalMinor + second.commissionReversalMinor + third.commissionReversalMinor).toBe(1_001n);
     expect(first.partnerReversalMinor + second.partnerReversalMinor + third.partnerReversalMinor).toBe(8_999n);
-    expect(first.cumulativeRefundMinor + third.refundMinor).toBe(10_000n);
+    expect(third.cumulativeRefundMinor).toBe(10_000n);
   });
 
   it('rejects over-refund and inconsistent original splits', () => {
