@@ -254,18 +254,31 @@ async function resolveDentalLabFinanceScope(
   requestedBranchId?: unknown,
 ): Promise<DentalLabFinanceScope | null> {
   const role = String(membership.role || '').trim().toLowerCase();
-  const roleKey = ({
+  const legacyRoleKeys: Record<string, string> = {
     owner: 'DENTAL_LAB_OWNER',
     admin: 'DENTAL_LAB_ADMIN',
+    director: 'DENTAL_LAB_OWNER',
     manager: 'DENTAL_LAB_MANAGER',
-    lab_manager: 'DENTAL_LAB_MANAGER',
+    lab_manager: 'DENTAL_LAB_OWNER',
     lab_finance: 'LAB_FINANCE',
     finance: 'LAB_FINANCE',
     accountant: 'LAB_FINANCE',
-  } as Record<string, string>)[role];
-  const definition = roleKey ? PARTNER_ROLE_BY_KEY[roleKey] : undefined;
-  const branchScoped = definition?.defaultScope === 'BRANCH' || role === 'lab_manager';
-  if (branchScoped) {
+    coordinator: 'LAB_COORDINATOR',
+    lab_coordinator: 'LAB_COORDINATOR',
+    dental_technician: 'DENTAL_TECHNICIAN',
+    technician: 'DENTAL_TECHNICIAN',
+    cad_designer: 'CAD_DESIGNER',
+    ceramist: 'CERAMIST',
+    orthodontic_technician: 'ORTHODONTIC_TECHNICIAN',
+    qc_specialist: 'QC_SPECIALIST',
+  };
+  const roleKey = legacyRoleKeys[role] || role.toUpperCase();
+  const definition = PARTNER_ROLE_BY_KEY[roleKey];
+  // Fail closed for unknown or individually assigned production roles. A
+  // billing override does not turn an assigned technician into an org accountant.
+  if (!definition) return null;
+  if (definition.defaultScope === 'ASSIGNED') return null;
+  if (definition.defaultScope === 'BRANCH') {
     const branches = activeLabBranchIdsForRequest(req);
     return branches.length === 1 ? { kind: 'branch', branchId: branches[0] } : null;
   }
@@ -277,7 +290,6 @@ async function resolveDentalLabFinanceScope(
   });
   return branch ? { kind: 'organization', branchId: branch.id } : null;
 }
-
 function labOrderScopeForMember(role: string, userId: string, labId: string, branchIds: readonly string[] = []) {
   const scoped = labMemberOrderReadScope({ role, userId, labId, branchIds });
   if (scoped) return scoped;
