@@ -128,3 +128,51 @@ Partner workspace:
 - Preserve merged PR #355 and `backup/pr355-preserve-20261212`.
 - First implementation batch is limited to explicit partner work locations and location authorization; service mapping and partner connections follow in later blocks.
 - Do not run migrations against Production. Any schema change requires migration review and isolated sanitized staging acceptance before commercial release.
+
+
+---
+
+## Implementation progress — 2026-12-21
+
+### Implemented in PR #372
+
+1. **Partner work locations and geography**
+   - Added `PartnerWorkLocation` as a service/discovery layer over existing `Organization` and `Branch`; mobile, delivery, pickup and hosted points do not create billable Branch rows.
+   - Added owner-managed location create/edit/submit/archive flows, platform publication review, public address/contact privacy flags, coordinate validation and city/coverage data.
+   - Hosted-at-clinic locations require explicit consent from the host clinic; approval can be revoked, which suspends directory publication. A rejected/revoked request can be resubmitted by the partner.
+
+2. **Partner directory and clinic opt-in**
+   - Added authenticated partner directory with city, category, service name/id, partner type and distance filters.
+   - Only verified live work locations and active organization/branch references are exposed.
+   - Exact address, phone and coordinates are independently hidden unless explicitly made public.
+   - Clinics can opt in/out of the partner-facing clinic directory; clinic contacts and exact addresses are not exposed by this discovery endpoint.
+
+3. **Bilateral partner relationships**
+   - Added a unique many-to-many Clinic ↔ DiagnosticCenter/Laboratory commercial relationship with invitation, receiver-only accept/reject, pause/resume/terminate transitions, audit events and concurrency guards.
+   - Added branch, location and category scopes. Scope changes are proposals and require acceptance by the counterparty.
+   - Added scope-options endpoint and UI in both clinic and partner workspaces.
+
+4. **Location-specific service availability**
+   - Reused existing `DiagnosticStudy`, `LaboratoryTest` and `DentalLabService` catalogs.
+   - Added mapping of active catalog services to a partner work location with location-specific price overrides in tiyn and vertical-specific turnaround.
+   - Added API and partner workspace editor; clinic search returns the actual published services and prices for each work location.
+
+5. **Versioned commercial agreements**
+   - Added draft → submit → counterparty accept/reject → supersede lifecycle, version numbering, event history and KZT terms validation.
+   - Agreement terms are returned only to users with effective billing read permission; mutations require effective billing management permission.
+
+6. **Referral assignment guard**
+   - New clinic referral assignment to a diagnostic center or medical laboratory now resolves canonical organizations, requires an active PartnerConnection, an approved work location, an active published service mapping, and a matching active branch/location/category scope.
+   - The referral stores the exact connection, work location and service mapping IDs. Generic referral updates cannot silently retarget the assigned partner.
+   - Existing historical referrals remain nullable/unmodified and do not gain retroactive partner-network links.
+
+### Remaining implementation work before commercial acceptance
+
+- Complete a full exact-HEAD Prisma validation and CI/E2E run; no ancestor CI run is evidence for the current head.
+- Finish the clinic referral UI so it selects the connected partner, approved work location and published service mapping and sends those IDs to the new API guard.
+- Connect the same network authorization to clinic-originated medical laboratory and dental laboratory order creation paths; preserve partner self-generated/direct customer orders.
+- Add integration tests for active connection, paused/terminated relationship, scope revocation, branch deactivation, work-location suspension, service removal, and concurrent scope changes during referral creation.
+- Confirm the financial settlement pipeline consumes the versioned agreement and location-specific price rules without rewriting already-created orders.
+- Complete the remaining Kazakhstan legal/EDS, payment/fiscal, staging restore, RLS/tenant isolation, PHI and physical-device release gates already tracked in `docs/RELEASE_BLOCKERS.md`.
+
+**Safety boundary:** all work remains on PR #372. Do not merge to `main`, run production migrations, change production records, use PHI, or trigger a production deployment as part of this implementation.
