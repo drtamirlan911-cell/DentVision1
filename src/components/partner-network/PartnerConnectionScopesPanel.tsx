@@ -1,8 +1,14 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, GitPullRequest, Send, XCircle } from 'lucide-react'
+import { CheckCircle2, GitPullRequest, Plus, Send, Trash2, XCircle } from 'lucide-react'
 import { Badge } from '@/components/ui/ds/Badge'
 import * as api from '@/utils/api'
+
+type DraftScope = {
+  clinicBranchId: string;
+  partnerWorkLocationId: string;
+  serviceCategory: string;
+}
 
 const PROPOSAL_STATUS: Record<string, { label: string; variant: 'default' | 'success' | 'warning' | 'error' }> = {
   PENDING: { label: 'Ожидает согласования', variant: 'warning' },
@@ -16,12 +22,14 @@ function proposalStatus(status: string) {
   return <Badge variant={item.variant}>{item.label}</Badge>
 }
 
+function emptyScope(): DraftScope {
+  return { clinicBranchId: '', partnerWorkLocationId: '', serviceCategory: '' }
+}
+
 export function PartnerConnectionScopesPanel({ connection, organizationId }: { connection: any; organizationId: string }) {
   const queryClient = useQueryClient()
   const [expanded, setExpanded] = useState(false)
-  const [clinicBranchId, setClinicBranchId] = useState('')
-  const [partnerWorkLocationId, setPartnerWorkLocationId] = useState('')
-  const [serviceCategory, setServiceCategory] = useState('')
+  const [draftScopes, setDraftScopes] = useState<DraftScope[]>([emptyScope()])
   const [notice, setNotice] = useState('')
 
   const optionsQuery = useQuery({
@@ -31,13 +39,6 @@ export function PartnerConnectionScopesPanel({ connection, organizationId }: { c
     staleTime: 30_000,
   })
   const options = optionsQuery.data || { clinicBranches: [], partnerLocations: [] }
-  const selectedLocation = useMemo(
-    () => (options.partnerLocations || []).find((item: any) => item.id === partnerWorkLocationId),
-    [options.partnerLocations, partnerWorkLocationId],
-  )
-  const categories = useMemo(() => Array.from(new Set(
-    (selectedLocation?.services || []).map((service: any) => String(service.category || service.vertical)).filter(Boolean),
-  )), [selectedLocation])
   const pendingProposal = useMemo(
     () => (connection.scopeProposals || []).find((proposal: any) => proposal.status === 'PENDING'),
     [connection.scopeProposals],
@@ -48,17 +49,31 @@ export function PartnerConnectionScopesPanel({ connection, organizationId }: { c
     queryClient.invalidateQueries({ queryKey: ['partner-network', 'connections'] })
     queryClient.invalidateQueries({ queryKey: ['partner-network', 'scope-options', connection.id] })
   }
+  const scopeKeys = draftScopes.map((scope) => [
+    scope.clinicBranchId,
+    scope.partnerWorkLocationId,
+    scope.serviceCategory,
+  ].join('|'))
+  const hasDuplicates = new Set(scopeKeys).size !== scopeKeys.length
+  const canPropose = canManage
+    && !pendingProposal
+    && draftScopes.length > 0
+    && draftScopes.length <= 100
+    && draftScopes.every((scope) => scope.clinicBranchId && scope.partnerWorkLocationId && scope.serviceCategory)
+    && !hasDuplicates
+    && true
+
   const proposeMutation = useMutation({
-    mutationFn: () => api.proposePartnerConnectionScopes(connection.id, organizationId, [{
-      clinicBranchId,
-      partnerWorkLocationId,
-      serviceCategories: [serviceCategory],
-    }]),
+    mutationFn: () => api.proposePartnerConnectionScopes(connection.id, organizationId, draftScopes.map((scope) => ({
+      clinicBranchId: scope.clinicBranchId,
+      partnerWorkLocationId: scope.partnerWorkLocationId,
+      serviceCategories: [scope.serviceCategory],
+    }))),
     onSuccess: () => {
-      setNotice('Область сотрудничества отправлена второй стороне. Доступ включится только после её подтверждения.')
+      setNotice('Области сотрудничества отправлены второй стороне. Доступ включится после подтверждения.')
       refresh()
     },
-    onError: (error: any) => setNotice(error?.message || 'Не удалось отправить область на согласование.'),
+    onError: (error: any) => setNotice(error?.message || 'Не удалось отправить области на согласование.'),
   })
   const decisionMutation = useMutation({
     mutationFn: (decision: 'APPROVE' | 'REJECT') => api.decidePartnerConnectionScopeProposal(connection.id, pendingProposal.id, organizationId, decision),
@@ -69,11 +84,6 @@ export function PartnerConnectionScopesPanel({ connection, organizationId }: { c
     onError: (error: any) => setNotice(error?.message || 'Не удалось обработать согласование областей.'),
   })
 
-  const canPropose = canManage
-    && !pendingProposal
-    && Boolean(clinicBranchId && partnerWorkLocationId && serviceCategory)
-    && !proposeMutation.isPending
-
   return (
     <div className="mt-3 rounded-lg border border-bdr-subtle">
       <button type="button" onClick={() => setExpanded((value) => !value)} aria-expanded={expanded} className="flex min-h-11 w-full items-center justify-between gap-2 px-3 text-left">
@@ -82,17 +92,16 @@ export function PartnerConnectionScopesPanel({ connection, organizationId }: { c
       </button>
       {expanded && (
         <div className="space-y-3 border-t border-bdr-subtle p-3">
-          <div>
-            <p className="text-xs text-txt-muted">
-              Новые направления разрешены только по согласованным филиалу клиники, рабочей точке партнёра и категории услуги. Изменение отправляется второй стороне на подтверждение.
-            </p>
-          </div>
+          <p className="text-xs text-txt-muted">
+            Новые направления разрешены только по согласованным филиалам клиники, рабочим точкам партнёра и категориям услуг. Предложение может включать несколько сочетаний.
+          </p>
+
           {(connection.scopes || []).length > 0 ? (
             <div className="space-y-2">
               {(connection.scopes || []).map((scope: any, index: number) => (
                 <div key={scope.id} className="rounded-lg bg-surface-2 p-2 text-xs text-txt-muted">
                   <p className="font-medium text-txt-primary">Область {index + 1}</p>
-                  <p>Филиал клиники: {options.clinicBranches?.find((item: any) => item.id === scope.clinicBranchId)?.name || (scope.clinicBranchId ? 'Выбранный филиал' : 'Все филиалы клиники')}</p>
+                  <p>Филиал клиники: {options.clinicBranches?.find((item: any) => item.id === scope.clinicBranchId)?.name || (scope.clinicBranchId ? 'Выбранный филиал' : 'Все филиалы')}</p>
                   <p>Рабочая точка: {options.partnerLocations?.find((item: any) => item.id === scope.partnerWorkLocationId)?.name || (scope.partnerWorkLocationId ? 'Выбранная точка' : 'Все опубликованные точки')}</p>
                   <p>Категории: {(scope.serviceCategories || []).length ? scope.serviceCategories.join(', ') : 'Все услуги'}</p>
                 </div>
@@ -109,14 +118,14 @@ export function PartnerConnectionScopesPanel({ connection, organizationId }: { c
                 {proposalStatus(pendingProposal.status)}
               </div>
               <p className="text-xs text-txt-muted">
-                Инициатор: {pendingProposal.proposedByOrganizationId === organizationId ? 'Ваша организация' : 'Вторая сторона'} ·
-                {' '}{new Date(pendingProposal.requestedAt).toLocaleDateString('ru-RU')}
+                Инициатор: {pendingProposal.proposedByOrganizationId === organizationId ? 'Ваша организация' : 'Вторая сторона'} · {new Date(pendingProposal.requestedAt).toLocaleDateString('ru-RU')}
               </p>
-              <div className="text-xs text-txt-muted">
+              <div className="space-y-1 text-xs text-txt-muted">
                 {(pendingProposal.scopeSnapshot || []).map((scope: any, index: number) => (
-                  <p key={index}>Филиал: {options.clinicBranches?.find((item: any) => item.id === scope.clinicBranchId)?.name || 'Все'} ·
-                    {' '}Точка: {options.partnerLocations?.find((item: any) => item.id === scope.partnerWorkLocationId)?.name || 'Все'} ·
-                    {' '}Категории: {(scope.serviceCategories || []).join(', ') || 'Все'}
+                  <p key={index}>
+                    {options.clinicBranches?.find((item: any) => item.id === scope.clinicBranchId)?.name || 'Филиал клиники'} ·
+                    {' '}{options.partnerLocations?.find((item: any) => item.id === scope.partnerWorkLocationId)?.name || 'Точка партнёра'} ·
+                    {' '}{(scope.serviceCategories || []).join(', ') || 'Все услуги'}
                   </p>
                 ))}
               </div>
@@ -134,34 +143,57 @@ export function PartnerConnectionScopesPanel({ connection, organizationId }: { c
           )}
 
           {canManage && !pendingProposal && (
-            <div className="space-y-2 rounded-lg border border-dashed border-bdr-subtle p-3">
-              <p className="text-sm font-semibold text-txt-primary">{connection.scopes?.length ? 'Предложить новую область' : 'Настроить первую область сотрудничества'}</p>
+            <div className="space-y-3 rounded-lg border border-dashed border-bdr-subtle p-3">
+              <div>
+                <p className="text-sm font-semibold text-txt-primary">{connection.scopes?.length ? 'Предложить новую конфигурацию областей' : 'Настроить первые области сотрудничества'}</p>
+                <p className="mt-1 text-xs text-txt-muted">Выберите только те филиалы, точки и типы услуг, с которыми действительно планируется работа.</p>
+              </div>
               {optionsQuery.isLoading && <p className="text-xs text-txt-muted">Загрузка филиалов и услуг…</p>}
               {optionsQuery.isError && <p className="text-xs text-red-400">Не удалось загрузить варианты сотрудничества.</p>}
-              <label className="block space-y-1 text-xs text-txt-muted">
-                <span>Филиал клиники</span>
-                <select value={clinicBranchId} onChange={(event) => setClinicBranchId(event.target.value)} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary">
-                  <option value="">Выберите филиал клиники</option>
-                  {(options.clinicBranches || []).map((item: any) => <option key={item.id} value={item.id}>{item.name}{item.city ? ' · ' + item.city : ''}</option>)}
-                </select>
-              </label>
-              <label className="block space-y-1 text-xs text-txt-muted">
-                <span>Рабочая точка партнёра</span>
-                <select value={partnerWorkLocationId} onChange={(event) => { setPartnerWorkLocationId(event.target.value); setServiceCategory('') }} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary">
-                  <option value="">Выберите опубликованную точку</option>
-                  {(options.partnerLocations || []).map((item: any) => <option key={item.id} value={item.id}>{item.name}{item.city ? ' · ' + item.city : ''}</option>)}
-                </select>
-              </label>
-              <label className="block space-y-1 text-xs text-txt-muted">
-                <span>Категория услуг</span>
-                <select value={serviceCategory} onChange={(event) => setServiceCategory(event.target.value)} disabled={!categories.length} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary disabled:opacity-40">
-                  <option value="">Выберите категорию</option>
-                  {categories.map((item: any) => <option key={item} value={item}>{item}</option>)}
-                </select>
-              </label>
-              <button type="button" disabled={!canPropose || optionsQuery.isLoading || optionsQuery.isError} onClick={() => proposeMutation.mutate()} className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-dv-gold px-3 text-xs font-semibold text-black disabled:opacity-40">
-                <Send size={14} />{proposeMutation.isPending ? 'Отправка…' : 'Отправить второй стороне'}
-              </button>
+              {draftScopes.map((scope, index) => {
+                const location = (options.partnerLocations || []).find((item: any) => item.id === scope.partnerWorkLocationId)
+                const categories = [...new Set((location?.services || []).map((service: any) => String(service.category || service.vertical)).filter(Boolean))]
+                return (
+                  <div key={index} className="space-y-2 rounded-lg bg-surface-2 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-txt-primary">Сочетание {index + 1}</p>
+                      <button type="button" disabled={draftScopes.length === 1} onClick={() => setDraftScopes((current) => current.filter((_item, itemIndex) => itemIndex !== index))} className="inline-flex min-h-8 items-center gap-1 rounded-md border border-bdr-subtle px-2 text-xs text-txt-muted disabled:opacity-30">
+                        <Trash2 size={13} />Удалить
+                      </button>
+                    </div>
+                    <label className="block space-y-1 text-xs text-txt-muted">
+                      <span>Филиал клиники</span>
+                      <select value={scope.clinicBranchId} onChange={(event) => setDraftScopes((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, clinicBranchId: event.target.value } : item))} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary">
+                        <option value="">Выберите филиал</option>
+                        {(options.clinicBranches || []).map((item: any) => <option key={item.id} value={item.id}>{item.name}{item.city ? ' · ' + item.city : ''}</option>)}
+                      </select>
+                    </label>
+                    <label className="block space-y-1 text-xs text-txt-muted">
+                      <span>Рабочая точка партнёра</span>
+                      <select value={scope.partnerWorkLocationId} onChange={(event) => setDraftScopes((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, partnerWorkLocationId: event.target.value, serviceCategory: '' } : item))} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary">
+                        <option value="">Выберите опубликованную точку</option>
+                        {(options.partnerLocations || []).map((item: any) => <option key={item.id} value={item.id}>{item.name}{item.city ? ' · ' + item.city : ''}</option>)}
+                      </select>
+                    </label>
+                    <label className="block space-y-1 text-xs text-txt-muted">
+                      <span>Категория услуг</span>
+                      <select value={scope.serviceCategory} onChange={(event) => setDraftScopes((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, serviceCategory: event.target.value } : item))} disabled={!categories.length} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary disabled:opacity-40">
+                        <option value="">Выберите категорию</option>
+                        {categories.map((item: string) => <option key={item} value={item}>{item}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                )
+              })}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button type="button" disabled={draftScopes.length >= 100} onClick={() => setDraftScopes((current) => [...current, emptyScope()])} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-bdr-subtle px-3 text-xs text-txt-primary disabled:opacity-40">
+                  <Plus size={14} />Добавить сочетание
+                </button>
+                <button type="button" disabled={!canPropose || optionsQuery.isLoading || optionsQuery.isError || proposeMutation.isPending} onClick={() => proposeMutation.mutate()} className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-dv-gold px-3 text-xs font-semibold text-black disabled:opacity-40">
+                  <Send size={14} />{proposeMutation.isPending ? 'Отправка…' : 'Отправить второй стороне'}
+                </button>
+              </div>
+              {hasDuplicates && <p className="text-xs text-red-400">Одинаковые сочетания нельзя добавлять дважды.</p>}
             </div>
           )}
           {notice && <p role="status" className="text-xs text-txt-muted">{notice}</p>}
