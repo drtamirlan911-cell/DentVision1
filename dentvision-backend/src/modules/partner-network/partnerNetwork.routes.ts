@@ -217,7 +217,7 @@ partnerNetworkRouter.get('/directory', async (req: AuthRequest, res) => {
       ok: true,
       data: results.map(({ row, distance }) => publicLocationProjection(row, distance)),
       meta: { count: results.length, limit: DIRECTORY_TAKE },
-    } satisfies ApiResponse);
+    } satisfies ApiResponse & { meta: { count: number; limit: number } });
   } catch (error) {
     console.error('[partner-network] directory', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось загрузить каталог партнёров' } satisfies ApiResponse);
@@ -252,7 +252,7 @@ partnerNetworkRouter.get('/locations', async (req: AuthRequest, res) => {
 
 partnerNetworkRouter.post('/locations', async (req: AuthRequest, res) => {
   const parsed = parsePartnerWorkLocationCreate(req.body);
-  if (!parsed.ok) return res.status(400).json({ ok: false, error: parsed.error } satisfies ApiResponse);
+  if (parsed.ok === false) return res.status(400).json({ ok: false, error: parsed.error } satisfies ApiResponse);
   const organizationId = String(req.body?.organizationId || '').trim();
   if (!organizationId) return res.status(400).json({ ok: false, error: 'organizationId обязателен' } satisfies ApiResponse);
   try {
@@ -327,7 +327,7 @@ partnerNetworkRouter.post('/locations', async (req: AuthRequest, res) => {
 
 partnerNetworkRouter.patch('/locations/:id', async (req: AuthRequest, res) => {
   const parsed = parsePartnerWorkLocationPatch(req.body);
-  if (!parsed.ok) return res.status(400).json({ ok: false, error: parsed.error } satisfies ApiResponse);
+  if (parsed.ok === false) return res.status(400).json({ ok: false, error: parsed.error } satisfies ApiResponse);
   try {
     const current = await prisma.partnerWorkLocation.findFirst({ where: { id: String(req.params.id), archivedAt: null } });
     if (!current) return res.status(404).json({ ok: false, error: 'Рабочая точка не найдена' } satisfies ApiResponse);
