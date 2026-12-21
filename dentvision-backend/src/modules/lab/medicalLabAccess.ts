@@ -165,6 +165,41 @@ export function selectUniqueMedicalLabMembershipId(
 
 
 export type MedicalLabAssignmentRole = 'validator' | 'doctor';
+export type MedicalLabFinanceAccessScope =
+  | { kind: 'organization' }
+  | { kind: 'branch'; branchId: string }
+  | { kind: 'denied' };
+
+const ORGANIZATION_FINANCE_ROLES = new Set([
+  'medical_lab_owner',
+  'medical_lab_admin',
+  'medical_lab_finance',
+]);
+const BRANCH_FINANCE_ROLES = new Set([
+  'medical_lab_manager',
+  'medical_lab_reception',
+]);
+
+/**
+ * Payout wallets are organization-owned. Branch finance roles may only read
+ * receipts for their active branch and must never inherit organization-wide
+ * wallet, settlement or payout visibility.
+ */
+export function resolveMedicalLabFinanceAccessScope(
+  roleKeys: readonly string[],
+  activeBranchId: string | null | undefined,
+): MedicalLabFinanceAccessScope {
+  const roles = medicalLabRolesForWorkspace(roleKeys);
+  if (roles.some((role) => ORGANIZATION_FINANCE_ROLES.has(role))) {
+    return { kind: 'organization' };
+  }
+  if (roles.some((role) => BRANCH_FINANCE_ROLES.has(role))) {
+    const branchId = String(activeBranchId || '').trim();
+    return branchId ? { kind: 'branch', branchId } : { kind: 'denied' };
+  }
+  return { kind: 'denied' };
+}
+
 export type MedicalLabOrderAccessScope =
   | { kind: 'organization' }
   | { kind: 'branch'; branchId: string }
