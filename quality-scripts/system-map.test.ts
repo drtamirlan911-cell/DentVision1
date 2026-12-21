@@ -11,7 +11,7 @@ function write(root: string, path: string, content: string): void {
   writeFileSync(fullPath, content);
 }
 
-test('system map resolves app mounts, barrel exports, nested routers, templates and job startup wiring', () => {
+test('system map resolves router exports, HTTP methods, API base prefixes, Retrofit annotations and jobs', () => {
   const repoRoot = mkdtempSync(join(tmpdir(), 'dentvision-system-map-'));
   try {
     write(repoRoot, 'dentvision-backend/src/app.ts', [
@@ -29,20 +29,34 @@ test('system map resolves app mounts, barrel exports, nested routers, templates 
     write(repoRoot, 'dentvision-backend/src/routes/main.routes.ts', [
       "import { Router } from 'express';",
       "import { childRouter as child } from './child.routes.js';",
+      "import { labRouter } from './lab.routes.js';",
       'const router = Router();',
       "router.get('/status', () => undefined);",
       "router.use('/v1', child);",
+      "router.use('/lab-orders', labRouter);",
       'export default router;',
     ].join('\n'));
 
-    const tick = String.fromCharCode(96);
-    const dollar = '$';
-    const childTemplate = "childRouter.post(" + tick + '/computed/' + dollar + "{process.env.DYNAMIC_ROUTE}" + tick + ", () => undefined);";
     write(repoRoot, 'dentvision-backend/src/routes/child.routes.ts', [
       "import { Router } from 'express';",
       'export const childRouter = Router();',
       "childRouter.route('/users/:userId').get(() => undefined);",
       childTemplate,
+    ].join('\n'));
+
+    write(repoRoot, 'dentvision-backend/src/routes/lab.routes.ts', [
+      "import { Router } from 'express';",
+      "import { labPlatformRouter } from './labPlatform.routes.js';",
+      'export const labRouter = Router();',
+      "labRouter.use('/platform', labPlatformRouter);",
+    ].join('\n'));
+
+    write(repoRoot, 'dentvision-backend/src/routes/labPlatform.routes.ts', [
+      "import { Router } from 'express';",
+      'export const labPlatformRouter = Router();',
+      "labPlatformRouter.get('/orders', () => undefined);",
+      "labPlatformRouter.patch('/orders/:id/status', () => undefined);",
+      "labPlatformRouter.put('/orders/:id/close', () => undefined);
     ].join('\n'));
 
     write(repoRoot, 'dentvision-backend/src/routes/orphan.routes.ts', [
@@ -58,31 +72,47 @@ test('system map resolves app mounts, barrel exports, nested routers, templates 
 
     write(repoRoot, 'dentvision-backend/src/jobs/heartbeat.ts', 'export function startHeartbeat(): void {}');
     write(repoRoot, 'dentvision-backend/src/jobs/unreferencedWorker.ts', 'export function runWorker(): void {}');
-    write(repoRoot, 'dentvision-backend/prisma/schema.prisma', 'model Patient {\\n  id String @id\\n}\\n');
+    write(repoRoot, 'dentvision-backend/prisma/schema.prisma', 'model Patient { id String @id }');
 
-    const clientTemplate = "export const user = (id: string) => api.get(" + tick + '/api/v1/users/' + dollar + '{id}' + tick + ');';
     write(repoRoot, 'src/api.ts', [
       "export const status = () => api.get('/api/status');",
       clientTemplate,
     ].join('\n'));
-    write(repoRoot, 'android/app/src/main/Api.kt', 'const val HEALTH_PATH = "/api/health"');
+
+    write(repoRoot, 'src/labPlatformApi.ts', [
+      baseTemplate,
+      'async function request(path: string, init?: RequestInit) {',
+      fetchTemplate,
+      '}',
+      "export const getOrders = () => request('/orders');",
+      orderTemplate,
+      closeTemplate,
+    ].join('\n'));
+
+    write(repoRoot, 'android/app/src/main/Api.kt', [
+      'interface Api {',
+      '  @GET("api/health")',
+      '  suspend fun health(): HealthResponse',
+      '}',
+    ].join('\n'));
 
     const report = analyzeSystemMap({ repoRoot });
     const routeKeys = report.routers.map((router) => router.prefix + ':' + router.routeOccurrences);
 
     assert.equal(report.mountedRouterCount, 1);
-    assert.deepEqual(routeKeys, ['/api:3']);
-    assert.equal(report.mountedRouteOccurrenceCount, 4);
-    assert.equal(report.staticClientMatchCount, 2);
-    assert.equal(report.possibleClientMatchCount, 1);
+    assert.deepEqual(routeKeys, ['/api:6']);
+    assert.equal(report.uniqueRouteDeclarationCount, 7);
+    assert.equal(report.mountedRouteOccurrenceCount, 7);
+    assert.equal(report.staticClientMatchCount, 3);
+    assert.equal(report.possibleClientMatchCount, 2);
+    assert.equal(report.pathMethodMismatchCount, 1);
+    assert.equal(report.noClientContractMatchCount, 0);
     assert.equal(report.dynamicServerRouteCount, 1);
-    assert.equal(report.noStaticClientMatchCount, 0);
     assert.equal(report.prismaModelCount, 1);
 
-    assert.deepEqual(
-      report.unmountedRouterCandidates.map((candidate) => candidate.router),
-      ['orphanRouter'],
-    );
+    assert.equal(report.routesWithMethodMismatch[0].method, 'PUT');
+    assert.deepEqual(report.routesWithMethodMismatch[0].clientMethods, ['POST']);
+    assert.deepEqual(report.unmountedRouterCandidates.map((candidate) => candidate.router), ['orphanRouter']);
 
     const heartbeat = report.jobs.find((job) => job.file.endsWith('heartbeat.ts'));
     const unreferenced = report.jobs.find((job) => job.file.endsWith('unreferencedWorker.ts'));
@@ -107,9 +137,9 @@ test('system map marks unmatched endpoints as review candidates rather than prov
     write(repoRoot, 'dentvision-backend/prisma/schema.prisma', 'model Patient { id String }');
 
     const report = analyzeSystemMap({ repoRoot });
-    assert.equal(report.noStaticClientMatchCount, 1);
-    assert.equal(report.routesWithoutStaticClientMatch[0].path, '/api/external/callback');
-    assert.equal(report.routesWithoutStaticClientMatch[0].clientStatus, 'NO_STATIC_MATCH');
+    assert.equal(report.noClientContractMatchCount, 1);
+    assert.equal(report.routesWithoutClientContractMatch[0].path, '/api/external/callback');
+    assert.equal(report.routesWithoutClientContractMatch[0].clientStatus, 'NO_CLIENT_CONTRACT_MATCH');
   } finally {
     rmSync(repoRoot, { recursive: true, force: true });
   }
