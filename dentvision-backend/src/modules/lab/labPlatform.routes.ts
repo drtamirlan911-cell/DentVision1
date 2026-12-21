@@ -1249,6 +1249,7 @@ labPlatformRouter.get('/direct-orders', async (req: AuthRequest, res) => {
         specification: order.specification,
         quotedTurnaroundDays: order.quotedTurnaroundDays,
         status: order.status,
+        canViewFinancials: canReadDirectOrderFinance,
         paymentMethod: canReadDirectOrderFinance ? directOrderPaymentByRef.get(order.id)?.provider ?? null : null,
         paymentAmountMinor: canReadDirectOrderFinance ? directOrderPaymentByRef.get(order.id)?.amount.toString() ?? null : null,
         paymentAt: canReadDirectOrderFinance ? directOrderPaymentByRef.get(order.id)?.createdAt ?? null : null,
