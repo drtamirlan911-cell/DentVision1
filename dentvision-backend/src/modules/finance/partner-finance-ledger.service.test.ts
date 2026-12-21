@@ -6,7 +6,7 @@ const prismaMock = vi.hoisted(() => {
     transaction: { findFirst: vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn() },
     payment: { findMany: vi.fn() },
     payout: { findMany: vi.fn() },
-    wallet: { update: vi.fn() },
+    wallet: { findUnique: vi.fn(), update: vi.fn() },
     $executeRaw: vi.fn(),
   };
   mock.$transaction = vi.fn(async (fn: (tx: unknown) => unknown) => fn(mock));
