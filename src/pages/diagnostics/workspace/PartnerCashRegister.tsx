@@ -20,6 +20,7 @@ interface CashRegisterData {
   records: Array<{
     id: string;
     referralId: string | null;
+    source: 'referral' | 'booking';
     method: 'cash' | 'card' | 'other';
     amountMinor: string;
     createdAt: string;
