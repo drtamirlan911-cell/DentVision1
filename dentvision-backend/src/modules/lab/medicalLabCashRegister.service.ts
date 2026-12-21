@@ -1,6 +1,6 @@
 export interface MedicalLabPaidOrderForCashRegister {
   id: string;
-  expectedAmountMinor: bigint;
+  expectedAmountMinor: bigint | null;
   branchId: string | null;
 }
 
@@ -41,7 +41,7 @@ export function reconcileMedicalLabCashRegister(
   let recordedPaidMinor = 0n;
   let invalidOrderAmountCount = 0;
   for (const order of orders) {
-    if (order.expectedAmountMinor < 0n) invalidOrderAmountCount += 1;
+    if (order.expectedAmountMinor === null || order.expectedAmountMinor < 0n) invalidOrderAmountCount += 1;
     else expectedPaidMinor += order.expectedAmountMinor;
   }
 
@@ -60,7 +60,7 @@ export function reconcileMedicalLabCashRegister(
   for (const [orderId, rows] of paymentsByOrder) {
     const order = orderById.get(orderId);
     if (!order) continue;
-    if (rows.length !== 1 || rows[0].amount !== order.expectedAmountMinor) amountMismatchCount += 1;
+    if (order.expectedAmountMinor === null || rows.length !== 1 || rows[0].amount !== order.expectedAmountMinor) amountMismatchCount += 1;
   }
 
   const duplicateReferenceCount = [...paymentsByOrder.values()].filter((rows) => rows.length > 1).length;
