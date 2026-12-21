@@ -9,6 +9,7 @@ import { QueryError } from '@/components/ui/ds/QueryError';
 import { useToast } from '@/components/ui/ds/Toast';
 import * as api from '@/utils/api';
 import type { TabProps } from './types';
+import { DiagnosticCenterBookingCashier } from './DiagnosticCenterBookingCashier';
 
 type PaymentMethod = 'cash' | 'card' | 'other';
 
@@ -78,6 +79,7 @@ export function CashierTab({ config, orgId }: TabProps) {
   }
 
   return (
+    <>
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
       <div className="lg:col-span-2">
         <Card padding="md">
@@ -185,5 +187,7 @@ export function CashierTab({ config, orgId }: TabProps) {
         </Card>
       </div>
     </div>
+    {config.kind === 'CENTER' && <DiagnosticCenterBookingCashier centerId={orgId} />}
+    </>
   );
 }
