@@ -4,6 +4,7 @@ import { Building2, CheckCircle2, MapPin, PauseCircle, Search, Send, ShieldCheck
 import { Card } from '@/components/ui/ds/Card'
 import { Badge } from '@/components/ui/ds/Badge'
 import * as api from '@/utils/api'
+import { PartnerAgreementsPanel } from './PartnerAgreementsPanel'
 
 type Mode = 'CLINIC' | 'PARTNER'
 
@@ -340,6 +341,9 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
               </div>
               {connection.scopes?.length > 0 && (
                 <p className="mt-2 text-xs text-txt-muted">Согласованные области: {connection.scopes.length}</p>
+              )}
+              {['ACTIVE', 'PAUSED'].includes(connection.status) && (
+                <PartnerAgreementsPanel connection={connection} organizationId={organizationId} />
               )}
               {connection.status === 'ACTIVE' && (
                 <div className="mt-3 flex flex-wrap gap-2">
