@@ -79,6 +79,22 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
     enabled: Boolean(organizationId && mode === 'PARTNER' && showDirectory),
     staleTime: 30_000,
   })
+  const hostRequestsQuery = useQuery({
+    queryKey: ['partner-network', 'host-requests', organizationId],
+    queryFn: () => api.getPartnerLocationHostRequests(organizationId),
+    enabled: Boolean(organizationId && mode === 'CLINIC'),
+    staleTime: 15_000,
+  })
+  const hostDecisionMutation = useMutation({
+    mutationFn: ({ id, decision }: { id: string; decision: 'APPROVE' | 'REJECT' | 'REVOKE' }) =>
+      api.decidePartnerLocationHostRequest(id, decision),
+    onSuccess: (_data, variables) => {
+      setNotice(variables.decision === 'APPROVE' ? 'Размещение партнёра согласовано.' : variables.decision === 'REJECT' ? 'Запрос отклонён.' : 'Согласие на размещение отозвано. Точка скрыта из каталога.')
+      queryClient.invalidateQueries({ queryKey: ['partner-network', 'host-requests', organizationId] })
+      queryClient.invalidateQueries({ queryKey: ['partner-network', 'directory'] })
+    },
+    onError: (error: any) => setNotice(error?.message || 'Не удалось изменить согласие на размещение.'),
+  })
   const clinicVisibilityQuery = useQuery({
     queryKey: ['partner-network', 'clinic-discovery-visibility', organizationId],
     queryFn: () => api.getPartnerClinicDiscoveryVisibility(organizationId),
@@ -184,6 +200,49 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
           <div className="rounded-lg bg-surface-2 p-3"><p className="text-xl font-semibold text-txt-primary">{pendingOutgoing.length}</p><p className="text-xs text-txt-muted">Исходящих заявок</p></div>
         </div>
       </Card>
+
+      {mode === 'CLINIC' && (
+        <Card className="space-y-3 p-4">
+          <div>
+            <h3 className="font-semibold text-txt-primary">Размещение партнёров в клинике</h3>
+            <p className="text-xs text-txt-muted">Клиника отдельно разрешает размещение диагностического или лабораторного партнёра на своей территории. Согласие можно отозвать в любой момент.</p>
+          </div>
+          {hostRequestsQuery.isLoading && <p className="text-sm text-txt-muted">Загрузка запросов…</p>}
+          {hostRequestsQuery.isError && <p className="text-sm text-red-400">Не удалось загрузить запросы на размещение.</p>}
+          {!hostRequestsQuery.isLoading && (hostRequestsQuery.data || []).length === 0 && (
+            <p className="rounded-lg border border-dashed border-bdr-subtle p-4 text-center text-xs text-txt-muted">Запросов на размещение пока нет.</p>
+          )}
+          {(hostRequestsQuery.data || []).map((request: any) => (
+            <div key={request.id} className="rounded-xl border border-bdr-subtle p-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-semibold text-txt-primary">{request.partner?.name || 'Партнёр'}</p>
+                  <p className="mt-1 text-sm text-txt-primary">{request.name}</p>
+                  <p className="mt-1 text-xs text-txt-muted">{[request.city, request.address].filter(Boolean).join(', ')}</p>
+                  {request.hostBranch && <p className="mt-1 text-xs text-txt-muted">Филиал клиники: {request.hostBranch.name}</p>}
+                  <p className="mt-1 text-xs text-txt-muted">{(request.serviceCategories || []).join(' · ')}</p>
+                </div>
+                <Badge variant={request.hostApprovalStatus === 'APPROVED' ? 'success' : request.hostApprovalStatus === 'PENDING' ? 'warning' : 'default'}>
+                  {request.hostApprovalStatus === 'APPROVED' ? 'Согласовано' : request.hostApprovalStatus === 'PENDING' ? 'Ожидает решения' : 'Согласие отсутствует'}
+                </Badge>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {request.hostApprovalStatus === 'PENDING' && (
+                  <>
+                    <button type="button" disabled={hostDecisionMutation.isPending} onClick={() => hostDecisionMutation.mutate({ id: request.id, decision: 'APPROVE' })} className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-dv-gold px-3 text-xs font-semibold text-black disabled:opacity-40"><CheckCircle2 size={14} />Разрешить</button>
+                    <button type="button" disabled={hostDecisionMutation.isPending} onClick={() => hostDecisionMutation.mutate({ id: request.id, decision: 'REJECT' })} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-bdr-subtle px-3 text-xs text-txt-primary disabled:opacity-40"><XCircle size={14} />Отклонить</button>
+                  </>
+                )}
+                {request.hostApprovalStatus === 'APPROVED' && (
+                  <button type="button" disabled={hostDecisionMutation.isPending} onClick={() => {
+                    if (window.confirm('Отозвать согласие на размещение? Рабочая точка партнёра будет скрыта из каталога.')) hostDecisionMutation.mutate({ id: request.id, decision: 'REVOKE' })
+                  }} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-bdr-subtle px-3 text-xs text-red-400 disabled:opacity-40"><XCircle size={14} />Отозвать согласие</button>
+                )}
+              </div>
+            </div>
+          ))}
+        </Card>
+      )}
 
       {mode === 'CLINIC' && (
         <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
