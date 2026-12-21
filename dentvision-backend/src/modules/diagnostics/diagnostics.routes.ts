@@ -2246,6 +2246,162 @@ function parsePartnerCashRegisterRange(req: AuthRequest): { from: Date; to: Date
   return { from, to };
 }
 
+diagnosticsRouter.get('/centers/:id/cashier/bookings', async (req: AuthRequest, res) => {
+  try {
+    const centerId = String(req.params.id);
+    if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId)) {
+      return res.status(403).json({ ok: false, error: 'Нет доступа к центру' } satisfies ApiResponse);
+    }
+    const access = await resolveCenterBookingAccess(req.user, centerId);
+    if (!access || access.scope === 'assigned' || !hasCenterBookingFinanceReadAccess(access)) {
+      return res.status(403).json({ ok: false, error: 'Очередь самостоятельных записей требует права billing.read' } satisfies ApiResponse);
+    }
+
+    const bookings = await prisma.diagnosticBooking.findMany({
+      where: {
+        centerId,
+        source: { in: ['WALK_IN', 'PUBLIC_ONLINE'] },
+        status: { in: ['confirmed', 'in_progress', 'completed'] },
+        ...(access.scope === 'branch' ? { branchId: access.branchId } : {}),
+      },
+      select: {
+        id: true, patientName: true, date: true, time: true, status: true,
+        priceMinorSnapshot: true, branchId: true, source: true,
+      },
+      orderBy: [{ date: 'desc' }, { time: 'desc' }],
+      take: 500,
+    });
+    if (!bookings.length) return res.json({ ok: true, data: [] } satisfies ApiResponse);
+
+    const paymentRows = await prisma.payment.findMany({
+      where: {
+        domain: 'diagnostics',
+        sellerType: 'DIAGNOSTIC_CENTER',
+        sellerId: centerId,
+        refType: 'diagnostic_booking',
+        status: { in: ['pending', 'paid'] },
+        refId: { in: bookings.map((booking) => booking.id) },
+      },
+      select: { refId: true, status: true },
+    });
+    const activeBookingIds = new Set(paymentRows.map((payment) => payment.refId).filter((id): id is string => Boolean(id)));
+    const canReadPatient = hasCenterBookingClinicalReadAccess(access);
+    const rows = bookings
+      .filter((booking) => !activeBookingIds.has(booking.id))
+      .map((booking) => ({
+        id: booking.id,
+        patientName: canReadPatient ? booking.patientName : 'Пациент',
+        date: booking.date,
+        time: booking.time,
+        status: booking.status,
+        source: booking.source,
+        priceMinorSnapshot: booking.priceMinorSnapshot?.toString() ?? null,
+        branchId: booking.branchId,
+      }));
+    return res.json({ ok: true, data: rows } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[diagnostics] center direct booking cashier queue failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить очередь самостоятельных записей' } satisfies ApiResponse);
+  }
+});
+
+diagnosticsRouter.post('/centers/:id/cashier/bookings/collect', async (req: AuthRequest, res) => {
+  try {
+    const centerId = String(req.params.id);
+    if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId)) {
+      return res.status(403).json({ ok: false, error: 'Нет доступа к центру' } satisfies ApiResponse);
+    }
+    const access = await resolveCenterBookingAccess(req.user, centerId);
+    if (!access || access.scope === 'assigned'
+      || !hasCenterBookingClinicalReadAccess(access)
+      || !hasCenterBookingFinanceManageAccess(access)) {
+      return res.status(403).json({ ok: false, error: 'Приём оплаты требует прав diagnostics.read и billing.manage' } satisfies ApiResponse);
+    }
+    const bookingId = String(req.body?.bookingId || '').trim();
+    const paymentMethod = req.body?.paymentMethod === undefined ? 'cash' : parsePartnerCashPaymentMethod(req.body.paymentMethod);
+    if (!bookingId) return res.status(400).json({ ok: false, error: 'Укажите самостоятельную запись' } satisfies ApiResponse);
+    if (!paymentMethod) return res.status(400).json({ ok: false, error: 'Допустимые способы оплаты: наличные, карта или другое' });
+
+    const outcome = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "diagnostic_bookings" WHERE "id"=${bookingId} AND "centerId"=${centerId} FOR UPDATE`;
+      const booking = await tx.diagnosticBooking.findFirst({
+        where: {
+          id: bookingId,
+          centerId,
+          source: { in: ['WALK_IN', 'PUBLIC_ONLINE'] },
+          status: { in: ['confirmed', 'in_progress', 'completed'] },
+          ...(access.scope === 'branch' ? { branchId: access.branchId } : {}),
+        },
+        select: { id: true, branchId: true, source: true, priceMinorSnapshot: true },
+      });
+      if (!booking) return { kind: 'not_found' as const };
+      if (booking.priceMinorSnapshot === null || booking.priceMinorSnapshot <= 0n) return { kind: 'invalid_amount' as const };
+
+      const existing = await tx.payment.findFirst({
+        where: {
+          domain: 'diagnostics',
+          sellerType: 'DIAGNOSTIC_CENTER',
+          sellerId: centerId,
+          refType: 'diagnostic_booking',
+          refId: booking.id,
+          status: { in: ['pending', 'paid'] },
+        },
+        select: { id: true, status: true },
+      });
+      if (existing) return { kind: 'payment_exists' as const, status: existing.status };
+
+      const payment = await tx.payment.create({
+        data: {
+          provider: paymentMethod,
+          amount: booking.priceMinorSnapshot,
+          currency: 'KZT',
+          status: 'paid',
+          refType: 'diagnostic_booking',
+          refId: booking.id,
+          domain: 'diagnostics',
+          sellerType: 'DIAGNOSTIC_CENTER',
+          sellerId: centerId,
+          meta: {
+            source: 'diagnostic_center_cashier',
+            centerId,
+            branchId: booking.branchId,
+            actorUserId: req.user!.id,
+          },
+        },
+      });
+      await auditFromReq(req, {
+        action: 'DIAGNOSTICS_DIRECT_BOOKING_CASH_COLLECTED',
+        entity: 'diagnostic_booking',
+        entityId: booking.id,
+        details: {
+          centerId,
+          branchId: booking.branchId,
+          amountMinor: booking.priceMinorSnapshot.toString(),
+          paymentMethod,
+          paymentId: payment.id,
+        },
+      }, tx);
+      return { kind: 'paid' as const, payment };
+    });
+
+    if (outcome.kind === 'not_found') return res.status(404).json({ ok: false, error: 'Самостоятельная запись не найдена в активном филиале' } satisfies ApiResponse);
+    if (outcome.kind === 'invalid_amount') return res.status(409).json({ ok: false, error: 'У записи отсутствует закреплённая положительная цена' } satisfies ApiResponse);
+    if (outcome.kind === 'payment_exists') return res.status(409).json({ ok: false, error: outcome.status === 'pending' ? 'Для записи уже создан QR-платёж. Дождитесь его результата.' : 'Запись уже оплачена' } satisfies ApiResponse);
+    return res.json({
+      ok: true,
+      data: {
+        id: outcome.payment.id,
+        amountMinor: outcome.payment.amount.toString(),
+        paymentMethod: outcome.payment.provider,
+        createdAt: outcome.payment.createdAt,
+      },
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[diagnostics] center direct booking cashier collection failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось принять оплату за самостоятельную запись' } satisfies ApiResponse);
+  }
+});
+
 diagnosticsRouter.get('/centers/:id/cashier/register', async (req: AuthRequest, res) => {
   try {
     const centerId = String(req.params.id);
@@ -2259,7 +2415,18 @@ diagnosticsRouter.get('/centers/:id/cashier/register', async (req: AuthRequest, 
     const period = parsePartnerCashRegisterRange(req);
     if (!period) return res.status(400).json({ ok: false, error: 'Укажите корректный период не более 93 дней' } satisfies ApiResponse);
     const allowedReferralIds = await resolveDiagnosticCenterReferralIds(centerId, access);
-    const data = await getPartnerCashRegister({ ownerType: 'CENTER', ownerId: centerId, ...period, allowedReferralIds });
+    const bookingRows = access.scope === 'organization'
+      ? undefined
+      : access.scope === 'branch'
+        ? await prisma.diagnosticBooking.findMany({
+            where: { centerId, branchId: access.branchId, source: { in: ['WALK_IN', 'PUBLIC_ONLINE'] } },
+            select: { id: true },
+          })
+        : [];
+    const allowedBookingIds = bookingRows?.map((booking) => booking.id);
+    const data = await getPartnerCashRegister({
+      ownerType: 'CENTER', ownerId: centerId, ...period, allowedReferralIds, allowedBookingIds,
+    });
     return res.json({ ok: true, data } satisfies ApiResponse);
   } catch (error) {
     console.error('[diagnostics] center cash register read failed', safeErrorKind(error));
