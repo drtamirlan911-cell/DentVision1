@@ -32,6 +32,15 @@ import {
 } from './medicalLabAccess.js';
 import { resetMedicalLabResultForRework, validateMedicalLabResultSet } from './medicalLabResults.js';
 import { reconcileMedicalLabCashRegister } from './medicalLabCashRegister.service.js';
+import {
+  closePartnerFinancePeriod,
+  getPartnerFinanceLedgerRows,
+  reconcilePartnerFinance,
+  recordPartnerRefund,
+  listPartnerFinancePeriodCloses,
+  buildPartnerFinanceBranchBreakdown,
+  PartnerFinanceError,
+} from '../finance/partner-finance-ledger.service.js';
 import { isMedicalLabDirectOrderingEligible, requiresMedicalLabPreparationConfirmation } from './medicalLabDirectOrdering.js';
 import { buildMedicalLabBarcode, isMedicalLabSpecimenTransitionAllowed, normalizeMedicalLabBarcode } from './medicalLabSpecimens.js';
 
@@ -1431,6 +1440,182 @@ medicalLabLifecycleRouter.post('/payouts', async (req: AuthRequest, res) => {
   } catch (error) {
     console.error('[medical-lab] payout request failed', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось создать запрос на выплату' } satisfies ApiResponse);
+  }
+});
+
+function parseMedicalPartnerFinanceDate(value: unknown): Date | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+async function resolveMedicalLabFinanceBranchId(labId: string, organizationId: string, value: unknown): Promise<string | null | undefined> {
+  if (value === undefined || value === null || value === '') return null;
+  const branchId = String(value).trim();
+  if (!branchId) return null;
+  const branch = await prisma.branch.findFirst({
+    where: { id: branchId, organizationId, active: true },
+    select: { id: true },
+  });
+  return branch?.id;
+}
+
+medicalLabLifecycleRouter.get('/finance/ledger', async (req: AuthRequest, res) => {
+  try {
+    const labId = await resolveLaboratoryScopeId(req.user);
+    const roleKeys = await resolveMedicalLabRoleKeys(req.user);
+    const activeBranchId = labId ? await resolveActiveMedicalLabBranchId(req.user, labId) : null;
+    const financeScope = resolveMedicalLabFinanceAccessScope(roleKeys, activeBranchId);
+    if (!labId || financeScope.kind === 'denied' || !(await requireMedicalLabCapability(req.user, 'finance.read'))) {
+      return res.status(403).json({ ok: false, error: 'Финансовый журнал требует права finance.read' } satisfies ApiResponse);
+    }
+    const from = req.query.from ? parseMedicalPartnerFinanceDate(req.query.from) : undefined;
+    const to = req.query.to ? parseMedicalPartnerFinanceDate(req.query.to) : undefined;
+    if ((req.query.from && !from) || (req.query.to && !to) || (from && to && from >= to)) {
+      return res.status(400).json({ ok: false, error: 'Некорректный период финансового журнала' } satisfies ApiResponse);
+    }
+    const branchId = financeScope.kind === 'branch'
+      ? financeScope.branchId
+      : await resolveMedicalLabFinanceBranchId(labId, String(req.user?.organizationId || ''), req.query.branchId);
+    if (financeScope.kind === 'organization' && req.query.branchId && !branchId) {
+      return res.status(404).json({ ok: false, error: 'Филиал не принадлежит активной медицинской лаборатории' } satisfies ApiResponse);
+    }
+    const filter = { vertical: 'MEDICAL_ANALYSIS' as const, partnerId: labId, branchId: branchId || undefined, from: from || undefined, to: to || undefined };
+    const [rows, reconciliation] = await Promise.all([
+      getPartnerFinanceLedgerRows(filter),
+      reconcilePartnerFinance(filter),
+    ]);
+    return res.json({
+      ok: true,
+      data: {
+        scope: financeScope,
+        period: { from: from ?? null, to: to ?? null },
+        records: rows.slice(-300).map((row) => ({
+          id: row.id, type: row.type, amountMinor: row.amount.toString(),
+          operationId: row.refId, meta: row.meta, createdAt: row.createdAt,
+        })),
+        reconciliation,
+        branchBreakdown: branchId ? [] : buildPartnerFinanceBranchBreakdown(rows.map((row) => ({
+          type: row.type, amount: BigInt(row.amount), meta: row.meta,
+        }))),
+      },
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[medical-lab] finance ledger read failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить финансовый журнал медицинской лаборатории' } satisfies ApiResponse);
+  }
+});
+
+medicalLabLifecycleRouter.post('/finance/refunds', async (req: AuthRequest, res) => {
+  try {
+    const labId = await resolveLaboratoryScopeId(req.user);
+    const roleKeys = await resolveMedicalLabRoleKeys(req.user);
+    const activeBranchId = labId ? await resolveActiveMedicalLabBranchId(req.user, labId) : null;
+    const financeScope = resolveMedicalLabFinanceAccessScope(roleKeys, activeBranchId);
+    if (!labId || financeScope.kind === 'denied' || !(await requireMedicalLabCapability(req.user, 'finance.manage'))) {
+      return res.status(403).json({ ok: false, error: 'Возврат требует права finance.manage в активной области лаборатории' } satisfies ApiResponse);
+    }
+    const operationId = String(req.body?.operationId || '').trim();
+    if (!operationId) return res.status(400).json({ ok: false, error: 'Укажите исходную операцию' } satisfies ApiResponse);
+    const source = await prisma.transaction.findFirst({
+      where: { type: 'partner_economics', refType: 'MEDICAL_ANALYSIS', refId: operationId },
+      select: { meta: true },
+    });
+    const meta = (source?.meta || {}) as Record<string, unknown>;
+    if (!source || meta.partnerId !== labId) return res.status(404).json({ ok: false, error: 'Исходная операция лаборатории не найдена' } satisfies ApiResponse);
+    const sourceBranchId = typeof meta.branchId === 'string' ? meta.branchId : null;
+    if (financeScope.kind === 'branch' && sourceBranchId !== financeScope.branchId) {
+      return res.status(404).json({ ok: false, error: 'Операция не найдена в активном филиале' } satisfies ApiResponse);
+    }
+    let amountMinor: bigint;
+    try {
+      amountMinor = req.body?.amountMinor !== undefined ? BigInt(String(req.body.amountMinor)) : parseTengeToMinor(req.body?.amount);
+    } catch {
+      return res.status(400).json({ ok: false, error: 'Некорректная сумма возврата' } satisfies ApiResponse);
+    }
+    const result = await prisma.$transaction(async (tx) => {
+      const refund = await recordPartnerRefund({
+        vertical: 'MEDICAL_ANALYSIS', partnerId: labId, operationId, amountMinor,
+        reason: String(req.body?.reason || ''), externalReference: String(req.body?.externalReference || ''),
+        idempotencyKey: String(req.body?.idempotencyKey || ''), actorUserId: req.user!.id,
+      }, tx);
+      await writeAuditLog({
+        action: 'MEDICAL_LAB_PARTNER_REFUND_RECORDED',
+        entity: 'transaction',
+        entityId: refund.id,
+        details: { laboratoryId: labId, operationId, branchId: sourceBranchId, amountMinor: amountMinor.toString() },
+        userId: req.user!.id,
+      }, tx);
+      return refund;
+    });
+    return res.status(201).json({ ok: true, data: serializeBigInt(result) } satisfies ApiResponse);
+  } catch (error) {
+    if (error instanceof PartnerFinanceError) return res.status(error.code === 'REFUND_LIMIT' || error.code === 'PERIOD_CLOSED' ? 409 : 400).json({ ok: false, error: error.message, code: error.code } satisfies ApiResponse);
+    console.error('[medical-lab] partner refund failed', safeErrorKind(error));
+    return res.status(400).json({ ok: false, error: error instanceof Error ? error.message : 'Не удалось провести возврат' } satisfies ApiResponse);
+  }
+});
+
+medicalLabLifecycleRouter.get('/finance/period-closes', async (req: AuthRequest, res) => {
+  try {
+    const labId = await resolveLaboratoryScopeId(req.user);
+    const roleKeys = await resolveMedicalLabRoleKeys(req.user);
+    const activeBranchId = labId ? await resolveActiveMedicalLabBranchId(req.user, labId) : null;
+    const financeScope = resolveMedicalLabFinanceAccessScope(roleKeys, activeBranchId);
+    if (!labId || financeScope.kind === 'denied' || !(await requireMedicalLabCapability(req.user, 'finance.read'))) {
+      return res.status(403).json({ ok: false, error: 'История закрытия требует права finance.read' } satisfies ApiResponse);
+    }
+    const branchId = financeScope.kind === 'branch'
+      ? financeScope.branchId
+      : await resolveMedicalLabFinanceBranchId(labId, String(req.user?.organizationId || ''), req.query.branchId);
+    if (financeScope.kind === 'organization' && req.query.branchId && !branchId) {
+      return res.status(404).json({ ok: false, error: 'Филиал не принадлежит активной медицинской лаборатории' } satisfies ApiResponse);
+    }
+    const closes = await listPartnerFinancePeriodCloses({ vertical: 'MEDICAL_ANALYSIS', partnerId: labId, branchId });
+    return res.json({ ok: true, data: serializeBigInt(closes) } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[medical-lab] period close list failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить закрытые периоды' } satisfies ApiResponse);
+  }
+});
+
+medicalLabLifecycleRouter.post('/finance/period-closes', async (req: AuthRequest, res) => {
+  try {
+    const labId = await resolveLaboratoryScopeId(req.user);
+    const roleKeys = await resolveMedicalLabRoleKeys(req.user);
+    const activeBranchId = labId ? await resolveActiveMedicalLabBranchId(req.user, labId) : null;
+    const financeScope = resolveMedicalLabFinanceAccessScope(roleKeys, activeBranchId);
+    if (!labId || financeScope.kind === 'denied' || !(await requireMedicalLabCapability(req.user, 'finance.manage'))) {
+      return res.status(403).json({ ok: false, error: 'Закрытие периода требует права finance.manage' } satisfies ApiResponse);
+    }
+    const periodStart = parseMedicalPartnerFinanceDate(req.body?.periodStart);
+    const periodEnd = parseMedicalPartnerFinanceDate(req.body?.periodEnd);
+    if (!periodStart || !periodEnd) return res.status(400).json({ ok: false, error: 'Укажите начало и конец периода' } satisfies ApiResponse);
+    const branchId = financeScope.kind === 'branch'
+      ? financeScope.branchId
+      : await resolveMedicalLabFinanceBranchId(labId, String(req.user?.organizationId || ''), req.body?.branchId);
+    if (financeScope.kind === 'organization' && req.body?.branchId && !branchId) {
+      return res.status(404).json({ ok: false, error: 'Филиал не принадлежит активной медицинской лаборатории' } satisfies ApiResponse);
+    }
+    const close = await prisma.$transaction(async (tx) => {
+      const result = await closePartnerFinancePeriod({
+        vertical: 'MEDICAL_ANALYSIS', partnerId: labId, branchId,
+        periodStart, periodEnd, actorUserId: req.user!.id,
+      }, tx);
+      await writeAuditLog({
+        action: 'MEDICAL_LAB_PARTNER_PERIOD_CLOSED',
+        entity: 'partner_finance_period_close',
+        entityId: result.id,
+        details: { laboratoryId: labId, branchId, periodStart: periodStart.toISOString(), periodEnd: periodEnd.toISOString(), snapshotHash: result.snapshotHash },
+        userId: req.user!.id,
+      }, tx);
+      return result;
+    });
+    return res.status(201).json({ ok: true, data: serializeBigInt(close) } satisfies ApiResponse);
+  } catch (error) {
+    if (error instanceof PartnerFinanceError) return res.status(error.code === 'PERIOD_NOT_ELAPSED' ? 409 : 400).json({ ok: false, error: error.message, code: error.code } satisfies ApiResponse);
+    console.error('[medical-lab] period close failed', safeErrorKind(error));
+    return res.status(400).json({ ok: false, error: error instanceof Error ? error.message : 'Не удалось закрыть период' } satisfies ApiResponse);
   }
 });
 
