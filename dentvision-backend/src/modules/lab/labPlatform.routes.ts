@@ -1007,7 +1007,7 @@ labPlatformRouter.get('/finance', async (req: AuthRequest, res) => {
       prisma.dentalLabDirectOrder.count({ where: directOrderWhere }),
     ]);
     const directOrderIds = paidDirectOrders.slice(0, 1000).map((order) => order.id);
-    const directOrderPaymentWhere = {
+    const directOrderPaymentWhere: Prisma.PaymentWhereInput = {
       domain: 'dental_lab',
       sellerType: 'PARTNER',
       sellerId: membership.labId,
