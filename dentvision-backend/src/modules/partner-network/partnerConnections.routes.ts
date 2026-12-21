@@ -314,6 +314,12 @@ partnerConnectionsRouter.post('/:id/decision', async (req: AuthRequest, res) => 
         },
       });
       if (update.count !== 1) return false;
+      if (nextStatus === 'TERMINATED') {
+        await tx.partnerConnectionScopeProposal.updateMany({
+          where: { connectionId: current.id, status: 'PENDING' },
+          data: { status: 'SUPERSEDED', decidedAt: new Date() },
+        });
+      }
       await tx.partnerConnectionEvent.create({
         data: {
           id: uid(),
@@ -573,6 +579,10 @@ partnerConnectionsRouter.post('/:id/scopes/:proposalId/decision', async (req: Au
     }
 
     const changed = await prisma.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe(
+        'SELECT pg_advisory_xact_lock(hashtext($1))',
+        'partner-connection-scope-proposal:' + connection.id,
+      );
       const updateProposal = await tx.partnerConnectionScopeProposal.updateMany({
         where: { id: proposal.id, status: 'PENDING' },
         data: {
