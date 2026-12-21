@@ -1025,7 +1025,7 @@ export default function MedicalLabWorkspace() {
             icon={<Wallet size={20} />}
           />
           <MedicalLabCashRegister cacheScope={workspaceCacheScope} />
-          {laboratoryEntityId && <PartnerCashRegister kind="LAB" organizationId={laboratoryEntityId} />}
+          {laboratoryEntityId && <PartnerCashRegister kind="LAB" organizationId={laboratoryEntityId} cacheScope={workspaceCacheScope} />}
           <PartnerFinanceControls
             cacheKey={`medical-lab:${workspaceCacheScope}`}
             title="Возвраты, сверка ledger и закрытие периодов"
