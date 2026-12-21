@@ -1101,7 +1101,7 @@ labPlatformRouter.post('/payouts', async (req: AuthRequest, res) => {
       return res.status(201).json({ ok: true, data: serializeBigInt(payout) } satisfies ApiResponse);
     } catch (error) {
       if (error instanceof PayoutError) {
-        return res.status(error.code === 'INSUFFICIENT_FUNDS' ? 409 : 400).json({ ok: false, error: error.message, code: error.code } satisfies ApiResponse);
+        return res.status(['INSUFFICIENT_FUNDS', 'IDEMPOTENCY_CONFLICT'].includes(error.code) ? 409 : 400).json({ ok: false, error: error.message, code: error.code } satisfies ApiResponse);
       }
       throw error;
     }
