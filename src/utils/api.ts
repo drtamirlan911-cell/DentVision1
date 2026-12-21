@@ -1056,6 +1056,31 @@ export const collectDiagnosticsCenterBookingCashPayment = (
 });
 
 export const requestDiagnosticsCenterPayout = (centerId: string, amount: string) => apiRequest(`/api/diagnostics/centers/${encodeURIComponent(centerId)}/payouts`, { method: 'POST', body: JSON.stringify({ amount: amount.trim() }) });
+export interface PartnerFinancePeriodRange { periodStart: string; periodEnd: string; }
+export interface PartnerFinanceRefundPayload {
+  operationId: string;
+  amount: string;
+  reason: string;
+  externalReference: string;
+  idempotencyKey: string;
+}
+export const getDiagnosticsCenterFinanceLedger = (centerId: string, params: { from?: string; to?: string; branchId?: string } = {}) => {
+  const query = new URLSearchParams();
+  if (params.from) query.set('from', params.from);
+  if (params.to) query.set('to', params.to);
+  if (params.branchId) query.set('branchId', params.branchId);
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  return apiRequest(`/api/diagnostics/centers/${encodeURIComponent(centerId)}/finance/ledger${suffix}`);
+};
+export const recordDiagnosticsCenterFinanceRefund = (centerId: string, payload: PartnerFinanceRefundPayload) =>
+  apiRequest(`/api/diagnostics/centers/${encodeURIComponent(centerId)}/finance/refunds`, { method: 'POST', body: JSON.stringify(payload) });
+export const getDiagnosticsCenterFinancePeriodCloses = (centerId: string, branchId?: string) => {
+  const suffix = branchId ? `?branchId=${encodeURIComponent(branchId)}` : '';
+  return apiRequest(`/api/diagnostics/centers/${encodeURIComponent(centerId)}/finance/period-closes${suffix}`);
+};
+export const closeDiagnosticsCenterFinancePeriod = (centerId: string, payload: PartnerFinancePeriodRange) =>
+  apiRequest(`/api/diagnostics/centers/${encodeURIComponent(centerId)}/finance/period-closes`, { method: 'POST', body: JSON.stringify(payload) });
+
 
 export const collectDiagnosticsCashierPayment = (centerId: string, payload: { referralId: string; cost: string; paymentMethod: 'cash' | 'card' | 'other' }) => apiRequest(`/api/diagnostics/centers/${centerId}/cashier/collect`, { method: 'POST', body: JSON.stringify(payload) });
 export const createDiagnosticsLabTest = (labId: string, data: { name: string; category: string; price?: number }) => apiRequest(`/api/diagnostics/laboratories/${labId}/pricing`, { method: 'POST', body: JSON.stringify(data) });
