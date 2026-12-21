@@ -1,6 +1,6 @@
 import { safeErrorKind } from '../../lib/safeError.js';
 import { Router } from 'express';
-import type { Prisma, WalletOwnerType } from '@prisma/client';
+import type { Prisma, WalletOwnerType, ExpenseCategory } from '@prisma/client';
 import prisma from '../../lib/prisma.js';
 import { authenticate } from '../../middleware/auth.js';
 import { loadClinicAccess, blockClinicWrites } from '../../middleware/planGate.js';
@@ -9,7 +9,6 @@ import { serializeBigInt, parseTengeToMinor } from '../../lib/money.js';
 import { resolveUserPermissionPolicy } from '../../lib/resolvePermissions.js';
 import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
 import { permissionsSatisfy } from '../../lib/permissions.js';
-import type { ExpenseCategory } from '@prisma/client';
 import { getOrCreateWallet, recordSale, ledgerNetBalance } from './finance.service.js';
 import { reconcilePartnerEconomics, getPartnerEconomicsTransparency, buildPartnerEconomicsDashboard, getPartnerEconomicsRule, validatePartnerEconomicsPolicyOverrides, PARTNER_VERTICALS, type PartnerVertical } from './partner-economics.service.js';
 import { revenueBySource } from './revenue.service.js';
