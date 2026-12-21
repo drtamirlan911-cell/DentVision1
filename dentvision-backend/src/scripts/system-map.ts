@@ -24,12 +24,15 @@ export interface RouteOccurrence {
   dynamicPath: boolean;
   clientStatus: 'STATIC_METHOD_MATCH' | 'DYNAMIC_METHOD_MATCH' | 'PATH_METHOD_MISMATCH' | 'NO_CLIENT_CONTRACT_MATCH' | 'DYNAMIC_SERVER_PATH';
   clientMethods: string[];
+  clientFiles: string[];
 }
 
 export interface SystemMapReport {
   mountedRouterCount: number;
   uniqueRouteDeclarationCount: number;
   mountedRouteOccurrenceCount: number;
+  clientContractCount: number;
+  clientSourceFileCount: number;
   staticClientMatchCount: number;
   possibleClientMatchCount: number;
   pathMethodMismatchCount: number;
@@ -729,9 +732,9 @@ function collectClientReferences(repoRoot: string): ClientReference[] {
 function routeClientMatch(
   route: RouteOccurrence,
   clients: ClientReference[],
-): { status: RouteOccurrence['clientStatus']; methods: string[] } {
+): { status: RouteOccurrence['clientStatus']; methods: string[]; files: string[] } {
   if (route.dynamicPath || route.path === '<dynamic>') {
-    return { status: 'DYNAMIC_SERVER_PATH', methods: [] };
+    return { status: 'DYNAMIC_SERVER_PATH', methods: [], files: [] };
   }
 
   const routeParts = normalizePath(route.path).split('/').filter(Boolean);
@@ -759,7 +762,7 @@ function routeClientMatch(
     if (matches) pathMatches.push({ ...client, dynamic: hasDynamicPart });
   }
 
-  if (!pathMatches.length) return { status: 'NO_CLIENT_CONTRACT_MATCH', methods: [] };
+  if (!pathMatches.length) return { status: 'NO_CLIENT_CONTRACT_MATCH', methods: [], files: [] };
   const matchingMethods = [...new Set(pathMatches
     .filter((client) => client.method === route.method || client.method === 'UNKNOWN' || route.method === 'ALL'
       || (route.method === 'GET' && client.method === 'HEAD'))
@@ -769,6 +772,7 @@ function routeClientMatch(
     return {
       status: 'PATH_METHOD_MISMATCH',
       methods: [...new Set(pathMatches.map((client) => client.method))].sort(),
+      files: [...new Set(pathMatches.map((client) => client.file))].sort(),
     };
   }
 
@@ -776,6 +780,7 @@ function routeClientMatch(
   return {
     status: staticPathMatch ? 'STATIC_METHOD_MATCH' : 'DYNAMIC_METHOD_MATCH',
     methods: matchingMethods,
+    files: [...new Set(pathMatches.filter((client) => matchingMethods.includes(client.method)).map((client) => client.file))].sort(),
   };
 }
 
@@ -875,13 +880,14 @@ export function analyzeSystemMap(options: SystemMapOptions): SystemMapReport {
       dynamicPath: route.dynamicPath,
       clientStatus: 'NO_CLIENT_CONTRACT_MATCH',
       clientMethods: [],
+      clientFiles: [],
     });
   }
 
   const clients = collectClientReferences(repoRoot);
   const analysedRoutes = routeOccurrences.map((route) => {
     const match = routeClientMatch(route, clients);
-    return { ...route, clientStatus: match.status, clientMethods: match.methods };
+    return { ...route, clientStatus: match.status, clientMethods: match.methods, clientFiles: match.files };
   });
 
   const unmountedRouterCandidates: SystemMapReport['unmountedRouterCandidates'] = [];
@@ -929,6 +935,8 @@ export function analyzeSystemMap(options: SystemMapOptions): SystemMapReport {
     mountedRouterCount: mounts.length,
     uniqueRouteDeclarationCount: uniqueRouteDeclarations(analysedRoutes),
     mountedRouteOccurrenceCount: analysedRoutes.length,
+    clientContractCount: clients.length,
+    clientSourceFileCount: new Set(clients.map((client) => client.file)).size,
     staticClientMatchCount: analysedRoutes.filter((route) => route.clientStatus === 'STATIC_METHOD_MATCH').length,
     possibleClientMatchCount: analysedRoutes.filter((route) => route.clientStatus === 'DYNAMIC_METHOD_MATCH').length,
     pathMethodMismatchCount: routesWithMethodMismatch.length,
@@ -953,6 +961,7 @@ export function renderSystemMap(report: SystemMapReport): string {
   lines.push('- Mounted routers: **' + report.mountedRouterCount + '**');
   lines.push('- Unique route declarations reachable from the backend entrypoint: **' + report.uniqueRouteDeclarationCount + '**');
   lines.push('- Mounted route occurrences after router prefixes: **' + report.mountedRouteOccurrenceCount + '**');
+  lines.push('- Extracted client request contracts: **' + report.clientContractCount + '** across **' + report.clientSourceFileCount + '** source files');
   lines.push('- Routes with static client path and HTTP-method matches: **' + report.staticClientMatchCount + '**');
   lines.push('- Routes with dynamic/template client and HTTP-method matches: **' + report.possibleClientMatchCount + '**');
   lines.push('- Routes with a path match but incompatible client HTTP method: **' + report.pathMethodMismatchCount + '**');
@@ -987,10 +996,10 @@ export function renderSystemMap(report: SystemMapReport): string {
   if (!report.routesWithMethodMismatch.length) {
     lines.push('No path/method mismatches were detected.', '');
   } else {
-    lines.push('| Server method | Client method(s) | Mounted path | Router | Source |');
+    lines.push('| Server method | Client method(s) | Mounted path | Client source(s) | Router source |');
     lines.push('|---|---|---|---|---|');
     for (const route of report.routesWithMethodMismatch) {
-      lines.push('| ' + route.method + ' | ' + (route.clientMethods.join(', ') || 'unknown') + ' | ' + route.path + ' | ' + route.router + ' | ' + route.file + ' |');
+      lines.push('| ' + route.method + ' | ' + (route.clientMethods.join(', ') || 'unknown') + ' | ' + route.path + ' | ' + (route.clientFiles.join(', ') || 'unknown') + ' | ' + route.file + ' |');
     }
   }
 
