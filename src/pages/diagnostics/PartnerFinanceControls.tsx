@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Archive, ArrowDownLeft, ArrowUpRight, RefreshCw, ShieldCheck } from 'lucide-react';
 
@@ -140,6 +140,7 @@ export function PartnerFinanceControls({
   const toast = useToast();
   const [periodMonth, setPeriodMonth] = useState(previousMonthValue);
   const [selectedBranchId, setSelectedBranchId] = useState<string>('');
+  const [branchOptions, setBranchOptions] = useState<Array<{ branchId: string }>>([]);
   const [refundOperation, setRefundOperation] = useState<PartnerFinanceRecord | null>(null);
   const [refundAmount, setRefundAmount] = useState('');
   const [refundReason, setRefundReason] = useState('');
@@ -161,6 +162,10 @@ export function PartnerFinanceControls({
   const reconciliation = ledger?.reconciliation;
   const discrepancies = reconciliation?.discrepancies || [];
   const branchRows = ledger?.branchBreakdown || [];
+  useEffect(() => {
+    const options = branchRows.filter((row) => row.branchId).map((row) => ({ branchId: row.branchId! }));
+    if (options.length) setBranchOptions(options);
+  }, [branchRows]);
   const hasVariance = (reconciliation?.discrepancyCount || discrepancies.length) > 0;
 
   const refundAmountTenge = minorTextToTenge(refundAmount);
@@ -220,14 +225,14 @@ export function PartnerFinanceControls({
           <p className="mt-1 text-xs text-txt-muted">
             {effectiveBranchId ? 'Филиальный финансовый контекст' : 'Организационный ledger'} · {reconciliation.checkedTransactions} проводок · {reconciliation.checkedPayments} связанных платежей
           </p>
-          {!branchId && branchRows.filter((row) => row.branchId).length > 0 && (
+          {!branchId && branchOptions.length > 0 && (
             <label className="mt-2 inline-flex flex-wrap items-center gap-2 text-xs text-txt-muted">
               Аналитика:
               <select value={selectedBranchId} onChange={(event) => setSelectedBranchId(event.target.value)}
                 className="min-h-9 rounded-lg border border-bdr-subtle bg-surface-1 px-2 text-xs text-txt-primary">
                 <option value="">Вся организация</option>
-                {branchRows.filter((row) => row.branchId).map((row) => (
-                  <option key={row.branchId!} value={row.branchId!}>Филиал {row.branchId!.slice(0, 12)}</option>
+                {branchOptions.map((row) => (
+                  <option key={row.branchId} value={row.branchId}>Филиал {row.branchId.slice(0, 12)}</option>
                 ))}
               </select>
             </label>
