@@ -94,6 +94,17 @@ function publicConnection(connection: any) {
       partnerWorkLocationId: scope.partnerWorkLocationId,
       serviceCategories: scope.serviceCategories,
     })),
+    agreements: (connection.agreements || []).map((agreement: any) => ({
+      id: agreement.id,
+      version: agreement.version,
+      status: agreement.status,
+      terms: agreement.terms,
+      createdByOrganizationId: agreement.createdByOrganizationId,
+      createdAt: agreement.createdAt,
+      effectiveAt: agreement.effectiveAt,
+      expiresAt: agreement.expiresAt,
+      acceptedByOrganizationId: agreement.acceptedByOrganizationId,
+    })),
     scopeProposals: (connection.scopeProposals || []).map((proposal: any) => ({
       id: proposal.id,
       proposedByOrganizationId: proposal.proposedByOrganizationId,
@@ -124,6 +135,7 @@ async function loadConnection(id: string) {
       scopes: { where: { active: true }, orderBy: { createdAt: 'asc' } },
       events: { orderBy: { createdAt: 'desc' }, take: 30 },
       scopeProposals: { orderBy: { requestedAt: 'desc' }, take: 15 },
+      agreements: { orderBy: { version: 'desc' }, take: 20 },
     },
   });
 }
@@ -160,6 +172,7 @@ partnerConnectionsRouter.get('/', async (req: AuthRequest, res) => {
         scopes: { where: { active: true }, orderBy: { createdAt: 'asc' } },
         events: { orderBy: { createdAt: 'desc' }, take: 15 },
         scopeProposals: { orderBy: { requestedAt: 'desc' }, take: 10 },
+        agreements: { orderBy: { version: 'desc' }, take: 20 },
       },
       orderBy: [{ updatedAt: 'desc' }],
       take: 200,
@@ -400,6 +413,319 @@ partnerConnectionsRouter.post('/:id/status', async (req: AuthRequest, res) => {
 
 // The two sides agree the exact branches, service points and service categories.
 // No PHI or transaction data is exposed by this configuration endpoint.
+// Create a new version of the commercial terms. A draft does not affect current work.
+partnerConnectionsRouter.post('/:id/agreements', async (req: AuthRequest, res) => {
+  const actorOrganizationId = String(req.body?.organizationId || '').trim();
+  const parsedTerms = parsePartnerAgreementTerms(req.body?.terms);
+  if (!actorOrganizationId || !parsedTerms.ok) {
+    return res.status(400).json({
+      ok: false,
+      error: !actorOrganizationId ? 'organizationId обязателен' : parsedTerms.error,
+    } satisfies ApiResponse);
+  }
+  try {
+    const connection = await prisma.partnerConnection.findUnique({ where: { id: String(req.params.id) } });
+    if (!connection) return res.status(404).json({ ok: false, error: 'Партнёрская связь не найдена' } satisfies ApiResponse);
+    if (connection.status !== 'ACTIVE') {
+      return res.status(409).json({ ok: false, error: 'Новое соглашение создаётся только для активного сотрудничества' } satisfies ApiResponse);
+    }
+    if (!(await actorCanAccessConnection(req.user!.id, actorOrganizationId, connection, 'staff.write'))) {
+      return res.status(403).json({ ok: false, error: 'Нет права создавать соглашение в этой партнёрской связи' } satisfies ApiResponse);
+    }
+
+    const overrideServiceIds = Object.keys(parsedTerms.terms.servicePriceOverrides);
+    if (overrideServiceIds.length) {
+      const scopes = await prisma.partnerConnectionScope.findMany({
+        where: { connectionId: connection.id, active: true },
+        select: { partnerWorkLocationId: true },
+      });
+      const scopedLocationIds = scopes
+        .map((scope) => scope.partnerWorkLocationId)
+        .filter((id): id is string => Boolean(id));
+      const hasOrganizationWideScope = scopes.length === 0 || scopes.some((scope) => !scope.partnerWorkLocationId);
+      const visibleLocations = await prisma.partnerWorkLocation.findMany({
+        where: {
+          organizationId: connection.partnerOrganizationId,
+          archivedAt: null,
+          publicationStatus: 'VERIFIED',
+          hostApprovalStatus: { in: ['NOT_REQUIRED', 'APPROVED'] },
+          ...(!hasOrganizationWideScope ? { id: { in: scopedLocationIds } } : {}),
+        },
+        select: { id: true },
+      });
+      const locationIds = visibleLocations.map((location) => location.id);
+      const serviceMappings = locationIds.length
+        ? await prisma.partnerWorkLocationService.findMany({
+            where: {
+              locationId: { in: locationIds },
+              isActive: true,
+              OR: [
+                { diagnosticStudyId: { in: overrideServiceIds }, diagnosticStudy: { active: true } },
+                { laboratoryTestId: { in: overrideServiceIds }, laboratoryTest: { active: true } },
+                { dentalLabServiceId: { in: overrideServiceIds }, dentalLabService: { active: true } },
+              ],
+            },
+            select: { diagnosticStudyId: true, laboratoryTestId: true, dentalLabServiceId: true },
+          })
+        : [];
+      const validIds = new Set(serviceMappings.flatMap((mapping) => [
+        mapping.diagnosticStudyId,
+        mapping.laboratoryTestId,
+        mapping.dentalLabServiceId,
+      ].filter((id): id is string => Boolean(id))));
+      if (overrideServiceIds.some((id) => !validIds.has(id))) {
+        return res.status(400).json({ ok: false, error: 'Индивидуальная цена может быть задана только для опубликованной услуги в согласованной рабочей точке' } satisfies ApiResponse);
+      }
+    }
+
+    const agreement = await prisma.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe(
+        'SELECT pg_advisory_xact_lock(hashtext($1))',
+        'partner-agreement-version:' + connection.id,
+      );
+      const openAgreement = await tx.partnerAgreement.findFirst({
+        where: { connectionId: connection.id, status: { in: ['DRAFT', 'PENDING_COUNTERPART'] } },
+        select: { id: true },
+      });
+      if (openAgreement) return null;
+
+      const latest = await tx.partnerAgreement.findFirst({
+        where: { connectionId: connection.id },
+        orderBy: { version: 'desc' },
+        select: { version: true },
+      });
+      const created = await tx.partnerAgreement.create({
+        data: {
+          id: uid(),
+          connectionId: connection.id,
+          version: (latest?.version || 0) + 1,
+          status: 'DRAFT',
+          terms: parsedTerms.terms as any,
+          createdByOrganizationId: actorOrganizationId,
+          createdByUserId: req.user!.id,
+        },
+      });
+      await tx.partnerConnectionEvent.create({
+        data: {
+          id: uid(),
+          connectionId: connection.id,
+          actorOrganizationId,
+          actorUserId: req.user!.id,
+          action: 'AGREEMENT_DRAFT_CREATED',
+          fromStatus: connection.status,
+          toStatus: connection.status,
+          note: 'Создан проект соглашения v' + created.version,
+        },
+      });
+      return created;
+    });
+    if (!agreement) return res.status(409).json({ ok: false, error: 'У этой связи уже есть проект соглашения на согласовании' } satisfies ApiResponse);
+    await auditFromReq(req, {
+      action: 'partner_connection.agreement_draft_created',
+      entity: 'partner_agreement',
+      entityId: agreement.id,
+      details: { connectionId: connection.id, organizationId: actorOrganizationId, version: agreement.version },
+    });
+    return res.status(201).json({ ok: true, data: agreement } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[partner-network] agreement create', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось создать проект партнёрского соглашения' } satisfies ApiResponse);
+  }
+});
+
+partnerConnectionsRouter.post('/:id/agreements/:agreementId/submit', async (req: AuthRequest, res) => {
+  const actorOrganizationId = String(req.body?.organizationId || '').trim();
+  if (!actorOrganizationId) return res.status(400).json({ ok: false, error: 'organizationId обязателен' } satisfies ApiResponse);
+  try {
+    const connection = await prisma.partnerConnection.findUnique({ where: { id: String(req.params.id) } });
+    if (!connection) return res.status(404).json({ ok: false, error: 'Партнёрская связь не найдена' } satisfies ApiResponse);
+    if (connection.status !== 'ACTIVE') return res.status(409).json({ ok: false, error: 'Соглашение нельзя отправить при неактивной связи' } satisfies ApiResponse);
+    if (!(await actorCanAccessConnection(req.user!.id, actorOrganizationId, connection, 'staff.write'))) {
+      return res.status(403).json({ ok: false, error: 'Нет права отправлять соглашение в этой партнёрской связи' } satisfies ApiResponse);
+    }
+    const changed = await prisma.$transaction(async (tx) => {
+      const update = await tx.partnerAgreement.updateMany({
+        where: {
+          id: String(req.params.agreementId),
+          connectionId: connection.id,
+          createdByOrganizationId: actorOrganizationId,
+          status: 'DRAFT',
+        },
+        data: { status: 'PENDING_COUNTERPART' },
+      });
+      if (update.count !== 1) return false;
+      await tx.partnerConnectionEvent.create({
+        data: {
+          id: uid(),
+          connectionId: connection.id,
+          actorOrganizationId,
+          actorUserId: req.user!.id,
+          action: 'AGREEMENT_SUBMITTED',
+          fromStatus: connection.status,
+          toStatus: connection.status,
+          note: 'Проект соглашения отправлен второй стороне',
+        },
+      });
+      return true;
+    });
+    if (!changed) return res.status(409).json({ ok: false, error: 'Проект соглашения уже отправлен или недоступен' } satisfies ApiResponse);
+    await auditFromReq(req, {
+      action: 'partner_connection.agreement_submitted',
+      entity: 'partner_agreement',
+      entityId: String(req.params.agreementId),
+      details: { connectionId: connection.id, organizationId: actorOrganizationId },
+    });
+    const updated = await prisma.partnerAgreement.findFirst({
+      where: { id: String(req.params.agreementId), connectionId: connection.id },
+    });
+    return res.json({ ok: true, data: updated } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[partner-network] agreement submit', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось отправить соглашение на согласование' } satisfies ApiResponse);
+  }
+});
+
+partnerConnectionsRouter.post('/:id/agreements/:agreementId/decision', async (req: AuthRequest, res) => {
+  const actorOrganizationId = String(req.body?.organizationId || '').trim();
+  const decision = String(req.body?.decision || '').trim().toUpperCase();
+  if (!actorOrganizationId || !['ACCEPT', 'REJECT'].includes(decision)) {
+    return res.status(400).json({ ok: false, error: 'Укажите organizationId и decision ACCEPT или REJECT' } satisfies ApiResponse);
+  }
+  try {
+    const agreement = await prisma.partnerAgreement.findFirst({
+      where: { id: String(req.params.agreementId), connectionId: String(req.params.id) },
+      include: { connection: true },
+    });
+    if (!agreement) return res.status(404).json({ ok: false, error: 'Проект соглашения не найден' } satisfies ApiResponse);
+    const connection = agreement.connection;
+    const expectedCounterparty = agreement.createdByOrganizationId === connection.clinicOrganizationId
+      ? connection.partnerOrganizationId
+      : agreement.createdByOrganizationId === connection.partnerOrganizationId
+        ? connection.clinicOrganizationId
+        : '';
+    if (!expectedCounterparty || actorOrganizationId !== expectedCounterparty) {
+      return res.status(403).json({ ok: false, error: 'Согласовать соглашение может только вторая организация' } satisfies ApiResponse);
+    }
+    if (connection.status !== 'ACTIVE' || agreement.status !== 'PENDING_COUNTERPART') {
+      return res.status(409).json({ ok: false, error: 'Соглашение уже обработано или связь неактивна' } satisfies ApiResponse);
+    }
+    if (!(await actorCanAccessConnection(req.user!.id, actorOrganizationId, connection, 'staff.write'))) {
+      return res.status(403).json({ ok: false, error: 'Нет права согласовывать соглашение в этой партнёрской связи' } satisfies ApiResponse);
+    }
+
+    const changed = await prisma.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe(
+        'SELECT pg_advisory_xact_lock(hashtext($1))',
+        'partner-agreement-version:' + connection.id,
+      );
+      const update = await tx.partnerAgreement.updateMany({
+        where: { id: agreement.id, connectionId: connection.id, status: 'PENDING_COUNTERPART' },
+        data: decision === 'ACCEPT'
+          ? {
+              status: 'ACTIVE',
+              acceptedByOrganizationId: actorOrganizationId,
+              acceptedByUserId: req.user!.id,
+              effectiveAt: new Date(),
+            }
+          : {
+              status: 'REJECTED',
+              acceptedByOrganizationId: actorOrganizationId,
+              acceptedByUserId: req.user!.id,
+            },
+      });
+      if (update.count !== 1) return false;
+      if (decision === 'ACCEPT') {
+        await tx.partnerAgreement.updateMany({
+          where: { connectionId: connection.id, status: 'ACTIVE', id: { not: agreement.id } },
+          data: { status: 'SUPERSEDED' },
+        });
+      }
+      await tx.partnerConnectionEvent.create({
+        data: {
+          id: uid(),
+          connectionId: connection.id,
+          actorOrganizationId,
+          actorUserId: req.user!.id,
+          action: decision === 'ACCEPT' ? 'AGREEMENT_ACCEPTED' : 'AGREEMENT_REJECTED',
+          fromStatus: connection.status,
+          toStatus: connection.status,
+          note: decision === 'ACCEPT' ? 'Соглашение принято' : 'Соглашение отклонено',
+        },
+      });
+      return true;
+    });
+    if (!changed) return res.status(409).json({ ok: false, error: 'Соглашение уже обработано другой операцией' } satisfies ApiResponse);
+    await auditFromReq(req, {
+      action: decision === 'ACCEPT' ? 'partner_connection.agreement_accepted' : 'partner_connection.agreement_rejected',
+      entity: 'partner_agreement',
+      entityId: agreement.id,
+      details: { connectionId: connection.id, organizationId: actorOrganizationId },
+    });
+    const result = await loadConnection(connection.id);
+    return res.json({ ok: true, data: result ? publicConnection(result) : null } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[partner-network] agreement decision', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось обработать согласование коммерческих условий' } satisfies ApiResponse);
+  }
+});
+
+partnerConnectionsRouter.post('/:id/agreements/:agreementId/cancel', async (req: AuthRequest, res) => {
+  const actorOrganizationId = String(req.body?.organizationId || '').trim();
+  if (!actorOrganizationId) return res.status(400).json({ ok: false, error: 'organizationId обязателен' } satisfies ApiResponse);
+  try {
+    const agreement = await prisma.partnerAgreement.findFirst({
+      where: { id: String(req.params.agreementId), connectionId: String(req.params.id) },
+    });
+    if (!agreement) return res.status(404).json({ ok: false, error: 'Проект соглашения не найден' } satisfies ApiResponse);
+    if (agreement.createdByOrganizationId !== actorOrganizationId
+      || !['DRAFT', 'PENDING_COUNTERPART'].includes(agreement.status)) {
+      return res.status(409).json({ ok: false, error: 'Отменить можно только собственный проект, который ещё не принят' } satisfies ApiResponse);
+    }
+    const access = await actorCanAccessConnection(req.user!.id, actorOrganizationId, {
+      clinicOrganizationId: agreement.createdByOrganizationId === actorOrganizationId
+        ? (await prisma.partnerConnection.findUnique({ where: { id: agreement.connectionId }, select: { clinicOrganizationId: true } }))!.clinicOrganizationId
+        : '',
+      partnerOrganizationId: agreement.createdByOrganizationId === actorOrganizationId
+        ? (await prisma.partnerConnection.findUnique({ where: { id: agreement.connectionId }, select: { partnerOrganizationId: true } }))!.partnerOrganizationId
+        : '',
+    }, 'staff.write');
+    if (!access) return res.status(403).json({ ok: false, error: 'Нет права отменять соглашение в этой организации' } satisfies ApiResponse);
+
+    const changed = await prisma.$transaction(async (tx) => {
+      const update = await tx.partnerAgreement.updateMany({
+        where: { id: agreement.id, status: agreement.status, createdByOrganizationId: actorOrganizationId },
+        data: { status: 'CANCELLED' },
+      });
+      if (update.count !== 1) return false;
+      await tx.partnerConnectionEvent.create({
+        data: {
+          id: uid(),
+          connectionId: agreement.connectionId,
+          actorOrganizationId,
+          actorUserId: req.user!.id,
+          action: 'AGREEMENT_CANCELLED',
+          fromStatus: 'ACTIVE',
+          toStatus: 'ACTIVE',
+          note: 'Проект соглашения отменён инициатором',
+        },
+      });
+      return true;
+    });
+    if (!changed) return res.status(409).json({ ok: false, error: 'Соглашение уже изменено другой операцией' } satisfies ApiResponse);
+    await auditFromReq(req, {
+      action: 'partner_connection.agreement_cancelled',
+      entity: 'partner_agreement',
+      entityId: agreement.id,
+      details: { organizationId: actorOrganizationId },
+    });
+    const result = await loadConnection(agreement.connectionId);
+    return res.json({ ok: true, data: result ? publicConnection(result) : null } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[partner-network] agreement cancel', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось отменить проект соглашения' } satisfies ApiResponse);
+  }
+});
+
 partnerConnectionsRouter.post('/:id/scopes/propose', async (req: AuthRequest, res) => {
   const actorOrganizationId = String(req.body?.organizationId || '').trim();
   const parsedScopes = parsePartnerConnectionScopes(req.body?.scopes);
