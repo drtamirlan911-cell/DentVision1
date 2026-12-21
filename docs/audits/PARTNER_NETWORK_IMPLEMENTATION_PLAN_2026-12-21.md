@@ -176,3 +176,12 @@ Partner workspace:
 - Complete the remaining Kazakhstan legal/EDS, payment/fiscal, staging restore, RLS/tenant isolation, PHI and physical-device release gates already tracked in `docs/RELEASE_BLOCKERS.md`.
 
 **Safety boundary:** all work remains on PR #372. Do not merge to `main`, run production migrations, change production records, use PHI, or trigger a production deployment as part of this implementation.
+
+
+### Referral integration follow-up — 2026-12-21
+
+- Added server-side assignment validation for newly created clinic referrals to diagnostic centers and medical laboratories.
+- A referral must resolve to a canonical clinic organization, the exact partner organization, an active bilateral connection, a live approved work location, an active location service mapping, and a matching clinic-branch/location/service-category scope.
+- The referral record carries the connection, work-location and service-mapping foreign keys for audit and future financial reconciliation.
+- The existing referral form remains compatible when it supplies only the old partner ID and service name: the API auto-resolves the new IDs only when exactly one active scoped work location/service matches. If several match, the API returns an explicit selection-required conflict rather than choosing arbitrarily.
+- Generic referral updates cannot retarget an already created referral to another partner. Existing historical records remain unmodified.
