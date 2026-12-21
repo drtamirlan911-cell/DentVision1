@@ -442,7 +442,7 @@ async function run(): Promise<void> {
   await prisma.transaction.update({ where: { id: fundingLedger.id }, data: { createdAt: closeTimestamp } });
   await prisma.payment.update({ where: { id: payoutFundingPayment.id }, data: { createdAt: closeTimestamp } });
   await prisma.transaction.update({ where: { id: payoutLedger.id }, data: { createdAt: closeTimestamp } });
-  await prisma.payout.update({ where: { id: payoutFirst.id }, data: { updatedAt: closeTimestamp } });
+  await prisma.payout.update({ where: { id: payoutFirst.id }, data: { createdAt: closeTimestamp, updatedAt: closeTimestamp } });
   // The still-open reservation was originally created in the current month;
   // move this disposable CI fixture to the previous month-end boundary so the
   // close snapshot proves it includes reservations that existed at period end.
