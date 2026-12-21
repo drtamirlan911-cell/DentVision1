@@ -262,6 +262,30 @@ export async function setPartnerClinicDiscoveryVisibility(organizationId: string
     body: JSON.stringify({ organizationId, enabled }),
   });
 }
+export async function createPartnerAgreement(connectionId: string, organizationId: string, terms: Record<string, unknown>): Promise<any> {
+  return apiRequest(`/api/partner-network/connections/${encodeURIComponent(connectionId)}/agreements`, {
+    method: 'POST',
+    body: JSON.stringify({ organizationId, terms }),
+  });
+}
+export async function submitPartnerAgreement(connectionId: string, agreementId: string, organizationId: string): Promise<any> {
+  return apiRequest(`/api/partner-network/connections/${encodeURIComponent(connectionId)}/agreements/${encodeURIComponent(agreementId)}/submit`, {
+    method: 'POST',
+    body: JSON.stringify({ organizationId }),
+  });
+}
+export async function decidePartnerAgreement(connectionId: string, agreementId: string, organizationId: string, decision: 'ACCEPT' | 'REJECT'): Promise<any> {
+  return apiRequest(`/api/partner-network/connections/${encodeURIComponent(connectionId)}/agreements/${encodeURIComponent(agreementId)}/decision`, {
+    method: 'POST',
+    body: JSON.stringify({ organizationId, decision }),
+  });
+}
+export async function cancelPartnerAgreement(connectionId: string, agreementId: string, organizationId: string): Promise<any> {
+  return apiRequest(`/api/partner-network/connections/${encodeURIComponent(connectionId)}/agreements/${encodeURIComponent(agreementId)}/cancel`, {
+    method: 'POST',
+    body: JSON.stringify({ organizationId }),
+  });
+}
 export async function getPartnerConnections(organizationId: string): Promise<any[]> {
   const result = await apiRequest(`/api/partner-network/connections?organizationId=${encodeURIComponent(organizationId)}`);
   return Array.isArray(result) ? result : (result?.data || []);
