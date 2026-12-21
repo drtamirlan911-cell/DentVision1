@@ -123,12 +123,13 @@ export interface MedicalLabCashRegister {
     expectedPaidMinor: string;
     recordedPaidMinor: string;
     differenceMinor: string;
-    paidOrderCount: number;
+    settledOperationCount: number;
     paymentCount: number;
+    missingPaymentCount: number;
     orphanPaymentCount: number;
-    duplicateReferenceCount: number;
+    duplicatePaymentLinkCount: number;
     amountMismatchCount: number;
-    invalidOrderAmountCount: number;
+    totalSettledOperations: number;
     complete: boolean;
     totalPaymentRows: number;
     byMethod: Record<'cash' | 'card' | 'other', { count: number; amountMinor: string }>;
