@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { useQuery } from '@tanstack/react-query'
-import { Building2, CalendarClock, FileText, FlaskConical, MapPin, TrendingUp, Users, Wallet } from 'lucide-react'
+import { Building2, CalendarClock, FileText, FlaskConical, Handshake, MapPin, TrendingUp, Users, Wallet } from 'lucide-react'
 
 import { Card } from '@/components/ui/ds/Card'
 import { HeroStat, PageHeader } from '@/components/ui/ds/StatCard'
@@ -34,6 +34,7 @@ import { PartnerFinanceControls } from './PartnerFinanceControls'
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling'
 import { TeamTab } from './TeamTab'
 import { PartnerLocationsTab } from './PartnerLocationsTab'
+import { PartnerNetworkPanel } from '@/components/partner-network/PartnerNetworkPanel'
 import { WorklistTab } from './WorklistTab'
 import { ModalitiesTab } from './ModalitiesTab'
 import { canManageDiagnosticEquipmentCatalog } from './branchManagementAccess'
@@ -250,6 +251,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
     ] : []),
     ...(canReadTeam && isOwnOrg ? [
       { id: 'locations', label: 'Филиалы и география', icon: <MapPin size={14} /> },
+      { id: 'partners', label: 'Партнёрская сеть', icon: <Handshake size={14} /> },
     ] : []),
   ]
 
@@ -453,6 +455,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
               </div>}
               {activeTab === 'services' && <ServicesTab config={config} orgId={orgId} />}
               {activeTab === 'locations' && isOwnOrg && <PartnerLocationsTab organizationId={teamOrganizationId} />}
+              {activeTab === 'partners' && isOwnOrg && <PartnerNetworkPanel organizationId={teamOrganizationId} mode="PARTNER" />}
               {activeTab === 'payments' && <PaymentsTab config={config} orgId={orgId} cacheScope={partnerCashRegisterCacheScope} />}
               {activeTab === 'team' && (
                 <TeamTab
