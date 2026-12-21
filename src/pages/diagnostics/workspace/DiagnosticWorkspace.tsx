@@ -112,6 +112,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
   const canReadOrganizationFinance = isSuperadmin || organizationFinanceAccessQuery.data?.canReadOrganizationFinance === true
   const canManagePartnerBilling = isSuperadmin || iam.hasPermission('billing.manage') || iam.hasPermission('finance.manage')
   const partnerCashRegisterCacheScope = [
+    user?.id || 'anonymous',
     activeWorkspace?.id || 'platform',
     activeWorkspace?.organizationId || '',
     String((activeWorkspace as any)?.branchId || ''),
