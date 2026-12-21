@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { makeIin } from '../helpers/iin';
 import { PrismaClient } from '../../dentvision-backend/node_modules/@prisma/client/default.js';
 import { createTestUser } from '../helpers/factories';
+import { createPartnerNetworkFixture, type PartnerNetworkFixture } from '../helpers/partner-network';
 
 const BASE = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3001';
 const PASSWORD = 'Test1234!';
@@ -109,6 +110,7 @@ test.describe('Partner operational lifecycle', () => {
   const rb037VisitIds: string[] = [];
   const rb037PersonRoleIds: string[] = [];
   const rb037PersonIds: string[] = [];
+  const partnerNetworkFixtures: PartnerNetworkFixture[] = [];
 
   test.beforeAll(async ({ playwright }) => {
     api = await playwright.request.newContext();
@@ -238,6 +240,22 @@ test.describe('Partner operational lifecycle', () => {
     expect(branchList.status()).toBe(200);
     const partnerBranches = (await branchList.json()).data || [];
     expect(partnerBranches.length).toBeGreaterThanOrEqual(1);
+    const centerDefaultBranch = partnerBranches.find((item: any) => item.isDefault) || partnerBranches[0];
+    const centerContextsResponse = await api.get(BASE + '/api/iam/me/contexts', { headers: auth(centerOwnerToken) });
+    expect(centerContextsResponse.status()).toBe(200);
+    const centerContexts = (await centerContextsResponse.json()).data?.contexts || [];
+    const centerContext = centerContexts.find((item: any) => item.scopeType === 'DIAGNOSTIC_CENTER' && item.organizationId === centerOrgId);
+    expect(centerContext).toBeTruthy();
+    const switchCenterContext = await api.post(BASE + '/api/iam/switch-context', {
+      headers: auth(centerOwnerToken),
+      data: { scopeType: centerContext.scopeType, scopeId: centerContext.scopeId, branchId: centerDefaultBranch.id },
+    });
+    const switchedCenterBody = await switchCenterContext.json();
+    expect(switchCenterContext.status(), JSON.stringify(switchedCenterBody)).toBe(200);
+    centerOwnerToken = switchedCenterBody.data.accessToken;
+    const centerScopedClaims = JSON.parse(Buffer.from(centerOwnerToken.split('.')[1], 'base64url').toString('utf8')) as { branchId?: string; organizationId?: string };
+    expect(centerScopedClaims.organizationId).toBe(centerOrgId);
+    expect(centerScopedClaims.branchId).toBe(centerDefaultBranch.id);
 
     const labOwner = await createTestUser({ email: `medical-lab-owner-${Date.now()}@test.dentvision`, firstName: 'Medical Lab', lastName: 'Owner', role: 'STUDENT' as any });
     labOwnerId = labOwner.id;
@@ -551,6 +569,11 @@ test.describe('Partner operational lifecycle', () => {
       await prisma.person.deleteMany({ where: { userId: centerRadiologistId } }).catch(() => {});
       await prisma.user.delete({ where: { id: centerRadiologistId } }).catch(() => {});
     }
+    for (const fixture of partnerNetworkFixtures) {
+      await prisma.partnerAgreement.deleteMany({ where: { connectionId: fixture.connectionId } }).catch(() => {});
+      await prisma.partnerConnection.deleteMany({ where: { id: fixture.connectionId } }).catch(() => {});
+      await prisma.partnerWorkLocation.deleteMany({ where: { id: fixture.workLocationId } }).catch(() => {});
+    }
     await api.dispose();
     await prisma.$disconnect();
   });
@@ -825,9 +848,49 @@ test.describe('Partner operational lifecycle', () => {
     const clinic = await prisma.clinic.findFirst({ where: { name: 'E2E Clinic A' }, select: { id: true } });
     const clinicId = clinic?.id;
     const branchRows = clinicId ? await prisma.$queryRaw<Array<{ id: string }>>`SELECT id FROM branches WHERE clinic_id = ${clinicId} AND "isDefault" = true LIMIT 1` : [];
-    const branchId = branchRows[0]?.id;
+    const patientBranch = await prisma.patient.findUnique({ where: { id: patientId }, select: { branchId: true } });
+    const branchId = patientBranch?.branchId || branchRows[0]?.id;
     expect(clinicId).toBeTruthy();
     expect(branchId).toBeTruthy();
+    const clinicOrganization = await prisma.organization.findFirst({
+      where: { type: 'CLINIC', originalType: 'Clinic', originalId: clinicId, archivedAt: null },
+      select: { id: true },
+    });
+    expect(clinicOrganization?.id).toBeTruthy();
+    const centerClaims = JSON.parse(Buffer.from(centerOwnerToken.split('.')[1], 'base64url').toString('utf8')) as { organizationId?: string };
+    expect(centerClaims.organizationId).toBeTruthy();
+    const centerBranch = await prisma.branch.findFirst({
+      where: { organizationId: centerClaims.organizationId, active: true },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true },
+    });
+    expect(centerBranch?.id).toBeTruthy();
+    let partnerStudy = await prisma.diagnosticStudy.findFirst({
+      where: { centerId, name: 'Конусно-лучевая КТ (КЛКТ)', active: true },
+      select: { id: true },
+    });
+    if (!partnerStudy) {
+      partnerStudy = await prisma.diagnosticStudy.create({
+        data: { id: randomUUID(), centerId, name: 'Конусно-лучевая КТ (КЛКТ)', category: 'CBCT', price: 10000, durationMin: 30, active: true },
+        select: { id: true },
+      });
+    }
+    const diagnosticNetwork = await createPartnerNetworkFixture({
+      request: api,
+      baseUrl: BASE,
+      clinicAccessToken: ownerToken,
+      partnerAccessToken: centerOwnerToken,
+      platformOpsToken: superadminToken,
+      clinicOrganizationId: clinicOrganization!.id,
+      clinicBranchId: branchId!,
+      partnerOrganizationId: centerClaims.organizationId!,
+      partnerBranchId: centerBranch!.id,
+      partnerName: 'Diagnostic Center',
+      serviceId: partnerStudy.id,
+      serviceVertical: 'DIAGNOSTIC_STUDY',
+      serviceCategory: 'CBCT',
+    });
+    partnerNetworkFixtures.push(diagnosticNetwork);
 
     const referralRes = await api.post(`${BASE}/api/diagnostics/referrals`, {
       headers: auth(ownerToken),
@@ -840,6 +903,9 @@ test.describe('Partner operational lifecycle', () => {
         category: 'CBCT',
         studyType: 'Конусно-лучевая КТ (КЛКТ)',
         centerId,
+        partnerConnectionId: diagnosticNetwork.connectionId,
+        partnerWorkLocationId: diagnosticNetwork.workLocationId,
+        partnerServiceMappingId: diagnosticNetwork.serviceMappingId,
         complaints: 'E2E diagnostic workflow',
         preliminaryDx: 'Confidential preliminary diagnosis',
         allergies: 'E2E allergy: latex',
@@ -1504,16 +1570,22 @@ test.describe('Partner operational lifecycle', () => {
     );
     expect(radiologistCannotAssignEquipment.status()).toBe(403);
 
-    await prisma.diagnosticStudy.create({
-      data: {
-        id: randomUUID(),
-        centerId,
-        name: 'Конусно-лучевая КТ (КЛКТ)',
-        category: 'CBCT',
-        price: 10000,
-        durationMin: 30,
-      },
+    const existingPartnerStudy = await prisma.diagnosticStudy.findFirst({
+      where: { centerId, name: 'Конусно-лучевая КТ (КЛКТ)', active: true },
+      select: { id: true },
     });
+    if (!existingPartnerStudy) {
+      await prisma.diagnosticStudy.create({
+        data: {
+          id: randomUUID(),
+          centerId,
+          name: 'Конусно-лучевая КТ (КЛКТ)',
+          category: 'CBCT',
+          price: 10000,
+          durationMin: 30,
+        },
+      });
+    }
 
     const assignedRadiologistCannotSignBeforeAcquisition = await api.post(`${BASE}/api/diagnostics/referrals/${referral.id}/results/sign`, {
       headers: auth(centerRadiologistToken),
@@ -2108,6 +2180,93 @@ test.describe('Partner operational lifecycle', () => {
       id: fixtureLabId,
       active: true,
     });
+    const clinicPatientContext = await prisma.patient.findUnique({ where: { id: patientId }, select: { branchId: true } });
+    const clinicBranches = await prisma.branch.findMany({
+      where: { organizationId: clinicId, clinicId, active: true },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true },
+    });
+    const clinicBranchId = clinicPatientContext?.branchId || clinicBranches[0]?.id;
+    expect(clinicBranchId).toBeTruthy();
+    const clinicOrganization = await prisma.organization.findFirst({
+      where: { type: 'CLINIC', originalType: 'Clinic', originalId: clinicId, archivedAt: null },
+      select: { id: true },
+    });
+    expect(clinicOrganization?.id).toBeTruthy();
+    const medicalLabBranch = await prisma.branch.findFirst({
+      where: { organizationId: fixtureLabOrganizationId, active: true },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true },
+    });
+    expect(medicalLabBranch?.id).toBeTruthy();
+    const medicalLabServiceName = 'Глюкоза E2E ' + Date.now();
+    const medicalLabService = await prisma.laboratoryTest.create({
+      data: {
+        labId: fixtureLabId,
+        name: medicalLabServiceName,
+        category: 'BLOOD',
+        description: 'Partner-network medical lab referral fixture',
+        price: '1500.00',
+        turnaroundHr: 24,
+        active: true,
+        directOrderingEnabled: false,
+        prescriptionRequired: true,
+      },
+      select: { id: true },
+    });
+    medicalLabPublicTestIds.push(medicalLabService.id);
+    const medicalLabNetwork = await createPartnerNetworkFixture({
+      request: api,
+      baseUrl: BASE,
+      clinicAccessToken: ownerToken,
+      partnerAccessToken: labOwnerToken,
+      platformOpsToken: superadminToken,
+      clinicOrganizationId: clinicOrganization!.id,
+      clinicBranchId: clinicBranchId!,
+      partnerOrganizationId: fixtureLabOrganizationId,
+      partnerBranchId: medicalLabBranch!.id,
+      partnerName: 'Medical laboratory',
+      serviceId: medicalLabService.id,
+      serviceVertical: 'MEDICAL_LAB_TEST',
+      serviceCategory: 'BLOOD',
+    });
+    partnerNetworkFixtures.push(medicalLabNetwork);
+    const medicalLabReferralResponse = await api.post(BASE + '/api/diagnostics/referrals', {
+      headers: auth(ownerToken),
+      data: {
+        clinicId,
+        branchId: clinicBranchId,
+        patientId,
+        doctorId,
+        patientName: 'Partner Lifecycle Medical Lab',
+        category: 'BLOOD',
+        studyType: medicalLabServiceName,
+        labId: fixtureLabId,
+        partnerConnectionId: medicalLabNetwork.connectionId,
+        partnerWorkLocationId: medicalLabNetwork.workLocationId,
+        partnerServiceMappingId: medicalLabNetwork.serviceMappingId,
+        commentForLab: 'E2E referral through an approved partner network.',
+      },
+    });
+    const medicalLabReferralBody = await medicalLabReferralResponse.json();
+    expect(medicalLabReferralResponse.status(), JSON.stringify(medicalLabReferralBody)).toBe(201);
+    const medicalLabReferralId = medicalLabReferralBody.data.id as string;
+    const savedMedicalLabReferral = await prisma.referral.findUnique({
+      where: { id: medicalLabReferralId },
+      select: { labId: true, partnerConnectionId: true, partnerWorkLocationId: true, partnerServiceMappingId: true },
+    });
+    expect(savedMedicalLabReferral).toMatchObject({
+      labId: fixtureLabId,
+      partnerConnectionId: medicalLabNetwork.connectionId,
+      partnerWorkLocationId: medicalLabNetwork.workLocationId,
+      partnerServiceMappingId: medicalLabNetwork.serviceMappingId,
+    });
+    const medicalLabReferralQueue = await api.get(BASE + '/api/diagnostics/referrals', {
+      headers: auth(labOwnerToken),
+      params: { labId: fixtureLabId },
+    });
+    expect(medicalLabReferralQueue.status(), await medicalLabReferralQueue.text()).toBe(200);
+    expect((await medicalLabReferralQueue.json()).data.items.some((item: any) => item.id === medicalLabReferralId)).toBe(true);
 
     const orderResponse = await api.post(BASE + '/api/lab-orders/medical-laboratory/orders', {
       headers: auth(ownerToken),
@@ -2978,9 +3137,55 @@ test.describe('Partner operational lifecycle', () => {
     });
     expect(clinicCannotCreatePartnerService.status()).toBe(403);
 
+    const dentalClinic = await prisma.clinic.findFirst({ where: { name: 'E2E Clinic A' }, select: { id: true } });
+    expect(dentalClinic?.id).toBeTruthy();
+    const dentalPatient = await prisma.patient.findUnique({ where: { id: patientId }, select: { branchId: true } });
+    const dentalClinicBranches = await prisma.branch.findMany({
+      where: { organizationId: fixtureDentalLabOrganizationId ? { not: fixtureDentalLabOrganizationId } : undefined, clinicId: dentalClinic!.id, active: true },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true, organizationId: true },
+    });
+    const dentalClinicOrganization = await prisma.organization.findFirst({
+      where: { type: 'CLINIC', originalType: 'Clinic', originalId: dentalClinic!.id, archivedAt: null },
+      select: { id: true },
+    });
+    expect(dentalClinicOrganization?.id).toBeTruthy();
+    const dentalClinicBranchId = dentalPatient?.branchId || dentalClinicBranches.find((item: any) => item.organizationId === dentalClinicOrganization!.id)?.id;
+    expect(dentalClinicBranchId).toBeTruthy();
+    const dentalPartnerBranch = await prisma.branch.findFirst({
+      where: { organizationId: fixtureDentalLabOrganizationId, active: true },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true },
+    });
+    expect(dentalPartnerBranch?.id).toBeTruthy();
+    const dentalNetwork = await createPartnerNetworkFixture({
+      request: api,
+      baseUrl: BASE,
+      clinicAccessToken: ownerToken,
+      partnerAccessToken: dentalLabOwnerToken,
+      platformOpsToken: superadminToken,
+      clinicOrganizationId: dentalClinicOrganization!.id,
+      clinicBranchId: dentalClinicBranchId!,
+      partnerOrganizationId: fixtureDentalLabOrganizationId,
+      partnerBranchId: dentalPartnerBranch!.id,
+      partnerName: 'Dental laboratory',
+      serviceId: dentalService.id,
+      serviceVertical: 'DENTAL_LAB_SERVICE',
+      serviceCategory: 'crown',
+    });
+    partnerNetworkFixtures.push(dentalNetwork);
+    const dentalAssignmentData = {
+      orderId: order.id,
+      laboratoryId: fixtureDentalLabId,
+      serviceId: dentalService.id,
+      partnerConnectionId: dentalNetwork.connectionId,
+      partnerWorkLocationId: dentalNetwork.workLocationId,
+      partnerServiceMappingId: dentalNetwork.serviceMappingId,
+    };
+
     const assignment = await api.post(`${BASE}/api/lab-orders/platform/assign`, {
       headers: auth(ownerToken),
-      data: { orderId: order.id, laboratoryId: fixtureDentalLabId, serviceId: dentalService.id },
+      data: dentalAssignmentData,
     });
     expect(assignment.status()).toBe(200);
 
@@ -2995,7 +3200,7 @@ test.describe('Partner operational lifecycle', () => {
     expect((await immutableSnapshot.json()).data.order).toMatchObject({ servicePriceSnapshot: 52000, price: 52000 });
     const repeatedAssignment = await api.post(`${BASE}/api/lab-orders/platform/assign`, {
       headers: auth(ownerToken),
-      data: { orderId: order.id, laboratoryId: fixtureDentalLabId, serviceId: dentalService.id },
+      data: dentalAssignmentData,
     });
     expect(repeatedAssignment.status()).toBe(200);
     expect((await repeatedAssignment.json()).data.assignmentIdempotent).toBe(true);
@@ -3004,7 +3209,7 @@ test.describe('Partner operational lifecycle', () => {
 
     const reassignment = await api.post(`${BASE}/api/lab-orders/platform/assign`, {
       headers: auth(ownerToken),
-      data: { orderId: order.id, laboratoryId: fixtureAlternativeDentalLabId },
+      data: { ...dentalAssignmentData, laboratoryId: fixtureAlternativeDentalLabId },
     });
     const reassignmentBody = await reassignment.json();
     expect(reassignment.status(), JSON.stringify(reassignmentBody)).toBe(409);
@@ -3045,7 +3250,7 @@ test.describe('Partner operational lifecycle', () => {
     expect(unrelatedOrderRes.status()).toBe(201);
     const unrelatedOrder = (await unrelatedOrderRes.json()).data;
     const unrelatedAssignment = await api.post(`${BASE}/api/lab-orders/platform/assign`, {
-      headers: auth(ownerToken), data: { orderId: unrelatedOrder.id, laboratoryId: fixtureDentalLabId },
+      headers: auth(ownerToken), data: { ...dentalAssignmentData, orderId: unrelatedOrder.id },
     });
     expect(unrelatedAssignment.status()).toBe(200);
 
