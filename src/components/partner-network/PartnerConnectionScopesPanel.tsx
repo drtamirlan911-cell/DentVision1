@@ -61,7 +61,6 @@ export function PartnerConnectionScopesPanel({ connection, organizationId }: { c
     && draftScopes.length <= 100
     && draftScopes.every((scope) => scope.clinicBranchId && scope.partnerWorkLocationId && scope.serviceCategory)
     && !hasDuplicates
-    && true
 
   const proposeMutation = useMutation({
     mutationFn: () => api.proposePartnerConnectionScopes(connection.id, organizationId, draftScopes.map((scope) => ({
