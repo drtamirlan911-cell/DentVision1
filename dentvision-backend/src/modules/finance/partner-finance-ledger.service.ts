@@ -356,7 +356,7 @@ export async function reconcilePartnerFinance(
     .map((row) => asMeta(row.meta).paymentId)
     .filter((id): id is string => typeof id === 'string' && id.length > 0))];
   const payments = paymentIds.length
-    ? await db.payment.findMany({ where: { id: { in: paymentIds } }, select: { id: true, amount: true, status: true, sellerId: true, createdAt: true } })
+    ? await db.payment.findMany({ where: { id: { in: paymentIds } }, select: { id: true, amount: true, status: true, sellerId: true, refId: true, createdAt: true } })
     : [];
   const paymentsById = new Map(payments.map((payment) => [payment.id, payment]));
   const refundSourceIds = [...new Set(rows
@@ -443,6 +443,7 @@ export async function reconcilePartnerFinance(
           if (payment.status !== 'paid') discrepancies.push({ transactionId: row.id, code: 'SOURCE_PAYMENT_NOT_PAID', message: 'Связанный платёж не подтверждён как оплаченный' });
           if (BigInt(payment.amount) !== BigInt(row.amount)) discrepancies.push({ transactionId: row.id, code: 'SOURCE_PAYMENT_AMOUNT_MISMATCH', message: 'Сумма платежа не совпадает с оборотом' });
           if (payment.sellerId !== input.partnerId) discrepancies.push({ transactionId: row.id, code: 'SOURCE_PAYMENT_PARTNER_MISMATCH', message: 'Платёж принадлежит другому партнёру' });
+          if (payment.refId !== row.refId) discrepancies.push({ transactionId: row.id, code: 'SOURCE_PAYMENT_REFERENCE_MISMATCH', message: 'Платёж привязан к другому заказу или операции' });
         }
       }
     } else {
