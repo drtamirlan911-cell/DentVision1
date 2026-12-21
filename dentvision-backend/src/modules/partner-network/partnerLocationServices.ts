@@ -82,7 +82,9 @@ export function parsePartnerLocationServices(
       return { ok: false, error: 'Укажите корректный идентификатор услуги' };
     }
 
-    const priceMinorOverride = parsePriceMinor(item.priceMinorOverride);
+    const priceMinorOverride = item.priceMinorOverride === undefined
+      ? null
+      : parsePriceMinor(item.priceMinorOverride);
     if (priceMinorOverride === undefined) {
       return { ok: false, error: 'Цена должна быть целым неотрицательным значением в тиынах' };
     }
