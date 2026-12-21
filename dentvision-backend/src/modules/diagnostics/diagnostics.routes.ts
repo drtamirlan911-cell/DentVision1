@@ -2303,11 +2303,17 @@ diagnosticsRouter.post('/referrals/:id/status', requireReferralAccess(true), asy
     );
     return res.json({ ok: true, data } satisfies ApiResponse);
   } catch (error: any) {
-    const conflict = String(error?.code || '') === 'REFERRAL_STATUS_CONFLICT';
+    const errorCode = String(error?.code || '');
+    const conflict = errorCode === 'REFERRAL_STATUS_CONFLICT' || errorCode === 'PARTNER_AGREED_PRICE_MISMATCH';
+    const publicError = errorCode === 'PARTNER_AGREED_PRICE_MISMATCH'
+      ? 'Цена направления зафиксирована партнёрским соглашением. Для изменения цены сначала согласуйте новую версию договора.'
+      : conflict
+        ? 'Статус направления уже изменился. Обновите очередь и повторите действие.'
+        : error.message;
     return res.status(conflict ? 409 : 400).json({
       ok: false,
-      error: conflict ? 'Статус направления уже изменился. Обновите очередь и повторите действие.' : error.message,
-      ...(conflict ? { code: 'REFERRAL_STATUS_CONFLICT' } : {}),
+      error: publicError,
+      ...(conflict ? { code: errorCode } : {}),
     } satisfies ApiResponse);
   }
 });
@@ -2372,7 +2378,7 @@ diagnosticsRouter.post('/referrals/:id/mark-paid', requireReferralAccess(true), 
       }
       cost = resolvedCost.costTenge;
     }
-    const payment = await prisma.$transaction(async (tx) => {}
+    const payment = await prisma.$transaction(async (tx) => {
       const claimed = await tx.referral.updateMany({
         where: {
           id: req.params.id,

@@ -695,3 +695,20 @@ describe('signed partner-agreement commission', () => {
     expect(result.partnerRevenueMinor).toBe(25_000n);
   });
 });
+
+describe('bilateral commission override bounds', () => {
+  it('rejects fractional, negative and out-of-range BPS values', () => {
+    expect(() => calculatePartnerEconomics({
+      vertical: 'DIAGNOSTIC_3D',
+      partnerId: 'center-1',
+      grossMinor: 10_000n,
+      agreementCommissionBps: 1.5,
+    }, diagnostic)).toThrow(/between 0 and 10000/);
+    expect(() => calculatePartnerEconomics({
+      vertical: 'DIAGNOSTIC_3D',
+      partnerId: 'center-1',
+      grossMinor: 10_000n,
+      agreementCommissionBps: 10_001,
+    }, diagnostic)).toThrow(/between 0 and 10000/);
+  });
+});

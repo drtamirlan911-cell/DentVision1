@@ -199,6 +199,9 @@ export function calculatePartnerEconomics(input: PartnerEconomicsInput, rule: Pa
   const monthlyGmvMinor = input.monthlyGmvMinor ?? input.grossMinor;
   const hasAgreementCommission = input.agreementCommissionBps !== undefined && input.agreementCommissionBps !== null;
   const bps = hasAgreementCommission ? Number(input.agreementCommissionBps) : selectBps(rule, monthlyGmvMinor);
+  if (!Number.isInteger(bps) || bps < 0 || bps > 10_000) {
+    throw new Error('commission BPS must be an integer between 0 and 10000');
+  }
   const percentageFee = (input.grossMinor * BigInt(bps)) / 10_000n;
   // A signed bilateral BPS value is exact for this referral. Global floors,
   // caps and volume tiers apply only when no agreement snapshot was recorded.
@@ -242,8 +245,8 @@ export async function recordPartnerEconomics(
   }
   if (hasAgreementSnapshot && (
     !input.partnerAgreementId
-    || !Number.isInteger(input.partnerAgreementVersion) || Number(input.partnerAgreementVersion) <= 0
-    || !Number.isInteger(input.agreementCommissionBps) || Number(input.agreementCommissionBps) < 0 || Number(input.agreementCommissionBps) > 10_000
+    || typeof input.partnerAgreementVersion !== 'number' || !Number.isInteger(input.partnerAgreementVersion) || input.partnerAgreementVersion <= 0
+    || typeof input.agreementCommissionBps !== 'number' || !Number.isInteger(input.agreementCommissionBps) || input.agreementCommissionBps < 0 || input.agreementCommissionBps > 10_000
   )) {
     throw new PartnerEconomicsOperationError('INVALID_OPERATION', 'Снимок партнёрского соглашения неполон или содержит недопустимую комиссию');
   }

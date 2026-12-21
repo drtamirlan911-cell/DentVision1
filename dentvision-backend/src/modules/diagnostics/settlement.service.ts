@@ -84,10 +84,10 @@ async function resolveReferralAgreementCommissionBps(
     ? agreement.terms as Record<string, unknown>
     : {};
   const commissionBps = terms.commissionBps;
-  if (!Number.isInteger(commissionBps) || Number(commissionBps) < 0 || Number(commissionBps) > 10_000) {
+  if (typeof commissionBps !== 'number' || !Number.isInteger(commissionBps) || commissionBps < 0 || commissionBps > 10_000) {
     throw new Error('The stored partner agreement has an invalid commissionBps value');
   }
-  return Number(commissionBps);
+  return commissionBps;
 }
 
 async function canonicalReferralCommissionMinor(

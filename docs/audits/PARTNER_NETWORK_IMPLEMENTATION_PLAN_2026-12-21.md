@@ -225,3 +225,9 @@ Partner workspace:
 - `mark-paid` and partner-center/laboratory cashier collection apply the saved tiyn amount when omitted and reject a different amount with HTTP 409 `PARTNER_AGREED_PRICE_MISMATCH`.
 - Historical referrals without a partner-price snapshot retain their former editable-price flow. Zero-price snapshots are supported in zero-permitted transitions, while cash receipt endpoints still require a positive receipt.
 - Settlement commission uses the partner branch id from the original cashier receipt, matching the branch tariff scope used by the ledger posting.
+
+## Implementation checkpoint — 2026-12-21 (final referral cashier guard)
+
+- Fixed the exact-head TypeScript parser failure in the referral mark-paid transaction callback.
+- Status transitions now return HTTP 409 when a caller attempts to change a contract-locked referral price, rather than exposing a generic validation error.
+- Commission BPS are validated as an integer in the range 0–10000 in the settlement contract reader, economics writer and calculation path. Fractional or out-of-range agreement values fail closed.
