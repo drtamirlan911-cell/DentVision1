@@ -21,7 +21,7 @@ const state = vi.hoisted(() => {
   const db = {
     $executeRaw: vi.fn(async () => 0),
     $transaction: vi.fn(async (callback: (tx: any) => Promise<unknown>) => callback(db)),
-    payment: { findUnique: vi.fn(async ({ where }: any) => ({ amount: 1_000_000n, status: 'paid', sellerId: 'center-1', sellerType: 'DIAGNOSTIC_CENTER', domain: 'diagnostics', currency: 'KZT', refType: 'diagnostic_booking', refId: 'referral-race-1' })) },
+    payment: { findUnique: vi.fn(async ({ where }: any) => ({ amount: 1_000_000n, status: 'paid', sellerId: 'center-1', sellerType: 'DIAGNOSTIC_CENTER', domain: 'diagnostics', currency: 'KZT', refType: 'diagnostic_booking', refId: String(where.id).replace(/^payment-/, '') })) },
     commissionRule: {
       findFirst: vi.fn(async () => ruleRow),
       create: vi.fn(async () => ruleRow),
