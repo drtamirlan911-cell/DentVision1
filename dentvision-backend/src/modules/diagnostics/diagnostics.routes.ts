@@ -911,11 +911,15 @@ diagnosticsRouter.get('/centers/:id/finance/access', async (req: AuthRequest, re
     if (req.user?.role !== 'SUPERADMIN' && !sameOrgContext(req.user, 'DiagnosticCenter', centerId)) {
       return res.status(403).json({ ok: false, error: 'Нет доступа к центру' } satisfies ApiResponse);
     }
+    const financeAccess = req.user?.role === 'SUPERADMIN'
+      ? { scope: 'organization' as const }
+      : await resolveCenterBookingAccess(req.user, centerId);
+    const organizationScope = financeAccess?.scope === 'organization';
     return res.json({
       ok: true,
       data: {
-        canReadOrganizationFinance: await canReadPartnerSettlements(req.user),
-        canManageOrganizationFinance: await canManagePartnerSettlement(req.user),
+        canReadOrganizationFinance: organizationScope && await canReadPartnerSettlements(req.user),
+        canManageOrganizationFinance: organizationScope && await canManagePartnerSettlement(req.user),
       },
     } satisfies ApiResponse);
   } catch (error) {
@@ -948,6 +952,12 @@ diagnosticsRouter.get('/centers/:id/finance', async (req: AuthRequest, res) => {
     const centerId = String(req.params.id);
     if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId) || !(await canReadPartnerSettlements(req.user))) {
       return res.status(403).json({ ok: false, error: 'Баланс и выплаты доступны только финансовым и руководящим ролям на уровне организации центра' } satisfies ApiResponse);
+    }
+    const financeAccess = req.user?.role === 'SUPERADMIN'
+      ? { scope: 'organization' as const }
+      : await resolveCenterBookingAccess(req.user, centerId);
+    if (!financeAccess || financeAccess.scope !== 'organization') {
+      return res.status(403).json({ ok: false, error: 'Общий кошелёк и выплаты недоступны из филиального контекста' } satisfies ApiResponse);
     }
     const wallet = await getOrCreateWallet('PARTNER', centerId);
     const [available, payouts, economics] = await Promise.all([
@@ -986,6 +996,12 @@ diagnosticsRouter.post('/centers/:id/payouts', async (req: AuthRequest, res) => 
     const centerId = String(req.params.id);
     if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId) || !(await canManagePartnerSettlement(req.user))) {
       return res.status(403).json({ ok: false, error: 'Запрос выплаты требует руководящей или финансовой роли с правом billing.manage на уровне организации центра' } satisfies ApiResponse);
+    }
+    const financeAccess = req.user?.role === 'SUPERADMIN'
+      ? { scope: 'organization' as const }
+      : await resolveCenterBookingAccess(req.user, centerId);
+    if (!financeAccess || financeAccess.scope !== 'organization') {
+      return res.status(403).json({ ok: false, error: 'Запрашивать выплату можно только из организационного финансового контекста центра' } satisfies ApiResponse);
     }
     const rawAmount = req.body?.amount;
     if (typeof rawAmount !== 'string' && typeof rawAmount !== 'number') {
