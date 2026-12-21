@@ -178,29 +178,18 @@ export interface GetPartnerCashRegisterInput {
   ownerId: string;
   from: Date;
   to: Date;
-  /** undefined means organization scope; [] means no visible branches. */
+  /** undefined means organization scope; [] means no visible referrals. */
   allowedReferralIds?: string[];
+  /** For centers, undefined means organization scope; [] means no visible direct bookings. */
+  allowedBookingIds?: string[];
 }
 
 /**
- * The route supplies an explicit, bounded time window. The row cap keeps a
- * busy organization from returning an unbounded ledger; complete=false tells
- * the UI not to treat a truncated sample as a full reconciliation.
+ * One register combines partner-referral cash receipts and a center's own
+ * WALK_IN/PUBLIC_ONLINE bookings. Direct bookings use the booking price snapshot;
+ * clinic-referral payments and platform commission are not mixed into them.
  */
 export async function getPartnerCashRegister(input: GetPartnerCashRegisterInput) {
-  if (input.allowedReferralIds?.length === 0) {
-    return {
-      period: { from: input.from, to: input.to },
-      records: [],
-      reconciliation: {
-        ...reconcilePartnerCashRows([], []),
-        complete: true,
-        totalPaymentRows: 0,
-        totalPaidOperations: 0,
-      },
-    };
-  }
-
   const paymentWhere: Prisma.PaymentWhereInput = {
     domain: 'diagnostics',
     sellerType: 'PARTNER',
@@ -217,7 +206,19 @@ export async function getPartnerCashRegister(input: GetPartnerCashRegisterInput)
     ...(input.allowedReferralIds ? { id: { in: input.allowedReferralIds } } : {}),
   };
 
-  const [paymentRows, operationRows, totalPaymentRows, totalPaidOperations] = await Promise.all([
+  const bookingPaymentsWhere: Prisma.PaymentWhereInput = {
+    domain: 'diagnostics',
+    sellerType: 'DIAGNOSTIC_CENTER',
+    sellerId: input.ownerId,
+    refType: 'diagnostic_booking',
+    status: 'paid',
+    createdAt: { gte: input.from, lt: input.to },
+    ...(input.ownerType !== 'CENTER' || input.allowedBookingIds !== undefined
+      ? { refId: { in: input.ownerType === 'CENTER' ? input.allowedBookingIds || [] : [] } }
+      : {}),
+  };
+
+  const [paymentRows, operationRows, totalPaymentRows, totalPaidOperations, bookingPaymentRows, totalBookingPaymentRows] = await Promise.all([
     prisma.payment.findMany({
       where: paymentWhere,
       select: { id: true, refId: true, provider: true, amount: true, createdAt: true },
@@ -232,26 +233,128 @@ export async function getPartnerCashRegister(input: GetPartnerCashRegisterInput)
     }),
     prisma.payment.count({ where: paymentWhere }),
     prisma.referral.count({ where: operationWhere }),
+    input.ownerType === 'CENTER' && input.allowedBookingIds?.length !== 0
+      ? prisma.payment.findMany({
+          where: bookingPaymentsWhere,
+          select: { id: true, refId: true, provider: true, amount: true, createdAt: true },
+          orderBy: { createdAt: 'desc' },
+          take: REGISTER_ROW_LIMIT + 1,
+        })
+      : Promise.resolve([]),
+    input.ownerType === 'CENTER' && input.allowedBookingIds?.length !== 0
+      ? prisma.payment.count({ where: bookingPaymentsWhere })
+      : Promise.resolve(0),
   ]);
 
   const payments = paymentRows.slice(0, REGISTER_ROW_LIMIT) as PartnerCashPaymentRow[];
   const operations = operationRows.slice(0, REGISTER_ROW_LIMIT) as PartnerCashOperationRow[];
-  const reconciliation = reconcilePartnerCashRows(payments, operations);
+  const base = reconcilePartnerCashRows(payments, operations);
 
-  return {
-    period: { from: input.from, to: input.to },
-    records: payments.map((payment) => ({
+  const bookingPayments = bookingPaymentRows.slice(0, REGISTER_ROW_LIMIT) as PartnerCashPaymentRow[];
+  const bookingIds = [...new Set(bookingPayments.map((payment) => payment.refId).filter((id): id is string => Boolean(id)))];
+  const bookings = bookingIds.length
+    ? await prisma.diagnosticBooking.findMany({
+        where: {
+          id: { in: bookingIds },
+          centerId: input.ownerId,
+          source: { in: ['WALK_IN', 'PUBLIC_ONLINE'] },
+          ...(input.allowedBookingIds ? { id: { in: input.allowedBookingIds } } : {}),
+        },
+        select: { id: true, priceMinorSnapshot: true, branchId: true },
+      })
+    : [];
+  const bookingsById = new Map(bookings.map((booking) => [booking.id, booking]));
+  const paymentsByBooking = new Map<string, PartnerCashPaymentRow[]>();
+  for (const payment of bookingPayments) {
+    if (!payment.refId) continue;
+    const matches = paymentsByBooking.get(payment.refId) ?? [];
+    matches.push(payment);
+    paymentsByBooking.set(payment.refId, matches);
+  }
+
+  let bookingExpectedMinor = 0n;
+  let bookingRecordedMinor = 0n;
+  let bookingOrphanCount = 0;
+  let bookingDuplicateCount = 0;
+  let bookingMismatchCount = 0;
+  let bookingInvalidPriceCount = 0;
+  const byMethod = {
+    cash: { ...base.byMethod.cash },
+    card: { ...base.byMethod.card },
+    other: { ...base.byMethod.other },
+  };
+  for (const payment of bookingPayments) {
+    bookingRecordedMinor += payment.amount;
+    const method = parsePartnerCashPaymentMethod(payment.provider) ?? 'other';
+    byMethod[method].count += 1;
+    byMethod[method].amountMinor = (BigInt(byMethod[method].amountMinor) + payment.amount).toString();
+  }
+  for (const [bookingId, rows] of paymentsByBooking) {
+    const booking = bookingsById.get(bookingId);
+    if (!booking) {
+      bookingOrphanCount += rows.length;
+      continue;
+    }
+    if (booking.priceMinorSnapshot === null || booking.priceMinorSnapshot < 0n) {
+      bookingInvalidPriceCount += 1;
+      bookingMismatchCount += 1;
+      continue;
+    }
+    bookingExpectedMinor += booking.priceMinorSnapshot;
+    if (rows.length > 1) {
+      bookingDuplicateCount += 1;
+      bookingMismatchCount += 1;
+    } else if (rows[0].amount !== booking.priceMinorSnapshot) {
+      bookingMismatchCount += 1;
+    }
+  }
+  const bookingMissingReferenceCount = bookingPayments.filter((payment) => !payment.refId).length;
+  const totalExpected = BigInt(base.expectedPaidMinor) + bookingExpectedMinor;
+  const totalRecorded = BigInt(base.recordedPaidMinor) + bookingRecordedMinor;
+  const totalBookingCount = bookings.length;
+
+  const records = [
+    ...payments.map((payment) => ({
       id: payment.id,
       referralId: payment.refId,
+      source: 'referral' as const,
       method: parsePartnerCashPaymentMethod(payment.provider) ?? 'other',
       amountMinor: payment.amount.toString(),
       createdAt: payment.createdAt,
     })),
+    ...bookingPayments.map((payment) => ({
+      id: payment.id,
+      referralId: payment.refId,
+      source: 'booking' as const,
+      method: parsePartnerCashPaymentMethod(payment.provider) ?? 'other',
+      amountMinor: payment.amount.toString(),
+      createdAt: payment.createdAt,
+    })),
+  ].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 100);
+
+  return {
+    period: { from: input.from, to: input.to },
+    records,
     reconciliation: {
-      ...reconciliation,
-      complete: totalPaymentRows <= REGISTER_ROW_LIMIT && totalPaidOperations <= REGISTER_ROW_LIMIT,
-      totalPaymentRows,
-      totalPaidOperations,
+      ...base,
+      expectedPaidMinor: totalExpected.toString(),
+      recordedPaidMinor: totalRecorded.toString(),
+      differenceMinor: (totalExpected - totalRecorded).toString(),
+      paymentCount: base.paymentCount + bookingPayments.length,
+      paidOperationCount: base.paidOperationCount + totalBookingCount,
+      orphanPaymentCount: base.orphanPaymentCount + bookingOrphanCount + bookingMissingReferenceCount,
+      duplicateReferenceCount: base.duplicateReferenceCount + bookingDuplicateCount,
+      amountMismatchCount: base.amountMismatchCount + bookingMismatchCount,
+      invalidOperationAmountCount: base.invalidOperationAmountCount + bookingInvalidPriceCount,
+      byMethod,
+      directBookingCount: totalBookingCount,
+      directBookingPaymentCount: totalBookingPaymentRows,
+      directBookingMismatchCount: bookingMismatchCount,
+      complete: totalPaymentRows <= REGISTER_ROW_LIMIT
+        && totalPaidOperations <= REGISTER_ROW_LIMIT
+        && totalBookingPaymentRows <= REGISTER_ROW_LIMIT,
+      totalPaymentRows: totalPaymentRows + totalBookingPaymentRows,
+      totalPaidOperations: totalPaidOperations + totalBookingCount,
     },
   };
 }
