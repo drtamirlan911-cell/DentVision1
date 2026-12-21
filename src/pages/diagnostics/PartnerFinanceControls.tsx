@@ -263,7 +263,20 @@ export function PartnerFinanceControls({
   const closeMonthKey = `${periodMonth}:${effectiveBranchId || 'ORG'}`;
   const alreadyClosed = closedPeriods.has(closeMonthKey);
 
-  if (!ledgerPeriod) return <Card padding="md"><p className="text-sm text-error">Укажите корректный диапазон дат для просмотра финансового журнала.</p></Card>;
+  if (!ledgerPeriod) return (
+    <Card padding="md" className="space-y-3">
+      <h3 className="text-sm font-semibold text-txt-primary">Период финансового журнала</h3>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="space-y-1 text-[11px] text-txt-muted">С даты
+          <input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} className="block min-h-9 rounded-lg border border-bdr-subtle bg-surface-1 px-2 text-xs text-txt-primary" />
+        </label>
+        <label className="space-y-1 text-[11px] text-txt-muted">По дату включительно
+          <input type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} className="block min-h-9 rounded-lg border border-bdr-subtle bg-surface-1 px-2 text-xs text-txt-primary" />
+        </label>
+      </div>
+      <p className="text-xs text-error">Укажите корректный диапазон дат. Начало периода должно быть не позже его окончания.</p>
+    </Card>
+  );
   if (ledgerQuery.isPending) return <Card padding="lg"><Skeleton className="h-56" /></Card>;
   if (ledgerQuery.isError || !ledger || !reconciliation) {
     return <QueryError what="финансовый ledger партнёра" onRetry={() => ledgerQuery.refetch()} />;
