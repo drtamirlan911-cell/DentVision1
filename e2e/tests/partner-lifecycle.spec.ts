@@ -111,6 +111,8 @@ test.describe('Partner operational lifecycle', () => {
   const rb037PersonRoleIds: string[] = [];
   const rb037PersonIds: string[] = [];
   const partnerNetworkFixtures: PartnerNetworkFixture[] = [];
+  const partnerReferralIds: string[] = [];
+  const partnerLabOrderIds: string[] = [];
 
   test.beforeAll(async ({ playwright }) => {
     api = await playwright.request.newContext();
@@ -569,6 +571,12 @@ test.describe('Partner operational lifecycle', () => {
       await prisma.person.deleteMany({ where: { userId: centerRadiologistId } }).catch(() => {});
       await prisma.user.delete({ where: { id: centerRadiologistId } }).catch(() => {});
     }
+    if (partnerLabOrderIds.length) {
+      await prisma.labOrder.deleteMany({ where: { id: { in: partnerLabOrderIds } } }).catch(() => {});
+    }
+    if (partnerReferralIds.length) {
+      await prisma.referral.deleteMany({ where: { id: { in: partnerReferralIds } } }).catch(() => {});
+    }
     for (const fixture of partnerNetworkFixtures) {
       await prisma.partnerAgreement.deleteMany({ where: { connectionId: fixture.connectionId } }).catch(() => {});
       await prisma.partnerConnection.deleteMany({ where: { id: fixture.connectionId } }).catch(() => {});
@@ -915,6 +923,7 @@ test.describe('Partner operational lifecycle', () => {
     });
     expect(referralRes.status()).toBe(201);
     const referral = (await referralRes.json()).data;
+    partnerReferralIds.push(referral.id);
     expect(referral.status).toBe('SENT');
 
     // Diagnostic-center equipment is owned by the center, assigned only to its
@@ -1123,6 +1132,7 @@ test.describe('Partner operational lifecycle', () => {
       });
       expect(otherReferralResponse.status()).toBe(201);
       const otherReferral = (await otherReferralResponse.json()).data;
+      partnerReferralIds.push(otherReferral.id);
       const crossReferralDownload = await api.get(
         `${BASE}/api/diagnostics/referrals/${otherReferral.id}/files/${uploadedDicom.id}/download-url`,
         { headers: auth(centerOwnerToken) },
@@ -2255,6 +2265,7 @@ test.describe('Partner operational lifecycle', () => {
     const medicalLabReferralBody = await medicalLabReferralResponse.json();
     expect(medicalLabReferralResponse.status(), JSON.stringify(medicalLabReferralBody)).toBe(201);
     const medicalLabReferralId = medicalLabReferralBody.data.id as string;
+    partnerReferralIds.push(medicalLabReferralId);
     const savedMedicalLabReferral = await prisma.referral.findUnique({
       where: { id: medicalLabReferralId },
       select: { labId: true, partnerConnectionId: true, partnerWorkLocationId: true, partnerServiceMappingId: true },
@@ -3108,6 +3119,7 @@ test.describe('Partner operational lifecycle', () => {
     });
     expect(createOrder.status()).toBe(201);
     const order = (await createOrder.json()).data;
+    partnerLabOrderIds.push(order.id);
     expect(order.status).toBe('pending');
 
     const availablePartners = await api.get(`${BASE}/api/lab-orders/platform/available-laboratories`, { headers: auth(ownerToken) });
@@ -3253,6 +3265,7 @@ test.describe('Partner operational lifecycle', () => {
     });
     expect(unrelatedOrderRes.status()).toBe(201);
     const unrelatedOrder = (await unrelatedOrderRes.json()).data;
+    partnerLabOrderIds.push(unrelatedOrder.id);
     const unrelatedAssignment = await api.post(`${BASE}/api/lab-orders/platform/assign`, {
       headers: auth(ownerToken), data: { ...dentalAssignmentData, orderId: unrelatedOrder.id },
     });
