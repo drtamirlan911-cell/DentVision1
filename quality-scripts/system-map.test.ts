@@ -109,7 +109,7 @@ test('system map resolves router exports, HTTP methods, API base prefixes, Retro
     assert.deepEqual(routeKeys, ['/api:6']);
     assert.equal(report.uniqueRouteDeclarationCount, 7);
     assert.equal(report.mountedRouteOccurrenceCount, 7);
-    assert.equal(report.clientContractCount, 5);
+    assert.equal(report.clientContractCount, 6);
     assert.equal(report.clientSourceFileCount, 3);
     assert.equal(report.staticClientMatchCount, 3);
     assert.equal(report.possibleClientMatchCount, 2);
