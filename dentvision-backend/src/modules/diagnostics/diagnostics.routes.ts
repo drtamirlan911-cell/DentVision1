@@ -1999,9 +1999,9 @@ diagnosticsRouter.post('/referrals/:id/mark-paid', requireReferralAccess(true), 
       });
       if (claimed.count !== 1) return { kind: 'already_paid' as const };
       let cashPayment: { id: string } | null = null;
-      const partnerOwner = referralScope.centerId
+      const partnerOwner = isCenterContext && referralScope.centerId
         ? { ownerType: 'CENTER' as const, ownerId: referralScope.centerId }
-        : referralScope.labId ? { ownerType: 'LAB' as const, ownerId: referralScope.labId } : null;
+        : isLabContext && referralScope.labId ? { ownerType: 'LAB' as const, ownerId: referralScope.labId } : null;
       if (partnerOwner) {
         const amountMinor = parseTengeToMinor(cost ?? String(referralScope.cost ?? '0'));
         if (amountMinor > 0n) {
