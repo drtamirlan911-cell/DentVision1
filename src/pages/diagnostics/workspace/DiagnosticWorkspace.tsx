@@ -30,6 +30,7 @@ import { PaymentsTab } from './PaymentsTab'
 import { CashierTab } from './CashierTab'
 import DiagnosticSettlements from '@/pages/diagnostics/DiagnosticSettlements'
 import { DiagnosticCenterPayouts } from './DiagnosticCenterPayouts'
+import { PartnerFinanceControls } from './PartnerFinanceControls'
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling'
 import { TeamTab } from './TeamTab'
 import { WorklistTab } from './WorklistTab'
@@ -423,6 +424,20 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
                 <ReferralsTab config={config} orgId={orgId} phaseFilter={phaseFilter} onClearPhase={() => setPhaseFilter(null)} />
               )}
               {activeTab === 'finance' && <div className="space-y-4">
+                {kind === 'CENTER' && (
+                  <PartnerFinanceControls
+                    cacheKey={`diagnostic-center:${orgId}`}
+                    title="Финансовая модель диагностического центра"
+                    canManage={canManageBilling}
+                    branchId={canReadOrganizationFinance ? undefined : String((activeWorkspace as any)?.branchId || '') || undefined}
+                    loadLedger={() => api.getDiagnosticsCenterFinanceLedger(orgId, {
+                      branchId: canReadOrganizationFinance ? undefined : String((activeWorkspace as any)?.branchId || '') || undefined,
+                    })}
+                    loadPeriodCloses={() => api.getDiagnosticsCenterFinancePeriodCloses(orgId)}
+                    recordRefund={(payload) => api.recordDiagnosticsCenterFinanceRefund(orgId, payload)}
+                    closePeriod={(payload) => api.closeDiagnosticsCenterFinancePeriod(orgId, payload)}
+                  />
+                )}
                 {kind === 'CENTER' && canReadOrganizationFinance && <DiagnosticCenterPayouts centerId={orgId} />}
                 {canReadOrganizationFinance ? <DiagnosticSettlements /> : <p className="text-xs text-txt-muted">Общие расчёты и выплаты доступны в организационном финансовом контексте. Филиальные сотрудники работают с кассовым журналом своего филиала.</p>}
                 {partnerBillingOrganizationId && canReadOrganizationFinance && <PartnerBranchSubscriptionBilling key={partnerBillingOrganizationId} organizationId={partnerBillingOrganizationId} canReadBilling={canReadPartnerBilling} canManageBilling={canManagePartnerBilling} />}
