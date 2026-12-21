@@ -480,8 +480,8 @@ describe('diagnostics route contract', () => {
     const cashierStart = source.indexOf("diagnosticsRouter.post('/centers/:id/cashier/collect'");
     const cashierEnd = source.indexOf("diagnosticsRouter.delete('/referrals/:id'", cashierStart);
     const cashierRoute = source.slice(cashierStart, cashierEnd);
-    expect(cashierRoute).toContain("centerAccess.permissions.includes('diagnostics.read')");
-    expect(cashierRoute).toContain("centerAccess.permissions.includes('billing.manage')");
+    expect(cashierRoute).toContain('hasCenterBookingClinicalReadAccess(centerAccess)');
+    expect(cashierRoute).toContain('hasCenterBookingFinanceManageAccess(centerAccess)');
     expect(cashierRoute).toContain('resolveCenterBookingAccess(req.user, centerId)');
     expect(cashierRoute).toContain('resolveDiagnosticCenterReferralIds(centerId, centerAccess)');
     expect(cashierRoute.indexOf('scopedReferralIds.includes(referralId)')).toBeLessThan(cashierRoute.indexOf('tx.referral.updateMany'));
