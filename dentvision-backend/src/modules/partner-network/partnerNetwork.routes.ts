@@ -348,6 +348,7 @@ partnerNetworkRouter.get('/directory', async (req: AuthRequest, res) => {
   try {
     const city = String(req.query.city || '').trim().slice(0, 100);
     const category = String(req.query.category || '').trim().slice(0, 80);
+    const serviceId = String(req.query.serviceId || '').trim().slice(0, 120);
     const locationType = String(req.query.locationType || '').trim().toUpperCase();
     const partnerType = String(req.query.partnerType || '').trim().toUpperCase();
     const latitude = validSearchCoordinate(req.query.latitude, -90, 90);
@@ -373,12 +374,25 @@ partnerNetworkRouter.get('/directory', async (req: AuthRequest, res) => {
         ...(city ? { city: { contains: city, mode: 'insensitive' as const } } : {}),
         ...(category ? { serviceCategories: { has: category } } : {}),
         ...(locationType ? { locationType } : {}),
+        ...(serviceId ? { services: { some: { isActive: true, OR: [
+          { diagnosticStudy: { id: serviceId, active: true } },
+          { laboratoryTest: { id: serviceId, active: true } },
+          { dentalLabService: { id: serviceId, active: true } },
+        ] } } } : {}),
         organization: { archivedAt: null, type: { in: [...PARTNER_ORGANIZATION_TYPES] } },
       },
       include: {
         organization: { select: { id: true, name: true, type: true, logo: true, settings: true } },
         hostOrganization: { select: { name: true, archivedAt: true } },
         hostBranch: { select: { name: true, active: true } },
+        services: {
+          where: { isActive: true },
+          include: {
+            diagnosticStudy: { select: { id: true, name: true, category: true, description: true, price: true, durationMin: true, active: true } },
+            laboratoryTest: { select: { id: true, name: true, category: true, description: true, price: true, turnaroundHr: true, active: true } },
+            dentalLabService: { select: { id: true, name: true, category: true, description: true, material: true, defaultPrice: true, turnaroundDays: true, active: true } },
+          },
+        },
       },
       orderBy: [{ city: 'asc' }, { name: 'asc' }],
       take: DIRECTORY_TAKE,
@@ -430,6 +444,157 @@ partnerNetworkRouter.get('/directory', async (req: AuthRequest, res) => {
 });
 
 // Organization members manage only locations owned by their exact active tenant.
+// Return the existing vertical catalogue for a single authorized work location.
+partnerNetworkRouter.get('/locations/:id/service-candidates', async (req: AuthRequest, res) => {
+  try {
+    const access = await authorizeLocationOwner(req.user!.id, String(req.params.id), 'staff.read');
+    if (!access.location) return res.status(404).json({ ok: false, error: 'Рабочая точка не найдена' } satisfies ApiResponse);
+    if (!access.allowed && req.user?.role !== 'SUPERADMIN') {
+      return res.status(403).json({ ok: false, error: 'Нет права staff.read в организации партнёра' } satisfies ApiResponse);
+    }
+
+    const catalog = await partnerServiceCatalog(access.location.organization);
+    if (!catalog.partnerVertical) {
+      return res.status(409).json({ ok: false, error: 'Не удалось определить тип партнёрской лаборатории или центра по её основной организации' } satisfies ApiResponse);
+    }
+    const mappings = await prisma.partnerWorkLocationService.findMany({
+      where: { locationId: access.location.id, isActive: true },
+      include: {
+        diagnosticStudy: { select: { id: true, name: true, category: true, description: true, price: true, durationMin: true, active: true } },
+        laboratoryTest: { select: { id: true, name: true, category: true, description: true, price: true, turnaroundHr: true, active: true } },
+        dentalLabService: { select: { id: true, name: true, category: true, description: true, material: true, defaultPrice: true, turnaroundDays: true, active: true } },
+      },
+    });
+    const byService = new Map(
+      mappings.map((mapping) => [mapping.vertical + ':' + (
+        mapping.diagnosticStudyId || mapping.laboratoryTestId || mapping.dentalLabServiceId
+      ), mapping]),
+    );
+    const services = catalog.services.map((service: any) => {
+      const mapping = byService.get(service.vertical + ':' + service.serviceId);
+      return {
+        ...service,
+        assigned: Boolean(mapping),
+        mappingId: mapping?.id || null,
+        priceMinorOverride: mapping?.priceMinorOverride == null ? null : String(mapping.priceMinorOverride),
+        locationTurnaroundValue: mapping?.turnaroundValue ?? null,
+        locationTurnaroundUnit: mapping?.turnaroundUnit ?? null,
+      };
+    });
+    return res.json({
+      ok: true,
+      data: {
+        location: { id: access.location.id, name: access.location.name, locationType: access.location.locationType },
+        partnerVertical: catalog.partnerVertical,
+        services,
+      },
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[partner-network] service candidates', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить каталог услуг рабочей точки' } satisfies ApiResponse);
+  }
+});
+
+// Replace a location's active availability set without deleting history.
+// Service identity is verified against the exact legacy entity linked to this Organization.
+partnerNetworkRouter.put('/locations/:id/services', async (req: AuthRequest, res) => {
+  const parsed = parsePartnerLocationServices(req.body?.services);
+  if (!parsed.ok) return res.status(400).json({ ok: false, error: parsed.error } satisfies ApiResponse);
+  try {
+    const access = await authorizeLocationOwner(req.user!.id, String(req.params.id), 'staff.write');
+    if (!access.location) return res.status(404).json({ ok: false, error: 'Рабочая точка не найдена' } satisfies ApiResponse);
+    if (!access.allowed) return res.status(403).json({ ok: false, error: 'Нет права staff.write в организации партнёра' } satisfies ApiResponse);
+
+    const location = access.location;
+    const catalog = await partnerServiceCatalog(location.organization);
+    if (!catalog.partnerVertical || !location.organization.originalId) {
+      return res.status(409).json({ ok: false, error: 'У организации не настроен поддерживаемый каталог услуг' } satisfies ApiResponse);
+    }
+
+    const grouped = {
+      diagnosticStudyIds: parsed.services.filter((item) => item.vertical === 'DIAGNOSTIC_STUDY').map((item) => item.serviceId),
+      laboratoryTestIds: parsed.services.filter((item) => item.vertical === 'MEDICAL_LAB_TEST').map((item) => item.serviceId),
+      dentalLabServiceIds: parsed.services.filter((item) => item.vertical === 'DENTAL_LAB_SERVICE').map((item) => item.serviceId),
+    };
+    if (parsed.services.some((item) => !serviceVerticalAllowedForPartner(catalog.partnerVertical!, item.vertical))) {
+      return res.status(400).json({ ok: false, error: 'Тип услуги не соответствует вертикали этой организации' } satisfies ApiResponse);
+    }
+
+    const [studies, tests, dentalServices] = await Promise.all([
+      grouped.diagnosticStudyIds.length
+        ? prisma.diagnosticStudy.findMany({
+            where: { id: { in: grouped.diagnosticStudyIds }, centerId: location.organization.originalId, active: true },
+            select: { id: true },
+          })
+        : Promise.resolve([]),
+      grouped.laboratoryTestIds.length
+        ? prisma.laboratoryTest.findMany({
+            where: { id: { in: grouped.laboratoryTestIds }, labId: location.organization.originalId, active: true },
+            select: { id: true },
+          })
+        : Promise.resolve([]),
+      grouped.dentalLabServiceIds.length
+        ? prisma.dentalLabService.findMany({
+            where: { id: { in: grouped.dentalLabServiceIds }, labId: location.organization.originalId, active: true },
+            select: { id: true },
+          })
+        : Promise.resolve([]),
+    ]);
+    if (studies.length !== grouped.diagnosticStudyIds.length
+      || tests.length !== grouped.laboratoryTestIds.length
+      || dentalServices.length !== grouped.dentalLabServiceIds.length) {
+      return res.status(400).json({ ok: false, error: 'Одна или несколько услуг не принадлежат этой организации либо неактивны' } satisfies ApiResponse);
+    }
+
+    const saved = await prisma.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe(
+        'SELECT pg_advisory_xact_lock(hashtext($1))',
+        'partner-location-services:' + location.id,
+      );
+      await tx.partnerWorkLocationService.updateMany({
+        where: { locationId: location.id, isActive: true },
+        data: { isActive: false },
+      });
+      if (parsed.services.length) {
+        await tx.partnerWorkLocationService.createMany({
+          data: parsed.services.map((item) => ({
+            id: uid(),
+            locationId: location.id,
+            vertical: item.vertical,
+            diagnosticStudyId: item.vertical === 'DIAGNOSTIC_STUDY' ? item.serviceId : null,
+            laboratoryTestId: item.vertical === 'MEDICAL_LAB_TEST' ? item.serviceId : null,
+            dentalLabServiceId: item.vertical === 'DENTAL_LAB_SERVICE' ? item.serviceId : null,
+            priceMinorOverride: item.priceMinorOverride === null ? null : BigInt(item.priceMinorOverride),
+            turnaroundValue: item.turnaroundValue,
+            turnaroundUnit: item.turnaroundUnit,
+            isActive: true,
+            createdByUserId: req.user!.id,
+          })),
+        });
+      }
+      return tx.partnerWorkLocationService.findMany({
+        where: { locationId: location.id, isActive: true },
+        include: {
+          diagnosticStudy: { select: { id: true, name: true, category: true, description: true, price: true, durationMin: true, active: true } },
+          laboratoryTest: { select: { id: true, name: true, category: true, description: true, price: true, turnaroundHr: true, active: true } },
+          dentalLabService: { select: { id: true, name: true, category: true, description: true, material: true, defaultPrice: true, turnaroundDays: true, active: true } },
+        },
+      });
+    });
+
+    await auditFromReq(req, {
+      action: 'partner_work_location.services_updated',
+      entity: 'partner_work_location',
+      entityId: location.id,
+      details: { organizationId: location.organizationId, serviceCount: saved.length },
+    });
+    return res.json({ ok: true, data: saved.map(publicServiceProjection).filter(Boolean) } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[partner-network] service availability update', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось сохранить услуги рабочей точки' } satisfies ApiResponse);
+  }
+});
+
 partnerNetworkRouter.get('/locations', async (req: AuthRequest, res) => {
   const organizationId = String(req.query.organizationId || '').trim();
   if (!organizationId) return res.status(400).json({ ok: false, error: 'organizationId обязателен' } satisfies ApiResponse);
