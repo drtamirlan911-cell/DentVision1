@@ -436,28 +436,53 @@ financeRouter.post('/commission-rules', requirePermission('finance.manage'), asy
   if (!requirePlatformFinance(req, res)) return;
   try {
     const { domain, scopeId, percentBps, splitJson } = req.body || {};
-    if (!domain || percentBps === undefined) {
-      return res.status(400).json({ ok: false, error: 'domain и percentBps обязательны' } satisfies ApiResponse);
+    if (!domain || !Number.isInteger(percentBps) || percentBps < 0 || percentBps > 10_000) {
+      return res.status(400).json({ ok: false, error: 'domain обязателен, percentBps должен быть целым числом от 0 до 10000' } satisfies ApiResponse);
     }
-    // Prisma's compound-unique lookup (domain_scopeId) rejects `null` for the
-    // platform-wide "no scope" case — same limitation resolveCommissionBps()
-    // already works around in finance.service.ts. findFirst + create/update
-    // instead of upsert() so scopeId: null works for the default-per-domain rule.
+    // Preserve every superseded rule in splitJson.history. A historical
+    // economics transaction still uses its own frozen snapshot; this history
+    // explains which policy was active for new operations at a given time.
     const normalizedScopeId = scopeId || null;
     const existing = await prisma.commissionRule.findFirst({ where: { domain, scopeId: normalizedScopeId } });
+    const now = new Date();
+    const previous = existing?.splitJson && typeof existing.splitJson === 'object' && !Array.isArray(existing.splitJson)
+      ? existing.splitJson as Record<string, unknown>
+      : {};
+    const incoming = splitJson && typeof splitJson === 'object' && !Array.isArray(splitJson)
+      ? splitJson as Record<string, unknown>
+      : {};
+    const priorHistory = Array.isArray(previous.history) ? previous.history : [];
+    const previousVersion = Number(previous.economicsVersion) > 0 ? Number(previous.economicsVersion) : 1;
+    const version = existing ? previousVersion + 1 : 1;
+    const history = existing
+      ? [...priorHistory, {
+          version: previousVersion,
+          percentBps: existing.percentBps,
+          effectiveFrom: typeof previous.effectiveFrom === 'string' ? previous.effectiveFrom : existing.createdAt.toISOString(),
+          effectiveTo: now.toISOString(),
+          policy: Object.fromEntries(Object.entries(previous).filter(([key]) => key !== 'history')),
+        }].slice(-100)
+      : priorHistory;
+    const nextSplitJson = {
+      ...previous,
+      ...incoming,
+      economicsVersion: version,
+      effectiveFrom: now.toISOString(),
+      history,
+    };
     const rule = existing
       ? await prisma.commissionRule.update({
           where: { id: existing.id },
-          data: { percentBps, splitJson: splitJson ?? undefined },
+          data: { percentBps, splitJson: nextSplitJson as Prisma.InputJsonValue },
         })
       : await prisma.commissionRule.create({
-          data: { domain, scopeId: normalizedScopeId, percentBps, splitJson: splitJson ?? undefined },
+          data: { domain, scopeId: normalizedScopeId, percentBps, splitJson: nextSplitJson as Prisma.InputJsonValue },
         });
     await auditFromReq(req, {
       action: 'commission_rule.upserted',
       entity: 'commission_rule',
       entityId: rule.id,
-      details: { domain, scopeId: normalizedScopeId, percentBps },
+      details: { domain, scopeId: normalizedScopeId, percentBps, previousVersion: existing ? previousVersion : null, version, effectiveFrom: now.toISOString() },
     });
     return res.status(201).json({ ok: true, data: rule } satisfies ApiResponse);
   } catch (error) {
