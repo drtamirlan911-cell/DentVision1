@@ -246,6 +246,40 @@ export async function submitMyOrganizationVerification(): Promise<any> { return 
 export async function listBranches(params: { organizationId?: string; clinicId?: string } = {}, signal?: AbortSignal): Promise<any[]> { const q = new URLSearchParams(); if (params.organizationId) q.set('organizationId', params.organizationId); if (params.clinicId) q.set('clinicId', params.clinicId); const res = await apiRequest(`/api/branches${q.toString() ? `?${q}` : ''}`, { signal }); return Array.isArray(res) ? res : (res?.data || []); }
 export async function createBranch(data: { organizationId: string; clinicId?: string | null; name: string; code?: string; city?: string; address?: string; phone?: string; settings?: unknown }): Promise<any> { return apiRequest('/api/branches', { method: 'POST', body: JSON.stringify(data) }); }
 export async function updateBranch(id: string, data: Record<string, unknown>): Promise<any> { return apiRequest(`/api/branches/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(data) }); }
+export async function getPartnerConnections(organizationId: string): Promise<any[]> {
+  const result = await apiRequest(`/api/partner-network/connections?organizationId=${encodeURIComponent(organizationId)}`);
+  return Array.isArray(result) ? result : (result?.data || []);
+}
+export async function requestPartnerConnection(fromOrganizationId: string, toOrganizationId: string, message?: string): Promise<any> {
+  return apiRequest('/api/partner-network/connections', {
+    method: 'POST',
+    body: JSON.stringify({ fromOrganizationId, toOrganizationId, message }),
+  });
+}
+export async function decidePartnerConnection(id: string, organizationId: string, decision: 'ACCEPT' | 'REJECT'): Promise<any> {
+  return apiRequest(`/api/partner-network/connections/${encodeURIComponent(id)}/decision`, {
+    method: 'POST',
+    body: JSON.stringify({ organizationId, decision }),
+  });
+}
+export async function updatePartnerConnectionStatus(id: string, organizationId: string, status: 'ACTIVE' | 'PAUSED' | 'TERMINATED'): Promise<any> {
+  return apiRequest(`/api/partner-network/connections/${encodeURIComponent(id)}/status`, {
+    method: 'POST',
+    body: JSON.stringify({ organizationId, status }),
+  });
+}
+export async function proposePartnerConnectionScopes(id: string, organizationId: string, scopes: Array<{ clinicBranchId?: string | null; partnerWorkLocationId?: string | null; serviceCategories?: string[] }>): Promise<any> {
+  return apiRequest(`/api/partner-network/connections/${encodeURIComponent(id)}/scopes/propose`, {
+    method: 'POST',
+    body: JSON.stringify({ organizationId, scopes }),
+  });
+}
+export async function decidePartnerConnectionScopeProposal(id: string, proposalId: string, organizationId: string, decision: 'APPROVE' | 'REJECT'): Promise<any> {
+  return apiRequest(`/api/partner-network/connections/${encodeURIComponent(id)}/scopes/${encodeURIComponent(proposalId)}/decision`, {
+    method: 'POST',
+    body: JSON.stringify({ organizationId, decision }),
+  });
+}
 export async function getPartnerWorkLocations(organizationId: string): Promise<any[]> {
   const result = await apiRequest(`/api/partner-network/locations?organizationId=${encodeURIComponent(organizationId)}`);
   return Array.isArray(result) ? result : (result?.data || []);
