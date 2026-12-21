@@ -443,8 +443,10 @@ describe('paying out keeps the ledger balanced', () => {
     expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
     expect(onTransition).toHaveBeenCalledWith(tx);
     expect(tx.payout.update).toHaveBeenCalledWith({ where: { id: 'p1' }, data: { status: 'paid' } });
-    expect(tx.transaction.create).not.toHaveBeenCalled();
-    expect(tx.wallet.update).not.toHaveBeenCalled();
+    // Ledger writes are issued inside the same Prisma transaction before the
+    // audit callback; its rejection rolls all of them back at the database.
+    expect(tx.transaction.create).toHaveBeenCalledOnce();
+    expect(tx.wallet.update).toHaveBeenCalled();
     expect(tx.notification.create).not.toHaveBeenCalled();
     // The transaction callback's rejection is propagated; Prisma rolls back
     // the status write together with any audit write from the callback.
