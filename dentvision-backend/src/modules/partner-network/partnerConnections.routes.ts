@@ -550,7 +550,7 @@ partnerConnectionsRouter.post('/:id/agreements/:agreementId/submit', async (req:
     const connection = await prisma.partnerConnection.findUnique({ where: { id: String(req.params.id) } });
     if (!connection) return res.status(404).json({ ok: false, error: 'Партнёрская связь не найдена' } satisfies ApiResponse);
     if (connection.status !== 'ACTIVE') return res.status(409).json({ ok: false, error: 'Соглашение нельзя отправить при неактивной связи' } satisfies ApiResponse);
-    if (!(await actorCanAccessConnection(req.user!.id, actorOrganizationId, connection, 'staff.write'))) {
+    if (!(await actorCanAccessConnection(req.user!.id, actorOrganizationId, connection, 'billing.manage'))) {
       return res.status(403).json({ ok: false, error: 'Нет права отправлять соглашение в этой партнёрской связи' } satisfies ApiResponse);
     }
     const changed = await prisma.$transaction(async (tx) => {
@@ -619,7 +619,7 @@ partnerConnectionsRouter.post('/:id/agreements/:agreementId/decision', async (re
     if (connection.status !== 'ACTIVE' || agreement.status !== 'PENDING_COUNTERPART') {
       return res.status(409).json({ ok: false, error: 'Соглашение уже обработано или связь неактивна' } satisfies ApiResponse);
     }
-    if (!(await actorCanAccessConnection(req.user!.id, actorOrganizationId, connection, 'staff.write'))) {
+    if (!(await actorCanAccessConnection(req.user!.id, actorOrganizationId, connection, 'billing.manage'))) {
       return res.status(403).json({ ok: false, error: 'Нет права согласовывать соглашение в этой партнёрской связи' } satisfies ApiResponse);
     }
 
@@ -693,7 +693,7 @@ partnerConnectionsRouter.post('/:id/agreements/:agreementId/cancel', async (req:
       where: { id: agreement.connectionId },
       select: { clinicOrganizationId: true, partnerOrganizationId: true, status: true },
     });
-    if (!connection || !(await actorCanAccessConnection(req.user!.id, actorOrganizationId, connection, 'staff.write'))) {
+    if (!connection || !(await actorCanAccessConnection(req.user!.id, actorOrganizationId, connection, 'billing.manage'))) {
       return res.status(403).json({ ok: false, error: 'Нет права отменять соглашение в этой организации' } satisfies ApiResponse);
     }
 
