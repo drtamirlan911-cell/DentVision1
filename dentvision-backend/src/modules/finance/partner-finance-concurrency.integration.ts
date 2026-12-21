@@ -117,8 +117,8 @@ async function run(): Promise<void> {
     },
   });
   const economicsInput = {
-    vertical, partnerId, grossMinor: 100_000n,
-    operationId, paymentId: payment.id, monthlyGmvMinor: 100_000n,
+    vertical, partnerId, grossMinor: 500_000n,
+    operationId, paymentId: payment.id, monthlyGmvMinor: 500_000n,
   };
   const initialSettlement = await prisma.$transaction(async (tx) => {
     const claimed = await tx.payment.updateMany({
@@ -148,7 +148,7 @@ async function run(): Promise<void> {
   const saleCredit = economicsRows[0].ledgerEntries
     .filter((entry) => entry.direction === 'credit')
     .reduce((sum, entry) => sum + entry.amount, 0n);
-  assert(saleDebit === 100_000n && saleCredit === 100_000n, 'parallel settlement must remain balanced');
+  assert(saleDebit === 500_000n && saleCredit === 500_000n, 'parallel settlement must remain balanced');
   const currentMonthStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
   const nextMonthStart = new Date(Date.UTC(currentMonthStart.getUTCFullYear(), currentMonthStart.getUTCMonth() + 1, 1));
   const incomingPaymentReconciliation = await reconcilePartnerFinance({
@@ -160,7 +160,7 @@ async function run(): Promise<void> {
   assert(incomingPaymentReconciliation.checkedPayments === 1, 'paid gateway receipt must be tied to the partner ledger entry');
   assert(incomingPaymentReconciliation.discrepancyCount === 0, 'paid gateway receipt, amount, owner, domain and order reference must reconcile');
   await expectCode(
-    recordPartnerEconomics({ ...economicsInput, grossMinor: 100_001n }),
+    recordPartnerEconomics({ ...economicsInput, grossMinor: 500_001n }),
     'IDEMPOTENCY_CONFLICT',
   );
 
