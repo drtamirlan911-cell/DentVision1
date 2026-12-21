@@ -283,6 +283,95 @@ describe('partner finance reconciliation', () => {
     }));
   });
 
+  it('detects lifetime over-refunds split across different accounting periods', async () => {
+    const source = {
+      id: 'sale-lifetime',
+      amount: 10_000n,
+      status: 'completed',
+      currency: 'KZT',
+      refId: 'order-lifetime',
+      meta: {
+        partnerId: 'lab-1',
+        vertical: 'MEDICAL_ANALYSIS',
+        operationId: 'order-lifetime',
+        paymentId: 'payment-lifetime',
+        commissionMinor: '1000',
+        partnerRevenueMinor: '9000',
+      },
+    };
+    const olderRefund = {
+      id: 'refund-older-period',
+      amount: 6_000n,
+      refId: 'order-lifetime',
+      meta: {
+        partnerId: 'lab-1',
+        vertical: 'MEDICAL_ANALYSIS',
+        operationId: 'order-lifetime',
+        originalTransactionId: 'sale-lifetime',
+        originalPaymentId: 'payment-lifetime',
+        refundGrossMinor: '6000',
+        commissionReversalMinor: '600',
+        partnerRevenueReversalMinor: '5400',
+      },
+    };
+    const currentRefund = {
+      id: 'refund-current-period',
+      type: 'partner_refund',
+      status: 'completed',
+      currency: 'KZT',
+      amount: 5_000n,
+      refType: 'MEDICAL_ANALYSIS',
+      refId: 'order-lifetime',
+      meta: {
+        partnerId: 'lab-1',
+        vertical: 'MEDICAL_ANALYSIS',
+        operationId: 'order-lifetime',
+        originalTransactionId: 'sale-lifetime',
+        originalPaymentId: 'payment-lifetime',
+        refundGrossMinor: '5000',
+        commissionReversalMinor: '500',
+        partnerRevenueReversalMinor: '4500',
+      },
+      ledgerEntries: [
+        { direction: 'debit', amount: 4500n, wallet: { ownerType: 'PARTNER', ownerId: 'lab-1' } },
+        { direction: 'debit', amount: 500n, wallet: { ownerType: 'PLATFORM', ownerId: 'system' } },
+        { direction: 'credit', amount: 5000n, wallet: { ownerType: 'GATEWAY', ownerId: 'system' } },
+      ],
+    };
+
+    prismaMock.transaction.findMany.mockImplementation(async ({ where }: any) => {
+      if (where?.id?.in) return [source];
+      if (where?.type === 'partner_refund') return [olderRefund, currentRefund];
+      if (where?.type === 'payout') return [];
+      return [currentRefund];
+    });
+    prismaMock.payment.findMany.mockResolvedValue([{
+      id: 'payment-lifetime',
+      amount: 10_000n,
+      status: 'paid',
+      sellerId: 'lab-1',
+      sellerType: 'LABORATORY',
+      domain: 'medical_lab',
+      currency: 'KZT',
+      refType: 'medical_lab_order',
+      refId: 'order-lifetime',
+      createdAt: new Date('2026-10-15T12:00:00.000Z'),
+    }]);
+    prismaMock.payout.findMany.mockResolvedValue([]);
+
+    const result = await reconcilePartnerFinance({
+      vertical: 'MEDICAL_ANALYSIS',
+      partnerId: 'lab-1',
+      from: new Date('2026-11-01T00:00:00.000Z'),
+      to: new Date('2026-12-01T00:00:00.000Z'),
+    }, prismaMock as never);
+
+    expect(result.discrepancies).toContainEqual(expect.objectContaining({
+      code: 'REFUND_CUMULATIVE_LIMIT_EXCEEDED',
+      transactionId: 'sale-lifetime',
+    }));
+  });
+
   it('flags a balanced refund whose reversals are routed to the wrong wallets', async () => {
     prismaMock.transaction.findMany.mockImplementation(async ({ where }: any) => {
       if (where?.id?.in) {
