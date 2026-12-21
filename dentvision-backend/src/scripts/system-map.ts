@@ -702,6 +702,10 @@ function collectClientReferences(repoRoot: string): ClientReference[] {
           }
         }
 
+        if (callName === 'fetch' && base && node.arguments[pathIndex]?.getText(source).includes('BASE')) {
+          callName = ''; // Skip the implementation fetch inside a BASE-aware local request wrapper.
+        }
+
         if (callName && node.arguments[pathIndex]) {
           const paths = resolveClientPathValues(node.arguments[pathIndex], source);
           const method = requestMethodFromOptions(node.arguments[optionsIndex], methodFromName);
