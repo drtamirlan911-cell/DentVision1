@@ -385,6 +385,7 @@ model PartnerWorkLocation {
   hostOrganization Organization? @relation("PartnerWorkLocationHost", fields: [hostOrganizationId], references: [id], onDelete: Restrict)
   hostBranch       Branch?       @relation("PartnerWorkLocationHostBranch", fields: [hostBranchId], references: [id], onDelete: Restrict)
   connectionScopes PartnerConnectionScope[]
+  services PartnerWorkLocationService[]
 
   @@index([organizationId, publicationStatus, archivedAt])
   @@index([organizationId, locationType])
@@ -393,6 +394,34 @@ model PartnerWorkLocation {
   @@index([hostBranchId])
   @@index([latitude, longitude])
   @@map("partner_work_locations")
+}
+
+/// Explicit availability of one existing catalogue service at one partner location.
+model PartnerWorkLocationService {
+  id                    String   @id @default(uuid())
+  locationId            String   @map("location_id")
+  vertical              String
+  diagnosticStudyId     String?  @map("diagnostic_study_id")
+  laboratoryTestId      String?  @map("laboratory_test_id")
+  dentalLabServiceId    String?  @map("dental_lab_service_id")
+  priceMinorOverride    BigInt?  @map("price_minor_override")
+  turnaroundValue       Int?     @map("turnaround_value")
+  turnaroundUnit        String?  @map("turnaround_unit")
+  isActive              Boolean  @default(true) @map("is_active")
+  createdByUserId       String   @map("created_by_user_id")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  location PartnerWorkLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  diagnosticStudy DiagnosticStudy? @relation(fields: [diagnosticStudyId], references: [id], onDelete: Cascade)
+  laboratoryTest LaboratoryTest? @relation(fields: [laboratoryTestId], references: [id], onDelete: Cascade)
+  dentalLabService DentalLabService? @relation(fields: [dentalLabServiceId], references: [id], onDelete: Cascade)
+
+  @@index([locationId, isActive])
+  @@index([diagnosticStudyId])
+  @@index([laboratoryTestId])
+  @@index([dentalLabServiceId])
+  @@map("partner_work_location_services")
 }
 
 /// A commercial relationship between two independent tenants.
@@ -3608,6 +3637,7 @@ model DentalLabService {
   orders LabOrder[]
   inquiries DentalLabInquiry[]
   directOrders DentalLabDirectOrder[]
+  partnerWorkLocationServices PartnerWorkLocationService[]
 
   @@unique([labId, code])
   @@index([labId, active])
@@ -3932,6 +3962,7 @@ model DiagnosticStudy {
   center   DiagnosticCenter    @relation(fields: [centerId], references: [id], onDelete: Cascade)
   bookings DiagnosticBooking[]
   encounters DiagnosticCenterEncounter[]
+  partnerWorkLocationServices PartnerWorkLocationService[]
 
   @@index([centerId])
   @@index([category])
@@ -3953,6 +3984,7 @@ model LaboratoryTest {
   createdAt               DateTime           @default(now())
 
   lab Laboratory @relation(fields: [labId], references: [id], onDelete: Cascade)
+  partnerWorkLocationServices PartnerWorkLocationService[]
 
   @@index([labId])
   @@index([category])
