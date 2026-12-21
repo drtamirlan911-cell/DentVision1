@@ -252,7 +252,13 @@ export async function recordPartnerEconomics(
       return existing;
     }
 
-    if (input.paymentId) {
+    if (!input.paymentId) {
+      throw new PartnerEconomicsOperationError(
+        'INVALID_OPERATION',
+        'Начисление партнёру требует идентификатор подтверждённого исходного платежа',
+      );
+    }
+    {
       const payment = await tx.payment.findUnique({
         where: { id: input.paymentId },
         select: {
