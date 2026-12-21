@@ -8,11 +8,12 @@ import { Button } from '@/components/ui/ds/Button';
 import { Tabs } from '@/components/ui/ds/Misc';
 import { PageHeader } from '@/components/ui/ds/StatCard';
 import { QueryError } from '@/components/ui/ds/QueryError';
-import { getLabPlatformDashboard, getLabPlatformFinance, getLabPlatformOrderLifecycle, getLabPlatformOrders, getLabPlatformTeam, assignLabTechnician, issueLabPlatformInvoice, requestLabPlatformPayout, updateLabPlatformOrderStatus, updateLabPlatformQualityControl, updateLabPlatformRemakeRequest, createLabPlatformShipment, confirmLabPlatformDelivery, type LabPlatformOrder } from '@/utils/labPlatformApi';
+import { getLabPlatformDashboard, getLabPlatformFinance, getLabPlatformFinanceLedger, getLabPlatformFinancePeriodCloses, recordLabPlatformFinanceRefund, closeLabPlatformFinancePeriod, getLabPlatformOrderLifecycle, getLabPlatformOrders, getLabPlatformTeam, assignLabTechnician, issueLabPlatformInvoice, requestLabPlatformPayout, updateLabPlatformOrderStatus, updateLabPlatformQualityControl, updateLabPlatformRemakeRequest, createLabPlatformShipment, confirmLabPlatformDelivery, type LabPlatformOrder } from '@/utils/labPlatformApi';
 import DentalLabServicesTab from './DentalLabServicesTab';
 import DentalLabMaterialsTab from './DentalLabMaterialsTab';
 import DentalLabInquiriesTab from './DentalLabInquiriesTab';
 import DentalLabDirectOrdersTab from './DentalLabDirectOrdersTab';
+import { PartnerFinanceControls } from './PartnerFinanceControls';
 import { useEcosystemUrlContext } from '@/hooks/useEcosystemUrlContext';
 import { useAuth } from '@/store/auth.store';
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling';
@@ -622,8 +623,8 @@ export default function DentalLabPlatform() {
             ? <QueryError what="финансы лаборатории" onRetry={() => finance.refetch()} />
             : finance.data && <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <Card padding="md"><p className="text-xs text-txt-muted">Учётный баланс</p><p className="mt-2 text-xl font-semibold text-txt-primary">{formatMinor(finance.data.wallet.balance)}</p><p className="mt-1 text-[11px] leading-snug text-txt-muted">Включает расчётные записи по прямым оплатам заказчиков</p></Card>
-                <Card padding="md"><p className="text-xs text-txt-muted">Доступно к выплате</p><p className="mt-2 text-xl font-semibold text-txt-primary">{formatMinor(finance.data.availableBalanceMinor)}</p></Card>
+                {finance.data.scope.kind === 'organization' && finance.data.wallet && <Card padding="md"><p className="text-xs text-txt-muted">Учётный баланс организации</p><p className="mt-2 text-xl font-semibold text-txt-primary">{formatMinor(finance.data.wallet.balance)}</p><p className="mt-1 text-[11px] leading-snug text-txt-muted">Включает расчётные записи по платформенным операциям</p></Card>}
+                {finance.data.scope.kind === 'organization' && <Card padding="md"><p className="text-xs text-txt-muted">Доступно к выплате</p><p className="mt-2 text-xl font-semibold text-txt-primary">{formatMinor(finance.data.availableBalanceMinor)}</p></Card>}
                 <Card padding="md"><p className="text-xs text-txt-muted">Оплаченный оборот</p><p className="mt-2 text-xl font-semibold text-txt-primary">{formatMinor(finance.data.economics.totals.grossMinor)}</p></Card>
                 <Card padding="md"><p className="text-xs text-txt-muted">Комиссия DentVision</p><p className="mt-2 text-xl font-semibold text-txt-primary">{formatMinor(finance.data.economics.totals.commissionMinor)}</p></Card>
               </div>
@@ -694,6 +695,16 @@ export default function DentalLabPlatform() {
                 </div> : <p className="py-5 text-center text-xs text-txt-muted">Оплаченных заказов пока нет. Начисления появятся после успешного расчёта.</p>}
                 {finance.data.economics.discrepancies > 0 && <p className="text-xs text-error">Обнаружены расхождения в финансовых записях: {finance.data.economics.discrepancies}.</p>}
               </Card>
+              <PartnerFinanceControls
+                cacheKey={`dental-lab:${workspaceCacheScope}`}
+                title="Возвраты, сверка ledger и закрытие периодов"
+                canManage={canManageFinance}
+                branchId={finance.data.scope.kind === 'branch' ? finance.data.scope.branchId : undefined}
+                loadLedger={(branchId) => getLabPlatformFinanceLedger({ branchId: branchId || undefined })}
+                loadPeriodCloses={(branchId) => getLabPlatformFinancePeriodCloses(branchId || undefined)}
+                recordRefund={(payload) => recordLabPlatformFinanceRefund(payload)}
+                closePeriod={(payload) => closeLabPlatformFinancePeriod(payload)}
+              />
             </div>)}
 
       {effectiveTab === 'finance' && canReadFinance && billingOrganizationId && (
