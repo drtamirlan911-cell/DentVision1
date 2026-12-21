@@ -63,12 +63,12 @@ CREATE TABLE IF NOT EXISTS "partner_connection_scopes" (
   CONSTRAINT "partner_connection_scopes_work_location_fkey"
     FOREIGN KEY ("partner_work_location_id") REFERENCES "partner_work_locations"("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
-CREATE UNIQUE INDEX IF NOT EXISTS "partner_connection_scopes_connection_pair_key"
+CREATE UNIQUE INDEX IF NOT EXISTS "partner_connection_scopes_connection_pair_active_key"
   ON "partner_connection_scopes"(
     "connection_id",
     COALESCE("clinic_branch_id",''),
     COALESCE("partner_work_location_id",'')
-  );
+  ) WHERE "active" = true;
 CREATE INDEX IF NOT EXISTS "partner_connection_scopes_connection_active_idx"
   ON "partner_connection_scopes"("connection_id","active");
 CREATE INDEX IF NOT EXISTS "partner_connection_scopes_clinic_branch_idx"
