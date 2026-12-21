@@ -214,7 +214,15 @@ export const createLabPlatformShipment = (id: string, body: { method: 'COURIER' 
 export const confirmLabPlatformDelivery = (id: string, body: { proofUrl: string; recipientName: string; note?: string }) =>
   request<{ order: LabPlatformOrder; shipment: DentalLabShipment; idempotent?: boolean }>(`/orders/${id}/shipment/delivery-confirmation`, { method: 'POST', body: JSON.stringify(body) });
 export const getLabPlatformTeam = () => request<Array<{ id: string; role?: string; firstName: string; lastName: string; email: string; avatar?: string | null }>>('/team');
-export const assignClinicLabOrder = (orderId: string, laboratoryId: string, serviceId?: string) => request<LabPlatformOrder>('/assign', { method: 'POST', body: JSON.stringify({ orderId, laboratoryId, ...(serviceId ? { serviceId } : {}) }) });
+export const assignClinicLabOrder = (
+  orderId: string,
+  laboratoryId: string,
+  serviceId: string | undefined,
+  assignment: { partnerConnectionId: string; partnerWorkLocationId: string; partnerServiceMappingId: string },
+) => request<LabPlatformOrder>('/assign', {
+  method: 'POST',
+  body: JSON.stringify({ orderId, laboratoryId, ...(serviceId ? { serviceId } : {}), ...assignment }),
+});
 
 export interface DentalLabService {
   id: string; labId: string; code: string; name: string; category: string;

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useOutletContext, Link, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
@@ -13,7 +13,7 @@ import { useDataQuery } from '../../queries/useDataQuery'
 import { useAuth } from '@/store/auth.store'
 import { queryKeys } from '../../queries/keys'
 import * as api from '@/utils/api'
-import { assignClinicLabOrder, getAvailableDentalLabServices, getAvailableDentalLabs } from '@/utils/labPlatformApi'
+import { assignClinicLabOrder } from '@/utils/labPlatformApi'
 import { Button } from '../../components/ui/ds/Button'
 import { Card } from '../../components/ui/ds/Card'
 import { Input, Select } from '../../components/ui/ds/Input'
@@ -87,7 +87,7 @@ const fadeUp = { hidden: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0 } }
 
 export default function Lab() {
   const { clinic, user } = useOutletContext<OutletContext>()
-  const { permissions } = useAuth()
+  const { permissions, activeWorkspace } = useAuth()
   const granted = new Set(permissions || [])
   const can = (...keys: string[]) => granted.has('*') || keys.some((key) => granted.has(key))
   const canCreateOrder = can('patient.read', 'patients.read') && can('appointment.write', 'appointments.write') && can('lab.write')
@@ -102,8 +102,7 @@ export default function Lab() {
   const [activeTab, setActiveTab] = useState('active'); const [modalOpen, setModalOpen] = useState(false); const [editOrder, setEditOrder] = useState<LabOrder | null>(null)
   const [form, setForm] = useState(EMPTY_FORM); const [submitting, setSubmitting] = useState(false); const [deleteOrderId, setDeleteOrderId] = useState<string | null>(null)
   const [transferOrder, setTransferOrder] = useState<LabOrder | null>(null)
-  const [selectedLaboratoryId, setSelectedLaboratoryId] = useState('')
-  const [selectedServiceId, setSelectedServiceId] = useState('')
+  const [selectedPartnerServiceId, setSelectedPartnerServiceId] = useState('')
   const [transferring, setTransferring] = useState(false)
   const [remakeOrder, setRemakeOrder] = useState<LabOrder | null>(null)
   const [remakeReason, setRemakeReason] = useState('')
@@ -114,18 +113,27 @@ export default function Lab() {
   const [labPayment, setLabPayment] = useState<any>(null)
   const [labPaymentOrderId, setLabPaymentOrderId] = useState<string | null>(null)
   const [creatingLabPayment, setCreatingLabPayment] = useState(false)
-  const availableDentalLabsQuery = useQuery({
-    queryKey: ['clinic-lab-available-partners', clinic?.id],
-    queryFn: getAvailableDentalLabs,
-    enabled: Boolean(transferOrder),
-    staleTime: 60_000,
+  const clinicOrganizationId = activeWorkspace?.organizationId || ecosystemContext.organizationId || ''
+  const transferBranchId = (transferOrder as any)?.branchId || ecosystemContext.branchId || activeWorkspace?.branchId || ''
+  const dentalLabPartnerAssignmentsQuery = useQuery({
+    queryKey: ['clinic-dental-lab-network-assignment', clinicOrganizationId, transferBranchId],
+    queryFn: () => api.getPartnerReferralAssignmentOptions(clinicOrganizationId, transferBranchId),
+    enabled: Boolean(transferOrder && clinicOrganizationId && transferBranchId),
+    staleTime: 30_000,
   })
-  const dentalLabServicesQuery = useQuery({
-    queryKey: ['clinic-dental-lab-services', selectedLaboratoryId],
-    queryFn: () => getAvailableDentalLabServices(selectedLaboratoryId),
-    enabled: Boolean(transferOrder && selectedLaboratoryId),
-    staleTime: 60_000,
-  })
+  const dentalLabAssignmentChoices = useMemo(() => (
+    (dentalLabPartnerAssignmentsQuery.data || [])
+      .filter((partner: any) => partner.partner?.type === 'DENTAL_LAB')
+      .flatMap((partner: any) => (partner.locations || []).flatMap((location: any) => (
+        (location.services || []).filter((service: any) => service.vertical === 'DENTAL_LAB_SERVICE').map((service: any) => ({
+          value: String(service.mappingId), partner, location, service,
+          label: `${partner.partner.name} · ${location.locationName}${location.city ? ' — ' + location.city : ''} · ${service.name}${service.priceMinor == null ? '' : ' · ' + (Number(service.priceMinor) / 100).toLocaleString('ru-RU') + ' ₸'}`,
+        }))
+      )))
+  ), [dentalLabPartnerAssignmentsQuery.data])
+  const selectedDentalLabAssignment = dentalLabAssignmentChoices.find(
+    (choice: any) => choice.value === selectedPartnerServiceId,
+  ) || null
 
   useEffect(() => {
     const patientId = ecosystemContext.patientId
@@ -148,17 +156,22 @@ export default function Lab() {
     setForm({ patientId: o.patientId || '', patientName: (o as any).patientName || '', doctorId: (o as any).doctorId || '', labType: (o as any).labType || 'crown', material: (o as any).material || 'zirconia', toothNumber: (o as any).toothNumber || '', shade: (o as any).shade || '', dueDate: o.dueDate || '', notes: o.notes || '', status: o.status || 'pending' })
     setModalOpen(true)
   }
-  const openTransfer = (order: LabOrder) => { setTransferOrder(order); setSelectedLaboratoryId(''); setSelectedServiceId('') }
+  const openTransfer = (order: LabOrder) => { setTransferOrder(order); setSelectedPartnerServiceId('') }
   const submitTransfer = async () => {
-    if (!transferOrder || !selectedLaboratoryId || transferring) return
+    const choice = selectedDentalLabAssignment as any
+    const laboratoryId = choice?.partner?.partner?.legacyId
+    if (!transferOrder || !laboratoryId || !choice || transferring) return
     setTransferring(true)
     try {
-      await assignClinicLabOrder(transferOrder.id, selectedLaboratoryId, selectedServiceId || undefined)
+      await assignClinicLabOrder(transferOrder.id, laboratoryId, choice.service.serviceId, {
+        partnerConnectionId: choice.partner.connectionId,
+        partnerWorkLocationId: choice.location.locationId,
+        partnerServiceMappingId: choice.service.mappingId,
+      })
       await queryClient.invalidateQueries({ queryKey: [...queryKeys.labOrders, clinic?.id] })
-      showToast('Заказ передан зуботехнической лаборатории', 'success')
+      showToast('Заказ передан лаборатории по подтверждённому договору', 'success')
       setTransferOrder(null)
-      setSelectedLaboratoryId('')
-      setSelectedServiceId('')
+      setSelectedPartnerServiceId('')
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Не удалось передать заказ', 'error')
     } finally {
@@ -284,22 +297,25 @@ export default function Lab() {
     <Tabs tabs={TABS} active={activeTab} onChange={setActiveTab} className="mb-5" />
     {activeTab === 'waxup' ? <Card padding="lg"><p className="text-sm font-bold text-txt-primary mb-4">Цифровой Wax-Up / Smile Design</p><label className="flex flex-col items-center justify-center p-10 border-2 border-dashed border-bdr rounded-xl cursor-pointer text-txt-secondary text-sm hover:border-dv-gold/40 hover:text-dv-gold transition-all mb-5"><input type="file" className="hidden" accept=".stl,.obj,.dcm,.png,.jpg" multiple onChange={() => showToast('Файл загружен для Wax-Up', 'success')} /><FlaskConical size={40} className="mb-3 text-txt-muted" /><p className="font-semibold text-txt-secondary mb-1">Загрузить файлы для Wax-Up</p><p className="text-xs text-txt-muted">Форматы: STL, OBJ, DICOM, PNG, JPG</p></label>{waxupOrders.length === 0 ? <EmptyState icon={<FlaskConical size={32} />} title="Нет Wax-Up заказов" description="Создайте заказ с типом Wax-Up или укажите wax-up в комментарии" /> : <motion.div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" variants={stagger} initial="hidden" animate="show">{waxupOrders.map(order => renderOrderCard(order as any))}</motion.div>}</Card> : displayOrders.length === 0 ? <EmptyState icon={<FlaskConical size={32} />} title={`Нет ${activeTab === 'active' ? 'активных' : activeTab === 'ready' ? 'готовых' : 'завершённых'} заказов`} description={activeTab === 'active' ? 'Нажмите «+ Новый заказ» для создания' : undefined} /> : <motion.div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" variants={stagger} initial="hidden" animate="show">{displayOrders.map(order => renderOrderCard(order as any))}</motion.div>}
     <Modal open={modalOpen} onClose={() => { setModalOpen(false); if (searchParams.toString()) setSearchParams({}, { replace: true }) }} title={editOrder ? 'Редактировать заказ' : 'Новый лабораторный заказ'} size="md"><form onSubmit={handleSubmit} className="space-y-4"><Select label="Пациент" className="min-h-11" value={form.patientId} onChange={e => handlePatientSelect(e.target.value)} options={patientOptions} />{form.patientId ? <p className="text-xs text-txt-muted -mt-2">{form.patientName}</p> : <Input label="Пациента нет в базе — впишите ФИО" className="min-h-11" value={form.patientName} onChange={e => setForm({ ...form, patientName: e.target.value })} placeholder="ФИО пациента" />}<Select label="Врач" className="min-h-11" value={form.doctorId} onChange={e => setForm({ ...form, doctorId: e.target.value })} options={doctorOptions} /><div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><Select label="Тип работы" value={form.labType} className="min-h-11" onChange={e => setForm({ ...form, labType: e.target.value })} options={LAB_TYPES} required /><Select label="Материал" value={form.material} className="min-h-11" onChange={e => setForm({ ...form, material: e.target.value })} options={MATERIALS} required /></div><div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><Input label="Номер зуба" value={form.toothNumber} className="min-h-11" onChange={e => setForm({ ...form, toothNumber: e.target.value })} placeholder="11, 21, 36..." /><Input label="Цвет (Shade)" value={form.shade} className="min-h-11" onChange={e => setForm({ ...form, shade: e.target.value })} placeholder="A1, A2, B1..." /></div><div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><Input label="Срок готовности" type="date" value={form.dueDate} className="min-h-11" onChange={e => setForm({ ...form, dueDate: e.target.value })} required /><div className="flex items-end pb-2 text-xs text-txt-muted">{editOrder ? `Текущий статус: ${STATUS_CFG[editOrder.status]?.label || editOrder.status}` : 'Новый заказ создаётся со статусом «Ожидает».'}</div></div><Input label="Комментарии для техника" value={form.notes} className="min-h-11" onChange={e => setForm({ ...form, notes: e.target.value })} placeholder="Особые пожелания, уточнения..." /><div className="flex flex-wrap gap-2 pt-2"><Button type="submit" className="flex-1 min-h-11" disabled={submitting}>{submitting ? 'Сохранение…' : 'Сохранить'}</Button><Button type="button" variant="ghost" onClick={() => setModalOpen(false)} className="min-h-11">Отмена</Button></div></form></Modal>
-    <Modal open={!!transferOrder} onClose={() => { if (!transferring) { setTransferOrder(null); setSelectedLaboratoryId('') } }} title="Передача в зуботехническую лабораторию" size="md">
+    <Modal open={!!transferOrder} onClose={() => { if (!transferring) { setTransferOrder(null); setSelectedPartnerServiceId('') } }} title="Передача в зуботехническую лабораторию" size="md">
       <div className="space-y-4">
-        <p className="text-sm text-txt-secondary">Заказ будет передан проверенному партнёру. После передачи производственный цикл, QC и история изменений принадлежат лаборатории.</p>
-        {availableDentalLabsQuery.isLoading ? <p className="text-sm text-txt-muted">Загрузка проверенных лабораторий…</p> : null}
-        {availableDentalLabsQuery.isError ? <p className="text-sm text-error">Не удалось загрузить список доступных лабораторий. Повторите попытку.</p> : null}
-        {!availableDentalLabsQuery.isLoading && !availableDentalLabsQuery.isError && !(availableDentalLabsQuery.data?.length) ? <p className="text-sm text-txt-muted">Сейчас нет лабораторий, прошедших проверку и опубликованных для приёма заказов.</p> : null}
-        {Boolean(availableDentalLabsQuery.data?.length) && <Select label="Зуботехническая лаборатория" value={selectedLaboratoryId} onChange={e => { setSelectedLaboratoryId(e.target.value); setSelectedServiceId('') }} options={[{ value: '', label: '— Выберите партнёра —' }, ...(availableDentalLabsQuery.data || []).map(lab => ({ value: lab.id, label: `${lab.name}${lab.city ? ` — ${lab.city}` : ''}` }))]} />}
-        {selectedLaboratoryId && dentalLabServicesQuery.isLoading && <p className="text-xs text-txt-muted">Загружаем прайс-лист партнёра…</p>}
-        {selectedLaboratoryId && dentalLabServicesQuery.isError && <p className="text-xs text-error">Прайс-лист недоступен. Можно передать заказ без каталожной услуги и согласовать условия отдельно.</p>}
-        {selectedLaboratoryId && !dentalLabServicesQuery.isLoading && !dentalLabServicesQuery.isError && dentalLabServicesQuery.data?.length ? <>
-          <Select label="Услуга и цена лаборатории" value={selectedServiceId} onChange={e => setSelectedServiceId(e.target.value)} options={[{ value: '', label: '— Согласовать цену отдельно —' }, ...dentalLabServicesQuery.data.map(service => ({ value: service.id, label: `${service.name} · ${service.defaultPrice.toLocaleString('ru-RU')} ₸ · ${service.turnaroundDays} дн.` }))]} />
-          {selectedServiceId && (() => { const service = dentalLabServicesQuery.data?.find(item => item.id === selectedServiceId); return service ? <div className="rounded-lg border border-bdr-subtle bg-surface-2 p-3 text-xs text-txt-secondary"><p className="font-semibold text-txt-primary">{service.defaultPrice.toLocaleString('ru-RU')} ₸</p><p className="mt-1">Срок: {service.turnaroundDays} дней{service.material ? ` · ${service.material}` : ''}</p>{service.description && <p className="mt-1">{service.description}</p>}<p className="mt-2 text-txt-muted">Тариф зафиксируется в заказе при передаче.</p></div> : null; })()}
-        </> : selectedLaboratoryId && !dentalLabServicesQuery.isLoading && !dentalLabServicesQuery.isError ? <p className="text-xs text-txt-muted">У партнёра пока нет опубликованных услуг. Передача без выбора тарифа доступна для отдельного согласования.</p> : null}
+        <p className="text-sm text-txt-secondary">Передача доступна только лаборатории, с которой клиника подтвердила сотрудничество, и только в пределах согласованной рабочей точки и услуги. Прямые обращения самостоятельных клиентов в лабораторию продолжают работать отдельно.</p>
+        {!clinicOrganizationId && <p className="text-xs text-error">Не удалось определить организацию клиники. Откройте заказ из рабочего кабинета клиники.</p>}
+        {!transferBranchId && <p className="text-xs text-error">У заказа не определён филиал. Привяжите заказ к филиалу клиники перед передачей.</p>}
+        {dentalLabPartnerAssignmentsQuery.isLoading && <p className="text-sm text-txt-muted">Загрузка согласованных зуботехнических партнёров…</p>}
+        {dentalLabPartnerAssignmentsQuery.isError && <p className="text-sm text-error">Не удалось загрузить согласованные варианты передачи. Повторите попытку.</p>}
+        {!dentalLabPartnerAssignmentsQuery.isLoading && !dentalLabPartnerAssignmentsQuery.isError && dentalLabAssignmentChoices.length === 0 && transferBranchId && <p className="text-sm text-txt-muted">Для этого филиала нет активной связи с зуботехнической лабораторией или согласованная рабочая точка не публикует услуги.</p>}
+        {dentalLabAssignmentChoices.length > 0 && <Select label="Партнёр · рабочая точка · услуга *" value={selectedPartnerServiceId} onChange={event => setSelectedPartnerServiceId(event.target.value)} options={[{ value: '', label: '— Выберите согласованную услугу —' }, ...dentalLabAssignmentChoices.map((choice: any) => ({ value: choice.value, label: choice.label }))]} />}
+        {selectedDentalLabAssignment && <div className="rounded-lg border border-bdr-subtle bg-surface-2 p-3 text-xs text-txt-secondary">
+          <p className="font-semibold text-txt-primary">{(selectedDentalLabAssignment as any).partner.partner.name} · {(selectedDentalLabAssignment as any).location.locationName}</p>
+          <p className="mt-1">Услуга: {(selectedDentalLabAssignment as any).service.name}</p>
+          <p className="mt-1">Цена: {(selectedDentalLabAssignment as any).service.priceMinor == null ? 'по согласованию' : (Number((selectedDentalLabAssignment as any).service.priceMinor) / 100).toLocaleString('ru-RU') + ' ₸'}</p>
+          {(selectedDentalLabAssignment as any).service.agreementVersion ? <p className="mt-1">Договор: версия {(selectedDentalLabAssignment as any).service.agreementVersion}</p> : null}
+          <p className="mt-2 text-txt-muted">Сумма и версия условий сохраняются в заказе; изменение прайса не меняет уже переданную работу.</p>
+        </div>}
         <div className="flex gap-2 pt-2">
-          <Button className="flex-1 min-h-11" disabled={!selectedLaboratoryId || transferring || availableDentalLabsQuery.isLoading} onClick={submitTransfer}>{transferring ? 'Передача…' : 'Передать заказ'}</Button>
-          <Button type="button" variant="ghost" className="min-h-11" disabled={transferring} onClick={() => { setTransferOrder(null); setSelectedLaboratoryId('') }}>Отмена</Button>
+          <Button className="flex-1 min-h-11" disabled={!selectedDentalLabAssignment || transferring || dentalLabPartnerAssignmentsQuery.isLoading} onClick={submitTransfer}>{transferring ? 'Передача…' : 'Передать заказ'}</Button>
+          <Button type="button" variant="ghost" className="min-h-11" disabled={transferring} onClick={() => { setTransferOrder(null); setSelectedPartnerServiceId('') }}>Отмена</Button>
         </div>
       </div>
     </Modal>

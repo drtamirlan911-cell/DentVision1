@@ -255,6 +255,7 @@ partnerConnectionsRouter.get('/assignment-options', async (req: AuthRequest, res
                   include: {
                     diagnosticStudy: { select: { id: true, name: true, category: true, description: true, price: true, durationMin: true, active: true, centerId: true } },
                     laboratoryTest: { select: { id: true, name: true, category: true, description: true, price: true, turnaroundHr: true, active: true, labId: true } },
+                    dentalLabService: { select: { id: true, name: true, category: true, description: true, defaultPrice: true, turnaroundDays: true, material: true, active: true, labId: true } },
                   },
                 },
               },
@@ -281,7 +282,17 @@ partnerConnectionsRouter.get('/assignment-options', async (req: AuthRequest, res
           const vertical = String(settings.laboratoryType || settings.selfServiceType || '').toUpperCase();
           return vertical.includes('MEDICAL') || vertical.includes('CLINICAL');
         })();
-      if (!isDiagnosticCenter && !isMedicalLab) return null;
+      const isDentalLab = partner.type === 'LABORATORY'
+        && partner.originalType === 'Laboratory'
+        && Boolean(partner.originalId)
+        && (() => {
+          const settings = partner.settings && typeof partner.settings === 'object' && !Array.isArray(partner.settings)
+            ? partner.settings as Record<string, unknown>
+            : {};
+          const vertical = String(settings.laboratoryType || settings.selfServiceType || '').toUpperCase();
+          return vertical.includes('DENTAL');
+        })();
+      if (!isDiagnosticCenter && !isMedicalLab && !isDentalLab) return null;
 
       const locations = connection.scopes.flatMap((scope) => {
         const location = scope.partnerWorkLocation;
@@ -295,10 +306,11 @@ partnerConnectionsRouter.get('/assignment-options', async (req: AuthRequest, res
             || (location.hostBranchId && (!location.hostBranch?.active || location.hostBranch.organizationId !== location.hostOrganizationId)))) return [];
 
         const services = location.services.flatMap((mapping) => {
-          const service = isDiagnosticCenter ? mapping.diagnosticStudy : mapping.laboratoryTest;
+          const service = isDiagnosticCenter ? mapping.diagnosticStudy : isMedicalLab ? mapping.laboratoryTest : mapping.dentalLabService;
           if (!service || !service.active) return [];
           if (isDiagnosticCenter && (mapping.vertical !== 'DIAGNOSTIC_STUDY' || mapping.diagnosticStudy?.centerId !== partner.originalId)) return [];
           if (isMedicalLab && (mapping.vertical !== 'MEDICAL_LAB_TEST' || mapping.laboratoryTest?.labId !== partner.originalId)) return [];
+          if (isDentalLab && (mapping.vertical !== 'DENTAL_LAB_SERVICE' || mapping.dentalLabService?.labId !== partner.originalId)) return [];
           if (scope.serviceCategories.length > 0) {
             const allowed = new Set(scope.serviceCategories.map((value) => value.toLowerCase()));
             const category = String(service.category || '').toLowerCase();
@@ -314,12 +326,12 @@ partnerConnectionsRouter.get('/assignment-options', async (req: AuthRequest, res
             : {};
           const agreementPrice = priceOverrides[String(service.id)];
           let priceMinor: string | null = null;
-          if (typeof agreementPrice === 'string' && /^\\d{1,15}$/.test(agreementPrice)) {
+          if (typeof agreementPrice === 'string' && /^[0-9]{1,15}$/.test(agreementPrice)) {
             priceMinor = BigInt(agreementPrice).toString();
           } else if (mapping.priceMinorOverride != null) {
             priceMinor = String(mapping.priceMinorOverride);
-          } else if (service.price != null) {
-            try { priceMinor = parseTengeToMinor(String(service.price)).toString(); } catch { priceMinor = null; }
+          } else if (service.price != null || service.defaultPrice != null) {
+            try { priceMinor = parseTengeToMinor(String(service.price ?? service.defaultPrice)).toString(); } catch { priceMinor = null; }
           }
           return [{
             mappingId: mapping.id,
@@ -334,7 +346,7 @@ partnerConnectionsRouter.get('/assignment-options', async (req: AuthRequest, res
             agreementVersion: activeAgreement?.version || null,
             turnaroundValue: mapping.turnaroundValue,
             turnaroundUnit: mapping.turnaroundUnit,
-            defaultTurnaround: isDiagnosticCenter ? mapping.diagnosticStudy?.durationMin ?? null : mapping.laboratoryTest?.turnaroundHr ?? null,
+            defaultTurnaround: isDiagnosticCenter ? mapping.diagnosticStudy?.durationMin ?? null : isMedicalLab ? mapping.laboratoryTest?.turnaroundHr ?? null : mapping.dentalLabService?.turnaroundDays ?? null,
           }];
         });
         if (services.length === 0) return [];
@@ -349,7 +361,7 @@ partnerConnectionsRouter.get('/assignment-options', async (req: AuthRequest, res
       });
       return locations.length ? {
         connectionId: connection.id,
-        partner: { id: partner.id, legacyId: partner.originalId, name: partner.name, type: isDiagnosticCenter ? 'DIAGNOSTIC_CENTER' : 'MEDICAL_LAB', logo: partner.logo },
+        partner: { id: partner.id, legacyId: partner.originalId, name: partner.name, type: isDiagnosticCenter ? 'DIAGNOSTIC_CENTER' : isMedicalLab ? 'MEDICAL_LAB' : 'DENTAL_LAB', logo: partner.logo },
         locations,
       } : null;
     }).filter(Boolean);

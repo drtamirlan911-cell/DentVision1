@@ -195,3 +195,9 @@ Partner workspace:
 - Referral creation discards any client-supplied agreement or price snapshot, then stores the validated agreement ID/version and price in minor units (tiyn). Existing historical referrals remain NULL; later catalogue or agreement edits do not rewrite the referral's original commercial snapshot.
 - Contract tests cover the clinic form's use of the network endpoint, explicit branch/location/service handoff, server-owned snapshot persistence, active agreement version and effective price projection.
 - This is implementation work in PR #372 only. It does not deploy migrations or write to production. Exact-HEAD CI and the full browser journey still need to run before merge.
+
+## Implementation checkpoint — 2026-12-21 (dental laboratory discovery)
+
+- Extended clinic assignment-options to return dental-lab services from verified work locations and the active agreement price override in tiyn.
+- Replaced the clinic's broad dental-lab selector with one concrete approved-network choice: laboratory, location and published service.
+- The independent public/direct B2B intake remains separate; only clinic-originated handoff is gated by the bilateral partner relationship.
