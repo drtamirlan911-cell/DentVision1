@@ -283,6 +283,18 @@ describe('dental laboratory monthly GMV tier resolution at settlement', () => {
         findFirst: async () => null,
         create: async ({ data }: any) => ({ domain: data.domain, percentBps: data.percentBps, splitJson: data.splitJson }),
       },
+      payment: {
+        findUnique: async () => ({
+          amount: 2_000_000n,
+          status: 'paid',
+          sellerId: 'lab-1',
+          sellerType: 'LABORATORY',
+          domain: 'dental_lab',
+          currency: 'KZT',
+          refType: 'dental_lab_order',
+          refId: 'case-crosses-gmv-tier',
+        }),
+      },
       wallet: {
         findUnique: async () => null,
         create: async ({ data }: any) => ({ id: `${data.ownerType}:${data.ownerId}`, ...data }),
