@@ -164,7 +164,7 @@ export function PartnerFinanceControls({
     setRefundReason('');
     setExternalReference('');
     setRefundIdempotencyKey(crypto.randomUUID());
-  }, [cacheKey]);
+  }, [cacheKey, branchId]);
 
   const requestedBranchId = branchId || (selectedBranchId === '__all__' ? undefined : selectedBranchId || undefined);
   const ledgerQuery = useQuery({
