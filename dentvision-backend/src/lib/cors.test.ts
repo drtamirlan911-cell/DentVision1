@@ -9,7 +9,7 @@ vi.mock('../config.js', () => ({
   },
 }));
 
-import { isOriginAllowedByPolicy, resolveSseCorsHeaders } from './cors.js';
+import { CORS_HEADERS, isOriginAllowedByPolicy, resolveSseCorsHeaders } from './cors.js';
 
 describe('isOriginAllowedByPolicy', () => {
   const production = {
@@ -60,6 +60,12 @@ describe('isOriginAllowedByPolicy', () => {
   });
 });
 
+
+describe('CORS idempotency request header', () => {
+  it('allows browser clients to send retry-safe payout request keys', () => {
+    expect(CORS_HEADERS).toContain('Idempotency-Key');
+  });
+});
 
 describe('resolveSseCorsHeaders', () => {
   const allowOrigin = (origin: string | undefined) => origin === 'https://dentvision.example.kz';
