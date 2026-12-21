@@ -2147,7 +2147,7 @@ diagnosticsRouter.post('/referrals', async (req: AuthRequest, res) => {
         category: String(body.category || ''),
         studyType: String(body.studyType || ''),
       });
-      if (!partnerAssignment.ok) {
+      if (partnerAssignment.ok === false) {
         return res.status(partnerAssignment.status).json({
           ok: false,
           error: partnerAssignment.error,

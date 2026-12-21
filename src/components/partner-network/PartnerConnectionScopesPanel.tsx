@@ -151,7 +151,11 @@ export function PartnerConnectionScopesPanel({ connection, organizationId }: { c
               {optionsQuery.isError && <p className="text-xs text-red-400">Не удалось загрузить варианты сотрудничества.</p>}
               {draftScopes.map((scope, index) => {
                 const location = (options.partnerLocations || []).find((item: any) => item.id === scope.partnerWorkLocationId)
-                const categories = [...new Set((location?.services || []).map((service: any) => String(service.category || service.vertical)).filter(Boolean))]
+                const categories: string[] = [...new Set<string>(
+                  (Array.isArray(location?.services) ? location.services : [])
+                    .map((service: any) => String(service.category || service.vertical || ''))
+                    .filter((category: string) => category.length > 0),
+                )]
                 return (
                   <div key={index} className="space-y-2 rounded-lg bg-surface-2 p-3">
                     <div className="flex items-center justify-between gap-2">
