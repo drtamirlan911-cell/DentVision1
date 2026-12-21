@@ -112,11 +112,15 @@ export function reconcilePartnerCashRows(
   let recordedPaidMinor = 0n;
   let expectedPaidMinor = 0n;
   let invalidOperationAmountCount = 0;
+  const operationAmounts = new Map<string, bigint | null>();
 
   for (const operation of operations) {
     try {
-      expectedPaidMinor += parseTengeToMinor(String(operation.cost ?? '0'));
+      const amount = parseTengeToMinor(String(operation.cost ?? '0'));
+      operationAmounts.set(operation.id, amount);
+      expectedPaidMinor += amount;
     } catch {
+      operationAmounts.set(operation.id, null);
       invalidOperationAmountCount += 1;
     }
   }
@@ -135,19 +139,17 @@ export function reconcilePartnerCashRows(
   let missingPaymentCount = 0;
   let amountMismatchCount = 0;
   for (const operation of operations) {
+    const expectedAmount = operationAmounts.get(operation.id);
     const matching = paymentsByReferral.get(operation.id) ?? [];
+    if (expectedAmount === null || expectedAmount === undefined) continue;
+    // Zero-value paid referrals are not cash receipts and need no Payment row.
+    if (expectedAmount === 0n && matching.length === 0) continue;
     if (matching.length === 0) {
       missingPaymentCount += 1;
       continue;
     }
     if (matching.length === 1) {
-      try {
-        if (matching[0].amount !== parseTengeToMinor(String(operation.cost ?? '0'))) {
-          amountMismatchCount += 1;
-        }
-      } catch {
-        // Invalid persisted money is reported separately.
-      }
+      if (matching[0].amount !== expectedAmount) amountMismatchCount += 1;
     } else {
       amountMismatchCount += 1;
     }
