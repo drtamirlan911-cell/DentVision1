@@ -175,8 +175,20 @@ export async function recordPartnerEconomics(input: PartnerEconomicsInput & { op
 }
 export async function monthlyPartnerGmv(vertical: PartnerVertical, partnerId: string, at = new Date(), db: Prisma.TransactionClient | typeof prisma = prisma): Promise<bigint> {
   const start = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1));
-  const rows = await db.transaction.findMany({ where: { type: 'partner_economics', refType: vertical, createdAt: { gte: start } }, select: { amount: true, meta: true } });
-  return rows.reduce((sum, row) => { const meta = (row.meta || {}) as Record<string, unknown>; return meta.partnerId === partnerId ? sum + row.amount : sum; }, 0n);
+  const rows = await db.transaction.findMany({
+    where: {
+      type: { in: ['partner_economics', 'partner_refund'] },
+      refType: vertical,
+      createdAt: { gte: start },
+    },
+    select: { type: true, amount: true, meta: true },
+  });
+  const net = rows.reduce((sum, row) => {
+    const meta = (row.meta || {}) as Record<string, unknown>;
+    if (meta.partnerId !== partnerId) return sum;
+    return row.type === 'partner_refund' ? sum - row.amount : sum + row.amount;
+  }, 0n);
+  return net > 0n ? net : 0n;
 }
 export interface PartnerEconomicsReconciliationRow {
   transactionId: string;
