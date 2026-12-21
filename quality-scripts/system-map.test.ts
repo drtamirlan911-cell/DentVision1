@@ -56,7 +56,7 @@ test('system map resolves router exports, HTTP methods, API base prefixes, Retro
       'export const labPlatformRouter = Router();',
       "labPlatformRouter.get('/orders', () => undefined);",
       "labPlatformRouter.patch('/orders/:id/status', () => undefined);",
-      "labPlatformRouter.put('/orders/:id/close', () => undefined);
+      "labPlatformRouter.put('/orders/:id/close', () => undefined);",
     ].join('\n'));
 
     write(repoRoot, 'dentvision-backend/src/routes/orphan.routes.ts', [
