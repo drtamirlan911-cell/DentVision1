@@ -11,7 +11,10 @@ import { resolveReferralListScope } from './referral-list-scope.js';
 import * as svc from './diagnostics.service.js';
 import { isAcceptedFilePayload } from '../files/fileValidation.js';
 import prisma from '../../lib/prisma.js';
-import { parseTengeToMinor } from '../../lib/money.js';
+import { parseTengeToMinor, serializeBigInt } from '../../lib/money.js';
+import { getOrCreateWallet } from '../finance/finance.service.js';
+import { availableBalanceMinor, requestPayout, PayoutError } from '../finance/payout.service.js';
+import { getPartnerEconomicsTransparency } from '../finance/partner-economics.service.js';
 import { assertClinicOrgAccess, assertOrgAccess, resolveClinicAccess, resolveOrganizationIdForClinic } from '../../lib/orgContext.js';
 import { resolveClinicBranchAccess } from '../../lib/clinicBranchAccess.js';
 import { permissionAllowedWithOverrides, resolveUserPermissionOverrides, resolveUserPermissions } from '../../lib/resolvePermissions.js';
@@ -890,6 +893,85 @@ diagnosticsRouter.get('/settlements', async (req: AuthRequest, res) => {
   } catch (error: any) {
     console.error('[diagnostics] settlement list failed', safeErrorKind(error));
     return res.status(500).json({ ok: false, error: 'Не удалось загрузить расчёты.' } satisfies ApiResponse);
+  }
+});
+
+diagnosticsRouter.get('/centers/:id/finance', async (req: AuthRequest, res) => {
+  try {
+    const centerId = String(req.params.id);
+    if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId) || !(await canReadPartnerSettlements(req.user))) {
+      return res.status(403).json({ ok: false, error: 'Баланс и выплаты доступны только финансовым и руководящим ролям на уровне организации центра' } satisfies ApiResponse);
+    }
+    const wallet = await getOrCreateWallet('PARTNER', centerId);
+    const [available, payouts, economics] = await Promise.all([
+      availableBalanceMinor(wallet.id),
+      prisma.payout.findMany({
+        where: { walletId: wallet.id },
+        select: { id: true, amount: true, status: true, createdAt: true, updatedAt: true },
+        orderBy: { createdAt: 'desc' },
+        take: 30,
+      }),
+      getPartnerEconomicsTransparency({ vertical: 'DIAGNOSTIC_3D', partnerId: centerId }),
+    ]);
+    return res.json({
+      ok: true,
+      data: serializeBigInt({
+        wallet,
+        availableBalanceMinor: available,
+        canRequestPayout: await canManagePartnerSettlement(req.user),
+        payouts,
+        economics: {
+          period: economics.period,
+          totals: economics.totals,
+          rows: economics.rows.slice(0, 50),
+          discrepancies: economics.discrepancies,
+        },
+      }),
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[diagnostics] center finance read failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить финансы диагностического центра' } satisfies ApiResponse);
+  }
+});
+
+diagnosticsRouter.post('/centers/:id/payouts', async (req: AuthRequest, res) => {
+  try {
+    const centerId = String(req.params.id);
+    if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId) || !(await canManagePartnerSettlement(req.user))) {
+      return res.status(403).json({ ok: false, error: 'Запрос выплаты требует руководящей или финансовой роли с правом billing.manage на уровне организации центра' } satisfies ApiResponse);
+    }
+    const rawAmount = req.body?.amount;
+    if (typeof rawAmount !== 'string' && typeof rawAmount !== 'number') {
+      return res.status(400).json({ ok: false, error: 'Укажите сумму выплаты в тенге' } satisfies ApiResponse);
+    }
+    let amountMinor: bigint;
+    try {
+      amountMinor = parseTengeToMinor(rawAmount);
+    } catch {
+      return res.status(400).json({ ok: false, error: 'Некорректная сумма выплаты' } satisfies ApiResponse);
+    }
+    try {
+      const payout = await prisma.$transaction(async (tx) => {
+        const created = await requestPayout({ ownerType: 'PARTNER', ownerId: centerId, amountMinor }, tx);
+        await auditFromReq(req, {
+          action: 'DIAGNOSTIC_CENTER_PAYOUT_REQUESTED',
+          entity: 'payout',
+          entityId: created.id,
+          details: { centerId, amountMinor: created.amount.toString() },
+        }, tx);
+        return created;
+      });
+      return res.status(201).json({ ok: true, data: serializeBigInt(payout) } satisfies ApiResponse);
+    } catch (error) {
+      if (error instanceof PayoutError) {
+        return res.status(error.code === 'INSUFFICIENT_FUNDS' ? 409 : 400)
+          .json({ ok: false, error: error.message, code: error.code } satisfies ApiResponse);
+      }
+      throw error;
+    }
+  } catch (error) {
+    console.error('[diagnostics] center payout request failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось создать запрос на выплату диагностического центра' } satisfies ApiResponse);
   }
 });
 
