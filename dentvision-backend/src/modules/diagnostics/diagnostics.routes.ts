@@ -1015,7 +1015,7 @@ diagnosticsRouter.post('/centers/:id/payouts', async (req: AuthRequest, res) => 
     }
     try {
       const payout = await prisma.$transaction(async (tx) => {
-        const created = await requestPayout({ ownerType: 'PARTNER', ownerId: centerId, amountMinor }, tx);
+        const created = await requestPayout({ ownerType: 'PARTNER', ownerId: centerId, amountMinor, idempotencyKey: req.get('Idempotency-Key') || undefined }, tx);
         await auditFromReq(req, {
           action: 'DIAGNOSTIC_CENTER_PAYOUT_REQUESTED',
           entity: 'payout',
