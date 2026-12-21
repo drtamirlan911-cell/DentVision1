@@ -64,9 +64,11 @@ export function validatePartnerEconomicsPolicyOverrides(value: unknown): Partner
       output.subscriptionMinor = parseMinor(input.subscriptionMinor, 'subscriptionMinor')!;
     }
     if (Object.prototype.hasOwnProperty.call(input, 'volumeTiers')) {
-      if (!Array.isArray(input.volumeTiers) || input.volumeTiers.length > 20) {
-        return { ok: false, error: 'volumeTiers должен быть массивом не более чем из 20 ступеней' };
-      }
+      if (input.volumeTiers === null) {
+        output.volumeTiers = [];
+      } else if (!Array.isArray(input.volumeTiers) || input.volumeTiers.length > 20) {
+        return { ok: false, error: 'volumeTiers должен быть массивом не более чем из 20 ступеней или null' };
+      } else {
       const tiers: Array<{ upToMinor: string | null; percentBps: number }> = [];
       let previousThreshold = -1n;
       for (let index = 0; index < input.volumeTiers.length; index += 1) {
@@ -93,6 +95,7 @@ export function validatePartnerEconomicsPolicyOverrides(value: unknown): Partner
         tiers.push({ upToMinor, percentBps: Number(tier.percentBps) });
       }
       output.volumeTiers = tiers;
+      }
     }
     if (output.minFeeMinor !== undefined && output.maxFeeMinor !== undefined && output.maxFeeMinor !== null
       && BigInt(output.maxFeeMinor) < BigInt(output.minFeeMinor)) {
