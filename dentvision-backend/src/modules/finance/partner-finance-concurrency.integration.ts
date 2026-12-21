@@ -346,6 +346,7 @@ async function run(): Promise<void> {
   const now = new Date();
   const periodEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const periodStart = new Date(Date.UTC(periodEnd.getUTCFullYear(), periodEnd.getUTCMonth() - 1, 1));
+  assert(nextMonthPayoutRequest.createdAt >= periodEnd, 'new payout request must be dated after the prior month boundary');
   const closeTimestamp = new Date(periodStart.getTime() + 12 * 60 * 60 * 1000);
   const fundingLedger = await prisma.transaction.findFirst({
     where: { type: 'partner_economics', refType: vertical, refId: payoutFundingOperationId },
