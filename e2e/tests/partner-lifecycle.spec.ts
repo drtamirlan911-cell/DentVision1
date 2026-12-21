@@ -2544,6 +2544,15 @@ test.describe('Partner operational lifecycle', () => {
       where: { clinicId: cashierClinic!.id, isDefault: true },
       select: { id: true },
     });
+    const labCashierBranch = await prisma.branch.findFirst({
+      where: { organizationId: fixtureLabOrganizationId, active: true },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+      select: { id: true },
+    });
+    expect(labCashierBranch?.id).toBeTruthy();
+    const managerClaims = JSON.parse(Buffer.from(medicalLabManagerToken.split('.')[1], 'base64url').toString('utf8')) as { branchId?: string };
+    expect(managerClaims.branchId).toBe(labCashierBranch!.id);
+
     const directCashReferral = await prisma.referral.create({
       data: {
         id: randomUUID(),
@@ -2561,6 +2570,20 @@ test.describe('Partner operational lifecycle', () => {
       select: { id: true },
     });
     try {
+      const directCashBooking = await prisma.diagnosticBooking.create({
+        data: {
+          id: randomUUID(),
+          referralId: directCashReferral.id,
+          labId: fixtureLabId,
+          branchId: labCashierBranch!.id,
+          patientName: 'RB-035 laboratory cashier E2E',
+          date: new Date(),
+          time: '16:10',
+          status: 'confirmed',
+          source: 'CLINIC_REFERRAL',
+        },
+        select: { id: true, branchId: true },
+      });
       const concurrentLabCollections = await Promise.all([
         api.post(cashierPath, {
           headers: auth(medicalLabFinanceToken),
@@ -2632,9 +2655,37 @@ test.describe('Partner operational lifecycle', () => {
         duplicateReferenceCount: 0,
         amountMismatchCount: 0,
       });
+      const branchScopedCashRegister = await api.get(
+        `${BASE}/api/diagnostics/laboratories/${fixtureLabId}/cashier/register?from=${encodeURIComponent(new Date(cashEventStart).toISOString())}&to=${encodeURIComponent(new Date(cashEventEnd).toISOString())}`,
+        { headers: auth(medicalLabManagerToken) },
+      );
+      const branchScopedCashRegisterBody = await branchScopedCashRegister.json();
+      expect(branchScopedCashRegister.status(), JSON.stringify(branchScopedCashRegisterBody)).toBe(200);
+      expect(branchScopedCashRegisterBody.data.records).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          referralId: directCashReferral.id,
+          source: 'referral',
+          method: 'cash',
+          amountMinor: '125055',
+        }),
+      ]));
+      expect(branchScopedCashRegisterBody.data.reconciliation).toMatchObject({
+        expectedPaidMinor: '125055',
+        recordedPaidMinor: '125055',
+        differenceMinor: '0',
+        paymentCount: 1,
+        paidOperationCount: 1,
+        missingPaymentCount: 0,
+        orphanPaymentCount: 0,
+        duplicateReferenceCount: 0,
+        amountMismatchCount: 0,
+      });
     } finally {
       await prisma.auditLog.deleteMany({
         where: { entity: 'referral', entityId: directCashReferral.id },
+      });
+      await prisma.diagnosticBooking.deleteMany({
+        where: { referralId: directCashReferral.id, labId: fixtureLabId },
       });
       await prisma.payment.deleteMany({
         where: {
