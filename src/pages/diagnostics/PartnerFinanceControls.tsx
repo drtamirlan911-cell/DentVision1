@@ -473,7 +473,7 @@ export function PartnerFinanceControls({
             <label className="space-y-1 text-xs text-txt-muted">Месяц
               <input type="month" value={periodMonth} onChange={(event) => setPeriodMonth(event.target.value)} className="block min-h-10 rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
             </label>
-            <Button size="sm" loading={closeMutation.isPending || closePreviewQuery.isPending} disabled={closeMutation.isPending || closePreviewQuery.isPending || closePreviewQuery.isError || closeDiscrepancyCount > 0 || alreadyClosed || !closeBounds} onClick={() => closeMutation.mutate()}>
+            <Button size="sm" loading={closeMutation.isPending || closePreviewQuery.isFetching} disabled={closeMutation.isPending || closePreviewQuery.isFetching || closePreviewQuery.isError || closeDiscrepancyCount > 0 || alreadyClosed || !closeBounds} onClick={() => closeMutation.mutate()}>
               {alreadyClosed ? 'Период уже закрыт' : 'Закрыть период'}
             </Button>
           </div>
