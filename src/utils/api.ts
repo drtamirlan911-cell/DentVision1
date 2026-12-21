@@ -1028,6 +1028,12 @@ export const createDiagnosticsCenterStudy = (centerId: string, data: { name: str
 export const getDiagnosticsLabPricing = (labId: string) => getDiagnosticLabTests(labId);
 export const updateDiagnosticsLabPricing = (labId: string, tests: { id: string; price: number }[]) => apiRequest(`/api/diagnostics/laboratories/${labId}/pricing`, { method: 'PATCH', body: JSON.stringify({ tests }) });
 export const getDiagnosticsCenterPayments = (centerId: string) => getDiagnosticReferrals({ centerId });
+export interface DiagnosticsPartnerFinanceAccess {
+  canReadOrganizationFinance: boolean;
+  canManageOrganizationFinance: boolean;
+}
+export const getDiagnosticsPartnerFinanceAccess = (kind: 'CENTER' | 'LAB', organizationId: string) =>
+  apiRequest<DiagnosticsPartnerFinanceAccess>(`/api/diagnostics/${kind === 'CENTER' ? 'centers' : 'laboratories'}/${encodeURIComponent(organizationId)}/finance/access`);
 export const getDiagnosticsCenterFinance = (centerId: string) => apiRequest(`/api/diagnostics/centers/${encodeURIComponent(centerId)}/finance`);
 export interface DiagnosticCenterCashierBooking {
   id: string;
