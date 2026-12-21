@@ -841,7 +841,10 @@ export async function closePartnerFinancePeriod(input: ClosePartnerFinancePeriod
         partnerNetAfterRefundMinor: (partnerNet - partnerNetReversed).toString(),
         payoutMinor: payout.toString(),
         reservedPayoutMinor: reservedPayout.toString(),
+        // Cash after completed payouts is distinct from freely available funds:
+        // outstanding payout holds are liabilities until paid or rejected.
         partnerCashMovementMinor: (partnerNet - partnerNetReversed - payout).toString(),
+        partnerAvailableAfterReservationsMinor: (partnerNet - partnerNetReversed - payout - reservedPayout).toString(),
       },
       counts: {
         transactions: rows.length,
