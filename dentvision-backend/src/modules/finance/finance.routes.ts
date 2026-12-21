@@ -449,55 +449,83 @@ financeRouter.post('/commission-rules', requirePermission('finance.manage'), asy
     if (!domain || !Number.isInteger(percentBps) || percentBps < 0 || percentBps > 10_000) {
       return res.status(400).json({ ok: false, error: 'domain обязателен, percentBps должен быть целым числом от 0 до 10000' } satisfies ApiResponse);
     }
-    // Preserve every superseded rule in splitJson.history. A historical
-    // economics transaction still uses its own frozen snapshot; this history
-    // explains which policy was active for new operations at a given time.
+
     const normalizedScopeId = scopeId || null;
-    // Seed partner verticals from their canonical policy before editing. This
-    // preserves dental-lab volume tiers and fee limits on the first admin edit.
-    if (normalizedScopeId === null && (Object.values(PARTNER_VERTICALS) as string[]).includes(String(domain))) {
-      await getPartnerEconomicsRule(domain as PartnerVertical);
-    }
-    const existing = await prisma.commissionRule.findFirst({ where: { domain, scopeId: normalizedScopeId } });
-    const now = new Date();
-    const previous = existing?.splitJson && typeof existing.splitJson === 'object' && !Array.isArray(existing.splitJson)
-      ? existing.splitJson as Record<string, unknown>
-      : {};
-    const incoming = splitJson && typeof splitJson === 'object' && !Array.isArray(splitJson)
-      ? splitJson as Record<string, unknown>
-      : {};
-    const priorHistory = Array.isArray(previous.history) ? previous.history : [];
-    const previousVersion = Number(previous.economicsVersion) > 0 ? Number(previous.economicsVersion) : 1;
-    const version = existing ? previousVersion + 1 : 1;
-    const history = existing
-      ? [...priorHistory, {
-          version: previousVersion,
-          percentBps: existing.percentBps,
-          effectiveFrom: typeof previous.effectiveFrom === 'string' ? previous.effectiveFrom : existing.createdAt.toISOString(),
-          effectiveTo: now.toISOString(),
-          policy: Object.fromEntries(Object.entries(previous).filter(([key]) => key !== 'history')),
-        }].slice(-100)
-      : priorHistory;
-    const nextSplitJson = {
-      ...previous,
-      ...incoming,
-      economicsVersion: version,
-      effectiveFrom: now.toISOString(),
-      history,
-    };
-    const rule = existing
-      ? await prisma.commissionRule.update({
-          where: { id: existing.id },
-          data: { percentBps, splitJson: nextSplitJson as Prisma.InputJsonValue },
-        })
-      : await prisma.commissionRule.create({
-          data: { domain, scopeId: normalizedScopeId, percentBps, splitJson: nextSplitJson as Prisma.InputJsonValue },
-        });
-    await auditFromReq(req, {
-      action: 'commission_rule.upserted',
-      entity: 'commission_rule',
-      entityId: rule.id,
-      details: { domain, scopeId: normalizedScopeId, percentBps, previousVersion: existing ? previousVersion : null, version, effectiveFrom: now.toISOString() },
+    const partnerVertical = (Object.values(PARTNER_VERTICALS) as string[]).includes(String(domain))
+      ? domain as PartnerVertical
+      : null;
+    const rule = await prisma.$transaction(async (tx) => {
+      // Seed canonical defaults (including dental-lab volume tiers) and
+      // serialize all edits for this exact domain/scope pair in one transaction.
+      const canonicalRule = partnerVertical
+        ? await getPartnerEconomicsRule(partnerVertical, tx)
+        : null;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`partner-commission-rule:${String(domain)}:${normalizedScopeId || 'ORG'}`}))`;
+
+      const existing = await tx.commissionRule.findFirst({ where: { domain, scopeId: normalizedScopeId } });
+      const canonicalPolicy = canonicalRule ? {
+        economicsVersion: canonicalRule.version,
+        effectiveFrom: canonicalRule.effectiveFrom,
+        minFeeMinor: canonicalRule.minFeeMinor.toString(),
+        maxFeeMinor: canonicalRule.maxFeeMinor?.toString() ?? null,
+        subscriptionMinor: canonicalRule.subscriptionMinor.toString(),
+        volumeTiers: canonicalRule.volumeTiers?.map((tier) => ({
+          upToMinor: tier.upToMinor?.toString() ?? null,
+          percentBps: tier.percentBps,
+        })) ?? null,
+      } : {};
+      const previous = existing?.splitJson && typeof existing.splitJson === 'object' && !Array.isArray(existing.splitJson)
+        ? existing.splitJson as Record<string, unknown>
+        : { ...canonicalPolicy };
+      const incoming = splitJson && typeof splitJson === 'object' && !Array.isArray(splitJson)
+        ? splitJson as Record<string, unknown>
+        : {};
+      const priorHistory = Array.isArray(previous.history) ? previous.history : [];
+      const previousVersion = Number(previous.economicsVersion) > 0
+        ? Number(previous.economicsVersion)
+        : canonicalRule?.version || 1;
+      const version = existing ? previousVersion + 1 : Math.max(1, previousVersion);
+      const now = new Date();
+      const history = existing
+        ? [...priorHistory, {
+            version: previousVersion,
+            percentBps: existing.percentBps,
+            effectiveFrom: typeof previous.effectiveFrom === 'string' ? previous.effectiveFrom : existing.createdAt.toISOString(),
+            effectiveTo: now.toISOString(),
+            policy: Object.fromEntries(Object.entries(previous).filter(([key]) => key !== 'history')),
+          }].slice(-100)
+        : priorHistory;
+      const nextSplitJson = {
+        ...canonicalPolicy,
+        ...previous,
+        ...incoming,
+        economicsVersion: version,
+        effectiveFrom: now.toISOString(),
+        history,
+      } as Prisma.InputJsonValue;
+      const saved = existing
+        ? await tx.commissionRule.update({
+            where: { id: existing.id },
+            data: { percentBps, splitJson: nextSplitJson },
+          })
+        : await tx.commissionRule.create({
+            data: { domain, scopeId: normalizedScopeId, percentBps, splitJson: nextSplitJson },
+          });
+      await auditFromReq(req, {
+        action: 'commission_rule.upserted',
+        entity: 'commission_rule',
+        entityId: saved.id,
+        details: {
+          domain,
+          scopeId: normalizedScopeId,
+          percentBps,
+          previousVersion: existing ? previousVersion : null,
+          version,
+          effectiveFrom: now.toISOString(),
+          preservedCanonicalTiers: Boolean(canonicalRule?.volumeTiers?.length),
+        },
+      }, tx);
+      return saved;
     });
     return res.status(201).json({ ok: true, data: rule } satisfies ApiResponse);
   } catch (error) {
