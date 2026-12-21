@@ -740,7 +740,7 @@ export async function getReferral(id: string) {
 export async function createReferral(data: {
   patientName: string; patientIin?: string; patientBirth?: string; patientGender?: string; patientPhone?: string; patientEmail?: string; pregnancy?: boolean; allergies?: string; specialNotes?: string;
   clinicId: string; doctorId: string; doctorName?: string; doctorPhone?: string; doctorEmail?: string; category: DiagnosticCategory; studyType: string; anatomicalSites?: any;
-  complaints?: string; preliminaryDx?: string; studyGoal?: string; commentForDoctor?: string; commentForLab?: string; priority?: ReferralPriority; centerId?: string; labId?: string; patientId?: string;
+  complaints?: string; preliminaryDx?: string; studyGoal?: string; commentForDoctor?: string; commentForLab?: string; priority?: ReferralPriority; centerId?: string; labId?: string; patientId?: string; partnerConnectionId?: string; partnerWorkLocationId?: string; partnerServiceMappingId?: string;
 }, userId: string) {
   if (!data.clinicId) {
     const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -759,10 +759,16 @@ export async function createReferral(data: {
       clinicId: data.clinicId, doctorId: data.doctorId, doctorName: data.doctorName, doctorPhone: data.doctorPhone, doctorEmail: data.doctorEmail,
       category: data.category, studyType: data.studyType, anatomicalSites: data.anatomicalSites || undefined, complaints: data.complaints, preliminaryDx: data.preliminaryDx,
       studyGoal: data.studyGoal, commentForDoctor: data.commentForDoctor, commentForLab: data.commentForLab, priority: data.priority, centerId: data.centerId, labId: data.labId, patientId: data.patientId,
+      partnerConnectionId: data.partnerConnectionId, partnerWorkLocationId: data.partnerWorkLocationId, partnerServiceMappingId: data.partnerServiceMappingId,
       status: (data.centerId || data.labId) ? 'SENT' : 'DRAFT',
     },
   });
-  await writeAuditLog({ action: 'REFERRAL_CREATED', entity: 'referral', entityId: referral.id, details: { status: (data.centerId || data.labId) ? 'SENT' : 'DRAFT' }, userId, clinicId: data.clinicId });
+  await writeAuditLog({ action: 'REFERRAL_CREATED', entity: 'referral', entityId: referral.id, details: {
+      status: (data.centerId || data.labId) ? 'SENT' : 'DRAFT',
+      partnerConnectionId: data.partnerConnectionId || null,
+      partnerWorkLocationId: data.partnerWorkLocationId || null,
+      partnerServiceMappingId: data.partnerServiceMappingId || null,
+    }, userId, clinicId: data.clinicId });
   publish('referral.created', { referralId: referral.id, clinicId: data.clinicId || '', centerId: data.centerId || '', doctorId: userId, status: (data.centerId || data.labId) ? 'SENT' : 'DRAFT', userId });
   if (data.centerId) await createNotificationForCenter(data.centerId, { type: NOTIFICATION_TYPES.REFERRAL_SENT, title: 'Новое направление', message: 'Новое направление поступило. Откройте рабочую очередь для подробностей.', link: `/center-workspace?tab=referrals` });
   return referral;
