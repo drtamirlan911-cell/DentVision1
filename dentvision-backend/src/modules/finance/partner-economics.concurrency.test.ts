@@ -94,6 +94,7 @@ describe('partner economics ledger concurrency', () => {
         partnerId: 'center-1',
         grossMinor: 1_000_000n,
         operationId: 'referral-race-1',
+        paymentId: 'payment-referral-race-1',
       }, state.db as any),
     ]);
 
