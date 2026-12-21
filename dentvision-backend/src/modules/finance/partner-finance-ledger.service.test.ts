@@ -21,6 +21,7 @@ const {
   assertPartnerFinancePeriodOpen,
   reconcilePartnerFinance,
   closePartnerFinancePeriod,
+  partnerFinanceSnapshotHash,
   PartnerFinanceError,
 } = await import('./partner-finance-ledger.service.js');
 
@@ -172,6 +173,19 @@ describe('partner finance reconciliation', () => {
       code: 'PAYOUT_LEDGER_MISSING',
       transactionId: 'payout-missing',
     }));
+  });
+});
+
+describe('period close snapshot integrity hash', () => {
+  it('is stable for equivalent JSON objects regardless of key insertion order', () => {
+    const first = { z: 1, nested: { b: true, a: 'value' }, a: [3, 2, 1] };
+    const second = { a: [3, 2, 1], nested: { a: 'value', b: true }, z: 1 };
+    expect(partnerFinanceSnapshotHash(first)).toBe(partnerFinanceSnapshotHash(second));
+  });
+
+  it('changes when a closed snapshot value changes', () => {
+    expect(partnerFinanceSnapshotHash({ totalMinor: '1000' }))
+      .not.toBe(partnerFinanceSnapshotHash({ totalMinor: '1001' }));
   });
 });
 
