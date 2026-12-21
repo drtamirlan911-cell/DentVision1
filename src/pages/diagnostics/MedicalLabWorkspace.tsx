@@ -13,6 +13,7 @@ import { useEcosystemUrlContext } from '@/hooks/useEcosystemUrlContext';
 import { useAuth } from '@/store/auth.store';
 import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail';
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling';
+import { MedicalLabCashRegister } from './MedicalLabCashRegister';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
 import { apiRequest, createPayment, confirmPayment, getPayment } from '@/utils/api';
@@ -1009,23 +1010,24 @@ export default function MedicalLabWorkspace() {
             subtitle="Оборот по подтверждённым оплатам, комиссия DentVision и средства, фактически доступные к выплате."
             icon={<Wallet size={20} />}
           />
+          <MedicalLabCashRegister cacheScope={workspaceCacheScope} />
           {financeQuery.isError ? (
             <QueryError what="финансы медицинской лаборатории" onRetry={() => financeQuery.refetch()} />
           ) : financeQuery.isPending ? (
             <Card padding="lg"><div className="h-24 animate-pulse rounded-xl bg-surface-2" /></Card>
           ) : financeQuery.data ? (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
-                <Card className="p-4">
-                  <p className="text-xs text-txt-muted">Учётный баланс</p>
+              <div className={`grid grid-cols-2 gap-3 ${financeQuery.data.scope.kind === 'organization' ? 'xl:grid-cols-5' : 'xl:grid-cols-3'}`}>
+                {financeQuery.data.scope.kind === 'organization' && financeQuery.data.wallet && <Card className="p-4">
+                  <p className="text-xs text-txt-muted">Учётный баланс организации</p>
                   <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatMinor(financeQuery.data.wallet.balance)}</p>
                   <p className="mt-1 text-[11px] text-txt-muted">Включает расчётные записи</p>
-                </Card>
-                <Card className="p-4">
+                </Card>}
+                {financeQuery.data.scope.kind === 'organization' && <Card className="p-4">
                   <p className="text-xs text-txt-muted">Доступно к выплате</p>
                   <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatMinor(financeQuery.data.availableBalanceMinor)}</p>
                   <p className="mt-1 text-[11px] text-txt-muted">После резервов и прямых сборов</p>
-                </Card>
+                </Card>}
                 <Card className="p-4">
                   <p className="text-xs text-txt-muted">Оплаченный оборот</p>
                   <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatMinor(financeQuery.data.economics.totals.grossMinor)}</p>
@@ -1043,8 +1045,8 @@ export default function MedicalLabWorkspace() {
                 </Card>
               </div>
 
-              <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-                {canManageFinance && (
+              {financeQuery.data.scope.kind === 'organization' ? <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+                {canManageFinance && financeQuery.data.canRequestPayout && (
                   <Card className="space-y-3 p-5">
                     <div>
                       <h3 className="text-sm font-semibold text-txt-primary">Запрос выплаты</h3>
@@ -1092,7 +1094,9 @@ export default function MedicalLabWorkspace() {
                     {financeQuery.data.payouts.length === 0 && <p className="py-5 text-center text-xs text-txt-muted">Запросов на выплату пока нет.</p>}
                   </div>
                 </Card>
-              </div>
+              </div> : (
+                <Card padding="md"><p className="text-xs text-txt-muted">Вы просматриваете финансовые операции активного филиала. Общий баланс организации, история выплат и управление выплатами доступны только финансовым и руководящим ролям организации.</p></Card>
+              )}
 
               <Card className="space-y-3 p-5">
                 <div className="flex items-center justify-between gap-3">
@@ -1119,7 +1123,7 @@ export default function MedicalLabWorkspace() {
               </Card>
             </div>
           ) : null}
-          {billingOrganizationId && (
+          {billingOrganizationId && financeQuery.data?.scope.kind === 'organization' && (
             <PartnerBranchSubscriptionBilling
               key={billingOrganizationId}
               organizationId={billingOrganizationId}
