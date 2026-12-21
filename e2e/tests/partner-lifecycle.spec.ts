@@ -1814,8 +1814,10 @@ test.describe('Partner operational lifecycle', () => {
       });
       expect((paymentRows[0].meta as Record<string, unknown>)?.branchId).toBe(claims.branchId);
 
-      const from = new Date(Date.now() - 5 * 60_000).toISOString();
-      const to = new Date(Date.now() + 5 * 60_000).toISOString();
+      const collectedAt = new Date(collectedBody.data.createdAt).getTime();
+      expect(Number.isFinite(collectedAt)).toBe(true);
+      const from = new Date(collectedAt - 1).toISOString();
+      const to = new Date(collectedAt + 1).toISOString();
       const register = await api.get(
         `${BASE}/api/diagnostics/centers/${fixtureCenterId}/cashier/register?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
         { headers: auth(centerOwnerToken) },
