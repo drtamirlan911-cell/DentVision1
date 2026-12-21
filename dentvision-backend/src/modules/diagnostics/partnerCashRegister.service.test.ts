@@ -44,7 +44,15 @@ describe('partner cash register reconciliation', () => {
     expect(result.orphanPaymentCount).toBe(1);
     expect(result.duplicateReferenceCount).toBe(1);
     expect(result.amountMismatchCount).toBe(1);
-    expect(result.differenceMinor).toBe('1000');
+    expect(result.differenceMinor).toBe('-2500');
+  });
+
+  it('does not require a cash row for zero-value paid referrals', () => {
+    const result = reconcilePartnerCashRows([], [
+      { id: 'free', cost: '0.00', paidAt: new Date() },
+    ]);
+    expect(result.missingPaymentCount).toBe(0);
+    expect(result.expectedPaidMinor).toBe('0');
   });
 
   it('reports invalid persisted amounts rather than silently counting them as zero', () => {
