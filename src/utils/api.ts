@@ -1029,6 +1029,26 @@ export const getDiagnosticsLabPricing = (labId: string) => getDiagnosticLabTests
 export const updateDiagnosticsLabPricing = (labId: string, tests: { id: string; price: number }[]) => apiRequest(`/api/diagnostics/laboratories/${labId}/pricing`, { method: 'PATCH', body: JSON.stringify({ tests }) });
 export const getDiagnosticsCenterPayments = (centerId: string) => getDiagnosticReferrals({ centerId });
 export const getDiagnosticsCenterFinance = (centerId: string) => apiRequest(`/api/diagnostics/centers/${encodeURIComponent(centerId)}/finance`);
+export interface DiagnosticCenterCashierBooking {
+  id: string;
+  patientName: string;
+  date: string;
+  time: string;
+  status: string;
+  source: 'WALK_IN' | 'PUBLIC_ONLINE';
+  priceMinorSnapshot: string | null;
+  branchId: string | null;
+}
+export const getDiagnosticsCenterCashierBookings = (centerId: string) =>
+  apiRequest<DiagnosticCenterCashierBooking[]>(`/api/diagnostics/centers/${encodeURIComponent(centerId)}/cashier/bookings`);
+export const collectDiagnosticsCenterBookingCashPayment = (
+  centerId: string,
+  payload: { bookingId: string; paymentMethod: 'cash' | 'card' | 'other' },
+) => apiRequest(`/api/diagnostics/centers/${encodeURIComponent(centerId)}/cashier/bookings/collect`, {
+  method: 'POST',
+  body: JSON.stringify(payload),
+});
+
 export const requestDiagnosticsCenterPayout = (centerId: string, amount: string) => apiRequest(`/api/diagnostics/centers/${encodeURIComponent(centerId)}/payouts`, { method: 'POST', body: JSON.stringify({ amount: amount.trim() }) });
 
 export const collectDiagnosticsCashierPayment = (centerId: string, payload: { referralId: string; cost: string; paymentMethod: 'cash' | 'card' | 'other' }) => apiRequest(`/api/diagnostics/centers/${centerId}/cashier/collect`, { method: 'POST', body: JSON.stringify(payload) });
