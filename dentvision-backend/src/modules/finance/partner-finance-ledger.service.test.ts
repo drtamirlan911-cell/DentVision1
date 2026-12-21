@@ -327,7 +327,9 @@ describe('partner finance reconciliation', () => {
         ],
       }];
     });
-    prismaMock.payment.findMany.mockResolvedValue([]);
+    prismaMock.payment.findMany.mockResolvedValue([
+      { id: 'payment-source', amount: 10_000n, status: 'paid', sellerId: 'lab-1', sellerType: 'LABORATORY', domain: 'medical_lab', currency: 'KZT', refType: 'medical_lab_order', refId: 'order-1' },
+    ]);
     prismaMock.payout.findMany.mockResolvedValue([]);
 
     const result = await reconcilePartnerFinance({
