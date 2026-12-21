@@ -60,7 +60,7 @@ export function PartnerAgreementsPanel({ connection, organizationId }: { connect
   const [notes, setNotes] = useState('')
   const [notice, setNotice] = useState('')
 
-  const agreements = connection.agreements || []
+  const agreements = useMemo(() => connection.agreements || [], [connection.agreements])
   const canManage = connection.permissions?.canManageAgreements === true
   const canReadTerms = connection.permissions?.canReadAgreementTerms === true
   const pending = useMemo(
