@@ -707,7 +707,7 @@ export default function DentalLabPlatform() {
                 title="Возвраты, сверка ledger и закрытие периодов"
                 canManage={canManagePartnerFinance}
                 branchId={finance.data.scope.kind === 'branch' ? finance.data.scope.branchId : undefined}
-                loadLedger={(branchId) => getLabPlatformFinanceLedger({ branchId: branchId || undefined })}
+                loadLedger={(branchId, period) => getLabPlatformFinanceLedger({ ...period, branchId: branchId || undefined })}
                 loadPeriodCloses={(branchId) => getLabPlatformFinancePeriodCloses(branchId || undefined)}
                 recordRefund={(payload) => recordLabPlatformFinanceRefund(payload)}
                 closePeriod={(payload) => closeLabPlatformFinancePeriod(payload)}
