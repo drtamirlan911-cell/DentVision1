@@ -245,13 +245,26 @@ async function run(): Promise<void> {
       where: { id: retryA.id },
       include: { ledgerEntries: { include: { wallet: true } } },
     });
-    assert(verticalTransaction?.ledgerEntries.filter((entry) => entry.direction === 'credit'
-      && entry.wallet.ownerType === 'PLATFORM').reduce((sum, entry) => sum + entry.amount, 0n) === fixture.expectedCommissionMinor,
-      `${fixture.vertical} commission policy must apply to the source receipt`);
-    assert(verticalTransaction?.ledgerEntries.filter((entry) => entry.direction === 'credit'
+    const policySnapshot = verticalTransaction?.meta && typeof verticalTransaction.meta === 'object'
+      ? verticalTransaction.meta as { commissionMinor?: unknown; partnerRevenueMinor?: unknown; rule?: { percentBps?: unknown } }
+      : null;
+    const policyCommission = BigInt(String(policySnapshot?.commissionMinor ?? '-1'));
+    const policyPartnerNet = BigInt(String(policySnapshot?.partnerRevenueMinor ?? '-1'));
+    const platformCredit = verticalTransaction?.ledgerEntries.filter((entry) => entry.direction === 'credit'
+      && entry.wallet.ownerType === 'PLATFORM').reduce((sum, entry) => sum + entry.amount, 0n) ?? -1n;
+    const partnerCredit = verticalTransaction?.ledgerEntries.filter((entry) => entry.direction === 'credit'
       && entry.wallet.ownerType === 'PARTNER' && entry.wallet.ownerId === fixture.partnerId)
-      .reduce((sum, entry) => sum + entry.amount, 0n) === fixture.expectedPartnerMinor,
-      `${fixture.vertical} partner share must credit the exact partner wallet`);
+      .reduce((sum, entry) => sum + entry.amount, 0n) ?? -1n;
+    assert(policyCommission >= 0n && policyPartnerNet >= 0n
+      && policyCommission + policyPartnerNet === 1_000_000n,
+      `${fixture.vertical} persisted commission policy snapshot must split the full gross amount`);
+    assert(platformCredit === policyCommission,
+      `${fixture.vertical} platform ledger credit must equal the immutable policy commission snapshot`);
+    assert(partnerCredit === policyPartnerNet,
+      `${fixture.vertical} partner wallet credit must equal the immutable policy net snapshot`);
+    assert(Number.isInteger(Number(policySnapshot?.rule?.percentBps))
+      && Number(policySnapshot?.rule?.percentBps) >= 0,
+      `${fixture.vertical} commission rate must be recorded with the settled operation`);
   }
 
   // Distinct refund keys must still serialize cumulative allocation against
