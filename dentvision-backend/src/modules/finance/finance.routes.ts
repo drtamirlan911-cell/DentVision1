@@ -11,7 +11,7 @@ import { PARTNER_ROLE_BY_KEY } from '../../lib/roleAccessRegistry.js';
 import { permissionsSatisfy } from '../../lib/permissions.js';
 import type { ExpenseCategory } from '@prisma/client';
 import { getOrCreateWallet, recordSale, ledgerNetBalance } from './finance.service.js';
-import { reconcilePartnerEconomics, getPartnerEconomicsTransparency, buildPartnerEconomicsDashboard, getPartnerEconomicsRule, PARTNER_VERTICALS, type PartnerVertical } from './partner-economics.service.js';
+import { reconcilePartnerEconomics, getPartnerEconomicsTransparency, buildPartnerEconomicsDashboard, getPartnerEconomicsRule, validatePartnerEconomicsPolicyOverrides, PARTNER_VERTICALS, type PartnerVertical } from './partner-economics.service.js';
 import { revenueBySource } from './revenue.service.js';
 import {
   PAYOUT_STATUSES,
@@ -454,6 +454,12 @@ financeRouter.post('/commission-rules', requirePermission('finance.manage'), asy
     const partnerVertical = (Object.values(PARTNER_VERTICALS) as string[]).includes(String(domain))
       ? domain as PartnerVertical
       : null;
+    const partnerPolicyOverrides = partnerVertical && splitJson != null
+      ? validatePartnerEconomicsPolicyOverrides(splitJson)
+      : null;
+    if (partnerPolicyOverrides && !partnerPolicyOverrides.ok) {
+      return res.status(400).json({ ok: false, error: partnerPolicyOverrides.error } satisfies ApiResponse);
+    }
     const rule = await prisma.$transaction(async (tx) => {
       // Seed canonical defaults (including dental-lab volume tiers) and
       // serialize all edits for this exact domain/scope pair in one transaction.
@@ -477,9 +483,11 @@ financeRouter.post('/commission-rules', requirePermission('finance.manage'), asy
       const previous = existing?.splitJson && typeof existing.splitJson === 'object' && !Array.isArray(existing.splitJson)
         ? existing.splitJson as Record<string, unknown>
         : { ...canonicalPolicy };
-      const incoming = splitJson && typeof splitJson === 'object' && !Array.isArray(splitJson)
-        ? splitJson as Record<string, unknown>
-        : {};
+      const incoming = partnerPolicyOverrides?.ok
+        ? partnerPolicyOverrides.value as Record<string, unknown>
+        : splitJson && typeof splitJson === 'object' && !Array.isArray(splitJson)
+          ? splitJson as Record<string, unknown>
+          : {};
       const priorHistory = Array.isArray(previous.history) ? previous.history : [];
       const previousVersion = Number(previous.economicsVersion) > 0
         ? Number(previous.economicsVersion)
