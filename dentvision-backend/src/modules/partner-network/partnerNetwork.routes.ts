@@ -218,8 +218,8 @@ function publicLocationProjection(location: any, distanceKm?: number) {
       type: location.locationType,
       city: location.city,
       address: isAddressPublic ? location.address : null,
-      latitude: location.latitude == null ? null : Number(location.latitude),
-      longitude: location.longitude == null ? null : Number(location.longitude),
+      latitude: isAddressPublic && location.latitude != null ? Number(location.latitude) : null,
+      longitude: isAddressPublic && location.longitude != null ? Number(location.longitude) : null,
       contactPhone: isContactPublic ? location.contactPhone : null,
       serviceCategories: location.serviceCategories,
       serviceModes: location.serviceModes,
@@ -392,7 +392,8 @@ partnerNetworkRouter.get('/directory', async (req: AuthRequest, res) => {
       include: {
         organization: { select: { id: true, name: true, type: true, logo: true, settings: true } },
         hostOrganization: { select: { name: true, archivedAt: true } },
-        hostBranch: { select: { name: true, active: true } },
+        branch: { select: { id: true, active: true, organizationId: true } },
+        hostBranch: { select: { name: true, active: true, organizationId: true } },
         services: {
           where: { isActive: true },
           include: {
@@ -408,8 +409,9 @@ partnerNetworkRouter.get('/directory', async (req: AuthRequest, res) => {
 
     let results = rows
       .filter((row) => canPublishPartnerWorkLocation(row)
+        && (row.locationType !== 'OWN_BRANCH' || Boolean(row.branch?.active && row.branch.organizationId === row.organizationId))
         && (row.locationType !== 'HOSTED_AT_CLINIC' || Boolean(row.hostOrganization && !row.hostOrganization.archivedAt))
-        && (!row.hostBranchId || Boolean(row.hostBranch?.active)))
+        && (!row.hostBranchId || Boolean(row.hostBranch?.active && row.hostBranch.organizationId === row.hostOrganizationId)))
       .map((row) => {
       const distance = latitude !== null && longitude !== null && row.latitude !== null && row.longitude !== null
         ? haversineDistanceKm(
