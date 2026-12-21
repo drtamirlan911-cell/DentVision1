@@ -265,7 +265,7 @@ export function PartnerFinanceControls({
               <input value={externalReference} onChange={(event) => { refundKeyRef.current = null; setExternalReference(event.target.value); }} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
             </label>
             {refundMutation.isError && <p className="text-xs text-error">{refundMutation.error instanceof Error ? refundMutation.error.message : 'Не удалось провести возврат'}</p>}
-            <Button size="sm" block disabled={refundMutation.isPending || !operationId.trim() || refundAmount.trim().length === 0 || refundReason.trim().length < 8 || externalReference.trim().length < 4} loading={refundMutation.isPending} onClick={() => refundMutation.mutate()}>
+            <Button size="sm" className="w-full" disabled={refundMutation.isPending || !operationId.trim() || refundAmount.trim().length === 0 || refundReason.trim().length < 8 || externalReference.trim().length < 4} loading={refundMutation.isPending} onClick={() => refundMutation.mutate()}>
               Провести возврат
             </Button>
           </div>
@@ -279,7 +279,7 @@ export function PartnerFinanceControls({
               <input type="date" value={closeTo} onChange={(event) => setCloseTo(event.target.value)} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
             </label>
             {closeMutation.isError && <p className="text-xs text-error">{closeMutation.error instanceof Error ? closeMutation.error.message : 'Не удалось закрыть период'}</p>}
-            <Button size="sm" block variant="secondary" disabled={closeMutation.isPending || !closeFrom || !closeTo || closeFrom >= closeTo || discrepancyCount > 0} loading={closeMutation.isPending} onClick={() => closeMutation.mutate()}>
+            <Button size="sm" className="w-full" variant="secondary" disabled={closeMutation.isPending || !closeFrom || !closeTo || closeFrom >= closeTo || discrepancyCount > 0} loading={closeMutation.isPending} onClick={() => closeMutation.mutate()}>
               <ShieldCheck size={14} /> Проверить и закрыть период
             </Button>
             <p className="text-[11px] text-txt-muted">Закрытие возможно только для полного завершённого календарного месяца без расхождений.</p>
