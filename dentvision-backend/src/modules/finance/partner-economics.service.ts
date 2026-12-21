@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client';
 import prisma from '../../lib/prisma.js';
 import { calculatePartnerBranchSubscriptionQuote, PARTNER_ECONOMICS_POLICY_VERSION } from '../billing/partnerEconomics.js';
 import { assertPartnerFinancePeriodOpen } from './partner-finance-ledger.service.js';
+import { PARTNER_PAYMENT_SOURCES, resolvePartnerPaymentSourceIdentity, type PartnerPaymentSource } from './partnerPaymentSource.js';
 
 export const PARTNER_VERTICALS = {
   DIAGNOSTIC_3D: 'DIAGNOSTIC_3D',
@@ -112,6 +113,10 @@ export interface PartnerEconomicsInput {
   paymentCostMinor?: bigint; aiCostMinor?: bigint; storageCostMinor?: bigint;
   supportCostMinor?: bigint; refundReserveMinor?: bigint; taxMinor?: bigint; branchId?: string | null;
   paymentId?: string | null;
+  paymentSource?: PartnerPaymentSource;
+  partnerAgreementId?: string | null;
+  partnerAgreementVersion?: number | null;
+  agreementCommissionBps?: number | null;
 }
 export type EconomicsStatus = 'HEALTHY' | 'LOSS' | 'LOW_MARGIN';
 export interface PartnerEconomicsBreakdown {
@@ -192,11 +197,16 @@ function selectBps(rule: PartnerEconomicsRule, monthlyGmvMinor: bigint): number 
 export function calculatePartnerEconomics(input: PartnerEconomicsInput, rule: PartnerEconomicsRule): PartnerEconomicsBreakdown {
   if (input.grossMinor < 0n) throw new Error('grossMinor must be non-negative');
   const monthlyGmvMinor = input.monthlyGmvMinor ?? input.grossMinor;
-  const bps = selectBps(rule, monthlyGmvMinor);
+  const hasAgreementCommission = input.agreementCommissionBps !== undefined && input.agreementCommissionBps !== null;
+  const bps = hasAgreementCommission ? Number(input.agreementCommissionBps) : selectBps(rule, monthlyGmvMinor);
   const percentageFee = (input.grossMinor * BigInt(bps)) / 10_000n;
-  const calculatedCommissionMinor = rule.maxFeeMinor == null ? (percentageFee < rule.minFeeMinor ? rule.minFeeMinor : percentageFee) : percentageFee < rule.minFeeMinor ? rule.minFeeMinor : percentageFee > rule.maxFeeMinor ? rule.maxFeeMinor : percentageFee;
-  // A minimum is a floor, not a surcharge: it must never exceed the settled
-  // gross amount or create a negative partner net / fee on a zero-value case.
+  // A signed bilateral BPS value is exact for this referral. Global floors,
+  // caps and volume tiers apply only when no agreement snapshot was recorded.
+  const calculatedCommissionMinor = hasAgreementCommission
+    ? percentageFee
+    : rule.maxFeeMinor == null
+      ? (percentageFee < rule.minFeeMinor ? rule.minFeeMinor : percentageFee)
+      : percentageFee < rule.minFeeMinor ? rule.minFeeMinor : percentageFee > rule.maxFeeMinor ? rule.maxFeeMinor : percentageFee;
   const commissionMinor = calculatedCommissionMinor > input.grossMinor ? input.grossMinor : calculatedCommissionMinor;
   const partnerRevenueMinor = input.grossMinor - commissionMinor;
   const paymentCostMinor = input.paymentCostMinor ?? 0n, aiCostMinor = input.aiCostMinor ?? 0n, storageCostMinor = input.storageCostMinor ?? 0n;
@@ -224,6 +234,19 @@ export async function recordPartnerEconomics(
   if (!input.operationId.trim() || input.operationId.length > 160 || input.grossMinor <= 0n) {
     throw new PartnerEconomicsOperationError('INVALID_OPERATION', 'Операция партнёра должна иметь идентификатор и положительную сумму');
   }
+  const paymentSource = input.paymentSource ?? PARTNER_PAYMENT_SOURCES.ORDER;
+  const expectedPaymentSource = resolvePartnerPaymentSourceIdentity(input.vertical, paymentSource);
+  const hasAgreementSnapshot = input.partnerAgreementId != null || input.partnerAgreementVersion != null || input.agreementCommissionBps != null;
+  if (!expectedPaymentSource) {
+    throw new PartnerEconomicsOperationError('INVALID_OPERATION', 'Источник оплаты не поддерживается для этой финансовой вертикали');
+  }
+  if (hasAgreementSnapshot && (
+    !input.partnerAgreementId
+    || !Number.isInteger(input.partnerAgreementVersion) || Number(input.partnerAgreementVersion) <= 0
+    || !Number.isInteger(input.agreementCommissionBps) || Number(input.agreementCommissionBps) < 0 || Number(input.agreementCommissionBps) > 10_000
+  )) {
+    throw new PartnerEconomicsOperationError('INVALID_OPERATION', 'Снимок партнёрского соглашения неполон или содержит недопустимую комиссию');
+  }
 
   const record = async (tx: Prisma.TransactionClient) => {
     // This transaction-scoped lock makes the existence check and write one
@@ -242,7 +265,11 @@ export async function recordPartnerEconomics(
         && meta.partnerId === input.partnerId
         && meta.vertical === input.vertical
         && (meta.branchId ?? null) === (input.branchId ?? null)
-        && (meta.paymentId ?? null) === (input.paymentId ?? null);
+        && (meta.paymentId ?? null) === (input.paymentId ?? null)
+        && (meta.paymentSource ?? PARTNER_PAYMENT_SOURCES.ORDER) === paymentSource
+        && (meta.partnerAgreementId ?? null) === (input.partnerAgreementId ?? null)
+        && (meta.partnerAgreementVersion ?? null) === (input.partnerAgreementVersion ?? null)
+        && (meta.agreementCommissionBps ?? null) === (input.agreementCommissionBps ?? null);
       if (!sameOperation) {
         throw new PartnerEconomicsOperationError(
           'IDEMPOTENCY_CONFLICT',
@@ -272,19 +299,14 @@ export async function recordPartnerEconomics(
           refId: true,
         },
       });
-      const expectedSource = input.vertical === 'DIAGNOSTIC_3D'
-        ? { domain: 'diagnostics', sellerType: 'DIAGNOSTIC_CENTER', refType: 'diagnostic_booking' }
-        : input.vertical === 'MEDICAL_ANALYSIS'
-          ? { domain: 'medical_lab', sellerType: 'LABORATORY', refType: 'medical_lab_order' }
-          : { domain: 'dental_lab', sellerType: 'LABORATORY', refType: 'dental_lab_order' };
       if (!payment
         || payment.status !== 'paid'
         || payment.currency !== 'KZT'
         || payment.amount !== input.grossMinor
         || payment.sellerId !== input.partnerId
-        || payment.domain !== expectedSource.domain
-        || payment.sellerType !== expectedSource.sellerType
-        || payment.refType !== expectedSource.refType
+        || payment.domain !== expectedPaymentSource.domain
+        || payment.sellerType !== expectedPaymentSource.sellerType
+        || payment.refType !== expectedPaymentSource.refType
         || payment.refId !== input.operationId) {
         throw new PartnerEconomicsOperationError(
           'INVALID_OPERATION',
@@ -311,6 +333,10 @@ export async function recordPartnerEconomics(
       costs: { payment: breakdown.paymentCostMinor.toString(), ai: breakdown.aiCostMinor.toString(), storage: breakdown.storageCostMinor.toString(), support: breakdown.supportCostMinor.toString(), refundReserve: breakdown.refundReserveMinor.toString(), tax: breakdown.taxMinor.toString() },
       branchId: input.branchId ?? null,
       paymentId: input.paymentId ?? null,
+      paymentSource,
+      partnerAgreementId: input.partnerAgreementId ?? null,
+      partnerAgreementVersion: input.partnerAgreementVersion ?? null,
+      agreementCommissionBps: input.agreementCommissionBps ?? null,
     } satisfies Prisma.InputJsonValue;
 
     // Global wallet lock ordering shared with refunds and payout execution.

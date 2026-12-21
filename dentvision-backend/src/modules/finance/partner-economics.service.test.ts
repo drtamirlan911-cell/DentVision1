@@ -671,3 +671,27 @@ describe('partner economics transparency read model', () => {
     expect(result.totals.grossMinor).toBe(200n);
   });
 });
+
+describe('signed partner-agreement commission', () => {
+  it('uses the exact agreed BPS instead of global minimums or volume tiers', () => {
+    const result = calculatePartnerEconomics({
+      vertical: 'DIAGNOSTIC_3D',
+      partnerId: 'center-1',
+      grossMinor: 10_000n,
+      agreementCommissionBps: 125,
+    }, diagnostic);
+    expect(result.commissionMinor).toBe(125n);
+    expect(result.partnerRevenueMinor).toBe(9_875n);
+  });
+
+  it('honours an explicit zero-commission agreement', () => {
+    const result = calculatePartnerEconomics({
+      vertical: 'MEDICAL_ANALYSIS',
+      partnerId: 'lab-1',
+      grossMinor: 25_000n,
+      agreementCommissionBps: 0,
+    }, analysis);
+    expect(result.commissionMinor).toBe(0n);
+    expect(result.partnerRevenueMinor).toBe(25_000n);
+  });
+});

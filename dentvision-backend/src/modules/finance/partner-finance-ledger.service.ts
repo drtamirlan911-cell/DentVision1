@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { PARTNER_PAYMENT_SOURCES, resolvePartnerPaymentSourceIdentity, type PartnerPaymentSource } from './partnerPaymentSource.js';
 import type { Prisma } from '@prisma/client';
 
 import prisma from '../../lib/prisma.js';
@@ -190,11 +191,13 @@ export async function recordPartnerRefund(input: PartnerRefundInput, db: Db = pr
       where: { id: originalPaymentId },
       select: { amount: true, status: true, sellerId: true, sellerType: true, domain: true, currency: true, refType: true, refId: true },
     });
-    const expectedPaymentSource = input.vertical === 'DIAGNOSTIC_3D'
-      ? { domain: 'diagnostics', sellerType: 'DIAGNOSTIC_CENTER', refType: 'diagnostic_booking' }
-      : input.vertical === 'MEDICAL_ANALYSIS'
-        ? { domain: 'medical_lab', sellerType: 'LABORATORY', refType: 'medical_lab_order' }
-        : { domain: 'dental_lab', sellerType: 'LABORATORY', refType: 'dental_lab_order' };
+    const sourceKind = typeof originalMeta.paymentSource === 'string'
+      ? originalMeta.paymentSource as PartnerPaymentSource
+      : PARTNER_PAYMENT_SOURCES.ORDER;
+    const expectedPaymentSource = resolvePartnerPaymentSourceIdentity(input.vertical, sourceKind);
+    if (!expectedPaymentSource) {
+      throw new PartnerFinanceError('INVALID_REFERENCE', 'Источник исходного платежа не поддерживается для этой вертикали');
+    }
     if (!payment || payment.status !== 'paid' || payment.currency !== 'KZT'
       || payment.amount !== BigInt(original.amount) || payment.sellerId !== input.partnerId
       || payment.domain !== expectedPaymentSource.domain || payment.sellerType !== expectedPaymentSource.sellerType
@@ -387,11 +390,10 @@ export async function reconcilePartnerFinance(
   db: Db = prisma,
 ) {
   const rows = await getPartnerFinanceLedgerRows(input, db);
-  const paymentSourceIdentity = input.vertical === 'DIAGNOSTIC_3D'
-    ? { domain: 'diagnostics', sellerType: 'DIAGNOSTIC_CENTER', refType: 'diagnostic_booking' }
-    : input.vertical === 'MEDICAL_ANALYSIS'
-      ? { domain: 'medical_lab', sellerType: 'LABORATORY', refType: 'medical_lab_order' }
-      : { domain: 'dental_lab', sellerType: 'LABORATORY', refType: 'dental_lab_order' };
+  const paymentSourceForMeta = (meta: Record<string, unknown>) => resolvePartnerPaymentSourceIdentity(
+    input.vertical,
+    typeof meta.paymentSource === 'string' ? meta.paymentSource as PartnerPaymentSource : PARTNER_PAYMENT_SOURCES.ORDER,
+  );
   const refundSourceIds = [...new Set(rows
     .filter((row) => row.type === 'partner_refund')
     .map((row) => asMeta(row.meta).originalTransactionId)
@@ -501,6 +503,7 @@ export async function reconcilePartnerFinance(
 
   for (const row of rows) {
     const meta = asMeta(row.meta);
+    const paymentSourceIdentity = paymentSourceForMeta(meta);
     const entries = row.ledgerEntries;
     const debits = entries.filter((entry) => entry.direction === 'debit');
     const credits = entries.filter((entry) => entry.direction === 'credit');
@@ -560,7 +563,8 @@ export async function reconcilePartnerFinance(
           if (BigInt(payment.amount) !== BigInt(row.amount)) discrepancies.push({ transactionId: row.id, code: 'SOURCE_PAYMENT_AMOUNT_MISMATCH', message: 'Сумма платежа не совпадает с оборотом' });
           if (payment.sellerId !== input.partnerId) discrepancies.push({ transactionId: row.id, code: 'SOURCE_PAYMENT_PARTNER_MISMATCH', message: 'Платёж принадлежит другому партнёру' });
           if (payment.refId !== row.refId) discrepancies.push({ transactionId: row.id, code: 'SOURCE_PAYMENT_REFERENCE_MISMATCH', message: 'Платёж привязан к другому заказу или операции' });
-          if (payment.domain !== paymentSourceIdentity.domain
+          if (!paymentSourceIdentity
+            || payment.domain !== paymentSourceIdentity.domain
             || payment.sellerType !== paymentSourceIdentity.sellerType
             || payment.refType !== paymentSourceIdentity.refType
             || payment.currency !== 'KZT') {
@@ -575,6 +579,7 @@ export async function reconcilePartnerFinance(
       } else {
         const source = refundSourcesById.get(originalId);
         const sourceMeta = asMeta(source?.meta);
+        const sourcePaymentIdentity = paymentSourceForMeta(sourceMeta);
         if (!source) {
           discrepancies.push({ transactionId: row.id, code: 'REFUND_SOURCE_NOT_FOUND', message: 'Исходная операция возврата не найдена' });
         } else {
@@ -594,9 +599,10 @@ export async function reconcilePartnerFinance(
               discrepancies.push({ transactionId: row.id, code: 'REFUND_SOURCE_PAYMENT_MISSING', message: 'Исходный платёж возврата не найден' });
             } else if (sourcePayment.status !== 'paid' || BigInt(sourcePayment.amount) !== BigInt(source.amount)
               || sourcePayment.sellerId !== input.partnerId || sourcePayment.refId !== source.refId
-              || sourcePayment.domain !== paymentSourceIdentity.domain
-              || sourcePayment.sellerType !== paymentSourceIdentity.sellerType
-              || sourcePayment.refType !== paymentSourceIdentity.refType
+              || !sourcePaymentIdentity
+              || sourcePayment.domain !== sourcePaymentIdentity.domain
+              || sourcePayment.sellerType !== sourcePaymentIdentity.sellerType
+              || sourcePayment.refType !== sourcePaymentIdentity.refType
               || sourcePayment.currency !== 'KZT') {
               discrepancies.push({ transactionId: row.id, code: 'REFUND_SOURCE_PAYMENT_INVALID', message: 'Исходный платёж возврата не подтверждён или не совпадает с партнёром, суммой и заказом' });
             }
