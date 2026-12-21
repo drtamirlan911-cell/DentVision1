@@ -172,16 +172,14 @@ export async function getPartnerEconomicsRule(
 ): Promise<PartnerEconomicsRule> {
   const canonical = CANONICAL_RULES[vertical];
   if (scopeId) {
-    // A branch-specific policy wins over the global default. Reading an
-    // existing row is transactionally consistent; no branch row is seeded
-    // implicitly, so absent overrides continue to inherit the global rule.
+    // A branch-specific policy wins over the global default. Use the same lock
+    // key as the admin update route so sales observe an atomic policy version.
+    await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`partner-commission-rule:${vertical}:${scopeId}`}))`;
     const scoped = await db.commissionRule.findFirst({ where: { domain: vertical, scopeId } });
     if (scoped) return fromStoredRule(scoped) || { ...canonical, scopeId };
   }
-  // CommissionRule has a nullable scopeId, so a normal find-or-create is not
-  // concurrency-safe in PostgreSQL: a UNIQUE constraint permits multiple NULLs.
-  // Serialize global initialization per vertical without changing the schema.
-  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`dentvision.partner-economics:${vertical}`}))`;
+  // The global read/init uses the exact lock key held by the commission editor.
+  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`partner-commission-rule:${vertical}:ORG`}))`;
   const existing = await db.commissionRule.findFirst({ where: { domain: vertical, scopeId: null } });
   if (existing) return fromStoredRule(existing) || canonical;
   const created = await db.commissionRule.create({ data: { domain: vertical, scopeId: null, percentBps: canonical.percentBps, splitJson: asJson(canonical) } });
