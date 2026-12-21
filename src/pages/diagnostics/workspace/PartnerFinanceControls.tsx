@@ -138,6 +138,11 @@ export function PartnerFinanceControls({
     queryFn: async () => unwrap<FinanceCloseRecord[]>(await loadPeriodCloses(effectiveBranchId)),
     enabled: Boolean(cacheKey),
   });
+  const closePreviewQuery = useQuery({
+    queryKey: [cacheKey, 'close-preview', effectiveBranchId ?? null, closeFrom, closeTo],
+    queryFn: async () => unwrap<FinanceLedgerData>(await loadLedger(effectiveBranchId, { from: closeFrom, to: closeTo })),
+    enabled: Boolean(canManage && cacheKey && closeFrom && closeTo && closeFrom < closeTo),
+  });
 
   const refresh = async () => {
     await Promise.all([
@@ -182,6 +187,8 @@ export function PartnerFinanceControls({
   const branchRows = ledger?.branchBreakdown ?? [];
   const branchOptions = [...new Set(branchRows.map((row) => row.branchId).filter((id): id is string => Boolean(id)))].sort();
   const discrepancyCount = ledger?.reconciliation?.discrepancyCount ?? discrepancies.length;
+  const closeDiscrepancies = closePreviewQuery.data?.reconciliation?.discrepancies ?? [];
+  const closeDiscrepancyCount = closePreviewQuery.data?.reconciliation?.discrepancyCount ?? closeDiscrepancies.length;
 
   return (
     <Card padding="lg" className="space-y-4">
@@ -319,10 +326,16 @@ export function PartnerFinanceControls({
               <input type="date" value={closeTo} onChange={(event) => setCloseTo(event.target.value)} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
             </label>
             {closeMutation.isError && <p className="text-xs text-error">{closeMutation.error instanceof Error ? closeMutation.error.message : 'Не удалось закрыть период'}</p>}
-            <Button size="sm" className="w-full" variant="secondary" disabled={closeMutation.isPending || !closeFrom || !closeTo || closeFrom >= closeTo || discrepancyCount > 0} loading={closeMutation.isPending} onClick={() => closeMutation.mutate()}>
+            <Button size="sm" className="w-full" variant="secondary" disabled={closeMutation.isPending || closePreviewQuery.isPending || closePreviewQuery.isError || !closeFrom || !closeTo || closeFrom >= closeTo || closeDiscrepancyCount > 0} loading={closeMutation.isPending || closePreviewQuery.isPending} onClick={() => closeMutation.mutate()}>
               <ShieldCheck size={14} /> Проверить и закрыть период
             </Button>
-            <p className="text-[11px] text-txt-muted">Закрытие возможно только для полного завершённого календарного месяца без расхождений.</p>
+            {closePreviewQuery.isError && <p className="text-xs text-error">Не удалось предварительно сверить выбранный месяц. Закрытие заблокировано до успешной проверки.</p>}
+            {closePreviewQuery.data && (
+              <p className="text-[11px] text-txt-muted">
+                Предварительная сверка выбранного месяца: {closePreviewQuery.data.reconciliation?.checkedTransactions ?? closePreviewQuery.data.records.length} операций, расхождений: {closeDiscrepancyCount}.
+              </p>
+            )}
+            <p className="text-[11px] text-txt-muted">Закрытие возможно только для полного завершённого календарного месяца без расхождений. Сервер повторно сверяет этот же период в транзакции.</p>
           </div>
         </div>
       )}
