@@ -171,15 +171,14 @@ export async function getPartnerEconomicsRule(
   scopeId?: string | null,
 ): Promise<PartnerEconomicsRule> {
   const canonical = CANONICAL_RULES[vertical];
+  // Match the admin writer's lock order to avoid a first-override deadlock:
+  // both reads and edits acquire ORG before BRANCH.
+  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`partner-commission-rule:${vertical}:ORG`}))`;
   if (scopeId) {
-    // A branch-specific policy wins over the global default. Use the same lock
-    // key as the admin update route so sales observe an atomic policy version.
     await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`partner-commission-rule:${vertical}:${scopeId}`}))`;
     const scoped = await db.commissionRule.findFirst({ where: { domain: vertical, scopeId } });
     if (scoped) return fromStoredRule(scoped) || { ...canonical, scopeId };
   }
-  // The global read/init uses the exact lock key held by the commission editor.
-  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`partner-commission-rule:${vertical}:ORG`}))`;
   const existing = await db.commissionRule.findFirst({ where: { domain: vertical, scopeId: null } });
   if (existing) return fromStoredRule(existing) || canonical;
   const created = await db.commissionRule.create({ data: { domain: vertical, scopeId: null, percentBps: canonical.percentBps, splitJson: asJson(canonical) } });
