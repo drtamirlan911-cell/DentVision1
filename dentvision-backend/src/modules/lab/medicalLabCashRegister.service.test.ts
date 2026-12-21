@@ -35,7 +35,9 @@ describe('medical laboratory cash register reconciliation', () => {
     expect(result.missingPaymentCount).toBe(2);
     expect(result.orphanPaymentCount).toBe(1);
     expect(result.amountMismatchCount).toBe(1);
-    expect(result.differenceMinor).toBe('49000');
+    // Expected settlements include the three ledger operations (60,000); the
+    // two payment rows total 10,000, including the orphan receipt.
+    expect(result.differenceMinor).toBe('50000');
   });
 
   it('detects duplicate links and preserves exact large integer arithmetic', () => {
