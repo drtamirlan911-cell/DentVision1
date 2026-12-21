@@ -15,7 +15,6 @@ import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail'
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling';
 import { MedicalLabCashRegister } from './MedicalLabCashRegister';
 import { PartnerFinanceControls } from './PartnerFinanceControls';
-import { PartnerFinanceControls } from './PartnerFinanceControls';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
 import { apiRequest, createPayment, confirmPayment, getPayment } from '@/utils/api';
@@ -1028,16 +1027,7 @@ export default function MedicalLabWorkspace() {
             recordRefund={(payload) => recordMedicalLabFinanceRefund(payload)}
             closePeriod={(payload) => closeMedicalLabFinancePeriod(payload)}
           />
-          <PartnerFinanceControls
-            cacheKey={`medical-lab:${workspaceCacheScope}`}
-            title="Возвраты, сверка ledger и закрытие периодов"
-            canManage={canManageFinance}
-            branchId={financeQuery.data?.scope.kind === 'branch' ? financeQuery.data.scope.branchId : undefined}
-            loadLedger={(branchId) => getMedicalLabFinanceLedger({ branchId: branchId || undefined })}
-            loadPeriodCloses={(branchId) => getMedicalLabFinancePeriodCloses(branchId || undefined)}
-            recordRefund={(payload) => recordMedicalLabFinanceRefund(payload)}
-            closePeriod={(payload) => closeMedicalLabFinancePeriod(payload)}
-          />
+
           {financeQuery.isError ? (
             <QueryError what="финансы медицинской лаборатории" onRetry={() => financeQuery.refetch()} />
           ) : financeQuery.isPending ? (
