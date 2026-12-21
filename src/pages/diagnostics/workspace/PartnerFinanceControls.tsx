@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CalendarClock, RefreshCw, RotateCcw, ShieldCheck } from 'lucide-react';
 
@@ -113,6 +113,9 @@ export function PartnerFinanceControls({
   const queryClient = useQueryClient();
   const initialPeriod = useMemo(() => monthBounds(0), []);
   const previousMonth = useMemo(() => monthBounds(-1), []);
+  const [selectedBranchId, setSelectedBranchId] = useState(branchId ?? '__all__');
+  useEffect(() => { setSelectedBranchId(branchId ?? '__all__'); }, [branchId, cacheKey]);
+  const effectiveBranchId = branchId || (selectedBranchId === '__all__' ? undefined : selectedBranchId);
   const [from, setFrom] = useState(initialPeriod.from);
   const [to, setTo] = useState(initialPeriod.to);
   const [closeFrom, setCloseFrom] = useState(previousMonth.from);
@@ -124,13 +127,13 @@ export function PartnerFinanceControls({
   const refundKeyRef = useRef<string | null>(null);
 
   const ledgerQuery = useQuery({
-    queryKey: [cacheKey, 'ledger', branchId ?? null, from, to],
-    queryFn: async () => unwrap<FinanceLedgerData>(await loadLedger(branchId, { from, to })),
+    queryKey: [cacheKey, 'ledger', effectiveBranchId ?? null, from, to],
+    queryFn: async () => unwrap<FinanceLedgerData>(await loadLedger(effectiveBranchId, { from, to })),
     enabled: Boolean(cacheKey),
   });
   const closesQuery = useQuery({
-    queryKey: [cacheKey, 'period-closes', branchId ?? null],
-    queryFn: async () => unwrap<FinanceCloseRecord[]>(await loadPeriodCloses(branchId)),
+    queryKey: [cacheKey, 'period-closes', effectiveBranchId ?? null],
+    queryFn: async () => unwrap<FinanceCloseRecord[]>(await loadPeriodCloses(effectiveBranchId)),
     enabled: Boolean(cacheKey),
   });
 
@@ -166,7 +169,7 @@ export function PartnerFinanceControls({
     mutationFn: () => closePeriod({
       periodStart: closeFrom,
       periodEnd: closeTo,
-      ...(branchId ? { branchId } : {}),
+      ...(effectiveBranchId ? { branchId: effectiveBranchId } : {}),
     }),
     onSuccess: refresh,
   });
@@ -174,6 +177,8 @@ export function PartnerFinanceControls({
   const ledger = ledgerQuery.data;
   const closes = closesQuery.data ?? [];
   const discrepancies = ledger?.reconciliation?.discrepancies ?? [];
+  const branchRows = ledger?.branchBreakdown ?? [];
+  const branchOptions = [...new Set(branchRows.map((row) => row.branchId).filter((id): id is string => Boolean(id)))].sort();
   const discrepancyCount = ledger?.reconciliation?.discrepancyCount ?? discrepancies.length;
 
   return (
@@ -190,6 +195,15 @@ export function PartnerFinanceControls({
           <RefreshCw size={14} /> Обновить
         </Button>
       </div>
+
+      {!branchId && branchOptions.length > 0 && (
+        <label className="block max-w-sm space-y-1 text-xs text-txt-muted">Филиал
+          <select value={selectedBranchId} onChange={(event) => setSelectedBranchId(event.target.value)} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary">
+            <option value="__all__">Все филиалы организации</option>
+            {branchOptions.map((id) => <option key={id} value={id}>{id}</option>)}
+          </select>
+        </label>
+      )}
 
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="space-y-1 text-xs text-txt-muted">Начало журнала
@@ -227,6 +241,30 @@ export function PartnerFinanceControls({
               <span className="font-medium text-txt-primary">{item.code}</span> — {item.message}
             </div>
           ))}
+        </div>
+      )}
+
+      {!effectiveBranchId && branchRows.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold text-txt-primary">Финансы по филиалам</h3>
+          <div className="overflow-x-auto rounded-lg border border-bdr-subtle">
+            <table className="min-w-full text-xs">
+              <thead className="bg-surface-1 text-left text-txt-muted">
+                <tr><th className="px-3 py-2">Филиал</th><th className="px-3 py-2 text-right">Оборот</th><th className="px-3 py-2 text-right">Возвраты</th><th className="px-3 py-2 text-right">Комиссия</th><th className="px-3 py-2 text-right">Доля партнёра</th></tr>
+              </thead>
+              <tbody className="divide-y divide-bdr-subtle">
+                {branchRows.map((row) => (
+                  <tr key={row.branchId ?? '__unassigned__'}>
+                    <td className="px-3 py-2 text-txt-primary">{row.branchId ?? 'Без филиала'}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-txt-primary">{formatMinor(row.grossMinor)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-txt-primary">{formatMinor(row.refundMinor)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-txt-primary">{formatMinor(row.commissionMinor)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-txt-primary">{formatMinor(row.partnerNetMinor)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
