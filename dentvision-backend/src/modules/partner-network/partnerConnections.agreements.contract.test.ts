@@ -70,6 +70,20 @@ describe('partner commercial agreement route contracts', () => {
     expect(routes).toContain("'billing.manage'");
   });
 
+  it('serializes agreement operations against pause and termination transitions', () => {
+    const start = routes.indexOf("partnerConnectionsRouter.post('/:id/agreements'");
+    const end = routes.indexOf("partnerConnectionsRouter.post('/:id/scopes/propose'", start);
+    const agreementRoutes = routes.slice(start, end);
+    expect(agreementRoutes).toContain("'partner-connection-lifecycle:' + connection.id");
+    expect(agreementRoutes).toContain("status: 'ACTIVE'");
+    const statusStart = routes.indexOf("partnerConnectionsRouter.post('/:id/status'");
+    const statusEnd = routes.indexOf("partnerConnectionsRouter.get('/',", statusStart);
+    const statusRoute = routes.slice(statusStart, statusEnd);
+    expect(statusRoute).toContain("'partner-connection-lifecycle:' + current.id");
+    expect(statusRoute).toContain("status: { in: ['DRAFT', 'PENDING_COUNTERPART', 'ACTIVE'] }");
+    expect(statusRoute).toContain("data: { status: 'CANCELLED' }");
+  });
+
   it('stores versioned terms and supports a rejected version without deleting history', () => {
     expect(migration).toContain('"connection_id"');
     expect(migration).toContain('"version" INTEGER NOT NULL');
