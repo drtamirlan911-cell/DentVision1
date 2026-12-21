@@ -372,7 +372,6 @@ export async function reconcilePartnerFinance(
   const payoutRows = !input.branchId
     ? await db.payout.findMany({
         where: {
-          status: 'paid',
           wallet: { ownerType: 'PARTNER', ownerId: input.partnerId },
           ...(input.from || input.to ? {
             updatedAt: {
@@ -381,18 +380,23 @@ export async function reconcilePartnerFinance(
             },
           } : {}),
         },
-        select: { id: true, amount: true, updatedAt: true },
+        select: { id: true, amount: true, status: true, updatedAt: true },
         orderBy: { updatedAt: 'asc' },
-        take: 1000,
+        take: 1001,
       })
     : [];
-  const payoutIds = payoutRows.map((row) => row.id);
-  const payoutTransactions = payoutIds.length
+  const payoutRowsById = new Map(payoutRows.map((row) => [row.id, row]));
+  const payoutTransactions = !input.branchId
     ? await db.transaction.findMany({
         where: {
           type: 'payout',
           refType: 'payout',
-          refId: { in: payoutIds },
+          ledgerEntries: {
+            some: {
+              direction: 'debit',
+              wallet: { ownerType: 'PARTNER', ownerId: input.partnerId },
+            },
+          },
           ...(input.from || input.to ? {
             createdAt: {
               ...(input.from ? { gte: input.from } : {}),
@@ -405,6 +409,8 @@ export async function reconcilePartnerFinance(
             include: { wallet: { select: { ownerType: true, ownerId: true } } },
           },
         },
+        orderBy: { createdAt: 'asc' },
+        take: 1001,
       })
     : [];
   const payoutTransactionById = new Map(payoutTransactions.map((row) => [row.refId, row]));
@@ -456,36 +462,42 @@ export async function reconcilePartnerFinance(
     }
   }
   let payoutMinor = 0n;
-  let checkedPayouts = 0;
+  const checkedPayouts = payoutRows.length;
   for (const payout of payoutRows) {
-    // If a report has a date window, only reconcile payouts whose paid ledger
-    // transaction falls in that exact window.
+    if (payout.status !== 'paid') continue;
     const transaction = payoutTransactionById.get(payout.id);
     if (!transaction) {
-      const payoutDate = payout.updatedAt;
-      if ((input.from && (!payoutDate || payoutDate < input.from))
-        || (input.to && (!payoutDate || payoutDate >= input.to))) continue;
-      discrepancies.push({ transactionId: payout.id, code: 'PAYOUT_LEDGER_MISSING', message: 'Выплаченная заявка не имеет бухгалтерской проводки' });
-      checkedPayouts += 1;
+      discrepancies.push({ transactionId: payout.id, code: 'PAYOUT_LEDGER_MISSING', message: 'Заявка со статусом «выплачена» не имеет бухгалтерской проводки' });
       continue;
     }
     const expected = BigInt(payout.amount);
     payoutMinor += expected;
-    checkedPayouts += 1;
     if (BigInt(transaction.amount) !== expected) {
       discrepancies.push({ transactionId: transaction.id, code: 'PAYOUT_AMOUNT_MISMATCH', message: 'Сумма проводки выплаты не совпадает с заявкой' });
     }
     const debits = transaction.ledgerEntries.filter((entry) => entry.direction === 'debit');
     const credits = transaction.ledgerEntries.filter((entry) => entry.direction === 'credit');
+    const debitTotal = debits.reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
+    const creditTotal = credits.reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
     const partnerDebit = debits.filter((entry) => entry.wallet.ownerType === 'PARTNER' && entry.wallet.ownerId === input.partnerId)
       .reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
     const gatewayCredit = credits.filter((entry) => entry.wallet.ownerType === 'GATEWAY' && entry.wallet.ownerId === 'system')
       .reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
-    if (partnerDebit !== expected || gatewayCredit !== expected) {
-      discrepancies.push({ transactionId: transaction.id, code: 'PAYOUT_LEDGER_UNBALANCED', message: 'Дебет кошелька партнёра и кредит шлюза не совпадают с суммой выплаты' });
+    if (debitTotal !== BigInt(transaction.amount) || creditTotal !== BigInt(transaction.amount)
+      || partnerDebit !== expected || gatewayCredit !== expected) {
+      discrepancies.push({ transactionId: transaction.id, code: 'PAYOUT_LEDGER_UNBALANCED', message: 'Дебет кошелька партнёра и кредит шлюза не сходятся с суммой выплаты' });
     }
   }
-  if (payoutRows.length >= 1000) {
+  for (const transaction of payoutTransactions) {
+    const payoutId = transaction.refId || '';
+    const payout = payoutRowsById.get(payoutId);
+    if (!payout) {
+      discrepancies.push({ transactionId: transaction.id, code: 'PAYOUT_REQUEST_MISSING', message: 'Бухгалтерская проводка выплаты не имеет соответствующей заявки' });
+    } else if (payout.status !== 'paid') {
+      discrepancies.push({ transactionId: transaction.id, code: 'PAYOUT_STATUS_MISMATCH', message: 'Проводка выплаты существует, но заявка не имеет статус «выплачена»' });
+    }
+  }
+  if (payoutRows.length >= 1000 || payoutTransactions.length >= 1000) {
     discrepancies.push({ transactionId: 'partner-payouts', code: 'PAYOUT_RECONCILIATION_LIMIT', message: 'Достигнут лимит выборки выплат; сверка может быть неполной' });
   }
 
