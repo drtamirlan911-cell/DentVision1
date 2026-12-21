@@ -135,6 +135,7 @@ async function run(): Promise<void> {
   const acceptedCallbacks = paymentCallbacks.filter((item): item is NonNullable<typeof item> => item !== null);
   assert(acceptedCallbacks.length === 1, 'only one concurrent payment webhook may claim the receipt');
   const initialSettlement = acceptedCallbacks[0];
+  assert(initialSettlement, 'the winning payment callback must return the posted settlement');
   const duplicateClaim = await prisma.$transaction((tx) => tx.payment.updateMany({
     where: { id: payment.id, status: 'pending' },
     data: { status: 'paid' },
