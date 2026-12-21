@@ -31,6 +31,7 @@ import { CashierTab } from './CashierTab'
 import DiagnosticSettlements from '@/pages/diagnostics/DiagnosticSettlements'
 import { DiagnosticCenterPayouts } from './DiagnosticCenterPayouts'
 import { PartnerFinanceControls } from './PartnerFinanceControls'
+import { PartnerCashRegister } from './PartnerCashRegister'
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling'
 import { TeamTab } from './TeamTab'
 import { WorklistTab } from './WorklistTab'
@@ -110,6 +111,12 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
   })
   const canReadOrganizationFinance = isSuperadmin || organizationFinanceAccessQuery.data?.canReadOrganizationFinance === true
   const canManagePartnerBilling = isSuperadmin || iam.hasPermission('billing.manage') || iam.hasPermission('finance.manage')
+  const partnerCashRegisterCacheScope = [
+    activeWorkspace?.id || 'platform',
+    activeWorkspace?.organizationId || '',
+    String((activeWorkspace as any)?.branchId || ''),
+    roleKey,
+  ].join(':')
   const canManageCatalog = kind === 'CENTER'
     ? canManageDiagnosticEquipmentCatalog(activeWorkspace?.roleKey, iam.hasPermission('diagnostics.manage'), isSuperadmin)
     : isSuperadmin || iam.hasPermission('lab.manage')
@@ -424,6 +431,13 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
                 <ReferralsTab config={config} orgId={orgId} phaseFilter={phaseFilter} onClearPhase={() => setPhaseFilter(null)} />
               )}
               {activeTab === 'finance' && <div className="space-y-4">
+                {canReadFinance && (
+                  <PartnerCashRegister
+                    kind={kind}
+                    organizationId={orgId}
+                    cacheScope={partnerCashRegisterCacheScope}
+                  />
+                )}
                 {kind === 'CENTER' && (
                   <PartnerFinanceControls
                     cacheKey={`diagnostic-center:${orgId}`}
