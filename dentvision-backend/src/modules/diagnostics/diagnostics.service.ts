@@ -1,5 +1,6 @@
 import { safeErrorKind } from '../../lib/safeError.js';
 import prisma from '../../lib/prisma.js';
+import { resolvePartnerReferralPaymentCost } from './partnerReferralPayment.js';
 import { deleteObject, isStorageKey, keyFromStorageUrl, signedDownloadUrl, storageConfigured, toStorageUrl, uploadObject } from '../../lib/storage.js';
 import { resolveOrganizationIdForClinic } from '../../lib/orgContext.js';
 import { assertClinicDoctorSignoff } from './clinicalSignoffAuthorization.js';
@@ -826,24 +827,43 @@ export async function changeReferralStatus(
   }
 
   const update: any = { status };
+  const hasAgreedPriceSnapshot = referral.partnerPriceMinorSnapshot != null;
+  const resolveAgreedPrice = (requestedCost?: number) => {
+    const resolved = resolvePartnerReferralPaymentCost({
+      requestedCost,
+      existingCost: referral.cost,
+      priceMinorSnapshot: referral.partnerPriceMinorSnapshot,
+      allowZero: true,
+    });
+    if (!resolved.ok) throw Object.assign(new Error(resolved.error), { code: resolved.code });
+    return resolved.costTenge;
+  };
   if (status === 'ACCEPTED' && referral.centerId) {
     const sub = await ensureCenterSubscription(referral.centerId);
     if (!sub.active) throw new Error('Подписка диагностического центра истекла. Приём новых направлений приостановлен до продления.');
   }
   if (status === 'ACCEPTED') {
-    const resolvedCost = options?.useCenterCatalogPrice ? await resolveCenterStudyPrice(referral) : (cost ?? await resolveCenterStudyPrice(referral));
-    if (resolvedCost === undefined || !Number.isFinite(resolvedCost) || resolvedCost <= 0) {
-      throw new Error('Для принятия направления установите положительную цену услуги в прайс-листе центра.');
+    if (hasAgreedPriceSnapshot) {
+      update.cost = resolveAgreedPrice(cost);
+    } else {
+      const resolvedCost = options?.useCenterCatalogPrice ? await resolveCenterStudyPrice(referral) : (cost ?? await resolveCenterStudyPrice(referral));
+      if (resolvedCost === undefined || !Number.isFinite(resolvedCost) || resolvedCost <= 0) {
+        throw new Error('Для принятия направления установите положительную цену услуги в прайс-листе центра.');
+      }
+      update.cost = resolvedCost;
     }
-    update.cost = resolvedCost;
   }
-  // IN_PROGRESS reuses the accepted price; it never requires the UI to resubmit
-  // or silently replace the immutable price agreed when the center accepted.
-  if (status === 'IN_PROGRESS' && cost !== undefined) update.cost = cost;
+  // Once a bilateral price is captured, later workflow transitions cannot alter it.
+  if (status === 'IN_PROGRESS' && cost !== undefined) {
+    update.cost = hasAgreedPriceSnapshot ? resolveAgreedPrice(cost) : cost;
+  }
   if (options?.scheduledDate) update.scheduledDate = options.scheduledDate;
   if (options?.scheduledTime) update.scheduledTime = options.scheduledTime;
   if (status === 'COMPLETED') update.completedAt = new Date();
-  if (status === 'COMPLETED' && cost !== undefined) { update.cost = cost; update.paid = false; }
+  if (status === 'COMPLETED' && cost !== undefined) {
+    update.cost = hasAgreedPriceSnapshot ? resolveAgreedPrice(cost) : cost;
+    update.paid = false;
+  }
   if (status === 'CANCELLED') { update.cancelledAt = new Date(); update.cancelReason = reason; }
 
   const claimed = await prisma.referral.updateMany({

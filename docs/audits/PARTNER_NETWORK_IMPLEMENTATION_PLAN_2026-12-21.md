@@ -218,3 +218,10 @@ Partner workspace:
 - Before settlement, a partner-assigned paid referral must have one matching paid KZT `partner_referral_cash` receipt from that partner. Its exact amount and source are validated before partner economics are booked. Duplicate or missing receipts on newly assigned referrals block settlement instead of creating synthetic ledger rows.
 - The partner economics ledger captures referral gross, partner net and platform commission from the same receipt. Existing direct-order sources retain their prior identities; historical unassigned referrals without a Payment row keep the older settlement calculation without an invented payment/ledger source.
 - The settlement idempotency lock in partner economics makes retries reuse the same source operation. Zero-commission agreements still credit the partner's full receipt in economics while producing no platform-fee settlement.
+
+## Implementation checkpoint — 2026-12-21 (referral price enforcement)
+
+- Referral acceptance and subsequent status changes now honour the saved bilateral price snapshot. A later workflow transition cannot replace the negotiated amount.
+- `mark-paid` and partner-center/laboratory cashier collection apply the saved tiyn amount when omitted and reject a different amount with HTTP 409 `PARTNER_AGREED_PRICE_MISMATCH`.
+- Historical referrals without a partner-price snapshot retain their former editable-price flow. Zero-price snapshots are supported in zero-permitted transitions, while cash receipt endpoints still require a positive receipt.
+- Settlement commission uses the partner branch id from the original cashier receipt, matching the branch tariff scope used by the ledger posting.

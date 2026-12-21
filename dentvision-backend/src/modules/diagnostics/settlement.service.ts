@@ -100,6 +100,7 @@ async function canonicalReferralCommissionMinor(
     partnerAgreementVersion?: number | null;
   },
   db: Prisma.TransactionClient | typeof prisma = prisma,
+  partnerBranchId?: string | null,
 ): Promise<bigint> {
   const owner = referralOwner(r);
   const vertical = referralPartnerVertical(r);
@@ -107,7 +108,7 @@ async function canonicalReferralCommissionMinor(
   const grossMinor = referralGrossMinor(r.cost);
   if (grossMinor <= 0n) return 0n;
   const [rule, agreementCommissionBps] = await Promise.all([
-    getPartnerEconomicsRule(vertical, db),
+    getPartnerEconomicsRule(vertical, db, partnerBranchId),
     resolveReferralAgreementCommissionBps(r, db),
   ]);
   return calculatePartnerEconomics({
@@ -210,7 +211,12 @@ export async function generateSettlements(opts: GenerateOptions) {
     // The agreement version pinned at referral creation controls its BPS. When
     // no version was captured (legacy referral), the canonical platform tariff
     // remains the fallback.
-    const commissionMinor = await canonicalReferralCommissionMinor(r);
+    const receipt = (receiptsByReferral.get(r.id) || []).find((item) => item.sellerId === owner.ownerId);
+    const receiptMeta = receipt?.meta && typeof receipt.meta === 'object' && !Array.isArray(receipt.meta)
+      ? receipt.meta as Record<string, unknown>
+      : {};
+    const partnerBranchId = typeof receiptMeta.branchId === 'string' ? receiptMeta.branchId : null;
+    const commissionMinor = await canonicalReferralCommissionMinor(r, prisma, partnerBranchId);
     commissionByReferral.set(r.id, commissionMinor);
     if (commissionMinor <= 0n) continue;
     const key = `${owner.ownerType}:${owner.ownerId}`;

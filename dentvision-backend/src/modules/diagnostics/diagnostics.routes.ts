@@ -1,5 +1,6 @@
 import { safeErrorKind } from '../../lib/safeError.js';
 import { validatePartnerReferralAssignment } from '../partner-network/partnerReferralAccess.js';
+import { resolvePartnerReferralPaymentCost } from './partnerReferralPayment.js';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import rateLimit from 'express-rate-limit';
 import multer from 'multer';
@@ -2317,7 +2318,7 @@ diagnosticsRouter.post('/referrals/:id/mark-paid', requireReferralAccess(true), 
   try {
     const referralScope = await prisma.referral.findUnique({
       where: { id: String(req.params.id) },
-      select: { clinicId: true, centerId: true, labId: true, cost: true },
+      select: { clinicId: true, centerId: true, labId: true, cost: true, partnerPriceMinorSnapshot: true },
     });
     if (!referralScope) return res.status(404).json({ ok: false, error: 'Направление не найдено' });
 
@@ -2357,12 +2358,21 @@ diagnosticsRouter.post('/referrals/:id/mark-paid', requireReferralAccess(true), 
       : parsePartnerCashPaymentMethod(req.body.paymentMethod);
     if (!paymentMethod) return res.status(400).json({ ok: false, error: 'Допустимые способы оплаты: наличные, карта или другое' });
     let cost: string | undefined;
-    if (req.body?.cost !== undefined) {
-      const parsedCost = parseReferralCost(req.body.cost, { allowZero: true });
-      if (parsedCost === null) return res.status(400).json({ ok: false, error: 'Некорректная стоимость: используйте не более двух знаков после запятой' });
-      cost = parsedCost;
+    const shouldPersistCost = req.body?.cost !== undefined || referralScope.partnerPriceMinorSnapshot != null;
+    if (shouldPersistCost) {
+      const resolvedCost = resolvePartnerReferralPaymentCost({
+        requestedCost: req.body?.cost,
+        existingCost: referralScope.cost,
+        priceMinorSnapshot: referralScope.partnerPriceMinorSnapshot,
+        allowZero: true,
+      });
+      if (!resolvedCost.ok) {
+        return res.status(resolvedCost.code === 'PARTNER_AGREED_PRICE_MISMATCH' ? 409 : 400)
+          .json({ ok: false, error: resolvedCost.error, code: resolvedCost.code });
+      }
+      cost = resolvedCost.costTenge;
     }
-    const payment = await prisma.$transaction(async (tx) => {
+    const payment = await prisma.$transaction(async (tx) => {}
       const claimed = await tx.referral.updateMany({
         where: {
           id: req.params.id,
@@ -2431,18 +2441,30 @@ diagnosticsRouter.post('/centers/:id/cashier/collect', async (req: AuthRequest, 
     const centerAccess = await resolveCenterBookingAccess(req.user, centerId);
     if (!centerAccess) return res.status(403).json({ ok: false, error: 'Нет активного контекста диагностического центра' });
     const referralId = String(req.body?.referralId || '');
-    const cost = parseReferralCost(req.body?.cost, { allowZero: false });
     const paymentMethod = req.body?.paymentMethod === undefined ? 'cash' : parsePartnerCashPaymentMethod(req.body.paymentMethod);
     if (!paymentMethod) return res.status(400).json({ ok: false, error: 'Допустимые способы оплаты: наличные, карта или другое' });
-    if (!referralId || cost === null) return res.status(400).json({ ok: false, error: 'Некорректные данные оплаты: сумма должна быть положительной и содержать не более двух знаков после запятой' });
+    if (!referralId) return res.status(400).json({ ok: false, error: 'Укажите направление для оплаты.' });
     if (centerAccess.scope !== 'organization') {
       const scopedReferralIds = await resolveDiagnosticCenterReferralIds(centerId, centerAccess);
       if (scopedReferralIds && !scopedReferralIds.includes(referralId)) {
         return res.status(404).json({ ok: false, error: 'Направление не найдено в активном филиале центра' });
       }
     }
-    const referral = await prisma.referral.findUnique({ where: { id: referralId }, select: { id: true, centerId: true, labId: true } });
+    const referral = await prisma.referral.findUnique({
+      where: { id: referralId },
+      select: { id: true, centerId: true, labId: true, cost: true, partnerPriceMinorSnapshot: true },
+    });
     if (!referral || referral.centerId !== req.params.id) return res.status(404).json({ ok: false, error: 'Направление центра не найдено' });
+    if (req.body?.cost === undefined && referral.partnerPriceMinorSnapshot == null) return res.status(400).json({ ok: false, error: 'Укажите сумму оплаты.' });
+    const resolvedPrice = resolvePartnerReferralPaymentCost({
+      requestedCost: req.body?.cost,
+      existingCost: referral.cost,
+      priceMinorSnapshot: referral.partnerPriceMinorSnapshot,
+      allowZero: false,
+    });
+    if (!resolvedPrice.ok) return res.status(resolvedPrice.code === 'PARTNER_AGREED_PRICE_MISMATCH' ? 409 : 400)
+      .json({ ok: false, error: resolvedPrice.error, code: resolvedPrice.code });
+    const cost = resolvedPrice.costTenge;
     if (!hasCenterBookingClinicalReadAccess(centerAccess)
       || !hasCenterBookingFinanceManageAccess(centerAccess)) {
       return res.status(403).json({ ok: false, error: 'Для приёма оплаты нужны права diagnostics.read и billing.manage' });
@@ -2488,16 +2510,28 @@ diagnosticsRouter.post('/laboratories/:id/cashier/collect', async (req: AuthRequ
     if (!sameOrgContext(req.user, 'Laboratory', req.params.id)) return res.status(403).json({ ok: false, error: 'Нет доступа к лаборатории' });
     if (!(await canManagePartnerBilling(req.user))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для приёма оплаты' });
     const referralId = String(req.body?.referralId || '');
-    const cost = parseReferralCost(req.body?.cost, { allowZero: false });
     const paymentMethod = req.body?.paymentMethod === undefined ? 'cash' : parsePartnerCashPaymentMethod(req.body.paymentMethod);
     if (!paymentMethod) return res.status(400).json({ ok: false, error: 'Допустимые способы оплаты: наличные, карта или другое' });
-    if (!referralId || cost === null) return res.status(400).json({ ok: false, error: 'Некорректные данные оплаты: сумма должна быть положительной и содержать не более двух знаков после запятой' });
+    if (!referralId) return res.status(400).json({ ok: false, error: 'Укажите направление для оплаты.' });
     const scopedReferralIds = await resolveLaboratoryCashierReferralIds(String(req.params.id), req.user);
     if (scopedReferralIds && !scopedReferralIds.includes(referralId)) {
       return res.status(404).json({ ok: false, error: 'Направление не найдено в активном филиале лаборатории' });
     }
-    const existingReferral = await prisma.referral.findUnique({ where: { id: referralId }, select: { id: true, labId: true } });
+    const existingReferral = await prisma.referral.findUnique({
+      where: { id: referralId },
+      select: { id: true, labId: true, cost: true, partnerPriceMinorSnapshot: true },
+    });
     if (!existingReferral || existingReferral.labId !== req.params.id) return res.status(404).json({ ok: false, error: 'Направление лаборатории не найдено' });
+    if (req.body?.cost === undefined && existingReferral.partnerPriceMinorSnapshot == null) return res.status(400).json({ ok: false, error: 'Укажите сумму оплаты.' });
+    const resolvedPrice = resolvePartnerReferralPaymentCost({
+      requestedCost: req.body?.cost,
+      existingCost: existingReferral.cost,
+      priceMinorSnapshot: existingReferral.partnerPriceMinorSnapshot,
+      allowZero: false,
+    });
+    if (!resolvedPrice.ok) return res.status(resolvedPrice.code === 'PARTNER_AGREED_PRICE_MISMATCH' ? 409 : 400)
+      .json({ ok: false, error: resolvedPrice.error, code: resolvedPrice.code });
+    const cost = resolvedPrice.costTenge;
     const payment = await prisma.$transaction(async (tx) => {
       const claimed = await tx.referral.updateMany({
         where: { id: referralId, labId: req.params.id, paid: false },
