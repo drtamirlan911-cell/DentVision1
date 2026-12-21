@@ -12,7 +12,6 @@ import type { AuthRequest, ApiResponse } from '../../types/index.js';
 export const partnerConnectionsRouter = Router();
 partnerConnectionsRouter.use(authenticate);
 
-const PARTNER_TYPES = ['DIAGNOSTIC_CENTER', 'LABORATORY'] as const;
 const CONNECTION_ORGANIZATION_TYPES = ['CLINIC', ...PARTNER_TYPES] as const;
 
 type OrganizationSummary = {
