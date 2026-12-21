@@ -148,10 +148,12 @@ export default function SupplierWorkspace() {
   const [returnResponseSaving, setReturnResponseSaving] = useState(false)
 
   const requestGenerationRef = useRef(0)
+  const payoutIdempotencyKeyRef = useRef<string | null>(null)
   const activeTokenRef = useRef('')
 
   const clearWorkspaceData = useCallback(() => {
     activeTokenRef.current = ''
+    payoutIdempotencyKeyRef.current = null
     setToken(null)
     setMe(null)
     setDash(null)
@@ -714,8 +716,10 @@ export default function SupplierWorkspace() {
     const balanceMinor = String(kpis.balanceMinor ?? '0')
     if (!isPositiveMinor(balanceMinor)) { toast.error('Нет доступных средств для вывода'); return }
     try {
-      await api.supplierWs.requestPayout(token, { amountMinor: balanceMinor })
+      const idempotencyKey = payoutIdempotencyKeyRef.current ?? (payoutIdempotencyKeyRef.current = crypto.randomUUID())
+      await api.supplierWs.requestPayout(token, { amountMinor: balanceMinor }, idempotencyKey)
       if (!isSupplierTokenCurrent(token)) return
+      payoutIdempotencyKeyRef.current = null
       toast.success('Заявка на выплату создана')
       await loadAll(token)
     } catch (e: any) {
