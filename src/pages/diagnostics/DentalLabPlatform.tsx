@@ -674,7 +674,7 @@ export default function DentalLabPlatform() {
                       <input type="number" min="0.01" step="0.01" value={payoutAmount} onChange={(event) => setPayoutAmount(event.target.value)} placeholder="Например, 50000" className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
                     </label>
                     {payoutMutation.isError && <p className="text-xs text-error">{payoutMutation.error instanceof Error ? payoutMutation.error.message : 'Не удалось создать заявку'}</p>}
-                    <Button size="sm" className="w-full" loading={payoutMutation.isPending} disabled={payoutMutation.isPending || payoutAmountMinor === null || payoutAmountMinor <= 0n || payoutAmountMinor > BigInt(finance.data.availableBalanceMinor)} onClick={() => payoutMutation.mutate()}>Запросить выплату</Button>
+                    <Button size="sm" className="w-full" loading={payoutMutation.isPending} disabled={payoutMutation.isPending || payoutAmountMinor === null || payoutAmountMinor <= 0n || payoutAmountMinor > BigInt(finance.data.availableBalanceMinor ?? '0')} onClick={() => payoutMutation.mutate()}>Запросить выплату</Button>
                   </Card>
                 ) : (
                   <Card padding="md"><p className="text-sm text-txt-muted">Просмотр расчётов доступен. Для запроса выплаты требуется отдельное право billing.manage.</p></Card>
