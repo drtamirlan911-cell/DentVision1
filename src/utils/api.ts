@@ -286,6 +286,11 @@ export async function cancelPartnerAgreement(connectionId: string, agreementId: 
     body: JSON.stringify({ organizationId }),
   });
 }
+export async function getPartnerReferralAssignmentOptions(organizationId: string, clinicBranchId: string): Promise<any[]> {
+  const query = new URLSearchParams({ organizationId, clinicBranchId });
+  const result = await apiRequest(`/api/partner-network/connections/assignment-options?${query.toString()}`);
+  return Array.isArray(result) ? result : (result?.data || []);
+}
 export async function getPartnerConnections(organizationId: string): Promise<any[]> {
   const result = await apiRequest(`/api/partner-network/connections?organizationId=${encodeURIComponent(organizationId)}`);
   return Array.isArray(result) ? result : (result?.data || []);
