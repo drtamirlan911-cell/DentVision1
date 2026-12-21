@@ -319,7 +319,7 @@ async function run(): Promise<void> {
     data: {
       provider: 'kaspi_qr',
       externalId: `RB035-PAYOUT-FUNDING-${runId}`,
-      amount: 100_000n,
+      amount: 500_000n,
       currency: 'KZT',
       status: 'pending',
       refType: 'medical_lab_order',
