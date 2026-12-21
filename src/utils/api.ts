@@ -246,6 +246,22 @@ export async function submitMyOrganizationVerification(): Promise<any> { return 
 export async function listBranches(params: { organizationId?: string; clinicId?: string } = {}, signal?: AbortSignal): Promise<any[]> { const q = new URLSearchParams(); if (params.organizationId) q.set('organizationId', params.organizationId); if (params.clinicId) q.set('clinicId', params.clinicId); const res = await apiRequest(`/api/branches${q.toString() ? `?${q}` : ''}`, { signal }); return Array.isArray(res) ? res : (res?.data || []); }
 export async function createBranch(data: { organizationId: string; clinicId?: string | null; name: string; code?: string; city?: string; address?: string; phone?: string; settings?: unknown }): Promise<any> { return apiRequest('/api/branches', { method: 'POST', body: JSON.stringify(data) }); }
 export async function updateBranch(id: string, data: Record<string, unknown>): Promise<any> { return apiRequest(`/api/branches/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(data) }); }
+export async function searchPartnerClinicDirectory(city?: string): Promise<any[]> {
+  const query = new URLSearchParams();
+  if (city?.trim()) query.set('city', city.trim());
+  const result = await apiRequest(`/api/partner-network/clinic-directory${query.size ? `?${query}` : ''}`);
+  return Array.isArray(result) ? result : (result?.data || []);
+}
+export async function getPartnerClinicDiscoveryVisibility(organizationId: string): Promise<boolean> {
+  const result = await apiRequest(`/api/partner-network/clinic-discovery-visibility?organizationId=${encodeURIComponent(organizationId)}`);
+  return result?.enabled === true || result?.data?.enabled === true;
+}
+export async function setPartnerClinicDiscoveryVisibility(organizationId: string, enabled: boolean): Promise<any> {
+  return apiRequest('/api/partner-network/clinic-discovery-visibility', {
+    method: 'PATCH',
+    body: JSON.stringify({ organizationId, enabled }),
+  });
+}
 export async function getPartnerConnections(organizationId: string): Promise<any[]> {
   const result = await apiRequest(`/api/partner-network/connections?organizationId=${encodeURIComponent(organizationId)}`);
   return Array.isArray(result) ? result : (result?.data || []);
