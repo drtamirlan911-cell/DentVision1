@@ -39,7 +39,6 @@ async function run(): Promise<void> {
   const rollbackPartnerId = `rb035-rollback-${runId}`;
   const refundPartnerId = `rb035-refund-${runId}`;
   const payoutPartnerId = `rb035-payout-${runId}`;
-  const closePartnerId = `rb035-close-${runId}`;
   const vertical = 'MEDICAL_ANALYSIS' as const;
 
   // A failure after all ledger writes must roll the complete unit of work back.
@@ -278,14 +277,31 @@ async function run(): Promise<void> {
   const walletAfterPaid = await prisma.wallet.findUnique({ where: { id: payoutWallet.id } });
   assert(walletAfterPaid?.balance === 34_000n, 'successful payout must debit the partner wallet exactly once, leaving the unpaid reservation intact');
 
-  // The month close is a durable hash-sealed boundary; exact retries return
-  // the same evidence, and backdated writes are rejected after the seal.
+  // Close the same partner ledger that received a gateway payment and paid
+  // out a real balance. Backdate only these disposable CI fixtures into the
+  // last completed month so the full receipt→commission→payout chain can be
+  // sealed and verified in one accounting snapshot.
   const now = new Date();
   const periodEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const periodStart = new Date(Date.UTC(periodEnd.getUTCFullYear(), periodEnd.getUTCMonth() - 1, 1));
+  const closeTimestamp = new Date(periodStart.getTime() + 12 * 60 * 60 * 1000);
+  const fundingLedger = await prisma.transaction.findFirst({
+    where: { type: 'partner_economics', refType: vertical, refId: payoutFundingOperationId },
+    select: { id: true },
+  });
+  const payoutLedger = await prisma.transaction.findFirst({
+    where: { type: 'payout', refType: 'payout', refId: payoutFirst.id },
+    select: { id: true },
+  });
+  assert(fundingLedger && payoutLedger, 'month close fixture must contain both the receipt allocation and payout ledger entries');
+  await prisma.transaction.update({ where: { id: fundingLedger.id }, data: { createdAt: closeTimestamp } });
+  await prisma.payment.update({ where: { id: payoutFundingPayment.id }, data: { createdAt: closeTimestamp } });
+  await prisma.transaction.update({ where: { id: payoutLedger.id }, data: { createdAt: closeTimestamp } });
+  await prisma.payout.update({ where: { id: payoutFirst.id }, data: { updatedAt: closeTimestamp } });
+
   const closeInput = {
     vertical,
-    partnerId: closePartnerId,
+    partnerId: payoutPartnerId,
     periodStart,
     periodEnd,
     actorUserId: 'rb035-ci',
@@ -294,15 +310,35 @@ async function run(): Promise<void> {
   const closeRetry = await closePartnerFinancePeriod(closeInput);
   assert(firstClose.id === closeRetry.id, 'repeated month close must return the same immutable snapshot');
   assert(partnerFinanceSnapshotHash(firstClose.snapshot) === firstClose.snapshotHash, 'period close snapshot hash must validate');
+  const snapshot = firstClose.snapshot as {
+    totals?: {
+      grossMinor?: string;
+      commissionNetMinor?: string;
+      partnerNetAfterRefundMinor?: string;
+      payoutMinor?: string;
+      reservedPayoutMinor?: string;
+      partnerCashMovementMinor?: string;
+    };
+    reconciliation?: { checkedPayments?: number; checkedPayouts?: number; discrepancyCount?: number };
+  };
+  assert(snapshot.totals?.grossMinor === '100000', 'closed month must include the original confirmed receipt');
+  assert(snapshot.totals?.commissionNetMinor === '6000', 'closed month must include the platform commission');
+  assert(snapshot.totals?.partnerNetAfterRefundMinor === '94000', 'closed month must include the partner share');
+  assert(snapshot.totals?.payoutMinor === '60000', 'closed month must include the completed partner payout');
+  assert(snapshot.totals?.reservedPayoutMinor === '20000', 'closed month must preserve the outstanding payout reservation');
+  assert(snapshot.totals?.partnerCashMovementMinor === '34000', 'closed month must calculate the remaining partner cash movement');
+  assert(snapshot.reconciliation?.checkedPayments === 1
+    && snapshot.reconciliation.checkedPayouts === 1
+    && snapshot.reconciliation.discrepancyCount === 0, 'month close must reconcile the confirmed receipt and paid payout');
   await expectCode(
     assertPartnerFinancePeriodOpen({
-      vertical, partnerId: closePartnerId,
+      vertical, partnerId: payoutPartnerId,
       at: new Date(periodStart.getTime() + 1_000),
     }),
     'PERIOD_CLOSED',
   );
 
-  console.log('RB-035 PostgreSQL acceptance passed: rollback, parallel settlement retries, refund limits, payout idempotency, concurrent holds, payout rollback/deduplication and immutable month close.');
+  console.log('RB-035 PostgreSQL acceptance passed: gateway receipt, partner allocation, rollback/retry recovery, refunds, payout holds/idempotency, audit rollback, parallel payout execution and reconciled immutable month close.');
 }
 
 run().catch((error) => {
