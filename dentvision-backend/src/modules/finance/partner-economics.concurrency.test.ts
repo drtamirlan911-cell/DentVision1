@@ -114,6 +114,7 @@ describe('partner economics ledger concurrency', () => {
       partnerId: 'center-1',
       grossMinor: 1_000_000n,
       operationId: 'referral-version-1',
+      paymentId: 'payment-referral-version-1',
     }, state.db as any);
 
     state.ruleRow.percentBps = 900;
@@ -123,6 +124,7 @@ describe('partner economics ledger concurrency', () => {
       partnerId: 'center-1',
       grossMinor: 1_000_000n,
       operationId: 'referral-version-2',
+      paymentId: 'payment-referral-version-2',
     }, state.db as any);
 
     expect((first.meta as any).rule.percentBps).toBe(700);
