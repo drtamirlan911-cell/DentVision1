@@ -148,6 +148,8 @@ describe('partner finance reconciliation', () => {
     expect(result.checkedPayments).toBe(1);
     expect(result.checkedPayouts).toBe(1);
     expect(result.payoutMinor).toBe('3000');
+    expect(result.commissionNetMinor).toBe('1000');
+    expect(result.partnerNetAfterRefundMinor).toBe('9000');
     expect(result.discrepancies).toEqual([]);
   });
 
