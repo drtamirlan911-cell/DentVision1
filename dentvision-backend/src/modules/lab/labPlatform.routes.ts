@@ -1456,8 +1456,7 @@ labPlatformRouter.get('/direct-orders', async (req: AuthRequest, res) => {
       orderBy: { createdAt: 'desc' },
       take: 200,
     });
-    const canReadDirectOrderFinance = canLabReadFinance(membership.role)
-      && hasLabPermission(membership, 'billing.read');
+    const canReadDirectOrderFinance = hasLabPermission(membership, 'billing.read');
     const directOrderPayments = canReadDirectOrderFinance && rows.length
       ? await prisma.payment.findMany({
           where: { domain: 'dental_lab', sellerType: 'PARTNER', sellerId: membership.labId,
