@@ -327,7 +327,7 @@ export function PartnerFinanceControls({
               <input type="date" value={closeTo} onChange={(event) => setCloseTo(event.target.value)} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
             </label>
             {closeMutation.isError && <p className="text-xs text-error">{closeMutation.error instanceof Error ? closeMutation.error.message : 'Не удалось закрыть период'}</p>}
-            <Button size="sm" className="w-full" variant="secondary" disabled={closeMutation.isPending || closePreviewQuery.isPending || closePreviewQuery.isError || !closeFrom || !closeTo || closeFrom >= closeTo || closeDiscrepancyCount > 0} loading={closeMutation.isPending || closePreviewQuery.isPending} onClick={() => closeMutation.mutate()}>
+            <Button size="sm" className="w-full" variant="secondary" disabled={closeMutation.isPending || closePreviewQuery.isFetching || closePreviewQuery.isError || !closeFrom || !closeTo || closeFrom >= closeTo || closeDiscrepancyCount > 0} loading={closeMutation.isPending || closePreviewQuery.isFetching} onClick={() => closeMutation.mutate()}>
               <ShieldCheck size={14} /> Проверить и закрыть период
             </Button>
             {closePreviewQuery.isError && <p className="text-xs text-error">Не удалось предварительно сверить выбранный месяц. Закрытие заблокировано до успешной проверки.</p>}
