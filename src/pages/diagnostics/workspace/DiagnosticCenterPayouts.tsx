@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Wallet, ArrowDownToLine, RefreshCw } from 'lucide-react';
 
@@ -48,6 +48,7 @@ export function DiagnosticCenterPayouts({ centerId }: Props) {
   const qc = useQueryClient();
   const toast = useToast();
   const [amount, setAmount] = useState('');
+  const payoutRequestKey = useRef<string | null>(null);
   const query = useQuery({
     queryKey: ['diagnostics', 'center-finance', centerId],
     queryFn: () => api.getDiagnosticsCenterFinance(centerId),
@@ -57,8 +58,12 @@ export function DiagnosticCenterPayouts({ centerId }: Props) {
   const data = (query.data?.wallet ? query.data : query.data?.data) as CenterFinanceData | undefined;
   const amountMinor = amountToMinor(amount);
   const mutation = useMutation({
-    mutationFn: () => api.requestDiagnosticsCenterPayout(centerId, amount),
+    mutationFn: () => {
+      const idempotencyKey = payoutRequestKey.current ?? (payoutRequestKey.current = crypto.randomUUID());
+      return api.requestDiagnosticsCenterPayout(centerId, amount, idempotencyKey);
+    },
     onSuccess: () => {
+      payoutRequestKey.current = null;
       setAmount('');
       qc.invalidateQueries({ queryKey: ['diagnostics', 'center-finance', centerId] });
       toast.success('Заявка на выплату создана');
@@ -85,7 +90,7 @@ export function DiagnosticCenterPayouts({ centerId }: Props) {
           <Card padding="md" className="space-y-3">
             <h3 className="text-sm font-semibold text-txt-primary">Запросить выплату</h3>
             <label className="block space-y-1 text-xs text-txt-muted">Сумма, ₸
-              <input type="text" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="Например, 50000.00" className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
+              <input type="text" inputMode="decimal" value={amount} onChange={(event) => { payoutRequestKey.current = null; setAmount(event.target.value); }} placeholder="Например, 50000.00" className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
             </label>
             {mutation.isError && <p className="text-xs text-error">{mutation.error instanceof Error ? mutation.error.message : 'Не удалось создать заявку'}</p>}
             <Button className="w-full" size="sm" loading={mutation.isPending} disabled={mutation.isPending || amountMinor === null || amountMinor <= 0n || amountMinor > BigInt(data.availableBalanceMinor)} onClick={() => mutation.mutate()}>Создать заявку</Button>
