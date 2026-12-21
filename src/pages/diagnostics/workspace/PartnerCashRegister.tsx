@@ -13,6 +13,7 @@ type PartnerKind = 'CENTER' | 'LAB';
 interface Props {
   kind: PartnerKind;
   organizationId: string;
+  cacheScope?: string;
 }
 
 interface CashRegisterData {
@@ -64,9 +65,11 @@ const METHOD_LABEL: Record<'cash' | 'card' | 'other', string> = {
   other: 'Другой способ',
 };
 
-export function PartnerCashRegister({ kind, organizationId }: Props) {
+export function PartnerCashRegister({ kind, organizationId, cacheScope }: Props) {
   const query = useQuery({
-    queryKey: ['diagnostics', 'cash-register', kind, organizationId],
+    // Active branch and role are part of the cache boundary; never reuse a
+    // previous branch's reconciled receipts after switching workspaces.
+    queryKey: ['diagnostics', 'cash-register', kind, organizationId, cacheScope || 'default'],
     queryFn: () => api.getDiagnosticsPartnerCashRegister(kind, organizationId),
     enabled: Boolean(organizationId),
     refetchInterval: 60_000,
