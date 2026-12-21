@@ -63,7 +63,7 @@ export function MedicalLabCashRegister({ cacheScope }: Props) {
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Card padding="md">
-          <div className="flex items-center gap-2 text-xs text-txt-muted"><ArrowDownUp size={15} /> По ценам заказов</div>
+          <div className="flex items-center gap-2 text-xs text-txt-muted"><ArrowDownUp size={15} /> По проведённым начислениям</div>
           <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatMinor(rec.expectedPaidMinor)}</p>
           <p className="mt-1 text-xs text-txt-muted">{rec.settledOperationCount} расчётных операций</p>
         </Card>
