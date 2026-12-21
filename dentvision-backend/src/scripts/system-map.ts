@@ -1,126 +1,855 @@
-import { readFileSync, readdirSync, writeFileSync, type Dirent } from 'node:fs';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { existsSync, readFileSync, readdirSync, writeFileSync, type Dirent } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as ts from 'typescript';
 import { ROLE_PERMISSIONS } from '../lib/permissions.js';
 
-const BACKEND_SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const REPO_ROOT = resolve(BACKEND_SRC, '../..');
-const FRONTEND_SRC = join(REPO_ROOT, 'src');
-const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+const ROUTE_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'options', 'head', 'all']);
+const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs']);
+const CLIENT_EXTENSIONS = new Set([...SOURCE_EXTENSIONS, '.kt', '.java']);
+const DYNAMIC_SEGMENT = '__system_map_dynamic__';
 
-function read(path: string): string {
-  try { return readFileSync(path, 'utf8'); } catch { return ''; }
+export interface SystemMapOptions {
+  repoRoot: string;
 }
 
-function walk(dir: string, filter: (p: string) => boolean): string[] {
-  const out: string[] = [];
-  let entries: Dirent[] = [];
-  try { entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)); } catch { return out; }
+export interface RouteOccurrence {
+  method: string;
+  path: string;
+  declaredPath: string;
+  file: string;
+  router: string;
+  mountId: string;
+  dynamicPath: boolean;
+  clientStatus: 'STATIC_PATH_MATCH' | 'DYNAMIC_TEMPLATE_MATCH' | 'POSSIBLE_PREFIX_MATCH' | 'NO_STATIC_MATCH' | 'DYNAMIC_SERVER_PATH';
+  clientFiles: string[];
+}
+
+export interface SystemMapReport {
+  mountedRouterCount: number;
+  uniqueRouteDeclarationCount: number;
+  mountedRouteOccurrenceCount: number;
+  staticClientMatchCount: number;
+  possibleClientMatchCount: number;
+  noStaticClientMatchCount: number;
+  dynamicServerRouteCount: number;
+  prismaModelCount: number;
+  rolePermissionEntryCount: number;
+  rolePermissionEntries: string[];
+  routers: Array<{
+    prefix: string;
+    router: string;
+    file: string;
+    routeOccurrences: number;
+    staticMatches: number;
+    possibleMatches: number;
+    noStaticMatches: number;
+  }>;
+  routesWithoutStaticClientMatch: RouteOccurrence[];
+  unmountedRouterCandidates: Array<{ file: string; router: string; declaredRoutes: number }>;
+  jobs: Array<{
+    file: string;
+    importedBy: string[];
+    startedByServerEntrypoint: boolean;
+    status: 'STARTED_FROM_SERVER_ENTRYPOINT' | 'IMPORTED_BUT_NOT_STARTED_HERE' | 'NO_STATIC_IMPORT_CANDIDATE';
+  }>;
+  analysisWarnings: string[];
+}
+
+interface RouterReference {
+  filePath: string;
+  routerName: string;
+}
+
+interface ImportBinding {
+  filePath: string;
+  exportName: string;
+}
+
+interface RouteDeclaration {
+  method: string;
+  path: string;
+  dynamicPath: boolean;
+}
+
+interface NestedRouterMount {
+  prefix: string;
+  router: RouterReference;
+}
+
+interface ClientReference {
+  path: string;
+  file: string;
+  dynamic: boolean;
+}
+
+interface SourceInfo {
+  filePath: string;
+  relativePath: string;
+  sourceFile: ts.SourceFile;
+}
+
+function walkFiles(root: string, filter: (filePath: string) => boolean): string[] {
+  if (!existsSync(root)) return [];
+  const result: string[] = [];
+  const entries: Dirent[] = readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
   for (const entry of entries) {
-    const path = join(dir, entry.name);
+    const fullPath = join(root, entry.name);
     if (entry.isDirectory()) {
-      if (entry.name === 'node_modules' || entry.name === 'dist') continue;
-      out.push(...walk(path, filter));
-    } else if (filter(path)) out.push(path);
+      if (['node_modules', 'dist', '.git', 'coverage', 'test-results', 'playwright-report'].includes(entry.name)) continue;
+      result.push(...walkFiles(fullPath, filter));
+    } else if (entry.isFile() && filter(fullPath)) {
+      result.push(fullPath);
+    }
   }
-  return out;
+  return result;
 }
 
-type Route = { file: string; routerVar: string; method: string; path: string };
-type Mount = { prefix: string; router: string };
+function isProductionSourceFile(filePath: string): boolean {
+  const normalized = filePath.replace(/\\/g, '/');
+  const extension = normalized.slice(normalized.lastIndexOf('.')).toLowerCase();
+  if (!SOURCE_EXTENSIONS.has(extension)) return false;
+  if (/(^|\/)(__tests__|tests?)(\/|$)/i.test(normalized)) return false;
+  if (/\.(test|spec)\.[cm]?[jt]sx?$/i.test(normalized)) return false;
+  if (/\.d\.[cm]?ts$/i.test(normalized)) return false;
+  return true;
+}
 
-function readMounts(): Mount[] {
-  const source = read(join(BACKEND_SRC, 'app.ts'));
-  const mounts: Mount[] = [];
-  for (const match of source.matchAll(/app\.use\(\s*['"]([^'"]+)['"]\s*,\s*(\w+)\s*\)/g)) {
-    const [, prefix, router] = match;
-    if (/Router$/.test(router)) mounts.push({ prefix, router });
+function isRouterFactoryCall(node: ts.Expression | undefined): boolean {
+  if (!node || !ts.isCallExpression(node)) return false;
+  const expression = node.expression;
+  return (ts.isIdentifier(expression) && expression.text === 'Router')
+    || (ts.isPropertyAccessExpression(expression) && expression.name.text === 'Router');
+}
+
+function collectPathValues(expression: ts.Expression | undefined): Array<{ path: string; dynamic: boolean }> {
+  if (!expression) return [{ path: '<dynamic>', dynamic: true }];
+  if (ts.isStringLiteral(expression) || ts.isNoSubstitutionTemplateLiteral(expression)) {
+    return [{ path: expression.text, dynamic: false }];
   }
+  if (ts.isArrayLiteralExpression(expression)) {
+    return expression.elements.flatMap((element) => collectPathValues(element as ts.Expression));
+  }
+  if (ts.isTemplateExpression(expression)) {
+    let path = expression.head.text;
+    for (const span of expression.templateSpans) path += DYNAMIC_SEGMENT + span.literal.text;
+    return [{ path, dynamic: true }];
+  }
+  return [{ path: '<dynamic>', dynamic: true }];
+}
+
+function normalizePath(path: string): string {
+  const withoutQuery = path.split(/[?#]/, 1)[0] || '/';
+  if (withoutQuery === '/') return '/';
+  return '/' + withoutQuery.split('/').filter(Boolean).join('/');
+}
+
+function joinRoutePaths(prefix: string, path: string): string {
+  const cleanPrefix = normalizePath(prefix);
+  const cleanPath = normalizePath(path);
+  if (cleanPrefix === '/') return cleanPath;
+  if (cleanPath === '/') return cleanPrefix;
+  return normalizePath(cleanPrefix + '/' + cleanPath);
+}
+
+function routeBaseFromExpression(expression: ts.Expression): { routerName: string; path: ts.Expression } | null {
+  let current: ts.Expression = expression;
+  while (ts.isCallExpression(current) && ts.isPropertyAccessExpression(current.expression)) {
+    const property = current.expression;
+    if (property.name.text === 'route' && ts.isIdentifier(property.expression)) {
+      return { routerName: property.expression.text, path: current.arguments[0] };
+    }
+    current = property.expression;
+  }
+  return null;
+}
+
+function getRouteDeclarations(sourceFile: ts.SourceFile, routerName: string): RouteDeclaration[] {
+  const declarations: RouteDeclaration[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      const method = node.expression.name.text.toLowerCase();
+      if (ROUTE_METHODS.has(method)) {
+        const receiver = node.expression.expression;
+        let pathExpression: ts.Expression | undefined;
+        if (ts.isIdentifier(receiver) && receiver.text === routerName) {
+          pathExpression = node.arguments[0];
+        } else {
+          const routeBase = routeBaseFromExpression(receiver);
+          if (routeBase && routeBase.routerName === routerName) pathExpression = routeBase.path;
+        }
+        if (pathExpression) {
+          for (const candidate of collectPathValues(pathExpression)) {
+            declarations.push({
+              method: method.toUpperCase(),
+              path: normalizePath(candidate.path),
+              dynamicPath: candidate.dynamic,
+            });
+          }
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return declarations;
+}
+
+class SourceRegistry {
+  private readonly cache = new Map<string, SourceInfo>();
+  private readonly importCache = new Map<string, Map<string, ImportBinding>>();
+  private readonly sourceFiles: string[];
+
+  constructor(private readonly repoRoot: string, backendSrc: string) {
+    this.sourceFiles = walkFiles(backendSrc, isProductionSourceFile);
+  }
+
+  allSourceFiles(): string[] {
+    return [...this.sourceFiles];
+  }
+
+  relativePath(filePath: string): string {
+    return relative(this.repoRoot, filePath).replace(/\\/g, '/');
+  }
+
+  load(filePath: string): SourceInfo {
+    const absolutePath = resolve(filePath);
+    const cached = this.cache.get(absolutePath);
+    if (cached) return cached;
+    const text = readFileSync(absolutePath, 'utf8');
+    const sourceFile = ts.createSourceFile(
+      absolutePath,
+      text,
+      ts.ScriptTarget.Latest,
+      true,
+      absolutePath.endsWith('.tsx') || absolutePath.endsWith('.jsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+    );
+    const info = {
+      filePath: absolutePath,
+      relativePath: this.relativePath(absolutePath),
+      sourceFile,
+    };
+    this.cache.set(absolutePath, info);
+    return info;
+  }
+
+  resolveModule(fromFile: string, specifier: string): string | null {
+    if (!specifier.startsWith('.')) return null;
+    const base = resolve(dirname(fromFile), specifier);
+    const extension = base.slice(base.lastIndexOf('.'));
+    const candidates: string[] = [];
+    if (['.js', '.jsx', '.mjs', '.cjs'].includes(extension)) {
+      const stem = base.slice(0, -extension.length);
+      candidates.push(stem + '.ts', stem + '.tsx', stem + '.mts', stem + '.cts', stem + extension);
+    } else if (extension.startsWith('.')) {
+      candidates.push(base);
+    } else {
+      for (const ext of ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs']) candidates.push(base + ext);
+      for (const ext of ['.ts', '.tsx', '.js', '.jsx']) candidates.push(join(base, 'index' + ext));
+    }
+    return candidates.find((candidate) => existsSync(candidate)) || null;
+  }
+
+  private importsFrom(filePath: string): Map<string, ImportBinding> {
+    const absolutePath = resolve(filePath);
+    const cached = this.importCache.get(absolutePath);
+    if (cached) return cached;
+    const bindings = new Map<string, ImportBinding>();
+    const source = this.load(absolutePath).sourceFile;
+    for (const statement of source.statements) {
+      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+      const target = this.resolveModule(absolutePath, statement.moduleSpecifier.text);
+      if (!target || !statement.importClause) continue;
+      if (statement.importClause.name) {
+        bindings.set(statement.importClause.name.text, { filePath: target, exportName: 'default' });
+      }
+      const namedBindings = statement.importClause.namedBindings;
+      if (namedBindings && ts.isNamedImports(namedBindings)) {
+        for (const element of namedBindings.elements) {
+          bindings.set(element.name.text, {
+            filePath: target,
+            exportName: element.propertyName ? element.propertyName.text : element.name.text,
+          });
+        }
+      }
+    }
+    this.importCache.set(absolutePath, bindings);
+    return bindings;
+  }
+
+  importedBindings(filePath: string): Map<string, ImportBinding> {
+    return this.importsFrom(filePath);
+  }
+
+  resolveLocalRouter(filePath: string, localName: string, visited = new Set<string>()): RouterReference | null {
+    const absolutePath = resolve(filePath);
+    const key = 'local:' + absolutePath + ':' + localName;
+    if (visited.has(key)) return null;
+    visited.add(key);
+    const source = this.load(absolutePath).sourceFile;
+
+    for (const statement of source.statements) {
+      if (!ts.isVariableStatement(statement)) continue;
+      for (const declaration of statement.declarationList.declarations) {
+        if (!ts.isIdentifier(declaration.name) || declaration.name.text !== localName) continue;
+        if (isRouterFactoryCall(declaration.initializer)) {
+          return { filePath: absolutePath, routerName: localName };
+        }
+        if (declaration.initializer && ts.isIdentifier(declaration.initializer)) {
+          const alias = this.resolveLocalRouter(absolutePath, declaration.initializer.text, visited);
+          if (alias) return alias;
+        }
+      }
+    }
+
+    const imported = this.importsFrom(absolutePath).get(localName);
+    if (imported) return this.resolveExportedRouter(imported.filePath, imported.exportName, visited);
+    return null;
+  }
+
+  resolveExportedRouter(filePath: string, exportName: string, visited = new Set<string>()): RouterReference | null {
+    const absolutePath = resolve(filePath);
+    const key = 'export:' + absolutePath + ':' + exportName;
+    if (visited.has(key)) return null;
+    visited.add(key);
+    const source = this.load(absolutePath).sourceFile;
+
+    for (const statement of source.statements) {
+      if (ts.isVariableStatement(statement) && statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)) {
+        for (const declaration of statement.declarationList.declarations) {
+          if (ts.isIdentifier(declaration.name) && declaration.name.text === exportName) {
+            const resolved = this.resolveLocalRouter(absolutePath, exportName, visited);
+            if (resolved) return resolved;
+          }
+        }
+      }
+
+      if (ts.isExportAssignment(statement) && exportName === 'default' && ts.isIdentifier(statement.expression)) {
+        const resolved = this.resolveLocalRouter(absolutePath, statement.expression.text, visited);
+        if (resolved) return resolved;
+      }
+
+      if (!ts.isExportDeclaration(statement)) continue;
+      const modulePath = statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)
+        ? this.resolveModule(absolutePath, statement.moduleSpecifier.text)
+        : null;
+
+      if (statement.exportClause && ts.isNamedExports(statement.exportClause)) {
+        for (const element of statement.exportClause.elements) {
+          if (element.name.text !== exportName) continue;
+          const sourceName = element.propertyName ? element.propertyName.text : element.name.text;
+          const resolved = modulePath
+            ? this.resolveExportedRouter(modulePath, sourceName, visited)
+            : this.resolveLocalRouter(absolutePath, sourceName, visited);
+          if (resolved) return resolved;
+        }
+      } else if (modulePath) {
+        const resolved = this.resolveExportedRouter(modulePath, exportName, visited);
+        if (resolved) return resolved;
+      }
+    }
+    return null;
+  }
+
+  routerNames(filePath: string): string[] {
+    const source = this.load(filePath).sourceFile;
+    const names: string[] = [];
+    for (const statement of source.statements) {
+      if (!ts.isVariableStatement(statement)) continue;
+      for (const declaration of statement.declarationList.declarations) {
+        if (ts.isIdentifier(declaration.name) && isRouterFactoryCall(declaration.initializer)) names.push(declaration.name.text);
+      }
+    }
+    return names;
+  }
+
+  nestedMounts(filePath: string, routerName: string): NestedRouterMount[] {
+    const absolutePath = resolve(filePath);
+    const source = this.load(absolutePath).sourceFile;
+    const mounts: NestedRouterMount[] = [];
+    const visit = (node: ts.Node): void => {
+      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
+        && node.expression.name.text === 'use'
+        && ts.isIdentifier(node.expression.expression)
+        && node.expression.expression.text === routerName) {
+        const first = node.arguments[0];
+        const firstIsPath = Boolean(first && (
+          ts.isStringLiteral(first)
+          || ts.isNoSubstitutionTemplateLiteral(first)
+          || ts.isArrayLiteralExpression(first)
+        ));
+        const prefixes = firstIsPath ? collectPathValues(first) : [{ path: '/', dynamic: false }];
+        const childArguments = firstIsPath ? node.arguments.slice(1) : node.arguments;
+        for (const argument of childArguments) {
+          if (!ts.isIdentifier(argument)) continue;
+          const child = this.resolveLocalRouter(absolutePath, argument.text);
+          if (!child) continue;
+          for (const prefix of prefixes) {
+            if (prefix.dynamic) continue;
+            mounts.push({ prefix: normalizePath(prefix.path), router: child });
+          }
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+    return mounts;
+  }
+
+  moduleReferences(filePath: string): string[] {
+    const absolutePath = resolve(filePath);
+    const source = this.load(absolutePath).sourceFile;
+    const references: string[] = [];
+    const add = (specifier: ts.Expression | undefined) => {
+      if (!specifier || !ts.isStringLiteral(specifier)) return;
+      const resolved = this.resolveModule(absolutePath, specifier.text);
+      if (resolved) references.push(resolved);
+    };
+    const visit = (node: ts.Node): void => {
+      if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) add(node.moduleSpecifier);
+      if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) add(node.arguments[0]);
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+    return references;
+  }
+}
+
+function parseAppMounts(registry: SourceRegistry, appFile: string): Array<{ prefix: string; router: RouterReference }> {
+  const source = registry.load(appFile).sourceFile;
+  const mounts: Array<{ prefix: string; router: RouterReference }> = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
+      && node.expression.name.text === 'use'
+      && ts.isIdentifier(node.expression.expression)
+      && node.expression.expression.text === 'app') {
+      const first = node.arguments[0];
+      const firstIsPath = Boolean(first && (
+        ts.isStringLiteral(first)
+        || ts.isNoSubstitutionTemplateLiteral(first)
+        || ts.isArrayLiteralExpression(first)
+      ));
+      const prefixes = firstIsPath ? collectPathValues(first) : [{ path: '/', dynamic: false }];
+      const routerArguments = firstIsPath ? node.arguments.slice(1) : node.arguments;
+      for (const argument of routerArguments) {
+        if (!ts.isIdentifier(argument)) continue;
+        const router = registry.resolveLocalRouter(appFile, argument.text);
+        if (!router) continue;
+        for (const prefix of prefixes) {
+          if (!prefix.dynamic) mounts.push({ prefix: normalizePath(prefix.path), router });
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
   return mounts;
 }
 
-function readRoutes(): Route[] {
-  const files = walk(join(BACKEND_SRC, 'modules'), (p) => p.endsWith('.routes.ts') && !p.endsWith('.test.ts'));
-  const routes: Route[] = [];
-  const pattern = new RegExp(`(\\w+)\\.(${METHODS.join('|')})\\(\\s*['"]([^'"]*)`, 'g');
-  for (const file of files) {
-    const source = read(file);
-    const routerVars = new Set([...source.matchAll(/(?:const|let|var)\s+(\w+)\s*=\s*(?:Router|express\.Router)\s*\(/g)].map((m) => m[1]));
-    for (const match of source.matchAll(pattern)) {
-      const [, routerVar, method, path] = match;
-      if (routerVars.has(routerVar)) routes.push({ file: relative(REPO_ROOT, file), routerVar, method: method.toUpperCase(), path });
+function parseInlineAppRoutes(appFile: string, registry: SourceRegistry): RouteDeclaration[] {
+  const source = registry.load(appFile).sourceFile;
+  const declarations: RouteDeclaration[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
+      && ts.isIdentifier(node.expression.expression)
+      && node.expression.expression.text === 'app'
+      && ROUTE_METHODS.has(node.expression.name.text.toLowerCase())) {
+      for (const candidate of collectPathValues(node.arguments[0])) {
+        declarations.push({
+          method: node.expression.name.text.toUpperCase(),
+          path: normalizePath(candidate.path),
+          dynamicPath: candidate.dynamic,
+        });
+      }
     }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return declarations;
+}
+
+function collectMountedRoutes(
+  registry: SourceRegistry,
+  router: RouterReference,
+  prefix: string,
+  mountId: string,
+  visited: Set<string>,
+  warnings: string[],
+  reachableRouters: Set<string>,
+): RouteOccurrence[] {
+  const key = resolve(router.filePath) + '#' + router.routerName;
+  if (visited.has(key)) {
+    warnings.push('Nested router cycle detected at ' + registry.relativePath(router.filePath) + ' (' + router.routerName + ').');
+    return [];
   }
-  const appFile = join(BACKEND_SRC, 'app.ts');
-  const appSource = read(appFile);
-  const inline = new RegExp(`app\\.(${METHODS.join('|')})\\(\\s*['"]([^'"]*)`, 'g');
-  for (const match of appSource.matchAll(inline)) {
-    const [, method, path] = match;
-    routes.push({ file: relative(REPO_ROOT, appFile), routerVar: 'app', method: method.toUpperCase(), path });
+  visited.add(key);
+  reachableRouters.add(key);
+  const source = registry.load(router.filePath);
+  const file = source.relativePath;
+  const routes = getRouteDeclarations(source.sourceFile, router.routerName).map((route) => ({
+    method: route.method,
+    path: route.dynamicPath ? '<dynamic>' : joinRoutePaths(prefix, route.path),
+    declaredPath: route.path,
+    file,
+    router: router.routerName,
+    mountId,
+    dynamicPath: route.dynamicPath,
+    clientStatus: 'NO_STATIC_MATCH' as const,
+    clientFiles: [],
+  }));
+
+  for (const nested of registry.nestedMounts(router.filePath, router.routerName)) {
+    routes.push(...collectMountedRoutes(
+      registry,
+      nested.router,
+      joinRoutePaths(prefix, nested.prefix),
+      mountId,
+      new Set(visited),
+      warnings,
+      reachableRouters,
+    ));
   }
   return routes;
 }
 
-function readClientPaths(): Set<string> {
-  const roots = [FRONTEND_SRC, join(REPO_ROOT, 'android', 'app', 'src')];
-  const paths = new Set<string>();
-  for (const file of roots.flatMap((root) => walk(root, (p) => /\.(ts|tsx|kt|java)$/.test(p)))) {
-    if (file.includes('.test.') || file.includes('/android/app/src/test/') || file.includes('/android/app/src/androidTest/')) continue;
-    const source = read(file);
-    for (const match of source.matchAll(/['"`](\/api\/[^'"`\s]*)['"`]/g)) paths.add(match[1]);
-    for (const match of source.matchAll(/['"`](\/api\/[^'"`\s]*?)(?:\$\{|['"`])/g)) paths.add(match[1]);
+function collectClientReferences(repoRoot: string): ClientReference[] {
+  const roots = [join(repoRoot, 'src'), join(repoRoot, 'android', 'app', 'src', 'main')];
+  const files = roots.flatMap((root) => walkFiles(root, (filePath) => {
+    const extension = filePath.slice(filePath.lastIndexOf('.')).toLowerCase();
+    return CLIENT_EXTENSIONS.has(extension)
+      && !/\.(test|spec)\.[cm]?[jt]sx?$/i.test(filePath)
+      && !/\/(test|androidTest)\//.test(filePath.replace(/\\/g, '/'));
+  }));
+  const references: ClientReference[] = [];
+
+  const add = (value: string, filePath: string, dynamic: boolean) => {
+    const path = normalizePath(value);
+    if (path === '/api' || path.startsWith('/api/')) {
+      references.push({
+        path,
+        file: relative(repoRoot, filePath).replace(/\\/g, '/'),
+        dynamic,
+      });
+    }
+  };
+
+  for (const filePath of files) {
+    const text = readFileSync(filePath, 'utf8');
+    const extension = filePath.slice(filePath.lastIndexOf('.')).toLowerCase();
+    if (extension === '.kt' || extension === '.java') {
+      const pattern = /['"]([^'"]*\/api\/[^'"]*)['"]/g;
+      for (const match of text.matchAll(pattern)) add(match[1], filePath, false);
+      continue;
+    }
+    const source = ts.createSourceFile(
+      filePath,
+      text,
+      ts.ScriptTarget.Latest,
+      true,
+      extension === '.tsx' || extension === '.jsx' ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+    );
+    const visit = (node: ts.Node): void => {
+      if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+        add(node.text, filePath, false);
+      } else if (ts.isTemplateExpression(node)) {
+        let value = node.head.text;
+        for (const span of node.templateSpans) value += DYNAMIC_SEGMENT + span.literal.text;
+        add(value, filePath, true);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
   }
-  return paths;
+  return references;
 }
 
-function routeShape(prefix: string, path: string): string {
-  const joined = `${prefix.replace(/\/$/, '')}${path === '/' ? '' : path}`;
-  return joined || '/';
-}
+function routeClientMatch(
+  routePath: string,
+  dynamicServerPath: boolean,
+  clients: ClientReference[],
+): { status: RouteOccurrence['clientStatus']; files: string[] } {
+  if (dynamicServerPath || routePath === '<dynamic>') return { status: 'DYNAMIC_SERVER_PATH', files: [] };
+  const routeParts = normalizePath(routePath).split('/').filter(Boolean);
+  const staticMatch: string[] = [];
+  const dynamicMatch: string[] = [];
+  const prefixMatch: string[] = [];
 
-function hasConsumer(routeUrl: string, clientPaths: Set<string>): boolean {
-  const routeParts = routeUrl.split('/').filter(Boolean);
-  for (const client of clientPaths) {
-    const clientParts = client.split('?')[0].split('/').filter(Boolean);
-    if (clientParts.length !== routeParts.length) continue;
-    if (routeParts.every((part, i) => part.startsWith(':') || clientParts[i].includes('${') || part === clientParts[i])) return true;
-  }
-  return false;
-}
+  for (const client of clients) {
+    const clientPath = normalizePath(client.path);
+    const clientParts = clientPath.split('/').filter(Boolean);
+    const comparableLength = Math.min(routeParts.length, clientParts.length);
+    let matches = true;
 
-function main(): void {
-  const mounts = readMounts();
-  const routes = readRoutes();
-  const clients = readClientPaths();
-  const mountRows = mounts.map((mount) => {
-    const own = routes.filter((route) => route.routerVar === mount.router || basename(route.file).replace('.routes.ts', 'Router') === mount.router);
-    const urls = own.map((route) => routeShape(mount.prefix, route.path));
-    const orphan = urls.filter((url) => !hasConsumer(url, clients));
-    return { ...mount, total: own.length, orphan: orphan.length };
-  });
-  const duplicateMounts = [...new Set(mounts.map((mount) => mount.router))]
-    .map((router) => ({ router, count: mounts.filter((mount) => mount.router === router).length }))
-    .filter((item) => item.count > 1);
-  const models = [...read(join(BACKEND_SRC, '../prisma/schema.prisma')).matchAll(/^model\s+(\w+)\s*\{/gm)].map((m) => m[1]);
-  // Keep the callback explicit: Array.map passes the numeric index as its second argument,
-  // which must never be forwarded to path.basename as the optional suffix parameter.
-  const jobs = walk(join(BACKEND_SRC, 'jobs'), (p) => p.endsWith('.ts') && !p.endsWith('.test.ts')).map((file) => basename(file));
-  const lines: string[] = [];
-  lines.push('# DentVision System Map', '', `> Generated from repository state`, '');
-  lines.push('## Summary', '', `- Mounted routers: **${mounts.length}**`, `- Unique route handlers: **${routes.length}**`, `- Registered HTTP routes after mount: **${mountRows.reduce((sum, row) => sum + row.total, 0)}**`, `- Routes without detected web/mobile consumer: **${mountRows.reduce((sum, row) => sum + row.orphan, 0)}**`, `- Prisma models: **${models.length}**`, `- Background jobs: **${jobs.length}**`, `- Permission roles: **${Object.keys(ROLE_PERMISSIONS).length}**`, '');
-  lines.push('## Canonical request context', '', '```text', 'Identity -> Active Workspace -> Organization -> Branch -> Role -> Permission -> Data Scope -> AI Context -> AI Session -> Tool -> Audit -> E2E -> Visual Evidence -> Release', '```', '');
-  lines.push('## Mounted routers', '', '| Prefix | Router | Handlers | No detected consumer |', '|---|---|---:|---:|');
-  for (const row of mountRows) lines.push(`| ${row.prefix} | ${row.router} | ${row.total} | ${row.orphan} |`);
-  if (duplicateMounts.length) {
-    lines.push('', '### Repeated mounts', '');
-    for (const item of duplicateMounts) {
-      const prefixes = mounts.filter((mount) => mount.router === item.router).map((mount) => mount.prefix).join(', ');
-      lines.push(`- ${item.router} — ${item.count} mounts: ${prefixes}`);
+    for (let index = 0; index < comparableLength; index += 1) {
+      const routePart = routeParts[index];
+      const clientPart = clientParts[index];
+      if (routePart.startsWith(':') || routePart.startsWith('*') || clientPart.includes(DYNAMIC_SEGMENT)) continue;
+      if (routePart !== clientPart) {
+        matches = false;
+        break;
+      }
+    }
+    if (!matches) continue;
+
+    if (routeParts.length === clientParts.length) {
+      if (client.dynamic) dynamicMatch.push(client.file);
+      else staticMatch.push(client.file);
+    } else if (clientParts.length < routeParts.length && clientPath.endsWith('/')) {
+      prefixMatch.push(client.file);
     }
   }
-  lines.push('', '## Background jobs', '', ...jobs.map((job) => `- ${job}`), '');
-  lines.push('> **Generated** `npm run system-map` from source code.', '> Do not edit manually — rerun the generator.', '> Judgments belong in `SYSTEM_AUDIT.md`; this file contains only facts derivable from code.', '');
-  writeFileSync(join(REPO_ROOT, 'docs', 'SYSTEM_MAP.md'), lines.join('\n'));
+
+  if (staticMatch.length) return { status: 'STATIC_PATH_MATCH', files: [...new Set(staticMatch)].slice(0, 3) };
+  if (dynamicMatch.length) return { status: 'DYNAMIC_TEMPLATE_MATCH', files: [...new Set(dynamicMatch)].slice(0, 3) };
+  if (prefixMatch.length) return { status: 'POSSIBLE_PREFIX_MATCH', files: [...new Set(prefixMatch)].slice(0, 3) };
+  return { status: 'NO_STATIC_MATCH', files: [] };
 }
 
-main();
+function collectJobInventory(registry: SourceRegistry, backendSrc: string): SystemMapReport['jobs'] {
+  const jobsRoot = join(backendSrc, 'jobs');
+  const jobFiles = walkFiles(jobsRoot, isProductionSourceFile);
+  const importers = new Map<string, Set<string>>();
+
+  for (const file of registry.allSourceFiles()) {
+    for (const target of registry.moduleReferences(file)) {
+      const callers = importers.get(target) || new Set<string>();
+      callers.add(registry.relativePath(file));
+      importers.set(target, callers);
+    }
+  }
+
+  const indexFile = join(backendSrc, 'index.ts');
+  const startupCalls = new Set<string>();
+  const startupBindings = registry.importedBindings(indexFile);
+  const indexSource = registry.load(indexFile).sourceFile;
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) startupCalls.add(node.expression.text);
+    ts.forEachChild(node, visit);
+  };
+  visit(indexSource);
+
+  return jobFiles.map((filePath) => {
+    const importedBy = [...(importers.get(resolve(filePath)) || [])].sort();
+    const bindingNames = [...startupBindings.entries()]
+      .filter(([, binding]) => binding.filePath === resolve(filePath))
+      .map(([localName]) => localName);
+    const started = bindingNames.some((name) => startupCalls.has(name));
+    return {
+      file: registry.relativePath(filePath),
+      importedBy,
+      startedByServerEntrypoint: started,
+      status: started
+        ? 'STARTED_FROM_SERVER_ENTRYPOINT' as const
+        : importedBy.length
+          ? 'IMPORTED_BUT_NOT_STARTED_HERE' as const
+          : 'NO_STATIC_IMPORT_CANDIDATE' as const,
+    };
+  }).sort((a, b) => a.file.localeCompare(b.file));
+}
+
+function countPrismaModels(schemaPath: string): number {
+  const schema = readFileSync(schemaPath, 'utf8');
+  return [...schema.matchAll(/^model\s+\w+\s*\{/gm)].length;
+}
+
+function uniqueRouteDeclarations(routes: RouteOccurrence[]): number {
+  const unique = new Set(routes.map((route) => [
+    route.file,
+    route.router,
+    route.method,
+    route.declaredPath,
+    route.dynamicPath ? 'dynamic' : 'literal',
+  ].join('|')));
+  return unique.size;
+}
+
+export function analyzeSystemMap(options: SystemMapOptions): SystemMapReport {
+  const repoRoot = resolve(options.repoRoot);
+  const backendSrc = join(repoRoot, 'dentvision-backend', 'src');
+  const appFile = join(backendSrc, 'app.ts');
+  const schemaPath = join(repoRoot, 'dentvision-backend', 'prisma', 'schema.prisma');
+  if (!existsSync(appFile)) throw new Error('System map requires backend entrypoint: ' + appFile);
+  if (!existsSync(schemaPath)) throw new Error('System map requires Prisma schema: ' + schemaPath);
+
+  const registry = new SourceRegistry(repoRoot, backendSrc);
+  const warnings: string[] = [];
+  const reachableRouters = new Set<string>();
+  const mounts = parseAppMounts(registry, appFile);
+  const routeOccurrences: RouteOccurrence[] = [];
+
+  mounts.forEach((mount, index) => {
+    const mountId = String(index);
+    routeOccurrences.push(...collectMountedRoutes(
+      registry,
+      mount.router,
+      mount.prefix,
+      mountId,
+      new Set<string>(),
+      warnings,
+      reachableRouters,
+    ));
+  });
+
+  for (const route of parseInlineAppRoutes(appFile, registry)) {
+    routeOccurrences.push({
+      method: route.method,
+      path: route.dynamicPath ? '<dynamic>' : route.path,
+      declaredPath: route.path,
+      file: registry.relativePath(appFile),
+      router: 'app',
+      mountId: 'app',
+      dynamicPath: route.dynamicPath,
+      clientStatus: 'NO_STATIC_MATCH',
+      clientFiles: [],
+    });
+  }
+
+  const clients = collectClientReferences(repoRoot);
+  const analysedRoutes = routeOccurrences.map((route) => {
+    const match = routeClientMatch(route.path, route.dynamicPath, clients);
+    return { ...route, clientStatus: match.status, clientFiles: match.files };
+  });
+
+  const unmountedRouterCandidates: SystemMapReport['unmountedRouterCandidates'] = [];
+  for (const filePath of registry.allSourceFiles()) {
+    for (const routerName of registry.routerNames(filePath)) {
+      const key = resolve(filePath) + '#' + routerName;
+      if (reachableRouters.has(key)) continue;
+      const declaredRoutes = getRouteDeclarations(registry.load(filePath).sourceFile, routerName).length;
+      if (declaredRoutes) {
+        unmountedRouterCandidates.push({
+          file: registry.relativePath(filePath),
+          router: routerName,
+          declaredRoutes,
+        });
+      }
+    }
+  }
+  unmountedRouterCandidates.sort((a, b) => (a.file + a.router).localeCompare(b.file + b.router));
+
+  const routers = mounts.map((mount, index) => {
+    const ownRoutes = analysedRoutes.filter((route) => route.mountId === String(index));
+    return {
+      prefix: mount.prefix,
+      router: mount.router.routerName,
+      file: registry.relativePath(mount.router.filePath),
+      routeOccurrences: ownRoutes.length,
+      staticMatches: ownRoutes.filter((route) => route.clientStatus === 'STATIC_PATH_MATCH').length,
+      possibleMatches: ownRoutes.filter((route) => route.clientStatus === 'DYNAMIC_TEMPLATE_MATCH' || route.clientStatus === 'POSSIBLE_PREFIX_MATCH').length,
+      noStaticMatches: ownRoutes.filter((route) => route.clientStatus === 'NO_STATIC_MATCH').length,
+    };
+  });
+
+  const rolePermissionEntries = Object.keys(ROLE_PERMISSIONS).sort();
+  const routesWithoutStaticClientMatch = analysedRoutes
+    .filter((route) => route.clientStatus === 'NO_STATIC_MATCH')
+    .sort((a, b) => (a.path + a.method).localeCompare(b.path + b.method));
+
+  return {
+    mountedRouterCount: mounts.length,
+    uniqueRouteDeclarationCount: uniqueRouteDeclarations(analysedRoutes),
+    mountedRouteOccurrenceCount: analysedRoutes.length,
+    staticClientMatchCount: analysedRoutes.filter((route) => route.clientStatus === 'STATIC_PATH_MATCH').length,
+    possibleClientMatchCount: analysedRoutes.filter((route) => route.clientStatus === 'DYNAMIC_TEMPLATE_MATCH' || route.clientStatus === 'POSSIBLE_PREFIX_MATCH').length,
+    noStaticClientMatchCount: routesWithoutStaticClientMatch.length,
+    dynamicServerRouteCount: analysedRoutes.filter((route) => route.clientStatus === 'DYNAMIC_SERVER_PATH').length,
+    prismaModelCount: countPrismaModels(schemaPath),
+    rolePermissionEntryCount: rolePermissionEntries.length,
+    rolePermissionEntries,
+    routers,
+    routesWithoutStaticClientMatch,
+    unmountedRouterCandidates,
+    jobs: collectJobInventory(registry, backendSrc),
+    analysisWarnings: [...new Set(warnings)].sort(),
+  };
+}
+
+export function renderSystemMap(report: SystemMapReport): string {
+  const lines: string[] = [];
+  lines.push('# DentVision System Map', '', '> Generated by a TypeScript AST analyzer from the current repository source.', '');
+  lines.push('## Summary', '');
+  lines.push('- Mounted routers: **' + report.mountedRouterCount + '**');
+  lines.push('- Unique route declarations reachable from the backend entrypoint: **' + report.uniqueRouteDeclarationCount + '**');
+  lines.push('- Mounted route occurrences after router prefixes: **' + report.mountedRouteOccurrenceCount + '**');
+  lines.push('- Routes with static client path matches: **' + report.staticClientMatchCount + '**');
+  lines.push('- Routes with possible dynamic/template client matches: **' + report.possibleClientMatchCount + '**');
+  lines.push('- Routes without a detected static client path: **' + report.noStaticClientMatchCount + '**');
+  lines.push('- Routes whose server path is dynamic or unsupported: **' + report.dynamicServerRouteCount + '**');
+  lines.push('- Prisma models: **' + report.prismaModelCount + '**');
+  lines.push('- Compiled role-permission entries: **' + report.rolePermissionEntryCount + '**');
+  lines.push('');
+
+  lines.push('## Mounted API routers', '');
+  lines.push('| Prefix | Router | Source | Routes | Static client matches | Possible matches | No static match |');
+  lines.push('|---|---|---|---:|---:|---:|---:|');
+  for (const router of report.routers) {
+    lines.push('| ' + router.prefix + ' | ' + router.router + ' | ' + router.file + ' | '
+      + router.routeOccurrences + ' | ' + router.staticMatches + ' | ' + router.possibleMatches + ' | ' + router.noStaticMatches + ' |');
+  }
+
+  lines.push('', '## Routes without a detected static client path', '');
+  lines.push('These are review candidates, not proof of dead code. They may be consumed by third-party clients, webhooks, external booking widgets, generated clients, server-to-server calls, or paths assembled dynamically.', '');
+  if (!report.routesWithoutStaticClientMatch.length) {
+    lines.push('No unmatched static paths were detected.', '');
+  } else {
+    lines.push('| Method | Mounted path | Router | Source |');
+    lines.push('|---|---|---|---|');
+    for (const route of report.routesWithoutStaticClientMatch) {
+      lines.push('| ' + route.method + ' | ' + route.path + ' | ' + route.router + ' | ' + route.file + ' |');
+    }
+  }
+
+  lines.push('', '## Router declarations not reachable from app.ts', '');
+  lines.push('These declarations were found in backend source but were not reached by static imports and router mounts from the Express entrypoint. Review before removal; dynamic imports, test harnesses, workers, and alternate entrypoints can be intentional consumers.', '');
+  if (!report.unmountedRouterCandidates.length) {
+    lines.push('No unmounted router candidates were detected.', '');
+  } else {
+    lines.push('| Source | Router | Declared routes |');
+    lines.push('|---|---|---:|');
+    for (const router of report.unmountedRouterCandidates) {
+      lines.push('| ' + router.file + ' | ' + router.router + ' | ' + router.declaredRoutes + ' |');
+    }
+  }
+
+  lines.push('', '## Background job source inventory', '');
+  lines.push('A file under src/jobs is not automatically an active scheduled job. This table separates source files from jobs statically imported and invoked by the server entrypoint.', '');
+  lines.push('| Source file | Status | Static importers |');
+  lines.push('|---|---|---|');
+  for (const job of report.jobs) {
+    lines.push('| ' + job.file + ' | ' + job.status + ' | '
+      + (job.importedBy.length ? job.importedBy.join(', ') : 'none detected') + ' |');
+  }
+
+  lines.push('', '## Permission catalog entries', '');
+  for (const role of report.rolePermissionEntries) lines.push('- ' + role);
+  lines.push('');
+  lines.push('ROLE_PERMISSIONS contains compiled permission entries and compatibility aliases. It is not a complete runtime IAM or organization-role inventory; SUPERADMIN is handled through a separate wildcard check.', '');
+
+  lines.push('## Analysis boundaries', '');
+  lines.push('- Routes are discovered from static app.use mounts and nested router.use calls, resolving relative imports, named exports, default exports, and barrel re-exports.');
+  lines.push('- HTTP route registrations are read from TypeScript syntax trees, including router.route(path).get(...) registrations. Computed route paths are reported separately.');
+  lines.push('- Client matching is path-based and static. It does not prove runtime reachability, authorization correctness, HTTP-method compatibility, or actual traffic.');
+  lines.push('- No static client match does not mean an endpoint is unused. External consumers must be checked before removal.');
+  lines.push('- Unmounted router and unreferenced job reports are candidates for manual review, not automatic deletion instructions.');
+  lines.push('');
+  lines.push('Regenerate with: npm run system-map --prefix dentvision-backend');
+  lines.push('This file is generated; do not edit it manually.');
+  lines.push('');
+  return lines.join('\n');
+}
+
+export function generateSystemMap(repoRoot = REPO_ROOT): SystemMapReport {
+  const report = analyzeSystemMap({ repoRoot });
+  writeFileSync(join(resolve(repoRoot), 'docs', 'SYSTEM_MAP.md'), renderSystemMap(report));
+  return report;
+}
+
+const invokedPath = process.argv[1] ? resolve(process.argv[1]) : '';
+if (invokedPath && invokedPath === fileURLToPath(import.meta.url)) {
+  const report = generateSystemMap();
+  console.log('[system-map] ' + report.mountedRouterCount + ' routers, '
+    + report.uniqueRouteDeclarationCount + ' unique route declarations, '
+    + report.mountedRouteOccurrenceCount + ' mounted route occurrences, '
+    + report.unmountedRouterCandidates.length + ' unmounted router candidates.');
+}
