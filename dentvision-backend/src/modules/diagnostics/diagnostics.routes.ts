@@ -27,6 +27,7 @@ import { assertClinicDoctorSignoff, ClinicalSignoffAuthorizationError } from './
 import { authorizeDiagnosticCenterStatusTransition, canReadDiagnosticCenterClinicalDetail } from './diagnosticCenterWorkflow.js';
 import { parseDicomPart10Metadata } from './dicomMetadata.js';
 import { listSettlements, paySettlement, type SettlementOwnerType } from './settlement.service.js';
+import { getPartnerCashRegister, parsePartnerCashPaymentMethod, recordPartnerCashPayment } from './partnerCashRegister.service.js';
 import { resolveActivePartnerSettlementScope, resolveSettlementPaymentPublicError, settlementBelongsToActiveScope } from './settlementAccess.js';
 import { canManageDiagnosticCenterCatalogRoleKeys, canManageDiagnosticCenterTeamRoleKeys, resolveDiagnosticCenterTeamBranchId } from './diagnosticCenterTeamAccess.js';
 import { resolveCenterBookingAccess, hasCenterBookingStaffWriteAccess, hasCenterBookingClinicalReadAccess, hasCenterBookingFinanceManageAccess, hasCenterBookingWriteAccess } from '../public/diagnosticCenterBookingAccess.js';
@@ -1940,7 +1941,7 @@ diagnosticsRouter.post('/referrals/:id/mark-paid', requireReferralAccess(true), 
   try {
     const referralScope = await prisma.referral.findUnique({
       where: { id: String(req.params.id) },
-      select: { clinicId: true, centerId: true, labId: true },
+      select: { clinicId: true, centerId: true, labId: true, cost: true },
     });
     if (!referralScope) return res.status(404).json({ ok: false, error: 'Направление не найдено' });
 
@@ -1975,6 +1976,10 @@ diagnosticsRouter.post('/referrals/:id/mark-paid', requireReferralAccess(true), 
         return res.status(403).json({ ok: false, error: 'Нет прав в активном контексте для приёма оплаты' });
       }
     }
+    const paymentMethod = req.body?.paymentMethod === undefined
+      ? 'cash'
+      : parsePartnerCashPaymentMethod(req.body.paymentMethod);
+    if (!paymentMethod) return res.status(400).json({ ok: false, error: 'Допустимые способы оплаты: наличные, карта или другое' });
     let cost: string | undefined;
     if (req.body?.cost !== undefined) {
       const parsedCost = parseReferralCost(req.body.cost, { allowZero: true });
@@ -1993,11 +1998,28 @@ diagnosticsRouter.post('/referrals/:id/mark-paid', requireReferralAccess(true), 
         data: { paid: true, paidAt: new Date(), ...(cost !== undefined ? { cost } : {}) },
       });
       if (claimed.count !== 1) return { kind: 'already_paid' as const };
+      let cashPayment: { id: string } | null = null;
+      const partnerOwner = referralScope.centerId
+        ? { ownerType: 'CENTER' as const, ownerId: referralScope.centerId }
+        : referralScope.labId ? { ownerType: 'LAB' as const, ownerId: referralScope.labId } : null;
+      if (partnerOwner) {
+        const amountMinor = parseTengeToMinor(cost ?? String(referralScope.cost ?? '0'));
+        if (amountMinor > 0n) {
+          const booking = await tx.diagnosticBooking.findFirst({
+            where: { referralId: req.params.id, ...(partnerOwner.ownerType === 'CENTER' ? { centerId: partnerOwner.ownerId } : { labId: partnerOwner.ownerId }) },
+            select: { branchId: true },
+          });
+          cashPayment = await recordPartnerCashPayment(tx, {
+            ...partnerOwner, referralId: String(req.params.id), amountMinor,
+            method: paymentMethod, actorUserId: req.user!.id, branchId: booking?.branchId ?? null,
+          });
+        }
+      }
       await auditFromReq(req, {
         action: 'diagnostics.referral.mark_paid',
         entity: 'referral',
         entityId: req.params.id,
-        details: { clinicId: referralScope.clinicId, centerId: referralScope.centerId, laboratoryId: referralScope.labId, cost: cost ?? null },
+        details: { clinicId: referralScope.clinicId, centerId: referralScope.centerId, laboratoryId: referralScope.labId, cost: cost ?? null, paymentMethod, paymentId: cashPayment?.id ?? null },
       }, tx);
       return { kind: 'paid' as const, data: await tx.referral.findUnique({ where: { id: req.params.id } }) };
     });
@@ -2034,6 +2056,8 @@ diagnosticsRouter.post('/centers/:id/cashier/collect', async (req: AuthRequest, 
     if (!centerAccess) return res.status(403).json({ ok: false, error: 'Нет активного контекста диагностического центра' });
     const referralId = String(req.body?.referralId || '');
     const cost = parseReferralCost(req.body?.cost, { allowZero: false });
+    const paymentMethod = req.body?.paymentMethod === undefined ? 'cash' : parsePartnerCashPaymentMethod(req.body.paymentMethod);
+    if (!paymentMethod) return res.status(400).json({ ok: false, error: 'Допустимые способы оплаты: наличные, карта или другое' });
     if (!referralId || cost === null) return res.status(400).json({ ok: false, error: 'Некорректные данные оплаты: сумма должна быть положительной и содержать не более двух знаков после запятой' });
     if (centerAccess.scope !== 'organization') {
       const scopedReferralIds = await resolveDiagnosticCenterReferralIds(centerId, centerAccess);
@@ -2053,11 +2077,17 @@ diagnosticsRouter.post('/centers/:id/cashier/collect', async (req: AuthRequest, 
         data: { cost, paid: true, paidAt: new Date() },
       });
       if (claimed.count !== 1) return { kind: 'already_paid' as const };
+      const booking = await tx.diagnosticBooking.findFirst({ where: { referralId, centerId }, select: { branchId: true } });
+      const cashPayment = await recordPartnerCashPayment(tx, {
+        ownerType: 'CENTER', ownerId: centerId, referralId,
+        amountMinor: parseTengeToMinor(cost), method: paymentMethod,
+        actorUserId: req.user!.id, branchId: booking?.branchId ?? null,
+      });
       await auditFromReq(req, {
         action: 'diagnostics.center.cashier.collect',
         entity: 'referral',
         entityId: referralId,
-        details: { centerId, cost },
+        details: { centerId, cost, paymentMethod, paymentId: cashPayment.id, branchId: booking?.branchId ?? null },
       }, tx);
       return { kind: 'paid' as const, referral: await tx.referral.findFirst({ where: { id: referralId, centerId } }) };
     });
@@ -2083,6 +2113,8 @@ diagnosticsRouter.post('/laboratories/:id/cashier/collect', async (req: AuthRequ
     if (!(await canManagePartnerBilling(req.user))) return res.status(403).json({ ok: false, error: 'Недостаточно прав для приёма оплаты' });
     const referralId = String(req.body?.referralId || '');
     const cost = parseReferralCost(req.body?.cost, { allowZero: false });
+    const paymentMethod = req.body?.paymentMethod === undefined ? 'cash' : parsePartnerCashPaymentMethod(req.body.paymentMethod);
+    if (!paymentMethod) return res.status(400).json({ ok: false, error: 'Допустимые способы оплаты: наличные, карта или другое' });
     if (!referralId || cost === null) return res.status(400).json({ ok: false, error: 'Некорректные данные оплаты: сумма должна быть положительной и содержать не более двух знаков после запятой' });
     const scopedReferralIds = await resolveLaboratoryCashierReferralIds(String(req.params.id), req.user);
     if (scopedReferralIds && !scopedReferralIds.includes(referralId)) {
@@ -2096,11 +2128,17 @@ diagnosticsRouter.post('/laboratories/:id/cashier/collect', async (req: AuthRequ
         data: { cost, paid: true, paidAt: new Date() },
       });
       if (claimed.count !== 1) return { kind: 'already_paid' as const };
+      const booking = await tx.diagnosticBooking.findFirst({ where: { referralId, labId: String(req.params.id) }, select: { branchId: true } });
+      const cashPayment = await recordPartnerCashPayment(tx, {
+        ownerType: 'LAB', ownerId: String(req.params.id), referralId,
+        amountMinor: parseTengeToMinor(cost), method: paymentMethod,
+        actorUserId: req.user!.id, branchId: booking?.branchId ?? null,
+      });
       await auditFromReq(req, {
         action: 'diagnostics.laboratory.cashier.collect',
         entity: 'referral',
         entityId: referralId,
-        details: { laboratoryId: req.params.id, cost },
+        details: { laboratoryId: req.params.id, cost, paymentMethod, paymentId: cashPayment.id, branchId: booking?.branchId ?? null },
       }, tx);
       return { kind: 'paid' as const, referral: await tx.referral.findFirst({ where: { id: referralId, labId: req.params.id } }) };
     });
@@ -2118,6 +2156,53 @@ diagnosticsRouter.post('/laboratories/:id/cashier/collect', async (req: AuthRequ
     return res.status(500).json({ ok: false, error: 'Не удалось записать оплату в кассе лаборатории' } satisfies ApiResponse);
   }
 });
+function parsePartnerCashRegisterRange(req: AuthRequest): { from: Date; to: Date } | null {
+  const to = typeof req.query.to === 'string' ? new Date(req.query.to) : new Date();
+  const from = typeof req.query.from === 'string' ? new Date(req.query.from) : new Date(to.getTime() - 30 * 24 * 60 * 60 * 1000);
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from >= to) return null;
+  if (to.getTime() - from.getTime() > 93 * 24 * 60 * 60 * 1000) return null;
+  return { from, to };
+}
+
+diagnosticsRouter.get('/centers/:id/cashier/register', async (req: AuthRequest, res) => {
+  try {
+    const centerId = String(req.params.id);
+    if (!sameOrgContext(req.user, 'DiagnosticCenter', centerId)) {
+      return res.status(403).json({ ok: false, error: 'Нет доступа к центру' } satisfies ApiResponse);
+    }
+    const access = await resolveCenterBookingAccess(req.user, centerId);
+    if (!access || !(access.permissions.includes('billing.read') || access.permissions.includes('*'))) {
+      return res.status(403).json({ ok: false, error: 'Кассовый журнал требует права billing.read в активном контексте центра' } satisfies ApiResponse);
+    }
+    const period = parsePartnerCashRegisterRange(req);
+    if (!period) return res.status(400).json({ ok: false, error: 'Укажите корректный период не более 93 дней' } satisfies ApiResponse);
+    const allowedReferralIds = await resolveDiagnosticCenterReferralIds(centerId, access);
+    const data = await getPartnerCashRegister({ ownerType: 'CENTER', ownerId: centerId, ...period, allowedReferralIds });
+    return res.json({ ok: true, data } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[diagnostics] center cash register read failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить кассовый журнал центра' } satisfies ApiResponse);
+  }
+});
+
+diagnosticsRouter.get('/laboratories/:id/cashier/register', async (req: AuthRequest, res) => {
+  try {
+    const laboratoryId = String(req.params.id);
+    if (!sameOrgContext(req.user, 'Laboratory', laboratoryId)
+      || !(await hasPartnerScopedPermission(req.user, 'billing.read'))) {
+      return res.status(403).json({ ok: false, error: 'Кассовый журнал требует права billing.read в активном контексте лаборатории' } satisfies ApiResponse);
+    }
+    const period = parsePartnerCashRegisterRange(req);
+    if (!period) return res.status(400).json({ ok: false, error: 'Укажите корректный период не более 93 дней' } satisfies ApiResponse);
+    const allowedReferralIds = await resolveLaboratoryCashierReferralIds(laboratoryId, req.user);
+    const data = await getPartnerCashRegister({ ownerType: 'LAB', ownerId: laboratoryId, ...period, allowedReferralIds });
+    return res.json({ ok: true, data } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[diagnostics] laboratory cash register read failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить кассовый журнал лаборатории' } satisfies ApiResponse);
+  }
+});
+
 diagnosticsRouter.delete('/referrals/:id', requireReferralAccess(), async (req: AuthRequest, res) => { try { await svc.deleteReferral(req.params.id, req.user!.id); return res.json({ ok: true }); } catch (e: any) { return res.status(400).json({ ok: false, error: e.message } satisfies ApiResponse); } });
 diagnosticsRouter.get('/referrals/:id/files/:fileId/download-url', requireReferralAccess(true), async (req: AuthRequest, res) => {
   try {
