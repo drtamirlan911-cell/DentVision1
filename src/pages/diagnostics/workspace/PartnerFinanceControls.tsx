@@ -47,7 +47,9 @@ interface FinanceLedgerData {
     grossMinor: string;
     refundMinor: string;
     commissionMinor: string;
+    commissionReversedMinor?: string;
     partnerNetMinor: string;
+    partnerNetReversedMinor?: string;
   }>;
 }
 
@@ -250,7 +252,7 @@ export function PartnerFinanceControls({
           <div className="overflow-x-auto rounded-lg border border-bdr-subtle">
             <table className="min-w-full text-xs">
               <thead className="bg-surface-1 text-left text-txt-muted">
-                <tr><th className="px-3 py-2">Филиал</th><th className="px-3 py-2 text-right">Оборот</th><th className="px-3 py-2 text-right">Возвраты</th><th className="px-3 py-2 text-right">Комиссия</th><th className="px-3 py-2 text-right">Доля партнёра</th></tr>
+                <tr><th className="px-3 py-2">Филиал</th><th className="px-3 py-2 text-right">Оборот</th><th className="px-3 py-2 text-right">Возвраты</th><th className="px-3 py-2 text-right">Комиссия net</th><th className="px-3 py-2 text-right">Доля партнёра net</th></tr>
               </thead>
               <tbody className="divide-y divide-bdr-subtle">
                 {branchRows.map((row) => (
@@ -258,8 +260,8 @@ export function PartnerFinanceControls({
                     <td className="px-3 py-2 text-txt-primary">{row.branchId ?? 'Без филиала'}</td>
                     <td className="px-3 py-2 text-right tabular-nums text-txt-primary">{formatMinor(row.grossMinor)}</td>
                     <td className="px-3 py-2 text-right tabular-nums text-txt-primary">{formatMinor(row.refundMinor)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-txt-primary">{formatMinor(row.commissionMinor)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-txt-primary">{formatMinor(row.partnerNetMinor)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-txt-primary">{formatMinor(BigInt(row.commissionMinor) - BigInt(row.commissionReversedMinor ?? '0'))}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-txt-primary">{formatMinor(BigInt(row.partnerNetMinor) - BigInt(row.partnerNetReversedMinor ?? '0'))}</td>
                   </tr>
                 ))}
               </tbody>
