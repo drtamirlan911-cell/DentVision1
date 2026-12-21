@@ -1,0 +1,309 @@
+import { useMemo, useRef, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, CalendarClock, RefreshCw, RotateCcw, ShieldCheck } from 'lucide-react';
+
+import { Badge } from '@/components/ui/ds/Badge';
+import { Button } from '@/components/ui/ds/Button';
+import { Card } from '@/components/ui/ds/Card';
+
+interface FinancePeriod {
+  from?: string;
+  to?: string;
+}
+
+interface FinanceRefundPayload {
+  operationId: string;
+  amount: string;
+  reason: string;
+  externalReference: string;
+  idempotencyKey: string;
+}
+
+interface FinanceClosePayload {
+  periodStart: string;
+  periodEnd: string;
+  branchId?: string | null;
+}
+
+interface FinanceLedgerRecord {
+  id: string;
+  type: string;
+  amountMinor: string;
+  operationId?: string | null;
+  createdAt: string;
+}
+
+interface FinanceLedgerData {
+  records: FinanceLedgerRecord[];
+  reconciliation?: {
+    discrepancyCount?: number;
+    discrepancies?: Array<{ transactionId: string; code: string; message: string }>;
+    checkedTransactions?: number;
+    checkedPayments?: number;
+    checkedPayouts?: number;
+  };
+  branchBreakdown?: Array<{
+    branchId: string | null;
+    grossMinor: string;
+    refundMinor: string;
+    commissionMinor: string;
+    partnerNetMinor: string;
+  }>;
+}
+
+interface FinanceCloseRecord {
+  id: string;
+  periodStart: string;
+  periodEnd: string;
+  snapshotHash: string;
+  hashValid?: boolean;
+  grossMinor: string;
+  refundMinor: string;
+  commissionMinor: string;
+  partnerNetMinor: string;
+  payoutMinor: string;
+  discrepancyCount: number;
+}
+
+interface Props {
+  cacheKey: string;
+  title: string;
+  canManage: boolean;
+  branchId?: string;
+  loadLedger: (branchId: string | undefined, period: FinancePeriod) => Promise<unknown>;
+  loadPeriodCloses: (branchId?: string) => Promise<unknown>;
+  recordRefund: (payload: FinanceRefundPayload) => Promise<unknown>;
+  closePeriod: (payload: FinanceClosePayload) => Promise<unknown>;
+}
+
+function unwrap<T>(value: unknown): T {
+  if (value && typeof value === 'object' && 'data' in value) {
+    return (value as { data: T }).data;
+  }
+  return value as T;
+}
+
+function formatMinor(value: string | number | bigint | null | undefined): string {
+  let minor: bigint;
+  try { minor = BigInt(String(value ?? '0')); } catch { minor = 0n; }
+  const negative = minor < 0n;
+  const absolute = negative ? -minor : minor;
+  const whole = (absolute / 100n).toLocaleString('ru-RU');
+  const fraction = String(absolute % 100n).padStart(2, '0').replace(/0+$/, '');
+  return `${negative ? '-' : ''}${whole}${fraction ? `,${fraction}` : ''} ₸`;
+}
+
+function monthBounds(offset: number): { from: string; to: string } {
+  const now = new Date();
+  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1));
+  const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
+  return { from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10) };
+}
+
+export function PartnerFinanceControls({
+  cacheKey,
+  title,
+  canManage,
+  branchId,
+  loadLedger,
+  loadPeriodCloses,
+  recordRefund,
+  closePeriod,
+}: Props) {
+  const queryClient = useQueryClient();
+  const initialPeriod = useMemo(() => monthBounds(0), []);
+  const previousMonth = useMemo(() => monthBounds(-1), []);
+  const [from, setFrom] = useState(initialPeriod.from);
+  const [to, setTo] = useState(initialPeriod.to);
+  const [closeFrom, setCloseFrom] = useState(previousMonth.from);
+  const [closeTo, setCloseTo] = useState(previousMonth.to);
+  const [operationId, setOperationId] = useState('');
+  const [refundAmount, setRefundAmount] = useState('');
+  const [refundReason, setRefundReason] = useState('');
+  const [externalReference, setExternalReference] = useState('');
+  const refundKeyRef = useRef<string | null>(null);
+
+  const ledgerQuery = useQuery({
+    queryKey: [cacheKey, 'ledger', branchId ?? null, from, to],
+    queryFn: async () => unwrap<FinanceLedgerData>(await loadLedger(branchId, { from, to })),
+    enabled: Boolean(cacheKey),
+  });
+  const closesQuery = useQuery({
+    queryKey: [cacheKey, 'period-closes', branchId ?? null],
+    queryFn: async () => unwrap<FinanceCloseRecord[]>(await loadPeriodCloses(branchId)),
+    enabled: Boolean(cacheKey),
+  });
+
+  const refresh = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: [cacheKey, 'ledger'] }),
+      queryClient.invalidateQueries({ queryKey: [cacheKey, 'period-closes'] }),
+    ]);
+  };
+
+  const refundMutation = useMutation({
+    mutationFn: () => {
+      const idempotencyKey = refundKeyRef.current ?? (refundKeyRef.current = crypto.randomUUID());
+      return recordRefund({
+        operationId: operationId.trim(),
+        amount: refundAmount.trim(),
+        reason: refundReason.trim(),
+        externalReference: externalReference.trim(),
+        idempotencyKey,
+      });
+    },
+    onSuccess: async () => {
+      refundKeyRef.current = null;
+      setOperationId('');
+      setRefundAmount('');
+      setRefundReason('');
+      setExternalReference('');
+      await refresh();
+    },
+  });
+
+  const closeMutation = useMutation({
+    mutationFn: () => closePeriod({
+      periodStart: closeFrom,
+      periodEnd: closeTo,
+      ...(branchId ? { branchId } : {}),
+    }),
+    onSuccess: refresh,
+  });
+
+  const ledger = ledgerQuery.data;
+  const closes = closesQuery.data ?? [];
+  const discrepancies = ledger?.reconciliation?.discrepancies ?? [];
+  const discrepancyCount = ledger?.reconciliation?.discrepancyCount ?? discrepancies.length;
+
+  return (
+    <Card padding="lg" className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-txt-primary">{title}</h2>
+          <p className="mt-1 text-xs text-txt-muted">
+            Сквозной журнал, контроль расхождений, возвраты и неизменяемые закрытия месяцев.
+            {branchId ? ' Данные ограничены активным филиалом.' : ' Данные организации включают её филиалы.'}
+          </p>
+        </div>
+        <Button size="sm" variant="secondary" onClick={() => { void refresh(); }} loading={ledgerQuery.isFetching || closesQuery.isFetching}>
+          <RefreshCw size={14} /> Обновить
+        </Button>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="space-y-1 text-xs text-txt-muted">Начало журнала
+          <input type="date" value={from} onChange={(event) => setFrom(event.target.value)} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
+        </label>
+        <label className="space-y-1 text-xs text-txt-muted">Конец журнала
+          <input type="date" value={to} onChange={(event) => setTo(event.target.value)} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
+        </label>
+      </div>
+
+      {ledgerQuery.isError && <p className="text-sm text-error">Не удалось загрузить финансовый журнал.</p>}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-lg border border-bdr-subtle p-3">
+          <p className="text-xs text-txt-muted">Проверено операций</p>
+          <p className="mt-1 text-lg font-semibold text-txt-primary">{ledger?.reconciliation?.checkedTransactions ?? ledger?.records.length ?? '—'}</p>
+        </div>
+        <div className="rounded-lg border border-bdr-subtle p-3">
+          <p className="text-xs text-txt-muted">Платежи источника</p>
+          <p className="mt-1 text-lg font-semibold text-txt-primary">{ledger?.reconciliation?.checkedPayments ?? '—'}</p>
+        </div>
+        <div className="rounded-lg border border-bdr-subtle p-3">
+          <p className="text-xs text-txt-muted">Расхождения</p>
+          <p className="mt-1 flex items-center gap-2 text-lg font-semibold text-txt-primary">
+            {discrepancyCount}
+            {discrepancyCount > 0 ? <Badge color="danger">Требует разбора</Badge> : <Badge color="success">Сверено</Badge>}
+          </p>
+        </div>
+      </div>
+
+      {discrepancies.length > 0 && (
+        <div className="space-y-2 rounded-lg border border-status-danger/30 p-3">
+          <div className="flex items-center gap-2 text-sm font-semibold text-txt-primary"><AlertTriangle size={16} /> Найденные расхождения</div>
+          {discrepancies.slice(0, 8).map((item) => (
+            <div key={`${item.transactionId}:${item.code}`} className="text-xs text-txt-muted">
+              <span className="font-medium text-txt-primary">{item.code}</span> — {item.message}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="space-y-2">
+        <h3 className="text-sm font-semibold text-txt-primary">Журнал операций</h3>
+        {ledgerQuery.isPending ? <p className="text-xs text-txt-muted">Загрузка журнала…</p> : (
+          <div className="divide-y divide-bdr-subtle">
+            {(ledger?.records ?? []).slice(0, 30).map((record) => (
+              <div key={record.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+                <div className="min-w-0">
+                  <p className="font-medium text-txt-primary">{record.type}</p>
+                  <p className="truncate text-txt-muted">{record.operationId || record.id} · {new Date(record.createdAt).toLocaleString('ru-RU')}</p>
+                </div>
+                <span className="font-semibold tabular-nums text-txt-primary">{formatMinor(record.amountMinor)}</span>
+              </div>
+            ))}
+            {ledger?.records?.length === 0 && <p className="py-3 text-xs text-txt-muted">За выбранный период операций нет.</p>}
+          </div>
+        )}
+      </div>
+
+      {canManage && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="space-y-3 rounded-lg border border-bdr-subtle p-3">
+            <h3 className="text-sm font-semibold text-txt-primary"><RotateCcw size={14} className="mr-1 inline" /> Провести возврат</h3>
+            <label className="block space-y-1 text-xs text-txt-muted">ID исходной операции
+              <input value={operationId} onChange={(event) => { refundKeyRef.current = null; setOperationId(event.target.value); }} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
+            </label>
+            <label className="block space-y-1 text-xs text-txt-muted">Сумма, ₸
+              <input value={refundAmount} onChange={(event) => { refundKeyRef.current = null; setRefundAmount(event.target.value); }} inputMode="decimal" className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
+            </label>
+            <label className="block space-y-1 text-xs text-txt-muted">Основание
+              <textarea value={refundReason} onChange={(event) => { refundKeyRef.current = null; setRefundReason(event.target.value); }} rows={2} className="w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 py-2 text-sm text-txt-primary" />
+            </label>
+            <label className="block space-y-1 text-xs text-txt-muted">Номер подтверждающего документа
+              <input value={externalReference} onChange={(event) => { refundKeyRef.current = null; setExternalReference(event.target.value); }} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
+            </label>
+            {refundMutation.isError && <p className="text-xs text-error">{refundMutation.error instanceof Error ? refundMutation.error.message : 'Не удалось провести возврат'}</p>}
+            <Button size="sm" block disabled={refundMutation.isPending || !operationId.trim() || refundAmount.trim().length === 0 || refundReason.trim().length < 8 || externalReference.trim().length < 4} loading={refundMutation.isPending} onClick={() => refundMutation.mutate()}>
+              Провести возврат
+            </Button>
+          </div>
+
+          <div className="space-y-3 rounded-lg border border-bdr-subtle p-3">
+            <h3 className="text-sm font-semibold text-txt-primary"><CalendarClock size={14} className="mr-1 inline" /> Закрыть месяц</h3>
+            <label className="block space-y-1 text-xs text-txt-muted">Начало периода
+              <input type="date" value={closeFrom} onChange={(event) => setCloseFrom(event.target.value)} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
+            </label>
+            <label className="block space-y-1 text-xs text-txt-muted">Конец периода (не включается)
+              <input type="date" value={closeTo} onChange={(event) => setCloseTo(event.target.value)} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
+            </label>
+            {closeMutation.isError && <p className="text-xs text-error">{closeMutation.error instanceof Error ? closeMutation.error.message : 'Не удалось закрыть период'}</p>}
+            <Button size="sm" block variant="secondary" disabled={closeMutation.isPending || !closeFrom || !closeTo || closeFrom >= closeTo || discrepancyCount > 0} loading={closeMutation.isPending} onClick={() => closeMutation.mutate()}>
+              <ShieldCheck size={14} /> Проверить и закрыть период
+            </Button>
+            <p className="text-[11px] text-txt-muted">Закрытие возможно только для полного завершённого календарного месяца без расхождений.</p>
+          </div>
+        </div>
+      )}
+
+      <div className="space-y-2">
+        <h3 className="text-sm font-semibold text-txt-primary">История закрытий</h3>
+        {closesQuery.isError && <p className="text-xs text-error">Не удалось загрузить историю закрытий.</p>}
+        {(closes.slice(0, 12)).map((close) => (
+          <div key={close.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-bdr-subtle p-3 text-xs">
+            <div>
+              <p className="font-medium text-txt-primary">{new Date(close.periodStart).toLocaleDateString('ru-RU')} — {new Date(close.periodEnd).toLocaleDateString('ru-RU')}</p>
+              <p className="mt-1 text-txt-muted">Хеш: {close.snapshotHash.slice(0, 16)}…</p>
+            </div>
+            <div className="text-right">
+              <p className="font-semibold text-txt-primary">{formatMinor(close.grossMinor)}</p>
+              <Badge color={close.hashValid === false || close.discrepancyCount > 0 ? 'danger' : 'success'}>{close.hashValid === false ? 'Хеш не совпадает' : close.discrepancyCount > 0 ? 'Расхождения' : 'Целостность подтверждена'}</Badge>
+            </div>
+          </div>
+        ))}
+        {closes.length === 0 && !closesQuery.isPending && <p className="text-xs text-txt-muted">Закрытых периодов пока нет.</p>}
+      </div>
+    </Card>
+  );
+}
