@@ -1110,11 +1110,15 @@ test.describe('Partner operational lifecycle', () => {
         data: {
           clinicId,
           branchId,
+          patientId,
           doctorId,
           patientName: 'Different DICOM referral',
           category: 'CBCT',
           studyType: 'Конусно-лучевая КТ (КЛКТ)',
           centerId,
+          partnerConnectionId: diagnosticNetwork.connectionId,
+          partnerWorkLocationId: diagnosticNetwork.workLocationId,
+          partnerServiceMappingId: diagnosticNetwork.serviceMappingId,
         },
       });
       expect(otherReferralResponse.status()).toBe(201);
