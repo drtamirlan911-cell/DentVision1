@@ -383,6 +383,10 @@ partnerConnectionsRouter.post('/:id/status', async (req: AuthRequest, res) => {
     if (!allowedTransition) return res.status(409).json({ ok: false, error: 'Недопустимый переход статуса партнёрской связи' } satisfies ApiResponse);
 
     const changed = await prisma.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe(
+        'SELECT pg_advisory_xact_lock(hashtext($1))',
+        'partner-connection-lifecycle:' + current.id,
+      );
       const update = await tx.partnerConnection.updateMany({
         where: { id: current.id, status: current.status },
         data: {
@@ -491,6 +495,15 @@ partnerConnectionsRouter.post('/:id/agreements', async (req: AuthRequest, res) =
     const agreement = await prisma.$transaction(async (tx) => {
       await tx.$queryRawUnsafe(
         'SELECT pg_advisory_xact_lock(hashtext($1))',
+        'partner-connection-lifecycle:' + connection.id,
+      );
+      const liveConnection = await tx.partnerConnection.findFirst({
+        where: { id: connection.id, status: 'ACTIVE' },
+        select: { id: true },
+      });
+      if (!liveConnection) return null;
+      await tx.$queryRawUnsafe(
+        'SELECT pg_advisory_xact_lock(hashtext($1))',
         'partner-agreement-version:' + connection.id,
       );
       const openAgreement = await tx.partnerAgreement.findFirst({
@@ -554,6 +567,15 @@ partnerConnectionsRouter.post('/:id/agreements/:agreementId/submit', async (req:
       return res.status(403).json({ ok: false, error: 'Нет права отправлять соглашение в этой партнёрской связи' } satisfies ApiResponse);
     }
     const changed = await prisma.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe(
+        'SELECT pg_advisory_xact_lock(hashtext($1))',
+        'partner-connection-lifecycle:' + connection.id,
+      );
+      const liveConnection = await tx.partnerConnection.findFirst({
+        where: { id: connection.id, status: 'ACTIVE' },
+        select: { id: true },
+      });
+      if (!liveConnection) return false;
       const update = await tx.partnerAgreement.updateMany({
         where: {
           id: String(req.params.agreementId),
@@ -624,6 +646,15 @@ partnerConnectionsRouter.post('/:id/agreements/:agreementId/decision', async (re
     }
 
     const changed = await prisma.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe(
+        'SELECT pg_advisory_xact_lock(hashtext($1))',
+        'partner-connection-lifecycle:' + connection.id,
+      );
+      const liveConnection = await tx.partnerConnection.findFirst({
+        where: { id: connection.id, status: 'ACTIVE' },
+        select: { id: true },
+      });
+      if (!liveConnection) return false;
       await tx.$queryRawUnsafe(
         'SELECT pg_advisory_xact_lock(hashtext($1))',
         'partner-agreement-version:' + connection.id,
@@ -861,8 +892,13 @@ partnerConnectionsRouter.post('/:id/scopes/propose', async (req: AuthRequest, re
     const proposal = await prisma.$transaction(async (tx) => {
       await tx.$queryRawUnsafe(
         'SELECT pg_advisory_xact_lock(hashtext($1))',
-        'partner-connection-scope-proposal:' + current.id,
+        'partner-connection-lifecycle:' + current.id,
       );
+      const liveConnection = await tx.partnerConnection.findFirst({
+        where: { id: current.id, status: { in: ['ACTIVE', 'PAUSED'] } },
+        select: { id: true },
+      });
+      if (!liveConnection) return null;
       const stillPending = await tx.partnerConnectionScopeProposal.findFirst({
         where: { connectionId: current.id, status: 'PENDING' },
         select: { id: true },
@@ -975,8 +1011,13 @@ partnerConnectionsRouter.post('/:id/scopes/:proposalId/decision', async (req: Au
     const changed = await prisma.$transaction(async (tx) => {
       await tx.$queryRawUnsafe(
         'SELECT pg_advisory_xact_lock(hashtext($1))',
-        'partner-connection-scope-proposal:' + connection.id,
+        'partner-connection-lifecycle:' + connection.id,
       );
+      const liveConnection = await tx.partnerConnection.findFirst({
+        where: { id: connection.id, status: { in: ['ACTIVE', 'PAUSED'] } },
+        select: { id: true },
+      });
+      if (!liveConnection) return false;
       const updateProposal = await tx.partnerConnectionScopeProposal.updateMany({
         where: { id: proposal.id, status: 'PENDING' },
         data: {
