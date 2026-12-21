@@ -189,6 +189,53 @@ describe('partner economics operation idempotency', () => {
       .toBeLessThan(tx.transaction.findFirst.mock.invocationCallOrder[0]);
   });
 
+  it('refuses partner credit when the source payment is not paid', async () => {
+    const tx = {
+      $executeRaw: vi.fn(async () => undefined),
+      transaction: { findFirst: vi.fn(async () => null) },
+      payment: {
+        findUnique: vi.fn(async () => ({
+          amount: 100_000n,
+          status: 'pending',
+          sellerId: 'lab-1',
+          sellerType: 'LABORATORY',
+          domain: 'medical_lab',
+          currency: 'KZT',
+          refType: 'medical_lab_order',
+          refId: 'order-retry-1',
+        })),
+      },
+    } as any;
+
+    await expect(recordPartnerEconomics(input, tx))
+      .rejects.toMatchObject({ code: 'INVALID_OPERATION' });
+    expect(tx.payment.findUnique).toHaveBeenCalledOnce();
+    expect(tx.transaction.create).toBeUndefined();
+  });
+
+  it('refuses partner credit when a paid source payment has the wrong owner or amount', async () => {
+    const tx = {
+      $executeRaw: vi.fn(async () => undefined),
+      transaction: { findFirst: vi.fn(async () => null) },
+      payment: {
+        findUnique: vi.fn(async () => ({
+          amount: 99_999n,
+          status: 'paid',
+          sellerId: 'another-lab',
+          sellerType: 'LABORATORY',
+          domain: 'medical_lab',
+          currency: 'KZT',
+          refType: 'medical_lab_order',
+          refId: 'order-retry-1',
+        })),
+      },
+    } as any;
+
+    await expect(recordPartnerEconomics(input, tx))
+      .rejects.toMatchObject({ code: 'INVALID_OPERATION' });
+    expect(tx.payment.findUnique).toHaveBeenCalledOnce();
+  });
+
   it('rejects reuse of an operation id with a different amount or owner', async () => {
     const existing = {
       id: 'economics-existing',
