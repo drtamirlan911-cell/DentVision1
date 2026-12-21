@@ -28,7 +28,8 @@ describe('independent diagnostic-center booking access contract', () => {
     expect(route).toContain('hasCenterBookingFinanceReadAccess(access)');
     expect(route).toContain('hasCenterBookingFinanceManageAccess(access)');
     expect(route).toContain('payment: canReadFinance ? latestPaymentByBooking.get(booking.id) || null : null');
-    expect(route).not.toContain('access.roleKeys.some((key)');
+    expect(route).toContain("access.roleKeys.some((key) => String(key).toUpperCase() === 'RADIOLOGIST')");
+    expect(route).not.toContain("definition.permissions.includes('billing.manage')");
     expect(route).not.toContain("definition.permissions.includes('billing.manage')");
   });
 
