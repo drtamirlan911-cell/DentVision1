@@ -411,10 +411,17 @@ export interface ClosePartnerFinancePeriodInput {
 
 export async function closePartnerFinancePeriod(input: ClosePartnerFinancePeriodInput, db: Db = prisma) {
   if (input.periodStart >= input.periodEnd) throw new PartnerFinanceError('INVALID_REFERENCE', 'Некорректные границы периода');
+  const month = partnerFinanceMonthBounds(input.periodStart);
+  if (input.periodStart.getTime() !== month.periodStart.getTime() || input.periodEnd.getTime() !== month.periodEnd.getTime()) {
+    throw new PartnerFinanceError('INVALID_REFERENCE', 'Закрывать можно только полный календарный месяц UTC');
+  }
   if (input.periodEnd > new Date()) throw new PartnerFinanceError('PERIOD_NOT_ELAPSED', 'Нельзя закрыть период, который ещё не завершился');
   const key = scopeKey(input.branchId);
   const createClose = async (tx: Prisma.TransactionClient) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`partner-period-close:${input.vertical}:${input.partnerId}:${key}:${input.periodStart.toISOString()}`}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`partner-period-close:${input.vertical}:${input.partnerId}:ORG:${input.periodStart.toISOString()}`}))`;
+    if (input.branchId) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`partner-period-close:${input.vertical}:${input.partnerId}:${input.branchId}:${input.periodStart.toISOString()}`}))`;
+    }
     const existing = await tx.partnerFinancePeriodClose.findFirst({
       where: {
         vertical: input.vertical, partnerId: input.partnerId, scopeKey: key,
