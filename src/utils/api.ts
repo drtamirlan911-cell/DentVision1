@@ -1033,7 +1033,7 @@ export interface DiagnosticsPartnerFinanceAccess {
   canManageOrganizationFinance: boolean;
 }
 export const getDiagnosticsPartnerFinanceAccess = (kind: 'CENTER' | 'LAB', organizationId: string) =>
-  apiRequest<DiagnosticsPartnerFinanceAccess>(`/api/diagnostics/${kind === 'CENTER' ? 'centers' : 'laboratories'}/${encodeURIComponent(organizationId)}/finance/access`);
+  apiRequest(`/api/diagnostics/${kind === 'CENTER' ? 'centers' : 'laboratories'}/${encodeURIComponent(organizationId)}/finance/access`);
 export const getDiagnosticsCenterFinance = (centerId: string) => apiRequest(`/api/diagnostics/centers/${encodeURIComponent(centerId)}/finance`);
 export interface DiagnosticCenterCashierBooking {
   id: string;
@@ -1046,7 +1046,7 @@ export interface DiagnosticCenterCashierBooking {
   branchId: string | null;
 }
 export const getDiagnosticsCenterCashierBookings = (centerId: string) =>
-  apiRequest<DiagnosticCenterCashierBooking[]>(`/api/diagnostics/centers/${encodeURIComponent(centerId)}/cashier/bookings`);
+  apiRequest(`/api/diagnostics/centers/${encodeURIComponent(centerId)}/cashier/bookings`);
 export const collectDiagnosticsCenterBookingCashPayment = (
   centerId: string,
   payload: { bookingId: string; paymentMethod: 'cash' | 'card' | 'other' },
