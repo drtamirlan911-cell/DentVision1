@@ -166,7 +166,7 @@ partnerConnectionsRouter.get('/', async (req: AuthRequest, res) => {
     const policy = await resolveUserPermissionPolicy(req.user!.id, organizationId);
     const effective = new Set(policy.permissions);
     const connectionPermissions = {
-      canReadAgreementTerms: permissionsSatisfy(effective, 'billing.read'),
+      canReadAgreementTerms: permissionsSatisfy(effective, 'billing.read') || permissionsSatisfy(effective, 'billing.manage'),
       canManageAgreements: permissionsSatisfy(effective, 'billing.manage'),
     };
     const rows = await prisma.partnerConnection.findMany({
