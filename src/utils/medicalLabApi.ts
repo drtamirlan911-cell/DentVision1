@@ -114,6 +114,28 @@ export const revokeMedicalLabOrderAssignment = (id: string, assignmentId: string
 
 export const getMedicalLabCapabilities = () => request<MedicalLabCapabilities>('/capabilities');
 export const getMedicalLabFinance = () => request<MedicalLabFinance>('/finance');
+export interface MedicalLabFinanceRefundPayload {
+  operationId: string;
+  amount: string;
+  reason: string;
+  externalReference: string;
+  idempotencyKey: string;
+}
+export const getMedicalLabFinanceLedger = (params: { from?: string; to?: string; branchId?: string } = {}) => {
+  const query = new URLSearchParams();
+  if (params.from) query.set('from', params.from);
+  if (params.to) query.set('to', params.to);
+  if (params.branchId) query.set('branchId', params.branchId);
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  return request<any>(`/finance/ledger${suffix}`);
+};
+export const recordMedicalLabFinanceRefund = (payload: MedicalLabFinanceRefundPayload) =>
+  request<any>('/finance/refunds', { method: 'POST', body: JSON.stringify(payload) });
+export const getMedicalLabFinancePeriodCloses = (branchId?: string) =>
+  request<any[]>(`/finance/period-closes${branchId ? `?branchId=${encodeURIComponent(branchId)}` : ''}`);
+export const closeMedicalLabFinancePeriod = (payload: { periodStart: string; periodEnd: string; branchId?: string | null }) =>
+  request<any>('/finance/period-closes', { method: 'POST', body: JSON.stringify(payload) });
+
 
 export interface MedicalLabCashRegister {
   scope: { kind: 'organization' | 'branch'; branchId?: string };
