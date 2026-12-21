@@ -2409,6 +2409,8 @@ model PartnerFinancePeriodClose {
   commissionMinor       BigInt   @default(0)
   partnerNetMinor       BigInt   @default(0)
   payoutMinor           BigInt   @default(0)
+  reservedPayoutMinor    BigInt   @default(0)
+  reservedPayoutCount    Int      @default(0)
   transactionCount      Int      @default(0)
   refundCount           Int      @default(0)
   payoutCount           Int      @default(0)
