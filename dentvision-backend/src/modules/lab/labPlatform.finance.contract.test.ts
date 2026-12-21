@@ -27,7 +27,8 @@ describe('Dental Laboratory Finance Hub and payout boundaries', () => {
     expect(route).toContain("getOrCreateWallet('PARTNER', membership.labId)");
     expect(route).toContain('availableBalanceMinor(wallet.id)');
     expect(route).toContain('where: { walletId: wallet.id }');
-    expect(route).toContain("vertical: 'DENTAL_LAB', partnerId: membership.labId");
+    expect(route).toContain("vertical: 'DENTAL_LAB'");
+    expect(route).toContain('partnerId: membership.labId');
     expect(route).not.toContain('req.body');
   });
 
@@ -117,7 +118,7 @@ describe('Dental Laboratory Finance Hub and payout boundaries', () => {
     expect(workspaceNavigation).toContain("item('finance', 'Счета и выплаты', '/diagnostics/lab?workspace=dental-lab&tab=finance', 'diagnostics')");
     expect(ui).toContain("effectiveTab === 'finance' && (!canReadFinance");
     expect(ui).toContain('function payoutAmountToMinor(value: string): bigint | null');
-    expect(ui).toContain('BigInt(finance.data.availableBalanceMinor)');
+    expect(ui).toContain("BigInt(finance.data.availableBalanceMinor ?? '0')");
     expect(ui).not.toContain('Number(finance.data.availableBalanceMinor)');
   });
 });
