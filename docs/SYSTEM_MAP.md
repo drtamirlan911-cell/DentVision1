@@ -5,10 +5,10 @@
 ## Summary
 
 - Mounted routers: **72**
-- Unique route handlers: **818**
-- Registered HTTP routes after mount: **748**
-- Routes without detected web/mobile consumer: **113**
-- Prisma models: **184**
+- Unique route handlers: **844**
+- Registered HTTP routes after mount: **764**
+- Routes without detected web/mobile consumer: **118**
+- Prisma models: **185**
 - Background jobs: **13**
 - Permission roles: **12**
 
@@ -72,10 +72,10 @@ Identity -> Active Workspace -> Organization -> Branch -> Role -> Permission -> 
 | /api/quality | qualityRouter | 1 | 0 |
 | /api/support | supportRouter | 7 | 0 |
 | /api/bi | biRouter | 18 | 4 |
-| /api/diagnostics | diagnosticsRouter | 51 | 10 |
+| /api/diagnostics | diagnosticsRouter | 63 | 11 |
 | /api/legal | legalRouter | 33 | 8 |
 | /api/partner/legal | legalPartnerRouter | 0 | 0 |
-| /api/finance | financeRouter | 18 | 6 |
+| /api/finance | financeRouter | 22 | 10 |
 | /api/disputes | disputesRouter | 3 | 0 |
 | /api/ai-admin/webhook | webhookGatewayRouter | 0 | 0 |
 | /api/ai-governance | aiGovernanceRouter | 3 | 1 |
