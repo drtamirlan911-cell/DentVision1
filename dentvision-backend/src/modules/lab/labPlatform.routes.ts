@@ -1088,7 +1088,7 @@ labPlatformRouter.post('/payouts', async (req: AuthRequest, res) => {
     }
     try {
       const payout = await prisma.$transaction(async (tx) => {
-        const created = await requestPayout({ ownerType: 'PARTNER', ownerId: membership.labId, amountMinor }, tx);
+        const created = await requestPayout({ ownerType: 'PARTNER', ownerId: membership.labId, amountMinor, idempotencyKey: req.get('Idempotency-Key') || undefined }, tx);
         await writeAuditLog({
           action: 'DENTAL_LAB_PAYOUT_REQUESTED',
           entity: 'payout',
