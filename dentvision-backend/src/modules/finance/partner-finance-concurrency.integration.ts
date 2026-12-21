@@ -298,7 +298,7 @@ async function run(): Promise<void> {
   const rejectedRequest = additionalRequests.find((item) => item.status === 'rejected') as PromiseRejectedResult | undefined;
   assert(rejectedRequest && rejectedRequest.reason instanceof PayoutError
     && rejectedRequest.reason.code === 'INSUFFICIENT_FUNDS', 'the over-reserving payout request must fail with INSUFFICIENT_FUNDS');
-  const reservedPayoutRequest = additionalRequests.find((item) => item.status === 'fulfilled') as PromiseFulfilledResult<Awaited<ReturnType<typeof requestPayout>>> | undefined;
+  const reservedPayoutRequest = additionalRequests.find((item) => item.status === 'fulfilled') as { status: 'fulfilled'; value: { id: string } } | undefined;
   assert(reservedPayoutRequest, 'one additional payout reservation must exist for the period close fixture');
 
   await transitionPayout(payoutFirst.id, 'approved');
