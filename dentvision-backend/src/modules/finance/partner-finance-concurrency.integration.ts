@@ -41,15 +41,36 @@ async function run(): Promise<void> {
   const payoutPartnerId = `rb035-payout-${runId}`;
   const vertical = 'MEDICAL_ANALYSIS' as const;
 
-  // A failure after all ledger writes must roll the complete unit of work back.
+  // A failure after claiming a real gateway payment and writing the partner
+  // ledger must roll back both the payment status and all financial postings.
   const rollbackOperationId = `rollback-${runId}`;
+  const rollbackPayment = await prisma.payment.create({
+    data: {
+      provider: 'kaspi_qr',
+      externalId: `RB035-ROLLBACK-${runId}`,
+      amount: 100_000n,
+      status: 'pending',
+      refType: 'medical_lab_order',
+      refId: rollbackOperationId,
+      domain: 'medical_lab',
+      sellerType: 'LABORATORY',
+      sellerId: rollbackPartnerId,
+      meta: { acceptance: 'RB-035 rollback fixture' },
+    },
+  });
+  const rollbackInput = {
+    vertical, partnerId: rollbackPartnerId, grossMinor: 100_000n,
+    operationId: rollbackOperationId, paymentId: rollbackPayment.id, monthlyGmvMinor: 100_000n,
+  };
   let rollbackObserved = false;
   try {
     await prisma.$transaction(async (tx) => {
-      await recordPartnerEconomics({
-        vertical, partnerId: rollbackPartnerId, grossMinor: 100_000n,
-        operationId: rollbackOperationId, monthlyGmvMinor: 100_000n,
-      }, tx);
+      const claimed = await tx.payment.updateMany({
+        where: { id: rollbackPayment.id, status: 'pending' },
+        data: { status: 'paid' },
+      });
+      assert(claimed.count === 1, 'rollback payment must be claimed exactly once before partner posting');
+      await recordPartnerEconomics(rollbackInput, tx);
       throw new Error('RB035_INTENTIONAL_ROLLBACK');
     });
   } catch (error) {
@@ -62,12 +83,17 @@ async function run(): Promise<void> {
   assert(await prisma.wallet.count({
     where: { ownerType: 'PARTNER', ownerId: rollbackPartnerId, currency: 'KZT' },
   }) === 0, 'partner wallet initialization must roll back with the transaction');
-  const recoveryInput = {
-    vertical, partnerId: rollbackPartnerId, grossMinor: 100_000n,
-    operationId: rollbackOperationId, monthlyGmvMinor: 100_000n,
-  };
-  const recovered = await recordPartnerEconomics(recoveryInput);
-  const recoveredRetry = await recordPartnerEconomics(recoveryInput);
+  const rolledBackPayment = await prisma.payment.findUnique({ where: { id: rollbackPayment.id } });
+  assert(rolledBackPayment?.status === 'pending', 'payment claim must roll back together with the partner journal');
+  const recovered = await prisma.$transaction(async (tx) => {
+    const claimed = await tx.payment.updateMany({
+      where: { id: rollbackPayment.id, status: 'pending' },
+      data: { status: 'paid' },
+    });
+    assert(claimed.count === 1, 'payment must be claimable again after the failed transaction');
+    return recordPartnerEconomics(rollbackInput, tx);
+  });
+  const recoveredRetry = await recordPartnerEconomics(rollbackInput);
   assert(recovered.id === recoveredRetry.id, 'retry after a rolled-back posting must recover exactly one committed operation');
   assert(await prisma.transaction.count({
     where: { type: 'partner_economics', refType: vertical, refId: rollbackOperationId },
@@ -141,9 +167,28 @@ async function run(): Promise<void> {
   // Distinct refund keys must still serialize cumulative allocation against
   // the same original operation; the combined amount may never exceed gross.
   const refundSourceOperationId = `refund-source-${runId}`;
+  const refundSourcePayment = await prisma.payment.create({
+    data: {
+      provider: 'kaspi_qr',
+      externalId: `RB035-REFUND-SOURCE-${runId}`,
+      amount: 100_000n,
+      status: 'pending',
+      refType: 'medical_lab_order',
+      refId: refundSourceOperationId,
+      domain: 'medical_lab',
+      sellerType: 'LABORATORY',
+      sellerId: refundPartnerId,
+      meta: { acceptance: 'RB-035 refund source fixture' },
+    },
+  });
+  const refundSourceClaim = await prisma.payment.updateMany({
+    where: { id: refundSourcePayment.id, status: 'pending' },
+    data: { status: 'paid' },
+  });
+  assert(refundSourceClaim.count === 1, 'refund source payment must be confirmed before partner posting');
   await recordPartnerEconomics({
     vertical, partnerId: refundPartnerId, grossMinor: 100_000n,
-    operationId: refundSourceOperationId, monthlyGmvMinor: 100_000n,
+    operationId: refundSourceOperationId, paymentId: refundSourcePayment.id, monthlyGmvMinor: 100_000n,
   });
   const refundInputs = [1, 2].map((index) => ({
     vertical,
@@ -175,6 +220,14 @@ async function run(): Promise<void> {
   });
   const totalRefundMinor = refundRows.reduce((sum, row) => sum + row.amount, 0n);
   assert(refundRows.length === 2 && totalRefundMinor === 61_001n, 'refund retries must not duplicate money movement');
+  const refundReconciliation = await reconcilePartnerFinance({
+    vertical,
+    partnerId: refundPartnerId,
+    from: new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)),
+    to: new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 1)),
+  });
+  assert(refundReconciliation.checkedPayments === 1 && refundReconciliation.discrepancyCount === 0,
+    'partial refunds must reconcile against the original paid receipt and correctly routed reversal entries');
 
   // Payout availability must be funded by an actual settled gateway receipt,
   // not by an artificial positive wallet balance. This keeps the test on the
