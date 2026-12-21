@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, AlertTriangle, ArrowRight, BriefcaseBusiness, CheckCircle2, Clock3, FlaskConical, History, Inbox, PackageCheck, RefreshCw, ShieldCheck, Truck, Users, Wallet, Wrench } from 'lucide-react';
@@ -410,15 +410,20 @@ export default function DentalLabPlatform() {
     'orthodontic_technician',
   ));
   const [payoutAmount, setPayoutAmount] = useState('');
-  useEffect(() => { setPayoutAmount(''); setExpandedStages({}); }, [workspaceCacheScope]);
+  const payoutRequestKey = useRef<string | null>(null);
+  useEffect(() => { payoutRequestKey.current = null; setPayoutAmount(''); setExpandedStages({}); }, [workspaceCacheScope]);
   const payoutAmountMinor = payoutAmountToMinor(payoutAmount);
   const invoiceMutation = useMutation({
     mutationFn: (id: string) => issueLabPlatformInvoice(id),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['lab-platform', workspaceCacheScope] }); },
   });
   const payoutMutation = useMutation({
-    mutationFn: () => requestLabPlatformPayout(payoutAmount.trim()),
+    mutationFn: () => {
+      const idempotencyKey = payoutRequestKey.current ?? (payoutRequestKey.current = crypto.randomUUID());
+      return requestLabPlatformPayout(payoutAmount.trim(), idempotencyKey);
+    },
     onSuccess: () => {
+      payoutRequestKey.current = null;
       setPayoutAmount('');
       qc.invalidateQueries({ queryKey: ['lab-platform', workspaceCacheScope, 'finance'] });
     },
@@ -671,7 +676,7 @@ export default function DentalLabPlatform() {
                   <Card padding="md" className="space-y-3">
                     <div><h3 className="text-sm font-semibold text-txt-primary">Запрос выплаты</h3><p className="mt-1 text-xs text-txt-muted">Сумма резервируется на время рассмотрения. Проводка выполняется только после статуса «Выплачена».</p></div>
                     <label className="block space-y-1 text-xs text-txt-secondary">Сумма, ₸
-                      <input type="number" min="0.01" step="0.01" value={payoutAmount} onChange={(event) => setPayoutAmount(event.target.value)} placeholder="Например, 50000" className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
+                      <input type="number" min="0.01" step="0.01" value={payoutAmount} onChange={(event) => { payoutRequestKey.current = null; setPayoutAmount(event.target.value); }} placeholder="Например, 50000" className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
                     </label>
                     {payoutMutation.isError && <p className="text-xs text-error">{payoutMutation.error instanceof Error ? payoutMutation.error.message : 'Не удалось создать заявку'}</p>}
                     <Button size="sm" className="w-full" loading={payoutMutation.isPending} disabled={payoutMutation.isPending || payoutAmountMinor === null || payoutAmountMinor <= 0n || payoutAmountMinor > BigInt(finance.data.availableBalanceMinor ?? '0')} onClick={() => payoutMutation.mutate()}>Запросить выплату</Button>
