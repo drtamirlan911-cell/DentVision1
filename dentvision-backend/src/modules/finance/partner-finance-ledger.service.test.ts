@@ -155,6 +155,77 @@ describe('partner finance reconciliation', () => {
     expect(result.discrepancies).toEqual([]);
   });
 
+  it('flags a balanced sale whose credits are routed to the wrong partner/platform wallets', async () => {
+    prismaMock.transaction.findMany.mockResolvedValue([{
+      id: 'sale-misrouted',
+      type: 'partner_economics',
+      amount: 10000n,
+      refType: 'MEDICAL_ANALYSIS',
+      refId: 'order-misrouted',
+      meta: { partnerId: 'lab-1', vertical: 'MEDICAL_ANALYSIS', commissionMinor: '1000', partnerRevenueMinor: '9000' },
+      ledgerEntries: [
+        { direction: 'debit', amount: 10000n, wallet: { ownerType: 'GATEWAY', ownerId: 'system' } },
+        { direction: 'credit', amount: 9000n, wallet: { ownerType: 'PARTNER', ownerId: 'lab-other' } },
+        { direction: 'credit', amount: 1000n, wallet: { ownerType: 'PARTNER', ownerId: 'lab-1' } },
+      ],
+    }]);
+    prismaMock.payment.findMany.mockResolvedValue([]);
+    prismaMock.payout.findMany.mockResolvedValue([]);
+
+    const result = await reconcilePartnerFinance({
+      vertical: 'MEDICAL_ANALYSIS',
+      partnerId: 'lab-1',
+      from: new Date('2026-11-01T00:00:00.000Z'),
+      to: new Date('2026-12-01T00:00:00.000Z'),
+    }, prismaMock as never);
+
+    expect(result.discrepancies).toContainEqual(expect.objectContaining({
+      code: 'ECONOMICS_LEDGER_ROUTING_MISMATCH',
+      transactionId: 'sale-misrouted',
+    }));
+  });
+
+  it('flags a balanced refund whose reversals are routed to the wrong wallets', async () => {
+    prismaMock.transaction.findMany.mockImplementation(async ({ where }: any) => {
+      if (where?.id?.in) {
+        return [{ id: 'sale-source', refId: 'order-1', meta: { partnerId: 'lab-1' } }];
+      }
+      return [{
+        id: 'refund-misrouted',
+        type: 'partner_refund',
+        amount: 1000n,
+        refType: 'MEDICAL_ANALYSIS',
+        refId: 'order-1',
+        meta: {
+          partnerId: 'lab-1',
+          vertical: 'MEDICAL_ANALYSIS',
+          originalTransactionId: 'sale-source',
+          commissionReversalMinor: '100',
+          partnerRevenueReversalMinor: '900',
+        },
+        ledgerEntries: [
+          { direction: 'debit', amount: 900n, wallet: { ownerType: 'PARTNER', ownerId: 'lab-other' } },
+          { direction: 'debit', amount: 100n, wallet: { ownerType: 'PLATFORM', ownerId: 'system' } },
+          { direction: 'credit', amount: 1000n, wallet: { ownerType: 'GATEWAY', ownerId: 'system' } },
+        ],
+      }];
+    });
+    prismaMock.payment.findMany.mockResolvedValue([]);
+    prismaMock.payout.findMany.mockResolvedValue([]);
+
+    const result = await reconcilePartnerFinance({
+      vertical: 'MEDICAL_ANALYSIS',
+      partnerId: 'lab-1',
+      from: new Date('2026-11-01T00:00:00.000Z'),
+      to: new Date('2026-12-01T00:00:00.000Z'),
+    }, prismaMock as never);
+
+    expect(result.discrepancies).toContainEqual(expect.objectContaining({
+      code: 'REFUND_LEDGER_ROUTING_MISMATCH',
+      transactionId: 'refund-misrouted',
+    }));
+  });
+
   it('flags paid payout requests that have no corresponding payout ledger transaction', async () => {
     prismaMock.transaction.findMany.mockResolvedValue([]);
     prismaMock.payout.findMany.mockResolvedValue([
