@@ -593,6 +593,21 @@ export async function closePartnerFinancePeriod(input: ClosePartnerFinancePeriod
       },
     });
     if (existing) return existing;
+    if (input.branchId) {
+      const organizationClose = await tx.partnerFinancePeriodClose.findFirst({
+        where: {
+          vertical: input.vertical,
+          partnerId: input.partnerId,
+          scopeKey: 'ORG',
+          periodStart: input.periodStart,
+          periodEnd: input.periodEnd,
+        },
+        select: { id: true },
+      });
+      if (organizationClose) {
+        throw new PartnerFinanceError('PERIOD_CLOSED', 'Организационный период уже закрыт; филиальное закрытие задним числом запрещено');
+      }
+    }
 
     const rows = await getPartnerFinanceLedgerRows({
       vertical: input.vertical, partnerId: input.partnerId, branchId: input.branchId,
