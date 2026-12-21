@@ -1,4 +1,5 @@
 import prisma from '../../lib/prisma.js';
+import { parseTengeToMinor } from '../../lib/money.js';
 
 export type PartnerReferralAssignmentInput = {
   clinicId: string;
@@ -18,6 +19,9 @@ export type PartnerReferralAssignmentResult =
       partnerConnectionId: string;
       partnerWorkLocationId: string;
       partnerServiceMappingId: string;
+      partnerAgreementId: string | null;
+      partnerAgreementVersion: number | null;
+      partnerPriceMinorSnapshot: string | null;
       clinicOrganizationId: string;
       partnerOrganizationId: string;
       serviceVertical: string;
@@ -153,8 +157,8 @@ export async function validatePartnerReferralAssignment(
             hostBranch: { select: { id: true, active: true, organizationId: true } },
           },
         },
-        diagnosticStudy: { select: { id: true, name: true, category: true, active: true, centerId: true } },
-        laboratoryTest: { select: { id: true, name: true, category: true, active: true, labId: true } },
+        diagnosticStudy: { select: { id: true, name: true, category: true, active: true, centerId: true, price: true } },
+        laboratoryTest: { select: { id: true, name: true, category: true, active: true, labId: true, price: true } },
       },
       take: 500,
     });
@@ -275,11 +279,41 @@ export async function validatePartnerReferralAssignment(
     return { ok: false, status: 403, code: 'PARTNER_CONNECTION_SCOPE_DENIED', error: 'Выбранный филиал клиники, рабочая точка или услуга не входят в согласованную область сотрудничества' };
   }
 
+  const activeAgreement = await prisma.partnerAgreement.findFirst({
+    where: { connectionId: connection.id, status: 'ACTIVE' },
+    orderBy: { version: 'desc' },
+    select: { id: true, version: true, terms: true },
+  });
+  const agreementTerms = activeAgreement?.terms && typeof activeAgreement.terms === 'object' && !Array.isArray(activeAgreement.terms)
+    ? activeAgreement.terms as Record<string, unknown>
+    : {};
+  const agreementOverrides = agreementTerms.servicePriceOverrides && typeof agreementTerms.servicePriceOverrides === 'object'
+    && !Array.isArray(agreementTerms.servicePriceOverrides)
+    ? agreementTerms.servicePriceOverrides as Record<string, unknown>
+    : {};
+  const agreementPriceRaw = agreementOverrides[String(service.id)];
+  let partnerPriceMinorSnapshot: string | null = null;
+  if (typeof agreementPriceRaw === 'string' && /^\\d{1,15}$/.test(agreementPriceRaw)) {
+    partnerPriceMinorSnapshot = BigInt(agreementPriceRaw).toString();
+  } else if (mapping.priceMinorOverride != null) {
+    partnerPriceMinorSnapshot = String(mapping.priceMinorOverride);
+  } else {
+    try {
+      const basePrice = (service as { price?: unknown }).price;
+      if (basePrice != null) partnerPriceMinorSnapshot = parseTengeToMinor(String(basePrice)).toString();
+    } catch {
+      partnerPriceMinorSnapshot = null;
+    }
+  }
+
   return {
     ok: true,
     partnerConnectionId: connection.id,
     partnerWorkLocationId: location.id,
     partnerServiceMappingId: mapping.id,
+    partnerAgreementId: activeAgreement?.id || null,
+    partnerAgreementVersion: activeAgreement?.version || null,
+    partnerPriceMinorSnapshot,
     clinicOrganizationId: clinicOrganization.id,
     partnerOrganizationId: partnerOrganization.id,
     serviceVertical: mapping.vertical,
