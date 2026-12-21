@@ -229,19 +229,57 @@ describe('the same money cannot be requested twice', () => {
 });
 
 describe('concurrent payout protection', () => {
-  it('locks the wallet before calculating available balance', async () => {
+  it('locks the owner wallet before initialization and reserves funds before reading availability', async () => {
     walletHolding(100_000n);
     await requestPayout({ ownerType: 'LECTURER', ownerId: 'lect-1', amountMinor: 50_000n });
-    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
-    expect(String(tx.$executeRaw.mock.calls[0][1])).toContain('wallet-funds:');
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(2);
+    expect(String(tx.$executeRaw.mock.calls[0][1])).toContain('dentvision.partner-wallet:LECTURER:lect-1:KZT');
+    expect(String(tx.$executeRaw.mock.calls[1][1])).toContain('wallet-funds:');
+    expect(tx.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(tx.wallet.findUnique.mock.invocationCallOrder[0]);
   });
 
-  it('locks the payout before reading its current status', async () => {
+  it('uses the shared GATEWAY → owner → PLATFORM → funds lock order for payout execution', async () => {
     payoutAtForConcurrency('approved');
     await transitionPayout('p1', 'paid');
-    expect(tx.$executeRaw).toHaveBeenCalledTimes(2);
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(5);
     expect(String(tx.$executeRaw.mock.calls[0][1])).toContain('payout-transition:');
-    expect(String(tx.$executeRaw.mock.calls[1][1])).toContain('wallet-funds:');
+    expect(String(tx.$executeRaw.mock.calls[1][1])).toContain('dentvision.partner-wallet:GATEWAY:system:KZT');
+    expect(String(tx.$executeRaw.mock.calls[2][1])).toContain('dentvision.partner-wallet:LECTURER:lect-1:KZT');
+    expect(String(tx.$executeRaw.mock.calls[3][1])).toContain('dentvision.partner-wallet:PLATFORM:system:KZT');
+    expect(String(tx.$executeRaw.mock.calls[4][1])).toContain('wallet-funds:');
+  });
+
+  it('returns an existing payout for an exact Idempotency-Key retry', async () => {
+    const existing = {
+      id: 'payout-existing',
+      amount: 50_000n,
+      wallet: { ownerType: 'PARTNER', ownerId: 'lab-1', currency: 'KZT' },
+    };
+    tx.payout.findUnique.mockResolvedValue(existing);
+    const result = await requestPayout({
+      ownerType: 'PARTNER',
+      ownerId: 'lab-1',
+      amountMinor: 50_000n,
+      idempotencyKey: 'rb035-request-key-001',
+    });
+    expect(result).toBe(existing);
+    expect(tx.payout.create).not.toHaveBeenCalled();
+    expect(tx.wallet.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('rejects an Idempotency-Key reused for a different payout amount', async () => {
+    tx.payout.findUnique.mockResolvedValue({
+      id: 'payout-existing',
+      amount: 50_000n,
+      wallet: { ownerType: 'PARTNER', ownerId: 'lab-1', currency: 'KZT' },
+    });
+    await expect(requestPayout({
+      ownerType: 'PARTNER',
+      ownerId: 'lab-1',
+      amountMinor: 60_000n,
+      idempotencyKey: 'rb035-request-key-001',
+    })).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+    expect(tx.payout.create).not.toHaveBeenCalled();
   });
 
   function payoutAtForConcurrency(status: string) {
