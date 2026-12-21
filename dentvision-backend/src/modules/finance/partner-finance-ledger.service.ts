@@ -391,7 +391,7 @@ export async function reconcilePartnerFinance(
   const refundSources = refundSourceIds.length
     ? await db.transaction.findMany({
         where: { id: { in: refundSourceIds }, type: 'partner_economics', refType: input.vertical },
-        select: { id: true, meta: true, refId: true },
+        select: { id: true, amount: true, status: true, currency: true, meta: true, refId: true },
       })
     : [];
   const refundSourcesById = new Map(refundSources.map((row) => [row.id, row]));
@@ -444,6 +444,11 @@ export async function reconcilePartnerFinance(
     : [];
   const payoutTransactionById = new Map(payoutTransactions.map((row) => [row.refId, row]));
   const discrepancies: Array<{ transactionId: string; code: string; message: string }> = [];
+  const refundTotalsBySource = new Map<string, {
+    amount: bigint;
+    commission: bigint;
+    partnerNet: bigint;
+  }>();
 
   for (const row of rows) {
     const meta = asMeta(row.meta);
@@ -454,6 +459,12 @@ export async function reconcilePartnerFinance(
     const creditTotal = credits.reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
     if (debitTotal !== BigInt(row.amount) || creditTotal !== BigInt(row.amount)) {
       discrepancies.push({ transactionId: row.id, code: 'UNBALANCED_LEDGER', message: 'Дебет и кредит не равны сумме операции' });
+    }
+    if (row.status !== 'completed' || row.currency !== 'KZT') {
+      discrepancies.push({ transactionId: row.id, code: 'TRANSACTION_STATE_OR_CURRENCY_MISMATCH', message: 'Финансовая запись должна быть завершена и выражена в KZT' });
+    }
+    if (meta.partnerId !== input.partnerId || meta.vertical !== input.vertical || meta.operationId !== row.refId) {
+      discrepancies.push({ transactionId: row.id, code: 'TRANSACTION_METADATA_MISMATCH', message: 'Метаданные финансовой записи не совпадают с партнёром, вертикалью или исходной операцией' });
     }
     // A balanced journal is not sufficient: every side must reach the
     // intended owner wallet. Otherwise money can be routed to the wrong
@@ -490,7 +501,9 @@ export async function reconcilePartnerFinance(
         discrepancies.push({ transactionId: row.id, code: 'ECONOMICS_SPLIT_MISMATCH', message: 'Комиссия и доля партнёра не сходятся с оборотом или повреждён снимок' });
       }
       const paymentId = typeof meta.paymentId === 'string' ? meta.paymentId : null;
-      if (paymentId) {
+      if (!paymentId) {
+        discrepancies.push({ transactionId: row.id, code: 'SOURCE_PAYMENT_REFERENCE_MISSING', message: 'Начисление не содержит ссылку на подтверждённый исходный платёж' });
+      } else {
         const payment = paymentsById.get(paymentId);
         if (!payment) discrepancies.push({ transactionId: row.id, code: 'SOURCE_PAYMENT_MISSING', message: 'Связанный платёж не найден' });
         else {
@@ -515,8 +528,29 @@ export async function reconcilePartnerFinance(
         const sourceMeta = asMeta(source?.meta);
         if (!source) {
           discrepancies.push({ transactionId: row.id, code: 'REFUND_SOURCE_NOT_FOUND', message: 'Исходная операция возврата не найдена' });
-        } else if (sourceMeta.partnerId !== input.partnerId || source.refId !== row.refId) {
-          discrepancies.push({ transactionId: row.id, code: 'REFUND_SOURCE_PARTNER_MISMATCH', message: 'Возврат ссылается на операцию другого партнёра или заказа' });
+        } else {
+          const sourceCommission = tryReadMinor(sourceMeta.commissionMinor);
+          const sourcePartnerNet = tryReadMinor(sourceMeta.partnerRevenueMinor);
+          const originalPaymentId = typeof sourceMeta.paymentId === 'string' ? sourceMeta.paymentId : null;
+          if (sourceMeta.partnerId !== input.partnerId || source.refId !== row.refId
+            || source.status !== 'completed' || source.currency !== 'KZT'
+            || sourceMeta.vertical !== input.vertical || sourceMeta.operationId !== row.refId) {
+            discrepancies.push({ transactionId: row.id, code: 'REFUND_SOURCE_PARTNER_MISMATCH', message: 'Возврат ссылается на операцию другого партнёра, заказа или неподтверждённую запись' });
+          }
+          if (!originalPaymentId || asMeta(row.meta).originalPaymentId !== originalPaymentId) {
+            discrepancies.push({ transactionId: row.id, code: 'REFUND_SOURCE_PAYMENT_MISMATCH', message: 'Возврат не связан с тем же исходным подтверждённым платежом' });
+          }
+          const refundGross = tryReadMinor(meta.refundGrossMinor);
+          if (refundGross === null || refundGross !== BigInt(row.amount)) {
+            discrepancies.push({ transactionId: row.id, code: 'REFUND_AMOUNT_SNAPSHOT_MISMATCH', message: 'Сумма возврата в бухгалтерской записи не совпадает с её снимком' });
+          }
+          if (sourceCommission !== null && sourcePartnerNet !== null) {
+            const total = refundTotalsBySource.get(originalId) ?? { amount: 0n, commission: 0n, partnerNet: 0n };
+            total.amount += BigInt(row.amount);
+            total.commission += tryReadMinor(meta.commissionReversalMinor) ?? 0n;
+            total.partnerNet += tryReadMinor(meta.partnerRevenueReversalMinor) ?? 0n;
+            refundTotalsBySource.set(originalId, total);
+          }
         }
       }
       const commission = tryReadMinor(meta.commissionReversalMinor);
@@ -526,6 +560,25 @@ export async function reconcilePartnerFinance(
       }
     }
   }
+
+  for (const [sourceId, totals] of refundTotalsBySource) {
+    const source = refundSourcesById.get(sourceId);
+    const sourceMeta = asMeta(source?.meta);
+    const sourceGross = source ? BigInt(source.amount) : 0n;
+    const sourceCommission = tryReadMinor(sourceMeta.commissionMinor) ?? 0n;
+    const sourcePartnerNet = tryReadMinor(sourceMeta.partnerRevenueMinor) ?? 0n;
+    if (totals.amount > sourceGross
+      || totals.commission > sourceCommission
+      || totals.partnerNet > sourcePartnerNet
+      || totals.commission + totals.partnerNet !== totals.amount) {
+      discrepancies.push({
+        transactionId: sourceId,
+        code: 'REFUND_CUMULATIVE_LIMIT_EXCEEDED',
+        message: 'Накопленные возвраты превышают исходный оборот или его комиссионную/партнёрскую доли',
+      });
+    }
+  }
+
   let payoutMinor = 0n;
   const checkedPayouts = payoutRows.length;
   for (const payout of payoutRows) {
@@ -548,7 +601,9 @@ export async function reconcilePartnerFinance(
       .reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
     const gatewayCredit = credits.filter((entry) => entry.wallet.ownerType === 'GATEWAY' && entry.wallet.ownerId === 'system')
       .reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
-    if (debitTotal !== BigInt(transaction.amount) || creditTotal !== BigInt(transaction.amount)
+    if (transaction.status !== 'completed' || transaction.currency !== 'KZT'
+      || transaction.ledgerEntries.length !== 2 || debits.length !== 1 || credits.length !== 1
+      || debitTotal !== BigInt(transaction.amount) || creditTotal !== BigInt(transaction.amount)
       || partnerDebit !== expected || gatewayCredit !== expected) {
       discrepancies.push({ transactionId: transaction.id, code: 'PAYOUT_LEDGER_UNBALANCED', message: 'Дебет кошелька партнёра и кредит шлюза не сходятся с суммой выплаты' });
     }
