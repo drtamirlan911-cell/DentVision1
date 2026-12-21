@@ -88,6 +88,7 @@ export const CORS_METHODS = ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'O
 
 export const CORS_HEADERS = [
   'Content-Type',
+  'Idempotency-Key',
   'Authorization',
   'X-Platform-Ops-Key',
   'X-Cron-Secret',
