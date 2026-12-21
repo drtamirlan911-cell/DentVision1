@@ -966,33 +966,55 @@ labPlatformRouter.get('/finance', async (req: AuthRequest, res) => {
     if (!membership || !canLabReadFinance(membership.role) || !hasLabPermission(membership, 'billing.read')) {
       return res.status(403).json({ ok: false, error: 'Финансовая аналитика доступна только при эффективном праве billing.read в активной лаборатории' } satisfies ApiResponse);
     }
-    const wallet = await getOrCreateWallet('PARTNER', membership.labId);
-    const [available, payouts, economics, paidDirectOrders, directOrderPayments, paidDirectOrderCount, directOrderPaymentCount] = await Promise.all([
-      availableBalanceMinor(wallet.id),
-      prisma.payout.findMany({
+    const scope = await resolveDentalLabFinanceScope(req, membership, req.query.branchId);
+    if (!scope) return res.status(403).json({ ok: false, error: 'Для финансового кабинета выберите доступный филиал' } satisfies ApiResponse);
+    const wallet = scope.kind === 'organization' ? await getOrCreateWallet('PARTNER', membership.labId) : null;
+    const directOrderWhere = {
+      labId: membership.labId,
+      paymentStatus: 'paid',
+      ...(scope.branchId ? { branchId: scope.branchId } : {}),
+    };
+    const [available, payouts, economics, paidDirectOrders, paidDirectOrderCount] = await Promise.all([
+      wallet ? availableBalanceMinor(wallet.id) : Promise.resolve(null),
+      wallet ? prisma.payout.findMany({
         where: { walletId: wallet.id },
         select: { id: true, amount: true, status: true, createdAt: true, updatedAt: true },
         orderBy: { createdAt: 'desc' },
         take: 30,
+      }) : Promise.resolve([]),
+      getPartnerEconomicsTransparency({
+        vertical: 'DENTAL_LAB',
+        partnerId: membership.labId,
+        ...(scope.branchId ? { branchId: scope.branchId } : {}),
       }),
-      getPartnerEconomicsTransparency({ vertical: 'DENTAL_LAB', partnerId: membership.labId }),
       prisma.dentalLabDirectOrder.findMany({
-        where: { labId: membership.labId, paymentStatus: 'paid' },
-        select: { id: true, acceptedAmountMinor: true },
+        where: directOrderWhere,
+        select: { id: true, acceptedAmountMinor: true, branchId: true },
         orderBy: { acceptedAt: 'desc' },
         take: 1001,
       }),
-      prisma.payment.findMany({
-        where: { domain: 'dental_lab', sellerType: 'PARTNER', sellerId: membership.labId,
-          refType: 'dental_lab_direct_order', status: 'paid' },
-        select: { id: true, refId: true, provider: true, amount: true, createdAt: true },
-        orderBy: { createdAt: 'desc' },
-        take: 1001,
-      }),
-      prisma.dentalLabDirectOrder.count({ where: { labId: membership.labId, paymentStatus: 'paid' } }),
-      prisma.payment.count({ where: { domain: 'dental_lab', sellerType: 'PARTNER', sellerId: membership.labId,
-        refType: 'dental_lab_direct_order', status: 'paid' } }),
+      prisma.dentalLabDirectOrder.count({ where: directOrderWhere }),
     ]);
+    const directOrderIds = paidDirectOrders.slice(0, 1000).map((order) => order.id);
+    const directOrderPaymentWhere = {
+      domain: 'dental_lab',
+      sellerType: 'PARTNER',
+      sellerId: membership.labId,
+      refType: 'dental_lab_direct_order',
+      status: 'paid',
+      refId: { in: directOrderIds },
+    };
+    const [directOrderPayments, directOrderPaymentCount] = directOrderIds.length
+      ? await Promise.all([
+          prisma.payment.findMany({
+            where: directOrderPaymentWhere,
+            select: { id: true, refId: true, provider: true, amount: true, createdAt: true },
+            orderBy: { createdAt: 'desc' },
+            take: 1001,
+          }),
+          prisma.payment.count({ where: directOrderPaymentWhere }),
+        ])
+      : [[], 0];
     const directOrderCashReconciliation = reconcileDentalLabDirectOrderPayments(
       paidDirectOrders.slice(0, 1000),
       directOrderPayments.slice(0, 1000),
@@ -1000,9 +1022,12 @@ labPlatformRouter.get('/finance', async (req: AuthRequest, res) => {
     return res.json({
       ok: true,
       data: serializeBigInt({
+        scope,
         wallet,
         availableBalanceMinor: available,
-        canRequestPayout: canLabManageFinance(membership.role) && hasLabPermission(membership, 'billing.manage'),
+        canRequestPayout: scope.kind === 'organization'
+          && canLabManageFinance(membership.role)
+          && hasLabPermission(membership, 'billing.manage'),
         payouts,
         directOrderCashRegister: {
           ...directOrderCashReconciliation,
