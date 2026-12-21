@@ -503,6 +503,7 @@ function collectMountedRoutes(
     dynamicPath: route.dynamicPath,
     clientStatus: 'NO_CLIENT_CONTRACT_MATCH' as const,
     clientMethods: [],
+    clientFiles: [],
   }));
 
   for (const nested of registry.nestedMounts(router.filePath, router.routerName)) {
