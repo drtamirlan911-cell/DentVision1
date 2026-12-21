@@ -1,5 +1,4 @@
 import { Router } from 'express';
-import type { Request } from 'express';
 import prisma from '../../lib/prisma.js';
 import { authenticate } from '../../middleware/auth.js';
 import { requirePlatformOps } from '../../middleware/platformOps.js';
@@ -171,14 +170,18 @@ partnerNetworkRouter.get('/directory', async (req: AuthRequest, res) => {
       },
       include: {
         organization: { select: { id: true, name: true, type: true, logo: true, settings: true } },
-        hostOrganization: { select: { name: true } },
-        hostBranch: { select: { name: true } },
+        hostOrganization: { select: { name: true, archivedAt: true } },
+        hostBranch: { select: { name: true, active: true } },
       },
       orderBy: [{ city: 'asc' }, { name: 'asc' }],
       take: DIRECTORY_TAKE,
     });
 
-    let results = rows.map((row) => {
+    let results = rows
+      .filter((row) => canPublishPartnerWorkLocation(row)
+        && (row.locationType !== 'HOSTED_AT_CLINIC' || Boolean(row.hostOrganization && !row.hostOrganization.archivedAt))
+        && (!row.hostBranchId || Boolean(row.hostBranch?.active)))
+      .map((row) => {
       const distance = latitude !== null && longitude !== null && row.latitude !== null && row.longitude !== null
         ? haversineDistanceKm(
             { latitude, longitude },
@@ -258,7 +261,7 @@ partnerNetworkRouter.post('/locations', async (req: AuthRequest, res) => {
     const input = parsed.data;
     if (input.locationType === 'OWN_BRANCH') {
       const branch = await prisma.branch.findFirst({
-        where: { id: input.branchId, organizationId, active: true },
+        where: { id: String(input.branchId), organizationId, active: true },
         select: { id: true },
       });
       if (!branch) return res.status(400).json({ ok: false, error: 'Выберите действующий филиал этой организации' } satisfies ApiResponse);
