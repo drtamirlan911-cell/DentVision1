@@ -45,9 +45,11 @@ interface CashRegisterData {
 function formatMinor(value: string | number | bigint | null | undefined): string {
   let amount: bigint;
   try { amount = BigInt(String(value ?? '0')); } catch { amount = 0n; }
-  const whole = (amount / 100n).toLocaleString('ru-RU');
-  const fraction = String(amount % 100n).padStart(2, '0').replace(/0+$/, '');
-  return `${whole}${fraction ? `,${fraction}` : ''} ₸`;
+  const negative = amount < 0n;
+  const absolute = negative ? -amount : amount;
+  const whole = (absolute / 100n).toLocaleString('ru-RU');
+  const fraction = String(absolute % 100n).padStart(2, '0').replace(/0+$/, '');
+  return `${negative ? '-' : ''}${whole}${fraction ? `,${fraction}` : ''} ₸`;
 }
 
 function formatDate(value: string): string {
