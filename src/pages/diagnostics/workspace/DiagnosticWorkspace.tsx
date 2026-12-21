@@ -430,7 +430,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
                     title="Финансовая модель диагностического центра"
                     canManage={canManageBilling}
                     branchId={canReadOrganizationFinance ? undefined : String((activeWorkspace as any)?.branchId || '') || undefined}
-                    loadLedger={(branchId) => api.getDiagnosticsCenterFinanceLedger(orgId, { branchId: branchId || undefined })}
+                    loadLedger={(branchId, period) => api.getDiagnosticsCenterFinanceLedger(orgId, { ...period, branchId: branchId || undefined })}
                     loadPeriodCloses={(branchId) => api.getDiagnosticsCenterFinancePeriodCloses(orgId, branchId || undefined)}
                     recordRefund={(payload) => api.recordDiagnosticsCenterFinanceRefund(orgId, payload)}
                     closePeriod={(payload) => api.closeDiagnosticsCenterFinancePeriod(orgId, payload)}
