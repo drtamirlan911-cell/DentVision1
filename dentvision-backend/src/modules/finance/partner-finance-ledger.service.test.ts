@@ -134,7 +134,7 @@ describe('partner finance reconciliation', () => {
       { id: 'payment-1', amount: 10000n, status: 'paid', sellerId: 'lab-1', createdAt },
     ]);
     prismaMock.payout.findMany.mockResolvedValue([
-      { id: 'payout-1', amount: 3000n, updatedAt: createdAt },
+      { id: 'payout-1', amount: 3000n, status: 'paid', updatedAt: createdAt },
     ]);
 
     const result = await reconcilePartnerFinance({
