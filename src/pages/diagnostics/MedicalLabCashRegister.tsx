@@ -31,13 +31,6 @@ function providerLabel(provider: string): string {
   return provider || 'Другой провайдер';
 }
 
-function providerMethod(provider: string): 'cash' | 'card' | 'other' {
-  const value = String(provider || '').toLowerCase();
-  if (value === 'cash') return 'cash';
-  if (value === 'card') return 'card';
-  return 'other';
-}
-
 export function MedicalLabCashRegister({ cacheScope }: Props) {
   const query = useQuery({
     queryKey: ['medical-lab-cash-register', cacheScope],
