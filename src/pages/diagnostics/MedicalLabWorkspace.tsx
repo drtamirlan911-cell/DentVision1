@@ -14,6 +14,7 @@ import { useAuth } from '@/store/auth.store';
 import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail';
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling';
 import { MedicalLabCashRegister } from './MedicalLabCashRegister';
+import { PartnerCashRegister } from './workspace/PartnerCashRegister';
 import { PartnerFinanceControls } from './PartnerFinanceControls';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
@@ -51,6 +52,8 @@ export default function MedicalLabWorkspace() {
     .toLowerCase().split(',').map((value) => value.trim()).filter(Boolean);
   const queryClient = useQueryClient();
   const billingOrganizationId = String(activeWorkspace?.organizationId || '');
+  // LABORATORY scopeId is the original Laboratory entity ID; organizationId is the canonical IAM ID.
+  const laboratoryEntityId = String(activeWorkspace?.scopeId || '');
   const workspaceRoleScope = String(activeWorkspace?.roleKey || activeWorkspace?.role || '');
   const workspaceCacheScope = buildMedicalLabWorkspaceCacheScope(
     user?.id,
@@ -1022,6 +1025,7 @@ export default function MedicalLabWorkspace() {
             icon={<Wallet size={20} />}
           />
           <MedicalLabCashRegister cacheScope={workspaceCacheScope} />
+          {laboratoryEntityId && <PartnerCashRegister kind="LAB" organizationId={laboratoryEntityId} />}
           <PartnerFinanceControls
             cacheKey={`medical-lab:${workspaceCacheScope}`}
             title="Возвраты, сверка ledger и закрытие периодов"
