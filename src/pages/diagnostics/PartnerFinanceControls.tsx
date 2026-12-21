@@ -79,8 +79,8 @@ interface Props {
   cacheKey: string;
   title: string;
   canManage: boolean;
-  loadLedger: () => Promise<PartnerFinanceLedgerData>;
-  loadPeriodCloses: () => Promise<PartnerFinanceClose[]>;
+  loadLedger: (branchId?: string | null) => Promise<PartnerFinanceLedgerData>;
+  loadPeriodCloses: (branchId?: string | null) => Promise<PartnerFinanceClose[]>;
   recordRefund: (payload: PartnerFinanceRefundPayload) => Promise<unknown>;
   closePeriod: (payload: PartnerFinancePeriodPayload) => Promise<PartnerFinanceClose>;
   branchId?: string | null;
@@ -139,23 +139,25 @@ export function PartnerFinanceControls({
   const queryClient = useQueryClient();
   const toast = useToast();
   const [periodMonth, setPeriodMonth] = useState(previousMonthValue);
+  const [selectedBranchId, setSelectedBranchId] = useState<string>('');
   const [refundOperation, setRefundOperation] = useState<PartnerFinanceRecord | null>(null);
   const [refundAmount, setRefundAmount] = useState('');
   const [refundReason, setRefundReason] = useState('');
   const [externalReference, setExternalReference] = useState('');
 
+  const requestedBranchId = branchId || selectedBranchId || undefined;
   const ledgerQuery = useQuery({
-    queryKey: ['partner-finance-ledger', cacheKey, branchId || 'all'],
-    queryFn: loadLedger,
+    queryKey: ['partner-finance-ledger', cacheKey, requestedBranchId || 'all'],
+    queryFn: () => loadLedger(requestedBranchId),
     refetchInterval: 60_000,
   });
   const closesQuery = useQuery({
-    queryKey: ['partner-finance-period-closes', cacheKey, branchId || 'all'],
-    queryFn: loadPeriodCloses,
+    queryKey: ['partner-finance-period-closes', cacheKey, requestedBranchId || 'all'],
+    queryFn: () => loadPeriodCloses(requestedBranchId),
   });
   const ledger = ledgerQuery.data;
   const closes = closesQuery.data || [];
-  const effectiveBranchId = branchId || ledger?.scope.branchId || null;
+  const effectiveBranchId = branchId || selectedBranchId || ledger?.scope.branchId || null;
   const reconciliation = ledger?.reconciliation;
   const discrepancies = reconciliation?.discrepancies || [];
   const branchRows = ledger?.branchBreakdown || [];
@@ -202,7 +204,7 @@ export function PartnerFinanceControls({
   const closedPeriods = useMemo(() => new Set(
     closes.map((close) => `${new Date(close.periodStart).toISOString().slice(0, 7)}:${close.scopeKey}`),
   ), [closes]);
-  const closeMonthKey = `${periodMonth}:${branchId || 'ORG'}`;
+  const closeMonthKey = `${periodMonth}:${effectiveBranchId || 'ORG'}`;
   const alreadyClosed = closedPeriods.has(closeMonthKey);
 
   if (ledgerQuery.isPending) return <Card padding="lg"><Skeleton className="h-56" /></Card>;
@@ -218,6 +220,18 @@ export function PartnerFinanceControls({
           <p className="mt-1 text-xs text-txt-muted">
             {effectiveBranchId ? 'Филиальный финансовый контекст' : 'Организационный ledger'} · {reconciliation.checkedTransactions} проводок · {reconciliation.checkedPayments} связанных платежей
           </p>
+          {!branchId && branchRows.filter((row) => row.branchId).length > 0 && (
+            <label className="mt-2 inline-flex flex-wrap items-center gap-2 text-xs text-txt-muted">
+              Аналитика:
+              <select value={selectedBranchId} onChange={(event) => setSelectedBranchId(event.target.value)}
+                className="min-h-9 rounded-lg border border-bdr-subtle bg-surface-1 px-2 text-xs text-txt-primary">
+                <option value="">Вся организация</option>
+                {branchRows.filter((row) => row.branchId).map((row) => (
+                  <option key={row.branchId!} value={row.branchId!}>Филиал {row.branchId!.slice(0, 12)}</option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
         <Button size="sm" variant="secondary" onClick={() => {
           ledgerQuery.refetch();
