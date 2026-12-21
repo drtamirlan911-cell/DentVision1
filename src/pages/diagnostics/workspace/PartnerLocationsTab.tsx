@@ -258,8 +258,16 @@ export function PartnerLocationsTab({ organizationId }: { organizationId: string
     queryFn: () => api.getPartnerWorkLocations(organizationId),
     enabled: Boolean(organizationId),
   })
+  const hostClinicsQuery = useQuery({
+    queryKey: ['partner-network', 'clinic-directory', 'host-selector'],
+    queryFn: () => api.searchPartnerClinicDirectory(),
+    enabled: Boolean(organizationId && locationType === 'HOSTED_AT_CLINIC'),
+    staleTime: 30_000,
+  })
 
   const branches = useMemo(() => (branchQuery.data || []).filter((branch: any) => branch.active !== false), [branchQuery.data])
+  const hostClinics = hostClinicsQuery.data || []
+  const selectedHostClinic = hostClinics.find((clinic: any) => clinic.id === hostOrganizationId)
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['partner-network', 'locations', organizationId] })
 
   const createMutation = useMutation({
@@ -364,12 +372,20 @@ export function PartnerLocationsTab({ organizationId }: { organizationId: string
           {locationType === 'HOSTED_AT_CLINIC' && (
             <>
               <label className="space-y-1 text-sm">
-                <span className="font-medium text-txt-primary">ID организации-клиники</span>
-                <input value={hostOrganizationId} onChange={(event) => setHostOrganizationId(event.target.value)} placeholder="ID клиники" className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary" />
+                <span className="font-medium text-txt-primary">Клиника, на территории которой будет работать партнёр</span>
+                <select value={hostOrganizationId} onChange={(event) => { setHostOrganizationId(event.target.value); setHostBranchId('') }} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary">
+                  <option value="">Выберите клинику</option>
+                  {hostClinics.map((clinic: any) => <option key={clinic.id} value={clinic.id}>{clinic.name}{clinic.city ? ' · ' + clinic.city : ''}</option>)}
+                </select>
+                {hostClinicsQuery.isLoading && <span className="text-xs text-txt-muted">Загрузка открытых клиник…</span>}
+                {!hostClinicsQuery.isLoading && hostClinics.length === 0 && <span className="text-xs text-txt-muted">Нет клиник, открытых для поиска партнёрами. Клиника может включить видимость в своём кабинете.</span>}
               </label>
               <label className="space-y-1 text-sm">
-                <span className="font-medium text-txt-primary">ID филиала клиники (необязательно)</span>
-                <input value={hostBranchId} onChange={(event) => setHostBranchId(event.target.value)} placeholder="ID филиала" className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary" />
+                <span className="font-medium text-txt-primary">Филиал клиники (необязательно)</span>
+                <select value={hostBranchId} onChange={(event) => setHostBranchId(event.target.value)} disabled={!selectedHostClinic} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary disabled:opacity-40">
+                  <option value="">Вся клиника / филиал не выбран</option>
+                  {(selectedHostClinic?.branches || []).map((branch: any) => <option key={branch.id} value={branch.id}>{branch.name}{branch.city ? ' · ' + branch.city : ''}</option>)}
+                </select>
               </label>
             </>
           )}
