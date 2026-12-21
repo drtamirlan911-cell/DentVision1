@@ -192,7 +192,12 @@ export default function MedicalLabWorkspace() {
     queryFn: () => listMedicalLabAssignmentCandidates('doctor'),
     enabled: isLaboratoryWorkspace && canAssignOrders && !!selectedId && detailQuery.data?.order.status === 'verified' && !detailQuery.data?.order.interpretation?.trim(),
   });
-  const refresh = () => { queryClient.invalidateQueries({ queryKey: ['medical-lab-orders', workspaceCacheScope] }); if (selectedId) queryClient.invalidateQueries({ queryKey: ['medical-lab-order', workspaceCacheScope, selectedId] }); };
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ['medical-lab-orders', workspaceCacheScope] });
+    queryClient.invalidateQueries({ queryKey: ['medical-lab-finance', workspaceCacheScope] });
+    queryClient.invalidateQueries({ queryKey: ['medical-lab-cash-register', workspaceCacheScope] });
+    if (selectedId) queryClient.invalidateQueries({ queryKey: ['medical-lab-order', workspaceCacheScope, selectedId] });
+  };
 
   const createDirectOrderPaymentMutation = useMutation({
     mutationFn: ({ orderId, amountMinor, title }: { orderId: string; amountMinor: string; title: string }) =>
