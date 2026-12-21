@@ -447,8 +447,9 @@ export async function reconcilePartnerFinance(
 
   for (const row of rows) {
     const meta = asMeta(row.meta);
-    const debits = row.ledgerEntries.filter((entry) => entry.direction === 'debit');
-    const credits = row.ledgerEntries.filter((entry) => entry.direction === 'credit');
+    const entries = row.ledgerEntries;
+    const debits = entries.filter((entry) => entry.direction === 'debit');
+    const credits = entries.filter((entry) => entry.direction === 'credit');
     const debitTotal = debits.reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
     const creditTotal = credits.reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
     if (debitTotal !== BigInt(row.amount) || creditTotal !== BigInt(row.amount)) {
@@ -756,7 +757,7 @@ export async function closePartnerFinancePeriod(input: ClosePartnerFinancePeriod
         reservedPayoutMinor: reservedPayout,
         reservedPayoutCount: reservedPayouts.length,
         discrepancyCount: reconciliation.discrepancyCount,
-        snapshot: snapshot as Prisma.InputJsonValue,
+        snapshot: snapshot as unknown as Prisma.InputJsonValue,
         snapshotHash,
         closedByUserId: input.actorUserId,
       },
