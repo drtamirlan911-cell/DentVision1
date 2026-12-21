@@ -165,17 +165,15 @@ async function run(): Promise<void> {
     && rejectedRequest.reason.code === 'INSUFFICIENT_FUNDS', 'the over-reserving payout request must fail with INSUFFICIENT_FUNDS');
 
   await transitionPayout(payoutFirst.id, 'approved');
-  await expectCode(
-    transitionPayout(payoutFirst.id, 'paid', {
+  let auditFailureObserved = false;
+  try {
+    await transitionPayout(payoutFirst.id, 'paid', {
       onTransition: async () => { throw new Error('RB035_INTENTIONAL_AUDIT_FAILURE'); },
-    }),
-    'INTEGRATION_EXPECTED_AUDIT_FAILURE',
-  ).catch(async (error) => {
-    // The service deliberately propagates the callback's original error.
-    if (error instanceof Error && error.message.includes('expected rejection INTEGRATION_EXPECTED_AUDIT_FAILURE')) {
-      throw new Error('RB-035 integration assertion failed: audit failure should propagate unchanged');
-    }
-  });
+    });
+  } catch (error) {
+    auditFailureObserved = error instanceof Error && error.message === 'RB035_INTENTIONAL_AUDIT_FAILURE';
+  }
+  assert(auditFailureObserved, 'audit callback failure must propagate unchanged and abort the payout transaction');
   const afterAuditFailure = await prisma.payout.findUnique({ where: { id: payoutFirst.id } });
   const walletAfterAuditFailure = await prisma.wallet.findUnique({ where: { id: payoutWallet.id } });
   assert(afterAuditFailure?.status === 'approved', 'audit failure must roll back the payout status');
