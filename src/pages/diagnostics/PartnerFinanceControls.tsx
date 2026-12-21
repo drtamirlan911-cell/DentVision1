@@ -86,6 +86,9 @@ interface PartnerFinanceLedgerData {
   }>;
 }
 
+const EMPTY_PARTNER_FINANCE_CLOSES: PartnerFinanceClose[] = [];
+const EMPTY_PARTNER_FINANCE_BRANCH_ROWS: NonNullable<PartnerFinanceLedgerData['branchBreakdown']> = [];
+
 interface PartnerFinanceDateRange {
   from: string;
   to: string;
@@ -207,11 +210,11 @@ export function PartnerFinanceControls({
     queryFn: () => loadPeriodCloses(requestedBranchId),
   });
   const ledger = ledgerQuery.data;
-  const closes = closesQuery.data || [];
+  const closes = closesQuery.data ?? EMPTY_PARTNER_FINANCE_CLOSES;
   const effectiveBranchId = branchId || (selectedBranchId === '__all__' ? null : selectedBranchId || ledger?.scope.branchId || null);
   const reconciliation = ledger?.reconciliation;
   const discrepancies = reconciliation?.discrepancies || [];
-  const branchRows = ledger?.branchBreakdown || [];
+  const branchRows = ledger?.branchBreakdown ?? EMPTY_PARTNER_FINANCE_BRANCH_ROWS;
   useEffect(() => {
     const options = branchRows.filter((row) => row.branchId).map((row) => ({ branchId: row.branchId! }));
     if (options.length) setBranchOptions(options);
