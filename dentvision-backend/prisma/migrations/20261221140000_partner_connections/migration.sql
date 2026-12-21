@@ -119,7 +119,7 @@ CREATE TABLE IF NOT EXISTS "partner_agreements" (
   CONSTRAINT "partner_agreements_accepted_by_org_fkey"
     FOREIGN KEY ("accepted_by_organization_id") REFERENCES "organizations"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT "partner_agreements_status_check"
-    CHECK ("status" IN ('DRAFT','PENDING_COUNTERPART','ACTIVE','SUPERSEDED','CANCELLED'))
+    CHECK ("status" IN ('DRAFT','PENDING_COUNTERPART','ACTIVE','SUPERSEDED','CANCELLED','REJECTED'))
 );
 CREATE UNIQUE INDEX IF NOT EXISTS "partner_agreements_connection_version_key"
   ON "partner_agreements"("connection_id","version");
