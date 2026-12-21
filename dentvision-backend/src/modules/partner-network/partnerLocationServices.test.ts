@@ -27,6 +27,19 @@ describe('partner location service mapping policy', () => {
     }
   });
 
+  it('allows a catalog service to inherit the default catalog price and turnaround', () => {
+    const parsed = parsePartnerLocationServices([{
+      vertical: 'MEDICAL_LAB_TEST',
+      serviceId: 'blood-test-1',
+    }]);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.services[0].priceMinorOverride).toBeNull();
+      expect(parsed.services[0].turnaroundValue).toBeNull();
+      expect(parsed.services[0].turnaroundUnit).toBeNull();
+    }
+  });
+
   it('normalizes service IDs and rejects duplicate service mappings', () => {
     expect(parsePartnerLocationServices([
       { vertical: 'MEDICAL_LAB_TEST', serviceId: 'test-1' },
