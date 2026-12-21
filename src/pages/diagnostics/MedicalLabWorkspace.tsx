@@ -1022,7 +1022,7 @@ export default function MedicalLabWorkspace() {
             title="Возвраты, сверка ledger и закрытие периодов"
             canManage={canManageFinance}
             branchId={financeQuery.data?.scope.kind === 'branch' ? financeQuery.data.scope.branchId : undefined}
-            loadLedger={(branchId) => getMedicalLabFinanceLedger({ branchId: branchId || undefined })}
+            loadLedger={(branchId, period) => getMedicalLabFinanceLedger({ ...period, branchId: branchId || undefined })}
             loadPeriodCloses={(branchId) => getMedicalLabFinancePeriodCloses(branchId || undefined)}
             recordRefund={(payload) => recordMedicalLabFinanceRefund(payload)}
             closePeriod={(payload) => closeMedicalLabFinancePeriod(payload)}
