@@ -30,7 +30,7 @@ describe('Supplier finance availability contract', () => {
   it('shows accounting and withdrawable balances separately and submits only available funds', () => {
     expect(ui).toContain('isPositiveMinor(kpis.balanceMinor)');
     expect(ui).toContain('const balanceMinor = String(kpis.balanceMinor ??');
-    expect(ui).toContain('requestPayout(token, { amountMinor: balanceMinor })');
+    expect(ui).toContain('api.supplierWs.requestPayout(token, { amountMinor: balanceMinor }, idempotencyKey)');
     expect(ui).toContain('Учётный баланс');
     expect(ui).toContain('Доступно к выплате');
     expect(ui).toContain('История выплат');
