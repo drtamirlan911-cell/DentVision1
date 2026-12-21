@@ -37,7 +37,7 @@ describe('Dental Laboratory Finance Hub and payout boundaries', () => {
     const route = routes.slice(start, end);
     expect(start).toBeGreaterThanOrEqual(0);
     expect(route).toContain('resolveLab(req)');
-    expect(route).toContain('canLabManageFinance(membership.role)');
+    expect(route).toContain("!hasLabPermission(membership, 'billing.manage')");
     expect(route).toContain("!hasLabPermission(membership, 'billing.manage')");
     expect(route).toContain('parseTengeToMinor(rawAmount)');
     expect(route).toContain("ownerType: 'PARTNER', ownerId: membership.labId");
