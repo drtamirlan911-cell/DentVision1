@@ -1738,6 +1738,118 @@ test.describe('Partner operational lifecycle', () => {
     })).toBe(1);
   });
 
+  test('RB-035: independent diagnostic-center booking payment is idempotent and reconciles in the cash register', async () => {
+    const claims = JSON.parse(Buffer.from(centerOwnerToken.split('.')[1], 'base64url').toString('utf8')) as {
+      branchId?: string;
+      organizationId?: string;
+    };
+    expect(claims.organizationId).toBeTruthy();
+    expect(claims.branchId).toBeTruthy();
+
+    const booking = await prisma.diagnosticBooking.create({
+      data: {
+        centerId: fixtureCenterId,
+        branchId: claims.branchId!,
+        patientName: 'RB-035 direct cashier E2E',
+        patientPhone: '+77010000000',
+        date: new Date(),
+        time: '15:30',
+        status: 'confirmed',
+        source: 'WALK_IN',
+        priceMinorSnapshot: 125055n,
+        createdByUserId: null,
+      },
+      select: { id: true, priceMinorSnapshot: true },
+    });
+
+    try {
+      const queue = await api.get(
+        `${BASE}/api/diagnostics/centers/${fixtureCenterId}/cashier/bookings`,
+        { headers: auth(centerOwnerToken) },
+      );
+      const queueBody = await queue.json();
+      expect(queue.status(), JSON.stringify(queueBody)).toBe(200);
+      expect(queueBody.data).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          id: booking.id,
+          source: 'WALK_IN',
+          priceMinorSnapshot: '125055',
+        }),
+      ]));
+
+      const collected = await api.post(
+        `${BASE}/api/diagnostics/centers/${fixtureCenterId}/cashier/bookings/collect`,
+        { headers: auth(centerOwnerToken), data: { bookingId: booking.id, paymentMethod: 'cash' } },
+      );
+      const collectedBody = await collected.json();
+      expect(collected.status(), JSON.stringify(collectedBody)).toBe(200);
+      expect(collectedBody.data).toMatchObject({
+        amountMinor: '125055',
+        paymentMethod: 'cash',
+      });
+      expect(collectedBody.data.id).toBeTruthy();
+
+      const duplicate = await api.post(
+        `${BASE}/api/diagnostics/centers/${fixtureCenterId}/cashier/bookings/collect`,
+        { headers: auth(centerOwnerToken), data: { bookingId: booking.id, paymentMethod: 'cash' } },
+      );
+      expect(duplicate.status(), await duplicate.text()).toBe(409);
+
+      const paymentRows = await prisma.payment.findMany({
+        where: {
+          domain: 'diagnostics',
+          sellerType: 'DIAGNOSTIC_CENTER',
+          sellerId: fixtureCenterId,
+          refType: 'diagnostic_booking',
+          refId: booking.id,
+          status: 'paid',
+        },
+        select: { id: true, amount: true, currency: true, provider: true, meta: true },
+      });
+      expect(paymentRows).toHaveLength(1);
+      expect(paymentRows[0]).toMatchObject({
+        amount: 125055n,
+        currency: 'KZT',
+        provider: 'cash',
+      });
+      expect((paymentRows[0].meta as Record<string, unknown>)?.branchId).toBe(claims.branchId);
+
+      const from = new Date(Date.now() - 5 * 60_000).toISOString();
+      const to = new Date(Date.now() + 5 * 60_000).toISOString();
+      const register = await api.get(
+        `${BASE}/api/diagnostics/centers/${fixtureCenterId}/cashier/register?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+        { headers: auth(centerOwnerToken) },
+      );
+      const registerBody = await register.json();
+      expect(register.status(), JSON.stringify(registerBody)).toBe(200);
+      expect(registerBody.data.records).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          referralId: booking.id,
+          source: 'booking',
+          method: 'cash',
+          amountMinor: '125055',
+        }),
+      ]));
+      expect(registerBody.data.reconciliation).toMatchObject({
+        expectedPaidMinor: '125055',
+        recordedPaidMinor: '125055',
+        differenceMinor: '0',
+        directBookingCount: 1,
+        directBookingPaymentCount: 1,
+        directBookingMismatchCount: 0,
+        complete: true,
+      });
+    } finally {
+      await prisma.auditLog.deleteMany({
+        where: { entity: 'diagnostic_booking', entityId: booking.id },
+      });
+      await prisma.payment.deleteMany({
+        where: { domain: 'diagnostics', sellerType: 'DIAGNOSTIC_CENTER', sellerId: fixtureCenterId, refType: 'diagnostic_booking', refId: booking.id },
+      });
+      await prisma.diagnosticBooking.deleteMany({ where: { id: booking.id } });
+    }
+  });
+
   test('RB-037: clinic diagnostic confirmation and signing are doctor-only', async () => {
     const clinic = await prisma.clinic.findFirst({ where: { name: 'E2E Clinic A' }, select: { id: true } });
     expect(clinic?.id).toBeTruthy();
