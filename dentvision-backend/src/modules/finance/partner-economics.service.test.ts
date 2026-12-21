@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculatePartnerEconomics, buildPartnerEconomicsDashboard, canonicalPartnerEconomicsRules, getPartnerEconomicsTransparency, reconcilePartnerEconomics, recordPartnerEconomics, monthlyPartnerGmv, validatePartnerEconomicsPolicyOverrides } from './partner-economics.service.js';
+import { calculatePartnerEconomics, buildPartnerEconomicsDashboard, canonicalPartnerEconomicsRules, getPartnerEconomicsTransparency, reconcilePartnerEconomics, recordPartnerEconomics, monthlyPartnerGmv, validatePartnerEconomicsPolicyOverrides, commissionRuleScopeMatchesOperation } from './partner-economics.service.js';
 
 const [diagnostic, analysis, dentalLab] = canonicalPartnerEconomicsRules();
 
@@ -56,6 +56,16 @@ describe('commission policy override validation', () => {
     }).ok).toBe(false);
     expect(validatePartnerEconomicsPolicyOverrides({ minFeeMinor: '-1' }).ok).toBe(false);
     expect(validatePartnerEconomicsPolicyOverrides({ minFeeMinor: '100', maxFeeMinor: '99' }).ok).toBe(false);
+  });
+});
+
+describe('commission rule snapshot branch integrity', () => {
+  it('accepts global inherited rules and only the exact branch override', () => {
+    expect(commissionRuleScopeMatchesOperation(null, 'branch-a')).toBe(true);
+    expect(commissionRuleScopeMatchesOperation(undefined, null)).toBe(true);
+    expect(commissionRuleScopeMatchesOperation('branch-a', 'branch-a')).toBe(true);
+    expect(commissionRuleScopeMatchesOperation('branch-a', 'branch-b')).toBe(false);
+    expect(commissionRuleScopeMatchesOperation('branch-a', null)).toBe(false);
   });
 });
 
