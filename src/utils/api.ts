@@ -324,6 +324,12 @@ export async function getPartnerLocationHostRequests(organizationId: string): Pr
   const result = await apiRequest(`/api/partner-network/host-requests?organizationId=${encodeURIComponent(organizationId)}`);
   return Array.isArray(result) ? result : (result?.data || []);
 }
+export async function requestPartnerLocationHostApproval(locationId: string): Promise<any> {
+  return apiRequest(`/api/partner-network/locations/${encodeURIComponent(locationId)}/host-request`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
 export async function decidePartnerLocationHostRequest(locationId: string, decision: 'APPROVE' | 'REJECT' | 'REVOKE'): Promise<any> {
   return apiRequest(`/api/partner-network/locations/${encodeURIComponent(locationId)}/host-decision`, {
     method: 'POST',
