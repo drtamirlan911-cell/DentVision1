@@ -297,13 +297,13 @@ export function buildPartnerFinanceBranchBreakdown(
     };
     if (transaction.type === 'partner_economics') {
       row.gross += transaction.amount;
-      row.commission += readMinor(meta.commissionMinor, 'commissionMinor');
-      row.partnerNet += readMinor(meta.partnerRevenueMinor, 'partnerRevenueMinor');
+      row.commission += tryReadMinor(meta.commissionMinor) ?? 0n;
+      row.partnerNet += tryReadMinor(meta.partnerRevenueMinor) ?? 0n;
       row.operations += 1;
     } else if (transaction.type === 'partner_refund') {
       row.refund += transaction.amount;
-      row.commissionReversed += readMinor(meta.commissionReversalMinor, 'commissionReversalMinor');
-      row.partnerNetReversed += readMinor(meta.partnerRevenueReversalMinor, 'partnerRevenueReversalMinor');
+      row.commissionReversed += tryReadMinor(meta.commissionReversalMinor) ?? 0n;
+      row.partnerNetReversed += tryReadMinor(meta.partnerRevenueReversalMinor) ?? 0n;
       row.refunds += 1;
     }
     branches.set(key, row);
@@ -571,6 +571,9 @@ export async function closePartnerFinancePeriod(input: ClosePartnerFinancePeriod
       vertical: input.vertical, partnerId: input.partnerId, branchId: input.branchId,
       from: input.periodStart, to: input.periodEnd,
     }, tx);
+    if (reconciliation.discrepancyCount > 0) {
+      throw new PartnerFinanceError('CLOSE_CONFLICT', `Период нельзя закрыть: обнаружено финансовых расхождений — ${reconciliation.discrepancyCount}. Сначала устраните их и повторите закрытие.`);
+    }
     const payouts = input.branchId ? [] : await tx.transaction.findMany({
       where: {
         type: 'payout', refType: 'payout',
