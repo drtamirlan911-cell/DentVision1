@@ -63,6 +63,16 @@ async function run(): Promise<void> {
   assert(await prisma.wallet.count({
     where: { ownerType: 'PARTNER', ownerId: rollbackPartnerId, currency: 'KZT' },
   }) === 0, 'partner wallet initialization must roll back with the transaction');
+  const recoveryInput = {
+    vertical, partnerId: rollbackPartnerId, grossMinor: 100_000n,
+    operationId: rollbackOperationId, monthlyGmvMinor: 100_000n,
+  };
+  const recovered = await recordPartnerEconomics(recoveryInput);
+  const recoveredRetry = await recordPartnerEconomics(recoveryInput);
+  assert(recovered.id === recoveredRetry.id, 'retry after a rolled-back posting must recover exactly one committed operation');
+  assert(await prisma.transaction.count({
+    where: { type: 'partner_economics', refType: vertical, refId: rollbackOperationId },
+  }) === 1, 'recovery retry must post one ledger transaction after rollback');
 
   // Concurrent retries of one settled operation must post exactly once.
   const operationId = `parallel-${runId}`;
