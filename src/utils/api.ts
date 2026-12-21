@@ -1055,7 +1055,7 @@ export const collectDiagnosticsCenterBookingCashPayment = (
   body: JSON.stringify(payload),
 });
 
-export const requestDiagnosticsCenterPayout = (centerId: string, amount: string) => apiRequest(`/api/diagnostics/centers/${encodeURIComponent(centerId)}/payouts`, { method: 'POST', body: JSON.stringify({ amount: amount.trim() }) });
+export const requestDiagnosticsCenterPayout = (centerId: string, amount: string, idempotencyKey = crypto.randomUUID()) => apiRequest(`/api/diagnostics/centers/${encodeURIComponent(centerId)}/payouts`, { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey }, body: JSON.stringify({ amount: amount.trim() }) });
 export interface PartnerFinancePeriodRange { periodStart: string; periodEnd: string; }
 export interface PartnerFinanceRefundPayload {
   operationId: string;
