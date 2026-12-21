@@ -51,6 +51,7 @@ import { disputesRouter } from './modules/finance/disputes.routes.js';
 import { developerRouter } from './modules/developer/developer.routes.js';
 import { v1Router } from './modules/developer/v1.routes.js';
 import { partnersRouter } from './modules/partners/partners.routes.js';
+import { partnerNetworkRouter } from './modules/partner-network/partnerNetwork.routes.js';
 import { workflowRouter } from './modules/workflow/workflow.routes.js';
 import { dataRouter } from './modules/data/data.routes.js';
 import { aiGovernanceRouter } from './modules/ai-governance/ai-governance.routes.js';
@@ -320,6 +321,7 @@ app.use('/api/patient-inbox', patientInboxRouter);
 
 app.use('/api/developer', developerRouter);
 app.use('/api/v1', v1Router);
+app.use('/api/partner-network', partnerNetworkRouter);
 app.use('/api/partners', partnersRouter);
 app.use('/api/workflows', workflowRouter);
 app.use('/api/data', dataRouter);
