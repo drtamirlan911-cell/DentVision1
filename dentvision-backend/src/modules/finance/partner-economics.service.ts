@@ -158,7 +158,9 @@ function fromStoredRule(row: { domain: string; percentBps: number; splitJson: un
     percentBps: row.percentBps,
     scopeId: row.scopeId ?? null,
     minFeeMinor: toBigInt(raw.minFeeMinor, CANONICAL_RULES[vertical].minFeeMinor),
-    maxFeeMinor: raw.maxFeeMinor == null ? CANONICAL_RULES[vertical].maxFeeMinor : toBigInt(raw.maxFeeMinor, CANONICAL_RULES[vertical].maxFeeMinor ?? 0n),
+    maxFeeMinor: Object.prototype.hasOwnProperty.call(raw, 'maxFeeMinor')
+      ? raw.maxFeeMinor === null ? null : toBigInt(raw.maxFeeMinor, CANONICAL_RULES[vertical].maxFeeMinor ?? 0n)
+      : CANONICAL_RULES[vertical].maxFeeMinor,
     subscriptionMinor: toBigInt(raw.subscriptionMinor, CANONICAL_RULES[vertical].subscriptionMinor), volumeTiers: tiers,
   };
 }
