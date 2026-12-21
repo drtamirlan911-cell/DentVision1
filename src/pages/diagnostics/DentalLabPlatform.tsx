@@ -627,6 +627,37 @@ export default function DentalLabPlatform() {
                 <Card padding="md"><p className="text-xs text-txt-muted">Оплаченный оборот</p><p className="mt-2 text-xl font-semibold text-txt-primary">{formatMinor(finance.data.economics.totals.grossMinor)}</p></Card>
                 <Card padding="md"><p className="text-xs text-txt-muted">Комиссия DentVision</p><p className="mt-2 text-xl font-semibold text-txt-primary">{formatMinor(finance.data.economics.totals.commissionMinor)}</p></Card>
               </div>
+              <Card padding="md" className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div><h3 className="text-sm font-semibold text-txt-primary">Касса самостоятельных B2B-заказов</h3><p className="mt-1 text-xs text-txt-muted">Фактические поступления от внешних стоматологических практик</p></div>
+                  <Badge variant={finance.data.directOrderCashRegister.complete && finance.data.directOrderCashRegister.differenceMinor === '0' && finance.data.directOrderCashRegister.missingPaymentCount === 0 && finance.data.directOrderCashRegister.orphanPaymentCount === 0 && finance.data.directOrderCashRegister.duplicateReferenceCount === 0 && finance.data.directOrderCashRegister.amountMismatchCount === 0 ? 'success' : 'warning'}>
+                    {finance.data.directOrderCashRegister.complete ? 'Сверка B2B' : 'Сверка неполная'}
+                  </Badge>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div><p className="text-xs text-txt-muted">По оплаченным заказам</p><p className="mt-1 text-lg font-semibold text-txt-primary">{formatMinor(finance.data.directOrderCashRegister.expectedPaidMinor)}</p><p className="text-[11px] text-txt-muted">{finance.data.directOrderCashRegister.totalPaidOrders} заказов</p></div>
+                  <div><p className="text-xs text-txt-muted">Зафиксировано платежами</p><p className="mt-1 text-lg font-semibold text-txt-primary">{formatMinor(finance.data.directOrderCashRegister.recordedPaidMinor)}</p><p className="text-[11px] text-txt-muted">{finance.data.directOrderCashRegister.totalPaymentRows} записей</p></div>
+                  <div><p className="text-xs text-txt-muted">Разница</p><p className="mt-1 text-lg font-semibold text-txt-primary">{formatMinor(finance.data.directOrderCashRegister.differenceMinor)}</p><p className="text-[11px] text-txt-muted">Ожидаемая сумма минус кассовые записи</p></div>
+                </div>
+                <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
+                  <p className="text-txt-muted">Наличные: <strong className="text-txt-primary">{formatMinor(finance.data.directOrderCashRegister.byMethod.cash.amountMinor)}</strong></p>
+                  <p className="text-txt-muted">Карта: <strong className="text-txt-primary">{formatMinor(finance.data.directOrderCashRegister.byMethod.card.amountMinor)}</strong></p>
+                  <p className="text-txt-muted">Другие: <strong className="text-txt-primary">{formatMinor(finance.data.directOrderCashRegister.byMethod.other.amountMinor)}</strong></p>
+                </div>
+                {(finance.data.directOrderCashRegister.missingPaymentCount + finance.data.directOrderCashRegister.orphanPaymentCount + finance.data.directOrderCashRegister.duplicateReferenceCount + finance.data.directOrderCashRegister.amountMismatchCount > 0 || !finance.data.directOrderCashRegister.complete) && (
+                  <p className="text-xs text-warning">
+                    Расхождения: без платежа — {finance.data.directOrderCashRegister.missingPaymentCount}; платежи без заказа — {finance.data.directOrderCashRegister.orphanPaymentCount}; дубликаты — {finance.data.directOrderCashRegister.duplicateReferenceCount}; несовпадения сумм — {finance.data.directOrderCashRegister.amountMismatchCount}.
+                    {!finance.data.directOrderCashRegister.complete ? ' Записей больше лимита сверки; показана неполная выборка.' : ''}
+                  </p>
+                )}
+                {finance.data.directOrderCashRegister.records.length > 0 && <div className="divide-y divide-bdr-subtle border-t border-bdr-subtle">
+                  {finance.data.directOrderCashRegister.records.slice(0, 10).map((payment) => <div key={payment.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+                    <span className="font-mono text-txt-muted">Заказ {(payment.orderId || '').slice(0, 12)}</span>
+                    <span className="text-txt-muted">{payment.method === 'cash' ? 'Наличные' : payment.method === 'card' ? 'Карта' : 'Другой способ'} · {new Date(payment.createdAt).toLocaleDateString('ru-RU')}</span>
+                    <strong className="text-txt-primary">{formatMinor(payment.amountMinor)}</strong>
+                  </div>)}
+                </div>}
+              </Card>
               <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
                 {canManageFinance && finance.data.canRequestPayout ? (
                   <Card padding="md" className="space-y-3">
