@@ -148,14 +148,15 @@ export function PartnerFinanceControls({
   const queryClient = useQueryClient();
   const toast = useToast();
   const [periodMonth, setPeriodMonth] = useState(previousMonthValue);
-  const [selectedBranchId, setSelectedBranchId] = useState<string>('');
+  const [selectedBranchId, setSelectedBranchId] = useState<string>('__all__');
+  const [refundIdempotencyKey, setRefundIdempotencyKey] = useState(() => crypto.randomUUID());
   const [branchOptions, setBranchOptions] = useState<Array<{ branchId: string }>>([]);
   const [refundOperation, setRefundOperation] = useState<PartnerFinanceRecord | null>(null);
   const [refundAmount, setRefundAmount] = useState('');
   const [refundReason, setRefundReason] = useState('');
   const [externalReference, setExternalReference] = useState('');
 
-  const requestedBranchId = branchId || selectedBranchId || undefined;
+  const requestedBranchId = branchId || (selectedBranchId === '__all__' ? undefined : selectedBranchId || undefined);
   const ledgerQuery = useQuery({
     queryKey: ['partner-finance-ledger', cacheKey, requestedBranchId || 'all'],
     queryFn: () => loadLedger(requestedBranchId),
@@ -167,7 +168,7 @@ export function PartnerFinanceControls({
   });
   const ledger = ledgerQuery.data;
   const closes = closesQuery.data || [];
-  const effectiveBranchId = branchId || selectedBranchId || ledger?.scope.branchId || null;
+  const effectiveBranchId = branchId || (selectedBranchId === '__all__' ? null : selectedBranchId || ledger?.scope.branchId || null);
   const reconciliation = ledger?.reconciliation;
   const discrepancies = reconciliation?.discrepancies || [];
   const branchRows = ledger?.branchBreakdown || [];
@@ -186,7 +187,7 @@ export function PartnerFinanceControls({
         amount: refundAmountTenge,
         reason: refundReason.trim(),
         externalReference: externalReference.trim(),
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: refundIdempotencyKey,
       });
     },
     onSuccess: () => {
@@ -195,6 +196,7 @@ export function PartnerFinanceControls({
       setRefundAmount('');
       setRefundReason('');
       setExternalReference('');
+      setRefundIdempotencyKey(crypto.randomUUID());
       queryClient.invalidateQueries({ queryKey: ['partner-finance-ledger', cacheKey] });
       queryClient.invalidateQueries({ queryKey: ['partner-finance-period-closes', cacheKey] });
     },
@@ -239,7 +241,7 @@ export function PartnerFinanceControls({
               Аналитика:
               <select value={selectedBranchId} onChange={(event) => setSelectedBranchId(event.target.value)}
                 className="min-h-9 rounded-lg border border-bdr-subtle bg-surface-1 px-2 text-xs text-txt-primary">
-                <option value="">Вся организация</option>
+                <option value="__all__">Вся организация</option>
                 {branchOptions.map((row) => (
                   <option key={row.branchId} value={row.branchId}>Филиал {row.branchId.slice(0, 12)}</option>
                 ))}
@@ -349,6 +351,7 @@ export function PartnerFinanceControls({
                   {canManage && record.type === 'partner_economics' && record.operationId && (
                     <Button size="xs" variant="secondary" onClick={() => {
                       setRefundOperation(record);
+                      setRefundIdempotencyKey(crypto.randomUUID());
                       setRefundAmount(formatMinor(record.amountMinor).replace(' ₸', '').replace(/\s/g, '').replace(',', '.'));
                     }}>Возврат</Button>
                   )}
@@ -363,7 +366,7 @@ export function PartnerFinanceControls({
         <Card padding="md" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-txt-primary">Оформить возврат по операции</h3>
-            <Button size="xs" variant="ghost" onClick={() => setRefundOperation(null)}>Отмена</Button>
+            <Button size="xs" variant="ghost" onClick={() => { setRefundOperation(null); setRefundIdempotencyKey(crypto.randomUUID()); }}>Отмена</Button>
           </div>
           <p className="text-xs text-txt-muted">Операция {refundOperation.operationId}. Сервис пропорционально сторнирует долю партнёра и комиссию, исходную продажу не изменяет. Фактическое перечисление клиенту выполняется через платёжный канал отдельно — здесь фиксируется подтверждённое бухгалтерское отражение возврата.</p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
