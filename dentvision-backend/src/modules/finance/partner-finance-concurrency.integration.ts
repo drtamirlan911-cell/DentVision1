@@ -79,7 +79,7 @@ async function run(): Promise<void> {
     data: {
       provider: 'kaspi_qr',
       externalId: `RB035-${runId}`,
-      amount: 100_000n,
+      amount: 500_000n,
       currency: 'KZT',
       status: 'pending',
       refType: 'medical_lab_order',
@@ -203,15 +203,15 @@ async function run(): Promise<void> {
   await recordPartnerEconomics({
     vertical,
     partnerId: payoutPartnerId,
-    grossMinor: 100_000n,
+    grossMinor: 500_000n,
     operationId: payoutFundingOperationId,
     paymentId: payoutFundingPayment.id,
-    monthlyGmvMinor: 100_000n,
+    monthlyGmvMinor: 500_000n,
   });
   const payoutWallet = await prisma.wallet.findUnique({
     where: { ownerType_ownerId_currency: { ownerType: 'PARTNER', ownerId: payoutPartnerId, currency: 'KZT' } },
   });
-  assert(payoutWallet?.balance === 94_000n, 'payout wallet must be funded by the partner share of the confirmed receipt');
+  assert(payoutWallet?.balance === 470_000n, 'payout wallet must be funded by the partner share of the confirmed receipt');
 
   // Payout creation is idempotent by request key and concurrent holds cannot
   // claim more than the wallet contains.
@@ -237,7 +237,7 @@ async function run(): Promise<void> {
   const additionalRequests = await Promise.allSettled([1, 2].map((index) => requestPayout({
     ownerType: 'PARTNER',
     ownerId: payoutPartnerId,
-    amountMinor: 20_000n,
+    amountMinor: 250_000n,
     currency: 'KZT',
     idempotencyKey: `rb035-payout-extra-${runId}-${index}`,
   })));
@@ -259,7 +259,7 @@ async function run(): Promise<void> {
   const afterAuditFailure = await prisma.payout.findUnique({ where: { id: payoutFirst.id } });
   const walletAfterAuditFailure = await prisma.wallet.findUnique({ where: { id: payoutWallet.id } });
   assert(afterAuditFailure?.status === 'approved', 'audit failure must roll back the payout status');
-  assert(walletAfterAuditFailure?.balance === 94_000n, 'audit failure must roll back the wallet debit');
+  assert(walletAfterAuditFailure?.balance === 470_000n, 'audit failure must roll back the wallet debit');
   assert(await prisma.transaction.count({ where: { type: 'payout', refType: 'payout', refId: payoutFirst.id } }) === 0,
     'audit failure must roll back the payout ledger transaction');
 
@@ -275,7 +275,7 @@ async function run(): Promise<void> {
     where: { type: 'payout', refType: 'payout', refId: payoutFirst.id },
   }) === 1, 'parallel payout completion must create exactly one ledger transaction');
   const walletAfterPaid = await prisma.wallet.findUnique({ where: { id: payoutWallet.id } });
-  assert(walletAfterPaid?.balance === 34_000n, 'successful payout must debit the partner wallet exactly once, leaving the unpaid reservation intact');
+  assert(walletAfterPaid?.balance === 410_000n, 'successful payout must debit the partner wallet exactly once, leaving the unpaid reservation intact');
 
   // Close the same partner ledger that received a gateway payment and paid
   // out a real balance. Backdate only these disposable CI fixtures into the
@@ -321,12 +321,12 @@ async function run(): Promise<void> {
     };
     reconciliation?: { checkedPayments?: number; checkedPayouts?: number; discrepancyCount?: number };
   };
-  assert(snapshot.totals?.grossMinor === '100000', 'closed month must include the original confirmed receipt');
-  assert(snapshot.totals?.commissionNetMinor === '6000', 'closed month must include the platform commission');
-  assert(snapshot.totals?.partnerNetAfterRefundMinor === '94000', 'closed month must include the partner share');
+  assert(snapshot.totals?.grossMinor === '500000', 'closed month must include the original confirmed receipt');
+  assert(snapshot.totals?.commissionNetMinor === '30000', 'closed month must include the platform commission');
+  assert(snapshot.totals?.partnerNetAfterRefundMinor === '470000', 'closed month must include the partner share');
   assert(snapshot.totals?.payoutMinor === '60000', 'closed month must include the completed partner payout');
-  assert(snapshot.totals?.reservedPayoutMinor === '20000', 'closed month must preserve the outstanding payout reservation');
-  assert(snapshot.totals?.partnerCashMovementMinor === '34000', 'closed month must calculate the remaining partner cash movement');
+  assert(snapshot.totals?.reservedPayoutMinor === '250000', 'closed month must preserve the outstanding payout reservation');
+  assert(snapshot.totals?.partnerCashMovementMinor === '410000', 'closed month must calculate the remaining partner cash movement');
   assert(snapshot.reconciliation?.checkedPayments === 1
     && snapshot.reconciliation.checkedPayouts === 1
     && snapshot.reconciliation.discrepancyCount === 0, 'month close must reconcile the confirmed receipt and paid payout');
