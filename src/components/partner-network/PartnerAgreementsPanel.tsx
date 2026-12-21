@@ -61,13 +61,15 @@ export function PartnerAgreementsPanel({ connection, organizationId }: { connect
   const [notice, setNotice] = useState('')
 
   const agreements = connection.agreements || []
+  const canManage = connection.permissions?.canManageAgreements === true
+  const canReadTerms = connection.permissions?.canReadAgreementTerms === true
   const pending = useMemo(
     () => agreements.find((item: any) => item.status === 'PENDING_COUNTERPART'),
     [agreements],
   )
   const bps = parsePercentToBps(commissionPercent)
   const days = Number(paymentTermDays)
-  const canCreate = connection.status === 'ACTIVE'
+  const canCreate = canManage && connection.status === 'ACTIVE'
     && bps !== null
     && Number.isSafeInteger(days)
     && days >= 0
@@ -130,20 +132,24 @@ export function PartnerAgreementsPanel({ connection, organizationId }: { connect
                   <span className="text-sm font-semibold text-txt-primary">Соглашение v{agreement.version}</span>
                   <Badge variant={status.variant}>{status.label}</Badge>
                 </div>
-                <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-txt-muted">
-                  {formatAgreementTerms(agreement.terms).map((line) => <span key={line}>{line}</span>)}
-                </div>
-                {agreement.terms?.standardTurnaroundValue != null && (
+                {canReadTerms && agreement.terms ? (
+                  <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-txt-muted">
+                    {formatAgreementTerms(agreement.terms).map((line) => <span key={line}>{line}</span>)}
+                  </div>
+                ) : (
+                  <p className="mt-2 text-xs text-txt-muted">Коммерческие условия доступны пользователям с правом billing.read.</p>
+                )}
+                {canReadTerms && agreement.terms?.standardTurnaroundValue != null && (
                   <p className="mt-1 text-xs text-txt-muted">Стандартный срок: {agreement.terms.standardTurnaroundValue} {agreement.terms.standardTurnaroundUnit === 'DAYS' ? 'дн.' : agreement.terms.standardTurnaroundUnit === 'HOURS' ? 'ч.' : 'мин.'}</p>
                 )}
-                {agreement.terms?.notes && <p className="mt-2 whitespace-pre-wrap text-xs text-txt-muted">{agreement.terms.notes}</p>}
+                {canReadTerms && agreement.terms?.notes && <p className="mt-2 whitespace-pre-wrap text-xs text-txt-muted">{agreement.terms.notes}</p>}
                 <div className="mt-2 flex flex-wrap gap-2">
-                  {agreement.status === 'DRAFT' && own && (
+                  {agreement.status === 'DRAFT' && own && canManage && (
                     <button type="button" disabled={submitMutation.isPending} onClick={() => submitMutation.mutate(agreement.id)} className="inline-flex min-h-8 items-center gap-1 rounded-md bg-dv-gold px-3 text-xs font-semibold text-black disabled:opacity-40">
                       <Send size={13} />Отправить на согласование
                     </button>
                   )}
-                  {agreement.status === 'PENDING_COUNTERPART' && !own && (
+                  {agreement.status === 'PENDING_COUNTERPART' && !own && canManage && (
                     <>
                       <button type="button" disabled={decisionMutation.isPending} onClick={() => decisionMutation.mutate({ id: agreement.id, decision: 'ACCEPT' })} className="inline-flex min-h-8 items-center gap-1 rounded-md bg-dv-gold px-3 text-xs font-semibold text-black disabled:opacity-40">
                         <CheckCircle2 size={13} />Принять условия
@@ -153,7 +159,7 @@ export function PartnerAgreementsPanel({ connection, organizationId }: { connect
                       </button>
                     </>
                   )}
-                  {['DRAFT', 'PENDING_COUNTERPART'].includes(agreement.status) && own && (
+                  {['DRAFT', 'PENDING_COUNTERPART'].includes(agreement.status) && own && canManage && (
                     <button type="button" disabled={cancelMutation.isPending} onClick={() => {
                       if (window.confirm('Отменить этот проект соглашения? Действующая версия не изменится.')) cancelMutation.mutate(agreement.id)
                     }} className="inline-flex min-h-8 items-center gap-1 rounded-md border border-bdr-subtle px-3 text-xs text-red-400 disabled:opacity-40">
@@ -165,7 +171,7 @@ export function PartnerAgreementsPanel({ connection, organizationId }: { connect
             )
           })}
 
-          {connection.status === 'ACTIVE' && !pending && (
+          {canManage && connection.status === 'ACTIVE' && !pending && (
             <div className="space-y-2 rounded-lg border border-dashed border-bdr-subtle p-3">
               {!showDraftForm && (
                 <button type="button" onClick={() => setShowDraftForm(true)} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-bdr-subtle px-3 text-xs font-medium text-txt-primary">
