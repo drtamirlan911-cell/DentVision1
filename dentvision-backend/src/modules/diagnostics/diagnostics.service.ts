@@ -835,7 +835,7 @@ export async function changeReferralStatus(
       priceMinorSnapshot: referral.partnerPriceMinorSnapshot,
       allowZero: true,
     });
-    if (!resolved.ok) throw Object.assign(new Error(resolved.error), { code: resolved.code });
+    if (resolved.ok === false) throw Object.assign(new Error(resolved.error), { code: resolved.code });
     return resolved.costTenge;
   };
   if (status === 'ACCEPTED' && referral.centerId) {
