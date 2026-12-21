@@ -220,7 +220,7 @@ describe('diagnostics route contract', () => {
   });
 
   it('validates diagnostic cashier amounts in exact tenge and tiyn units', () => {
-    expect(source).toContain("import { parseTengeToMinor } from '../../lib/money.js'");
+    expect(source).toContain("import { parseTengeToMinor, serializeBigInt } from '../../lib/money.js'");
     expect(source).toContain('function minorUnitsToDecimalString(amountMinor: bigint)');
     expect(source).toContain('function parseReferralCost(value: unknown');
     expect(source).toContain('const amountMinor = parseTengeToMinor(value)');
@@ -473,7 +473,7 @@ describe('diagnostics route contract', () => {
     const modalityRoute = source.slice(modalityStart, modalityEnd);
     expect(modalityRoute).toContain('resolveCenterBookingAccess(req.user, centerId)');
     expect(modalityRoute).toContain('resolveDiagnosticCenterReferralIds(centerId, centerAccess)');
-    expect(modalityRoute).toContain("centerAccess.permissions.includes('diagnostics.write')");
+    expect(modalityRoute).toContain('hasCenterBookingWriteAccess(centerAccess)');
     expect(modalityRoute).toContain('hasPartnerManagementSuffix(worklistManagerRoles, false)');
     expect(modalityRoute.indexOf('scopedReferralIds.includes(referralId)')).toBeLessThan(modalityRoute.indexOf('prisma.referral.update'));
 
