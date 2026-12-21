@@ -51,7 +51,7 @@ describe('partner payout, cashier and reconciliation boundaries', () => {
     expect(finance).toContain("requireMedicalLabCapability(req.user, 'finance.read')");
     expect(finance).toContain("requireMedicalLabCapability(req.user, 'finance.manage')");
     expect(request).toContain("requireMedicalLabCapability(req.user, 'finance.manage')");
-    expect(request).toContain('requestPayout({ ownerType: \'PARTNER\', ownerId: labId, amountMinor }, tx)');
+    expect(request).toContain("requestPayout({ ownerType: 'PARTNER', ownerId: labId, amountMinor, idempotencyKey: req.get('Idempotency-Key') || undefined }, tx)");
     expect(request).toContain('writeAuditLog({');
     expect(request).toContain('}, tx)');
   });
@@ -73,7 +73,7 @@ describe('partner payout, cashier and reconciliation boundaries', () => {
     expect(finance).toContain("hasLabPermission(membership, 'billing.read')");
     expect(finance).toContain("hasLabPermission(membership, 'billing.manage')");
     expect(request).toContain("hasLabPermission(membership, 'billing.manage')");
-    expect(request).toContain('requestPayout({ ownerType: \'PARTNER\', ownerId: membership.labId, amountMinor }, tx)');
+    expect(request).toContain("requestPayout({ ownerType: 'PARTNER', ownerId: membership.labId, amountMinor, idempotencyKey: req.get('Idempotency-Key') || undefined }, tx)");
     expect(request).toContain('writeAuditLog({');
     expect(request).toContain('}, tx)');
   });
