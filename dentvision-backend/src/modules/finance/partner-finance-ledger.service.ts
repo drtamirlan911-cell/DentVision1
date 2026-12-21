@@ -182,6 +182,25 @@ export async function recordPartnerRefund(input: PartnerRefundInput, db: Db = pr
     if (original.status !== 'completed' || original.currency !== 'KZT') {
       throw new PartnerFinanceError('INVALID_REFERENCE', 'Возврат возможен только по завершённой операции в KZT');
     }
+    const originalPaymentId = typeof originalMeta.paymentId === 'string' ? originalMeta.paymentId : '';
+    if (!originalPaymentId) {
+      throw new PartnerFinanceError('INVALID_REFERENCE', 'Нельзя оформить возврат без подтверждённого исходного платежа');
+    }
+    const payment = await tx.payment.findUnique({
+      where: { id: originalPaymentId },
+      select: { amount: true, status: true, sellerId: true, sellerType: true, domain: true, currency: true, refType: true, refId: true },
+    });
+    const expectedPaymentSource = input.vertical === 'DIAGNOSTIC_3D'
+      ? { domain: 'diagnostics', sellerType: 'DIAGNOSTIC_CENTER', refType: 'diagnostic_booking' }
+      : input.vertical === 'MEDICAL_ANALYSIS'
+        ? { domain: 'medical_lab', sellerType: 'LABORATORY', refType: 'medical_lab_order' }
+        : { domain: 'dental_lab', sellerType: 'LABORATORY', refType: 'dental_lab_order' };
+    if (!payment || payment.status !== 'paid' || payment.currency !== 'KZT'
+      || payment.amount !== BigInt(original.amount) || payment.sellerId !== input.partnerId
+      || payment.domain !== expectedPaymentSource.domain || payment.sellerType !== expectedPaymentSource.sellerType
+      || payment.refType !== expectedPaymentSource.refType || payment.refId !== original.refId) {
+      throw new PartnerFinanceError('INVALID_REFERENCE', 'Возврат отклонён: исходный платёж не подтверждён или не совпадает по сумме, владельцу и заказу');
+    }
 
     const branchId = typeof originalMeta.branchId === 'string' ? originalMeta.branchId : null;
     await assertPartnerFinancePeriodOpen({ vertical: input.vertical, partnerId: input.partnerId, branchId }, tx);
@@ -252,7 +271,7 @@ export async function recordPartnerRefund(input: PartnerRefundInput, db: Db = pr
         meta: {
           kind: 'partner_refund',
           originalTransactionId: original.id,
-          originalPaymentId: typeof originalMeta.paymentId === 'string' ? originalMeta.paymentId : null,
+          originalPaymentId,
           vertical: input.vertical,
           partnerId: input.partnerId,
           operationId: input.operationId,
