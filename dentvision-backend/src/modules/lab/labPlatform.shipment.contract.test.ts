@@ -123,7 +123,8 @@ describe('dental lab partner finance workspace contract', () => {
   });
 
   it('keeps the finance-only role out of the production queue and payout notifications out of production/logistics roles', () => {
-    expect(financeRoutes).toContain('!canLabMemberReadOrders(membership.role) && !canLabManageFinance(membership.role)');
+    expect(financeRoutes).toContain('const canReadOperations = Boolean(membership && canLabMemberReadOrders(membership.role) && hasLabPermission(membership, \'lab.read\'))');
+    expect(financeRoutes).toContain('if (!canReadOperations)');
     expect(financeRoutes).toContain("membershipRole: membership.role, totals: { all: 0, active: 0, dueSoon: 0, overdue: 0 }");
     expect(payoutService).toContain("role: { in: ['owner', 'admin', 'manager', 'director', 'lab_manager', 'lab_finance', 'finance', 'accountant'] }");
     expect(workspace).toContain('resolveDentalLabRoleCapabilities(memberRole)');
@@ -150,7 +151,7 @@ describe('dental lab partner finance workspace contract', () => {
 
   it('uses the shared payout reservation and ledger transition rather than adding commission on delivery', () => {
     expect(financeRoutes).toContain("prisma.$transaction(async (tx) =>");
-    expect(financeRoutes).toContain("requestPayout({ ownerType: 'PARTNER', ownerId: membership.labId, amountMinor }, tx)");
+    expect(financeRoutes).toContain("requestPayout({ ownerType: 'PARTNER', ownerId: membership.labId, amountMinor, idempotencyKey: req.get('Idempotency-Key') || undefined }, tx)");
     expect(financeRoutes).toContain("action: 'DENTAL_LAB_PAYOUT_REQUESTED'");
     expect(financeRoutes).toContain('}, tx);');
     expect(financeRoutes).toContain('availableBalanceMinor(wallet.id)');
