@@ -214,7 +214,7 @@ export function PartnerFinanceControls({
           <p className="text-xs text-txt-muted">Расхождения</p>
           <p className="mt-1 flex items-center gap-2 text-lg font-semibold text-txt-primary">
             {discrepancyCount}
-            {discrepancyCount > 0 ? <Badge color="danger">Требует разбора</Badge> : <Badge color="success">Сверено</Badge>}
+            {discrepancyCount > 0 ? <Badge variant="error">Требует разбора</Badge> : <Badge variant="success">Сверено</Badge>}
           </p>
         </div>
       </div>
@@ -298,7 +298,7 @@ export function PartnerFinanceControls({
             </div>
             <div className="text-right">
               <p className="font-semibold text-txt-primary">{formatMinor(close.grossMinor)}</p>
-              <Badge color={close.hashValid === false || close.discrepancyCount > 0 ? 'danger' : 'success'}>{close.hashValid === false ? 'Хеш не совпадает' : close.discrepancyCount > 0 ? 'Расхождения' : 'Целостность подтверждена'}</Badge>
+              <Badge variant={close.hashValid === false || close.discrepancyCount > 0 ? 'error' : 'success'}>{close.hashValid === false ? 'Хеш не совпадает' : close.discrepancyCount > 0 ? 'Расхождения' : 'Целостность подтверждена'}</Badge>
             </div>
           </div>
         ))}
