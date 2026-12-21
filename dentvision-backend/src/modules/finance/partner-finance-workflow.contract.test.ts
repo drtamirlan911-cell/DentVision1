@@ -110,7 +110,7 @@ describe('partner payout, cashier and reconciliation boundaries', () => {
     expect(list).toContain('partnerOwnerId && canReadPartnerWallet');
     expect(detail).toContain("ownerType === 'PARTNER'");
     expect(detail).toContain('hasActivePartnerWalletReadAccess(req.user)');
-    expect(detail).toContain("effective право billing.read");
+    expect(detail).toContain('требует эффективного права billing.read');
     expect(financeRoutes).toContain('originalId: user.organizationOriginalId');
     expect(financeRoutes).toContain('hasPartnerFinanceReadPermission(user.id, user.organizationId)');
   });
@@ -123,7 +123,7 @@ describe('partner payout, cashier and reconciliation boundaries', () => {
     );
     expect(route).toContain('from >= to');
     expect(route).toContain("req.query.branchId");
-    expect(route).toContain('branchId,');
+    expect(route).toContain('branchId });');
     expect(route).toContain('reconcilePartnerEconomics({ from, to, vertical, partnerId, branchId })');
     expect(route).toContain('requirePlatformFinance(req, res)');
   });
@@ -133,7 +133,8 @@ describe('partner payout, cashier and reconciliation boundaries', () => {
     const request = between(diagnosticsRoutes, "diagnosticsRouter.post('/settlements/:id/pay'", "diagnosticsRouter.get('/stats'");
     expect(list).toContain('canReadPartnerSettlements(req.user)');
     expect(list).toContain('resolveActivePartnerSettlementScope(req.user)');
-    expect(list).toContain("defaultScope === 'ORGANIZATION'");
+    expect(list).toContain('if (!activeScope && !isSuperadmin || !canReadSettlements)');
+    expect(list).toContain('Partner users cannot widen their own scope with URL parameters');
     expect(request).toContain('canManagePartnerSettlement(req.user)');
     expect(request).toContain('settlementBelongsToActiveScope(activeScope, settlement)');
     expect(request).toContain('auditSettlementPaymentRequestOnce(req, settlement)');
