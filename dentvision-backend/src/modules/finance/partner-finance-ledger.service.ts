@@ -36,6 +36,10 @@ function readMinor(value: unknown, field: string): bigint {
   return BigInt(text);
 }
 
+function tryReadMinor(value: unknown): bigint | null {
+  try { return readMinor(value, 'minor amount'); } catch { return null; }
+}
+
 export function partnerFinanceMonthBounds(at: Date): { periodStart: Date; periodEnd: Date } {
   const periodStart = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1));
   const periodEnd = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1));
@@ -426,10 +430,10 @@ export async function reconcilePartnerFinance(
       discrepancies.push({ transactionId: row.id, code: 'UNBALANCED_LEDGER', message: 'Дебет и кредит не равны сумме операции' });
     }
     if (row.type === 'partner_economics') {
-      const commission = readMinor(meta.commissionMinor, 'commissionMinor');
-      const partnerNet = readMinor(meta.partnerRevenueMinor, 'partnerRevenueMinor');
-      if (commission + partnerNet !== BigInt(row.amount)) {
-        discrepancies.push({ transactionId: row.id, code: 'ECONOMICS_SPLIT_MISMATCH', message: 'Комиссия и доля партнёра не сходятся с оборотом' });
+      const commission = tryReadMinor(meta.commissionMinor);
+      const partnerNet = tryReadMinor(meta.partnerRevenueMinor);
+      if (commission === null || partnerNet === null || commission + partnerNet !== BigInt(row.amount)) {
+        discrepancies.push({ transactionId: row.id, code: 'ECONOMICS_SPLIT_MISMATCH', message: 'Комиссия и доля партнёра не сходятся с оборотом или повреждён снимок' });
       }
       const paymentId = typeof meta.paymentId === 'string' ? meta.paymentId : null;
       if (paymentId) {
@@ -454,10 +458,10 @@ export async function reconcilePartnerFinance(
           discrepancies.push({ transactionId: row.id, code: 'REFUND_SOURCE_PARTNER_MISMATCH', message: 'Возврат ссылается на операцию другого партнёра или заказа' });
         }
       }
-      const commission = readMinor(meta.commissionReversalMinor, 'commissionReversalMinor');
-      const partnerNet = readMinor(meta.partnerRevenueReversalMinor, 'partnerRevenueReversalMinor');
-      if (commission + partnerNet !== BigInt(row.amount)) {
-        discrepancies.push({ transactionId: row.id, code: 'REFUND_SPLIT_MISMATCH', message: 'Сторно комиссии и доли партнёра не сходятся с суммой возврата' });
+      const commission = tryReadMinor(meta.commissionReversalMinor);
+      const partnerNet = tryReadMinor(meta.partnerRevenueReversalMinor);
+      if (commission === null || partnerNet === null || commission + partnerNet !== BigInt(row.amount)) {
+        discrepancies.push({ transactionId: row.id, code: 'REFUND_SPLIT_MISMATCH', message: 'Сторно комиссии и доли партнёра не сходятся с суммой возврата или повреждён снимок' });
       }
     }
   }
@@ -501,6 +505,15 @@ export async function reconcilePartnerFinance(
     discrepancies.push({ transactionId: 'partner-payouts', code: 'PAYOUT_RECONCILIATION_LIMIT', message: 'Достигнут лимит выборки выплат; сверка может быть неполной' });
   }
 
+  const economicsRows = rows.filter((row) => row.type === 'partner_economics');
+  const refundRows = rows.filter((row) => row.type === 'partner_refund');
+  const ledgerGrossMinor = economicsRows.reduce((sum, row) => sum + BigInt(row.amount), 0n);
+  const refundsMinor = refundRows.reduce((sum, row) => sum + BigInt(row.amount), 0n);
+  const commissionGrossMinor = economicsRows.reduce((sum, row) => sum + (tryReadMinor(asMeta(row.meta).commissionMinor) ?? 0n), 0n);
+  const commissionReversedMinor = refundRows.reduce((sum, row) => sum + (tryReadMinor(asMeta(row.meta).commissionReversalMinor) ?? 0n), 0n);
+  const partnerNetGrossMinor = economicsRows.reduce((sum, row) => sum + (tryReadMinor(asMeta(row.meta).partnerRevenueMinor) ?? 0n), 0n);
+  const partnerNetReversedMinor = refundRows.reduce((sum, row) => sum + (tryReadMinor(asMeta(row.meta).partnerRevenueReversalMinor) ?? 0n), 0n);
+
   return {
     checkedTransactions: rows.length,
     checkedPayments: payments.length,
@@ -508,8 +521,14 @@ export async function reconcilePartnerFinance(
     payoutMinor: payoutMinor.toString(),
     discrepancies,
     discrepancyCount: discrepancies.length,
-    ledgerGrossMinor: rows.filter((row) => row.type === 'partner_economics').reduce((sum, row) => sum + BigInt(row.amount), 0n).toString(),
-    refundsMinor: rows.filter((row) => row.type === 'partner_refund').reduce((sum, row) => sum + BigInt(row.amount), 0n).toString(),
+    ledgerGrossMinor: ledgerGrossMinor.toString(),
+    refundsMinor: refundsMinor.toString(),
+    commissionGrossMinor: commissionGrossMinor.toString(),
+    commissionReversedMinor: commissionReversedMinor.toString(),
+    commissionNetMinor: (commissionGrossMinor - commissionReversedMinor).toString(),
+    partnerNetGrossMinor: partnerNetGrossMinor.toString(),
+    partnerNetReversedMinor: partnerNetReversedMinor.toString(),
+    partnerNetAfterRefundMinor: (partnerNetGrossMinor - partnerNetReversedMinor).toString(),
   };
 }
 
@@ -591,7 +610,7 @@ export async function closePartnerFinancePeriod(input: ClosePartnerFinancePeriod
         partnerNetReversedMinor: partnerNetReversed.toString(),
         partnerNetAfterRefundMinor: (partnerNet - partnerNetReversed).toString(),
         payoutMinor: payout.toString(),
-        outstandingPartnerNetMinor: (partnerNet - partnerNetReversed - payout).toString(),
+        partnerCashMovementMinor: (partnerNet - partnerNetReversed - payout).toString(),
       },
       counts: {
         transactions: rows.length,
