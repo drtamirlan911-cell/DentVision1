@@ -33,6 +33,22 @@ function normalize(value: unknown): string {
   return String(value || '').trim().toLocaleLowerCase('ru-RU').replace(/[^\p{L}\p{N}]+/gu, '');
 }
 
+function candidateConnectionScopeMatches(
+  scopes: Array<{ clinicBranchId: string | null; partnerWorkLocationId: string | null; serviceCategories: string[] }>,
+  value: { clinicBranchId: string; locationId: string; serviceCategory: string; category: string; vertical: string; serviceName: string },
+): boolean {
+  return scopes.some((scope) =>
+    (!scope.clinicBranchId || scope.clinicBranchId === value.clinicBranchId)
+    && (!scope.partnerWorkLocationId || scope.partnerWorkLocationId === value.locationId)
+    && categoryMatches(scope.serviceCategories, [
+      value.category,
+      value.serviceCategory,
+      value.vertical,
+      value.serviceName,
+    ]),
+  );
+}
+
 function categoryMatches(scopeCategories: string[], values: string[]): boolean {
   if (scopeCategories.length === 0) return true;
   const allowed = new Set(scopeCategories.map((value) => String(value).trim().toLocaleLowerCase('ru-RU')));
@@ -52,19 +68,20 @@ export async function validatePartnerReferralAssignment(
   const clinicBranchId = String(input.clinicBranchId || '').trim();
   const centerId = String(input.centerId || '').trim();
   const labId = String(input.labId || '').trim();
-  const connectionId = String(input.partnerConnectionId || '').trim();
-  const locationId = String(input.partnerWorkLocationId || '').trim();
-  const mappingId = String(input.partnerServiceMappingId || '').trim();
+  let connectionId = String(input.partnerConnectionId || '').trim();
+  let locationId = String(input.partnerWorkLocationId || '').trim();
+  let mappingId = String(input.partnerServiceMappingId || '').trim();
 
   if (!clinicId || !clinicBranchId || Boolean(centerId) === Boolean(labId)) {
     return { ok: false, status: 400, code: 'PARTNER_ASSIGNMENT_INVALID', error: 'Для направления выберите ровно одного партнёра и филиал клиники' };
   }
-  if (!connectionId || !locationId || !mappingId) {
+  const explicitAssignmentCount = [connectionId, locationId, mappingId].filter(Boolean).length;
+  if (explicitAssignmentCount !== 0 && explicitAssignmentCount !== 3) {
     return {
       ok: false,
-      status: 409,
-      code: 'PARTNER_NETWORK_ASSIGNMENT_REQUIRED',
-      error: 'Новое направление партнёру требует активного сотрудничества, рабочей точки и услуги из её опубликованного каталога',
+      status: 400,
+      code: 'PARTNER_ASSIGNMENT_INCOMPLETE',
+      error: 'Идентификаторы партнёрской связи, рабочей точки и услуги должны передаваться вместе',
     };
   }
 
@@ -88,6 +105,85 @@ export async function validatePartnerReferralAssignment(
   }
   if (!partnerOrganization) {
     return { ok: false, status: 404, code: 'PARTNER_ORGANIZATION_NOT_FOUND', error: 'Организация выбранного партнёра не найдена или отключена' };
+  }
+
+  // Compatibility for the existing referral form: it may send only the selected
+  // center/laboratory and service name. Auto-resolve only when exactly one
+  // approved location + published service + active scope matches.
+  if (explicitAssignmentCount === 0) {
+    const candidateConnection = await prisma.partnerConnection.findFirst({
+      where: {
+        clinicOrganizationId: clinicOrganization.id,
+        partnerOrganizationId: partnerOrganization.id,
+        status: 'ACTIVE',
+      },
+      include: { scopes: { where: { active: true } } },
+    });
+    if (!candidateConnection) {
+      return { ok: false, status: 409, code: 'PARTNER_CONNECTION_INACTIVE', error: 'Сначала установите и подтвердите сотрудничество с выбранной организацией' };
+    }
+
+    const vertical = centerId ? 'DIAGNOSTIC_STUDY' : 'MEDICAL_LAB_TEST';
+    const candidates = await prisma.partnerWorkLocationService.findMany({
+      where: {
+        vertical,
+        isActive: true,
+        location: {
+          organizationId: partnerOrganization.id,
+          archivedAt: null,
+          publicationStatus: 'VERIFIED',
+          OR: [
+            { locationType: { not: 'HOSTED_AT_CLINIC' } },
+            { locationType: 'HOSTED_AT_CLINIC', hostApprovalStatus: 'APPROVED' },
+          ],
+        },
+      },
+      include: {
+        location: {
+          include: {
+            branch: { select: { id: true, active: true, organizationId: true } },
+            hostOrganization: { select: { id: true, archivedAt: true } },
+            hostBranch: { select: { id: true, active: true, organizationId: true } },
+          },
+        },
+        diagnosticStudy: { select: { id: true, name: true, category: true, active: true, centerId: true } },
+        laboratoryTest: { select: { id: true, name: true, category: true, active: true, labId: true } },
+      },
+      take: 500,
+    });
+
+    const normalizedCandidates = candidates.filter((candidate) => {
+      const source = vertical === 'DIAGNOSTIC_STUDY' ? candidate.diagnosticStudy : candidate.laboratoryTest;
+      if (!source || source.active !== true) return false;
+      if (vertical === 'DIAGNOSTIC_STUDY' && candidate.diagnosticStudy?.centerId !== centerId) return false;
+      if (vertical === 'MEDICAL_LAB_TEST' && candidate.laboratoryTest?.labId !== labId) return false;
+      if (normalize(source.name) !== normalize(input.studyType)) return false;
+      const location = candidate.location;
+      if (location.locationType === 'OWN_BRANCH'
+        && (!location.branch?.active || location.branch.organizationId !== partnerOrganization.id)) return false;
+      if (location.locationType === 'HOSTED_AT_CLINIC'
+        && (!location.hostOrganization || location.hostOrganization.archivedAt
+          || location.hostApprovalStatus !== 'APPROVED'
+          || (location.hostBranchId && (!location.hostBranch?.active || location.hostBranch.organizationId !== location.hostOrganizationId)))) return false;
+      return candidateConnectionScopeMatches(candidateConnection.scopes, {
+        clinicBranchId,
+        locationId: location.id,
+        serviceCategory: source.category,
+        category: input.category,
+        vertical,
+        serviceName: source.name,
+      });
+    });
+
+    if (normalizedCandidates.length === 0) {
+      return { ok: false, status: 403, code: 'PARTNER_CONNECTION_SCOPE_DENIED', error: 'Нет опубликованной услуги в согласованной рабочей точке для этого филиала клиники' };
+    }
+    if (normalizedCandidates.length > 1) {
+      return { ok: false, status: 409, code: 'PARTNER_LOCATION_SELECTION_REQUIRED', error: 'У партнёра найдено несколько подходящих рабочих точек. Выберите точку явно в форме направления' };
+    }
+    connectionId = candidateConnection.id;
+    locationId = normalizedCandidates[0].locationId;
+    mappingId = normalizedCandidates[0].id;
   }
 
   const [connection, location, mapping] = await Promise.all([
@@ -160,16 +256,13 @@ export async function validatePartnerReferralAssignment(
     || connection.partnerOrganizationId !== partnerOrganization.id) {
     return { ok: false, status: 409, code: 'PARTNER_CONNECTION_INACTIVE', error: 'Между клиникой и выбранным партнёром нет активного подтверждённого сотрудничества' };
   }
-  const scopeMatches = connection.scopes.some((scope) => {
-    const branchMatches = !scope.clinicBranchId || scope.clinicBranchId === clinicBranchId;
-    const locationMatches = !scope.partnerWorkLocationId || scope.partnerWorkLocationId === locationId;
-    const categoriesMatch = categoryMatches(scope.serviceCategories, [
-      String(input.category || ''),
-      String(service.category || ''),
-      mapping.vertical,
-      String(service.name || ''),
-    ]);
-    return branchMatches && locationMatches && categoriesMatch;
+  const scopeMatches = candidateConnectionScopeMatches(connection.scopes, {
+    clinicBranchId,
+    locationId,
+    category: String(input.category || ''),
+    serviceCategory: String(service.category || ''),
+    vertical: mapping.vertical,
+    serviceName: String(service.name || ''),
   });
   if (!scopeMatches) {
     return { ok: false, status: 403, code: 'PARTNER_CONNECTION_SCOPE_DENIED', error: 'Выбранный филиал клиники, рабочая точка или услуга не входят в согласованную область сотрудничества' };
