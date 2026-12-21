@@ -57,6 +57,14 @@ interface PartnerFinanceLedgerData {
   reconciliation: {
     checkedTransactions: number;
     checkedPayments: number;
+    checkedPayouts: number;
+    payoutMinor: string;
+    commissionGrossMinor: string;
+    commissionReversedMinor: string;
+    commissionNetMinor: string;
+    partnerNetGrossMinor: string;
+    partnerNetReversedMinor: string;
+    partnerNetAfterRefundMinor: string;
     discrepancies: Array<{ transactionId: string; code: string; message: string }>;
     discrepancyCount: number;
     ledgerGrossMinor: string;
@@ -246,7 +254,7 @@ export function PartnerFinanceControls({
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <Card padding="md">
           <div className="flex items-center gap-2 text-xs text-txt-muted"><ArrowUpRight size={15} /> Начисленный оборот</div>
           <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatMinor(reconciliation.ledgerGrossMinor)}</p>
@@ -254,6 +262,21 @@ export function PartnerFinanceControls({
         <Card padding="md">
           <div className="flex items-center gap-2 text-xs text-txt-muted"><ArrowDownLeft size={15} /> Возвраты и сторно</div>
           <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatMinor(reconciliation.refundsMinor)}</p>
+        </Card>
+        <Card padding="md">
+          <div className="flex items-center gap-2 text-xs text-txt-muted"><ShieldCheck size={15} /> Комиссия net</div>
+          <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatMinor(reconciliation.commissionNetMinor)}</p>
+          <p className="mt-1 text-[11px] text-txt-muted">Начислено {formatMinor(reconciliation.commissionGrossMinor)} · сторно {formatMinor(reconciliation.commissionReversedMinor)}</p>
+        </Card>
+        <Card padding="md">
+          <div className="flex items-center gap-2 text-xs text-txt-muted"><ArrowDownLeft size={15} /> Доля партнёра после возвратов</div>
+          <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatMinor(reconciliation.partnerNetAfterRefundMinor)}</p>
+          <p className="mt-1 text-[11px] text-txt-muted">Начислено {formatMinor(reconciliation.partnerNetGrossMinor)} · сторно {formatMinor(reconciliation.partnerNetReversedMinor)}</p>
+        </Card>
+        <Card padding="md">
+          <div className="flex items-center gap-2 text-xs text-txt-muted"><ArrowUpRight size={15} /> Выплачено</div>
+          <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatMinor(reconciliation.payoutMinor)}</p>
+          <p className="mt-1 text-[11px] text-txt-muted">{reconciliation.checkedPayouts} заявок</p>
         </Card>
         <Card padding="md">
           <div className="flex items-center gap-2 text-xs text-txt-muted"><ShieldCheck size={15} /> Контроль ledger</div>
