@@ -142,11 +142,14 @@ describe('diagnostics route contract', () => {
     const readRoute = source.slice(readStart, payStart);
     const payRoute = source.slice(payStart, payStart + 1700);
 
-    expect(readRoute).toContain("hasPartnerScopedPermission(req.user, 'billing.read')");
+    expect(readRoute).toContain('canReadPartnerSettlements(req.user)');
+    const readHelperStart = source.indexOf('async function canReadPartnerSettlements');
+    const readHelperEnd = source.indexOf('async function resolveLaboratoryCashierReferralIds', readHelperStart);
+    expect(source.slice(readHelperStart, readHelperEnd)).toContain("hasPartnerScopedPermission(user, 'billing.read')");
     expect(readRoute).toContain('canRequestPayment: await canManagePartnerSettlement(req.user)');
     expect(readRoute).not.toContain('canManagePartnerSettlement(req.user)))');
     expect(payRoute).toContain('canManagePartnerSettlement(req.user)');
-    expect(source).toContain("return hasPartnerScopedPermission(user, 'billing.manage')");
+    expect(source).toContain("hasOrganizationFinanceRole && hasPartnerScopedPermission(user, 'billing.manage')");
   });
 
   it('records settlement payment audit once across retries and concurrent requests', () => {
