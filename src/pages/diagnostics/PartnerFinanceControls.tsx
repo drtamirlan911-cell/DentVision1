@@ -156,6 +156,16 @@ export function PartnerFinanceControls({
   const [refundReason, setRefundReason] = useState('');
   const [externalReference, setExternalReference] = useState('');
 
+  useEffect(() => {
+    setSelectedBranchId('__all__');
+    setBranchOptions([]);
+    setRefundOperation(null);
+    setRefundAmount('');
+    setRefundReason('');
+    setExternalReference('');
+    setRefundIdempotencyKey(crypto.randomUUID());
+  }, [cacheKey]);
+
   const requestedBranchId = branchId || (selectedBranchId === '__all__' ? undefined : selectedBranchId || undefined);
   const ledgerQuery = useQuery({
     queryKey: ['partner-finance-ledger', cacheKey, requestedBranchId || 'all'],
