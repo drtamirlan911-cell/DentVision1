@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, CheckCircle2, Clock3, FlaskConical, Plus, ShieldCheck, Sparkles, TestTube2, Wallet, XCircle } from 'lucide-react';
@@ -78,6 +78,7 @@ export default function MedicalLabWorkspace() {
     enabled: isLaboratoryWorkspace && canReadFinance,
   });
   const [payoutAmount, setPayoutAmount] = useState('');
+  const payoutRequestKey = useRef<string | null>(null);
   const [validatorCandidateId, setValidatorCandidateId] = useState('');
   const [doctorCandidateId, setDoctorCandidateId] = useState('');
   const [searchParams, setSearchParams] = useSearchParams();
@@ -111,8 +112,12 @@ export default function MedicalLabWorkspace() {
   }, [workspaceCacheScope, searchParams, canReadOperations, canReadFinance, setSearchParams]);
   const payoutAmountMinor = parsePayoutAmountMinor(payoutAmount);
   const payoutMutation = useMutation({
-    mutationFn: () => requestMedicalLabPayout(payoutAmount.trim()),
+    mutationFn: () => {
+      const idempotencyKey = payoutRequestKey.current ?? (payoutRequestKey.current = crypto.randomUUID());
+      return requestMedicalLabPayout(payoutAmount.trim(), idempotencyKey);
+    },
     onSuccess: () => {
+      payoutRequestKey.current = null;
       setPayoutAmount('');
       queryClient.invalidateQueries({ queryKey: ['medical-lab-finance', workspaceCacheScope] });
     },
@@ -1074,7 +1079,7 @@ export default function MedicalLabWorkspace() {
                       <input
                         inputMode="decimal"
                         value={payoutAmount}
-                        onChange={(event) => setPayoutAmount(event.target.value)}
+                        onChange={(event) => { payoutRequestKey.current = null; setPayoutAmount(event.target.value); }}
                         placeholder="Например, 25000.00"
                         className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary"
                       />
