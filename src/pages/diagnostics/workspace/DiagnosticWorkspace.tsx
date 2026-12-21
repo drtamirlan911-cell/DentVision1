@@ -31,7 +31,6 @@ import { CashierTab } from './CashierTab'
 import DiagnosticSettlements from '@/pages/diagnostics/DiagnosticSettlements'
 import { DiagnosticCenterPayouts } from './DiagnosticCenterPayouts'
 import { PartnerFinanceControls } from './PartnerFinanceControls'
-import { PartnerCashRegister } from './PartnerCashRegister'
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling'
 import { TeamTab } from './TeamTab'
 import { WorklistTab } from './WorklistTab'
@@ -432,13 +431,6 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
                 <ReferralsTab config={config} orgId={orgId} phaseFilter={phaseFilter} onClearPhase={() => setPhaseFilter(null)} />
               )}
               {activeTab === 'finance' && <div className="space-y-4">
-                {canReadFinance && (
-                  <PartnerCashRegister
-                    kind={kind}
-                    organizationId={orgId}
-                    cacheScope={partnerCashRegisterCacheScope}
-                  />
-                )}
                 {kind === 'CENTER' && (
                   <PartnerFinanceControls
                     cacheKey={`diagnostic-center:${orgId}`}
@@ -456,7 +448,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
                 {partnerBillingOrganizationId && canReadOrganizationFinance && <PartnerBranchSubscriptionBilling key={partnerBillingOrganizationId} organizationId={partnerBillingOrganizationId} canReadBilling={canReadPartnerBilling} canManageBilling={canManagePartnerBilling} />}
               </div>}
               {activeTab === 'services' && <ServicesTab config={config} orgId={orgId} />}
-              {activeTab === 'payments' && <PaymentsTab config={config} orgId={orgId} />}
+              {activeTab === 'payments' && <PaymentsTab config={config} orgId={orgId} cacheScope={partnerCashRegisterCacheScope} />}
               {activeTab === 'team' && (
                 <TeamTab
                   config={config}
