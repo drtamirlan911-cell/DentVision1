@@ -182,6 +182,7 @@ export interface PartnerCashBookingRow {
 export interface PartnerCashBookingReconciliation {
   expectedPaidMinor: string;
   recordedPaidMinor: string;
+  differenceMinor: string;
   paidBookingCount: number;
   orphanPaymentCount: number;
   missingReferenceCount: number;
@@ -245,6 +246,7 @@ export function reconcilePartnerCashBookingRows(
   return {
     expectedPaidMinor: expectedPaidMinor.toString(),
     recordedPaidMinor: recordedPaidMinor.toString(),
+    differenceMinor: (expectedPaidMinor - recordedPaidMinor).toString(),
     paidBookingCount: bookings.length,
     orphanPaymentCount,
     missingReferenceCount,
