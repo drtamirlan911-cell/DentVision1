@@ -1777,23 +1777,29 @@ test.describe('Partner operational lifecycle', () => {
         }),
       ]));
 
-      const collected = await api.post(
-        `${BASE}/api/diagnostics/centers/${fixtureCenterId}/cashier/bookings/collect`,
-        { headers: auth(centerOwnerToken), data: { bookingId: booking.id, paymentMethod: 'cash' } },
-      );
-      const collectedBody = await collected.json();
-      expect(collected.status(), JSON.stringify(collectedBody)).toBe(200);
+      const concurrentCollections = await Promise.all([
+        api.post(
+          `${BASE}/api/diagnostics/centers/${fixtureCenterId}/cashier/bookings/collect`,
+          { headers: auth(centerOwnerToken), data: { bookingId: booking.id, paymentMethod: 'cash' } },
+        ),
+        api.post(
+          `${BASE}/api/diagnostics/centers/${fixtureCenterId}/cashier/bookings/collect`,
+          { headers: auth(centerOwnerToken), data: { bookingId: booking.id, paymentMethod: 'cash' } },
+        ),
+      ]);
+      const concurrentBodies = await Promise.all(concurrentCollections.map((response) => response.json()));
+      expect(
+        concurrentCollections.map((response) => response.status()).sort((a, b) => a - b),
+        JSON.stringify(concurrentBodies),
+      ).toEqual([200, 409]);
+      const successfulCollectionIndex = concurrentCollections.findIndex((response) => response.status() === 200);
+      expect(successfulCollectionIndex).toBeGreaterThanOrEqual(0);
+      const collectedBody = concurrentBodies[successfulCollectionIndex];
       expect(collectedBody.data).toMatchObject({
         amountMinor: '125055',
         paymentMethod: 'cash',
       });
       expect(collectedBody.data.id).toBeTruthy();
-
-      const duplicate = await api.post(
-        `${BASE}/api/diagnostics/centers/${fixtureCenterId}/cashier/bookings/collect`,
-        { headers: auth(centerOwnerToken), data: { bookingId: booking.id, paymentMethod: 'cash' } },
-      );
-      expect(duplicate.status(), await duplicate.text()).toBe(409);
 
       const paymentRows = await prisma.payment.findMany({
         where: {
