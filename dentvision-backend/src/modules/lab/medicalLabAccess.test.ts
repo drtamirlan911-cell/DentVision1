@@ -183,6 +183,7 @@ describe('medical laboratory finance scope', () => {
   it('restricts manager and reception finance to their active branch', () => {
     expect(resolveMedicalLabFinanceAccessScope(['medical_lab_manager'], 'branch-a')).toEqual({ kind: 'branch', branchId: 'branch-a' });
     expect(resolveMedicalLabFinanceAccessScope(['medical_lab_reception'], 'branch-b')).toEqual({ kind: 'branch', branchId: 'branch-b' });
+    expect(resolveMedicalLabFinanceAccessScope(['medical_lab_technician'], 'branch-c')).toEqual({ kind: 'branch', branchId: 'branch-c' });
     expect(resolveMedicalLabFinanceAccessScope(['medical_lab_manager'], null)).toEqual({ kind: 'denied' });
   });
 
