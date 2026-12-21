@@ -136,6 +136,7 @@ jobs:
       VITE_API_URL: http://127.0.0.1:3001
     steps:
       - uses: actions/checkout@v4
+        id: checkout
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
@@ -546,11 +547,12 @@ jobs:
 
       - name: Verify Playwright artifact redaction
         id: redact_artifact_test
-        if: always()
+        # A cancelled job can skip checkout; do not run scripts in an empty workspace.
+        if: always() && steps.checkout.outcome == 'success'
         run: python3 quality-scripts/test-redact-playwright-artifacts.py
       - name: Redact authentication material from Playwright artifacts
         id: redact_artifacts
-        if: always() && steps.redact_artifact_test.outcome == 'success'
+        if: always() && steps.checkout.outcome == 'success' && steps.redact_artifact_test.outcome == 'success'
         run: >-
           python3 quality-scripts/redact-playwright-artifacts.py
           e2e/test-results playwright-report .playwright-cli
