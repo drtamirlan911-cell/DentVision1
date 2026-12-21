@@ -296,6 +296,22 @@ export async function decidePartnerConnectionScopeProposal(id: string, proposalI
     body: JSON.stringify({ organizationId, decision }),
   });
 }
+export async function getPartnerLocationServiceCandidates(locationId: string): Promise<any> {
+  const result = await apiRequest(`/api/partner-network/locations/${encodeURIComponent(locationId)}/service-candidates`);
+  return result?.data || result;
+}
+export async function setPartnerLocationServices(locationId: string, services: Array<{
+  vertical: string;
+  serviceId: string;
+  priceMinorOverride: string | null;
+  turnaroundValue: number | null;
+  turnaroundUnit: string | null;
+}>): Promise<any> {
+  return apiRequest(`/api/partner-network/locations/${encodeURIComponent(locationId)}/services`, {
+    method: 'PUT',
+    body: JSON.stringify({ services }),
+  });
+}
 export async function getPartnerWorkLocations(organizationId: string): Promise<any[]> {
   const result = await apiRequest(`/api/partner-network/locations?organizationId=${encodeURIComponent(organizationId)}`);
   return Array.isArray(result) ? result : (result?.data || []);
