@@ -6,6 +6,7 @@ import { permissionsSatisfy } from '../../lib/permissions.js';
 import { uid } from '../../lib/helpers.js';
 import { auditFromReq } from '../compliance/audit.service.js';
 import { safeErrorKind } from '../../lib/safeError.js';
+import { canTransitionPartnerConnection, isSupportedPartnerPair, parsePartnerConnectionScopes } from './partnerConnectionPolicy.js';
 import type { AuthRequest, ApiResponse } from '../../types/index.js';
 
 export const partnerConnectionsRouter = Router();
@@ -53,10 +54,7 @@ async function organizationAccess(
 }
 
 function validRelationshipPair(first: string, second: string): boolean {
-  const a = first.toUpperCase();
-  const b = second.toUpperCase();
-  return (a === 'CLINIC' && PARTNER_TYPES.includes(b as typeof PARTNER_TYPES[number]))
-    || (b === 'CLINIC' && PARTNER_TYPES.includes(a as typeof PARTNER_TYPES[number]));
+  return isSupportedPartnerPair(first, second);
 }
 
 function normalizeMessage(value: unknown): string | null {
@@ -237,6 +235,12 @@ partnerConnectionsRouter.post('/', async (req: AuthRequest, res) => {
             },
           });
 
+      if (existing) {
+        await tx.partnerConnectionScope.updateMany({
+          where: { connectionId: requested.id, active: true },
+          data: { active: false },
+        });
+      }
       await tx.partnerConnectionEvent.create({
         data: {
           id: uid(),
@@ -342,11 +346,7 @@ partnerConnectionsRouter.post('/:id/status', async (req: AuthRequest, res) => {
     if (!(await actorCanAccessConnection(req.user!.id, actorOrganizationId, current, 'staff.write'))) {
       return res.status(403).json({ ok: false, error: 'Нет права управлять этой партнёрской связью' } satisfies ApiResponse);
     }
-    const allowedTransition = current.status === 'ACTIVE'
-      ? nextStatus === 'PAUSED' || nextStatus === 'TERMINATED'
-      : current.status === 'PAUSED'
-        ? nextStatus === 'ACTIVE' || nextStatus === 'TERMINATED'
-        : false;
+    const allowedTransition = canTransitionPartnerConnection(current.status, nextStatus);
     if (!allowedTransition) return res.status(409).json({ ok: false, error: 'Недопустимый переход статуса партнёрской связи' } satisfies ApiResponse);
 
     const changed = await prisma.$transaction(async (tx) => {
@@ -392,10 +392,14 @@ partnerConnectionsRouter.post('/:id/status', async (req: AuthRequest, res) => {
 // No PHI or transaction data is exposed by this configuration endpoint.
 partnerConnectionsRouter.put('/:id/scopes', async (req: AuthRequest, res) => {
   const actorOrganizationId = String(req.body?.organizationId || '').trim();
-  const scopes = req.body?.scopes;
-  if (!actorOrganizationId || !Array.isArray(scopes) || scopes.length > 100) {
-    return res.status(400).json({ ok: false, error: 'Передайте organizationId и до 100 областей сотрудничества' } satisfies ApiResponse);
+  const parsedScopes = parsePartnerConnectionScopes(req.body?.scopes);
+  if (!actorOrganizationId || !parsedScopes.ok) {
+    return res.status(400).json({
+      ok: false,
+      error: !actorOrganizationId ? 'organizationId обязателен' : parsedScopes.error,
+    } satisfies ApiResponse);
   }
+  const normalized = parsedScopes.scopes;
   try {
     const current = await prisma.partnerConnection.findUnique({ where: { id: String(req.params.id) } });
     if (!current) return res.status(404).json({ ok: false, error: 'Связь не найдена' } satisfies ApiResponse);
@@ -404,28 +408,6 @@ partnerConnectionsRouter.put('/:id/scopes', async (req: AuthRequest, res) => {
     }
     if (!(await actorCanAccessConnection(req.user!.id, actorOrganizationId, current, 'staff.write'))) {
       return res.status(403).json({ ok: false, error: 'Нет права изменять области этой партнёрской связи' } satisfies ApiResponse);
-    }
-
-    const normalized: Array<{ clinicBranchId: string | null; partnerWorkLocationId: string | null; serviceCategories: string[] }> = [];
-    for (const raw of scopes) {
-      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-        return res.status(400).json({ ok: false, error: 'Каждая область должна быть объектом' } satisfies ApiResponse);
-      }
-      const clinicBranchId = raw.clinicBranchId == null || raw.clinicBranchId === '' ? null : String(raw.clinicBranchId).trim();
-      const partnerWorkLocationId = raw.partnerWorkLocationId == null || raw.partnerWorkLocationId === '' ? null : String(raw.partnerWorkLocationId).trim();
-      if (clinicBranchId && clinicBranchId.length > 120 || partnerWorkLocationId && partnerWorkLocationId.length > 120) {
-        return res.status(400).json({ ok: false, error: 'Некорректный идентификатор филиала или точки' } satisfies ApiResponse);
-      }
-      const categories = raw.serviceCategories === undefined ? [] : raw.serviceCategories;
-      if (!Array.isArray(categories) || categories.length > 30
-        || categories.some((item: unknown) => typeof item !== 'string' || !item.trim() || item.trim().length > 80)) {
-        return res.status(400).json({ ok: false, error: 'Категории услуг должны быть массивом строк до 80 символов' } satisfies ApiResponse);
-      }
-      normalized.push({
-        clinicBranchId,
-        partnerWorkLocationId,
-        serviceCategories: [...new Set(categories.map((item: string) => item.trim()))],
-      });
     }
 
     const [clinicBranches, partnerLocations] = await Promise.all([
