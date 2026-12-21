@@ -3155,7 +3155,10 @@ test.describe('Partner operational lifecycle', () => {
 
     const dentalClinic = await prisma.clinic.findFirst({ where: { name: 'E2E Clinic A' }, select: { id: true } });
     expect(dentalClinic?.id).toBeTruthy();
-    const dentalPatient = await prisma.patient.findUnique({ where: { id: patientId }, select: { branchId: true } });
+    const dentalOrderContext = await prisma.labOrder.findUnique({
+      where: { id: order.id },
+      select: { branchId: true, patient: { select: { branchId: true } } },
+    });
     const dentalClinicOrganization = await prisma.organization.findFirst({
       where: { type: 'CLINIC', originalType: 'Clinic', originalId: dentalClinic!.id, archivedAt: null },
       select: { id: true },
@@ -3166,7 +3169,7 @@ test.describe('Partner operational lifecycle', () => {
       orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
       select: { id: true },
     });
-    const dentalClinicBranchId = dentalPatient?.branchId || dentalClinicBranch?.id;
+    const dentalClinicBranchId = dentalOrderContext?.branchId || dentalOrderContext?.patient?.branchId || dentalClinicBranch?.id;
     expect(dentalClinicBranchId).toBeTruthy();
     const dentalPartnerBranch = await prisma.branch.findFirst({
       where: { organizationId: fixtureDentalLabOrganizationId, active: true },
