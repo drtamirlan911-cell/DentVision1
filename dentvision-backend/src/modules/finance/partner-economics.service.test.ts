@@ -78,6 +78,26 @@ describe('branch-specific partner commission rules', () => {
     expect(rule.minFeeMinor).toBe(dentalLab.minFeeMinor);
   });
 
+  it('preserves an explicit null max fee as an uncapped commission rule', async () => {
+    const db = {
+      $executeRaw: async () => undefined,
+      commissionRule: {
+        findFirst: async ({ where }: any) => where.scopeId === 'branch-a'
+          ? { domain: 'DENTAL_LAB', scopeId: 'branch-a', percentBps: 700, splitJson: {
+              economicsVersion: 5, effectiveFrom: '2026-12-01T00:00:00.000Z',
+              minFeeMinor: '1000', maxFeeMinor: null, subscriptionMinor: '0',
+              volumeTiers: [],
+            } }
+          : null,
+        create: async () => { throw new Error('Scoped override exists'); },
+      },
+    } as any;
+    const { getPartnerEconomicsRule } = await import('./partner-economics.service.js');
+    const rule = await getPartnerEconomicsRule('DENTAL_LAB', db, 'branch-a');
+    expect(rule.maxFeeMinor).toBeNull();
+    expect(rule.volumeTiers).toEqual([]);
+  });
+
   it('falls back to the global rule when the branch has no override', async () => {
     const db = {
       $executeRaw: async () => undefined,
