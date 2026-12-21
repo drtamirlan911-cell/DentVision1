@@ -125,6 +125,20 @@ describe('partner refund write idempotency', () => {
     };
   }
 
+  it('rejects a refund when its original gateway payment is missing or unpaid', async () => {
+    prismaMock.transaction.findUnique.mockResolvedValue(null);
+    prismaMock.transaction.findFirst.mockResolvedValue(originalSale());
+    prismaMock.payment.findUnique.mockResolvedValue(null);
+
+    await expect(recordPartnerRefund(input, prismaMock as never))
+      .rejects.toMatchObject({ code: 'INVALID_REFERENCE' });
+    expect(prismaMock.payment.findUnique).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'source-payment' },
+    }));
+    expect(prismaMock.transaction.create).not.toHaveBeenCalled();
+    expect(prismaMock.wallet.update).not.toHaveBeenCalled();
+  });
+
   it('returns the persisted refund on an exact retry without posting a second journal entry', async () => {
     const persisted = new Map<string, any>();
     prismaMock.transaction.findUnique.mockImplementation(async ({ where }: any) => persisted.get(where.id) ?? null);
