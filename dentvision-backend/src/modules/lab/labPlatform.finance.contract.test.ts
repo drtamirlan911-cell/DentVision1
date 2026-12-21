@@ -22,7 +22,8 @@ describe('Dental Laboratory Finance Hub and payout boundaries', () => {
     expect(route).toContain('resolveLab(req)');
     expect(route).toContain("!hasLabPermission(membership, 'billing.read')");
     expect(route).toContain("!hasLabPermission(membership, 'billing.read')");
-    expect(route).toContain("canRequestPayout: canLabManageFinance(membership.role) && hasLabPermission(membership, 'billing.manage')");
+    expect(route).toContain("canRequestPayout: scope.kind === 'organization'");
+    expect(route).toContain("hasLabPermission(membership, 'billing.manage')");
     expect(route).toContain("getOrCreateWallet('PARTNER', membership.labId)");
     expect(route).toContain('availableBalanceMinor(wallet.id)');
     expect(route).toContain('where: { walletId: wallet.id }');
