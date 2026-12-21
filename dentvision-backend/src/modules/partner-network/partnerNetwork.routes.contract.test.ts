@@ -90,6 +90,19 @@ describe('partner network architecture contracts', () => {
     expect(connectionRoutes).toContain('No PHI or transaction data is exposed');
   });
 
+  it('requires host-clinic consent, exposes its inbox and supports revocation', () => {
+    expect(networkRoutes).toContain("partnerNetworkRouter.get('/host-requests'");
+    expect(networkRoutes).toContain("partnerNetworkRouter.post('/locations/:id/host-decision'");
+    expect(networkRoutes).toContain("partnerNetworkRouter.post('/locations/:id/host-request'");
+    const decisionStart = networkRoutes.indexOf("partnerNetworkRouter.post('/locations/:id/host-decision'");
+    const archiveStart = networkRoutes.indexOf("partnerNetworkRouter.post('/locations/:id/archive'", decisionStart);
+    const decisionRoute = networkRoutes.slice(decisionStart, archiveStart);
+    expect(decisionRoute).toContain("'APPROVE', 'REJECT', 'REVOKE'");
+    expect(decisionRoute).toContain("current.hostApprovalStatus !== 'APPROVED'");
+    expect(decisionRoute).toContain("publicationStatus: 'SUSPENDED'");
+    expect(decisionRoute).toContain('authorizeHostDecision');
+  });
+
   it('mounts partner network under its own authenticated API namespace', () => {
     expect(app).toContain("app.use('/api/partner-network', partnerNetworkRouter)");
     expect(networkRoutes).toContain('partnerNetworkRouter.use(authenticate)');
