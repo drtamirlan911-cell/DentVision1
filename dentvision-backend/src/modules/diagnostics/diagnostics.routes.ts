@@ -896,6 +896,44 @@ diagnosticsRouter.get('/settlements', async (req: AuthRequest, res) => {
   }
 });
 
+diagnosticsRouter.get('/centers/:id/finance/access', async (req: AuthRequest, res) => {
+  try {
+    const centerId = String(req.params.id);
+    if (req.user?.role !== 'SUPERADMIN' && !sameOrgContext(req.user, 'DiagnosticCenter', centerId)) {
+      return res.status(403).json({ ok: false, error: 'Нет доступа к центру' } satisfies ApiResponse);
+    }
+    return res.json({
+      ok: true,
+      data: {
+        canReadOrganizationFinance: await canReadPartnerSettlements(req.user),
+        canManageOrganizationFinance: await canManagePartnerSettlement(req.user),
+      },
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[diagnostics] center finance access read failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось определить финансовые права центра' } satisfies ApiResponse);
+  }
+});
+
+diagnosticsRouter.get('/laboratories/:id/finance/access', async (req: AuthRequest, res) => {
+  try {
+    const laboratoryId = String(req.params.id);
+    if (req.user?.role !== 'SUPERADMIN' && !sameOrgContext(req.user, 'Laboratory', laboratoryId)) {
+      return res.status(403).json({ ok: false, error: 'Нет доступа к лаборатории' } satisfies ApiResponse);
+    }
+    return res.json({
+      ok: true,
+      data: {
+        canReadOrganizationFinance: await canReadPartnerSettlements(req.user),
+        canManageOrganizationFinance: await canManagePartnerSettlement(req.user),
+      },
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[diagnostics] laboratory finance access read failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось определить финансовые права лаборатории' } satisfies ApiResponse);
+  }
+});
+
 diagnosticsRouter.get('/centers/:id/finance', async (req: AuthRequest, res) => {
   try {
     const centerId = String(req.params.id);
