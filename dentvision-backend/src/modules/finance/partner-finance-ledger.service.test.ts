@@ -19,12 +19,16 @@ const {
   allocatePartnerRefund,
   buildPartnerFinanceBranchBreakdown,
   assertPartnerFinancePeriodOpen,
+  reconcilePartnerFinance,
   PartnerFinanceError,
 } = await import('./partner-finance-ledger.service.js');
 
 beforeEach(() => {
   vi.clearAllMocks();
   prismaMock.partnerFinancePeriodClose.findFirst.mockResolvedValue(null);
+  prismaMock.transaction.findMany.mockResolvedValue([]);
+  prismaMock.payment.findMany.mockResolvedValue([]);
+  prismaMock.payout.findMany.mockResolvedValue([]);
 });
 
 describe('partner refund split allocation', () => {
@@ -93,6 +97,78 @@ describe('partner branch financial breakdown', () => {
       expect.objectContaining({ branchId: 'branch-a', grossMinor: '10000', refundMinor: '5000', commissionReversedMinor: '500' }),
       expect.objectContaining({ branchId: 'branch-b', grossMinor: '20000', partnerNetMinor: '18000' }),
     ]);
+  });
+});
+
+describe('partner finance reconciliation', () => {
+  it('matches paid source payments and paid payout transactions to the double-entry ledger', async () => {
+    const createdAt = new Date('2026-11-15T12:00:00.000Z');
+    prismaMock.transaction.findMany.mockImplementation(async ({ where }: any) => {
+      if (where?.type === 'payout') {
+        return [{
+          id: 'payout-ledger-1',
+          type: 'payout',
+          amount: 3000n,
+          refId: 'payout-1',
+          ledgerEntries: [
+            { direction: 'debit', amount: 3000n, wallet: { ownerType: 'PARTNER', ownerId: 'lab-1' } },
+            { direction: 'credit', amount: 3000n, wallet: { ownerType: 'GATEWAY', ownerId: 'system' } },
+          ],
+        }];
+      }
+      return [{
+        id: 'sale-1',
+        type: 'partner_economics',
+        amount: 10000n,
+        refType: 'MEDICAL_ANALYSIS',
+        refId: 'order-1',
+        meta: { partnerId: 'lab-1', vertical: 'MEDICAL_ANALYSIS', paymentId: 'payment-1', commissionMinor: '1000', partnerRevenueMinor: '9000' },
+        ledgerEntries: [
+          { direction: 'debit', amount: 10000n, wallet: { ownerType: 'GATEWAY', ownerId: 'system' } },
+          { direction: 'credit', amount: 9000n, wallet: { ownerType: 'PARTNER', ownerId: 'lab-1' } },
+          { direction: 'credit', amount: 1000n, wallet: { ownerType: 'PLATFORM', ownerId: 'system' } },
+        ],
+      }];
+    });
+    prismaMock.payment.findMany.mockResolvedValue([
+      { id: 'payment-1', amount: 10000n, status: 'paid', sellerId: 'lab-1', createdAt },
+    ]);
+    prismaMock.payout.findMany.mockResolvedValue([
+      { id: 'payout-1', amount: 3000n, updatedAt: createdAt },
+    ]);
+
+    const result = await reconcilePartnerFinance({
+      vertical: 'MEDICAL_ANALYSIS',
+      partnerId: 'lab-1',
+      from: new Date('2026-11-01T00:00:00.000Z'),
+      to: new Date('2026-12-01T00:00:00.000Z'),
+    }, prismaMock as never);
+
+    expect(result.checkedTransactions).toBe(1);
+    expect(result.checkedPayments).toBe(1);
+    expect(result.checkedPayouts).toBe(1);
+    expect(result.payoutMinor).toBe('3000');
+    expect(result.discrepancies).toEqual([]);
+  });
+
+  it('flags paid payout requests that have no corresponding payout ledger transaction', async () => {
+    prismaMock.transaction.findMany.mockResolvedValue([]);
+    prismaMock.payout.findMany.mockResolvedValue([
+      { id: 'payout-missing', amount: 5000n, updatedAt: new Date('2026-11-15T12:00:00.000Z') },
+    ]);
+
+    const result = await reconcilePartnerFinance({
+      vertical: 'DIAGNOSTIC_3D',
+      partnerId: 'center-1',
+      from: new Date('2026-11-01T00:00:00.000Z'),
+      to: new Date('2026-12-01T00:00:00.000Z'),
+    }, prismaMock as never);
+
+    expect(result.checkedPayouts).toBe(1);
+    expect(result.discrepancies).toContainEqual(expect.objectContaining({
+      code: 'PAYOUT_LEDGER_MISSING',
+      transactionId: 'payout-missing',
+    }));
   });
 });
 
