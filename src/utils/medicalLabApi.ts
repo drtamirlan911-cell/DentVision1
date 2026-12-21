@@ -164,7 +164,7 @@ export const getMedicalLabCashRegister = (params: { from?: string; to?: string }
   const suffix = query.toString() ? `?${query.toString()}` : '';
   return request<MedicalLabCashRegister>(`/cash-register${suffix}`);
 };
-export const requestMedicalLabPayout = (amount: string, idempotencyKey = crypto.randomUUID()) =>
+export const requestMedicalLabPayout = (amount: string, idempotencyKey: string = crypto.randomUUID()) =>
   request<{ id: string; amount: string; status: 'requested' }>(
     '/payouts',
     {
