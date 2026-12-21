@@ -732,6 +732,75 @@ partnerConnectionsRouter.post('/:id/agreements/:agreementId/cancel', async (req:
   }
 });
 
+// Available branch/work-location options are shared only within an existing relationship.
+partnerConnectionsRouter.get('/:id/scope-options', async (req: AuthRequest, res) => {
+  const organizationId = String(req.query.organizationId || '').trim();
+  if (!organizationId) return res.status(400).json({ ok: false, error: 'organizationId обязателен' } satisfies ApiResponse);
+  try {
+    const connection = await prisma.partnerConnection.findUnique({ where: { id: String(req.params.id) } });
+    if (!connection) return res.status(404).json({ ok: false, error: 'Партнёрская связь не найдена' } satisfies ApiResponse);
+    if (!(await actorCanAccessConnection(req.user!.id, organizationId, connection, 'staff.read'))) {
+      return res.status(403).json({ ok: false, error: 'Нет права просматривать области этой связи' } satisfies ApiResponse);
+    }
+    const [clinicBranches, partnerLocations] = await Promise.all([
+      prisma.branch.findMany({
+        where: { organizationId: connection.clinicOrganizationId, active: true },
+        select: { id: true, name: true, city: true },
+        orderBy: [{ city: 'asc' }, { name: 'asc' }],
+        take: 200,
+      }),
+      prisma.partnerWorkLocation.findMany({
+        where: {
+          organizationId: connection.partnerOrganizationId,
+          archivedAt: null,
+          publicationStatus: 'VERIFIED',
+          hostApprovalStatus: { in: ['NOT_REQUIRED', 'APPROVED'] },
+          OR: [
+            { locationType: { not: 'OWN_BRANCH' } },
+            { locationType: 'OWN_BRANCH', branch: { active: true, organizationId: connection.partnerOrganizationId } },
+          ],
+        },
+        include: {
+          services: {
+            where: { isActive: true },
+            include: {
+              diagnosticStudy: { select: { id: true, name: true, category: true, active: true } },
+              laboratoryTest: { select: { id: true, name: true, category: true, active: true } },
+              dentalLabService: { select: { id: true, name: true, category: true, active: true } },
+            },
+          },
+        },
+        orderBy: [{ city: 'asc' }, { name: 'asc' }],
+        take: 300,
+      }),
+    ]);
+    return res.json({
+      ok: true,
+      data: {
+        clinicBranches,
+        partnerLocations: partnerLocations.map((location) => ({
+          id: location.id,
+          name: location.name,
+          locationType: location.locationType,
+          city: location.city,
+          services: location.services.map((service) => {
+            const source = service.diagnosticStudy || service.laboratoryTest || service.dentalLabService;
+            return source?.active ? {
+              id: service.id,
+              vertical: service.vertical,
+              name: source.name,
+              category: source.category,
+            } : null;
+          }).filter(Boolean),
+        })),
+      },
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[partner-network] connection scope options', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить филиалы и рабочие точки связи' } satisfies ApiResponse);
+  }
+});
+
 partnerConnectionsRouter.post('/:id/scopes/propose', async (req: AuthRequest, res) => {
   const actorOrganizationId = String(req.body?.organizationId || '').trim();
   const parsedScopes = parsePartnerConnectionScopes(req.body?.scopes);
