@@ -20,6 +20,7 @@ const {
   buildPartnerFinanceBranchBreakdown,
   assertPartnerFinancePeriodOpen,
   reconcilePartnerFinance,
+  closePartnerFinancePeriod,
   PartnerFinanceError,
 } = await import('./partner-finance-ledger.service.js');
 
@@ -131,7 +132,7 @@ describe('partner finance reconciliation', () => {
       }];
     });
     prismaMock.payment.findMany.mockResolvedValue([
-      { id: 'payment-1', amount: 10000n, status: 'paid', sellerId: 'lab-1', refId: 'order-1', createdAt },
+      { id: 'payment-1', amount: 10000n, status: 'paid', sellerId: 'lab-1', sellerType: 'LABORATORY', domain: 'medical_lab', currency: 'KZT', refType: 'medical_lab_order', refId: 'order-1', createdAt },
     ]);
     prismaMock.payout.findMany.mockResolvedValue([
       { id: 'payout-1', amount: 3000n, status: 'paid', updatedAt: createdAt },
@@ -171,6 +172,65 @@ describe('partner finance reconciliation', () => {
       code: 'PAYOUT_LEDGER_MISSING',
       transactionId: 'payout-missing',
     }));
+  });
+});
+
+describe('immutable partner period close', () => {
+  it('refuses to seal a month with unresolved ledger or payment discrepancies', async () => {
+    const badSale = {
+      id: 'sale-bad',
+      type: 'partner_economics',
+      status: 'completed',
+      amount: 10000n,
+      currency: 'KZT',
+      refType: 'DIAGNOSTIC_3D',
+      refId: 'booking-1',
+      meta: {
+        partnerId: 'center-1',
+        vertical: 'DIAGNOSTIC_3D',
+        paymentId: 'missing-payment',
+        commissionMinor: '1000',
+        partnerRevenueMinor: '9000',
+      },
+      createdAt: new Date('2026-11-15T12:00:00.000Z'),
+      ledgerEntries: [
+        { direction: 'debit', amount: 9000n, wallet: { ownerType: 'GATEWAY', ownerId: 'system' } },
+        { direction: 'credit', amount: 9000n, wallet: { ownerType: 'PARTNER', ownerId: 'center-1' } },
+      ],
+    };
+    prismaMock.transaction.findMany.mockResolvedValue([badSale]);
+    prismaMock.payment.findMany.mockResolvedValue([]);
+    prismaMock.payout.findMany.mockResolvedValue([]);
+
+    await expect(closePartnerFinancePeriod({
+      vertical: 'DIAGNOSTIC_3D',
+      partnerId: 'center-1',
+      periodStart: new Date('2026-11-01T00:00:00.000Z'),
+      periodEnd: new Date('2026-12-01T00:00:00.000Z'),
+      actorUserId: 'finance-user',
+    }, prismaMock as never)).rejects.toMatchObject({ code: 'CLOSE_CONFLICT' });
+
+    expect(prismaMock.partnerFinancePeriodClose.create).not.toHaveBeenCalled();
+  });
+
+  it('persists a hash-sealed snapshot for a fully reconciled elapsed month', async () => {
+    prismaMock.transaction.findMany.mockResolvedValue([]);
+    prismaMock.payment.findMany.mockResolvedValue([]);
+    prismaMock.payout.findMany.mockResolvedValue([]);
+    prismaMock.partnerFinancePeriodClose.create.mockImplementation(async ({ data }: any) => ({ id: 'close-1', ...data }));
+
+    const result = await closePartnerFinancePeriod({
+      vertical: 'MEDICAL_ANALYSIS',
+      partnerId: 'lab-1',
+      periodStart: new Date('2026-11-01T00:00:00.000Z'),
+      periodEnd: new Date('2026-12-01T00:00:00.000Z'),
+      actorUserId: 'finance-user',
+    }, prismaMock as never);
+
+    expect(result.snapshotHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(result.scopeKey).toBe('ORG');
+    expect(result.discrepancyCount).toBe(0);
+    expect(prismaMock.partnerFinancePeriodClose.create).toHaveBeenCalledOnce();
   });
 });
 
