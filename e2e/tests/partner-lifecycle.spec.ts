@@ -2535,6 +2535,119 @@ test.describe('Partner operational lifecycle', () => {
     });
     expect(financeRoleHasBillingManagement.status(), await financeRoleHasBillingManagement.text()).toBe(404);
 
+    const cashierClinic = await prisma.clinic.findFirst({
+      where: { name: 'E2E Clinic A' },
+      select: { id: true },
+    });
+    expect(cashierClinic?.id).toBeTruthy();
+    const cashierBranch = await prisma.branch.findFirst({
+      where: { clinicId: cashierClinic!.id, isDefault: true },
+      select: { id: true },
+    });
+    const directCashReferral = await prisma.referral.create({
+      data: {
+        id: randomUUID(),
+        clinicId: cashierClinic!.id,
+        branchId: cashierBranch?.id ?? null,
+        patientId,
+        doctorId,
+        patientName: 'RB-035 laboratory cashier E2E',
+        category: 'LAB',
+        studyType: 'Independent laboratory direct cashier',
+        complaints: 'Synthetic E2E fixture',
+        labId: fixtureLabId,
+        status: 'SENT',
+      },
+      select: { id: true },
+    });
+    try {
+      const concurrentLabCollections = await Promise.all([
+        api.post(cashierPath, {
+          headers: auth(medicalLabFinanceToken),
+          data: { referralId: directCashReferral.id, cost: '1250.55', paymentMethod: 'cash' },
+        }),
+        api.post(cashierPath, {
+          headers: auth(medicalLabFinanceToken),
+          data: { referralId: directCashReferral.id, cost: '1250.55', paymentMethod: 'cash' },
+        }),
+      ]);
+      const concurrentLabBodies = await Promise.all(concurrentLabCollections.map((response) => response.json()));
+      expect(
+        concurrentLabCollections.map((response) => response.status()).sort((a, b) => a - b),
+        JSON.stringify(concurrentLabBodies),
+      ).toEqual([200, 409]);
+
+      const directCashPayment = await prisma.payment.findMany({
+        where: {
+          domain: 'diagnostics',
+          sellerType: 'PARTNER',
+          sellerId: fixtureLabId,
+          refType: 'partner_referral_cash',
+          refId: directCashReferral.id,
+          status: 'paid',
+        },
+        select: { id: true, amount: true, provider: true, createdAt: true },
+      });
+      expect(directCashPayment).toHaveLength(1);
+      expect(directCashPayment[0]).toMatchObject({ amount: 125055n, provider: 'cash' });
+
+      const directCashReferralRow = await prisma.referral.findUnique({
+        where: { id: directCashReferral.id },
+        select: { paid: true, paidAt: true, cost: true },
+      });
+      expect(directCashReferralRow?.paid).toBe(true);
+      expect(String(directCashReferralRow?.cost)).toBe('1250.55');
+      expect(directCashReferralRow?.paidAt).toBeTruthy();
+
+      const cashEventStart = Math.min(
+        directCashPayment[0].createdAt.getTime(),
+        directCashReferralRow!.paidAt!.getTime(),
+      ) - 1000;
+      const cashEventEnd = Math.max(
+        directCashPayment[0].createdAt.getTime(),
+        directCashReferralRow!.paidAt!.getTime(),
+      ) + 1000;
+      const directCashRegister = await api.get(
+        `${BASE}/api/diagnostics/laboratories/${fixtureLabId}/cashier/register?from=${encodeURIComponent(new Date(cashEventStart).toISOString())}&to=${encodeURIComponent(new Date(cashEventEnd).toISOString())}`,
+        { headers: auth(medicalLabFinanceToken) },
+      );
+      const directCashRegisterBody = await directCashRegister.json();
+      expect(directCashRegister.status(), JSON.stringify(directCashRegisterBody)).toBe(200);
+      expect(directCashRegisterBody.data.records).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          referralId: directCashReferral.id,
+          source: 'referral',
+          method: 'cash',
+          amountMinor: '125055',
+        }),
+      ]));
+      expect(directCashRegisterBody.data.reconciliation).toMatchObject({
+        expectedPaidMinor: '125055',
+        recordedPaidMinor: '125055',
+        differenceMinor: '0',
+        paymentCount: 1,
+        paidOperationCount: 1,
+        missingPaymentCount: 0,
+        orphanPaymentCount: 0,
+        duplicateReferenceCount: 0,
+        amountMismatchCount: 0,
+      });
+    } finally {
+      await prisma.auditLog.deleteMany({
+        where: { entity: 'referral', entityId: directCashReferral.id },
+      });
+      await prisma.payment.deleteMany({
+        where: {
+          domain: 'diagnostics',
+          sellerType: 'PARTNER',
+          sellerId: fixtureLabId,
+          refType: 'partner_referral_cash',
+          refId: directCashReferral.id,
+        },
+      });
+      await prisma.referral.deleteMany({ where: { id: directCashReferral.id } });
+    }
+
     const technicianPayout = await api.post(BASE + '/api/lab-orders/medical-laboratory/payouts', {
       headers: auth(medicalLabTechnicianToken),
       data: { amount: '1.00' },
