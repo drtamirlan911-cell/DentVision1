@@ -29,6 +29,7 @@ import { ServicesTab } from './ServicesTab'
 import { PaymentsTab } from './PaymentsTab'
 import { CashierTab } from './CashierTab'
 import DiagnosticSettlements from '@/pages/diagnostics/DiagnosticSettlements'
+import { DiagnosticCenterPayouts } from './DiagnosticCenterPayouts'
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling'
 import { TeamTab } from './TeamTab'
 import { WorklistTab } from './WorklistTab'
@@ -101,6 +102,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
   const canReadFinance = isSuperadmin || iam.hasPermission('billing.read')
   const canManageBilling = isSuperadmin || iam.hasPermission('billing.manage')
   const canReadPartnerBilling = isSuperadmin || canReadFinance || iam.hasPermission('billing.manage') || iam.hasPermission('finance.manage')
+  const canReadOrganizationFinance = canReadPartnerBilling && !/(branch|cashier)/.test(roleKey)
   const canManagePartnerBilling = isSuperadmin || iam.hasPermission('billing.manage') || iam.hasPermission('finance.manage')
   const canManageCatalog = kind === 'CENTER'
     ? canManageDiagnosticEquipmentCatalog(activeWorkspace?.roleKey, iam.hasPermission('diagnostics.manage'), isSuperadmin)
@@ -416,7 +418,8 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
                 <ReferralsTab config={config} orgId={orgId} phaseFilter={phaseFilter} onClearPhase={() => setPhaseFilter(null)} />
               )}
               {activeTab === 'finance' && <div className="space-y-4">
-                <DiagnosticSettlements />
+                {kind === 'CENTER' && canReadOrganizationFinance && <DiagnosticCenterPayouts centerId={orgId} />}
+                {canReadOrganizationFinance ? <DiagnosticSettlements /> : <p className="text-xs text-txt-muted">Общие расчёты и выплаты доступны в организационном финансовом контексте. Филиальные сотрудники работают с кассовым журналом своего филиала.</p>}
                 {partnerBillingOrganizationId && <PartnerBranchSubscriptionBilling key={partnerBillingOrganizationId} organizationId={partnerBillingOrganizationId} canReadBilling={canReadPartnerBilling} canManageBilling={canManagePartnerBilling} />}
               </div>}
               {activeTab === 'services' && <ServicesTab config={config} orgId={orgId} />}
