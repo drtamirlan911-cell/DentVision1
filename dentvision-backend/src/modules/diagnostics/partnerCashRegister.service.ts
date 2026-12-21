@@ -182,6 +182,8 @@ export interface GetPartnerCashRegisterInput {
   allowedReferralIds?: string[];
   /** For centers, undefined means organization scope; [] means no visible direct bookings. */
   allowedBookingIds?: string[];
+  /** Active branch restriction for direct booking payments. */
+  bookingBranchId?: string;
 }
 
 /**
@@ -213,9 +215,11 @@ export async function getPartnerCashRegister(input: GetPartnerCashRegisterInput)
     refType: 'diagnostic_booking',
     status: 'paid',
     createdAt: { gte: input.from, lt: input.to },
-    ...(input.ownerType !== 'CENTER' || input.allowedBookingIds !== undefined
-      ? { refId: { in: input.ownerType === 'CENTER' ? input.allowedBookingIds || [] : [] } }
-      : {}),
+    ...(input.ownerType === 'CENTER' && input.allowedBookingIds !== undefined
+      ? { refId: { in: input.allowedBookingIds } }
+      : input.ownerType === 'CENTER' && input.bookingBranchId
+        ? { meta: { path: ['branchId'], equals: input.bookingBranchId } }
+        : input.ownerType !== 'CENTER' ? { refId: { in: [] } } : {}),
   };
 
   const [paymentRows, operationRows, totalPaymentRows, totalPaidOperations, bookingPaymentRows, totalBookingPaymentRows] = await Promise.all([
@@ -259,6 +263,7 @@ export async function getPartnerCashRegister(input: GetPartnerCashRegisterInput)
           centerId: input.ownerId,
           source: { in: ['WALK_IN', 'PUBLIC_ONLINE'] },
           ...(input.allowedBookingIds ? { id: { in: input.allowedBookingIds } } : {}),
+          ...(input.bookingBranchId ? { branchId: input.bookingBranchId } : {}),
         },
         select: { id: true, priceMinorSnapshot: true, branchId: true },
       })
