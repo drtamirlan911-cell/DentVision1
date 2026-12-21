@@ -42,7 +42,7 @@ describe('Dental Laboratory Finance Hub and payout boundaries', () => {
     expect(route).toContain('parseTengeToMinor(rawAmount)');
     expect(route).toContain("ownerType: 'PARTNER', ownerId: membership.labId");
     expect(route).toContain('prisma.$transaction(async (tx) =>');
-    expect(route).toContain('requestPayout({ ownerType: \'PARTNER\', ownerId: membership.labId, amountMinor }, tx)');
+    expect(route).toContain("requestPayout({ ownerType: 'PARTNER', ownerId: membership.labId, amountMinor, idempotencyKey: req.get('Idempotency-Key') || undefined }, tx)");
     expect(route).toContain('DENTAL_LAB_PAYOUT_REQUESTED');
     expect(route).toContain('}, tx);');
     expect(route).toContain('PayoutError');
