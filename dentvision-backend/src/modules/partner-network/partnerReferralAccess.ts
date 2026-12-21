@@ -106,6 +106,13 @@ export async function validatePartnerReferralAssignment(
   if (!partnerOrganization) {
     return { ok: false, status: 404, code: 'PARTNER_ORGANIZATION_NOT_FOUND', error: 'Организация выбранного партнёра не найдена или отключена' };
   }
+  const clinicBranch = await prisma.branch.findFirst({
+    where: { id: clinicBranchId, organizationId: clinicOrganization.id, active: true },
+    select: { id: true },
+  });
+  if (!clinicBranch) {
+    return { ok: false, status: 403, code: 'CLINIC_BRANCH_INVALID', error: 'Выбранный филиал неактивен или не принадлежит клинике' };
+  }
 
   // Compatibility for the existing referral form: it may send only the selected
   // center/laboratory and service name. Auto-resolve only when exactly one
