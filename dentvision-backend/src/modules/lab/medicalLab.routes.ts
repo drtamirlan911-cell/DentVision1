@@ -1,5 +1,6 @@
 import { safeErrorKind } from '../../lib/safeError.js';
 import { Router } from 'express';
+import type { Prisma } from '@prisma/client';
 import prisma from '../../lib/prisma.js';
 import { authenticate } from '../../middleware/auth.js';
 import { requirePermission } from '../../middleware/rbac.js';
@@ -1223,7 +1224,7 @@ medicalLabLifecycleRouter.get('/cash-register', async (req: AuthRequest, res) =>
     // Settled partner-economics transactions form the expected side of the
     // reconciliation. They are written atomically with successful gateway
     // confirmation and contain the paymentId, branchId and immutable gross.
-    const economicsWhere = {
+    const economicsWhere: Prisma.TransactionWhereInput = {
       type: 'partner_economics',
       status: 'completed',
       refType: 'MEDICAL_ANALYSIS',
@@ -1234,7 +1235,7 @@ medicalLabLifecycleRouter.get('/cash-register', async (req: AuthRequest, res) =>
           ? [{ meta: { path: ['branchId'], equals: financeScope.branchId } }]
           : []),
       ],
-    } as const;
+    };
     const [economicsRows, totalEconomicsRows] = await Promise.all([
       prisma.transaction.findMany({
         where: economicsWhere,
@@ -1257,7 +1258,7 @@ medicalLabLifecycleRouter.get('/cash-register', async (req: AuthRequest, res) =>
     // Include both (a) payments linked to settlements in the selected period,
     // even when the pending QR itself was created earlier, and (b) unlinked
     // paid rows created in the period, so orphan records are also visible.
-    const paymentWhere = {
+    const paymentWhere: Prisma.PaymentWhereInput = {
       domain: 'medical_lab',
       sellerType: 'LABORATORY',
       sellerId: labId,
@@ -1270,7 +1271,7 @@ medicalLabLifecycleRouter.get('/cash-register', async (req: AuthRequest, res) =>
         ...(linkedPaymentIds.length ? [{ id: { in: linkedPaymentIds } }] : []),
         { createdAt: { gte: period.from, lt: period.to } },
       ],
-    } as const;
+    };
     const [paymentRows, totalPaymentRows] = await Promise.all([
       prisma.payment.findMany({
         where: paymentWhere,
