@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculatePartnerEconomics, buildPartnerEconomicsDashboard, canonicalPartnerEconomicsRules, getPartnerEconomicsTransparency, reconcilePartnerEconomics, recordPartnerEconomics, monthlyPartnerGmv } from './partner-economics.service.js';
+import { calculatePartnerEconomics, buildPartnerEconomicsDashboard, canonicalPartnerEconomicsRules, getPartnerEconomicsTransparency, reconcilePartnerEconomics, recordPartnerEconomics, monthlyPartnerGmv, validatePartnerEconomicsPolicyOverrides } from './partner-economics.service.js';
 
 const [diagnostic, analysis, dentalLab] = canonicalPartnerEconomicsRules();
 
@@ -21,6 +21,43 @@ const base = {
   refundReserveMinor: 0n,
   taxMinor: 0n,
 };
+
+describe('commission policy override validation', () => {
+  it('accepts non-negative fee limits and strictly increasing tier thresholds', () => {
+    const result = validatePartnerEconomicsPolicyOverrides({
+      minFeeMinor: '50000',
+      maxFeeMinor: '1500000',
+      subscriptionMinor: '2990000',
+      volumeTiers: [
+        { upToMinor: '100000000', percentBps: 1000 },
+        { upToMinor: '500000000', percentBps: 800 },
+        { upToMinor: null, percentBps: 500 },
+      ],
+      economicsVersion: 999,
+      history: [{ forged: true }],
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.volumeTiers).toHaveLength(3);
+      expect('economicsVersion' in result.value).toBe(false);
+      expect('history' in result.value).toBe(false);
+    }
+  });
+
+  it('rejects out-of-range commission rates and unordered volume tiers', () => {
+    expect(validatePartnerEconomicsPolicyOverrides({
+      volumeTiers: [{ upToMinor: null, percentBps: 10001 }],
+    }).ok).toBe(false);
+    expect(validatePartnerEconomicsPolicyOverrides({
+      volumeTiers: [
+        { upToMinor: '500000000', percentBps: 800 },
+        { upToMinor: '100000000', percentBps: 1000 },
+      ],
+    }).ok).toBe(false);
+    expect(validatePartnerEconomicsPolicyOverrides({ minFeeMinor: '-1' }).ok).toBe(false);
+    expect(validatePartnerEconomicsPolicyOverrides({ minFeeMinor: '100', maxFeeMinor: '99' }).ok).toBe(false);
+  });
+});
 
 describe('branch-specific partner commission rules', () => {
   it('prefers a scoped branch rule and preserves canonical defaults when fields are absent', async () => {
