@@ -24,6 +24,7 @@ import { isLabCoordinatorRole, isLabTechnicianRole, dentalLabInquiryBranchScope 
 import { isDentalLabInquiryTransitionAllowed, isPublishedDentalLabSettings } from './dentalLabPublicIntake.js';
 import { calculateMaterialCostMinor, materialConsumptionFingerprint, parseDentalLabMaterialDraft, parseMaterialQuantityMilli } from './dentalLabMaterials.js';
 import { allowedDentalLabDirectOrderTransitions, canChangeDentalLabDirectOrderStatus, projectDentalLabDirectOrderCommercialFields, projectDentalLabDirectOrderEventNote, resolveDentalLabDirectOrderReadScope, isDentalLabDirectOrderTransitionAllowed } from './dentalLabDirectOrders.js';
+import { reconcileDentalLabDirectOrderPayments } from './dentalLabDirectOrderFinance.js';
 
 export const labPlatformRouter = Router();
 labPlatformRouter.use(authenticate);
@@ -925,7 +926,7 @@ labPlatformRouter.get('/finance', async (req: AuthRequest, res) => {
       return res.status(403).json({ ok: false, error: 'Финансовая аналитика доступна только при эффективном праве billing.read в активной лаборатории' } satisfies ApiResponse);
     }
     const wallet = await getOrCreateWallet('PARTNER', membership.labId);
-    const [available, payouts, economics] = await Promise.all([
+    const [available, payouts, economics, paidDirectOrders, directOrderPayments, paidDirectOrderCount, directOrderPaymentCount] = await Promise.all([
       availableBalanceMinor(wallet.id),
       prisma.payout.findMany({
         where: { walletId: wallet.id },
@@ -934,7 +935,27 @@ labPlatformRouter.get('/finance', async (req: AuthRequest, res) => {
         take: 30,
       }),
       getPartnerEconomicsTransparency({ vertical: 'DENTAL_LAB', partnerId: membership.labId }),
+      prisma.dentalLabDirectOrder.findMany({
+        where: { labId: membership.labId, paymentStatus: 'paid' },
+        select: { id: true, acceptedAmountMinor: true },
+        orderBy: { acceptedAt: 'desc' },
+        take: 1001,
+      }),
+      prisma.payment.findMany({
+        where: { domain: 'dental_lab', sellerType: 'PARTNER', sellerId: membership.labId,
+          refType: 'dental_lab_direct_order', status: 'paid' },
+        select: { id: true, refId: true, provider: true, amount: true, createdAt: true },
+        orderBy: { createdAt: 'desc' },
+        take: 1001,
+      }),
+      prisma.dentalLabDirectOrder.count({ where: { labId: membership.labId, paymentStatus: 'paid' } }),
+      prisma.payment.count({ where: { domain: 'dental_lab', sellerType: 'PARTNER', sellerId: membership.labId,
+        refType: 'dental_lab_direct_order', status: 'paid' } }),
     ]);
+    const directOrderCashReconciliation = reconcileDentalLabDirectOrderPayments(
+      paidDirectOrders.slice(0, 1000),
+      directOrderPayments.slice(0, 1000),
+    );
     return res.json({
       ok: true,
       data: serializeBigInt({
@@ -942,6 +963,19 @@ labPlatformRouter.get('/finance', async (req: AuthRequest, res) => {
         availableBalanceMinor: available,
         canRequestPayout: canLabManageFinance(membership.role) && hasLabPermission(membership, 'billing.manage'),
         payouts,
+        directOrderCashRegister: {
+          ...directOrderCashReconciliation,
+          complete: paidDirectOrderCount <= 1000 && directOrderPaymentCount <= 1000,
+          totalPaidOrders: paidDirectOrderCount,
+          totalPaymentRows: directOrderPaymentCount,
+          records: directOrderPayments.slice(0, 30).map((payment) => ({
+            id: payment.id,
+            orderId: payment.refId,
+            method: payment.provider,
+            amountMinor: payment.amount.toString(),
+            createdAt: payment.createdAt,
+          })),
+        },
         economics: {
           period: economics.period,
           totals: economics.totals,
