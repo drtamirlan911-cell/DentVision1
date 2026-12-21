@@ -484,7 +484,7 @@ financeRouter.post('/commission-rules', requirePermission('finance.manage'), asy
         ? existing.splitJson as Record<string, unknown>
         : { ...canonicalPolicy };
       const incoming = partnerPolicyOverrides?.ok
-        ? partnerPolicyOverrides.value as Record<string, unknown>
+        ? { ...partnerPolicyOverrides.value } as Record<string, unknown>
         : splitJson && typeof splitJson === 'object' && !Array.isArray(splitJson)
           ? splitJson as Record<string, unknown>
           : {};
