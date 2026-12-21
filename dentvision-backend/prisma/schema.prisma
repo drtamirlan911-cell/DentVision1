@@ -386,6 +386,7 @@ model PartnerWorkLocation {
   hostBranch       Branch?       @relation("PartnerWorkLocationHostBranch", fields: [hostBranchId], references: [id], onDelete: Restrict)
   connectionScopes PartnerConnectionScope[]
   services PartnerWorkLocationService[]
+  referrals Referral[]
 
   @@index([organizationId, publicationStatus, archivedAt])
   @@index([organizationId, locationType])
@@ -450,6 +451,7 @@ model PartnerConnection {
   requestedByOrganization Organization @relation("PartnerConnectionRequestedBy", fields: [requestedByOrganizationId], references: [id], onDelete: Restrict)
   requestedToOrganization Organization @relation("PartnerConnectionRequestedTo", fields: [requestedToOrganizationId], references: [id], onDelete: Restrict)
   scopes    PartnerConnectionScope[]
+  referrals Referral[]
   scopeProposals PartnerConnectionScopeProposal[]
   events    PartnerConnectionEvent[]
   agreements PartnerAgreement[]
@@ -4063,6 +4065,9 @@ model Referral {
   // Assignment
   centerId         String?
   labId            String?
+  partnerConnectionId String? @map("partner_connection_id")
+  partnerWorkLocationId String? @map("partner_work_location_id")
+  partnerServiceMappingId String? @map("partner_service_mapping_id")
   operatorId       String?
   radiologistId    String?
   modalityId       String?
@@ -4093,6 +4098,9 @@ model Referral {
   patient     Patient?          @relation(fields: [patientId], references: [id], onDelete: SetNull)
   center      DiagnosticCenter? @relation("CenterReferral", fields: [centerId], references: [id])
   lab         Laboratory?       @relation("LabReferral", fields: [labId], references: [id])
+  partnerConnection PartnerConnection? @relation(fields: [partnerConnectionId], references: [id], onDelete: Restrict)
+  partnerWorkLocation PartnerWorkLocation? @relation(fields: [partnerWorkLocationId], references: [id], onDelete: Restrict)
+  partnerServiceMapping PartnerWorkLocationService? @relation(fields: [partnerServiceMappingId], references: [id], onDelete: Restrict)
   operator    Operator?         @relation(fields: [operatorId], references: [id])
   radiologist Radiologist?      @relation(fields: [radiologistId], references: [id])
   modality    DiagnosticModality? @relation(fields: [modalityId], references: [id], onDelete: SetNull)
@@ -4107,6 +4115,9 @@ model Referral {
   @@index([clinicId])
   @@index([centerId])
   @@index([labId])
+  @@index([partnerConnectionId])
+  @@index([partnerWorkLocationId])
+  @@index([partnerServiceMappingId])
   @@index([modalityId])
   @@index([doctorId])
   @@index([patientId])
