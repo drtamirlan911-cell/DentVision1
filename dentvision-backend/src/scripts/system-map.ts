@@ -22,8 +22,7 @@ export interface RouteOccurrence {
   router: string;
   mountId: string;
   dynamicPath: boolean;
-  clientStatus: 'STATIC_PATH_MATCH' | 'DYNAMIC_TEMPLATE_MATCH' | 'POSSIBLE_PREFIX_MATCH' | 'NO_STATIC_MATCH' | 'DYNAMIC_SERVER_PATH';
-  clientFiles: string[];
+  clientStatus: 'STATIC_PATH_MATCH' | 'DYNAMIC_TEMPLATE_MATCH' | 'NO_STATIC_MATCH' | 'DYNAMIC_SERVER_PATH';
 }
 
 export interface SystemMapReport {
@@ -35,8 +34,8 @@ export interface SystemMapReport {
   noStaticClientMatchCount: number;
   dynamicServerRouteCount: number;
   prismaModelCount: number;
-  rolePermissionEntryCount: number;
-  rolePermissionEntries: string[];
+  compiledRoleKeyCount: number;
+  compiledRoleKeys: string[];
   routers: Array<{
     prefix: string;
     router: string;
@@ -80,12 +79,10 @@ interface NestedRouterMount {
 
 interface ClientReference {
   path: string;
-  file: string;
   dynamic: boolean;
 }
 
 interface SourceInfo {
-  filePath: string;
   relativePath: string;
   sourceFile: ts.SourceFile;
 }
@@ -226,7 +223,6 @@ class SourceRegistry {
       absolutePath.endsWith('.tsx') || absolutePath.endsWith('.jsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
     );
     const info = {
-      filePath: absolutePath,
       relativePath: this.relativePath(absolutePath),
       sourceFile,
     };
@@ -496,7 +492,6 @@ function collectMountedRoutes(
     mountId,
     dynamicPath: route.dynamicPath,
     clientStatus: 'NO_STATIC_MATCH' as const,
-    clientFiles: [],
   }));
 
   for (const nested of registry.nestedMounts(router.filePath, router.routerName)) {
@@ -528,7 +523,6 @@ function collectClientReferences(repoRoot: string): ClientReference[] {
     if (path === '/api' || path.startsWith('/api/')) {
       references.push({
         path,
-        file: relative(repoRoot, filePath).replace(/\\/g, '/'),
         dynamic,
       });
     }
@@ -568,42 +562,40 @@ function routeClientMatch(
   routePath: string,
   dynamicServerPath: boolean,
   clients: ClientReference[],
-): { status: RouteOccurrence['clientStatus']; files: string[] } {
-  if (dynamicServerPath || routePath === '<dynamic>') return { status: 'DYNAMIC_SERVER_PATH', files: [] };
+): RouteOccurrence['clientStatus'] {
+  if (dynamicServerPath || routePath === '<dynamic>') return 'DYNAMIC_SERVER_PATH';
   const routeParts = normalizePath(routePath).split('/').filter(Boolean);
-  const staticMatch: string[] = [];
-  const dynamicMatch: string[] = [];
-  const prefixMatch: string[] = [];
+  let staticMatch = false;
+  let dynamicMatch = false;
 
   for (const client of clients) {
-    const clientPath = normalizePath(client.path);
-    const clientParts = clientPath.split('/').filter(Boolean);
-    const comparableLength = Math.min(routeParts.length, clientParts.length);
-    let matches = true;
+    const clientParts = normalizePath(client.path).split('/').filter(Boolean);
+    if (routeParts.length !== clientParts.length) continue;
 
-    for (let index = 0; index < comparableLength; index += 1) {
+    let matches = true;
+    let containsDynamicSegment = client.dynamic;
+    for (let index = 0; index < routeParts.length; index += 1) {
       const routePart = routeParts[index];
       const clientPart = clientParts[index];
-      if (routePart.startsWith(':') || routePart.startsWith('*') || clientPart.includes(DYNAMIC_SEGMENT)) continue;
+      const routeIsDynamic = routePart.startsWith(':') || routePart.startsWith('*');
+      const clientIsDynamic = clientPart.includes(DYNAMIC_SEGMENT);
+      if (routeIsDynamic || clientIsDynamic) {
+        containsDynamicSegment = true;
+        continue;
+      }
       if (routePart !== clientPart) {
         matches = false;
         break;
       }
     }
     if (!matches) continue;
-
-    if (routeParts.length === clientParts.length) {
-      if (client.dynamic) dynamicMatch.push(client.file);
-      else staticMatch.push(client.file);
-    } else if (clientParts.length < routeParts.length && clientPath.endsWith('/')) {
-      prefixMatch.push(client.file);
-    }
+    if (containsDynamicSegment) dynamicMatch = true;
+    else staticMatch = true;
   }
 
-  if (staticMatch.length) return { status: 'STATIC_PATH_MATCH', files: [...new Set(staticMatch)].slice(0, 3) };
-  if (dynamicMatch.length) return { status: 'DYNAMIC_TEMPLATE_MATCH', files: [...new Set(dynamicMatch)].slice(0, 3) };
-  if (prefixMatch.length) return { status: 'POSSIBLE_PREFIX_MATCH', files: [...new Set(prefixMatch)].slice(0, 3) };
-  return { status: 'NO_STATIC_MATCH', files: [] };
+  if (staticMatch) return 'STATIC_PATH_MATCH';
+  if (dynamicMatch) return 'DYNAMIC_TEMPLATE_MATCH';
+  return 'NO_STATIC_MATCH';
 }
 
 function collectJobInventory(registry: SourceRegistry, backendSrc: string): SystemMapReport['jobs'] {
@@ -701,14 +693,13 @@ export function analyzeSystemMap(options: SystemMapOptions): SystemMapReport {
       mountId: 'app',
       dynamicPath: route.dynamicPath,
       clientStatus: 'NO_STATIC_MATCH',
-      clientFiles: [],
     });
   }
 
   const clients = collectClientReferences(repoRoot);
   const analysedRoutes = routeOccurrences.map((route) => {
-    const match = routeClientMatch(route.path, route.dynamicPath, clients);
-    return { ...route, clientStatus: match.status, clientFiles: match.files };
+    const clientStatus = routeClientMatch(route.path, route.dynamicPath, clients);
+    return { ...route, clientStatus };
   });
 
   const unmountedRouterCandidates: SystemMapReport['unmountedRouterCandidates'] = [];
@@ -736,12 +727,12 @@ export function analyzeSystemMap(options: SystemMapOptions): SystemMapReport {
       file: registry.relativePath(mount.router.filePath),
       routeOccurrences: ownRoutes.length,
       staticMatches: ownRoutes.filter((route) => route.clientStatus === 'STATIC_PATH_MATCH').length,
-      possibleMatches: ownRoutes.filter((route) => route.clientStatus === 'DYNAMIC_TEMPLATE_MATCH' || route.clientStatus === 'POSSIBLE_PREFIX_MATCH').length,
+      possibleMatches: ownRoutes.filter((route) => route.clientStatus === 'DYNAMIC_TEMPLATE_MATCH').length,
       noStaticMatches: ownRoutes.filter((route) => route.clientStatus === 'NO_STATIC_MATCH').length,
     };
   });
 
-  const rolePermissionEntries = Object.keys(ROLE_PERMISSIONS).sort();
+  const compiledRoleKeys = Object.keys(ROLE_PERMISSIONS).sort();
   const dynamicRoutes = analysedRoutes.filter((route) => route.clientStatus === 'DYNAMIC_SERVER_PATH').length;
   if (dynamicRoutes) warnings.push(dynamicRoutes + ' route occurrence(s) use computed server paths; static client reachability cannot be established for them.');
   const routesWithoutStaticClientMatch = analysedRoutes
@@ -753,12 +744,12 @@ export function analyzeSystemMap(options: SystemMapOptions): SystemMapReport {
     uniqueRouteDeclarationCount: uniqueRouteDeclarations(analysedRoutes),
     mountedRouteOccurrenceCount: analysedRoutes.length,
     staticClientMatchCount: analysedRoutes.filter((route) => route.clientStatus === 'STATIC_PATH_MATCH').length,
-    possibleClientMatchCount: analysedRoutes.filter((route) => route.clientStatus === 'DYNAMIC_TEMPLATE_MATCH' || route.clientStatus === 'POSSIBLE_PREFIX_MATCH').length,
+    possibleClientMatchCount: analysedRoutes.filter((route) => route.clientStatus === 'DYNAMIC_TEMPLATE_MATCH').length,
     noStaticClientMatchCount: routesWithoutStaticClientMatch.length,
     dynamicServerRouteCount: analysedRoutes.filter((route) => route.clientStatus === 'DYNAMIC_SERVER_PATH').length,
     prismaModelCount: countPrismaModels(schemaPath),
-    rolePermissionEntryCount: rolePermissionEntries.length,
-    rolePermissionEntries,
+    compiledRoleKeyCount: compiledRoleKeys.length,
+    compiledRoleKeys,
     routers,
     routesWithoutStaticClientMatch,
     unmountedRouterCandidates,
@@ -779,7 +770,7 @@ export function renderSystemMap(report: SystemMapReport): string {
   lines.push('- Routes without a detected static client path: **' + report.noStaticClientMatchCount + '**');
   lines.push('- Routes whose server path is dynamic or unsupported: **' + report.dynamicServerRouteCount + '**');
   lines.push('- Prisma models: **' + report.prismaModelCount + '**');
-  lines.push('- Compiled role-permission entries: **' + report.rolePermissionEntryCount + '**');
+  lines.push('- Compiled role-permission entries: **' + report.compiledRoleKeyCount + '**');
   lines.push('');
 
   lines.push('## Mounted API routers', '');
@@ -823,15 +814,15 @@ export function renderSystemMap(report: SystemMapReport): string {
       + (job.importedBy.length ? job.importedBy.join(', ') : 'none detected') + ' |');
   }
 
-  lines.push('', '## Permission catalog entries', '');
-  for (const role of report.rolePermissionEntries) lines.push('- ' + role);
+  lines.push('', '## Compiled role keys', '');
+  for (const role of report.compiledRoleKeys) lines.push('- ' + role);
   lines.push('');
-  lines.push('ROLE_PERMISSIONS contains compiled permission entries and compatibility aliases. It is not a complete runtime IAM or organization-role inventory; SUPERADMIN is handled through a separate wildcard check.', '');
+  lines.push('ROLE_PERMISSIONS contains compiled role keys and compatibility aliases. It is not a complete runtime IAM or organization-role inventory; SUPERADMIN is handled through a separate wildcard check.', '');
 
   lines.push('## Analysis boundaries', '');
   lines.push('- Routes are discovered from static app.use mounts and nested router.use calls, resolving relative imports, named exports, default exports, and barrel re-exports.');
   lines.push('- HTTP route registrations are read from TypeScript syntax trees, including router.route(path).get(...) registrations. Computed route paths are reported separately.');
-  lines.push('- Client matching is path-based and static. It does not prove runtime reachability, authorization correctness, HTTP-method compatibility, or actual traffic.');
+  lines.push('- Client matching compares normalized path shapes and treats route parameters as wildcards. It does not inspect HTTP methods or prove a runtime request is actually made.');
   lines.push('- No static client match does not mean an endpoint is unused. External consumers must be checked before removal.');
   lines.push('- Unmounted router and unreferenced job reports are candidates for manual review, not automatic deletion instructions.');
   lines.push('');
