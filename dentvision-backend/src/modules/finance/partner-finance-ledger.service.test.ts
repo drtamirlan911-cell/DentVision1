@@ -139,6 +139,10 @@ describe('partner refund write idempotency', () => {
     expect(second).toEqual(first);
     expect(prismaMock.transaction.create).toHaveBeenCalledOnce();
     expect(prismaMock.wallet.update).toHaveBeenCalledTimes(3);
+    // The wallet-funds reservation must precede the cumulative-refund read;
+    // otherwise distinct keys can race and over-refund the same source.
+    expect(prismaMock.$executeRaw.mock.invocationCallOrder.at(-1))
+      .toBeLessThan(prismaMock.transaction.findMany.mock.invocationCallOrder[0]);
   });
 
   it('rejects reuse of a refund idempotency key with a different amount', async () => {
