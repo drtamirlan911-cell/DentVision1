@@ -629,8 +629,6 @@ partnerConnectionsRouter.post('/:id/agreements/:agreementId/decision', async (re
             }
           : {
               status: 'REJECTED',
-              acceptedByOrganizationId: actorOrganizationId,
-              acceptedByUserId: req.user!.id,
             },
       });
       if (update.count !== 1) return false;
@@ -681,15 +679,13 @@ partnerConnectionsRouter.post('/:id/agreements/:agreementId/cancel', async (req:
       || !['DRAFT', 'PENDING_COUNTERPART'].includes(agreement.status)) {
       return res.status(409).json({ ok: false, error: 'Отменить можно только собственный проект, который ещё не принят' } satisfies ApiResponse);
     }
-    const access = await actorCanAccessConnection(req.user!.id, actorOrganizationId, {
-      clinicOrganizationId: agreement.createdByOrganizationId === actorOrganizationId
-        ? (await prisma.partnerConnection.findUnique({ where: { id: agreement.connectionId }, select: { clinicOrganizationId: true } }))!.clinicOrganizationId
-        : '',
-      partnerOrganizationId: agreement.createdByOrganizationId === actorOrganizationId
-        ? (await prisma.partnerConnection.findUnique({ where: { id: agreement.connectionId }, select: { partnerOrganizationId: true } }))!.partnerOrganizationId
-        : '',
-    }, 'staff.write');
-    if (!access) return res.status(403).json({ ok: false, error: 'Нет права отменять соглашение в этой организации' } satisfies ApiResponse);
+    const connection = await prisma.partnerConnection.findUnique({
+      where: { id: agreement.connectionId },
+      select: { clinicOrganizationId: true, partnerOrganizationId: true, status: true },
+    });
+    if (!connection || !(await actorCanAccessConnection(req.user!.id, actorOrganizationId, connection, 'staff.write'))) {
+      return res.status(403).json({ ok: false, error: 'Нет права отменять соглашение в этой организации' } satisfies ApiResponse);
+    }
 
     const changed = await prisma.$transaction(async (tx) => {
       const update = await tx.partnerAgreement.updateMany({
@@ -704,8 +700,8 @@ partnerConnectionsRouter.post('/:id/agreements/:agreementId/cancel', async (req:
           actorOrganizationId,
           actorUserId: req.user!.id,
           action: 'AGREEMENT_CANCELLED',
-          fromStatus: 'ACTIVE',
-          toStatus: 'ACTIVE',
+          fromStatus: connection.status,
+          toStatus: connection.status,
           note: 'Проект соглашения отменён инициатором',
         },
       });
