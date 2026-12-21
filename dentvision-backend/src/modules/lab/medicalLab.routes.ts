@@ -24,6 +24,7 @@ import {
   medicalLabRolesForWorkspace,
   resolveMedicalLabDirectIntakeScope,
   resolveMedicalLabOrderAccessScope,
+  resolveMedicalLabFinanceAccessScope,
   resolveMedicalLabTeamAccessScope,
   selectUniqueMedicalLabMembershipId,
   type MedicalLabAssignmentRole,
@@ -1188,15 +1189,192 @@ async function recordEvent(orderId: string, clinicId: string | null, fromStatus:
   await prisma.$executeRawUnsafe(`INSERT INTO "medical_lab_events" ("id","orderId","clinicId","fromStatus","toStatus","note","actorUserId","createdAt") VALUES ($1,$2,$3,$4,$5,$6,$7,CURRENT_TIMESTAMP)`, uid(), orderId, clinicId, fromStatus, toStatus, note ?? null, userId);
 }
 
+function parseMedicalLabCashRegisterRange(req: AuthRequest): { from: Date; to: Date } | null {
+  const to = typeof req.query.to === 'string' ? new Date(req.query.to) : new Date();
+  const from = typeof req.query.from === 'string' ? new Date(req.query.from) : new Date(to.getTime() - 30 * 24 * 60 * 60 * 1000);
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from >= to) return null;
+  if (to.getTime() - from.getTime() > 93 * 24 * 60 * 60 * 1000) return null;
+  return { from, to };
+}
+
+medicalLabLifecycleRouter.get('/cash-register', async (req: AuthRequest, res) => {
+  try {
+    const labId = await resolveLaboratoryScopeId(req.user);
+    const roleKeys = await resolveMedicalLabRoleKeys(req.user);
+    const activeBranchId = labId ? await resolveActiveMedicalLabBranchId(req.user, labId) : null;
+    const financeScope = resolveMedicalLabFinanceAccessScope(roleKeys, activeBranchId);
+    if (!labId || financeScope.kind === 'denied' || !(await requireMedicalLabCapability(req.user, 'finance.read'))) {
+      return res.status(403).json({ ok: false, error: 'Кассовый журнал требует финансового доступа к активной организации или филиалу лаборатории' } satisfies ApiResponse);
+    }
+
+    const period = parseMedicalLabCashRegisterRange(req);
+    if (!period) return res.status(400).json({ ok: false, error: 'Укажите корректный период не более 93 дней' } satisfies ApiResponse);
+
+    let branchOrderIds: string[] | null = null;
+    let branchOrderScopeComplete = true;
+    if (financeScope.kind === 'branch') {
+      const branchOrderRows = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
+        `SELECT "id"
+           FROM "medical_lab_orders"
+          WHERE "labId"=$1
+            AND "clinicId" IS NULL
+            AND "laboratoryBranchId"=$2
+            AND "source" IN ('WALK_IN','PUBLIC_ONLINE')
+          ORDER BY "createdAt" DESC
+          LIMIT 5001`,
+        labId,
+        financeScope.branchId,
+      );
+      branchOrderIds = branchOrderRows.map((row) => row.id);
+      branchOrderScopeComplete = branchOrderRows.length <= 5000;
+    }
+
+    const paymentWhere = {
+      domain: 'medical_lab',
+      sellerType: 'LABORATORY',
+      sellerId: labId,
+      refType: 'medical_lab_order',
+      status: 'paid',
+      createdAt: { gte: period.from, lt: period.to },
+      ...(branchOrderIds !== null ? { refId: { in: branchOrderIds } } : {}),
+    } as const;
+    const [paymentRows, totalPaymentRows] = await Promise.all([
+      prisma.payment.findMany({
+        where: paymentWhere,
+        select: { id: true, refId: true, provider: true, amount: true, createdAt: true },
+        orderBy: { createdAt: 'desc' },
+        take: 1001,
+      }),
+      prisma.payment.count({ where: paymentWhere }),
+    ]);
+
+    const orderIds = [...new Set(paymentRows.map((payment) => payment.refId).filter((id): id is string => Boolean(id)))];
+    const orderTestRows = orderIds.length
+      ? await prisma.$queryRawUnsafe<Array<{
+          id: string;
+          labId: string | null;
+          clinicId: string | null;
+          source: string;
+          branchId: string | null;
+          priceMinor: bigint | number | string | null;
+          catalogPrice: unknown;
+        }>>(
+          `SELECT o."id", o."labId", o."clinicId", o."source",
+                  o."laboratoryBranchId" AS "branchId",
+                  ot."priceMinor" AS "priceMinor", lt."price" AS "catalogPrice"
+             FROM "medical_lab_orders" AS o
+             JOIN "medical_lab_order_tests" AS ot ON ot."orderId"=o."id"
+             LEFT JOIN "laboratory_tests" AS lt ON lt."id"=ot."testId"
+            WHERE o."id" = ANY($1::text[])
+              AND o."labId" = $2`,
+          orderIds,
+          labId,
+        )
+      : [];
+
+    const expectedByOrder = new Map<string, { expectedAmountMinor: bigint | null; branchId: string | null }>();
+    for (const row of orderTestRows) {
+      const isDirectOrder = !row.clinicId && (row.source === 'WALK_IN' || row.source === 'PUBLIC_ONLINE');
+      let existing = expectedByOrder.get(row.id);
+      if (!existing) {
+        existing = { expectedAmountMinor: 0n, branchId: row.branchId };
+        expectedByOrder.set(row.id, existing);
+      }
+      if (existing.expectedAmountMinor === null) continue;
+      if (isDirectOrder && row.priceMinor == null) {
+        existing.expectedAmountMinor = null;
+        continue;
+      }
+      try {
+        const lineAmount = row.priceMinor != null
+          ? BigInt(row.priceMinor)
+          : tengeToMinor(Number(row.catalogPrice ?? 0) || 0);
+        existing.expectedAmountMinor += lineAmount;
+      } catch {
+        existing.expectedAmountMinor = null;
+      }
+    }
+
+    const scopedOrders = [...expectedByOrder.entries()]
+      .filter(([, order]) => financeScope.kind !== 'branch' || order.branchId === financeScope.branchId)
+      .map(([id, order]) => ({ id, expectedAmountMinor: order.expectedAmountMinor, branchId: order.branchId }));
+    const scopedOrderIds = new Set(scopedOrders.map((order) => order.id));
+    const scopedPayments = paymentRows.filter((payment) =>
+      financeScope.kind !== 'branch' || Boolean(payment.refId && scopedOrderIds.has(payment.refId)),
+    );
+    const reconciliation = reconcileMedicalLabCashRegister(
+      scopedOrders,
+      scopedPayments.map((payment) => ({
+        id: payment.id,
+        refId: payment.refId,
+        provider: payment.provider,
+        amount: payment.amount,
+        createdAt: payment.createdAt,
+      })),
+    );
+
+    return res.json({
+      ok: true,
+      data: {
+        scope: financeScope,
+        period,
+        records: scopedPayments.slice(0, 50).map((payment) => ({
+          id: payment.id,
+          orderId: payment.refId,
+          provider: payment.provider,
+          amountMinor: payment.amount.toString(),
+          createdAt: payment.createdAt,
+        })),
+        reconciliation: {
+          ...reconciliation,
+          complete: totalPaymentRows <= 1000 && branchOrderScopeComplete,
+          totalPaymentRows: financeScope.kind === 'branch' ? scopedPayments.length : totalPaymentRows,
+        },
+      },
+    } satisfies ApiResponse);
+  } catch (error) {
+    console.error('[medical-lab] cash register read failed', safeErrorKind(error));
+    return res.status(500).json({ ok: false, error: 'Не удалось загрузить кассовый журнал медицинской лаборатории' } satisfies ApiResponse);
+  }
+});
+
 medicalLabLifecycleRouter.get('/finance', async (req: AuthRequest, res) => {
   try {
     const labId = await resolveLaboratoryScopeId(req.user);
-    if (!labId || !(await requireMedicalLabCapability(req.user, 'finance.read'))) {
-      return res.status(403).json({ ok: false, error: 'Финансы доступны только уполномоченным сотрудникам активной медицинской лаборатории' } satisfies ApiResponse);
+    const roleKeys = await resolveMedicalLabRoleKeys(req.user);
+    const activeBranchId = labId ? await resolveActiveMedicalLabBranchId(req.user, labId) : null;
+    const financeScope = resolveMedicalLabFinanceAccessScope(roleKeys, activeBranchId);
+    if (!labId || financeScope.kind === 'denied' || !(await requireMedicalLabCapability(req.user, 'finance.read'))) {
+      return res.status(403).json({ ok: false, error: 'Финансы доступны только уполномоченным сотрудникам активной лаборатории или филиала' } satisfies ApiResponse);
+    }
+
+    const economics = await getPartnerEconomicsTransparency({
+      vertical: 'MEDICAL_ANALYSIS',
+      partnerId: labId,
+      ...(financeScope.kind === 'branch' ? { branchId: financeScope.branchId } : {}),
+    });
+
+    if (financeScope.kind === 'branch') {
+      return res.json({
+        ok: true,
+        data: serializeBigInt({
+          scope: financeScope,
+          wallet: null,
+          availableBalanceMinor: null,
+          canRequestPayout: false,
+          payouts: [],
+          economics: {
+            period: economics.period,
+            totals: economics.totals,
+            rows: economics.rows.slice(0, 50),
+            discrepancies: economics.discrepancies,
+          },
+        }),
+      } satisfies ApiResponse);
     }
 
     const wallet = await getOrCreateWallet('PARTNER', labId);
-    const [available, payouts, economics] = await Promise.all([
+    const [available, payouts] = await Promise.all([
       availableBalanceMinor(wallet.id),
       prisma.payout.findMany({
         where: { walletId: wallet.id },
@@ -1204,12 +1382,12 @@ medicalLabLifecycleRouter.get('/finance', async (req: AuthRequest, res) => {
         orderBy: { createdAt: 'desc' },
         take: 50,
       }),
-      getPartnerEconomicsTransparency({ vertical: 'MEDICAL_ANALYSIS', partnerId: labId }),
     ]);
 
     return res.json({
       ok: true,
       data: serializeBigInt({
+        scope: financeScope,
         wallet,
         availableBalanceMinor: available,
         canRequestPayout: await requireMedicalLabCapability(req.user, 'finance.manage'),
@@ -1231,8 +1409,11 @@ medicalLabLifecycleRouter.get('/finance', async (req: AuthRequest, res) => {
 medicalLabLifecycleRouter.post('/payouts', async (req: AuthRequest, res) => {
   try {
     const labId = await resolveLaboratoryScopeId(req.user);
-    if (!labId || !(await requireMedicalLabCapability(req.user, 'finance.manage'))) {
-      return res.status(403).json({ ok: false, error: 'Запрашивать выплаты могут только владелец и финансовая роль активной медицинской лаборатории' } satisfies ApiResponse);
+    const roleKeys = await resolveMedicalLabRoleKeys(req.user);
+    const activeBranchId = labId ? await resolveActiveMedicalLabBranchId(req.user, labId) : null;
+    const financeScope = resolveMedicalLabFinanceAccessScope(roleKeys, activeBranchId);
+    if (!labId || financeScope.kind !== 'organization' || !(await requireMedicalLabCapability(req.user, 'finance.manage'))) {
+      return res.status(403).json({ ok: false, error: 'Запрашивать общую выплату могут только финансовые и руководящие роли организации медицинской лаборатории' } satisfies ApiResponse);
     }
 
     const rawAmount = req.body?.amount;
