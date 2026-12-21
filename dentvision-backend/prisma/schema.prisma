@@ -421,6 +421,7 @@ model PartnerConnection {
   requestedByOrganization Organization @relation("PartnerConnectionRequestedBy", fields: [requestedByOrganizationId], references: [id], onDelete: Restrict)
   requestedToOrganization Organization @relation("PartnerConnectionRequestedTo", fields: [requestedToOrganizationId], references: [id], onDelete: Restrict)
   scopes    PartnerConnectionScope[]
+  scopeProposals PartnerConnectionScopeProposal[]
   events    PartnerConnectionEvent[]
   agreements PartnerAgreement[]
 
@@ -451,6 +452,30 @@ model PartnerConnectionScope {
   @@index([clinicBranchId])
   @@index([partnerWorkLocationId])
   @@map("partner_connection_scopes")
+}
+
+/// A scope change is a proposal, not a unilateral update. The counterpart must approve it.
+model PartnerConnectionScopeProposal {
+  id                      String   @id @default(uuid())
+  connectionId            String   @map("connection_id")
+  proposedByOrganizationId String  @map("proposed_by_organization_id")
+  proposedByUserId         String   @map("proposed_by_user_id")
+  status                  String   @default("PENDING")
+  scopeSnapshot           Json     @map("scope_snapshot")
+  decidedByOrganizationId String?  @map("decided_by_organization_id")
+  decidedByUserId         String?  @map("decided_by_user_id")
+  requestedAt             DateTime @default(now()) @map("requested_at")
+  decidedAt               DateTime? @map("decided_at")
+  createdAt               DateTime @default(now()) @map("created_at")
+  updatedAt               DateTime @updatedAt @map("updated_at")
+
+  connection PartnerConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  proposedByOrganization Organization @relation("PartnerScopeProposalProposer", fields: [proposedByOrganizationId], references: [id], onDelete: Restrict)
+  decidedByOrganization Organization? @relation("PartnerScopeProposalDecider", fields: [decidedByOrganizationId], references: [id], onDelete: Restrict)
+
+  @@index([connectionId, status, requestedAt])
+  @@index([proposedByOrganizationId, status])
+  @@map("partner_connection_scope_proposals")
 }
 
 /// Append-only state history for invitations, acceptance, suspension and termination.
@@ -4725,6 +4750,8 @@ model Organization {
   requestedPartnerConnections PartnerConnection[] @relation("PartnerConnectionRequestedBy")
   receivedPartnerConnections PartnerConnection[] @relation("PartnerConnectionRequestedTo")
   partnerConnectionEvents PartnerConnectionEvent[] @relation("PartnerConnectionEventActor")
+  proposedPartnerScopeChanges PartnerConnectionScopeProposal[] @relation("PartnerScopeProposalProposer")
+  decidedPartnerScopeChanges PartnerConnectionScopeProposal[] @relation("PartnerScopeProposalDecider")
   partnerBranchSubscriptionInvoices PartnerBranchSubscriptionInvoice[]
   legalPartnerContext LegalPartnerContext?
   employerVacancies JobVacancy[] @relation("EmployerJobVacancies")
