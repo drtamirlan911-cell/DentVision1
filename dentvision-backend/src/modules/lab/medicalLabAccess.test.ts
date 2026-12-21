@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isMedicalLabAssignmentRole, medicalLabAssignmentRoleForWorkspaceRole, medicalLabRoleAllows, medicalLabCanManageFinance, medicalLabEffectiveCapabilities, medicalLabOrderAcceptsPayment, medicalLabRolesForWorkspace, resolveMedicalLabDirectIntakeScope, resolveMedicalLabOrderAccessScope, resolveMedicalLabTeamAccessScope, selectUniqueMedicalLabMembershipId } from './medicalLabAccess.js';
+import { isMedicalLabAssignmentRole, medicalLabAssignmentRoleForWorkspaceRole, medicalLabRoleAllows, medicalLabCanManageFinance, medicalLabEffectiveCapabilities, medicalLabOrderAcceptsPayment, medicalLabRolesForWorkspace, resolveMedicalLabDirectIntakeScope, resolveMedicalLabOrderAccessScope, resolveMedicalLabTeamAccessScope, resolveMedicalLabFinanceAccessScope, selectUniqueMedicalLabMembershipId } from './medicalLabAccess.js';
 
 describe('medical laboratory scoped role capabilities', () => {
   it('applies individual finance ALLOW and DENY overrides after the role baseline', () => {
@@ -170,6 +170,26 @@ describe('medical laboratory scoped role capabilities', () => {
     expect(medicalLabRoleAllows(['OWNER', 'LAB', 'doctor'], 'result.verify')).toBe(false);
     expect(medicalLabRolesForWorkspace(['MEDICAL_LAB_TECHNICIAN', 'doctor', 'medical_lab_technician']))
       .toEqual(['medical_lab_technician']);
+  });
+});
+
+describe('medical laboratory finance scope', () => {
+  it('keeps owner, admin and finance roles at organization level', () => {
+    expect(resolveMedicalLabFinanceAccessScope(['medical_lab_owner'], 'branch-a')).toEqual({ kind: 'organization' });
+    expect(resolveMedicalLabFinanceAccessScope(['medical_lab_admin'], null)).toEqual({ kind: 'organization' });
+    expect(resolveMedicalLabFinanceAccessScope(['medical_lab_finance'], 'branch-a')).toEqual({ kind: 'organization' });
+  });
+
+  it('restricts manager and reception finance to their active branch', () => {
+    expect(resolveMedicalLabFinanceAccessScope(['medical_lab_manager'], 'branch-a')).toEqual({ kind: 'branch', branchId: 'branch-a' });
+    expect(resolveMedicalLabFinanceAccessScope(['medical_lab_reception'], 'branch-b')).toEqual({ kind: 'branch', branchId: 'branch-b' });
+    expect(resolveMedicalLabFinanceAccessScope(['medical_lab_manager'], null)).toEqual({ kind: 'denied' });
+  });
+
+  it('does not grant organization payouts through branch or clinical roles', () => {
+    expect(resolveMedicalLabFinanceAccessScope(['medical_lab_manager', 'medical_lab_finance'], 'branch-a')).toEqual({ kind: 'organization' });
+    expect(resolveMedicalLabFinanceAccessScope(['medical_lab_technician'], 'branch-a')).toEqual({ kind: 'denied' });
+    expect(resolveMedicalLabFinanceAccessScope(['medical_lab_validator'], 'branch-a')).toEqual({ kind: 'denied' });
   });
 });
 
