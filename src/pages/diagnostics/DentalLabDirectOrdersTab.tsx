@@ -93,7 +93,7 @@ export default function DentalLabDirectOrdersTab({ cacheScope, canAssignTechnici
               <Badge variant={order.status === 'completed' ? 'success' : order.status === 'delayed' ? 'warning' : 'outline'}>{STATUS_LABEL[order.status] || order.status}</Badge>
             </div>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {canViewCommercials && order.canViewCommercials && <>
+              {canViewCommercials && order.canViewFinancials && <>
                 <div><p className="text-[10px] text-txt-muted">Согласованная сумма</p><p className="mt-1 text-base font-semibold">{money(order.acceptedAmountMinor || '0')}</p></div>
                 <div><p className="text-[10px] text-txt-muted">Оплата</p><p className="mt-1 text-sm font-medium">{order.paymentStatus === 'unpaid' ? 'Не оплачено' : order.paymentStatus === 'paid' ? 'Оплачено' : order.paymentStatus}</p>
                   {order.paymentMethod && <p className="mt-1 text-[10px] text-txt-muted">Способ: {order.paymentMethod === 'cash' ? 'наличные' : order.paymentMethod === 'card' ? 'карта' : order.paymentMethod} · {order.paymentAt ? new Date(order.paymentAt).toLocaleString('ru-RU') : ''}</p>}
@@ -102,7 +102,7 @@ export default function DentalLabDirectOrdersTab({ cacheScope, canAssignTechnici
               <div><p className="text-[10px] text-txt-muted">Филиал</p><p className="mt-1 text-xs">{order.branchName || 'Не указан'}</p></div>
               <div><p className="text-[10px] text-txt-muted">Плановое завершение</p><p className="mt-1 flex items-center gap-1 text-xs"><CalendarClock size={12} /> {date(order.targetCompletionAt)}</p></div>
             </div>
-            {canManageFinance && canViewCommercials && order.canViewCommercials && order.paymentStatus === 'unpaid' && (
+            {canManageFinance && canViewCommercials && order.canViewFinancials && order.paymentStatus === 'unpaid' && (
               <div className="mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-bdr-subtle bg-surface-1 p-3">
                 <select
                   aria-label="Способ оплаты прямого заказа"
