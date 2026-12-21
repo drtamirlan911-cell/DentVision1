@@ -52,6 +52,7 @@ function formatAgreementTerms(terms: any): string[] {
 export function PartnerAgreementsPanel({ connection, organizationId }: { connection: any; organizationId: string }) {
   const queryClient = useQueryClient()
   const [expanded, setExpanded] = useState(false)
+  const [showDraftForm, setShowDraftForm] = useState(false)
   const [commissionPercent, setCommissionPercent] = useState('0')
   const [paymentTermDays, setPaymentTermDays] = useState('0')
   const [settlementCycle, setSettlementCycle] = useState('ON_COMPLETION')
