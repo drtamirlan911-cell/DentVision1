@@ -487,7 +487,7 @@ function collectMountedRoutes(
   reachableRouters.add(key);
   const source = registry.load(router.filePath);
   const file = source.relativePath;
-  const routes = getRouteDeclarations(source.sourceFile, router.routerName).map((route) => ({
+  const routes: RouteOccurrence[] = getRouteDeclarations(source.sourceFile, router.routerName).map((route) => ({
     method: route.method,
     path: route.dynamicPath ? '<dynamic>' : joinRoutePaths(prefix, route.path),
     declaredPath: route.path,
@@ -742,6 +742,8 @@ export function analyzeSystemMap(options: SystemMapOptions): SystemMapReport {
   });
 
   const rolePermissionEntries = Object.keys(ROLE_PERMISSIONS).sort();
+  const dynamicRoutes = analysedRoutes.filter((route) => route.clientStatus === 'DYNAMIC_SERVER_PATH').length;
+  if (dynamicRoutes) warnings.push(dynamicRoutes + ' route occurrence(s) use computed server paths; static client reachability cannot be established for them.');
   const routesWithoutStaticClientMatch = analysedRoutes
     .filter((route) => route.clientStatus === 'NO_STATIC_MATCH')
     .sort((a, b) => (a.path + a.method).localeCompare(b.path + b.method));
@@ -832,6 +834,13 @@ export function renderSystemMap(report: SystemMapReport): string {
   lines.push('- Client matching is path-based and static. It does not prove runtime reachability, authorization correctness, HTTP-method compatibility, or actual traffic.');
   lines.push('- No static client match does not mean an endpoint is unused. External consumers must be checked before removal.');
   lines.push('- Unmounted router and unreferenced job reports are candidates for manual review, not automatic deletion instructions.');
+  lines.push('');
+  lines.push('', '## Analyzer warnings', '');
+  if (report.analysisWarnings.length) {
+    for (const warning of report.analysisWarnings) lines.push('- ' + warning);
+  } else {
+    lines.push('No parser or nested-router cycle warnings were detected.');
+  }
   lines.push('');
   lines.push('Regenerate with: npm run system-map --prefix dentvision-backend');
   lines.push('This file is generated; do not edit it manually.');
