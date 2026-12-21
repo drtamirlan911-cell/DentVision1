@@ -7,6 +7,7 @@ import { resolveUserPermissionPolicy } from '../../lib/resolvePermissions.js';
 import { permissionsSatisfy } from '../../lib/permissions.js';
 import { auditFromReq } from '../compliance/audit.service.js';
 import { safeErrorKind } from '../../lib/safeError.js';
+import { parseTengeToMinor } from '../../lib/money.js';
 import { partnerConnectionsRouter } from './partnerConnections.routes.js';
 import {
   canPublishPartnerWorkLocation,
@@ -14,6 +15,12 @@ import {
   parsePartnerWorkLocationCreate,
   parsePartnerWorkLocationPatch,
 } from './partnerWorkLocation.js';
+import {
+  parsePartnerLocationServices,
+  partnerServiceVerticalForOrganization,
+  serviceIdFieldForVertical,
+  serviceVerticalAllowedForPartner,
+} from './partnerLocationServices.js';
 
 export const partnerNetworkRouter = Router();
 partnerNetworkRouter.use(authenticate);
@@ -104,6 +111,98 @@ async function authorizeHostDecision(userId: string, organizationId: string): Pr
   return hostOwnerRoleAllowed(roles.map((row) => String(row.role.key || '')));
 }
 
+function toPriceMinor(value: unknown): string | null {
+  if (value === null || value === undefined || value === '') return null;
+  try {
+    return parseTengeToMinor(String(value)).toString();
+  } catch {
+    return null;
+  }
+}
+
+function sourceServiceProjection(
+  vertical: 'DIAGNOSTIC_STUDY' | 'MEDICAL_LAB_TEST' | 'DENTAL_LAB_SERVICE',
+  source: any,
+  mapping?: any,
+) {
+  if (!source || source.active === false) return null;
+  const sourcePriceMinor = vertical === 'DENTAL_LAB_SERVICE'
+    ? toPriceMinor(source.defaultPrice)
+    : toPriceMinor(source.price);
+  const sourceTurnaround = vertical === 'DIAGNOSTIC_STUDY'
+    ? source.durationMin
+    : vertical === 'MEDICAL_LAB_TEST'
+      ? source.turnaroundHr
+      : source.turnaroundDays;
+  const sourceUnit = vertical === 'DIAGNOSTIC_STUDY'
+    ? 'MINUTES'
+    : vertical === 'MEDICAL_LAB_TEST'
+      ? 'HOURS'
+      : 'DAYS';
+  const priceOverride = mapping?.priceMinorOverride == null
+    ? null
+    : String(mapping.priceMinorOverride);
+  return {
+    id: mapping?.id || null,
+    vertical,
+    serviceId: source.id,
+    name: source.name,
+    category: source.category,
+    description: source.description || null,
+    material: vertical === 'DENTAL_LAB_SERVICE' ? source.material || null : null,
+    basePriceMinor: sourcePriceMinor,
+    priceMinor: priceOverride ?? sourcePriceMinor,
+    turnaroundValue: mapping?.turnaroundValue ?? sourceTurnaround ?? null,
+    turnaroundUnit: mapping?.turnaroundUnit ?? (sourceTurnaround == null ? null : sourceUnit),
+    isActive: mapping?.isActive !== false,
+  };
+}
+
+function publicServiceProjection(mapping: any) {
+  const source = mapping.diagnosticStudy || mapping.laboratoryTest || mapping.dentalLabService;
+  return sourceServiceProjection(mapping.vertical, source, mapping);
+}
+
+async function partnerServiceCatalog(organization: {
+  type: string;
+  originalType: string | null;
+  originalId: string | null;
+  settings: unknown;
+}) {
+  const partnerVertical = partnerServiceVerticalForOrganization(organization);
+  if (!partnerVertical || !organization.originalId) {
+    return { partnerVertical: null, services: [] as any[] };
+  }
+  if (partnerVertical === 'DIAGNOSTIC_CENTER') {
+    const rows = await prisma.diagnosticStudy.findMany({
+      where: { centerId: organization.originalId, active: true },
+      orderBy: [{ category: 'asc' }, { name: 'asc' }],
+    });
+    return {
+      partnerVertical,
+      services: rows.map((row) => sourceServiceProjection('DIAGNOSTIC_STUDY', row)).filter(Boolean),
+    };
+  }
+  if (partnerVertical === 'MEDICAL_LAB') {
+    const rows = await prisma.laboratoryTest.findMany({
+      where: { labId: organization.originalId, active: true },
+      orderBy: [{ category: 'asc' }, { name: 'asc' }],
+    });
+    return {
+      partnerVertical,
+      services: rows.map((row) => sourceServiceProjection('MEDICAL_LAB_TEST', row)).filter(Boolean),
+    };
+  }
+  const rows = await prisma.dentalLabService.findMany({
+    where: { labId: organization.originalId, active: true },
+    orderBy: [{ category: 'asc' }, { name: 'asc' }],
+  });
+  return {
+    partnerVertical,
+    services: rows.map((row) => sourceServiceProjection('DENTAL_LAB_SERVICE', row)).filter(Boolean),
+  };
+}
+
 function publicLocationProjection(location: any, distanceKm?: number) {
   const isAddressPublic = location.isAddressPublic === true;
   const isContactPublic = location.isContactPublic === true;
@@ -126,6 +225,7 @@ function publicLocationProjection(location: any, distanceKm?: number) {
       serviceModes: location.serviceModes,
       serviceArea: location.serviceArea,
       workingHours: location.workingHours,
+      services: (location.services || []).map(publicServiceProjection).filter(Boolean),
       hostedAt: location.locationType === 'HOSTED_AT_CLINIC' && location.hostOrganization
         ? {
             organizationName: location.hostOrganization.name,
