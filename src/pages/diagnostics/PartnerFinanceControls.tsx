@@ -43,6 +43,8 @@ interface PartnerFinanceClose {
   commissionMinor: string;
   partnerNetMinor: string;
   payoutMinor: string;
+  reservedPayoutMinor: string;
+  reservedPayoutCount: number;
   transactionCount: number;
   refundCount: number;
   payoutCount: number;
@@ -419,6 +421,7 @@ export function PartnerFinanceControls({
                   <p className="text-xs font-medium text-txt-primary">{new Date(close.periodStart).toLocaleDateString('ru-RU', { month: 'long', year: 'numeric', timeZone: 'UTC' })} · {close.branchId ? 'филиал' : 'организация'}</p>
                   <p className="mt-0.5 font-mono text-[10px] text-txt-muted">SHA-256 {shortHash(close.snapshotHash)}</p>
                   <p className="mt-0.5 text-[10px] text-txt-muted">{close.hashValid ? 'Хэш снимка подтверждён' : 'ХЭШ НЕ СОВПАДАЕТ — требуется аудит'}</p>
+                  <p className="mt-0.5 text-[10px] text-txt-muted">Резерв выплат: {formatMinor(close.reservedPayoutMinor)} · {close.reservedPayoutCount} заявок</p>
                 </div>
                 <div className="text-right">
                   <p className="text-xs font-semibold tabular-nums text-txt-primary">{formatMinor(close.partnerNetMinor)}</p>
