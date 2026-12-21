@@ -14,11 +14,12 @@ import { useAuth } from '@/store/auth.store';
 import EcosystemRelationRail from '@/components/ecosystem/EcosystemRelationRail';
 import { PartnerBranchSubscriptionBilling } from '@/components/billing/PartnerBranchSubscriptionBilling';
 import { MedicalLabCashRegister } from './MedicalLabCashRegister';
+import { PartnerFinanceControls } from './PartnerFinanceControls';
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart';
 import { resolveWorkspaceTab } from '@/lib/workspaceNavigation';
 import { apiRequest, createPayment, confirmPayment, getPayment } from '@/utils/api';
 import { buildMedicalLabWorkspaceCacheScope, filterMedicalLabOrdersByQueue, isMedicalLabWorkspaceScope, resolveMedicalLabDefaultQueue, resolveMedicalLabQueueSelection, resolveMedicalLabQueueViews, resolveMedicalLabRoleGuide } from '@/lib/medicalLabWorkspaceRole';
-import { assignMedicalLabOrder, createMedicalLabAliquot, createMedicalLabOrder, createMedicalLabSpecimen, createMedicalLabWalkInIntake, convertMedicalLabDirectIntake, configureMedicalLabDirectOrderingPolicy, getMedicalLabCapabilities, getMedicalLabDirectIntakeCatalog, getMedicalLabFinance, getMedicalLabOrder, listMedicalLabAssignmentCandidates, listMedicalLabDirectIntakes, listMedicalLabOrders, performMedicalLabQualityControl, requestMedicalLabPayout, revokeMedicalLabOrderAssignment, saveMedicalLabInterpretation, saveMedicalLabResults, scanMedicalLabSpecimen, updateMedicalLabDirectIntakeStatus, updateMedicalLabStatus, verifyMedicalLabOrder, type MedicalLabAssignmentRole, type MedicalLabDirectIntakeStatus, type MedicalLabOrder, type MedicalLabPayment, type MedicalLabStatus } from '@/utils/medicalLabApi';
+import { assignMedicalLabOrder, createMedicalLabAliquot, createMedicalLabOrder, createMedicalLabSpecimen, createMedicalLabWalkInIntake, convertMedicalLabDirectIntake, configureMedicalLabDirectOrderingPolicy, getMedicalLabCapabilities, getMedicalLabDirectIntakeCatalog, getMedicalLabFinance, getMedicalLabFinanceLedger, getMedicalLabFinancePeriodCloses, recordMedicalLabFinanceRefund, closeMedicalLabFinancePeriod, getMedicalLabOrder, listMedicalLabAssignmentCandidates, listMedicalLabDirectIntakes, listMedicalLabOrders, performMedicalLabQualityControl, requestMedicalLabPayout, revokeMedicalLabOrderAssignment, saveMedicalLabInterpretation, saveMedicalLabResults, scanMedicalLabSpecimen, updateMedicalLabDirectIntakeStatus, updateMedicalLabStatus, verifyMedicalLabOrder, type MedicalLabAssignmentRole, type MedicalLabDirectIntakeStatus, type MedicalLabOrder, type MedicalLabPayment, type MedicalLabStatus } from '@/utils/medicalLabApi';
 
 const STAGES: Array<{ id: MedicalLabStatus; label: string }> = [
   { id: 'ordered', label: 'Направлено' }, { id: 'sample_collected', label: 'Материал взят' }, { id: 'received', label: 'Принято' }, { id: 'processing', label: 'Исследование' }, { id: 'result_ready', label: 'Результат' }, { id: 'verified', label: 'Проверено' },
@@ -1016,6 +1017,16 @@ export default function MedicalLabWorkspace() {
             icon={<Wallet size={20} />}
           />
           <MedicalLabCashRegister cacheScope={workspaceCacheScope} />
+          <PartnerFinanceControls
+            cacheKey={`medical-lab:${workspaceCacheScope}`}
+            title="Возвраты, сверка ledger и закрытие периодов"
+            canManage={canManageFinance}
+            branchId={financeQuery.data?.scope.kind === 'branch' ? financeQuery.data.scope.branchId : undefined}
+            loadLedger={(branchId) => getMedicalLabFinanceLedger({ branchId: branchId || undefined })}
+            loadPeriodCloses={(branchId) => getMedicalLabFinancePeriodCloses(branchId || undefined)}
+            recordRefund={(payload) => recordMedicalLabFinanceRefund(payload)}
+            closePeriod={(payload) => closeMedicalLabFinancePeriod(payload)}
+          />
           {financeQuery.isError ? (
             <QueryError what="финансы медицинской лаборатории" onRetry={() => financeQuery.refetch()} />
           ) : financeQuery.isPending ? (
