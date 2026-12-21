@@ -331,6 +331,13 @@ async function run(): Promise<void> {
   }) === 1, 'parallel payout completion must create exactly one ledger transaction');
   const walletAfterPaid = await prisma.wallet.findUnique({ where: { id: payoutWallet.id } });
   assert(walletAfterPaid?.balance === 410_000n, 'successful payout must debit the partner wallet exactly once, leaving the unpaid reservation intact');
+  const nextMonthPayoutRequest = await requestPayout({
+    ownerType: 'PARTNER',
+    ownerId: payoutPartnerId,
+    amountMinor: 10_000n,
+    currency: 'KZT',
+    idempotencyKey: `rb035-next-month-payout-${runId}`,
+  });
 
   // Close the same partner ledger that received a gateway payment and paid
   // out a real balance. Backdate only these disposable CI fixtures into the
@@ -379,6 +386,7 @@ async function run(): Promise<void> {
       partnerNetAfterRefundMinor?: string;
       payoutMinor?: string;
       reservedPayoutMinor?: string;
+      reservedPayoutCount?: number;
       partnerCashMovementMinor?: string;
       partnerAvailableAfterReservationsMinor?: string;
     };
@@ -388,7 +396,8 @@ async function run(): Promise<void> {
   assert(snapshot.totals?.commissionNetMinor === '30000', 'closed month must include the platform commission');
   assert(snapshot.totals?.partnerNetAfterRefundMinor === '470000', 'closed month must include the partner share');
   assert(snapshot.totals?.payoutMinor === '60000', 'closed month must include the completed partner payout');
-  assert(snapshot.totals?.reservedPayoutMinor === '250000', 'closed month must preserve the outstanding payout reservation');
+  assert(snapshot.totals?.reservedPayoutMinor === '250000', 'closed month must preserve the outstanding payout reservation at period end');
+  assert(firstClose.reservedPayoutCount === 1, 'a payout request created after period end must not enter the prior month reserve');
   assert(snapshot.totals?.partnerCashMovementMinor === '410000', 'closed month must calculate the remaining partner cash movement');
   assert(snapshot.totals?.partnerAvailableAfterReservationsMinor === '160000', 'closed month must calculate freely available cash after payout reserves');
   assert(snapshot.reconciliation?.checkedPayments === 1
