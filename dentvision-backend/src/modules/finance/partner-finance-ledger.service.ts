@@ -1,0 +1,516 @@
+import { createHash } from 'node:crypto';
+import type { Prisma } from '@prisma/client';
+
+import prisma from '../../lib/prisma.js';
+import { getOrCreateWallet } from './finance.service.js';
+
+type Db = Prisma.TransactionClient | typeof prisma;
+export type PartnerFinanceVertical = 'DIAGNOSTIC_3D' | 'MEDICAL_ANALYSIS' | 'DENTAL_LAB';
+
+export class PartnerFinanceError extends Error {
+  constructor(
+    public readonly code: 'INVALID_AMOUNT' | 'SOURCE_NOT_FOUND' | 'PARTNER_MISMATCH'
+      | 'REFUND_LIMIT' | 'IDEMPOTENCY_CONFLICT' | 'PERIOD_CLOSED' | 'INVALID_REFERENCE'
+      | 'PERIOD_NOT_ELAPSED' | 'CLOSE_CONFLICT',
+    message: string,
+  ) {
+    super(message);
+    this.name = 'PartnerFinanceError';
+  }
+}
+
+function asMeta(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
+}
+
+function readMinor(value: unknown, field: string): bigint {
+  if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'bigint') {
+    throw new PartnerFinanceError('INVALID_REFERENCE', `В исходной операции отсутствует корректное поле ${field}`);
+  }
+  const text = String(value);
+  if (!/^(0|[1-9]\d*)$/.test(text)) {
+    throw new PartnerFinanceError('INVALID_REFERENCE', `Некорректное значение ${field} в исходной операции`);
+  }
+  return BigInt(text);
+}
+
+export function partnerFinanceMonthBounds(at: Date): { periodStart: Date; periodEnd: Date } {
+  const periodStart = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1));
+  const periodEnd = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1));
+  return { periodStart, periodEnd };
+}
+
+export function allocatePartnerRefund(input: {
+  grossMinor: bigint;
+  totalCommissionMinor: bigint;
+  totalPartnerNetMinor: bigint;
+  alreadyRefundedMinor: bigint;
+  alreadyReversedCommissionMinor: bigint;
+  refundMinor: bigint;
+}): { commissionReversalMinor: bigint; partnerReversalMinor: bigint; cumulativeRefundMinor: bigint } {
+  if (input.grossMinor <= 0n || input.refundMinor <= 0n) {
+    throw new PartnerFinanceError('INVALID_AMOUNT', 'Сумма возврата должна быть положительной');
+  }
+  if (input.totalCommissionMinor < 0n || input.totalPartnerNetMinor < 0n
+    || input.totalCommissionMinor + input.totalPartnerNetMinor !== input.grossMinor) {
+    throw new PartnerFinanceError('INVALID_REFERENCE', 'Исходная комиссия и доля партнёра не сходятся с оборотом');
+  }
+  const cumulativeRefundMinor = input.alreadyRefundedMinor + input.refundMinor;
+  if (cumulativeRefundMinor > input.grossMinor) {
+    throw new PartnerFinanceError('REFUND_LIMIT', 'Сумма возвратов превышает исходную операцию');
+  }
+  const cumulativeCommissionTarget = (input.totalCommissionMinor * cumulativeRefundMinor) / input.grossMinor;
+  const commissionReversalMinor = cumulativeCommissionTarget - input.alreadyReversedCommissionMinor;
+  const partnerReversalMinor = input.refundMinor - commissionReversalMinor;
+  if (commissionReversalMinor < 0n || partnerReversalMinor < 0n
+    || partnerReversalMinor > input.totalPartnerNetMinor) {
+    throw new PartnerFinanceError('INVALID_REFERENCE', 'Не удалось распределить возврат по исходным долям');
+  }
+  return { commissionReversalMinor, partnerReversalMinor, cumulativeRefundMinor };
+}
+
+function scopeKey(branchId?: string | null): string {
+  return branchId || 'ORG';
+}
+
+/**
+ * Prevent posting into a month that has already been sealed. Organization
+ * closes cover all branches; branch closes only cover that branch.
+ */
+export async function assertPartnerFinancePeriodOpen(
+  input: { vertical: PartnerFinanceVertical; partnerId: string; branchId?: string | null; at?: Date },
+  db: Db = prisma,
+): Promise<void> {
+  const at = input.at ?? new Date();
+  const applicableScopes = ['ORG', ...(input.branchId ? [input.branchId] : [])];
+  const closed = await db.partnerFinancePeriodClose.findFirst({
+    where: {
+      vertical: input.vertical,
+      partnerId: input.partnerId,
+      scopeKey: { in: applicableScopes },
+      periodStart: { lte: at },
+      periodEnd: { gt: at },
+    },
+    select: { id: true, scopeKey: true, periodStart: true, periodEnd: true },
+  });
+  if (closed) {
+    throw new PartnerFinanceError(
+      'PERIOD_CLOSED',
+      `Финансовый период закрыт (${closed.periodStart.toISOString().slice(0, 10)} — ${closed.periodEnd.toISOString().slice(0, 10)}). Операцию нужно отнести к открытому периоду через корректировку.`,
+    );
+  }
+}
+
+export interface PartnerRefundInput {
+  vertical: PartnerFinanceVertical;
+  partnerId: string;
+  operationId: string;
+  amountMinor: bigint;
+  reason: string;
+  externalReference: string;
+  idempotencyKey: string;
+  actorUserId: string;
+}
+
+export async function recordPartnerRefund(input: PartnerRefundInput, db: Db = prisma) {
+  if (input.amountMinor <= 0n) throw new PartnerFinanceError('INVALID_AMOUNT', 'Сумма возврата должна быть больше нуля');
+  const reason = input.reason.trim();
+  const externalReference = input.externalReference.trim();
+  const idempotencyKey = input.idempotencyKey.trim();
+  if (reason.length < 8 || reason.length > 500 || externalReference.length < 4 || externalReference.length > 120
+    || idempotencyKey.length < 12 || idempotencyKey.length > 120) {
+    throw new PartnerFinanceError('INVALID_REFERENCE', 'Укажите основание, подтверждающий номер документа и ключ идемпотентности');
+  }
+
+  const createRefund = async (tx: Prisma.TransactionClient) => {
+    const refundId = createHash('sha256').update(`partner-refund:${idempotencyKey}`).digest('hex').slice(0, 32);
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`partner-refund:${refundId}`}))`;
+
+    const existing = await tx.transaction.findUnique({ where: { id: refundId } });
+    if (existing) {
+      const meta = asMeta(existing.meta);
+      if (existing.type !== 'partner_refund' || meta.idempotencyKey !== idempotencyKey
+        || meta.partnerId !== input.partnerId || meta.operationId !== input.operationId
+        || existing.amount !== input.amountMinor || existing.refType !== input.vertical) {
+        throw new PartnerFinanceError('IDEMPOTENCY_CONFLICT', 'Ключ идемпотентности уже использован для другой операции');
+      }
+      return existing;
+    }
+
+    const original = await tx.transaction.findFirst({
+      where: { type: 'partner_economics', refType: input.vertical, refId: input.operationId },
+      include: { ledgerEntries: { include: { wallet: { select: { id: true, ownerType: true, ownerId: true, currency: true } } } } },
+    });
+    if (!original) throw new PartnerFinanceError('SOURCE_NOT_FOUND', 'Исходная финансовая операция не найдена');
+    const originalMeta = asMeta(original.meta);
+    if (originalMeta.partnerId !== input.partnerId || originalMeta.vertical !== input.vertical) {
+      throw new PartnerFinanceError('PARTNER_MISMATCH', 'Исходная операция не принадлежит указанному партнёру');
+    }
+    if (original.status !== 'completed' || original.currency !== 'KZT') {
+      throw new PartnerFinanceError('INVALID_REFERENCE', 'Возврат возможен только по завершённой операции в KZT');
+    }
+
+    const branchId = typeof originalMeta.branchId === 'string' ? originalMeta.branchId : null;
+    await assertPartnerFinancePeriodOpen({ vertical: input.vertical, partnerId: input.partnerId, branchId }, tx);
+
+    const originalGross = BigInt(original.amount);
+    const totalCommission = readMinor(originalMeta.commissionMinor, 'commissionMinor');
+    const totalPartnerNet = readMinor(originalMeta.partnerRevenueMinor, 'partnerRevenueMinor');
+    const previousRefunds = await tx.transaction.findMany({
+      where: {
+        type: 'partner_refund',
+        refType: input.vertical,
+        refId: input.operationId,
+        meta: { path: ['originalTransactionId'], equals: original.id },
+      },
+      select: { amount: true, meta: true },
+    });
+    const alreadyRefundedMinor = previousRefunds.reduce((sum, row) => sum + BigInt(row.amount), 0n);
+    const alreadyReversedCommissionMinor = previousRefunds.reduce(
+      (sum, row) => sum + readMinor(asMeta(row.meta).commissionReversalMinor, 'commissionReversalMinor'),
+      0n,
+    );
+    const allocation = allocatePartnerRefund({
+      grossMinor: originalGross,
+      totalCommissionMinor: totalCommission,
+      totalPartnerNetMinor: totalPartnerNet,
+      alreadyRefundedMinor,
+      alreadyReversedCommissionMinor,
+      refundMinor: input.amountMinor,
+    });
+
+    const partnerEntry = original.ledgerEntries.find((entry) =>
+      entry.direction === 'credit' && entry.wallet.ownerType === 'PARTNER' && entry.wallet.ownerId === input.partnerId);
+    const platformEntry = original.ledgerEntries.find((entry) =>
+      entry.direction === 'credit' && entry.wallet.ownerType === 'PLATFORM' && entry.wallet.ownerId === 'system');
+    const gatewayEntry = original.ledgerEntries.find((entry) =>
+      entry.direction === 'debit' && entry.wallet.ownerType === 'GATEWAY' && entry.wallet.ownerId === 'system');
+    if (!partnerEntry || !platformEntry || !gatewayEntry
+      || BigInt(partnerEntry.amount) !== totalPartnerNet
+      || BigInt(platformEntry.amount) !== totalCommission
+      || BigInt(gatewayEntry.amount) !== originalGross) {
+      throw new PartnerFinanceError('INVALID_REFERENCE', 'Исходная двойная проводка повреждена; автоматический возврат заблокирован');
+    }
+
+    const wallets = [
+      { id: partnerEntry.wallet.id, key: `partner-wallet:${input.partnerId}` },
+      { id: platformEntry.wallet.id, key: 'partner-wallet:PLATFORM:system:KZT' },
+      { id: gatewayEntry.wallet.id, key: 'partner-wallet:GATEWAY:system:KZT' },
+    ].sort((a, b) => a.id.localeCompare(b.id));
+    for (const wallet of wallets) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${wallet.key}))`;
+    }
+
+    const transaction = await tx.transaction.create({
+      data: {
+        id: refundId,
+        type: 'partner_refund',
+        status: 'completed',
+        amount: input.amountMinor,
+        currency: original.currency,
+        refType: input.vertical,
+        refId: input.operationId,
+        meta: {
+          kind: 'partner_refund',
+          originalTransactionId: original.id,
+          originalPaymentId: typeof originalMeta.paymentId === 'string' ? originalMeta.paymentId : null,
+          vertical: input.vertical,
+          partnerId: input.partnerId,
+          operationId: input.operationId,
+          branchId,
+          idempotencyKey,
+          refundGrossMinor: input.amountMinor.toString(),
+          commissionReversalMinor: allocation.commissionReversalMinor.toString(),
+          partnerRevenueReversalMinor: allocation.partnerReversalMinor.toString(),
+          reason,
+          externalReference,
+          actorUserId: input.actorUserId,
+        } satisfies Prisma.InputJsonValue,
+        ledgerEntries: {
+          create: [
+            { walletId: partnerEntry.wallet.id, direction: 'debit', amount: allocation.partnerReversalMinor },
+            { walletId: platformEntry.wallet.id, direction: 'debit', amount: allocation.commissionReversalMinor },
+            { walletId: gatewayEntry.wallet.id, direction: 'credit', amount: input.amountMinor },
+          ],
+        },
+      },
+      include: { ledgerEntries: true },
+    });
+
+    await tx.wallet.update({ where: { id: partnerEntry.wallet.id }, data: { balance: { decrement: allocation.partnerReversalMinor } } });
+    await tx.wallet.update({ where: { id: platformEntry.wallet.id }, data: { balance: { decrement: allocation.commissionReversalMinor } } });
+    await tx.wallet.update({ where: { id: gatewayEntry.wallet.id }, data: { balance: { increment: input.amountMinor } } });
+    return transaction;
+  };
+
+  return db === prisma ? prisma.$transaction(createRefund) : createRefund(db as Prisma.TransactionClient);
+}
+
+export interface PartnerFinanceBranchRow {
+  branchId: string | null;
+  grossMinor: string;
+  refundMinor: string;
+  commissionMinor: string;
+  commissionReversedMinor: string;
+  partnerNetMinor: string;
+  partnerNetReversedMinor: string;
+  operationCount: number;
+  refundCount: number;
+}
+
+export function buildPartnerFinanceBranchBreakdown(
+  transactions: Array<{ type: string; amount: bigint; meta: unknown }>,
+): PartnerFinanceBranchRow[] {
+  const branches = new Map<string, {
+    gross: bigint; refund: bigint; commission: bigint; commissionReversed: bigint;
+    partnerNet: bigint; partnerNetReversed: bigint; operations: number; refunds: number;
+  }>();
+  for (const transaction of transactions) {
+    const meta = asMeta(transaction.meta);
+    const branchId = typeof meta.branchId === 'string' ? meta.branchId : null;
+    const key = branchId || '__unassigned__';
+    const row = branches.get(key) ?? {
+      gross: 0n, refund: 0n, commission: 0n, commissionReversed: 0n,
+      partnerNet: 0n, partnerNetReversed: 0n, operations: 0, refunds: 0,
+    };
+    if (transaction.type === 'partner_economics') {
+      row.gross += transaction.amount;
+      row.commission += readMinor(meta.commissionMinor, 'commissionMinor');
+      row.partnerNet += readMinor(meta.partnerRevenueMinor, 'partnerRevenueMinor');
+      row.operations += 1;
+    } else if (transaction.type === 'partner_refund') {
+      row.refund += transaction.amount;
+      row.commissionReversed += readMinor(meta.commissionReversalMinor, 'commissionReversalMinor');
+      row.partnerNetReversed += readMinor(meta.partnerRevenueReversalMinor, 'partnerRevenueReversalMinor');
+      row.refunds += 1;
+    }
+    branches.set(key, row);
+  }
+  return [...branches.entries()].map(([key, row]) => ({
+    branchId: key === '__unassigned__' ? null : key,
+    grossMinor: row.gross.toString(),
+    refundMinor: row.refund.toString(),
+    commissionMinor: row.commission.toString(),
+    commissionReversedMinor: row.commissionReversed.toString(),
+    partnerNetMinor: row.partnerNet.toString(),
+    partnerNetReversedMinor: row.partnerNetReversed.toString(),
+    operationCount: row.operations,
+    refundCount: row.refunds,
+  })).sort((a, b) => String(a.branchId || '').localeCompare(String(b.branchId || '')));
+}
+
+export async function getPartnerFinanceLedgerRows(
+  input: { vertical: PartnerFinanceVertical; partnerId: string; branchId?: string | null; from?: Date; to?: Date },
+  db: Db = prisma,
+) {
+  const where: Prisma.TransactionWhereInput = {
+    type: { in: ['partner_economics', 'partner_refund'] },
+    refType: input.vertical,
+    createdAt: {
+      ...(input.from ? { gte: input.from } : {}),
+      ...(input.to ? { lt: input.to } : {}),
+    },
+    meta: { path: ['partnerId'], equals: input.partnerId },
+    ...(input.branchId ? { AND: [{ meta: { path: ['branchId'], equals: input.branchId } }] } : {}),
+  };
+  const rows = await db.transaction.findMany({
+    where,
+    include: { ledgerEntries: { include: { wallet: { select: { ownerType: true, ownerId: true } } } } },
+    orderBy: { createdAt: 'asc' },
+  });
+  return rows.filter((row) => {
+    const meta = asMeta(row.meta);
+    return meta.partnerId === input.partnerId && (!input.branchId || meta.branchId === input.branchId);
+  });
+}
+
+export async function reconcilePartnerFinance(
+  input: { vertical: PartnerFinanceVertical; partnerId: string; branchId?: string | null; from?: Date; to?: Date },
+  db: Db = prisma,
+) {
+  const rows = await getPartnerFinanceLedgerRows(input, db);
+  const paymentIds = [...new Set(rows
+    .filter((row) => row.type === 'partner_economics')
+    .map((row) => asMeta(row.meta).paymentId)
+    .filter((id): id is string => typeof id === 'string' && id.length > 0))];
+  const payments = paymentIds.length
+    ? await db.payment.findMany({ where: { id: { in: paymentIds } }, select: { id: true, amount: true, status: true, sellerId: true, createdAt: true } })
+    : [];
+  const paymentsById = new Map(payments.map((payment) => [payment.id, payment]));
+  const discrepancies: Array<{ transactionId: string; code: string; message: string }> = [];
+
+  for (const row of rows) {
+    const meta = asMeta(row.meta);
+    const debits = row.ledgerEntries.filter((entry) => entry.direction === 'debit');
+    const credits = row.ledgerEntries.filter((entry) => entry.direction === 'credit');
+    const debitTotal = debits.reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
+    const creditTotal = credits.reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
+    if (debitTotal !== BigInt(row.amount) || creditTotal !== BigInt(row.amount)) {
+      discrepancies.push({ transactionId: row.id, code: 'UNBALANCED_LEDGER', message: 'Дебет и кредит не равны сумме операции' });
+    }
+    if (row.type === 'partner_economics') {
+      const commission = readMinor(meta.commissionMinor, 'commissionMinor');
+      const partnerNet = readMinor(meta.partnerRevenueMinor, 'partnerRevenueMinor');
+      if (commission + partnerNet !== BigInt(row.amount)) {
+        discrepancies.push({ transactionId: row.id, code: 'ECONOMICS_SPLIT_MISMATCH', message: 'Комиссия и доля партнёра не сходятся с оборотом' });
+      }
+      const paymentId = typeof meta.paymentId === 'string' ? meta.paymentId : null;
+      if (paymentId) {
+        const payment = paymentsById.get(paymentId);
+        if (!payment) discrepancies.push({ transactionId: row.id, code: 'SOURCE_PAYMENT_MISSING', message: 'Связанный платёж не найден' });
+        else {
+          if (payment.status !== 'paid') discrepancies.push({ transactionId: row.id, code: 'SOURCE_PAYMENT_NOT_PAID', message: 'Связанный платёж не подтверждён как оплаченный' });
+          if (BigInt(payment.amount) !== BigInt(row.amount)) discrepancies.push({ transactionId: row.id, code: 'SOURCE_PAYMENT_AMOUNT_MISMATCH', message: 'Сумма платежа не совпадает с оборотом' });
+          if (payment.sellerId !== input.partnerId) discrepancies.push({ transactionId: row.id, code: 'SOURCE_PAYMENT_PARTNER_MISMATCH', message: 'Платёж принадлежит другому партнёру' });
+        }
+      }
+    } else {
+      const originalId = typeof meta.originalTransactionId === 'string' ? meta.originalTransactionId : '';
+      if (!originalId) discrepancies.push({ transactionId: row.id, code: 'REFUND_SOURCE_MISSING', message: 'Возврат не содержит ссылку на исходную операцию' });
+      const commission = readMinor(meta.commissionReversalMinor, 'commissionReversalMinor');
+      const partnerNet = readMinor(meta.partnerRevenueReversalMinor, 'partnerRevenueReversalMinor');
+      if (commission + partnerNet !== BigInt(row.amount)) {
+        discrepancies.push({ transactionId: row.id, code: 'REFUND_SPLIT_MISMATCH', message: 'Сторно комиссии и доли партнёра не сходятся с суммой возврата' });
+      }
+    }
+  }
+  return {
+    checkedTransactions: rows.length,
+    checkedPayments: payments.length,
+    discrepancies,
+    discrepancyCount: discrepancies.length,
+    ledgerGrossMinor: rows.filter((row) => row.type === 'partner_economics').reduce((sum, row) => sum + BigInt(row.amount), 0n).toString(),
+    refundsMinor: rows.filter((row) => row.type === 'partner_refund').reduce((sum, row) => sum + BigInt(row.amount), 0n).toString(),
+  };
+}
+
+export interface ClosePartnerFinancePeriodInput {
+  vertical: PartnerFinanceVertical;
+  partnerId: string;
+  branchId?: string | null;
+  periodStart: Date;
+  periodEnd: Date;
+  actorUserId: string;
+}
+
+export async function closePartnerFinancePeriod(input: ClosePartnerFinancePeriodInput, db: Db = prisma) {
+  if (input.periodStart >= input.periodEnd) throw new PartnerFinanceError('INVALID_REFERENCE', 'Некорректные границы периода');
+  if (input.periodEnd > new Date()) throw new PartnerFinanceError('PERIOD_NOT_ELAPSED', 'Нельзя закрыть период, который ещё не завершился');
+  const key = scopeKey(input.branchId);
+  const createClose = async (tx: Prisma.TransactionClient) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`partner-period-close:${input.vertical}:${input.partnerId}:${key}:${input.periodStart.toISOString()}`}))`;
+    const existing = await tx.partnerFinancePeriodClose.findFirst({
+      where: {
+        vertical: input.vertical, partnerId: input.partnerId, scopeKey: key,
+        periodStart: input.periodStart, periodEnd: input.periodEnd,
+      },
+    });
+    if (existing) return existing;
+
+    const rows = await getPartnerFinanceLedgerRows({
+      vertical: input.vertical, partnerId: input.partnerId, branchId: input.branchId,
+      from: input.periodStart, to: input.periodEnd,
+    }, tx);
+    const reconciliation = await reconcilePartnerFinance({
+      vertical: input.vertical, partnerId: input.partnerId, branchId: input.branchId,
+      from: input.periodStart, to: input.periodEnd,
+    }, tx);
+    const payouts = input.branchId ? [] : await tx.transaction.findMany({
+      where: {
+        type: 'payout', refType: 'payout',
+        createdAt: { gte: input.periodStart, lt: input.periodEnd },
+        ledgerEntries: { some: { direction: 'debit', wallet: { ownerType: 'PARTNER', ownerId: input.partnerId } } },
+      },
+      include: { ledgerEntries: true },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    const economics = rows.filter((row) => row.type === 'partner_economics');
+    const refunds = rows.filter((row) => row.type === 'partner_refund');
+    const gross = economics.reduce((sum, row) => sum + BigInt(row.amount), 0n);
+    const refund = refunds.reduce((sum, row) => sum + BigInt(row.amount), 0n);
+    const commission = economics.reduce((sum, row) => sum + readMinor(asMeta(row.meta).commissionMinor, 'commissionMinor'), 0n);
+    const commissionReversed = refunds.reduce((sum, row) => sum + readMinor(asMeta(row.meta).commissionReversalMinor, 'commissionReversalMinor'), 0n);
+    const partnerNet = economics.reduce((sum, row) => sum + readMinor(asMeta(row.meta).partnerRevenueMinor, 'partnerRevenueMinor'), 0n);
+    const partnerNetReversed = refunds.reduce((sum, row) => sum + readMinor(asMeta(row.meta).partnerRevenueReversalMinor, 'partnerRevenueReversalMinor'), 0n);
+    const payout = payouts.reduce((sum, row) => sum + BigInt(row.amount), 0n);
+    const branchBreakdown = input.branchId ? [] : buildPartnerFinanceBranchBreakdown(rows.map((row) => ({
+      type: row.type, amount: BigInt(row.amount), meta: row.meta,
+    })));
+
+    const snapshot = {
+      schemaVersion: 1,
+      vertical: input.vertical,
+      partnerId: input.partnerId,
+      scope: { scopeKey: key, branchId: input.branchId ?? null },
+      period: { from: input.periodStart.toISOString(), toExclusive: input.periodEnd.toISOString() },
+      totals: {
+        grossMinor: gross.toString(),
+        refundMinor: refund.toString(),
+        netGrossMinor: (gross - refund).toString(),
+        commissionMinor: commission.toString(),
+        commissionReversedMinor: commissionReversed.toString(),
+        commissionNetMinor: (commission - commissionReversed).toString(),
+        partnerNetMinor: partnerNet.toString(),
+        partnerNetReversedMinor: partnerNetReversed.toString(),
+        partnerNetAfterRefundMinor: (partnerNet - partnerNetReversed).toString(),
+        payoutMinor: payout.toString(),
+        outstandingPartnerNetMinor: (partnerNet - partnerNetReversed - payout).toString(),
+      },
+      counts: {
+        transactions: rows.length,
+        economics: economics.length,
+        refunds: refunds.length,
+        payouts: payouts.length,
+      },
+      branches: branchBreakdown,
+      reconciliation,
+      sourceTransactionIds: rows.map((row) => row.id).sort(),
+      payoutTransactionIds: payouts.map((row) => row.id).sort(),
+      closedAt: new Date().toISOString(),
+      closedByUserId: input.actorUserId,
+    };
+    const snapshotHash = createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
+
+    return tx.partnerFinancePeriodClose.create({
+      data: {
+        vertical: input.vertical,
+        partnerId: input.partnerId,
+        scopeKey: key,
+        branchId: input.branchId ?? null,
+        periodStart: input.periodStart,
+        periodEnd: input.periodEnd,
+        grossMinor: gross,
+        refundMinor: refund,
+        commissionMinor: commission - commissionReversed,
+        partnerNetMinor: partnerNet - partnerNetReversed,
+        payoutMinor: payout,
+        transactionCount: rows.length,
+        refundCount: refunds.length,
+        payoutCount: payouts.length,
+        discrepancyCount: reconciliation.discrepancyCount,
+        snapshot: snapshot as Prisma.InputJsonValue,
+        snapshotHash,
+        closedByUserId: input.actorUserId,
+      },
+    });
+  };
+  return db === prisma ? prisma.$transaction(createClose) : createClose(db as Prisma.TransactionClient);
+}
+
+export async function listPartnerFinancePeriodCloses(
+  input: { vertical: PartnerFinanceVertical; partnerId: string; branchId?: string | null; take?: number },
+  db: Db = prisma,
+) {
+  return db.partnerFinancePeriodClose.findMany({
+    where: {
+      vertical: input.vertical,
+      partnerId: input.partnerId,
+      ...(input.branchId ? { scopeKey: input.branchId } : {}),
+    },
+    orderBy: { periodStart: 'desc' },
+    take: Math.min(Math.max(input.take ?? 24, 1), 100),
+  });
+}
