@@ -74,4 +74,17 @@ describe('web design system contracts', () => {
     expect(supplier).not.toContain('text-emerald-100')
   })
 
+
+  it('uses native links for bottom navigation routes and buttons only for actions', () => {
+    const bottomNav = read('src/layouts/BottomNav.tsx')
+
+    expect(bottomNav).toContain("import { Link, useNavigate, useLocation } from 'react-router-dom'")
+    expect(bottomNav).toContain('const MotionLink = motion(Link)')
+    expect(bottomNav).toContain('<MotionLink')
+    expect(bottomNav).toContain('to={item.path}')
+    expect(bottomNav).toContain('<motion.button')
+    expect(bottomNav).toContain('handleActionClick(item)')
+    expect(bottomNav).not.toContain('handleNavClick(item)')
+  })
+
 })
