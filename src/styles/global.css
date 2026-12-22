@@ -715,3 +715,16 @@
   .dv-date-native { color: inherit; }
   .dv-date-label { display: none; }
 }
+
+
+/* Touch-first controls: preserve compact desktop density while keeping primary
+   hit targets comfortably usable on phones, tablets and touch-enabled laptops. */
+@media (pointer: coarse) {
+  .dv-touch-target {
+    min-height: 44px !important;
+  }
+
+  .dv-touch-target--square {
+    min-width: 44px !important;
+  }
+}

@@ -239,7 +239,7 @@ export default function PriceList() {
       setModalOpen(false)
       setEditingService(null)
     } finally {
-      setPriceSaving(false)
+      if (requestGenerationRef.current === requestGeneration) setPriceSaving(false)
     }
   }
 
@@ -266,7 +266,9 @@ export default function PriceList() {
         showToast('Не удалось сбросить цену. Текущие значения сохранены.', 'warning')
       }
     } finally {
-      setResettingServiceId(null)
+      if (requestGenerationRef.current === requestGeneration && clinic?.id === clinicIdAtStart) {
+        setResettingServiceId(null)
+      }
     }
   }
 

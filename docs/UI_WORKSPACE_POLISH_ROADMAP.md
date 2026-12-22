@@ -106,3 +106,14 @@ The current pass in PR #372 adds or hardens the following:
 - Shared query error state: 44 px minimum retry target for touch screens.
 
 **Acceptance limitations:** these changes are not a claim that every route or workspace is commercially accepted. The visual and role design E2E gates are required on the latest HEAD. Manual browser inspection at 390/412/768/820/1280/1440/1920 px and screenshot review are still outstanding. The Vercel preview is currently blocked by the account's build-rate limit; no preview-based visual sign-off is recorded.
+
+
+## Follow-up implementation pass — 22 December 2026
+
+- Supplier workspace membership errors are now distinct from a confirmed empty membership list; transient failure must not open the onboarding form.
+- Supplier profile and dashboard requests are independently evaluated. Missing profile/permissions or failed dashboard data are fail-closed rather than shown as zero/empty operations. Concurrent refreshes are generation-guarded in addition to the existing tenant/token guards.
+- The clinic price list discards stale responses after a clinic switch, exposes explicit load failure/retry, and reports save/reset success only after the server confirms the operation. The contract assertion now matches the implemented clinic-aware loading state.
+- Shared controls use a touch-first target layer: buttons and tabs reach 44 × 44 px, text/select/date fields reach at least 44 px high, and desktop density is unchanged. Cashier search and schedule view toggles are included.
+- The QueryError retry action has a 44 px minimum height.
+
+**Acceptance remains open:** latest HEAD must pass the full unit suite, role/context E2E, visual-agent and business-owner journeys. CI screenshot artifacts are available and reviewed; a live-preview manual sign-off is still blocked by the Vercel build-rate limit. No claim is made that all routes/workspaces are commercially accepted.

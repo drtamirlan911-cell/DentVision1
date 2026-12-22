@@ -17,6 +17,7 @@ import { Card, CardContent } from '@/components/ui/ds/Card'
 import { Badge } from '@/components/ui/ds/Badge'
 import { ConfirmModal, Modal } from '@/components/ui/ds/Modal'
 import { EmptyState } from '@/components/ui/ds/EmptyState'
+import { QueryError } from '@/components/ui/ds/QueryError'
 import { PageHeader, StatCard } from '@/components/ui/ds/StatCard'
 import { PROFILE_PHOTO_ACCEPT, readImageAsDataUrl } from '@/lib/image-upload'
 import { SUPPLIER_BENEFITS, PartnerBenefits } from '@/components/PartnerBenefits';
@@ -87,6 +88,9 @@ export default function SupplierWorkspace() {
   const { activeWorkspace } = useAuth()
   const [loading, setLoading] = useState(true)
   const [contexts, setContexts] = useState<SupplierCtx[]>([])
+  const [contextsLoadError, setContextsLoadError] = useState(false)
+  const [profileLoadError, setProfileLoadError] = useState(false)
+  const [dashboardLoadError, setDashboardLoadError] = useState(false)
   const [token, setToken] = useState<string | null>(null)
   const [contextSwitching, setContextSwitching] = useState(false)
   const [me, setMe] = useState<any>(null)
@@ -150,13 +154,18 @@ export default function SupplierWorkspace() {
   const requestGenerationRef = useRef(0)
   const payoutIdempotencyKeyRef = useRef<string | null>(null)
   const activeTokenRef = useRef('')
+  const loadAllGenerationRef = useRef(0)
 
   const clearWorkspaceData = useCallback(() => {
     activeTokenRef.current = ''
+    loadAllGenerationRef.current += 1
     payoutIdempotencyKeyRef.current = null
     setToken(null)
     setMe(null)
     setDash(null)
+    setContextsLoadError(false)
+    setProfileLoadError(false)
+    setDashboardLoadError(false)
     setCashbackRules([])
     setDefaultCb('1')
     setAddOpen(false)
@@ -192,17 +201,30 @@ export default function SupplierWorkspace() {
   ), [])
 
   const loadAll = useCallback(async (t: string, generation = requestGenerationRef.current) => {
-    const [meRes, dashRes] = await Promise.all([
-      api.supplierWs.me(t).catch(() => null),
-      api.supplierWs.dashboard(t).catch(() => null),
+    const loadGeneration = ++loadAllGenerationRef.current
+    const [meResult, dashResult] = await Promise.allSettled([
+      api.supplierWs.me(t),
+      api.supplierWs.dashboard(t),
     ])
-    const canLoadCashbackRules = canManageSupplierCashbackRules(meRes?.myRole, meRes?.workspacePermissions)
+    if (!isWorkspaceRequestCurrent(requestGenerationRef, generation) || !isSupplierTokenCurrent(t) || loadAllGenerationRef.current !== loadGeneration) return
+
+    const meRes = meResult.status === 'fulfilled' ? meResult.value : null
+    const dashRes = dashResult.status === 'fulfilled' ? dashResult.value : null
+    const profileLoaded = meResult.status === 'fulfilled' && meRes != null
+    const dashboardLoaded = dashResult.status === 'fulfilled' && dashRes != null
+
+    setProfileLoadError(!profileLoaded)
+    setDashboardLoadError(!dashboardLoaded)
+    if (profileLoaded) setMe(meRes)
+    if (dashboardLoaded) setDash(dashRes)
+
+    const canLoadCashbackRules = profileLoaded
+      && canManageSupplierCashbackRules(meRes?.myRole, meRes?.workspacePermissions)
     const rulesRes = canLoadCashbackRules
       ? await api.supplierWs.cashbackRules(t).catch(() => ({ rules: [] }))
       : { rules: [] }
-    if (!isWorkspaceRequestCurrent(requestGenerationRef, generation) || !isSupplierTokenCurrent(t)) return
-    setMe(meRes)
-    setDash(dashRes)
+    if (!isWorkspaceRequestCurrent(requestGenerationRef, generation) || !isSupplierTokenCurrent(t) || loadAllGenerationRef.current !== loadGeneration) return
+
     const rules = Array.isArray(rulesRes?.rules) ? rulesRes.rules : []
     setCashbackRules(rules)
     const allRule = rules.find((r: any) => r.scope === 'ALL' && r.active)
@@ -294,6 +316,7 @@ export default function SupplierWorkspace() {
   useEffect(() => {
     const generation = beginWorkspaceRequest(requestGenerationRef)
     ;(async () => {
+      setContextsLoadError(false)
       try {
         const res = await api.getMyContexts()
         if (!isWorkspaceRequestCurrent(requestGenerationRef, generation)) return
@@ -307,7 +330,12 @@ export default function SupplierWorkspace() {
           void enterSupplier(preferred.scopeId)
           return
         }
-      } catch { /* ignore */ } finally {
+      } catch {
+        if (isWorkspaceRequestCurrent(requestGenerationRef, generation)) {
+          setContexts([])
+          setContextsLoadError(true)
+        }
+      } finally {
         if (isWorkspaceRequestCurrent(requestGenerationRef, generation)) setLoading(false)
       }
     })()
@@ -335,18 +363,31 @@ export default function SupplierWorkspace() {
     return () => window.removeEventListener('dentvision:workspace-switched', handleWorkspaceSwitch)
   }, [clearWorkspaceData, enterSupplier])
 
-  const reloadContexts = async () => {
-    const generation = requestGenerationRef.current
-    const res = await api.getMyContexts()
-    if (!isWorkspaceRequestCurrent(requestGenerationRef, generation)) return
-    const sup = (res.contexts || []).filter((c: any) => isSupplierWorkspaceScope(c.scopeType)) as SupplierCtx[]
-    setContexts(sup)
-    const preferred = selectWorkspaceContext(sup, {
-      scopeId: isSupplierWorkspaceScope(activeWorkspace?.scopeType) ? (activeWorkspace?.scopeId ?? null) : null,
-      organizationId: isSupplierWorkspaceScope(activeWorkspace?.scopeType) ? (activeWorkspace?.organizationId ?? null) : null,
-    })
-    if (preferred && isWorkspaceRequestCurrent(requestGenerationRef, generation)) {
-      await enterSupplier(preferred.scopeId)
+  const reloadContexts = async (): Promise<boolean> => {
+    const generation = beginWorkspaceRequest(requestGenerationRef)
+    setContextsLoadError(false)
+    setLoading(true)
+    try {
+      const res = await api.getMyContexts()
+      if (!isWorkspaceRequestCurrent(requestGenerationRef, generation)) return false
+      const sup = (res.contexts || []).filter((c: any) => isSupplierWorkspaceScope(c.scopeType)) as SupplierCtx[]
+      setContexts(sup)
+      const preferred = selectWorkspaceContext(sup, {
+        scopeId: isSupplierWorkspaceScope(activeWorkspace?.scopeType) ? (activeWorkspace?.scopeId ?? null) : null,
+        organizationId: isSupplierWorkspaceScope(activeWorkspace?.scopeType) ? (activeWorkspace?.organizationId ?? null) : null,
+      })
+      if (preferred && isWorkspaceRequestCurrent(requestGenerationRef, generation)) {
+        await enterSupplier(preferred.scopeId)
+      }
+      return true
+    } catch {
+      if (isWorkspaceRequestCurrent(requestGenerationRef, generation)) {
+        setContexts([])
+        setContextsLoadError(true)
+      }
+      return false
+    } finally {
+      if (isWorkspaceRequestCurrent(requestGenerationRef, generation)) setLoading(false)
     }
   }
 
@@ -366,8 +407,9 @@ export default function SupplierWorkspace() {
       toast.success(supplier?.alreadyExists
         ? 'Существующий кабинет восстановлен'
         : 'Кабинет создан. Статус: на проверке')
-      await reloadContexts()
-      if (supplier?.id) await enterSupplier(supplier.id)
+      const contextsReloaded = await reloadContexts()
+      if (supplier?.id && contextsReloaded) await enterSupplier(supplier.id)
+      else if (!contextsReloaded) toast.error('Кабинет создан, но список доступных кабинетов не обновился. Повторите загрузку.')
     } catch (e: any) {
       toast.error(e?.message || 'Не удалось зарегистрировать компанию')
     } finally {
@@ -733,6 +775,22 @@ export default function SupplierWorkspace() {
     )
   }
 
+  if (contextsLoadError) {
+    return (
+      <div className="mx-auto max-w-[900px] space-y-4 overflow-x-hidden p-4 sm:p-6">
+        <PageHeader
+          title="Не удалось загрузить кабинеты поставщика"
+          subtitle="Сбой получения доступных рабочих пространств не означает, что у вас нет кабинета."
+          icon={<Store size={22} />}
+        />
+        <QueryError
+          what="список доступных кабинетов поставщика"
+          onRetry={() => { void reloadContexts() }}
+        />
+      </div>
+    )
+  }
+
   if (contexts.length > 0 && !token) {
     const selectedSupplier = isSupplierWorkspaceScope(activeWorkspace?.scopeType)
     return (
@@ -756,6 +814,22 @@ export default function SupplierWorkspace() {
             )}
           </CardContent>
         </Card>
+      </div>
+    )
+  }
+
+  if (profileLoadError || dashboardLoadError) {
+    return (
+      <div className="mx-auto max-w-[900px] space-y-4 overflow-x-hidden p-4 sm:p-6">
+        <PageHeader
+          title={profileLoadError ? 'Не удалось проверить профиль поставщика' : 'Не удалось загрузить данные кабинета'}
+          subtitle="Данные не считаются пустыми. Рабочее пространство и его права доступа не изменялись."
+          icon={<Store size={22} />}
+        />
+        <QueryError
+          what={profileLoadError ? 'профиль и права поставщика' : 'операционные данные кабинета поставщика'}
+          onRetry={() => { if (token) void loadAll(token) }}
+        />
       </div>
     )
   }

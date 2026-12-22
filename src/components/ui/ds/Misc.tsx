@@ -132,7 +132,7 @@ function Tabs({ tabs, active, onChange, className, size = 'md', variant = 'pill'
                     ?.focus()
                 }}
                 className={cn(
-                  'relative flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap font-medium transition-[background-color,color,box-shadow] duration-base ease-dv',
+                  'relative flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap font-medium transition-[background-color,color,box-shadow] duration-base ease-dv dv-touch-target dv-touch-target--square',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/40 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-0',
                   size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-3 py-2 text-xs sm:px-4 sm:text-sm',
                   underline

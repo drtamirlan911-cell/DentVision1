@@ -27,6 +27,27 @@ describe('web design system contracts', () => {
     expect(select).not.toContain('transition-all')
   })
 
+  it('raises shared form, tab and button hit targets to 44px on coarse-pointer devices', () => {
+    const button = read('src/components/ui/ds/Button.tsx')
+    const input = read('src/components/ui/ds/Input.tsx')
+    const tabs = read('src/components/ui/ds/Misc.tsx')
+    const datePicker = read('src/components/ui/ds/DatePicker.tsx')
+    const css = read('src/styles/global.css')
+    const cashier = read('src/pages/crm/Cashier.tsx')
+    const schedule = read('src/pages/crm/Schedule.tsx')
+
+    expect(button).toContain('dv-touch-target')
+    expect(button).toContain('dv-touch-target--square')
+    expect(input).toContain('dv-touch-target')
+    expect(tabs).toContain('dv-touch-target dv-touch-target--square')
+    expect(datePicker).toContain('dv-touch-target')
+    expect(css).toContain('@media (pointer: coarse)')
+    expect(css).toContain('min-height: 44px !important')
+    expect(css).toContain('min-width: 44px !important')
+    expect(cashier).toContain('dv-touch-target pl-9')
+    expect(schedule).toContain('min-h-10 dv-touch-target')
+  })
+
   it('keeps route navigation semantic and browser-native', () => {
     const diagnostics = read('src/pages/diagnostics/DiagnosticsLayout.tsx')
     const sidebar = read('src/layouts/EcosystemSidebar.tsx')
@@ -443,7 +464,7 @@ describe('web design system contracts', () => {
     const priceList = read('src/pages/crm/PriceList.tsx')
 
     expect(priceList).toContain("const requestGenerationRef = useRef(0)")
-    expect(priceList).toContain("setPriceListStatus('loading')")
+    expect(priceList).toContain("setPriceListStatus(clinicIdAtStart ? 'loading' : 'error')")
     expect(priceList).toContain("setPriceListStatus('error')")
     expect(priceList).toContain('requestGeneration !== requestGenerationRef.current')
     expect(priceList).toContain('<QueryError')
@@ -463,6 +484,29 @@ describe('web design system contracts', () => {
     expect(inventory).not.toContain('interactive={canWrite}')
     expect(staff).toContain('aria-label={`Открыть профиль сотрудника: ${member.name}`}')
     expect(staff).not.toContain('className="overflow-hidden cursor-pointer group"')
+  })
+
+  it('does not confuse supplier workspace lookup and dashboard failures with empty business data', () => {
+    const supplier = read('src/pages/supplier/SupplierWorkspace.tsx')
+
+    expect(supplier).toContain('const [contextsLoadError, setContextsLoadError] = useState(false)')
+    expect(supplier).toContain('setContextsLoadError(true)')
+    expect(supplier).toContain('if (contextsLoadError)')
+    expect(supplier).toContain('Сбой получения доступных рабочих пространств не означает, что у вас нет кабинета.')
+    expect(supplier).toContain('const [meResult, dashResult] = await Promise.allSettled([')
+    expect(supplier).toContain('const loadAllGeneration = ++loadAllGenerationRef.current')
+    expect(supplier).toContain('loadAllGenerationRef.current !== loadGeneration')
+    expect(supplier).toContain('loadAllGenerationRef.current += 1')
+    const supplierLoadAll = supplier.slice(supplier.indexOf('const loadAll = useCallback'), supplier.indexOf('const refreshDeliveryZones'))
+    expect(supplierLoadAll).not.toContain('setProfileLoadError(false)')
+    expect(supplierLoadAll).not.toContain('setDashboardLoadError(false)')
+    expect(supplier).toContain('const loadAllGeneration = ++loadAllGenerationRef.current')
+    expect(supplier).toContain('loadAllGenerationRef.current !== loadGeneration')
+    expect(supplier).toContain('loadAllGenerationRef.current += 1')
+    expect(supplier).toContain('setProfileLoadError(!profileLoaded)')
+    expect(supplier).toContain('setDashboardLoadError(!dashboardLoaded)')
+    expect(supplier).toContain('if (profileLoadError || (dashboardLoadError && !dash))')
+    expect(supplier).not.toContain('api.supplierWs.dashboard(t).catch(() => null)')
   })
 
   it('does not render cached cross-clinic history while the consent-scoped query is refreshing', () => {

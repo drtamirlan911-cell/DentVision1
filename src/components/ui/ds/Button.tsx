@@ -5,7 +5,7 @@ import { Slot } from '@radix-ui/react-slot'
 import { motion, useReducedMotion } from 'framer-motion'
 
 const buttonVariants = cva(
-  'group inline-flex items-center justify-center gap-2 rounded-xl border font-medium transition-[background-color,border-color,box-shadow,color,transform] duration-base ease-dv focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-0 disabled:pointer-events-none disabled:opacity-50 select-none whitespace-nowrap',
+  'group inline-flex items-center justify-center gap-2 rounded-xl border font-medium transition-[background-color,border-color,box-shadow,color,transform] duration-base ease-dv focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-0 disabled:pointer-events-none disabled:opacity-50 select-none whitespace-nowrap dv-touch-target',
   {
     variants: {
       variant: {
@@ -20,7 +20,7 @@ const buttonVariants = cva(
       },
       size: {
         xs: 'h-9 px-2.5 text-xs rounded-lg', sm: 'h-9 px-3 text-sm', md: 'h-10 px-4 text-sm', lg: 'h-11 px-5 text-base', xl: 'h-11 px-6 text-lg',
-        icon: 'h-10 w-10 p-0', 'icon-sm': 'h-9 w-9 p-0', 'icon-xs': 'h-8 w-8 p-0',
+        icon: 'h-10 w-10 p-0 dv-touch-target--square', 'icon-sm': 'h-9 w-9 p-0 dv-touch-target--square', 'icon-xs': 'h-8 w-8 p-0 dv-touch-target--square',
       },
     },
     defaultVariants: { variant: 'primary', size: 'md' },

@@ -1184,7 +1184,7 @@ export default function Schedule() {
               <div className="flex flex-wrap rounded-lg border border-bdr-subtle overflow-hidden">
                 {([['day', 'День'], ['week', 'Неделя']] as const).map(([key, label]) => (
                   <button key={key} onClick={() => setPeriodMode(key)}
-                    className={cn('px-3 py-1.5 text-xs font-semibold transition-colors min-h-10',
+                    className={cn('px-3 py-1.5 text-xs font-semibold transition-colors min-h-10 dv-touch-target',
                       periodMode === key ? 'bg-dv-gold/15 text-dv-gold' : 'text-txt-muted hover:text-txt-secondary')}>
                     {label}
                   </button>
@@ -1210,7 +1210,7 @@ export default function Schedule() {
                     { key: 'single' as const, label: 'Общий', labelFull: 'Общий' },
                   ]).map(m => (
                     <button key={m.key} onClick={() => setViewMode(m.key)}
-                      className={cn('px-2.5 sm:px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap min-h-10',
+                      className={cn('px-2.5 sm:px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap min-h-10 dv-touch-target',
                         viewMode === m.key ? 'bg-dv-gold/15 text-dv-gold' : 'text-txt-muted hover:text-txt-secondary')}>
                       <span className="sm:hidden">{m.label}</span>
                       <span className="hidden sm:inline">{m.labelFull}</span>
