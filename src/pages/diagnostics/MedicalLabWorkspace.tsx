@@ -6,7 +6,7 @@ import { Card } from '@/components/ui/ds/Card';
 import { EmptyState } from '@/components/ui/ds/EmptyState';
 import { Badge } from '@/components/ui/ds/Badge';
 import { Button } from '@/components/ui/ds/Button';
-import { PageHeader } from '@/components/ui/ds/StatCard';
+import { PageHeader, StatCard, type StatTone } from '@/components/ui/ds/StatCard';
 import { QueryError } from '@/components/ui/ds/QueryError';
 import { PaymentQrPanel } from '@/components/payments/PaymentQrPanel';
 import { useEcosystemUrlContext } from '@/hooks/useEcosystemUrlContext';
@@ -672,9 +672,23 @@ export default function MedicalLabWorkspace() {
       )}
       {(!isLaboratoryWorkspace || (canReadOperations && activeSection === 'operations')) && (
         <section id="medical-lab-operations-panel" aria-label="Операции и образцы" tabIndex={0} className="space-y-6">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
-        {[['ordered', 'Направлено', Activity], ['sample_collected', 'Материал', TestTube2], ['processing', 'В работе', FlaskConical], ['result_ready', 'Результаты', Clock3], ['verified', 'Проверено', ShieldCheck], ['cancelled', 'Отменено', XCircle]].map(([id, label, Icon]) => (
-          <Card key={id as string} className="border-bdr-subtle bg-surface-1 p-4"><div className="flex items-center justify-between"><Icon className="h-4 w-4 text-dv-gold" /><span className="text-xl font-semibold text-txt-primary">{counts[id as string] || 0}</span></div><div className="mt-2 text-xs text-txt-muted">{label as string}</div></Card>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6">
+        {([
+          { id: 'ordered', label: 'Направлено', icon: <Activity size={16} />, tone: 'info' },
+          { id: 'sample_collected', label: 'Материал', icon: <TestTube2 size={16} />, tone: 'warning' },
+          { id: 'processing', label: 'В работе', icon: <FlaskConical size={16} />, tone: 'gold' },
+          { id: 'result_ready', label: 'Результаты', icon: <Clock3 size={16} />, tone: 'info' },
+          { id: 'verified', label: 'Проверено', icon: <ShieldCheck size={16} />, tone: 'success' },
+          { id: 'cancelled', label: 'Отменено', icon: <XCircle size={16} />, tone: 'error' },
+        ] as Array<{ id: string; label: string; icon: React.ReactNode; tone: StatTone }>).map((metric) => (
+          <StatCard
+            key={metric.id}
+            label={metric.label}
+            value={counts[metric.id] || 0}
+            icon={metric.icon}
+            tone={metric.tone}
+            className="h-full"
+          />
         ))}
       </div>
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
@@ -1043,32 +1057,49 @@ export default function MedicalLabWorkspace() {
             <Card padding="lg"><div className="h-24 animate-pulse rounded-xl bg-surface-2" /></Card>
           ) : financeQuery.data ? (
             <div className="space-y-4">
-              <div className={`grid grid-cols-2 gap-3 ${financeQuery.data.scope.kind === 'organization' ? 'xl:grid-cols-5' : 'xl:grid-cols-3'}`}>
-                {financeQuery.data.scope.kind === 'organization' && financeQuery.data.wallet && <Card className="p-4">
-                  <p className="text-xs text-txt-muted">Учётный баланс организации</p>
-                  <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatMinor(financeQuery.data.wallet.balance)}</p>
-                  <p className="mt-1 text-[11px] text-txt-muted">Включает расчётные записи</p>
-                </Card>}
-                {financeQuery.data.scope.kind === 'organization' && <Card className="p-4">
-                  <p className="text-xs text-txt-muted">Доступно к выплате</p>
-                  <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatMinor(financeQuery.data.availableBalanceMinor)}</p>
-                  <p className="mt-1 text-[11px] text-txt-muted">После резервов и прямых сборов</p>
-                </Card>}
-                <Card className="p-4">
-                  <p className="text-xs text-txt-muted">Оплаченный оборот</p>
-                  <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatMinor(financeQuery.data.economics.totals.grossMinor)}</p>
-                  <p className="mt-1 text-[11px] text-txt-muted">{financeQuery.data.economics.totals.operations} операций</p>
-                </Card>
-                <Card className="p-4">
-                  <p className="text-xs text-txt-muted">Комиссия DentVision</p>
-                  <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatMinor(financeQuery.data.economics.totals.commissionMinor)}</p>
-                  <p className="mt-1 text-[11px] text-txt-muted">По правилам медицинской лаборатории</p>
-                </Card>
-                <Card className="p-4">
-                  <p className="text-xs text-txt-muted">Доля лаборатории</p>
-                  <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatMinor(financeQuery.data.economics.totals.partnerPayoutMinor)}</p>
-                  <p className="mt-1 text-[11px] text-txt-muted">До внешних удержаний</p>
-                </Card>
+              <div className={`grid grid-cols-2 gap-2 sm:gap-3 ${financeQuery.data.scope.kind === 'organization' ? 'xl:grid-cols-5' : 'xl:grid-cols-3'}`}>
+                {financeQuery.data.scope.kind === 'organization' && financeQuery.data.wallet && (
+                  <StatCard
+                    label="Учётный баланс организации"
+                    value={formatMinor(financeQuery.data.wallet.balance)}
+                    hint="Включает расчётные записи"
+                    icon={<Wallet size={16} />}
+                    className="h-full"
+                  />
+                )}
+                {financeQuery.data.scope.kind === 'organization' && (
+                  <StatCard
+                    label="Доступно к выплате"
+                    value={formatMinor(financeQuery.data.availableBalanceMinor)}
+                    hint="После резервов и прямых сборов"
+                    icon={<CheckCircle2 size={16} />}
+                    tone="success"
+                    className="h-full"
+                  />
+                )}
+                <StatCard
+                  label="Оплаченный оборот"
+                  value={formatMinor(financeQuery.data.economics.totals.grossMinor)}
+                  hint={`${financeQuery.data.economics.totals.operations} операций`}
+                  icon={<Activity size={16} />}
+                  className="h-full"
+                />
+                <StatCard
+                  label="Комиссия DentVision"
+                  value={formatMinor(financeQuery.data.economics.totals.commissionMinor)}
+                  hint="По правилам медицинской лаборатории"
+                  icon={<FlaskConical size={16} />}
+                  tone="warning"
+                  className="h-full"
+                />
+                <StatCard
+                  label="Доля лаборатории"
+                  value={formatMinor(financeQuery.data.economics.totals.partnerPayoutMinor)}
+                  hint="До внешних удержаний"
+                  icon={<ShieldCheck size={16} />}
+                  tone="info"
+                  className="h-full"
+                />
               </div>
 
               {financeQuery.data.scope.kind === 'organization' ? <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
