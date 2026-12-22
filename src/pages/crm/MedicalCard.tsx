@@ -1,4 +1,5 @@
 ﻿import React, { useState, useMemo, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useOutletContext, useSearchParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Stethoscope, User, Heart, AlertTriangle, Pill, FileText, Phone, Shield, Plus, Search, Edit3, Save, X, Activity, Droplets, ThermometerSun, Microscope, Building2, Image as ImageIcon, Users, UserMinus } from 'lucide-react';
@@ -316,7 +317,7 @@ export default function MedicalCard() {
                         Новое
                       </Button>
                     </div>
-                    <DiagnosticsList patientId={selectedPatientId} />
+                    <DiagnosticsList patientId={selectedPatientId} clinicId={clinic.id} />
                   </div>
                 )}
 
@@ -532,44 +533,37 @@ export default function MedicalCard() {
   );
 }
 
-function DiagnosticsList({ patientId }: { patientId: string }) {
-  const [referrals, setReferrals] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
-  const [retryCount, setRetryCount] = useState(0);
+function DiagnosticsList({ patientId, clinicId }: { patientId: string; clinicId: string }) {
   const navigate = useNavigate();
+  const referralsQuery = useQuery({
+    queryKey: ['patient-diagnostic-referrals', clinicId, patientId],
+    queryFn: async () => {
+      const res = await api.getDiagnosticReferrals({ patientId, limit: '50' });
+      return (res?.items || res?.data || []) as any[];
+    },
+    enabled: Boolean(clinicId && patientId),
+  });
+  const referrals = referralsQuery.data || [];
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setLoadError(false);
-    (async () => {
-      try {
-        const res = await api.getDiagnosticReferrals({ patientId, limit: '50' });
-        if (!cancelled) setReferrals(res?.items || res?.data || []);
-      } catch {
-        if (!cancelled) {
-          setReferrals([]);
-          setLoadError(true);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [patientId, retryCount]);
-
-  if (loading) return <div role="status" aria-live="polite" className="py-3 text-xs text-txt-muted">Загружаем направления…</div>;
-  if (loadError) return (
-    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning/5 p-3">
-      <div className="min-w-0">
-        <p className="text-sm font-medium text-txt-primary">Не удалось загрузить направления</p>
-        <p className="mt-1 text-xs text-txt-muted">Список не считается пустым. Повторите загрузку.</p>
+  if (referralsQuery.isPending) {
+    return <div role="status" aria-live="polite" className="py-3 text-xs text-txt-muted">Загружаем направления…</div>;
+  }
+  if (referralsQuery.isError) {
+    return (
+      <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning/5 p-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-txt-primary">Не удалось загрузить направления</p>
+          <p className="mt-1 text-xs text-txt-muted">Список не считается пустым. Повторите загрузку.</p>
+        </div>
+        <Button size="sm" variant="secondary" className="min-h-10" loading={referralsQuery.isFetching} onClick={() => void referralsQuery.refetch()}>
+          Повторить
+        </Button>
       </div>
-      <Button size="sm" variant="secondary" className="min-h-10" onClick={() => setRetryCount((count) => count + 1)}>Повторить</Button>
-    </div>
-  );
-  if (referrals.length === 0) return <EmptyState icon={<Microscope size={28} />} title="Направлений пока нет" description="Созданные для пациента направления появятся здесь." />;
+    );
+  }
+  if (referrals.length === 0) {
+    return <EmptyState icon={<Microscope size={28} />} title="Направлений пока нет" description="Созданные для пациента направления появятся здесь." />;
+  }
 
   return (
     <div className="space-y-2">

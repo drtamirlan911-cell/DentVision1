@@ -432,10 +432,11 @@ describe('web design system contracts', () => {
     expect(medicalLabCash).not.toContain('data.scope.branchId')
 
     expect(inventory).toContain('interactive={canWrite}')
-    expect(medicalCard).toContain('const [loadError, setLoadError] = useState(false)')
-    expect(medicalCard).toContain('if (loadError) return')
+    expect(medicalCard).toContain("queryKey: ['patient-diagnostic-referrals', clinicId, patientId]")
+    expect(medicalCard).toContain('if (referralsQuery.isError)')
     expect(medicalCard).toContain('Список не считается пустым.')
-    expect(medicalCard).toContain('setRetryCount((count) => count + 1)')
+    expect(medicalCard).toContain('referralsQuery.refetch()')
+    expect(medicalCard).toContain('clinicId={clinic.id}')
   })
 
   it('labels and themes finance register tables without changing their accounting columns', () => {
