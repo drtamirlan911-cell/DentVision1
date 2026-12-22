@@ -43,7 +43,7 @@ describe('shared modal accessibility and motion', () => {
     trigger.focus()
     fireEvent.click(trigger)
 
-    const first = screen.getByRole('textbox', { name: 'Поле' })
+    const first = screen.getByRole('button', { name: 'Закрыть' })
     const last = screen.getByRole('button', { name: 'Последнее действие' })
     expect(first).toHaveFocus()
 
