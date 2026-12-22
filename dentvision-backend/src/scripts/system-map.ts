@@ -779,6 +779,12 @@ function routePathShape(routePath: string): string {
     .join('/');
 }
 
+function clientPathShape(clientPath: string): string {
+  return normalizePath(clientPath).split('/').filter(Boolean)
+    .map((part) => part.includes(DYNAMIC_SEGMENT) || (part.startsWith('{') && part.endsWith('}')) ? '*' : part)
+    .join('/');
+}
+
 function routeMethodAcceptsClientMethod(routeMethod: string, clientMethod: string): boolean {
   return routeMethod === 'ALL'
     || clientMethod === 'UNKNOWN'
@@ -802,7 +808,6 @@ function routeClientMatch(
   if (!pathMatches.length) return { status: 'NO_CLIENT_CONTRACT_MATCH', methods: [], files: [] };
 
   const currentSpecificity = routePathSpecificity(route.path);
-  const currentShape = routePathShape(route.path);
   const matching = pathMatches.filter((client) => {
     if (!routeMethodAcceptsClientMethod(route.method, client.method)) return false;
 
@@ -831,7 +836,7 @@ function routeClientMatch(
       // For dynamic client paths, only an equivalent route shape proves that
       // the sibling verb serves the same template. Literal paths can use a
       // more-specific static declaration such as POST /files/upload.
-      return !client.dynamic || routePathShape(candidate.path) === currentShape;
+      return !client.dynamic || routePathShape(candidate.path) === clientPathShape(client.path);
     });
     return !servedByAnotherRoute;
   });
