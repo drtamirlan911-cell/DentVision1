@@ -118,4 +118,26 @@ describe('web design system contracts', () => {
     expect(layout).toContain("initial={prefersReducedMotion ? false : { y: '100%' }}")
   })
 
+  it('keeps Framer Motion transitions reduced-motion aware and avoids nested panel travel', () => {
+    const context = read('src/components/intelligence/ContextPanel.tsx')
+    const composer = read('src/components/intelligence/AIInputArea.tsx')
+    const palette = read('src/components/CommandPalette.tsx')
+    const greeting = read('src/components/ai/GreetingArea.tsx')
+    const css = read('src/styles/global.css')
+
+    expect(context).toContain('const prefersReducedMotion = useReducedMotion()')
+    expect(context).toContain('initial={prefersReducedMotion ? false : { opacity: 0 }}')
+    expect(context).not.toContain('x: 20')
+    expect(context).not.toContain('transition-all')
+    expect(composer).toContain('const prefersReducedMotion = useReducedMotion()')
+    expect(composer).toContain('animate={prefersReducedMotion ? undefined : { rotate: 360 }}')
+    expect(composer).toContain('prefersReducedMotion ? (')
+    expect(composer).toContain('whileTap={prefersReducedMotion ? undefined')
+    expect(palette).toContain('const prefersReducedMotion = useReducedMotion()')
+    expect(palette).toContain('transition={prefersReducedMotion ? { duration: 0 }')
+    expect(greeting).toContain('const prefersReducedMotion = useReducedMotion()')
+    expect(greeting).toContain('text-info bg-info/10 border-info/20')
+    expect((css.match(/@media \\(prefers-reduced-motion: reduce\\)/g) || [])).toHaveLength(1)
+  })
+
 })

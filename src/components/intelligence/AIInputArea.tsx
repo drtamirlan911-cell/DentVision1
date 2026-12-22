@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import { Mic, MicOff, Send, ArrowUp, Loader2, CheckCircle, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { startRecognition, stopSpeaking, voiceInputSupported, type VoiceRecognitionHandle } from '@/utils/voice'
@@ -31,6 +31,7 @@ export function AIInputArea({
   voiceResumeToken = 0,
 }: AIInputAreaProps) {
   const { t } = useTranslation();
+  const prefersReducedMotion = useReducedMotion()
   const resolvedPlaceholder = placeholder || t('ai.help_question');
   const [text, setText] = useState('')
   const [focused, setFocused] = useState(false)
@@ -123,32 +124,32 @@ export function AIInputArea({
         {isProcessing ? (
           <motion.div
             key="status"
-            initial={{ opacity: 0, y: 8, scale: 0.98 }}
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 8, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8, scale: 0.98 }}
-            transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.98 }}
+            transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
             className="flex items-center gap-3 px-5 py-3.5 rounded-2xl bg-white/[0.03] border border-white/[0.06] backdrop-blur-xl"
           >
             {status === 'thinking' && (
               <>
                 <div className="relative">
                   <motion.div
-                    animate={{ rotate: 360 }}
-                    transition={{ duration: 2, repeat: Infinity, ease: 'linear' }}
+                    animate={prefersReducedMotion ? undefined : { rotate: 360 }}
+                    transition={prefersReducedMotion ? undefined : { duration: 2, repeat: Infinity, ease: 'linear' }}
                     className="w-5 h-5 rounded-full border-2 border-dv-gold/20 border-t-dv-gold"
                   />
                 </div>
                 <span className="text-sm text-txt-secondary font-medium">{t('ai.analyzing')}</span>
                 <motion.div
                   className="flex gap-1 ml-auto"
-                  initial="hidden"
-                  animate="visible"
-                  variants={{ visible: { transition: { staggerChildren: 0.15 } } }}
+                  initial={prefersReducedMotion ? false : 'hidden'}
+                  animate={prefersReducedMotion ? undefined : 'visible'}
+                  variants={prefersReducedMotion ? undefined : { visible: { transition: { staggerChildren: 0.15 } } }}
                 >
                   {[0, 1, 2].map((i) => (
                     <motion.div
                       key={i}
-                      variants={{
+                      variants={prefersReducedMotion ? undefined : {
                         hidden: { opacity: 0.2, scale: 0.8 },
                         visible: { opacity: [0.2, 0.8, 0.2], scale: [0.8, 1, 0.8], transition: { duration: 1.2, repeat: Infinity } },
                       }}
@@ -161,16 +162,16 @@ export function AIInputArea({
             {status === 'executing' && (
               <>
                 <motion.div
-                  animate={{ rotate: 360 }}
-                  transition={{ duration: 3, repeat: Infinity, ease: 'linear' }}
+                  animate={prefersReducedMotion ? undefined : { rotate: 360 }}
+                  transition={prefersReducedMotion ? undefined : { duration: 3, repeat: Infinity, ease: 'linear' }}
                   className="w-5 h-5 rounded-full border-2 border-dv-gold/20 border-t-dv-gold border-r-transparent"
                 />
                 <span className="text-sm text-txt-secondary font-medium">{t('ai.executing')}</span>
                 <div className="flex-1 h-1.5 bg-white/[0.05] rounded-full overflow-hidden max-w-[200px]">
                   <motion.div
-                    initial={{ width: 0 }}
+                    initial={prefersReducedMotion ? false : { width: 0 }}
                     animate={{ width: `${progress}%` }}
-                    transition={{ duration: 0.4, ease: 'easeOut' }}
+                    transition={{ duration: prefersReducedMotion ? 0 : 0.32, ease: 'easeOut' }}
                     className="h-full bg-gradient-to-r from-dv-gold to-dv-gold/60 rounded-full"
                   />
                 </div>
@@ -180,9 +181,9 @@ export function AIInputArea({
             {status === 'result' && (
               <>
                 <motion.div
-                  initial={{ scale: 0 }}
+                  initial={prefersReducedMotion ? false : { scale: 0 }}
                   animate={{ scale: 1 }}
-                  transition={{ type: 'spring', stiffness: 500, damping: 15 }}
+                  transition={{ duration: prefersReducedMotion ? 0 : 0.16, ease: [0.16, 1, 0.3, 1] }}
                 >
                   <CheckCircle size={18} className="text-green-400" />
                 </motion.div>
@@ -192,9 +193,9 @@ export function AIInputArea({
             {status === 'error' && (
               <>
                 <motion.div
-                  initial={{ scale: 0 }}
+                  initial={prefersReducedMotion ? false : { scale: 0 }}
                   animate={{ scale: 1 }}
-                  transition={{ type: 'spring', stiffness: 500, damping: 15 }}
+                  transition={{ duration: prefersReducedMotion ? 0 : 0.16, ease: [0.16, 1, 0.3, 1] }}
                 >
                   <X size={18} className="text-red-400" />
                 </motion.div>
@@ -205,12 +206,12 @@ export function AIInputArea({
         ) : (
           <motion.div
             key="input"
-            initial={{ opacity: 0, y: 8 }}
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
-            transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
+            transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
             className={cn(
-              'relative rounded-[1.35rem] transition-all duration-300',
+              'relative rounded-[1.35rem] transition-shadow duration-200',
               focused
                 ? 'shadow-[0_0_40px_rgba(201,169,110,0.12)] ring-1 ring-dv-gold/30'
                 : 'shadow-[0_8px_32px_rgba(0,0,0,0.25)] ring-1 ring-white/[0.08]'
@@ -238,14 +239,14 @@ export function AIInputArea({
 
               <div className="absolute right-3 bottom-2.5 flex items-center gap-1.5">
                 <motion.button
-                  whileHover={{ scale: 1.08 }}
-                  whileTap={{ scale: 0.92 }}
+                  whileHover={prefersReducedMotion ? undefined : { scale: 1.04 }}
+                  whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
                   onClick={() => (listening ? stopListening() : startListening())}
                   disabled={disabled || !voiceSupported}
                   title={voiceSupported ? (listening ? t('ai.stop_recording') : t('ai.voice_input')) : t('ai.voice_not_supported')}
                   aria-label={listening ? 'Остановить голосовой ввод' : 'Начать голосовой ввод'}
                   className={cn(
-                    'relative flex h-11 w-11 items-center justify-center rounded-xl transition-all',
+                    'relative flex h-11 w-11 items-center justify-center rounded-xl transition-colors',
                     listening
                       ? 'text-red-400 bg-red-400/10'
                       : voiceSupported
@@ -254,23 +255,27 @@ export function AIInputArea({
                   )}
                 >
                   {listening && (
-                    <motion.span
-                      className="absolute inset-0 rounded-xl bg-red-400/20"
-                      animate={{ scale: [1, 1.4, 1], opacity: [0.6, 0, 0.6] }}
-                      transition={{ duration: 1.5, repeat: Infinity }}
-                    />
+                    {prefersReducedMotion ? (
+                      <span className="absolute inset-0 rounded-xl bg-red-400/15" />
+                    ) : (
+                      <motion.span
+                        className="absolute inset-0 rounded-xl bg-red-400/20"
+                        animate={{ scale: [1, 1.35, 1], opacity: [0.6, 0, 0.6] }}
+                        transition={{ duration: 1.5, repeat: Infinity }}
+                      />
+                    )}
                   )}
                   {voiceSupported ? <Mic size={16} /> : <MicOff size={16} />}
                 </motion.button>
                 <motion.button
-                  whileHover={{ scale: 1.08 }}
-                  whileTap={{ scale: 0.92 }}
+                  whileHover={prefersReducedMotion ? undefined : { scale: 1.04 }}
+                  whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
                   onClick={() => { if (text.trim() && !disabled) { onSend(text.trim()); setText(''); setHeight(52) } }}
                   disabled={disabled || !text.trim()}
                   aria-label="Отправить сообщение"
                   title="Отправить сообщение"
                   className={cn(
-                    'flex h-11 w-11 items-center justify-center rounded-xl transition-all',
+                    'flex h-11 w-11 items-center justify-center rounded-xl transition-colors',
                     text.trim()
                       ? 'bg-dv-gold text-dv-gold-on shadow-lg shadow-dv-gold/20'
                       : 'bg-white/[0.05] text-txt-muted'
