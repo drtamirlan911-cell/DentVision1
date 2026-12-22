@@ -100,4 +100,22 @@ describe('web design system contracts', () => {
     expect(switches).not.toContain("<label className={cn('flex items-center gap-2 cursor-pointer'")
   })
 
+
+  it('honors reduced-motion preferences in shared controls and workspace chrome', () => {
+    const button = read('src/components/ui/ds/Button.tsx')
+    const input = read('src/components/ui/ds/Input.tsx')
+    const bottomNav = read('src/layouts/BottomNav.tsx')
+    const sidebar = read('src/layouts/EcosystemSidebar.tsx')
+    const layout = read('src/layouts/IntelligenceLayout.tsx')
+
+    expect(button).toContain('const prefersReducedMotion = useReducedMotion()')
+    expect(button).toContain('!prefersReducedMotion ? { y: -1 } : undefined')
+    expect(input.match(/const prefersReducedMotion = useReducedMotion\(\)/g) || []).toHaveLength(3)
+    expect(input).toContain('transition={{ duration: prefersReducedMotion ? 0 : 0.2 }}')
+    expect(bottomNav).toContain('whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}')
+    expect(sidebar).toContain("transition={prefersReducedMotion ? { duration: 0 }")
+    expect(layout).toContain("initial={prefersReducedMotion ? false : { x: 380, opacity: 0 }}")
+    expect(layout).toContain("initial={prefersReducedMotion ? false : { y: '100%' }}")
+  })
+
 })
