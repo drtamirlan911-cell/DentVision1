@@ -463,4 +463,19 @@ describe('web design system contracts', () => {
     expect(lab).not.toContain('h-32 animate-pulse rounded-xl bg-surface-2')
   })
 
+
+  it('does not confuse first-load queues or workspace discovery with empty states', () => {
+    const diagnostic = read('src/pages/diagnostics/workspace/DiagnosticWorkspace.tsx')
+    const medicalLab = read('src/pages/diagnostics/MedicalLabWorkspace.tsx')
+
+    expect(diagnostic).toContain('contextsLoading && (')
+    expect(diagnostic).toContain('Загрузка доступных диагностических организаций')
+    expect(diagnostic).toContain('!isOwnOrg && !isSuperadmin && contextsLoading')
+    expect(medicalLab).toContain('listQuery.isLoading ? (')
+    expect(medicalLab).toContain('Загружаем направления…')
+    expect(medicalLab).toContain('Загрузка направлений медицинской лаборатории')
+    expect(medicalLab).toContain('!listQuery.isLoading && visibleOrders.map')
+    expect(medicalLab).toContain('<ListSkeleton count={4} />')
+  })
+
 })

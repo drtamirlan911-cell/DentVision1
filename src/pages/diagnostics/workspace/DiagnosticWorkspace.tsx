@@ -7,6 +7,7 @@ import { Building2, CalendarClock, FileText, FlaskConical, Handshake, MapPin, Tr
 import { Card } from '@/components/ui/ds/Card'
 import { HeroStat, PageHeader } from '@/components/ui/ds/StatCard'
 import { QueryError } from '@/components/ui/ds/QueryError'
+import { Skeleton } from '@/components/ui/ds/Skeleton'
 import { Badge } from '@/components/ui/ds/Badge'
 import { Tabs } from '@/components/ui/ds/Misc'
 import { countAwaitingAction, countByPhase, type PhaseId } from '@/lib/referralStatus'
@@ -321,6 +322,26 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
           </div>
         }
       />
+
+      {!isOwnOrg && !isSuperadmin && contextsLoading && (
+        <Card
+          role="status"
+          aria-label="Загрузка доступных диагностических организаций"
+          aria-busy="true"
+          padding="md"
+          className="space-y-3"
+        >
+          <div className="flex items-center gap-3">
+            <Skeleton variant="circular" width={36} height={36} />
+            <div className="min-w-0 flex-1 space-y-2">
+              <Skeleton variant="text" width="44%" />
+              <Skeleton variant="text" width="72%" />
+            </div>
+          </div>
+          <Skeleton variant="rectangular" className="h-11 w-full rounded-lg" />
+          <Skeleton variant="text" width="58%" />
+        </Card>
+      )}
 
       {orgId && hasDiagnosticAccess && (canReadOperations || canReadPartnerBilling || canManageBilling) && (
         <WorkspaceRoleStart
