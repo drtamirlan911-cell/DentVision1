@@ -475,6 +475,7 @@ describe('web design system contracts', () => {
     expect(medicalLab).toContain('Загружаем направления…')
     expect(medicalLab).toContain('Загрузка направлений медицинской лаборатории')
     expect(medicalLab).toContain('!listQuery.isLoading && visibleOrders.map')
+    expect(medicalLab).toContain(') : null}')
     expect(medicalLab).toContain('<ListSkeleton count={4} />')
   })
 
