@@ -420,6 +420,24 @@ describe('web design system contracts', () => {
   })
 
 
+  it('keeps cash, stock and diagnostic patient states consistent and accessible', () => {
+    const medicalLabCash = read('src/pages/diagnostics/MedicalLabCashRegister.tsx')
+    const inventory = read('src/pages/crm/Inventory.tsx')
+    const medicalCard = read('src/pages/crm/MedicalCard.tsx')
+
+    expect(medicalLabCash).toContain('<StatCard')
+    expect(medicalLabCash).toContain('tone={isReconciled ? \'success\' : \'warning\'}')
+    expect(medicalLabCash).toContain('aria-label="Загрузка кассового журнала медицинской лаборатории"')
+    expect(medicalLabCash).toContain('Другие способы')
+    expect(medicalLabCash).not.toContain('data.scope.branchId')
+
+    expect(inventory).toContain('interactive={canWrite}')
+    expect(medicalCard).toContain('const [loadError, setLoadError] = useState(false)')
+    expect(medicalCard).toContain('if (loadError) return')
+    expect(medicalCard).toContain('Список не считается пустым.')
+    expect(medicalCard).toContain('setRetryCount((count) => count + 1)')
+  })
+
   it('labels and themes finance register tables without changing their accounting columns', () => {
     const clinicCashier = read('src/pages/crm/Cashier.tsx')
     const partnerFinance = read('src/pages/diagnostics/PartnerFinanceControls.tsx')

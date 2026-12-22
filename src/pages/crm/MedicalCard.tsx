@@ -535,25 +535,41 @@ export default function MedicalCard() {
 function DiagnosticsList({ patientId }: { patientId: string }) {
   const [referrals, setReferrals] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
   const navigate = useNavigate();
 
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
+    setLoadError(false);
     (async () => {
       try {
         const res = await api.getDiagnosticReferrals({ patientId, limit: '50' });
         if (!cancelled) setReferrals(res?.items || res?.data || []);
       } catch {
-        if (!cancelled) setReferrals([]);
+        if (!cancelled) {
+          setReferrals([]);
+          setLoadError(true);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
     })();
     return () => { cancelled = true; };
-  }, [patientId]);
+  }, [patientId, retryCount]);
 
-  if (loading) return <p className="text-xs text-txt-muted">Загрузка...</p>;
-  if (referrals.length === 0) return <p className="text-xs text-txt-muted">Нет направлений</p>;
+  if (loading) return <div role="status" aria-live="polite" className="py-3 text-xs text-txt-muted">Загружаем направления…</div>;
+  if (loadError) return (
+    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning/5 p-3">
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-txt-primary">Не удалось загрузить направления</p>
+        <p className="mt-1 text-xs text-txt-muted">Список не считается пустым. Повторите загрузку.</p>
+      </div>
+      <Button size="sm" variant="secondary" className="min-h-10" onClick={() => setRetryCount((count) => count + 1)}>Повторить</Button>
+    </div>
+  );
+  if (referrals.length === 0) return <EmptyState icon={<Microscope size={28} />} title="Направлений пока нет" description="Созданные для пациента направления появятся здесь." />;
 
   return (
     <div className="space-y-2">
