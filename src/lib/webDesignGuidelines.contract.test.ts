@@ -28,10 +28,14 @@ describe('web design system contracts', () => {
 
   it('keeps route navigation semantic and browser-native', () => {
     const diagnostics = read('src/pages/diagnostics/DiagnosticsLayout.tsx')
+    const sidebar = read('src/layouts/EcosystemSidebar.tsx')
 
     expect(diagnostics).toContain("import { Link, Outlet, useLocation, Navigate } from 'react-router-dom'")
     expect(diagnostics).toContain('<Link key={item.id} to={item.path}')
     expect(diagnostics).not.toContain('navigate(item.path)')
+    expect(sidebar).toContain("import { Link, useLocation } from 'react-router-dom'")
+    expect(sidebar).toContain('<Link key={item.id} to={item.path}')
+    expect(sidebar).not.toContain('onClick={() => go(item.path)}')
   })
 
   it('makes the shared tab primitive operable from the keyboard', () => {
