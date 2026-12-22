@@ -58,6 +58,7 @@ export const IntelligenceLayout: React.FC = () => {
   const roleLabel = roleInfo?.label || getRoleDisplayLabel(effectiveRole || (user as any)?.platformRole || user?.role);
   const isLoginRoute = ['/login', '/register', '/forgot-password', '/booking'].some(p => location.pathname.startsWith(p));
   const isPublicWelcome = location.pathname === '/';
+  const isAIWorkspaceRoute = location.pathname === '/ai';
   const isPatient = String(user?.role || '').toLowerCase() === 'patient';
   const patientAllowedShellRoute = ['/shop', '/school', '/profile'].some(p => location.pathname === p || location.pathname.startsWith(`${p}/`));
   const isCRMRoute = location.pathname.startsWith('/crm');
@@ -185,7 +186,19 @@ export const IntelligenceLayout: React.FC = () => {
             {!isMobile && <DentCashHeaderChip />}
           </div>
         </header>
-        <main id="main-content" tabIndex={-1} className="relative min-h-[calc(100vh-4rem)] pb-[calc(var(--dv-bottomnav-height,3.5rem)+var(--dv-safe-bottom))] md:pb-0">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className={cn(
+            'relative min-h-[calc(100vh-4rem)] pb-[calc(var(--dv-bottomnav-height,3.5rem)+var(--dv-safe-bottom))] md:pb-0',
+            isAIWorkspaceRoute && 'min-h-0 overflow-hidden pb-0',
+            isAIWorkspaceRoute && isMobile
+              ? 'h-[calc(100dvh-4rem-var(--dv-bottomnav-height,3.5rem)-var(--dv-safe-bottom))]'
+              : isAIWorkspaceRoute
+                ? 'h-[calc(100vh-4rem)]'
+                : undefined,
+          )}
+        >
           <ErrorBoundary><Outlet context={{ clinic: activeClinic || clinic, user, roleInfo }} /></ErrorBoundary>
           <WorkspaceWorkflowBridge />
           <ClinicalAIContextBridge />

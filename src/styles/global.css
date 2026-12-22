@@ -332,8 +332,9 @@
   .dv-composer-pad {
     padding-bottom: max(0.75rem, var(--dv-safe-bottom));
   }
+  /* The shell already reserves the fixed bottom navigation; only the safe-area inset remains. */
   html[data-shell='compact'] .dv-composer-pad {
-    padding-bottom: calc(var(--dv-bottomnav-height) + var(--dv-safe-bottom) + 0.5rem);
+    padding-bottom: 0.75rem;
   }
 
   /* Short landscape: tighten AI empty hero so composer stays visible */

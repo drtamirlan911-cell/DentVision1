@@ -163,4 +163,17 @@ describe('web design system contracts', () => {
     expect(sidebar).toContain('className="flex min-h-11 w-full')
   })
 
+
+  it('keeps the mobile AI workspace viewport-bound above the fixed bottom navigation', () => {
+    const layout = read('src/layouts/IntelligenceLayout.tsx')
+    const css = read('src/styles/global.css')
+    const compactComposer = css.match(/html\\[data-shell='compact'\\] \\.dv-composer-pad\\s*\\{([^}]*)\\}/)?.[1] || ''
+
+    expect(layout).toContain("const isAIWorkspaceRoute = location.pathname === '/ai'")
+    expect(layout).toContain("h-[calc(100dvh-4rem-var(--dv-bottomnav-height,3.5rem)-var(--dv-safe-bottom))]")
+    expect(layout).toContain("isAIWorkspaceRoute && 'min-h-0 overflow-hidden pb-0'")
+    expect(compactComposer).toContain('padding-bottom: 0.75rem')
+    expect(compactComposer).not.toContain('var(--dv-bottomnav-height)')
+  })
+
 })
