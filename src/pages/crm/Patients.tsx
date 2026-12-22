@@ -1,6 +1,6 @@
 ﻿import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useOutletContext, useSearchParams, useNavigate } from 'react-router-dom'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import {
   UserPlus, Search, ArrowLeft, Phone, Mail, MapPin, Calendar, FileText, Camera,
   AlertTriangle, CreditCard, History, Smile, Star, User, Send, Trash2, Receipt, RefreshCw,
@@ -100,6 +100,7 @@ interface OutletContext {
 }
 
 export default function Patients() {
+  const prefersReducedMotion = useReducedMotion()
   const outlet = useOutletContext<OutletContext>() || ({} as OutletContext)
   const { user, clinic: authClinic, roleInfo, role, effectiveRole, permissions, pages } = useAuth()
   const activeRole = String(effectiveRole || role || user?.role || '').toUpperCase()
@@ -1024,9 +1025,9 @@ export default function Patients() {
           <motion.div
             data-testid="patients-results"
             className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
-            variants={stagger}
-            initial="hidden"
-            animate="show"
+            variants={prefersReducedMotion ? undefined : stagger}
+            initial={prefersReducedMotion ? false : 'hidden'}
+            animate={prefersReducedMotion ? undefined : 'show'}
           >
             {filtered.map(p => {
               const catKey = p.category || 'regular'
@@ -1038,7 +1039,7 @@ export default function Patients() {
                 .sort((a, b) => String(b.date).localeCompare(String(a.date)))[0]
 
               return (
-                <motion.div data-testid="patient-card" key={p.id} variants={fadeUp}>
+                <motion.div data-testid="patient-card" key={p.id} variants={prefersReducedMotion ? undefined : fadeUp}>
                   <Card
                     hover
                     className="cursor-pointer group"
@@ -1052,23 +1053,23 @@ export default function Patients() {
                       })
                     }}
                   >
-                    <div className="flex items-start justify-between mb-3">
-                      <div className="flex items-center gap-3">
-                        <Avatar
-                          name={p.name}
-                          size="md"
-                          status={catKey === 'vip' ? 'busy' : 'online'}
-                        />
-                        <div>
-                          <p className="text-sm font-semibold text-txt-primary group-hover:text-dv-gold transition-colors">
+                    <div className="mb-3 flex min-w-0 items-start gap-3">
+                      <Avatar
+                        name={p.name}
+                        size="md"
+                        status={catKey === 'vip' ? 'busy' : 'online'}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex min-w-0 items-start gap-2">
+                          <p className="min-w-0 flex-1 break-words text-sm font-semibold leading-snug text-txt-primary group-hover:text-dv-gold transition-colors">
                             {p.name}
                           </p>
-                          {age && <p className="text-xs text-txt-muted">{age} лет</p>}
+                          <Badge variant={(CAT_BADGE[catKey] || 'default') as any} size="sm" className="shrink-0 whitespace-nowrap">
+                            {cat.l}
+                          </Badge>
                         </div>
+                        {age && <p className="mt-0.5 text-xs text-txt-muted">{age} лет</p>}
                       </div>
-                      <Badge variant={(CAT_BADGE[catKey] || 'default') as any} size="sm">
-                        {cat.l}
-                      </Badge>
                     </div>
 
                     <div className="space-y-1.5 text-xs text-txt-secondary">
@@ -1316,7 +1317,7 @@ export default function Patients() {
           <div className="p-3 sm:p-5">
             <AnimatePresence mode="wait">
               {activeTab === 'info' && (
-                <motion.div key="info" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.15 }}>
+                <motion.div key="info" initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }} transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.15 }}>
                   <p className="text-sm font-bold text-txt-primary mb-3">Планы и заметки</p>
                   <div className="p-4 rounded-xl border border-dashed border-bdr-subtle text-sm text-txt-secondary mb-5">
                     {selected.notes || 'Нет особых заметок. Для добавления нажмите «Редактировать».'}
@@ -1325,7 +1326,7 @@ export default function Patients() {
               )}
 
               {activeTab === 'odontogram' && (
-                <motion.div key="odonto" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.15 }}>
+                <motion.div key="odonto" initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }} transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.15 }}>
                   <div className="mb-4">
                     <ToothLegend />
                   </div>
@@ -1377,7 +1378,7 @@ export default function Patients() {
               )}
 
               {activeTab === 'payment' && (
-                <motion.div key="payment" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.15 }}>
+                <motion.div key="payment" initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }} transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.15 }}>
                   <p className="text-sm font-bold text-txt-primary mb-4">Оплата и финансовые операции</p>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
@@ -1569,7 +1570,7 @@ export default function Patients() {
               )}
 
               {activeTab === 'photos' && (
-                <motion.div key="photos" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.15 }}>
+                <motion.div key="photos" initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }} transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.15 }}>
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-bdr-subtle bg-surface-1/60 px-3 py-2">
                     <p className="m-0 text-xs text-txt-secondary">
                       {photoToothNumber !== null
@@ -1655,7 +1656,7 @@ export default function Patients() {
               )}
 
               {activeTab === 'history' && (
-                <motion.div key="history" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.15 }}>
+                <motion.div key="history" initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }} transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.15 }}>
                   <p className="text-sm font-bold text-txt-primary mb-4">История посещений</p>
                   {patientAppts.length === 0 ? (
                     <EmptyState
@@ -1727,7 +1728,7 @@ export default function Patients() {
               )}
 
               {activeTab === 'diagnostics' && selected && (
-                <motion.div key="diagnostics" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.15 }}>
+                <motion.div key="diagnostics" initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }} transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.15 }}>
                   <p className="text-sm font-bold text-txt-primary mb-4">Диагностические направления</p>
                   {patientReferrals.length === 0 ? (
                     <EmptyState icon={<Microscope size={32} />} title="Нет направлений" description="Создайте направление кнопкой ниже" />

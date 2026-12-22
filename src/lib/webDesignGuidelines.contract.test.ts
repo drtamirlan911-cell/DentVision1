@@ -265,4 +265,16 @@ describe('web design system contracts', () => {
     expect(bottomSheet).toContain('whileTap={prefersReducedMotion ? undefined')
   })
 
+
+  it('keeps patient card names and status badges independent in narrow grids', () => {
+    const patients = read('src/pages/crm/Patients.tsx')
+
+    expect(patients).toContain('className="mb-3 flex min-w-0 items-start gap-3"')
+    expect(patients).toContain('className="min-w-0 flex-1"')
+    expect(patients).toContain('break-words text-sm font-semibold leading-snug')
+    expect(patients).toContain('className="shrink-0 whitespace-nowrap"')
+    expect(patients).toContain('const prefersReducedMotion = useReducedMotion()')
+    expect(patients).toContain("animate={prefersReducedMotion ? undefined : 'show'}")
+  })
+
 })
