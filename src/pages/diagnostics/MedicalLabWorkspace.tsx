@@ -451,8 +451,17 @@ export default function MedicalLabWorkspace() {
 
   if (listQuery.isError) return <QueryError error={listQuery.error as Error} onRetry={() => listQuery.refetch()} />;
   return (
-    <div className="space-y-6">
-      <PageHeader title="Медицинская лаборатория" subtitle="Направление → биоматериал → исследование → результат → верификация → клиническая интерпретация" />
+    <div className="mx-auto w-full max-w-[1680px] min-w-0 space-y-5 overflow-x-hidden p-3 sm:p-5 xl:p-6">
+      <PageHeader
+        title="Медицинская лаборатория"
+        subtitle="Направление → биоматериал → исследование → результат → верификация → клиническая интерпретация"
+        icon={<FlaskConical size={20} />}
+        actions={activeWorkspace?.name ? (
+          <Badge variant="outline" className="max-w-[240px] whitespace-normal break-words leading-4">
+            {activeWorkspace.name}
+          </Badge>
+        ) : undefined}
+      />
       {isLaboratoryWorkspace && (
         <WorkspaceRoleStart
           compact
