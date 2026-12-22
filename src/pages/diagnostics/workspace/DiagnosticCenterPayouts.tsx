@@ -9,6 +9,7 @@ import { QueryError } from '@/components/ui/ds/QueryError';
 import { Skeleton } from '@/components/ui/ds/Skeleton';
 import { useToast } from '@/components/ui/ds/Toast';
 import * as api from '@/utils/api';
+import { formatKztMinor } from '@/lib/formatters';
 
 interface Props {
   centerId: string;
@@ -30,15 +31,6 @@ function amountToMinor(value: string): bigint | null {
   if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) return null;
   const [whole, fraction = ''] = normalized.split('.');
   try { return BigInt(whole) * 100n + BigInt((fraction + '00').slice(0, 2)); } catch { return null; }
-}
-function formatMinor(value: string | number | bigint): string {
-  let minor: bigint;
-  try { minor = BigInt(String(value)); } catch { minor = 0n; }
-  const negative = minor < 0n;
-  const absolute = negative ? -minor : minor;
-  const whole = (absolute / 100n).toLocaleString('ru-RU');
-  const fraction = String(absolute % 100n).padStart(2, '0').replace(/0+$/, '');
-  return `${negative ? '-' : ''}${whole}${fraction ? `,${fraction}` : ''} ₸`;
 }
 function payoutLabel(status: string): string {
   return ({ requested: 'На рассмотрении', approved: 'Одобрена', paid: 'Выплачена', rejected: 'Отклонена' } as Record<string, string>)[status] || status;
@@ -81,9 +73,9 @@ export function DiagnosticCenterPayouts({ centerId }: Props) {
         <Button size="sm" variant="secondary" onClick={() => query.refetch()} loading={query.isFetching} icon={<RefreshCw size={14} />}>Обновить</Button>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Card padding="md"><div className="flex items-center gap-2 text-xs text-txt-muted"><Wallet size={15} /> Учётный баланс</div><p className="mt-2 text-xl font-semibold text-txt-primary">{formatMinor(data.wallet.balance)}</p></Card>
-        <Card padding="md"><div className="flex items-center gap-2 text-xs text-txt-muted"><ArrowDownToLine size={15} /> Доступно к выплате</div><p className="mt-2 text-xl font-semibold text-txt-primary">{formatMinor(data.availableBalanceMinor)}</p></Card>
-        <Card padding="md"><p className="text-xs text-txt-muted">Доля центра по расчётам</p><p className="mt-2 text-xl font-semibold text-txt-primary">{formatMinor(data.economics.totals.partnerPayoutMinor)}</p><p className="mt-1 text-[11px] text-txt-muted">{data.economics.totals.operations} расчётных операций</p></Card>
+        <Card padding="md"><div className="flex items-center gap-2 text-xs text-txt-muted"><Wallet size={15} /> Учётный баланс</div><p className="mt-2 text-xl font-semibold text-txt-primary">{formatKztMinor(data.wallet.balance)}</p></Card>
+        <Card padding="md"><div className="flex items-center gap-2 text-xs text-txt-muted"><ArrowDownToLine size={15} /> Доступно к выплате</div><p className="mt-2 text-xl font-semibold text-txt-primary">{formatKztMinor(data.availableBalanceMinor)}</p></Card>
+        <Card padding="md"><p className="text-xs text-txt-muted">Доля центра по расчётам</p><p className="mt-2 text-xl font-semibold text-txt-primary">{formatKztMinor(data.economics.totals.partnerPayoutMinor)}</p><p className="mt-1 text-[11px] text-txt-muted">{data.economics.totals.operations} расчётных операций</p></Card>
       </div>
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         {data.canRequestPayout ? (
@@ -103,7 +95,7 @@ export function DiagnosticCenterPayouts({ centerId }: Props) {
           <h3 className="text-sm font-semibold text-txt-primary">История выплат</h3>
           {data.payouts.length ? <div className="divide-y divide-bdr-subtle">
             {data.payouts.map((payout) => <div key={payout.id} className="flex items-center justify-between gap-3 py-3">
-              <div><p className="text-sm font-semibold text-txt-primary">{formatMinor(payout.amount)}</p><p className="mt-1 text-[11px] text-txt-muted">{new Date(payout.createdAt).toLocaleString('ru-RU')}</p></div>
+              <div><p className="text-sm font-semibold text-txt-primary">{formatKztMinor(payout.amount)}</p><p className="mt-1 text-[11px] text-txt-muted">{new Date(payout.createdAt).toLocaleString('ru-RU')}</p></div>
               <Badge variant={payout.status === 'paid' ? 'success' : payout.status === 'rejected' ? 'error' : 'outline'}>{payoutLabel(payout.status)}</Badge>
             </div>)}
           </div> : <p className="py-5 text-center text-xs text-txt-muted">Заявок на выплату пока нет.</p>}
