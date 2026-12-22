@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, CheckCircle2, Clock3, ListChecks, MapPin, Plus, RefreshCw, Save } from 'lucide-react'
 import { Card } from '@/components/ui/ds/Card'
+import { ConfirmModal } from '@/components/ui/ds/Modal'
 import { Badge } from '@/components/ui/ds/Badge'
 import * as api from '@/utils/api'
 
@@ -247,6 +248,7 @@ export function PartnerLocationsTab({ organizationId }: { organizationId: string
   const [isAddressPublic, setIsAddressPublic] = useState(false)
   const [isContactPublic, setIsContactPublic] = useState(false)
   const [message, setMessage] = useState('')
+  const [archiveLocationId, setArchiveLocationId] = useState<string | null>(null)
 
   const branchQuery = useQuery({
     queryKey: ['partner-network', 'branches', organizationId],
@@ -498,9 +500,7 @@ export function PartnerLocationsTab({ organizationId }: { organizationId: string
                   </button>
                 )}
                 {location.publicationStatus === 'PENDING_REVIEW' && <span className="inline-flex items-center gap-1 text-xs text-amber-400"><Clock3 size={14} />Ожидает проверки DentVision</span>}
-                <button type="button" disabled={archiveMutation.isPending} onClick={() => {
-                  if (window.confirm('Архивировать рабочую точку? Она перестанет отображаться в каталоге, история заказов сохранится.')) archiveMutation.mutate(location.id)
-                }} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-bdr-subtle px-3 text-xs text-red-400 disabled:opacity-40">
+                <button type="button" disabled={archiveMutation.isPending} onClick={() => setArchiveLocationId(location.id)} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-bdr-subtle px-3 text-xs text-red-400 disabled:opacity-40">
                   <Archive size={14} />Архивировать
                 </button>
               </div>
@@ -508,6 +508,19 @@ export function PartnerLocationsTab({ organizationId }: { organizationId: string
           ))}
         </div>
       </Card>
+      <ConfirmModal
+        open={archiveLocationId !== null}
+        title="Архивировать рабочую точку?"
+        message="Она перестанет отображаться в каталоге, история заказов сохранится."
+        confirmLabel="Архивировать"
+        variant="danger"
+        onClose={() => setArchiveLocationId(null)}
+        onConfirm={() => {
+          const locationId = archiveLocationId
+          setArchiveLocationId(null)
+          if (locationId) archiveMutation.mutate(locationId)
+        }}
+      />
     </div>
   )
 }
