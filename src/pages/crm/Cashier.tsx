@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react'
 import { ListSkeleton } from '@/components/ui/ds';
 import { useOutletContext, useSearchParams } from 'react-router-dom'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import {
   CreditCard, TrendingUp, TrendingDown, Wallet, AlertTriangle, Plus,
   DollarSign, Send, CheckCircle, Clock,
@@ -90,6 +90,7 @@ interface ExpenseForm {
 }
 
 export default function Cashier() {
+  const prefersReducedMotion = useReducedMotion()
   const navigate = useNavigate()
   const outlet = useOutletContext<OutletContext>() || ({} as OutletContext)
   const { user, clinic: authClinic, activeWorkspace } = useAuth()
@@ -624,8 +625,9 @@ export default function Cashier() {
                       <motion.div
                         key={appt.id}
                         data-testid="unpaid-appointment-row"
-                        initial={{ opacity: 0, y: 4 }}
+                        initial={prefersReducedMotion ? false : { opacity: 0, y: 4 }}
                         animate={{ opacity: 1, y: 0 }}
+                        transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                         className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 rounded-xl border border-warning/20 bg-warning/5 hover:bg-warning/8 transition-colors gap-3 sm:gap-0"
                       >
                         <div className="flex-1 min-w-0">
@@ -654,11 +656,19 @@ export default function Cashier() {
                           </div>
                         </div>
                         <div className="flex items-center justify-between sm:justify-end gap-3 flex-shrink-0 w-full sm:w-auto sm:ml-3">
-                          <span className={cn('text-sm sm:text-lg font-bold', payableAmount === null ? 'text-error' : 'text-warning')}>
-                            {payableAmount === null ? 'Цена не указана' : money(payableAmount)}
-                          </span>
+                          <div className="min-w-0 text-right">
+                            <span className={cn('text-sm sm:text-lg font-bold', payableAmount === null ? 'text-error' : 'text-warning')}>
+                              {payableAmount === null ? 'Цена не указана' : money(payableAmount)}
+                            </span>
+                            {payableAmount === null && (
+                              <p className="mt-1 max-w-[15rem] text-[11px] leading-4 text-txt-muted">
+                                Укажите положительную стоимость услуги перед приёмом оплаты.
+                              </p>
+                            )}
+                          </div>
                           <Button
                             size="sm"
+                            variant={payableAmount === null ? 'secondary' : 'primary'}
                             icon={<CreditCard size={14} />}
                             className="min-h-11"
                             disabled={payableAmount === null}

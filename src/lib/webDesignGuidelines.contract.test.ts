@@ -176,4 +176,17 @@ describe('web design system contracts', () => {
     expect(compactComposer).not.toContain('var(--dv-bottomnav-height)')
   })
 
+
+  it('keeps AI visual evidence data-ready and makes unavailable cashier actions visibly disabled', () => {
+    const ai = read('src/components/intelligence/AIWorkspaceIndex.tsx')
+    const mobileGate = read('e2e/tests/mobile-design-gate.spec.ts')
+    const cashier = read('src/pages/crm/Cashier.tsx')
+
+    expect(ai).toContain("data-testid=\"ai-workspace\" data-briefing-ready={briefingReady ? 'true' : 'false'}")
+    expect(mobileGate).toContain("toHaveAttribute('data-briefing-ready', 'true'")
+    expect(cashier).toContain('const prefersReducedMotion = useReducedMotion()')
+    expect(cashier).toContain("variant={payableAmount === null ? 'secondary' : 'primary'}")
+    expect(cashier).toContain('Укажите положительную стоимость услуги перед приёмом оплаты.')
+  })
+
 })

@@ -103,6 +103,10 @@ async function waitForVisualReady(page: Page, route: string) {
     return !hasBlockingSpinner;
   }, undefined, { timeout: 10000 });
 
+  if (route === '/ai') {
+    await expect(page.getByTestId('ai-workspace')).toHaveAttribute('data-briefing-ready', 'true', { timeout: 20000 });
+  }
+
   const selector = routeReadySelector(route);
   if (selector) {
     await expect(page.locator(selector)).toHaveAttribute('data-loading', 'false', { timeout: 25000 });

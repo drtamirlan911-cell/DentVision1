@@ -32,7 +32,7 @@ function renderBriefing(text: string): React.ReactNode {
 export function AIWorkspaceIndex({ onNavigate }: { onNavigate?: (path: string) => void }) {
   const navigate = useNavigate(); const location = useLocation(); const { clinic, activeWorkspace, user, isAuthenticated } = useAuth()
   const urlContext = useEcosystemUrlContext()
-  const [showContext, setShowContext] = useState(false); const [deleteDialogOpen, setDeleteDialogOpen] = useState(false); const [briefing, setBriefing] = useState(''); const [firstActionError, setFirstActionError] = useState(''); const [briefingSuggestions, setBriefingSuggestions] = useState<string[]>([]); const [briefingLoading, setBriefingLoading] = useState(false)
+  const [showContext, setShowContext] = useState(false); const [deleteDialogOpen, setDeleteDialogOpen] = useState(false); const [briefing, setBriefing] = useState(''); const [firstActionError, setFirstActionError] = useState(''); const [briefingSuggestions, setBriefingSuggestions] = useState<string[]>([]); const [briefingLoading, setBriefingLoading] = useState(false); const [briefingReady, setBriefingReady] = useState(false)
   const messages = useAIStore(s => s.messages); const suggestions = useAIStore(s => s.suggestions); const proactiveAlerts = useAIStore(s => s.proactiveAlerts); const status = useAIStore(s => s.status); const progress = useAIStore(s => s.progress); const sessionId = useAIStore(s => s.sessionId); const executePrompt = useAIStore(s => s.executePrompt); const loadConversation = useAIStore(s => s.loadConversation); const loadProactiveAlerts = useAIStore(s => s.loadProactiveAlerts); const startNewConversation = useAIStore(s => s.startNewConversation); const deleteConversation = useAIStore(s => s.deleteConversation); const acknowledgeAlert = useAIStore(s => s.acknowledgeAlert); const errorMessage = useAIStore(s => s.errorMessage)
   const bookingIntent = new URLSearchParams(location.search).get('intent') === 'booking'
   const hasLinkedContext = Boolean(urlContext.organizationId || urlContext.branchId || urlContext.patientId || urlContext.caseId)
@@ -46,10 +46,41 @@ export function AIWorkspaceIndex({ onNavigate }: { onNavigate?: (path: string) =
     return parts.length ? `Рабочий контекст DentVision: ${parts.join(', ')}. Используй его как контекст навигации и действий, но не раскрывай идентификаторы пользователю без необходимости.` : ''
   }, [urlContext.organizationId, urlContext.branchId, urlContext.patientId, urlContext.caseId])
 
-  useEffect(() => { if (!isAuthenticated) return; void loadConversation(); void loadProactiveAlerts(); let cancelled=false; setBriefingLoading(true); void aiBriefing().then(result => { if(cancelled)return; setBriefing(result.reply||''); setBriefingSuggestions(Array.isArray(result.suggestions)?result.suggestions.filter(Boolean).slice(0,4):[]) }).catch(()=>{if(!cancelled){setBriefing('');setBriefingSuggestions([])}}).finally(()=>{if(!cancelled)setBriefingLoading(false)}); return()=>{cancelled=true} }, [isAuthenticated,loadConversation,loadProactiveAlerts])
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setBriefingLoading(false)
+      setBriefingReady(true)
+      return
+    }
+
+    let cancelled = false
+    setBriefingReady(false)
+    setBriefingLoading(true)
+    void loadConversation()
+    void loadProactiveAlerts()
+    void aiBriefing()
+      .then(result => {
+        if (cancelled) return
+        setBriefing(result.reply || '')
+        setBriefingSuggestions(Array.isArray(result.suggestions) ? result.suggestions.filter(Boolean).slice(0, 4) : [])
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setBriefing('')
+          setBriefingSuggestions([])
+        }
+      })
+      .finally(() => {
+        if (cancelled) return
+        setBriefingLoading(false)
+        setBriefingReady(true)
+      })
+
+    return () => { cancelled = true }
+  }, [isAuthenticated, loadConversation, loadProactiveAlerts])
   const displayMessages = useMemo<ChatMsg[]>(() => messages.map(m => ({ ...m, timestamp: m.timestamp instanceof Date ? m.timestamp : new Date(m.timestamp), source: m.source as ChatMsg['source'] })), [messages])
   const send=(text:string)=>{ setFirstActionError(''); void executePrompt(contextPrompt ? `${contextPrompt}\n\nЗапрос пользователя: ${text}` : text).catch((error)=>setFirstActionError(error instanceof Error ? error.message : 'Не удалось выполнить запрос')); }; const go=(path:string)=>{onNavigate?.(path);navigate(path)}; const statusLabel=status==='thinking'?'Думаю…':status==='executing'?'Выполняю…':status==='error'?'Ошибка':'Готов'; const prompts=bookingIntent?BOOKING_PROMPTS:getAIWorkspacePrompts({scopeType:activeWorkspace?.scopeType,roleKey:activeWorkspace?.roleKey||activeWorkspace?.role||user?.role,isPatient:String(user?.role||'').toLowerCase()==='patient'}); const visibleAlerts=proactiveAlerts.filter(a=>!a.acknowledged&&!a.resolved).slice(0,3)
-  return <div className="relative flex h-full min-h-0 overflow-hidden bg-surface-0 [&_button]:min-h-9 [&_button]:min-w-9"><main className="flex min-w-0 flex-1 flex-col">
+  return <div data-testid="ai-workspace" data-briefing-ready={briefingReady ? 'true' : 'false'} className="relative flex h-full min-h-0 overflow-hidden bg-surface-0 [&_button]:min-h-9 [&_button]:min-w-9"><main className="flex min-w-0 flex-1 flex-col">
     <header className="flex h-14 shrink-0 items-center justify-between border-b border-bdr-subtle/60 px-4 md:px-6"><div className="flex min-w-0 items-center gap-3"><div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-dv-gold/10 text-dv-gold"><Sparkles size={17}/></div><div className="min-w-0"><div className="truncate text-sm font-semibold text-txt-primary">DentVision AI</div><div className="flex items-center gap-1.5 text-[11px] text-txt-muted"><span className={cn('h-1.5 w-1.5 rounded-full',status==='error'?'bg-error':'bg-success')}/>{statusLabel}{(activeWorkspace?.name || clinic?.name) ? ` · ${activeWorkspace?.name || clinic?.name}` : ''}</div></div></div><div className="flex items-center gap-1"><button onClick={()=>setShowContext(v=>!v)} className="hidden h-9 items-center gap-2 rounded-lg px-3 text-xs text-txt-muted hover:bg-surface-2 md:flex"><MessageCircle size={15}/> Контекст</button><button onClick={()=>setShowContext(v=>!v)} aria-label="Контекст" className="flex h-11 w-11 items-center justify-center rounded-lg text-txt-muted hover:bg-surface-2 md:hidden"><MessageCircle size={16}/></button><button onClick={() => void startNewConversation(isAuthenticated, { userId: user?.id, workspaceId: activeWorkspace?.id, clinicId: clinic?.id })} aria-label="Новый диалог" title="Новый диалог" disabled={status === 'thinking' || status === 'executing' || status === 'confirmation'} className="flex h-11 w-11 items-center justify-center rounded-lg text-txt-muted hover:bg-surface-2 disabled:opacity-50"><Plus size={17}/></button>{isAuthenticated && sessionId && <button onClick={() => setDeleteDialogOpen(true)} aria-label="Удалить диалог" title="Удалить диалог" disabled={status === 'thinking' || status === 'executing' || status === 'confirmation'} className="flex h-11 w-11 items-center justify-center rounded-lg text-txt-muted hover:bg-error/10 hover:text-error disabled:opacity-50"><Trash2 size={16}/></button>}</div></header>
     <section className="relative min-h-0 flex-1 overflow-y-auto">{displayMessages.length===0?<div className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-center px-5 py-10 md:px-8"><div className="mb-7"><div className="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl border border-bdr-subtle bg-surface-2 shadow-sm"><Stethoscope size={20} className="text-dv-gold"/></div><h1 className="text-2xl font-semibold tracking-tight text-txt-primary md:text-3xl">{bookingIntent?'Помогу организовать запись':isAuthenticated?'Ваш рабочий день под контролем':'Чем помочь?'}</h1><p className="mt-2 max-w-xl text-sm leading-6 text-txt-muted">{bookingIntent?'Сначала подберём подходящую клинику или врача. Личные данные запросим только перед подтверждением записи.':'Один рабочий интеллект для клиники, пациентов, диагностики, лабораторий, материалов, обучения и профессиональных задач.'}</p></div>
       {hasLinkedContext&&<div className="mb-5 flex items-start gap-3 rounded-2xl border border-dv-gold/20 bg-dv-gold/5 px-4 py-3"><div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-dv-gold/10 text-dv-gold"><Link2 size={15}/></div><div className="min-w-0"><div className="text-xs font-semibold text-txt-primary">Связанный рабочий контекст</div><p className="mt-1 text-[11px] leading-5 text-txt-muted">AI открыт из другого раздела DentVision и сохраняет выбранный контекст для следующего действия.</p><div className="mt-2 flex flex-wrap gap-1.5">{urlContext.patientId&&<span className="rounded-full border border-bdr-subtle bg-surface-1 px-2 py-1 text-[10px] text-txt-secondary">Пациент выбран</span>}{urlContext.caseId&&<span className="rounded-full border border-bdr-subtle bg-surface-1 px-2 py-1 text-[10px] text-txt-secondary">Кейс выбран</span>}{urlContext.branchId&&<span className="rounded-full border border-bdr-subtle bg-surface-1 px-2 py-1 text-[10px] text-txt-secondary">Филиал выбран</span>}</div></div></div>}
