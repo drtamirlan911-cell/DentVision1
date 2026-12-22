@@ -167,7 +167,7 @@ describe('web design system contracts', () => {
   it('keeps the mobile AI workspace viewport-bound above the fixed bottom navigation', () => {
     const layout = read('src/layouts/IntelligenceLayout.tsx')
     const css = read('src/styles/global.css')
-    const compactComposer = css.match(/html\\[data-shell='compact'\\] \\.dv-composer-pad\\s*\\{([^}]*)\\}/)?.[1] || ''
+    const compactComposer = css.split("html[data-shell='compact'] .dv-composer-pad {")[1]?.split('}')[0] || ''
 
     expect(layout).toContain("const isAIWorkspaceRoute = location.pathname === '/ai'")
     expect(layout).toContain("h-[calc(100dvh-4rem-var(--dv-bottomnav-height,3.5rem)-var(--dv-safe-bottom))]")
