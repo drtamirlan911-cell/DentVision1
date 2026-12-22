@@ -424,6 +424,32 @@
     color: var(--dv-text-primary);
   }
 
+  /* Skip navigation stays visible when keyboard users request it. */
+  .dv-skip-link {
+    position: fixed;
+    z-index: 1000;
+    inset-block-start: max(0.75rem, var(--dv-safe-top));
+    inset-inline-start: max(0.75rem, var(--dv-safe-left));
+    transform: translateY(calc(-100% - 1rem));
+    border-radius: 0.75rem;
+    padding: 0.75rem 1rem;
+    background: var(--dv-gold-from);
+    color: var(--dv-gold-on);
+    box-shadow: var(--dv-elev-2);
+    font-size: 0.875rem;
+    font-weight: 700;
+    text-decoration: none;
+    transition: transform var(--dv-duration-fast) var(--dv-ease);
+  }
+
+  .dv-skip-link:focus {
+    transform: translateY(0);
+  }
+
+  :where(h1, h2, h3, h4, h5, h6)[id] {
+    scroll-margin-top: calc(var(--dv-topbar-height) + 1rem);
+  }
+
   /* Focus visible */
   :focus-visible {
     @apply outline-none ring-2 ring-dv-gold/40 ring-offset-2 ring-offset-surface-0;
@@ -447,7 +473,11 @@
   /* Card base */
   .dv-card {
     @apply rounded-xl border border-bdr-subtle bg-surface-raised;
-    transition: all 0.2s ease;
+    transition:
+      background-color var(--dv-duration-base) var(--dv-ease),
+      border-color var(--dv-duration-base) var(--dv-ease),
+      box-shadow var(--dv-duration-base) var(--dv-ease),
+      transform var(--dv-duration-base) var(--dv-ease);
   }
 
   .dv-card:hover {
@@ -496,7 +526,7 @@
 
   /* Native select — consistent closed-state appearance app-wide */
   .dv-select {
-    @apply w-full rounded-lg border border-bdr-subtle bg-white/[0.03] px-3 py-2 text-sm text-txt-primary appearance-none transition-all duration-200;
+    @apply w-full rounded-lg border border-bdr-subtle bg-white/[0.03] px-3 py-2 text-sm text-txt-primary appearance-none transition-[background-color,border-color,box-shadow,color] duration-base ease-dv;
     color-scheme: inherit;
     @apply focus:outline-none focus:border-dv-gold/50 focus:ring-1 focus:ring-dv-gold/20;
     @apply disabled:cursor-not-allowed disabled:opacity-50;
