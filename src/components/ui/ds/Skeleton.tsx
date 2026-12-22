@@ -11,7 +11,7 @@ interface SkeletonProps extends React.HTMLAttributes<HTMLDivElement> {
 function Skeleton({ className, variant = 'rectangular', width, height, lines, ...props }: SkeletonProps) {
   if (variant === 'text' && lines) {
     return (
-      <div className="space-y-2" style={{ width }} {...props}>
+      <div aria-hidden="true" className={cn("space-y-2", className)} style={{ width, height }} {...props}>
         {Array.from({ length: lines }).map((_, i) => (
           <div
             key={i}

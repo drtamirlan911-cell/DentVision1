@@ -51,7 +51,7 @@ Card.displayName = 'Card'
 
 function CardHeader({ className, children, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn('flex items-center justify-between pb-3', className)} {...props}>
+    <div className={cn('flex min-w-0 flex-wrap items-center justify-between gap-2 pb-3', className)} {...props}>
       {children}
     </div>
   )
@@ -75,7 +75,7 @@ function CardContent({ className, children, ...props }: React.HTMLAttributes<HTM
 
 function CardFooter({ className, children, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn('flex items-center pt-3 border-t border-bdr-subtle', className)} {...props}>
+    <div className={cn('flex min-w-0 flex-wrap items-center gap-2 border-t border-bdr-subtle pt-3', className)} {...props}>
       {children}
     </div>
   )

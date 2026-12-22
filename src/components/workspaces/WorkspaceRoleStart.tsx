@@ -5,6 +5,15 @@ import { Badge } from '@/components/ui/ds/Badge';
 import { Button } from '@/components/ui/ds/Button';
 import { Card } from '@/components/ui/ds/Card';
 
+function formatStepCount(count: number): string {
+  const remainder100 = count % 100
+  if (remainder100 >= 11 && remainder100 <= 14) return `${count} шагов`
+  const remainder10 = count % 10
+  if (remainder10 === 1) return `${count} шаг`
+  if (remainder10 >= 2 && remainder10 <= 4) return `${count} шага`
+  return `${count} шагов`
+}
+
 export interface WorkspaceRoleStartProps {
   roleLabel: string;
   heading: string;

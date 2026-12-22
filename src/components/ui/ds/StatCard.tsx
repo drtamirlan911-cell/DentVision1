@@ -34,10 +34,19 @@ interface StatCardProps {
 function StatCard({ label, value, icon, change, tone = 'gold', hint, className, onClick }: StatCardProps) {
   return (
     <div
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      aria-label={onClick ? `${label}: ${value}` : undefined}
       onClick={onClick}
+      onKeyDown={onClick ? (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onClick()
+        }
+      } : undefined}
       className={cn(
-        'rounded-xl border border-bdr-subtle bg-surface-raised p-3.5 sm:p-4 transition-[background-color,border-color,box-shadow] duration-base ease-dv',
-        onClick && 'hover:bg-surface-raised-hover hover:border-bdr/50 cursor-pointer',
+        'rounded-xl border border-bdr-subtle bg-surface-raised p-3.5 sm:p-4 transition-[background-color,border-color,box-shadow,transform] duration-base ease-dv',
+        onClick && 'cursor-pointer hover:bg-surface-raised-hover hover:border-bdr/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-0',
         className
       )}
     >
@@ -57,8 +66,8 @@ function StatCard({ label, value, icon, change, tone = 'gold', hint, className, 
         )}
       </div>
       <p className="min-w-0 text-2xl sm:text-3xl font-semibold text-txt-primary tracking-tight tabular-nums [overflow-wrap:anywhere]">{value}</p>
-      <p className="min-w-0 text-sm text-txt-muted mt-0.5 [overflow-wrap:anywhere]">{label}</p>
-      {hint && <p className="min-w-0 text-xs text-txt-ghost mt-0.5 [overflow-wrap:anywhere]">{hint}</p>}
+      <p className="min-w-0 text-sm text-txt-secondary mt-0.5 [overflow-wrap:anywhere]">{label}</p>
+      {hint && <p className="min-w-0 text-xs text-txt-secondary mt-0.5 [overflow-wrap:anywhere]">{hint}</p>}
     </div>
   )
 }
@@ -148,7 +157,7 @@ function HeroStat({
         </div>
       )}
       <div className="min-w-0">
-        <p className="text-6xl font-semibold leading-none tracking-tight text-txt-primary sm:text-7xl tabular-nums">
+        <p className="text-5xl font-semibold leading-none tracking-tight text-txt-primary sm:text-6xl lg:text-7xl tabular-nums">
           {value}
         </p>
         <p className="mt-2 text-base font-medium text-txt-primary">{label}</p>
