@@ -431,12 +431,45 @@ describe('web design system contracts', () => {
     expect(medicalLabCash).toContain('Другие способы')
     expect(medicalLabCash).not.toContain('data.scope.branchId')
 
-    expect(inventory).toContain('interactive={canWrite}')
+    expect(inventory).toContain('aria-label={`Редактировать товар: ${item.name}`}')
     expect(medicalCard).toContain("queryKey: ['patient-diagnostic-referrals', clinicId, patientId]")
     expect(medicalCard).toContain('if (referralsQuery.isError)')
     expect(medicalCard).toContain('Список не считается пустым.')
     expect(medicalCard).toContain('referralsQuery.refetch()')
     expect(medicalCard).toContain('clinicId={clinic.id}')
+  })
+
+  it('keeps price-list data scoped to the active clinic and confirms writes before showing success', () => {
+    const priceList = read('src/pages/crm/PriceList.tsx')
+
+    expect(priceList).toContain("const requestGenerationRef = useRef(0)")
+    expect(priceList).toContain("setPriceListStatus('loading')")
+    expect(priceList).toContain("setPriceListStatus('error')")
+    expect(priceList).toContain('requestGeneration !== requestGenerationRef.current')
+    expect(priceList).toContain('<QueryError')
+    expect(priceList).toContain('aria-label="Загрузка прайса клиники"')
+    expect(priceList).toContain('const saved = await handleSavePrice')
+    expect(priceList).toContain('if (!saved) return')
+    expect(priceList).toContain('Не удалось сбросить цену. Текущие значения сохранены.')
+    expect(priceList).not.toContain('catch { /* keep defaults */ }')
+    expect(read('src/components/ui/ds/QueryError.tsx')).toContain('className="min-h-11"')
+  })
+
+  it('uses explicit accessible actions when cards contain other interactive controls', () => {
+    const inventory = read('src/pages/crm/Inventory.tsx')
+    const staff = read('src/pages/crm/Staff.tsx')
+
+    expect(inventory).toContain('aria-label={`Редактировать товар: ${item.name}`}')
+    expect(inventory).not.toContain('interactive={canWrite}')
+    expect(staff).toContain('aria-label={`Открыть профиль сотрудника: ${member.name}`}')
+    expect(staff).not.toContain('className="overflow-hidden cursor-pointer group"')
+  })
+
+  it('does not render cached cross-clinic history while the consent-scoped query is refreshing', () => {
+    const medicalCard = read('src/pages/crm/MedicalCard.tsx')
+
+    expect(medicalCard).toContain('crossClinicHistoryQuery.isPending || crossClinicHistoryQuery.isFetching')
+    expect(medicalCard).toContain('assignmentsQuery.isPending || assignmentsQuery.isFetching || assignmentsQuery.isError')
   })
 
   it('labels and themes finance register tables without changing their accounting columns', () => {

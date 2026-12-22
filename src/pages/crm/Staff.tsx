@@ -833,27 +833,27 @@ export default function Staff() {
             const isCurrentUser = member.id === user?.id
             return (
               <motion.div key={member.id} variants={fadeUp}>
-                <Card
-                  hover
-                  padding="none"
-                  className="overflow-hidden cursor-pointer group"
-                  onClick={() => setProfileModal(member)}
-                >
+                <Card padding="none" className="overflow-hidden group">
                   <div className="p-4">
                     {/* Top row */}
                     <div className="flex items-start justify-between mb-3">
-                      <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setProfileModal(member)}
+                        aria-label={`Открыть профиль сотрудника: ${member.name}`}
+                        className="flex min-w-0 items-start gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50"
+                      >
                         <Avatar
                           name={member.name}
                           src={member.photoUrl}
                           size="lg"
                           status="online"
                         />
-                        <div className="min-w-0">
-                          <p className="text-sm font-bold text-txt-primary group-hover:text-dv-gold transition-colors truncate">
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-bold text-txt-primary transition-colors hover:text-dv-gold">
                             {member.name}
-                          </p>
-                          <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                          </span>
+                          <span className="mt-1 flex flex-wrap items-center gap-1.5">
                             <Badge variant={ROLE_BADGE[member.role] as any || 'default'} size="sm">
                               {ROLE_LABELS[member.role] || member.role}
                             </Badge>
@@ -862,9 +862,9 @@ export default function Staff() {
                                 <Lock size={10} /> Приватный
                               </Badge>
                             )}
-                          </div>
-                        </div>
-                      </div>
+                          </span>
+                        </span>
+                      </button>
                       {isCurrentUser && (
                         <Badge variant="gold" size="xs">Вы</Badge>
                       )}

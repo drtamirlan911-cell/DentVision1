@@ -89,3 +89,20 @@ Capture and inspect real rendered output at 390, 412, 768, 820, 1280, 1440 and 1
 7. **Acceptance sweep:** mobile/tablet/desktop, both themes, all relevant states, keyboard, role/permission, branch switching, screenshots and E2E.
 
 A phase is not complete because it compiles. Completion requires the task to be usable with real data under the correct role and scope, with browser evidence and regression tests. Keep this document updated as routes are completed; do not delete an inventory item simply because a shared component replaced its markup.
+
+
+## Implementation log — 22 December 2026
+
+**Status: implementation pass recorded; route-by-route browser acceptance remains open.**
+
+The current pass in PR #372 adds or hardens the following:
+
+- Workspace role guide: show the full step list, with a bounded internal scroll area on compact layouts and correct Russian step-count pluralization.
+- Shared navigation: keep the selected deep-link tab visible in horizontally scrollable tab bars and preserve an accessible name in wrapped mode.
+- Medical patient card: clinic-and-patient-scoped queries for diagnostics and assignments; distinguish loading, retryable errors and true empty states; hide cached cross-clinic history while revalidating.
+- Medical-lab cash register: shared KPI cards, explicit loading/empty states, clear reconciliation status and no internal branch ID in the UI.
+- Clinic inventory and staff: explicit keyboard-accessible primary actions; avoid wrapping nested action buttons in a parent button role.
+- Clinic price list: scope asynchronous responses to the active clinic, do not show a previous clinic's prices during a switch, surface read failures, and only update local values or show success after the server confirms a save/reset.
+- Shared query error state: 44 px minimum retry target for touch screens.
+
+**Acceptance limitations:** these changes are not a claim that every route or workspace is commercially accepted. The visual and role design E2E gates are required on the latest HEAD. Manual browser inspection at 390/412/768/820/1280/1440/1920 px and screenshot review are still outstanding. The Vercel preview is currently blocked by the account's build-rate limit; no preview-based visual sign-off is recorded.

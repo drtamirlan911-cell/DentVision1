@@ -415,7 +415,7 @@ export default function MedicalCard() {
                       по его личному согласию. Они не сливаются с картой этой клиники — любые записи
                       о лечении здесь ведутся отдельно, как обычно.
                     </p>
-                    {crossClinicHistoryQuery.isPending ? (
+                    {crossClinicHistoryQuery.isPending || crossClinicHistoryQuery.isFetching ? (
                       <div role="status" aria-live="polite" className="py-3 text-sm text-txt-muted">Загружаем историю из других клиник…</div>
                     ) : crossClinicHistoryQuery.isError ? (
                       <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning/5 p-3">
@@ -631,7 +631,7 @@ function ResponsibleStaff({ clinicId, patientId, staff }: { clinicId: string; pa
   );
 
   async function handleAdd() {
-    if (!pickedUser || assignmentsQuery.isPending || assignmentsQuery.isError) return;
+    if (!pickedUser || assignmentsQuery.isPending || assignmentsQuery.isFetching || assignmentsQuery.isError) return;
     setBusy(true);
     try {
       const updated = await api.addPatientAssignment(patientId, pickedUser, pickedRole);
@@ -668,7 +668,7 @@ function ResponsibleStaff({ clinicId, patientId, staff }: { clinicId: string; pa
           <Users size={16} className="text-dv-gold" /> Ответственные за пациента
         </h3>
         {!adding && (
-          <Button size="sm" variant="outline" icon={<Plus size={14} />} disabled={assignmentsQuery.isPending || assignmentsQuery.isError} onClick={() => setAdding(true)}>
+          <Button size="sm" variant="outline" icon={<Plus size={14} />} disabled={assignmentsQuery.isPending || assignmentsQuery.isFetching || assignmentsQuery.isError} onClick={() => setAdding(true)}>
             Добавить
           </Button>
         )}
@@ -684,7 +684,7 @@ function ResponsibleStaff({ clinicId, patientId, staff }: { clinicId: string; pa
           <select
             value={pickedUser}
             onChange={(event) => setPickedUser(event.target.value)}
-            disabled={assignmentsQuery.isPending || assignmentsQuery.isError || busy}
+            disabled={assignmentsQuery.isPending || assignmentsQuery.isFetching || assignmentsQuery.isError || busy}
             className="min-h-11 min-w-0 flex-1 rounded-lg border border-bdr-subtle bg-surface-2 px-3 text-sm text-txt-primary focus:outline-none focus:ring-2 focus:ring-dv-gold/40"
           >
             <option value="">Выберите сотрудника</option>
@@ -703,7 +703,7 @@ function ResponsibleStaff({ clinicId, patientId, staff }: { clinicId: string; pa
             ))}
           </select>
           <div className="flex gap-2">
-            <Button size="sm" className="min-h-11" onClick={handleAdd} disabled={!pickedUser || busy || assignmentsQuery.isPending || assignmentsQuery.isError}>Назначить</Button>
+            <Button size="sm" className="min-h-11" onClick={handleAdd} disabled={!pickedUser || busy || assignmentsQuery.isPending || assignmentsQuery.isFetching || assignmentsQuery.isError}>Назначить</Button>
             <Button size="sm" variant="ghost" className="min-h-11" onClick={() => { setAdding(false); setPickedUser(''); }}>Отмена</Button>
           </div>
         </div>
