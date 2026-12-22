@@ -75,10 +75,12 @@ function isAnonymousPublicRoute(route: string): boolean {
 
 // /settings is the personal profile/security/preferences surface. Organization and
 // clinic-management tabs inside it are independently hidden by the active role.
-const AUTH_COMMON_ROUTES = ['/', '/ai', '/help', '/notifications', '/profile', '/settings'];
+// /workspaces is the authenticated user's own context directory, not an organization feature page.
+// /iam/me/contexts requires authentication and returns only the current user's contexts.
+const AUTH_COMMON_ROUTES = ['/', '/ai', '/workspaces', '/help', '/notifications', '/profile', '/settings'];
 const AUTHENTICATED_BASE_PAGES = ['shop','school','profile','settings','diagnostics','diagnostics-centers','diagnostics-labs','diagnostics-laboratories'] as const;
 const ROUTES = [
-  '/ai','/analytics','/settings','/help','/notifications','/admin','/bi','/security','/audit','/agent-activity','/ai-approvals','/backup','/profile',
+  '/ai','/workspaces','/analytics','/settings','/help','/notifications','/admin','/bi','/security','/audit','/agent-activity','/ai-approvals','/backup','/profile',
   '/supplier','/jobs','/community','/quality','/platform-finance','/ai-governance','/support','/employer',
   '/crm/schedule','/crm/patients','/crm/cashier','/crm/pricelist','/crm/lab','/crm/inventory','/crm/stock-rules','/crm/marketing','/crm/promotions','/crm/staff',
   '/crm/medical-card','/crm/icd10','/crm/visits','/crm/documents','/crm/reminders','/crm/workflow','/crm/dental-chart','/crm/treatment-plans','/crm/clinic-settings','/crm/billing','/crm/patient-inbox','/crm/integrations/messaging','/crm/finance',

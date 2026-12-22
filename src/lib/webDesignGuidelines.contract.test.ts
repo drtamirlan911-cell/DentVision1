@@ -140,4 +140,17 @@ describe('web design system contracts', () => {
     expect((css.match(/@media \(prefers-reduced-motion: reduce\)/g) || [])).toHaveLength(1)
   })
 
+
+  it('uses a compact tablet sidebar by default while preserving explicit user choice', () => {
+    const store = read('src/store/ui.store.ts')
+    const layout = read('src/layouts/IntelligenceLayout.tsx')
+    const sidebar = read('src/layouts/EcosystemSidebar.tsx')
+    const responsive = read('src/lib/sidebarLayout.ts')
+
+    expect(store).toContain('resolveSidebarCollapsedPreference(localStorage.getItem')
+    expect(responsive).toContain('viewportWidth >= 768 && viewportWidth < 1024')
+    expect(layout).toContain('transition-[padding] duration-200 ease-out')
+    expect(sidebar).toContain('duration: 0.2, ease: [0.16, 1, 0.3, 1]')
+  })
+
 })
