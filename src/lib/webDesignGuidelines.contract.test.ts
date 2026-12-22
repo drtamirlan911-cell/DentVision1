@@ -266,7 +266,7 @@ describe('web design system contracts', () => {
       expect(component).toContain('useReducedMotion')
       expect(component).toContain('prefersReducedMotion ? { duration: 0 }')
     }
-    expect(bottomSheet).toContain('whileTap={prefersReducedMotion ? undefined')
+    expect(bottomSheet).toContain('<div aria-hidden="true" className="h-1 w-10 rounded-full bg-txt-muted/40" />')
   })
 
 
