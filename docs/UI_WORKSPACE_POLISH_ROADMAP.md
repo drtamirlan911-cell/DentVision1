@@ -117,3 +117,8 @@ The current pass in PR #372 adds or hardens the following:
 - The QueryError retry action has a 44 px minimum height.
 
 **Acceptance remains open:** latest HEAD must pass the full unit suite, role/context E2E, visual-agent and business-owner journeys. CI screenshot artifacts are available and reviewed; a live-preview manual sign-off is still blocked by the Vercel build-rate limit. No claim is made that all routes/workspaces are commercially accepted.
+
+
+## Type-check correction — 22 December 2026
+
+The first CI pass on the supplier/touch-target package found one TypeScript error in the PriceList save spinner's request-generation guard. The active generation is now captured before the mutation, and the loading indicator is reset on clinic scope changes. Full type-check and unit/E2E validation must complete on the resulting HEAD.

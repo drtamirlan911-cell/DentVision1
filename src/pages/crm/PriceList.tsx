@@ -127,6 +127,7 @@ export default function PriceList() {
     setAddOpen(false)
     setEditingService(null)
     setNewService({ name: '', cat: SERVICE_CATEGORIES[0] || CUSTOM_CAT, price: 0, matCost: 0 })
+    setPriceSaving(false)
     setResettingServiceId(null)
     setSelectedCategory('all')
     void reload()
@@ -231,6 +232,7 @@ export default function PriceList() {
       ? `${editingService.cat} · ${editingService.name}`
       : editingService.name
 
+    const requestGeneration = requestGenerationRef.current
     setPriceSaving(true)
     try {
       const saved = await handleSavePrice(editingService.id, editingService.price, storedName, editMatCost)
