@@ -270,3 +270,32 @@ test('system map resolves a const route prefix and treats middleware as middlewa
     rmSync(repoRoot, { recursive: true, force: true });
   }
 });
+
+
+test('system map preserves dynamic prefixes from nested router.use mounts', () => {
+  const tick = String.fromCharCode(96);
+  const dollar = String.fromCharCode(36);
+  const repoRoot = mkdtempSync(join(tmpdir(), 'dentvision-system-map-nested-dynamic-'));
+  try {
+    write(repoRoot, 'dentvision-backend/src/app.ts', [
+      "import { Router } from 'express';",
+      'const app = { use: (..._args: unknown[]) => undefined };',
+      'const parentRouter = Router();',
+      'const childRouter = Router();',
+      "app.use('/api', parentRouter);",
+      'parentRouter.use(' + tick + '/tenant/' + dollar + '{process.env.TENANT_ID}' + tick + ', childRouter);',
+      "childRouter.get('/health', () => undefined);",
+    ].join(String.fromCharCode(10)));
+    write(repoRoot, 'dentvision-backend/src/index.ts', '');
+    write(repoRoot, 'dentvision-backend/prisma/schema.prisma', 'model Patient { id String @id }');
+
+    const report = analyzeSystemMap({ repoRoot });
+    assert.equal(report.mountedRouterCount, 1);
+    assert.equal(report.mountedRouteOccurrenceCount, 1);
+    assert.equal(report.dynamicServerRouteCount, 1);
+    assert.equal(report.routesWithoutClientContractMatch.length, 0);
+    assert.ok(report.analysisWarnings.some((warning) => warning.includes('Dynamic nested router mount')));
+  } finally {
+    rmSync(repoRoot, { recursive: true, force: true });
+  }
+});

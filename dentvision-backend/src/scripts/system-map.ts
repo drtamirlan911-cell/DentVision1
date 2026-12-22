@@ -494,7 +494,7 @@ function collectMountPathValues(
 
 function parseAppMounts(registry: SourceRegistry, appFile: string): Array<{ prefix: string; dynamicPrefix: boolean; router: RouterReference }> {
   const source = registry.load(appFile).sourceFile;
-  const mounts: Array<{ prefix: string; router: RouterReference }> = [];
+  const mounts: Array<{ prefix: string; dynamicPrefix: boolean; router: RouterReference }> = [];
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
       && node.expression.name.text === 'use'
