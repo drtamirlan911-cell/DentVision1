@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Stethoscope, ShoppingCart, Bot, Activity, MoreHorizontal, Building2, Store, GraduationCap, BriefcaseBusiness, FlaskConical, UserRound } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth, type WorkspaceContext } from '@/store/auth.store';
@@ -108,6 +108,7 @@ export function BottomNav() {
   const location = useLocation();
   const { isAuthenticated, activeWorkspace, pages, user, workspaceContexts } = useAuth();
   const { isGuest, setRegistrationModal } = useGuestStore();
+  const prefersReducedMotion = useReducedMotion();
   const toggleSidebar = useUIStore((state) => state.toggleSidebar);
   const sidebarOpen = useUIStore((state) => state.sidebarOpen);
   const { t } = useTranslation();
@@ -246,10 +247,10 @@ export function BottomNav() {
             <>
               {isActive && (
                 <motion.div
-                  layoutId="bottomnav-indicator"
+                  layoutId={prefersReducedMotion ? undefined : 'bottomnav-indicator'}
                   className="absolute left-1/2 top-0 h-0.5 w-8 -translate-x-1/2 rounded-full"
                   style={{ backgroundColor: item.color }}
-                  transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                  transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
                 />
               )}
               <span className={cn('shrink-0 transition-colors', isActive ? '' : 'text-txt-muted')} style={isActive ? { color: item.color } : undefined}>
@@ -269,7 +270,7 @@ export function BottomNav() {
                 key={item.id}
                 to={item.path}
                 onClick={(event) => handleRouteClick(event, item)}
-                whileTap={{ scale: 0.97 }}
+                whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
                 className={itemClassName}
                 aria-current={isActive ? 'page' : undefined}
                 aria-label={item.label}
@@ -284,7 +285,7 @@ export function BottomNav() {
               key={item.id}
               type="button"
               onClick={() => handleActionClick(item)}
-              whileTap={{ scale: 0.97 }}
+              whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
               className={itemClassName}
               aria-label={item.label}
               aria-expanded={item.id === 'more' ? sidebarOpen : undefined}
