@@ -1,4 +1,4 @@
-import React, { useState, createContext, useContext } from 'react'
+import React, { useState, createContext, useContext, useLayoutEffect, useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { ChevronDown } from 'lucide-react'
 import { motion, useReducedMotion } from 'framer-motion'
@@ -108,14 +108,23 @@ function AccordionContent({ id, children, className }: AccordionContentProps) {
   if (!ctx) throw new Error('AccordionContent must be used within Accordion')
   const isOpen = ctx.expanded.has(id)
   const prefersReducedMotion = useReducedMotion()
+  const panelRef = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const panel = panelRef.current
+    if (!panel) return
+
+    if (isOpen) panel.removeAttribute('inert')
+    else panel.setAttribute('inert', '')
+  }, [isOpen])
 
   return (
     <motion.div
+      ref={panelRef}
       id={id}
       role="region"
       aria-labelledby={id + '-trigger'}
       aria-hidden={!isOpen}
-      inert={!isOpen}
       data-state={isOpen ? 'open' : 'closed'}
       initial={prefersReducedMotion ? false : { height: 0, opacity: 0 }}
       animate={{ height: isOpen ? 'auto' : 0, opacity: isOpen ? 1 : 0 }}
