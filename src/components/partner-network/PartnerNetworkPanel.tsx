@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Building2, CheckCircle2, MapPin, PauseCircle, Search, Send, ShieldCheck, XCircle } from 'lucide-react'
 import { Card } from '@/components/ui/ds/Card'
 import { Badge } from '@/components/ui/ds/Badge'
+import { ConfirmModal } from '@/components/ui/ds/Modal'
 import * as api from '@/utils/api'
 import { PartnerAgreementsPanel } from './PartnerAgreementsPanel'
 import { PartnerConnectionScopesPanel } from './PartnerConnectionScopesPanel'
@@ -56,6 +57,11 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
   const [service, setService] = useState('')
   const [notice, setNotice] = useState('')
   const [showDirectory, setShowDirectory] = useState(true)
+  const [pendingConfirmation, setPendingConfirmation] = useState<
+    | { kind: 'REVOKE_HOST'; id: string }
+    | { kind: 'TERMINATE_CONNECTION'; id: string }
+    | null
+  >(null)
 
   const directoryQuery = useQuery({
     queryKey: ['partner-network', 'directory', city, partnerType, category, service],
@@ -235,9 +241,7 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
                   </>
                 )}
                 {request.hostApprovalStatus === 'APPROVED' && (
-                  <button type="button" disabled={hostDecisionMutation.isPending} onClick={() => {
-                    if (window.confirm('Отозвать согласие на размещение? Рабочая точка партнёра будет скрыта из каталога.')) hostDecisionMutation.mutate({ id: request.id, decision: 'REVOKE' })
-                  }} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-bdr-subtle px-3 text-xs text-red-400 disabled:opacity-40"><XCircle size={14} />Отозвать согласие</button>
+                  <button type="button" disabled={hostDecisionMutation.isPending} onClick={() => setPendingConfirmation({ kind: 'REVOKE_HOST', id: request.id })} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-bdr-subtle px-3 text-xs text-red-400 disabled:opacity-40"><XCircle size={14} />Отозвать согласие</button>
                 )}
               </div>
             </div>
@@ -411,9 +415,7 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
               {connection.status === 'ACTIVE' && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button type="button" disabled={statusMutation.isPending} onClick={() => statusMutation.mutate({ id: connection.id, status: 'PAUSED' })} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-bdr-subtle px-3 text-xs text-txt-primary"><PauseCircle size={14} />Приостановить</button>
-                  <button type="button" disabled={statusMutation.isPending} onClick={() => {
-                    if (window.confirm('Завершить сотрудничество? История направлений и заказов сохранится.')) statusMutation.mutate({ id: connection.id, status: 'TERMINATED' })
-                  }} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-bdr-subtle px-3 text-xs text-red-400"><XCircle size={14} />Завершить</button>
+                  <button type="button" disabled={statusMutation.isPending} onClick={() => setPendingConfirmation({ kind: 'TERMINATE_CONNECTION', id: connection.id })} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-bdr-subtle px-3 text-xs text-red-400"><XCircle size={14} />Завершить</button>
                 </div>
               )}
               {connection.status === 'PAUSED' && (
@@ -436,6 +438,25 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
           ))}
         </Card>
       )}
+      <ConfirmModal
+        open={pendingConfirmation !== null}
+        title={pendingConfirmation?.kind === 'REVOKE_HOST' ? 'Отозвать согласие на размещение?' : 'Завершить сотрудничество?'}
+        message={pendingConfirmation?.kind === 'REVOKE_HOST'
+          ? 'Рабочая точка партнёра будет скрыта из каталога.'
+          : 'История направлений и заказов сохранится. Новые операции по этой связи будут остановлены.'}
+        confirmLabel={pendingConfirmation?.kind === 'REVOKE_HOST' ? 'Отозвать согласие' : 'Завершить'}
+        variant="danger"
+        onClose={() => setPendingConfirmation(null)}
+        onConfirm={() => {
+          const pending = pendingConfirmation
+          setPendingConfirmation(null)
+          if (pending?.kind === 'REVOKE_HOST') {
+            hostDecisionMutation.mutate({ id: pending.id, decision: 'REVOKE' })
+          } else if (pending?.kind === 'TERMINATE_CONNECTION') {
+            statusMutation.mutate({ id: pending.id, status: 'TERMINATED' })
+          }
+        }}
+      />
     </div>
   )
 }
