@@ -521,8 +521,12 @@ function collectMountedRoutes(
 }
 
 function normalizeClientPath(value: string): string | null {
-  const apiIndex = value.indexOf('/api');
-  const candidate = apiIndex >= 0 ? value.slice(apiIndex) : value;
+  // Query and fragment values are not path segments. A query suffix must never
+  // be mistaken for a route parameter such as /:id.
+  const queryOrFragment = value.search(/[?#]/);
+  const pathOnly = queryOrFragment >= 0 ? value.slice(0, queryOrFragment) : value;
+  const apiIndex = pathOnly.indexOf('/api');
+  const candidate = apiIndex >= 0 ? pathOnly.slice(apiIndex) : pathOnly;
   const normalized = normalizePath(candidate);
   return normalized === '/api' || normalized.startsWith('/api/') ? normalized : null;
 }
@@ -542,11 +546,20 @@ function resolveClientPathValues(
   }
   if (ts.isTemplateExpression(expression)) {
     let path = expression.head.text;
+    let dynamicPath = false;
     for (const span of expression.templateSpans) {
+      const expressionText = span.expression.getText(sourceFile);
+      const isQueryExpansion = path.includes('?') || expressionText.includes("'?'") || expressionText.includes('"?"');
+      if (isQueryExpansion) {
+        // A conditional query suffix or a query value does not add a route segment.
+        path += span.literal.text;
+        continue;
+      }
       const inner = resolveClientPathValues(span.expression, sourceFile, depth + 1);
       path += (inner[0]?.path || DYNAMIC_SEGMENT) + span.literal.text;
+      dynamicPath = true;
     }
-    return [{ path, dynamic: true }];
+    return [{ path, dynamic: dynamicPath }];
   }
   if (ts.isBinaryExpression(expression) && expression.operatorToken.kind === ts.SyntaxKind.PlusToken) {
     const left = resolveClientPathValues(expression.left, sourceFile, depth + 1);
@@ -730,59 +743,117 @@ function collectClientReferences(repoRoot: string): ClientReference[] {
   return references;
 }
 
+function routePathCompatibility(
+  routePath: string,
+  clientPath: string,
+  clientDynamic: boolean,
+): { matches: boolean; dynamic: boolean } {
+  const routeParts = normalizePath(routePath).split('/').filter(Boolean);
+  const clientParts = normalizePath(clientPath).split('/').filter(Boolean);
+  if (routeParts.length !== clientParts.length) return { matches: false, dynamic: false };
+
+  let dynamic = clientDynamic;
+  for (let index = 0; index < routeParts.length; index += 1) {
+    const routePart = routeParts[index];
+    const clientPart = clientParts[index];
+    const routeIsParameter = routePart.startsWith(':') || routePart.startsWith('*');
+    const clientIsParameter = clientPart.includes(DYNAMIC_SEGMENT)
+      || (clientPart.startsWith('{') && clientPart.endsWith('}'));
+    if (routeIsParameter || clientIsParameter) {
+      dynamic = true;
+      continue;
+    }
+    if (routePart !== clientPart) return { matches: false, dynamic: false };
+  }
+  return { matches: true, dynamic };
+}
+
+function routePathSpecificity(routePath: string): number {
+  return normalizePath(routePath).split('/').filter(Boolean)
+    .filter((part) => !part.startsWith(':') && !part.startsWith('*')).length;
+}
+
+function routePathShape(routePath: string): string {
+  return normalizePath(routePath).split('/').filter(Boolean)
+    .map((part) => part.startsWith(':') || part.startsWith('*') ? '*' : part)
+    .join('/');
+}
+
+function routeMethodAcceptsClientMethod(routeMethod: string, clientMethod: string): boolean {
+  return routeMethod === 'ALL'
+    || clientMethod === 'UNKNOWN'
+    || routeMethod === clientMethod
+    || (routeMethod === 'GET' && clientMethod === 'HEAD');
+}
+
 function routeClientMatch(
   route: RouteOccurrence,
   clients: ClientReference[],
+  allRoutes: RouteOccurrence[],
 ): { status: RouteOccurrence['clientStatus']; methods: string[]; files: string[] } {
   if (route.dynamicPath || route.path === '<dynamic>') {
     return { status: 'DYNAMIC_SERVER_PATH', methods: [], files: [] };
   }
 
-  const routeParts = normalizePath(route.path).split('/').filter(Boolean);
-  const pathMatches: ClientReference[] = [];
-  for (const client of clients) {
-    const clientParts = normalizePath(client.path).split('/').filter(Boolean);
-    if (routeParts.length !== clientParts.length) continue;
-    let matches = true;
-    let hasDynamicPart = client.dynamic;
-    for (let index = 0; index < routeParts.length; index += 1) {
-      const routePart = routeParts[index];
-      const clientPart = clientParts[index];
-      const routeIsParameter = routePart.startsWith(':') || routePart.startsWith('*');
-      const clientIsParameter = clientPart.includes(DYNAMIC_SEGMENT)
-        || (clientPart.startsWith('{') && clientPart.endsWith('}'));
-      if (routeIsParameter || clientIsParameter) {
-        hasDynamicPart = true;
-        continue;
-      }
-      if (routePart !== clientPart) {
-        matches = false;
-        break;
-      }
-    }
-    if (matches) pathMatches.push({ ...client, dynamic: hasDynamicPart });
-  }
-
+  const pathMatches = clients.flatMap((client) => {
+    const compatibility = routePathCompatibility(route.path, client.path, client.dynamic);
+    return compatibility.matches ? [{ ...client, dynamic: compatibility.dynamic }] : [];
+  });
   if (!pathMatches.length) return { status: 'NO_CLIENT_CONTRACT_MATCH', methods: [], files: [] };
-  const matchingMethods = [...new Set(pathMatches
-    .filter((client) => client.method === route.method || client.method === 'UNKNOWN' || route.method === 'ALL'
-      || (route.method === 'GET' && client.method === 'HEAD'))
-    .map((client) => client.method))].sort();
 
-  if (!matchingMethods.length) {
+  const currentSpecificity = routePathSpecificity(route.path);
+  const currentShape = routePathShape(route.path);
+  const matching = pathMatches.filter((client) => {
+    if (!routeMethodAcceptsClientMethod(route.method, client.method)) return false;
+
+    // For a literal client path, prefer a more specific registered route over
+    // a parameter route that happens to accept the same literal segment.
+    if (!client.dynamic) {
+      const moreSpecificSibling = allRoutes.some((candidate) =>
+        candidate !== route
+        && routeMethodAcceptsClientMethod(candidate.method, client.method)
+        && routePathSpecificity(candidate.path) > currentSpecificity
+        && routePathCompatibility(candidate.path, client.path, client.dynamic).matches);
+      if (moreSpecificSibling) return false;
+    }
+    return true;
+  });
+
+  const mismatched = pathMatches.filter((client) => {
+    if (routeMethodAcceptsClientMethod(route.method, client.method)) return false;
+
+    // The same URL can legitimately expose several verbs. Do not report a
+    // mismatch on GET /resource/:id when the client DELETE is served by the
+    // sibling DELETE /resource/:id declaration.
+    const servedByAnotherRoute = allRoutes.some((candidate) => {
+      if (candidate === route || !routeMethodAcceptsClientMethod(candidate.method, client.method)) return false;
+      if (!routePathCompatibility(candidate.path, client.path, client.dynamic).matches) return false;
+      // For dynamic client paths, only an equivalent route shape proves that
+      // the sibling verb serves the same template. Literal paths can use a
+      // more-specific static declaration such as POST /files/upload.
+      return !client.dynamic || routePathShape(candidate.path) === currentShape;
+    });
+    return !servedByAnotherRoute;
+  });
+
+  if (matching.length) {
+    const staticMatch = matching.some((client) => !client.dynamic);
     return {
-      status: 'PATH_METHOD_MISMATCH',
-      methods: [...new Set(pathMatches.map((client) => client.method))].sort(),
-      files: [...new Set(pathMatches.map((client) => client.file))].sort(),
+      status: staticMatch ? 'STATIC_METHOD_MATCH' : 'DYNAMIC_METHOD_MATCH',
+      methods: [...new Set(matching.map((client) => client.method))].sort(),
+      files: [...new Set(matching.map((client) => client.file))].sort(),
     };
   }
 
-  const staticPathMatch = pathMatches.some((client) => !client.dynamic && matchingMethods.includes(client.method));
-  return {
-    status: staticPathMatch ? 'STATIC_METHOD_MATCH' : 'DYNAMIC_METHOD_MATCH',
-    methods: matchingMethods,
-    files: [...new Set(pathMatches.filter((client) => matchingMethods.includes(client.method)).map((client) => client.file))].sort(),
-  };
+  if (mismatched.length) {
+    return {
+      status: 'PATH_METHOD_MISMATCH',
+      methods: [...new Set(mismatched.map((client) => client.method))].sort(),
+      files: [...new Set(mismatched.map((client) => client.file))].sort(),
+    };
+  }
+
+  return { status: 'NO_CLIENT_CONTRACT_MATCH', methods: [], files: [] };
 }
 
 function collectJobInventory(registry: SourceRegistry, backendSrc: string): SystemMapReport['jobs'] {
@@ -887,7 +958,7 @@ export function analyzeSystemMap(options: SystemMapOptions): SystemMapReport {
 
   const clients = collectClientReferences(repoRoot);
   const analysedRoutes = routeOccurrences.map((route) => {
-    const match = routeClientMatch(route, clients);
+    const match = routeClientMatch(route, clients, routeOccurrences);
     return { ...route, clientStatus: match.status, clientMethods: match.methods, clientFiles: match.files };
   });
 
