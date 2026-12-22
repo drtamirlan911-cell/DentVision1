@@ -87,4 +87,17 @@ describe('web design system contracts', () => {
     expect(bottomNav).not.toContain('handleNavClick(item)')
   })
 
+
+  it('associates shared form errors with their inputs and announces updates', () => {
+    const inputs = read('src/components/ui/ds/Input.tsx')
+    const switches = read('src/components/ui/ds/Misc.tsx')
+
+    expect((inputs.match(/aria-invalid=\{error \? true : props\['aria-invalid'\]\}/g) || [])).toHaveLength(3)
+    expect((inputs.match(/aria-describedby=\{describedBy\}/g) || [])).toHaveLength(3)
+    expect((inputs.match(/role="status" aria-live="polite"/g) || [])).toHaveLength(3)
+    expect(switches).toContain("aria-label={ariaLabel || label || 'Переключатель'}")
+    expect(switches).toContain("<div className={cn('flex items-center gap-2'")
+    expect(switches).not.toContain("<label className={cn('flex items-center gap-2 cursor-pointer'")
+  })
+
 })
