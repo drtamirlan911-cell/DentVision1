@@ -73,6 +73,14 @@
     --dv-duration-base: 180ms;
     --dv-duration-slow: 320ms;
     --dv-radius: 0.75rem;
+    /* Semantic elevation: predictable order for chrome and transient surfaces. */
+    --dv-z-chrome: 20;
+    --dv-z-navigation: 40;
+    --dv-z-floating: 60;
+    --dv-z-dialog: 100;
+    --dv-z-popover: 120;
+    --dv-z-tooltip: 140;
+    --dv-z-toast: 160;
     --dv-sidebar-width: 15rem;
     --dv-sidebar-collapsed: 4.75rem;
     --dv-topbar-height: 3.5rem;

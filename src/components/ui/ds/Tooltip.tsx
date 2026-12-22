@@ -197,7 +197,7 @@ export function Tooltip({ children, content, side = 'top', delay = 300, classNam
               exit={prefersReducedMotion ? { opacity: 0 } : getInitial(position?.side ?? side)}
               transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.15 }}
               className={cn(
-                'fixed z-[9999] max-w-[calc(100vw-16px)] overflow-y-auto px-2.5 py-1.5 rounded-lg text-xs font-medium',
+                'fixed z-tooltip max-w-[calc(100vw-16px)] overflow-y-auto rounded-lg px-3 py-2 text-xs font-medium',
                 'bg-surface-raised border border-bdr-subtle text-txt-primary shadow-elev-2 pointer-events-none',
                 className
               )}

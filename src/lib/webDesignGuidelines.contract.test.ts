@@ -328,4 +328,44 @@ describe('web design system contracts', () => {
     expect(bottomSheet).toContain('aria-modal="true"')
   })
 
+
+  it('uses one ordered semantic elevation scale for application overlays', () => {
+    const css = read('src/styles/global.css')
+    const tailwind = read('tailwind.config.js')
+    const modal = read('src/components/ui/ds/Modal.tsx')
+    const drawer = read('src/components/ui/ds/Drawer.tsx')
+    const bottomSheet = read('src/components/ui/ds/BottomSheet.tsx')
+    const popover = read('src/components/ui/ds/Popover.tsx')
+    const dropdown = read('src/components/ui/ds/Dropdown.tsx')
+    const tooltip = read('src/components/ui/ds/Tooltip.tsx')
+    const toast = read('src/components/ui/ds/Toast.tsx')
+    const bottomNav = read('src/layouts/BottomNav.tsx')
+
+    for (const token of [
+      '--dv-z-chrome: 20',
+      '--dv-z-navigation: 40',
+      '--dv-z-floating: 60',
+      '--dv-z-dialog: 100',
+      '--dv-z-popover: 120',
+      '--dv-z-tooltip: 140',
+      '--dv-z-toast: 160',
+    ]) expect(css).toContain(token)
+
+    for (const layer of ['chrome', 'navigation', 'floating', 'dialog', 'popover', 'tooltip', 'toast']) {
+      expect(tailwind).toContain(`${layer}: 'var(--dv-z-${layer})'`)
+    }
+
+    expect(modal).toContain('z-dialog')
+    expect(drawer).toContain('z-dialog')
+    expect(bottomSheet).toContain('z-dialog')
+    expect(popover).toContain('z-popover')
+    expect(dropdown).toContain('z-popover')
+    expect(tooltip).toContain('z-tooltip')
+    expect(toast).toContain('z-toast')
+    expect(bottomNav).toContain('z-navigation')
+    expect(tooltip).not.toContain('z-[9999]')
+    expect(toast).not.toContain('z-[9999]')
+  })
+
+
 })

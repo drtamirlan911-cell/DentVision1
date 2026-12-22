@@ -179,4 +179,28 @@ describe('shared modal accessibility and motion', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(document.body.style.overflow).toBe('auto')
   })
+
+  it('closes from the backdrop while keeping clicks inside the panel isolated', async () => {
+    function Harness() {
+      const [open, setOpen] = useState(true)
+      return (
+        <Modal open={open} onClose={() => setOpen(false)} title="Подтверждение">
+          <button>Продолжить</button>
+        </Modal>
+      )
+    }
+
+    render(<Harness />)
+    const dialog = screen.getByRole('dialog', { name: 'Подтверждение' })
+    expect(dialog).toHaveClass('z-10')
+    expect(dialog.closest('[data-testid="modal-layer"]')).toHaveClass('z-dialog')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Продолжить' }))
+    expect(screen.getByRole('dialog', { name: 'Подтверждение' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('modal-backdrop'))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Подтверждение' })).not.toBeInTheDocument())
+  })
+
+
 })

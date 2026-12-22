@@ -109,7 +109,7 @@ function Content({ children, align, className, width }: ContentProps) {
         collisionPadding={8}
         avoidCollisions
         className={cn(
-          'z-[120] min-w-[180px] overflow-hidden rounded-xl border border-bdr-subtle bg-surface-raised shadow-elev-3 outline-none',
+          'z-popover min-w-[12rem] overflow-hidden rounded-2xl border border-bdr-subtle bg-surface-1 shadow-elev-3 outline-none ring-1 ring-white/[0.04]',
           className,
         )}
         style={contentStyle}
@@ -141,7 +141,7 @@ function Item({ children, onClick, danger, disabled, icon, className }: ItemProp
       disabled={disabled}
       onSelect={() => onClick?.()}
       className={cn(
-        'flex w-full cursor-default select-none items-center gap-2 px-3 py-2 text-sm outline-none',
+        'flex min-h-11 w-full cursor-default select-none items-center gap-2 px-3 py-2.5 text-sm outline-none',
         'data-[highlighted]:bg-surface-raised-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
         danger ? 'text-red-400' : 'text-txt-primary',
         className,

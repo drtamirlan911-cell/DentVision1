@@ -26,11 +26,13 @@ function BottomSheet({ open, onClose, title, children, maxHeight = 85, className
       {open && (
         <>
           <motion.div
+            aria-hidden="true"
+            data-testid="bottom-sheet-backdrop"
             initial={prefersReducedMotion ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.2 }}
-            className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm md:hidden"
+            transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.18 }}
+            className="fixed inset-0 z-dialog bg-black/55 backdrop-blur-[4px] md:hidden"
             onClick={(event) => {
               if (event.target === event.currentTarget) onClose()
             }}
@@ -45,34 +47,33 @@ function BottomSheet({ open, onClose, title, children, maxHeight = 85, className
             initial={prefersReducedMotion ? false : { y: '100%', opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={prefersReducedMotion ? { opacity: 0 } : { y: '100%', opacity: 0 }}
-            transition={prefersReducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 300, damping: 30 }}
-            style={{ maxHeight: `${maxHeight}vh` }}
+            transition={prefersReducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 300, damping: 32 }}
+            style={{ maxHeight: `calc(${maxHeight}dvh - var(--dv-safe-top))` }}
             className={cn(
-              'fixed bottom-0 left-0 right-0 z-50 md:hidden',
-              'flex flex-col bg-surface-1 border-t border-bdr-subtle',
-              'rounded-t-2xl shadow-2xl',
+              'fixed bottom-0 left-0 right-0 z-dialog flex flex-col overflow-hidden border-t border-bdr-subtle bg-surface-1 shadow-elev-3 ring-1 ring-white/[0.04] md:hidden',
+              'rounded-t-3xl',
               className
             )}
           >
             {showHandle && (
-              <div className="flex items-center justify-center py-2 flex-shrink-0">
+              <div className="flex shrink-0 items-center justify-center py-3">
                 <div aria-hidden="true" className="h-1 w-10 rounded-full bg-txt-muted/40" />
               </div>
             )}
-            <div className="flex min-h-12 shrink-0 items-center justify-between gap-3 border-b border-bdr-subtle px-4 pb-2 pt-1">
+            <div className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-bdr-subtle px-4 pb-2 pt-1">
               {title
-                ? <h2 id={titleId} className="min-w-0 flex-1 text-center text-sm font-semibold text-txt-primary">{title}</h2>
+                ? <h2 id={titleId} className="min-w-0 flex-1 text-center text-base font-semibold tracking-tight text-txt-primary">{title}</h2>
                 : <span className="flex-1" />}
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Закрыть"
-                className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-txt-muted hover:bg-surface-raised-hover hover:text-txt-primary"
+                className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-txt-muted transition-colors hover:bg-surface-raised-hover hover:text-txt-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/40"
               >
                 <X size={18} />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto px-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(var(--dv-safe-bottom)+1.5rem)] pt-4">
               {children}
             </div>
           </motion.div>

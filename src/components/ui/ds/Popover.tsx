@@ -276,7 +276,7 @@ function PopoverContent({ children, align, className, width = 'auto' }: PopoverC
           exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: -4 }}
           transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.15, ease: 'easeOut' }}
           className={cn(
-            'fixed z-[120] max-w-[calc(100vw-16px)] rounded-xl border border-bdr-subtle bg-surface-raised shadow-elev-3 outline-none',
+            'fixed z-popover max-w-[calc(100vw-16px)] rounded-2xl border border-bdr-subtle bg-surface-1 shadow-elev-3 outline-none ring-1 ring-white/[0.04]',
             'max-h-[calc(100vh-16px)] overflow-y-auto overscroll-contain',
             className,
           )}

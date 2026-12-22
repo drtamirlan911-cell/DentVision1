@@ -24,7 +24,6 @@ const sizeMap = {
 }
 
 function Modal({ open, onClose, title, description, children, size = 'md', className }: ModalProps) {
-  const overlayRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const descriptionId = useId()
@@ -35,30 +34,32 @@ function Modal({ open, onClose, title, description, children, size = 'md', class
     <AnimatePresence>
       {open && (
         <motion.div
-          ref={overlayRef}
-          role="dialog"
-          aria-modal="true"
-          aria-label={title ? undefined : 'Диалог'}
-          aria-labelledby={title ? titleId : undefined}
-          aria-describedby={description ? descriptionId : undefined}
-          className="fixed inset-0 z-[100] flex items-end justify-center p-0 sm:items-center sm:p-4"
+          data-testid="modal-layer"
+          className="pointer-events-none fixed inset-0 z-dialog isolate flex items-end justify-center px-0 pb-[var(--dv-safe-bottom)] pt-[var(--dv-safe-top)] sm:items-center sm:p-4"
           initial={prefersReducedMotion ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.15 }}
-          onClick={(e) => {
-            if (e.target === overlayRef.current) onClose()
-          }}
+          transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.18 }}
         >
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-[3px]" />
+          <div
+            aria-hidden="true"
+            data-testid="modal-backdrop"
+            className="pointer-events-auto absolute inset-0 z-0 bg-black/60 backdrop-blur-[4px]"
+            onClick={onClose}
+          />
 
           <motion.div
             ref={contentRef}
             tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-label={title ? undefined : 'Диалог'}
+            aria-labelledby={title ? titleId : undefined}
+            aria-describedby={description ? descriptionId : undefined}
             className={cn(
-              'relative w-full rounded-t-2xl sm:rounded-2xl border border-bdr-subtle bg-surface-1 shadow-modal outline-none',
-              'max-h-[94dvh] sm:max-h-[90vh] flex flex-col',
-              'max-w-full sm:mx-auto overflow-hidden',
+              'pointer-events-auto relative z-10 flex w-full flex-col overflow-hidden rounded-t-2xl border border-bdr-subtle bg-surface-1 shadow-modal outline-none ring-1 ring-white/[0.04] sm:rounded-2xl',
+              'max-h-[calc(94dvh-var(--dv-safe-top)-var(--dv-safe-bottom))] sm:max-h-[calc(90dvh-2rem)]',
+              'max-w-full sm:mx-auto',
               sizeMap[size],
               className
             )}
