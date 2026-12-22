@@ -952,4 +952,10 @@ describe('diagnostics route contract', () => {
     expect(teamUi).toContain("member.isOwner ? 'Владелец' : ROLE_LABELS[member.role] || member.role");
   });
 
+
+  it('uses execute semantics for the global commission-rule advisory lock', () => {
+    expect(source).toContain("await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('commission-rules:diagnostics:global'))`");
+    expect(source).not.toContain("await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('commission-rules:diagnostics:global'))`");
+  });
+
 });

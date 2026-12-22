@@ -554,7 +554,7 @@ partnerNetworkRouter.put('/locations/:id/services', async (req: AuthRequest, res
     }
 
     const saved = await prisma.$transaction(async (tx) => {
-      await tx.$queryRawUnsafe(
+      await tx.$executeRawUnsafe(
         'SELECT pg_advisory_xact_lock(hashtext($1))',
         'partner-location-services:' + location.id,
       );

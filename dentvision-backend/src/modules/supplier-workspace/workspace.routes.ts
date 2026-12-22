@@ -1191,7 +1191,7 @@ supplierWorkspaceRouter.post('/promotions', requireSupplierWrite, async (req: Au
     const created = await prisma.$transaction(async (tx) => {
       // Serialize promotion target replacement per supplier. Without this lock, concurrent
       // edits can compute from the same stale productIds array and overwrite each other.
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`supplier-promotions:${supplierId}`}))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`supplier-promotions:${supplierId}`}))`;
       // Re-read the target after acquiring the supplier lock. Only an active
       // product still owned by this supplier can receive a public promotion.
       const product = await tx.product.findFirst({
@@ -1434,7 +1434,7 @@ supplierWorkspaceRouter.put('/cashback-rules', requireSupplierWrite, async (req:
     }
 
     const saved = await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`supplier-cashback:${supplierId}:${scope}:${scopeKey || ''}`}))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`supplier-cashback:${supplierId}:${scope}:${scopeKey || ''}`}))`;
       const existing = ruleId
         ? await tx.cashbackRule.findFirst({
             where: { id: ruleId, ownerType: 'SUPPLIER', ownerId: supplierId },

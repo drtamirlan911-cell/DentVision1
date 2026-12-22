@@ -124,4 +124,11 @@ describe('Supplier finance availability contract', () => {
     expect(projectSupplierAnalyticsForRole(analytics, 'manager')).toEqual(analytics);
   });
 
+
+  it('uses execute semantics for transaction-scoped supplier locks', () => {
+    expect(routes).toMatch(/await tx\.\$executeRaw`SELECT pg_advisory_xact_lock/);
+    expect(routes.match(/await tx\.\$executeRaw`SELECT pg_advisory_xact_lock/g)?.length || 0).toBeGreaterThanOrEqual(2);
+    expect(routes).not.toMatch(/await tx\.\$queryRaw`SELECT pg_advisory_xact_lock/);
+  });
+
 });

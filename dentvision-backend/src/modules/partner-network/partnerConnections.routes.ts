@@ -408,7 +408,7 @@ partnerConnectionsRouter.post('/', async (req: AuthRequest, res) => {
     const clinicOrganizationId = fromAccess.organization.type === 'CLINIC' ? fromOrganizationId : toOrganizationId;
     const partnerOrganizationId = fromAccess.organization.type === 'CLINIC' ? toOrganizationId : fromOrganizationId;
     const result = await prisma.$transaction(async (tx) => {
-      await tx.$queryRawUnsafe(
+      await tx.$executeRawUnsafe(
         'SELECT pg_advisory_xact_lock(hashtext($1))',
         `partner-connection:${clinicOrganizationId}:${partnerOrganizationId}`,
       );
@@ -567,7 +567,7 @@ partnerConnectionsRouter.post('/:id/status', async (req: AuthRequest, res) => {
     if (!allowedTransition) return res.status(409).json({ ok: false, error: 'Недопустимый переход статуса партнёрской связи' } satisfies ApiResponse);
 
     const changed = await prisma.$transaction(async (tx) => {
-      await tx.$queryRawUnsafe(
+      await tx.$executeRawUnsafe(
         'SELECT pg_advisory_xact_lock(hashtext($1))',
         'partner-connection-lifecycle:' + current.id,
       );
@@ -677,7 +677,7 @@ partnerConnectionsRouter.post('/:id/agreements', async (req: AuthRequest, res) =
     }
 
     const agreement = await prisma.$transaction(async (tx) => {
-      await tx.$queryRawUnsafe(
+      await tx.$executeRawUnsafe(
         'SELECT pg_advisory_xact_lock(hashtext($1))',
         'partner-connection-lifecycle:' + connection.id,
       );
@@ -686,7 +686,7 @@ partnerConnectionsRouter.post('/:id/agreements', async (req: AuthRequest, res) =
         select: { id: true },
       });
       if (!liveConnection) return null;
-      await tx.$queryRawUnsafe(
+      await tx.$executeRawUnsafe(
         'SELECT pg_advisory_xact_lock(hashtext($1))',
         'partner-agreement-version:' + connection.id,
       );
@@ -751,7 +751,7 @@ partnerConnectionsRouter.post('/:id/agreements/:agreementId/submit', async (req:
       return res.status(403).json({ ok: false, error: 'Нет права отправлять соглашение в этой партнёрской связи' } satisfies ApiResponse);
     }
     const changed = await prisma.$transaction(async (tx) => {
-      await tx.$queryRawUnsafe(
+      await tx.$executeRawUnsafe(
         'SELECT pg_advisory_xact_lock(hashtext($1))',
         'partner-connection-lifecycle:' + connection.id,
       );
@@ -830,7 +830,7 @@ partnerConnectionsRouter.post('/:id/agreements/:agreementId/decision', async (re
     }
 
     const changed = await prisma.$transaction(async (tx) => {
-      await tx.$queryRawUnsafe(
+      await tx.$executeRawUnsafe(
         'SELECT pg_advisory_xact_lock(hashtext($1))',
         'partner-connection-lifecycle:' + connection.id,
       );
@@ -839,7 +839,7 @@ partnerConnectionsRouter.post('/:id/agreements/:agreementId/decision', async (re
         select: { id: true },
       });
       if (!liveConnection) return false;
-      await tx.$queryRawUnsafe(
+      await tx.$executeRawUnsafe(
         'SELECT pg_advisory_xact_lock(hashtext($1))',
         'partner-agreement-version:' + connection.id,
       );
@@ -1074,7 +1074,7 @@ partnerConnectionsRouter.post('/:id/scopes/propose', async (req: AuthRequest, re
     if (pendingProposal) return res.status(409).json({ ok: false, error: 'У этой связи уже есть ожидающее согласования изменение областей' } satisfies ApiResponse);
 
     const proposal = await prisma.$transaction(async (tx) => {
-      await tx.$queryRawUnsafe(
+      await tx.$executeRawUnsafe(
         'SELECT pg_advisory_xact_lock(hashtext($1))',
         'partner-connection-lifecycle:' + current.id,
       );
@@ -1193,7 +1193,7 @@ partnerConnectionsRouter.post('/:id/scopes/:proposalId/decision', async (req: Au
     }
 
     const changed = await prisma.$transaction(async (tx) => {
-      await tx.$queryRawUnsafe(
+      await tx.$executeRawUnsafe(
         'SELECT pg_advisory_xact_lock(hashtext($1))',
         'partner-connection-lifecycle:' + connection.id,
       );

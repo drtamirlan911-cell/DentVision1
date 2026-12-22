@@ -59,6 +59,8 @@ describe('partner location service availability contracts', () => {
     expect(route).toContain('labId: location.organization.originalId');
     expect(route).toContain('active: true');
     expect(route).toContain('pg_advisory_xact_lock');
+    expect(route).toContain('await tx.$executeRawUnsafe(');
+    expect(route).not.toMatch(/tx\.\$queryRawUnsafe\(\s*'SELECT pg_advisory_xact_lock/);
     expect(route).toContain('updateMany');
     expect(route).toContain('createMany');
     expect(route).not.toContain('deleteMany');

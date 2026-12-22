@@ -97,4 +97,13 @@ describe('partner commercial agreement route contracts', () => {
     expect(migration).toContain("'REJECTED'");
     expect(migration).toContain('ON DELETE RESTRICT');
   });
+
+  it('executes advisory locks without asking Prisma to deserialize PostgreSQL void values', () => {
+    const advisoryLockCount = (routes.match(/pg_advisory_xact_lock/g) || []).length;
+    const executeLockCount = (routes.match(/tx\\.\\$executeRawUnsafe\\(\\s*'SELECT pg_advisory_xact_lock/g) || []).length;
+    expect(advisoryLockCount).toBeGreaterThan(0);
+    expect(executeLockCount).toBe(advisoryLockCount);
+    expect(routes).not.toMatch(/tx\\.\\$queryRawUnsafe\\(\\s*'SELECT pg_advisory_xact_lock/);
+  });
+
 });

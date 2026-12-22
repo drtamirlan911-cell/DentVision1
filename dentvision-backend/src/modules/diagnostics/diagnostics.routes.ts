@@ -1343,7 +1343,7 @@ diagnosticsRouter.post('/commission-rules', requireSuperadmin, async (req: AuthR
         savedRule = await tx.commissionRule.upsert({ where: { domain_scopeId: { domain: 'diagnostics', scopeId } },
           update: { percentBps, splitJson }, create: { domain: 'diagnostics', scopeId, percentBps, splitJson } });
       } else {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('commission-rules:diagnostics:global'))`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('commission-rules:diagnostics:global'))`;
         const current = await tx.commissionRule.findFirst({ where: { domain: 'diagnostics', scopeId: null }, orderBy: { createdAt: 'desc' } });
         savedRule = current
           ? await tx.commissionRule.update({ where: { id: current.id }, data: { percentBps, splitJson } })
