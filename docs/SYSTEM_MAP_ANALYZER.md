@@ -79,26 +79,28 @@ This distinction prevents a reused router from being mistaken for either a new h
 
 ### 4. Client API contract matching
 
-The analyzer now reads request call sites rather than collecting every string that happens to contain `/api`. It extracts the HTTP method and URL path from:
+The analyzer reads request call sites rather than collecting every string that happens to contain `/api`. It extracts the HTTP method and URL path from:
 
 - web `apiRequest` and `apiRequestOptional` calls;
 - direct `fetch`, method-style clients such as `api.get(...)`, and the supplier API wrapper;
 - module-local `request(path, init)` helpers when the helper builds its URL from a `BASE` constant, such as the dental-lab and medical-lab API modules;
 - Android Retrofit annotations such as `@GET`, `@POST`, `@PATCH` and `@DELETE`.
 
-The local base-prefix resolver recognizes a URL such as `const BASE = `${API_URL}/api/lab-orders/platform`` and combines it with relative calls such as `request('/orders')`. Android Retrofit paths such as `@GET("api/diagnostics/referrals")` are normalized to the same `/api/...` route shape.
+The local base-prefix resolver combines a module-local API prefix with relative request paths. Android Retrofit paths are normalized to the same `/api/...` route shape.
 
-Path comparison treats server `:id` segments, client template expressions and Retrofit `{id}` placeholders as dynamic parameters. HTTP methods are compared separately from path shape.
+Query strings and URL fragments are removed before path comparison. A query-only interpolation such as a conditional `?${query}` does not create a synthetic route segment. Server `:id` segments, client path templates and Retrofit `{id}` placeholders are treated as dynamic parameters.
+
+HTTP methods are compared after path-shape analysis. When a URL has sibling handlers for multiple verbs, a client `DELETE` call is attributed to the `DELETE` handler rather than incorrectly marking its sibling `GET` handler as a method mismatch. For literal client paths, more-specific literal server routes take precedence over broad parameter routes.
 
 The resulting statuses are:
 
 - `STATIC_METHOD_MATCH`: a literal client path and HTTP method match the server route.
 - `DYNAMIC_METHOD_MATCH`: the method matches and the compatible path contains a dynamic parameter/template.
-- `PATH_METHOD_MISMATCH`: the path shape is used by the client, but only with a different HTTP method.
-- `NO_CLIENT_CONTRACT_MATCH`: no compatible path/method request was found in the scanned web or Android source.
+- `PATH_METHOD_MISMATCH`: the path shape is used by the client with another HTTP method, and no sibling server route for that client method explains the request.
+- `NO_CLIENT_CONTRACT_MATCH`: no compatible path/method request was found for this server route in scanned web or Android source.
 - `DYNAMIC_SERVER_PATH`: the server path is computed or unsupported by the static route parser.
 
-These findings still do not prove the UI route is reachable, authorization is correct or the request succeeds at runtime. A path/method mismatch or missing client contract is a review candidate, not proof of dead code. External webhooks, partner integrations, generated clients and other server-to-server consumers remain possible.
+These findings do not prove that a UI route is reachable, authorization is correct or a request succeeds at runtime. A mismatch or missing client contract is a review candidate, not proof of dead code. External webhooks, partner integrations, generated clients and other server-to-server consumers remain possible.
 
 ### 5. Unmounted router candidates
 
