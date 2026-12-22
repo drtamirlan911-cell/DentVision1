@@ -723,12 +723,12 @@ export default function Cashier() {
                   description="Нажмите «+ Оплата» чтобы добавить"
                 />
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full border-collapse">
+                <div role="region" aria-label="Последние кассовые операции" tabIndex={0} className="overflow-x-auto rounded-xl overscroll-x-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50">
+                  <table aria-label="Реестр операций кассы" className="w-full min-w-[920px] border-separate border-spacing-0 text-left text-sm">
                     <thead>
                       <tr className="border-b border-bdr-subtle">
                         {['Дата', 'Пациент', 'Услуга', 'Зуб', 'Диагноз', 'Способ', 'Статус', 'Сумма', ''].map(h => (
-                          <th key={h || 'actions'} className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-txt-muted whitespace-nowrap">{h}</th>
+                          <th key={h || 'actions'} scope="col" className="sticky top-0 z-[1] whitespace-nowrap border-b border-bdr-subtle bg-surface-1/95 px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.055em] text-txt-secondary backdrop-blur-sm">{h}</th>
                         ))}
                       </tr>
                     </thead>
@@ -739,7 +739,7 @@ export default function Cashier() {
                         const toothLabel = r.toothNumber ? `Зуб ${r.toothNumber}` : '—'
                         const diagShort = r.diagnosis ? r.diagnosis.split(' — ')[0] : '—'
                         return (
-                          <tr key={r.id} className="border-b border-bdr-subtle last:border-b-0">
+                          <tr key={r.id} className="border-b border-bdr-subtle last:border-b-0 transition-colors hover:bg-surface-raised/70">
                             <td className="py-2.5 px-3 text-xs text-txt-secondary">{fd(r.date)}</td>
                             <td className="py-2.5 px-3 text-sm font-semibold text-txt-primary">{r.patientName || patients.find(p => p.id === r.patientId)?.name || '---'}</td>
                             <td className="py-2.5 px-3 text-xs text-txt-secondary">{r.service || (r.items?.[0]?.name) || '---'}</td>

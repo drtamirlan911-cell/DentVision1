@@ -419,4 +419,20 @@ describe('web design system contracts', () => {
     expect(finance).not.toContain('bg-[#F59E0B]/10')
   })
 
+
+  it('labels and themes finance register tables without changing their accounting columns', () => {
+    const clinicCashier = read('src/pages/crm/Cashier.tsx')
+    const partnerFinance = read('src/pages/diagnostics/PartnerFinanceControls.tsx')
+
+    expect(clinicCashier).toContain('aria-label="Последние кассовые операции"')
+    expect(clinicCashier).toContain('aria-label="Реестр операций кассы"')
+    expect(clinicCashier).toContain('min-w-[920px]')
+    expect(clinicCashier).toContain('sticky top-0 z-[1]')
+    expect(partnerFinance).toContain('aria-label="Финансовая аналитика по филиалам"')
+    expect(partnerFinance).toContain('aria-label="Сверка финансов по филиалам"')
+    expect(partnerFinance).toContain('Комиссия net')
+    expect(partnerFinance).toContain('Доля партнёра net')
+    expect(partnerFinance).toContain('sticky top-0 z-[1]')
+  })
+
 })

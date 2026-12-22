@@ -366,18 +366,18 @@ export function PartnerFinanceControls({
       {branchRows.length > 0 && (
         <Card padding="md" className="space-y-3">
           <h3 className="text-sm font-semibold text-txt-primary">Финансовая аналитика по филиалам</h3>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px] text-left text-xs">
+          <div role="region" aria-label="Финансовая аналитика по филиалам" tabIndex={0} className="overflow-x-auto rounded-xl overscroll-x-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50">
+            <table aria-label="Сверка финансов по филиалам" className="w-full min-w-[680px] border-separate border-spacing-0 text-left text-xs">
               <thead><tr className="border-b border-bdr-subtle text-txt-muted">
-                <th className="py-2 pr-3 font-medium">Филиал</th>
-                <th className="py-2 pr-3 text-right font-medium">Оборот</th>
-                <th className="py-2 pr-3 text-right font-medium">Возвраты</th>
-                <th className="py-2 pr-3 text-right font-medium">Комиссия net</th>
-                <th className="py-2 text-right font-medium">Доля партнёра net</th>
+                <th scope="col" className="sticky top-0 z-[1] whitespace-nowrap border-b border-bdr-subtle bg-surface-1/95 py-3 pr-3 text-left text-[11px] font-semibold uppercase tracking-[0.055em] text-txt-secondary backdrop-blur-sm">Филиал</th>
+                <th scope="col" className="sticky top-0 z-[1] whitespace-nowrap border-b border-bdr-subtle bg-surface-1/95 py-3 pr-3 text-right text-[11px] font-semibold uppercase tracking-[0.055em] text-txt-secondary backdrop-blur-sm">Оборот</th>
+                <th scope="col" className="sticky top-0 z-[1] whitespace-nowrap border-b border-bdr-subtle bg-surface-1/95 py-3 pr-3 text-right text-[11px] font-semibold uppercase tracking-[0.055em] text-txt-secondary backdrop-blur-sm">Возвраты</th>
+                <th scope="col" className="sticky top-0 z-[1] whitespace-nowrap border-b border-bdr-subtle bg-surface-1/95 py-3 pr-3 text-right text-[11px] font-semibold uppercase tracking-[0.055em] text-txt-secondary backdrop-blur-sm">Комиссия net</th>
+                <th scope="col" className="sticky top-0 z-[1] whitespace-nowrap border-b border-bdr-subtle bg-surface-1/95 py-3 text-right text-[11px] font-semibold uppercase tracking-[0.055em] text-txt-secondary backdrop-blur-sm">Доля партнёра net</th>
               </tr></thead>
               <tbody>
                 {branchRows.map((row) => (
-                  <tr key={row.branchId || 'unassigned'} className="border-b border-bdr-subtle last:border-0">
+                  <tr key={row.branchId || 'unassigned'} className="border-b border-bdr-subtle last:border-0 transition-colors hover:bg-surface-raised/70">
                     <td className="py-2 pr-3 text-txt-primary">{row.branchId || 'Без привязки к филиалу'}</td>
                     <td className="py-2 pr-3 text-right tabular-nums text-txt-primary">{formatMinor(row.grossMinor)}</td>
                     <td className="py-2 pr-3 text-right tabular-nums text-txt-primary">{formatMinor(row.refundMinor)}</td>
