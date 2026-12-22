@@ -763,7 +763,7 @@ function routePathCompatibility(
     const routePart = routeParts[index];
     const clientPart = clientParts[index];
     const routeIsParameter = routePart.startsWith(':') || routePart.startsWith('*');
-    const clientIsParameter = clientPart.includes(DYNAMIC_SEGMENT)
+    const clientIsParameter = clientPart === DYNAMIC_SEGMENT
       || (clientPart.startsWith('{') && clientPart.endsWith('}'));
     if (routeIsParameter || clientIsParameter) {
       dynamic = true;
