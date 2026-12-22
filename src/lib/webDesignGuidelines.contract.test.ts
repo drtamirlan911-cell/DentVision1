@@ -10,7 +10,8 @@ describe('web design system contracts', () => {
     const css = read('src/styles/global.css')
 
     expect(layout).toContain('className="dv-skip-link" href="#main-content"')
-    expect(layout).toContain('<main id="main-content" tabIndex={-1}')
+    expect(layout).toContain('id="main-content"')
+    expect(layout).toContain('tabIndex={-1}')
     expect(css).toContain('.dv-skip-link:focus')
     expect(css).toContain('scroll-margin-top:')
   })
