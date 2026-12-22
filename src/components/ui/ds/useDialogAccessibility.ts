@@ -34,7 +34,8 @@ export function useDialogAccessibility({
       ? document.activeElement
       : null
     const previousOverflow = document.body.style.overflow
-    activeDialogStack.push(dialogTokenRef.current)
+    const dialogToken = dialogTokenRef.current
+    activeDialogStack.push(dialogToken)
     if (lockBodyScroll) document.body.style.overflow = 'hidden'
 
     const focusable = Array.from(content.querySelectorAll<HTMLElement>(
@@ -52,7 +53,7 @@ export function useDialogAccessibility({
     else content.focus()
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (activeDialogStack[activeDialogStack.length - 1] !== dialogTokenRef.current) return
+      if (activeDialogStack[activeDialogStack.length - 1] !== dialogToken) return
       if (event.key === 'Escape') {
         event.preventDefault()
         onCloseRef.current()
@@ -81,7 +82,7 @@ export function useDialogAccessibility({
     document.addEventListener('keydown', handleKeyDown)
     return () => {
       document.removeEventListener('keydown', handleKeyDown)
-      const stackIndex = activeDialogStack.lastIndexOf(dialogTokenRef.current)
+      const stackIndex = activeDialogStack.lastIndexOf(dialogToken)
       if (stackIndex >= 0) activeDialogStack.splice(stackIndex, 1)
       if (lockBodyScroll) document.body.style.overflow = previousOverflow
       if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true })
