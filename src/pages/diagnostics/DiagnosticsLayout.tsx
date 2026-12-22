@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
-import { Outlet, useNavigate, useLocation, Navigate } from 'react-router-dom';
+import { Link, Outlet, useLocation, Navigate } from 'react-router-dom';
 import { MoreHorizontal, LayoutDashboard, FileText, ClipboardList, Calendar, Building2, FlaskConical, Users, BarChart3, Settings, PenLine, Shield, Wallet } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/store/auth.store';
@@ -28,7 +28,6 @@ const DIAG_SUBNAV = [
 ];
 
 export default function DiagnosticsLayout() {
-  const navigate = useNavigate();
   const location = useLocation();
   const { user, role, activeWorkspace, loading: authLoading } = useAuth();
   const iam = useIam();
@@ -97,13 +96,12 @@ export default function DiagnosticsLayout() {
               const Icon = item.icon;
               const active = isActive(item.path);
               return (
-                <button key={item.id} type="button" aria-label={item.label} title={item.label}
+                <Link key={item.id} to={item.path} title={item.label}
                   aria-current={active ? 'page' : undefined}
-                  onClick={() => navigate(item.path)}
                   className={cn('inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg px-2 py-2 text-xs transition-colors sm:px-3 sm:text-sm', active ? 'bg-dv-gold/10 text-dv-gold font-medium' : 'text-txt-muted hover:bg-surface-2 hover:text-txt-primary')}>
-                  <Icon size={15} />
+                  <Icon size={15} aria-hidden="true" />
                   <span className="whitespace-nowrap">{item.label}</span>
-                </button>
+                </Link>
               );
             })}
             {secondaryItems.length > 0 && (
@@ -122,11 +120,11 @@ export default function DiagnosticsLayout() {
                         const Icon = item.icon;
                         const active = isActive(item.path);
                         return (
-                          <button key={item.id} type="button" aria-current={active ? 'page' : undefined}
-                            onClick={() => { setMoreOpen(false); navigate(item.path); }}
+                          <Link key={item.id} to={item.path} aria-current={active ? 'page' : undefined}
+                            onClick={() => setMoreOpen(false)}
                             className={cn('flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors', active ? 'bg-dv-gold/10 text-dv-gold font-medium' : 'text-txt-muted hover:bg-surface-2 hover:text-txt-primary')}>
-                            <Icon size={16} />{item.label}
-                          </button>
+                            <Icon size={16} aria-hidden="true" />{item.label}
+                          </Link>
                         );
                       })}
                     </div>
