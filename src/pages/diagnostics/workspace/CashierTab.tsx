@@ -10,6 +10,7 @@ import { useToast } from '@/components/ui/ds/Toast';
 import * as api from '@/utils/api';
 import type { TabProps } from './types';
 import { DiagnosticCenterBookingCashier } from './DiagnosticCenterBookingCashier';
+import { formatKztAmount, formatKztMinor } from '@/lib/formatters';
 
 type PaymentMethod = 'cash' | 'card' | 'other';
 
@@ -22,12 +23,6 @@ function parseAmountMinor(value: string): bigint | null {
   } catch {
     return null;
   }
-}
-
-function formatMinor(value: bigint): string {
-  const whole = (value / 100n).toLocaleString('ru-RU');
-  const fraction = String(value % 100n).padStart(2, '0').replace(/0+$/, '');
-  return `${whole}${fraction ? `,${fraction}` : ''} ₸`;
 }
 
 export function CashierTab({ config, orgId }: TabProps) {
@@ -65,7 +60,7 @@ export function CashierTab({ config, orgId }: TabProps) {
       queryClient.invalidateQueries({ queryKey: ['diagnostics'] });
       queryClient.invalidateQueries({ queryKey: ['diagnostics', 'center-dashboard', orgId] });
       queryClient.invalidateQueries({ queryKey: ['diagnostics', 'cash-register', config.kind, orgId] });
-      toast.success(`Оплата ${amountMinor === null ? '' : formatMinor(amountMinor)} записана`);
+      toast.success(`Оплата ${amountMinor === null ? '' : formatKztMinor(amountMinor)} записана`);
       setSelectedId('');
       setPaidAmount('');
       setPaymentMethod('cash');
@@ -103,7 +98,7 @@ export function CashierTab({ config, orgId }: TabProps) {
                     </div>
                     <div className="mt-1 flex items-center justify-between gap-2 text-xs text-txt-muted">
                       <span className="truncate">{referral.studyType || '—'}</span>
-                      <span className="shrink-0 font-semibold text-txt-primary">{Number(referral.cost || 0).toLocaleString('ru-RU')} ₸</span>
+                      <span className="shrink-0 font-semibold text-txt-primary">{formatKztAmount(String(referral.cost ?? '0'))}</span>
                     </div>
                   </button>
                 );
@@ -132,7 +127,7 @@ export function CashierTab({ config, orgId }: TabProps) {
 
               <div className="mb-5 flex items-center justify-between gap-3 border-b border-bdr-subtle py-3 text-sm">
                 <span className="text-txt-muted">Стоимость направления</span>
-                <span className="font-semibold text-txt-primary">{Number(selected.cost || 0).toLocaleString('ru-RU')} ₸</span>
+                <span className="font-semibold text-txt-primary">{formatKztAmount(String(selected.cost ?? '0'))}</span>
               </div>
 
               <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -164,7 +159,7 @@ export function CashierTab({ config, orgId }: TabProps) {
               <div className="mb-5 flex items-center justify-between rounded-xl border border-bdr-subtle bg-surface-1 p-4">
                 <span className="text-sm font-medium text-txt-primary">К оплате</span>
                 <span className="text-xl font-bold tabular-nums text-txt-primary">
-                  {amountMinor === null ? '—' : formatMinor(amountMinor)}
+                  {amountMinor === null ? '—' : formatKztMinor(amountMinor)}
                 </span>
               </div>
 
@@ -180,7 +175,7 @@ export function CashierTab({ config, orgId }: TabProps) {
                 disabled={collectMutation.isPending || amountMinor === null || amountMinor <= 0n}
                 onClick={() => collectMutation.mutate({ referralId: selected.id, cost: amountText, paymentMethod })}
               >
-                Принять оплату {amountMinor === null ? '' : formatMinor(amountMinor)}
+                Принять оплату {amountMinor === null ? '' : formatKztMinor(amountMinor)}
               </Button>
             </>
           )}
