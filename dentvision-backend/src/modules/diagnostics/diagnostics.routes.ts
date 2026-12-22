@@ -2131,7 +2131,14 @@ diagnosticsRouter.post('/referrals', async (req: AuthRequest, res) => {
       if (!center) return res.status(404).json({ ok: false, error: 'Диагностический центр не найден' });
     }
     if (body.labId) {
-      const lab = await svc.getLaboratory(String(body.labId));
+      // A private bilateral partner assignment is not a public-catalog lookup.
+      // Confirm the legacy entity is active here; the validator below enforces
+      // the canonical Organization, active connection, verified location,
+      // published service mapping and bilateral branch/category scope.
+      const lab = await prisma.laboratory.findFirst({
+        where: { id: String(body.labId), active: true },
+        select: { id: true },
+      });
       if (!lab) return res.status(404).json({ ok: false, error: 'Лаборатория не найдена' });
     }
 

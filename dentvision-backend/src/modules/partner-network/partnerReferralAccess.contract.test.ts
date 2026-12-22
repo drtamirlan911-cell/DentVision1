@@ -68,6 +68,9 @@ describe('clinic referral partner-network assignment contract', () => {
     const start = routes.indexOf("diagnosticsRouter.post('/referrals'");
     const end = routes.indexOf("diagnosticsRouter.", start + 30);
     const route = routes.slice(start, end < 0 ? routes.length : end);
+    expect(route).toContain('prisma.laboratory.findFirst');
+    expect(route).toContain('where: { id: String(body.labId), active: true }');
+    expect(route).not.toContain('svc.getLaboratory(String(body.labId))');
     expect(route).toContain('validatePartnerReferralAssignment');
     expect(route.indexOf('validatePartnerReferralAssignment')).toBeLessThan(route.indexOf('svc.createReferral'));
     expect(route).toContain('PARTNER_ASSIGNMENT_TARGET_REQUIRED');
