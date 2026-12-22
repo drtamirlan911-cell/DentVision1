@@ -46,13 +46,13 @@ describe('Popover accessibility and portal behavior', () => {
     render(
       <Popover>
         <PopoverTrigger asChild>
-          <a href="/settings">Настройки</a>
+          <button type="button">Настройки</button>
         </PopoverTrigger>
         <PopoverContent><p>Содержимое</p></PopoverContent>
       </Popover>,
     )
 
-    const trigger = screen.getByRole('link', { name: 'Настройки' })
+    const trigger = screen.getByRole('button', { name: 'Настройки' })
     fireEvent.click(trigger)
     expect(trigger).toHaveAttribute('aria-haspopup', 'dialog')
     expect(trigger).toHaveAttribute('aria-expanded', 'true')
@@ -72,7 +72,13 @@ describe('Popover accessibility and portal behavior', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Открыть панель' }))
     expect(screen.getByRole('dialog', { name: 'Открыть панель' })).toBeInTheDocument()
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Внешнее действие' }))
+    const outside = screen.getByRole('button', { name: 'Внешнее действие' })
+    fireEvent.pointerDown(outside)
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Открыть панель' })).not.toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть панель' }))
+    expect(screen.getByRole('dialog', { name: 'Открыть панель' })).toBeInTheDocument()
+    outside.focus()
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Открыть панель' })).not.toBeInTheDocument())
   })
 

@@ -161,9 +161,9 @@ function PopoverTrigger({ children, asChild = false, className }: PopoverTrigger
       throw new Error('PopoverTrigger with asChild requires one valid React element')
     }
     return (
-      <Slot.Root {...triggerProps} ref={ctx.triggerRef as React.Ref<HTMLElement>}>
+      <Slot {...triggerProps} ref={ctx.triggerRef as React.Ref<HTMLElement>}>
         {children}
-      </Slot.Root>
+      </Slot>
     )
   }
 
@@ -242,7 +242,7 @@ function PopoverContent({ children, align, className, width = 'auto' }: PopoverC
       window.removeEventListener('scroll', updatePosition, true)
       observer?.disconnect()
     }
-  }, [ctx.isOpen, ctx.align, align, width])
+  }, [ctx.isOpen, ctx.align, ctx.triggerRef, align, width])
 
   useLayoutEffect(() => {
     if (!ctx.isOpen) return
