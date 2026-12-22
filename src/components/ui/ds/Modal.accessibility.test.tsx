@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Modal } from './Modal'
 
@@ -118,4 +118,65 @@ describe('shared modal accessibility and motion', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
+
+  it('recomputes focusable elements so dynamically added controls remain inside the Tab loop', () => {
+    function Harness() {
+      const [open, setOpen] = useState(false)
+      const [dynamic, setDynamic] = useState(false)
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>Открыть окно</button>
+          <Modal open={open} onClose={() => setOpen(false)} title="Динамические поля">
+            <button onClick={() => setDynamic(true)}>Добавить действие</button>
+            <button hidden>Скрытое действие</button>
+            <button disabled>Недоступное действие</button>
+            {dynamic && <button>Новое действие</button>}
+          </Modal>
+        </>
+      )
+    }
+
+    render(<Harness />)
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть окно' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить действие' }))
+    const dynamicAction = screen.getByRole('button', { name: 'Новое действие' })
+    const close = screen.getByRole('button', { name: 'Закрыть' })
+
+    dynamicAction.focus()
+    fireEvent.keyDown(dynamicAction, { key: 'Tab' })
+    expect(close).toHaveFocus()
+  })
+
+  it('keeps body scroll locked when overlapping dialogs close out of order', async () => {
+    function Harness() {
+      const [firstOpen, setFirstOpen] = useState(false)
+      const [secondOpen, setSecondOpen] = useState(false)
+      return (
+        <>
+          <button onClick={() => { setFirstOpen(true); setSecondOpen(true) }}>Открыть оба окна</button>
+          <Modal open={firstOpen} onClose={() => setFirstOpen(false)} title="Первое окно">
+            <input aria-label="Поле первого окна" />
+          </Modal>
+          <Modal open={secondOpen} onClose={() => setSecondOpen(false)} title="Второе окно">
+            <input aria-label="Поле второго окна" />
+          </Modal>
+        </>
+      )
+    }
+
+    document.body.style.overflow = 'auto'
+    render(<Harness />)
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть оба окна' }))
+    expect(document.body.style.overflow).toBe('hidden')
+
+    const firstDialog = screen.getByRole('dialog', { name: 'Первое окно' })
+    fireEvent.click(within(firstDialog).getByRole('button', { name: 'Закрыть' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Первое окно' })).not.toBeInTheDocument())
+    expect(document.body.style.overflow).toBe('hidden')
+    expect(screen.getByRole('dialog', { name: 'Второе окно' })).toBeInTheDocument()
+
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Второе окно' })).getByRole('button', { name: 'Закрыть' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(document.body.style.overflow).toBe('auto')
+  })
 })

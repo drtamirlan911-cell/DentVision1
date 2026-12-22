@@ -43,4 +43,17 @@ describe('Drawer keyboard accessibility', () => {
     expect(trigger).toHaveFocus()
     expect(document.body.style.overflow).toBe('auto')
   })
+
+  it('renders the drawer in a body portal when its owner is inside an overflow shell', () => {
+    render(
+      <div data-testid="clipped-shell" style={{ overflow: 'hidden', transform: 'translateX(0)' }}>
+        <Drawer open onClose={() => undefined} title="Панель портала">
+          <button>Действие</button>
+        </Drawer>
+      </div>,
+    )
+
+    const dialog = screen.getByRole('dialog', { name: 'Панель портала' })
+    expect(dialog.parentElement).toBe(document.body)
+  })
 })

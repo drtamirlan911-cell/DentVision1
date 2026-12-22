@@ -1,4 +1,5 @@
 import React, { useRef, useId } from 'react'
+import { createPortal } from 'react-dom'
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import { cn } from '@/lib/utils'
 import { X } from 'lucide-react'
@@ -20,7 +21,7 @@ function BottomSheet({ open, onClose, title, children, maxHeight = 85, className
   const titleId = useId()
   useDialogAccessibility({ open, onClose, contentRef })
 
-  return (
+  return createPortal(
     <AnimatePresence>
       {open && (
         <>
@@ -30,7 +31,9 @@ function BottomSheet({ open, onClose, title, children, maxHeight = 85, className
             exit={{ opacity: 0 }}
             transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.2 }}
             className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm md:hidden"
-            onClick={onClose}
+            onClick={(event) => {
+              if (event.target === event.currentTarget) onClose()
+            }}
           />
           <motion.div
             ref={contentRef}
@@ -69,13 +72,14 @@ function BottomSheet({ open, onClose, title, children, maxHeight = 85, className
                 <X size={18} />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto px-4 pb-6">
+            <div className="flex-1 overflow-y-auto px-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
               {children}
             </div>
           </motion.div>
         </>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   )
 }
 

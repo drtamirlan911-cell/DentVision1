@@ -1,4 +1,5 @@
 import React, { useRef, useId } from 'react'
+import { createPortal } from 'react-dom'
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import { cn } from '@/lib/utils'
 import { X } from 'lucide-react'
@@ -34,7 +35,7 @@ function Drawer({ open, onClose, title, children, side = 'right', width = 320, c
   const prefersReducedMotion = useReducedMotion()
   useDialogAccessibility({ open, onClose, contentRef })
 
-  return (
+  return createPortal(
     <AnimatePresence>
       {open && (
         <>
@@ -85,7 +86,8 @@ function Drawer({ open, onClose, title, children, side = 'right', width = 320, c
           </motion.div>
         </>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   )
 }
 
