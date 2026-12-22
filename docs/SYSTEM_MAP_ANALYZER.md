@@ -41,7 +41,7 @@ It parses source with the TypeScript compiler API. The analyzer uses syntax tree
 
 ### 2. Module and router resolution
 
-The resolver handles relative imports and the repository's common NodeNext source pattern where a TypeScript file imports a sibling using a \`.js\` specifier. It resolves:
+The resolver handles relative imports, the repository's common NodeNext source pattern where a TypeScript file imports a sibling using a \`.js\` specifier, and TypeScript path aliases declared in \`dentvision-backend/tsconfig.json\`. Namespace imports can be followed when a router is selected as a namespace property. Type-only imports and re-exports are excluded from the runtime router graph. It resolves:
 
 - default imports and default exports;
 - named imports and aliases;
@@ -50,7 +50,7 @@ The resolver handles relative imports and the repository's common NodeNext sourc
 - barrel modules that forward an export;
 - local router aliases.
 
-It starts at \`dentvision-backend/src/app.ts\`, follows static \`app.use(...)\` mounts, then follows nested \`router.use(...)\` mounts. The prefix at each level is combined with the child route path.
+It starts at \`dentvision-backend/src/app.ts\`, follows static \`app.use(...)\` mounts, then follows nested \`router.use(...)\` mounts. Literal prefixes and simple string constants are resolved and combined with the child route path. Template-literal or typed-string prefixes that depend on runtime values are retained as dynamic mounts; all descendant route paths are marked dynamic instead of being incorrectly reported under \`/\`.
 
 For example:
 
@@ -156,7 +156,7 @@ The 894 mounted occurrences are not 894 unique implementations: some routers or 
 
 The CI workflow runs these steps in order:
 
-1. \`npx tsx --test quality-scripts/system-map.test.ts\` — verifies barrel exports, nested routers, template paths, direct startup wiring and “not proven dead” behavior.
+1. \`npx tsx --test quality-scripts/system-map.test.ts\` — verifies barrel and namespace exports, tsconfig path aliases, nested/static/dynamic router mounts, template paths, direct startup wiring and “not proven dead” behavior.
 2. \`npm run system-map --prefix dentvision-backend\` — generates \`docs/SYSTEM_MAP.md\`.
 3. \`cat docs/SYSTEM_MAP.md\` — preserves the rendered report in the job log for reconciliation.
 4. \`git diff --exit-code -- docs/SYSTEM_MAP.md\` — fails when the committed generated map is stale.

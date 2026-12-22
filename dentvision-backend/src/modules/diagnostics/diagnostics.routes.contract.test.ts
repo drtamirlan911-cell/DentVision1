@@ -8,6 +8,10 @@ const source = readFileSync(
   resolve(process.cwd(), 'dentvision-backend/src/modules/diagnostics/diagnostics.routes.ts'),
   'utf8',
 );
+const paymentCostSource = readFileSync(
+  resolve(process.cwd(), 'dentvision-backend/src/modules/diagnostics/partnerReferralPayment.ts'),
+  'utf8',
+);
 const serviceSource = readFileSync(
   resolve(process.cwd(), 'dentvision-backend/src/modules/diagnostics/diagnostics.service.ts'),
   'utf8',
@@ -225,7 +229,11 @@ describe('diagnostics route contract', () => {
     expect(source).toContain('function parseReferralCost(value: unknown');
     expect(source).toContain('const amountMinor = parseTengeToMinor(value)');
     expect(source).toContain('absolute % 100n');
-    expect(source).toContain('не более двух знаков после запятой');
+    expect(source).toContain('resolvePartnerReferralPaymentCost');
+    expect(paymentCostSource).toContain('parseTengeToMinor(raw)');
+    expect(paymentCostSource).toContain('не более двух знаков после запятой');
+    expect(paymentCostSource).toContain('PARTNER_AGREED_PRICE_MISMATCH');
+    expect(paymentCostSource).toContain('requested !== amountMinor');
   });
 
   it('keeps payment transition separate from referral status', () => {
@@ -514,7 +522,7 @@ describe('diagnostics route contract', () => {
     expect(markPaidRoute).toContain('clinicId: referralScope.clinicId');
     expect(markPaidRoute).toContain("action: 'diagnostics.referral.mark_paid'");
     expect(markPaidRoute).toContain("hasPartnerScopedPermission(req.user, 'patients.read')");
-    expect(markPaidRoute).toContain("select: { clinicId: true, centerId: true, labId: true, cost: true }");
+    expect(markPaidRoute).toContain("select: { clinicId: true, centerId: true, labId: true, cost: true, partnerPriceMinorSnapshot: true }");
     expect(markPaidRoute).toContain('const isClinicOnlyReferral = !referralScope.centerId && !referralScope.labId;');
     expect(markPaidRoute).toContain('isActiveClinicContext(req.user, clinicId)');
     expect(markPaidRoute).toContain("hasClinicScopedPermission(req.user, clinicId, 'billing.manage')");

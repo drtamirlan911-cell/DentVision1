@@ -75,13 +75,18 @@ describe('partner commercial agreement route contracts', () => {
     const end = routes.indexOf("partnerConnectionsRouter.post('/:id/scopes/propose'", start);
     const agreementRoutes = routes.slice(start, end);
     expect(agreementRoutes).toContain("'partner-connection-lifecycle:' + connection.id");
-    expect(agreementRoutes).toContain("status: 'ACTIVE'");
+    expect(agreementRoutes).toContain("const liveConnection = await tx.partnerConnection.findFirst");
+    expect(agreementRoutes).toContain("where: { id: connection.id, status: 'ACTIVE' }");
+    expect(agreementRoutes).toContain('if (!liveConnection) return null');
     const statusStart = routes.indexOf("partnerConnectionsRouter.post('/:id/status'");
-    const statusEnd = routes.indexOf("partnerConnectionsRouter.get('/',", statusStart);
+    const statusEnd = routes.indexOf("partnerConnectionsRouter.post('/:id/agreements'", statusStart);
     const statusRoute = routes.slice(statusStart, statusEnd);
     expect(statusRoute).toContain("'partner-connection-lifecycle:' + current.id");
-    expect(statusRoute).toContain("status: { in: ['DRAFT', 'PENDING_COUNTERPART', 'ACTIVE'] }");
-    expect(statusRoute).toContain("data: { status: 'CANCELLED' }");
+    expect(statusRoute).toContain('canTransitionPartnerConnection(current.status, nextStatus)');
+    expect(statusRoute).toContain('where: { id: current.id, status: current.status }');
+    expect(statusRoute).toContain('if (update.count !== 1) return false');
+    expect(statusRoute).toContain('partnerConnectionEvent.create');
+    expect(statusRoute).toContain('toStatus: nextStatus');
   });
 
   it('stores versioned terms and supports a rejected version without deleting history', () => {

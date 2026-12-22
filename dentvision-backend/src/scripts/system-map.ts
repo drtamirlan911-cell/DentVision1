@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync, type Dirent } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as ts from 'typescript';
 import { ROLE_PERMISSIONS } from '../lib/permissions.js';
@@ -82,6 +82,7 @@ interface RouteDeclaration {
 
 interface NestedRouterMount {
   prefix: string;
+  dynamicPrefix: boolean;
   router: RouterReference;
 }
 
@@ -209,9 +210,15 @@ class SourceRegistry {
   private readonly cache = new Map<string, SourceInfo>();
   private readonly importCache = new Map<string, Map<string, ImportBinding>>();
   private readonly sourceFiles: string[];
+  private readonly compilerOptions: ts.CompilerOptions;
 
   constructor(private readonly repoRoot: string, backendSrc: string) {
     this.sourceFiles = walkFiles(backendSrc, isProductionSourceFile);
+    const configPath = join(dirname(backendSrc), 'tsconfig.json');
+    const config = existsSync(configPath) ? ts.readConfigFile(configPath, ts.sys.readFile) : null;
+    this.compilerOptions = config && !config.error
+      ? ts.parseJsonConfigFileContent(config.config, ts.sys, dirname(configPath), undefined, configPath).options
+      : { moduleResolution: ts.ModuleResolutionKind.NodeNext };
   }
 
   allSourceFiles(): string[] {
@@ -243,20 +250,27 @@ class SourceRegistry {
   }
 
   resolveModule(fromFile: string, specifier: string): string | null {
-    if (!specifier.startsWith('.')) return null;
-    const base = resolve(dirname(fromFile), specifier);
-    const extension = base.slice(base.lastIndexOf('.'));
-    const candidates: string[] = [];
-    if (['.js', '.jsx', '.mjs', '.cjs'].includes(extension)) {
-      const stem = base.slice(0, -extension.length);
-      candidates.push(stem + '.ts', stem + '.tsx', stem + '.mts', stem + '.cts', stem + extension);
-    } else if (extension.startsWith('.')) {
-      candidates.push(base);
-    } else {
-      for (const ext of ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs']) candidates.push(base + ext);
-      for (const ext of ['.ts', '.tsx', '.js', '.jsx']) candidates.push(join(base, 'index' + ext));
+    const absoluteFromFile = resolve(fromFile);
+    if (specifier.startsWith('.')) {
+      const base = resolve(dirname(absoluteFromFile), specifier);
+      const extension = extname(base);
+      const candidates: string[] = [];
+      if (['.js', '.jsx', '.mjs', '.cjs'].includes(extension)) {
+        const stem = base.slice(0, -extension.length);
+        candidates.push(stem + '.ts', stem + '.tsx', stem + '.mts', stem + '.cts', stem + extension);
+      } else if (extension) {
+        candidates.push(base);
+      } else {
+        for (const ext of ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs']) candidates.push(base + ext);
+        for (const ext of ['.ts', '.tsx', '.js', '.jsx']) candidates.push(join(base, 'index' + ext));
+      }
+      const localMatch = candidates.find((candidate) => existsSync(candidate) && isProductionSourceFile(candidate));
+      if (localMatch) return resolve(localMatch);
     }
-    return candidates.find((candidate) => existsSync(candidate)) || null;
+    const resolved = ts.resolveModuleName(specifier, absoluteFromFile, this.compilerOptions, ts.sys).resolvedModule;
+    if (!resolved) return null;
+    const resolvedPath = resolve(resolved.resolvedFileName);
+    return existsSync(resolvedPath) && isProductionSourceFile(resolvedPath) ? resolvedPath : null;
   }
 
   private importsFrom(filePath: string): Map<string, ImportBinding> {
@@ -266,15 +280,19 @@ class SourceRegistry {
     const bindings = new Map<string, ImportBinding>();
     const source = this.load(absolutePath).sourceFile;
     for (const statement of source.statements) {
-      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)
+        || !statement.importClause || statement.importClause.isTypeOnly) continue;
       const target = this.resolveModule(absolutePath, statement.moduleSpecifier.text);
       if (!target || !statement.importClause) continue;
       if (statement.importClause.name) {
         bindings.set(statement.importClause.name.text, { filePath: target, exportName: 'default' });
       }
       const namedBindings = statement.importClause.namedBindings;
-      if (namedBindings && ts.isNamedImports(namedBindings)) {
+      if (namedBindings && ts.isNamespaceImport(namedBindings)) {
+        bindings.set(namedBindings.name.text, { filePath: target, exportName: '*' });
+      } else if (namedBindings && ts.isNamedImports(namedBindings)) {
         for (const element of namedBindings.elements) {
+          if (element.isTypeOnly) continue;
           bindings.set(element.name.text, {
             filePath: target,
             exportName: element.propertyName ? element.propertyName.text : element.name.text,
@@ -312,7 +330,20 @@ class SourceRegistry {
     }
 
     const imported = this.importsFrom(absolutePath).get(localName);
-    if (imported) return this.resolveExportedRouter(imported.filePath, imported.exportName, visited);
+    if (imported && imported.exportName !== '*') {
+      return this.resolveExportedRouter(imported.filePath, imported.exportName, visited);
+    }
+    return null;
+  }
+
+  resolveRouterExpression(filePath: string, expression: ts.Expression, visited = new Set<string>()): RouterReference | null {
+    if (ts.isIdentifier(expression)) return this.resolveLocalRouter(filePath, expression.text, visited);
+    if (ts.isPropertyAccessExpression(expression) && ts.isIdentifier(expression.expression)) {
+      const namespace = this.importsFrom(resolve(filePath)).get(expression.expression.text);
+      if (namespace?.exportName === '*') {
+        return this.resolveExportedRouter(namespace.filePath, expression.name.text, visited);
+      }
+    }
     return null;
   }
 
@@ -338,14 +369,14 @@ class SourceRegistry {
         if (resolved) return resolved;
       }
 
-      if (!ts.isExportDeclaration(statement)) continue;
+      if (!ts.isExportDeclaration(statement) || statement.isTypeOnly) continue;
       const modulePath = statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)
         ? this.resolveModule(absolutePath, statement.moduleSpecifier.text)
         : null;
 
       if (statement.exportClause && ts.isNamedExports(statement.exportClause)) {
         for (const element of statement.exportClause.elements) {
-          if (element.name.text !== exportName) continue;
+          if (element.isTypeOnly || element.name.text !== exportName) continue;
           const sourceName = element.propertyName ? element.propertyName.text : element.name.text;
           const resolved = modulePath
             ? this.resolveExportedRouter(modulePath, sourceName, visited)
@@ -382,20 +413,14 @@ class SourceRegistry {
         && ts.isIdentifier(node.expression.expression)
         && node.expression.expression.text === routerName) {
         const first = node.arguments[0];
-        const firstIsPath = Boolean(first && (
-          ts.isStringLiteral(first)
-          || ts.isNoSubstitutionTemplateLiteral(first)
-          || ts.isArrayLiteralExpression(first)
-        ));
-        const prefixes = firstIsPath ? collectPathValues(first) : [{ path: '/', dynamic: false }];
-        const childArguments = firstIsPath ? node.arguments.slice(1) : node.arguments;
+        const pathValues = first ? collectMountPathValues(first, source) : null;
+        const prefixes = pathValues || [{ path: '/', dynamic: false }];
+        const childArguments = pathValues ? node.arguments.slice(1) : node.arguments;
         for (const argument of childArguments) {
-          if (!ts.isIdentifier(argument)) continue;
-          const child = this.resolveLocalRouter(absolutePath, argument.text);
+          const child = this.resolveRouterExpression(absolutePath, argument);
           if (!child) continue;
           for (const prefix of prefixes) {
-            if (prefix.dynamic) continue;
-            mounts.push({ prefix: normalizePath(prefix.path), router: child });
+            mounts.push({ prefix: normalizePath(prefix.path), dynamicPrefix: prefix.dynamic, router: child });
           }
         }
       }
@@ -415,8 +440,19 @@ class SourceRegistry {
       if (resolved) references.push(resolved);
     };
     const visit = (node: ts.Node): void => {
-      if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) add(node.moduleSpecifier);
+      if (ts.isImportDeclaration(node)) {
+        const clause = node.importClause;
+        const hasRuntimeBinding = !clause || (!clause.isTypeOnly && (
+          Boolean(clause.name)
+          || !clause.namedBindings
+          || ts.isNamespaceImport(clause.namedBindings)
+          || (ts.isNamedImports(clause.namedBindings) && clause.namedBindings.elements.some((element) => !element.isTypeOnly))
+        ));
+        if (hasRuntimeBinding) add(node.moduleSpecifier);
+      }
+      if (ts.isExportDeclaration(node) && !node.isTypeOnly) add(node.moduleSpecifier);
       if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) add(node.arguments[0]);
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'require') add(node.arguments[0]);
       ts.forEachChild(node, visit);
     };
     visit(source);
@@ -424,7 +460,39 @@ class SourceRegistry {
   }
 }
 
-function parseAppMounts(registry: SourceRegistry, appFile: string): Array<{ prefix: string; router: RouterReference }> {
+function collectMountPathValues(
+  expression: ts.Expression,
+  sourceFile: ts.SourceFile,
+  visited = new Set<string>(),
+): Array<{ path: string; dynamic: boolean }> | null {
+  if (ts.isParenthesizedExpression(expression) || ts.isAsExpression(expression)
+    || ts.isTypeAssertionExpression(expression) || ts.isNonNullExpression(expression)) {
+    return collectMountPathValues(expression.expression, sourceFile, visited);
+  }
+  if (ts.isStringLiteral(expression) || ts.isNoSubstitutionTemplateLiteral(expression)
+    || ts.isTemplateExpression(expression) || ts.isArrayLiteralExpression(expression)) {
+    return collectPathValues(expression);
+  }
+  if (ts.isIdentifier(expression)) {
+    if (visited.has(expression.text)) return [{ path: DYNAMIC_SEGMENT, dynamic: true }];
+    visited.add(expression.text);
+    for (const statement of sourceFile.statements) {
+      if (!ts.isVariableStatement(statement)) continue;
+      for (const declaration of statement.declarationList.declarations) {
+        if (!ts.isIdentifier(declaration.name) || declaration.name.text !== expression.text || !declaration.initializer) continue;
+        const resolved = collectMountPathValues(declaration.initializer, sourceFile, visited);
+        if (resolved) return resolved;
+        if (declaration.type && declaration.type.kind === ts.SyntaxKind.StringKeyword) {
+          return [{ path: DYNAMIC_SEGMENT, dynamic: true }];
+        }
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+function parseAppMounts(registry: SourceRegistry, appFile: string): Array<{ prefix: string; dynamicPrefix: boolean; router: RouterReference }> {
   const source = registry.load(appFile).sourceFile;
   const mounts: Array<{ prefix: string; router: RouterReference }> = [];
   const visit = (node: ts.Node): void => {
@@ -433,19 +501,14 @@ function parseAppMounts(registry: SourceRegistry, appFile: string): Array<{ pref
       && ts.isIdentifier(node.expression.expression)
       && node.expression.expression.text === 'app') {
       const first = node.arguments[0];
-      const firstIsPath = Boolean(first && (
-        ts.isStringLiteral(first)
-        || ts.isNoSubstitutionTemplateLiteral(first)
-        || ts.isArrayLiteralExpression(first)
-      ));
-      const prefixes = firstIsPath ? collectPathValues(first) : [{ path: '/', dynamic: false }];
-      const routerArguments = firstIsPath ? node.arguments.slice(1) : node.arguments;
+      const pathValues = first ? collectMountPathValues(first, source) : null;
+      const prefixes = pathValues || [{ path: '/', dynamic: false }];
+      const routerArguments = pathValues ? node.arguments.slice(1) : node.arguments;
       for (const argument of routerArguments) {
-        if (!ts.isIdentifier(argument)) continue;
-        const router = registry.resolveLocalRouter(appFile, argument.text);
+        const router = registry.resolveRouterExpression(appFile, argument);
         if (!router) continue;
         for (const prefix of prefixes) {
-          if (!prefix.dynamic) mounts.push({ prefix: normalizePath(prefix.path), router });
+          mounts.push({ prefix: normalizePath(prefix.path), dynamicPrefix: prefix.dynamic, router });
         }
       }
     }
@@ -481,6 +544,7 @@ function collectMountedRoutes(
   registry: SourceRegistry,
   router: RouterReference,
   prefix: string,
+  prefixDynamic: boolean,
   mountId: string,
   visited: Set<string>,
   warnings: string[],
@@ -497,12 +561,12 @@ function collectMountedRoutes(
   const file = source.relativePath;
   const routes: RouteOccurrence[] = getRouteDeclarations(source.sourceFile, router.routerName).map((route) => ({
     method: route.method,
-    path: route.dynamicPath ? '<dynamic>' : joinRoutePaths(prefix, route.path),
+    path: route.dynamicPath || prefixDynamic ? '<dynamic>' : joinRoutePaths(prefix, route.path),
     declaredPath: route.path,
     file,
     router: router.routerName,
     mountId,
-    dynamicPath: route.dynamicPath,
+    dynamicPath: route.dynamicPath || prefixDynamic,
     clientStatus: 'NO_CLIENT_CONTRACT_MATCH' as const,
     clientMethods: [],
     clientFiles: [],
@@ -510,10 +574,14 @@ function collectMountedRoutes(
   }));
 
   for (const nested of registry.nestedMounts(router.filePath, router.routerName)) {
+    if (nested.dynamicPrefix) {
+      warnings.push('Dynamic nested router mount in ' + file + ' (' + router.routerName + '); child route paths are marked dynamic.');
+    }
     routes.push(...collectMountedRoutes(
       registry,
       nested.router,
       joinRoutePaths(prefix, nested.prefix),
+      prefixDynamic || nested.dynamicPrefix,
       mountId,
       new Set(visited),
       warnings,
@@ -939,6 +1007,11 @@ export function analyzeSystemMap(options: SystemMapOptions): SystemMapReport {
   const warnings: string[] = [];
   const reachableRouters = new Set<string>();
   const mounts = parseAppMounts(registry, appFile);
+  for (const mount of mounts) {
+    if (mount.dynamicPrefix) {
+      warnings.push('Dynamic app.use mount in ' + registry.relativePath(appFile) + '; child route paths are marked dynamic.');
+    }
+  }
   const routeOccurrences: RouteOccurrence[] = [];
 
   mounts.forEach((mount, index) => {
@@ -947,6 +1020,7 @@ export function analyzeSystemMap(options: SystemMapOptions): SystemMapReport {
       registry,
       mount.router,
       mount.prefix,
+      mount.dynamicPrefix,
       mountId,
       new Set<string>(),
       warnings,
@@ -996,7 +1070,7 @@ export function analyzeSystemMap(options: SystemMapOptions): SystemMapReport {
   const routers = mounts.map((mount, index) => {
     const ownRoutes = analysedRoutes.filter((route) => route.mountId === String(index));
     return {
-      prefix: mount.prefix,
+      prefix: mount.dynamicPrefix ? '<dynamic>' : mount.prefix,
       router: mount.router.routerName,
       file: registry.relativePath(mount.router.filePath),
       routeOccurrences: ownRoutes.length,

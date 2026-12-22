@@ -84,7 +84,12 @@ describe('partner network architecture contracts', () => {
     expect(route).toContain("status: 'ACTIVE'");
     expect(route).toContain('clinicBranchId: null');
     expect(route).toContain('partnerWorkLocation');
-    expect(route).toContain('partnerWorkLocationService');
+    expect(route).toContain('services: {');
+    expect(route).toContain('where: { isActive: true }');
+    expect(route).toContain('diagnosticStudy: { select:');
+    expect(route).toContain('laboratoryTest: { select:');
+    expect(route).toContain('dentalLabService: { select:');
+    expect(route).toContain("mapping.vertical !== 'DENTAL_LAB_SERVICE'");
     expect(route).toContain("publicationStatus !== 'VERIFIED'");
     expect(route).toContain("hostApprovalStatus !== 'APPROVED'");
     expect(route).toContain("mapping.vertical !== 'DIAGNOSTIC_STUDY'");

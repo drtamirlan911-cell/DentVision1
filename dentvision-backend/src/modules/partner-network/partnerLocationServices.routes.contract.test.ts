@@ -39,9 +39,14 @@ describe('partner location service availability contracts', () => {
     const route = routes.slice(start, end);
     expect(route).toContain("authorizeLocationOwner(req.user!.id, String(req.params.id), 'staff.read')");
     expect(route).toContain('partnerServiceCatalog(access.location.organization)');
-    expect(route).toContain("where: { centerId: organization.originalId, active: true }");
-    expect(route).toContain("where: { labId: organization.originalId, active: true }");
-    expect(route).toContain('partnerWorkLocationService.findMany');
+    expect(route).toContain('prisma.partnerWorkLocationService.findMany');
+    expect(route).toContain('where: { locationId: access.location.id, isActive: true }');
+    expect(route).toContain('mapping.vertical +');
+    const catalogStart = routes.indexOf('async function partnerServiceCatalog');
+    const catalogEnd = routes.indexOf('function publicLocationProjection', catalogStart);
+    const catalog = routes.slice(catalogStart, catalogEnd);
+    expect(catalog).toContain("where: { centerId: organization.originalId, active: true }");
+    expect(catalog).toContain("where: { labId: organization.originalId, active: true }");
   });
 
   it('validates vertical and source service ownership before replacing location availability', () => {
@@ -67,6 +72,8 @@ describe('partner location service availability contracts', () => {
     expect(route).toContain('diagnosticStudy: { name: { contains: serviceName');
     expect(route).toContain('laboratoryTest: { name: { contains: serviceName');
     expect(route).toContain('dentalLabService: { name: { contains: serviceName');
-    expect(route).toContain('services: (location.services || []).map(publicServiceProjection).filter(Boolean)');
+    expect(route).toContain('services: {');
+    expect(route).toContain('where: { isActive: true }');
+    expect(routes).toContain('services: (location.services || []).map(publicServiceProjection).filter(Boolean)');
   });
 });

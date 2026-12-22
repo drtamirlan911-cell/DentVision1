@@ -194,3 +194,79 @@ test('system map marks unmatched endpoints as review candidates rather than prov
     rmSync(repoRoot, { recursive: true, force: true });
   }
 });
+
+test('system map resolves tsconfig aliases and namespace exports while preserving dynamic mount prefixes', () => {
+  const tick = String.fromCharCode(96);
+  const dollar = String.fromCharCode(36);
+  const repoRoot = mkdtempSync(join(tmpdir(), 'dentvision-system-map-dynamic-mount-'));
+  try {
+    write(repoRoot, 'dentvision-backend/tsconfig.json', JSON.stringify({
+      compilerOptions: {
+        target: 'ES2022',
+        module: 'NodeNext',
+        moduleResolution: 'NodeNext',
+        baseUrl: '.',
+        paths: { '@/*': ['src/*'] },
+      },
+      include: ['src/**/*'],
+    }));
+    write(repoRoot, 'dentvision-backend/src/app.ts', [
+      "import express from 'express';",
+      "import * as routeModule from '@/routes/index.js';",
+      'const app = express();',
+      'const rootRouter = express.Router();',
+      'app.use(' + tick + '/api/' + dollar + '{process.env.TENANT_ID}' + tick + ', rootRouter);',
+      "rootRouter.use('/v1', routeModule.childRouter);",
+    ].join(String.fromCharCode(10)));
+    write(repoRoot, 'dentvision-backend/src/routes/index.ts', [
+      "export * from './child.routes.js';",
+    ].join(String.fromCharCode(10)));
+    write(repoRoot, 'dentvision-backend/src/routes/child.routes.ts', [
+      "import { Router } from 'express';",
+      'export const childRouter = Router();',
+      "childRouter.get('/health', () => undefined);",
+    ].join(String.fromCharCode(10)));
+    write(repoRoot, 'dentvision-backend/src/index.ts', '');
+    write(repoRoot, 'dentvision-backend/prisma/schema.prisma', 'model Patient { id String @id }');
+
+    const report = analyzeSystemMap({ repoRoot });
+    expect(report.mountedRouterCount).toBe(1);
+    expect(report.mountedRouteOccurrenceCount).toBe(1);
+    expect(report.dynamicServerRouteCount).toBe(1);
+    expect(report.staticClientMatchCount).toBe(0);
+    expect(report.routers[0].prefix).toBe('<dynamic>');
+    expect(report.routesWithoutClientContractMatch).toHaveLength(0);
+    expect(report.unmountedRouterCandidates).toHaveLength(0);
+    expect(report.analysisWarnings.some((warning) => warning.includes('Dynamic app.use mount'))).toBe(true);
+  } finally {
+    rmSync(repoRoot, { recursive: true, force: true });
+  }
+});
+
+test('system map resolves a const route prefix and treats middleware as middleware', () => {
+  const repoRoot = mkdtempSync(join(tmpdir(), 'dentvision-system-map-const-mount-'));
+  try {
+    write(repoRoot, 'dentvision-backend/src/app.ts', [
+      "import { Router } from 'express';",
+      "const API_PREFIX = '/api/v2';",
+      'const authMiddleware = (_req: unknown, _res: unknown, next: () => void) => next();',
+      'const app = { use: (..._args: unknown[]) => undefined };',
+      'const router = Router();',
+      'const middlewareRouter = Router();',
+      "router.get('/health', () => undefined);",
+      "middlewareRouter.get('/ready', () => undefined);",
+      'app.use(API_PREFIX, router);',
+      'app.use(authMiddleware, middlewareRouter);',
+    ].join(String.fromCharCode(10)));
+    write(repoRoot, 'dentvision-backend/src/index.ts', '');
+    write(repoRoot, 'dentvision-backend/prisma/schema.prisma', 'model Patient { id String @id }');
+
+    const report = analyzeSystemMap({ repoRoot });
+    expect(report.mountedRouterCount).toBe(2);
+    expect(report.routers.map((router) => router.prefix)).toEqual(['/api/v2', '/']);
+    expect(report.mountedRouteOccurrenceCount).toBe(2);
+    expect(report.dynamicServerRouteCount).toBe(0);
+  } finally {
+    rmSync(repoRoot, { recursive: true, force: true });
+  }
+});
