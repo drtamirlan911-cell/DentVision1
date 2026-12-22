@@ -27,6 +27,10 @@ test('export usage audit separates production, test-only, barrel and dynamic ref
       include: ['src'],
     }));
 
+    write(repoRoot, 'dentvision-backend/package.json', JSON.stringify({
+      scripts: { 'cron:one-off': 'tsx ./src/jobs/oneOff.ts' },
+    }));
+
     write(repoRoot, 'dentvision-backend/tsconfig.json', JSON.stringify({
       compilerOptions: {
         target: 'ES2022',
@@ -80,6 +84,7 @@ test('export usage audit separates production, test-only, barrel and dynamic ref
       'export const testedBackend = 2;',
     ].join('\n'));
     write(repoRoot, 'dentvision-backend/src/lib.test.ts', "import { testedBackend } from './lib.js'; void testedBackend;");
+    write(repoRoot, 'dentvision-backend/src/jobs/oneOff.ts', 'export function runOneOff(): void {}\\nexport function helperUsedOnlyByRuntimeReflection(): void {}');
 
     const report = analyzeExportUsage(repoRoot);
     const byName = new Map(report.findings.map((finding) => [finding.project + ':' + finding.name, finding.status]));
@@ -94,6 +99,8 @@ test('export usage audit separates production, test-only, barrel and dynamic ref
     assert.equal(byName.get('backend:usedBackend'), 'HAS_PRODUCTION_REFERENCE');
     assert.equal(byName.get('backend:testedBackend'), 'TEST_ONLY_REFERENCE');
     assert.equal(byName.get('backend:unusedBackend'), 'NO_STATIC_REFERENCE');
+    assert.equal(byName.get('backend:runOneOff'), 'ENTRYPOINT');
+    assert.equal(byName.get('backend:helperUsedOnlyByRuntimeReflection'), 'ENTRYPOINT');
 
     assert.deepEqual(
       report.deletionCandidates.map((candidate) => candidate.project + ':' + candidate.name).sort(),

@@ -133,9 +133,9 @@ From the CI generator run associated with the PR #372 candidate before the lates
 | Mounted routers | 73 |
 | Unique route declarations | 876 |
 | Mounted route occurrences | 894 |
-| Static client path matches | 318 |
-| Dynamic/template client path matches | 405 |
-| No static client path match | 171 |
+| Static client path matches | 373 |
+| Dynamic/template client path matches | 363 |
+| No static client path match | 158 |
 | Dynamic/unsupported server paths | 0 |
 | Prisma models | 192 |
 | Compiled role keys in \`ROLE_PERMISSIONS\` | 12 |

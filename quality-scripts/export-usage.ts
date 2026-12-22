@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, writeFileSync, type Dirent } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync, type Dirent } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as ts from 'typescript';
@@ -48,6 +48,7 @@ export interface ExportUsageReport {
 interface ProjectConfig {
   project: 'web' | 'backend';
   configPath: string;
+  packageJsonPath: string;
   sourceRoot: string;
 }
 
@@ -152,6 +153,41 @@ function isInside(node: ts.Node, ancestor: ts.Node): boolean {
 function isEntrypoint(filePath: string): boolean {
   const base = filePath.slice(filePath.lastIndexOf('/') + 1);
   return /^(index|main|app|server)\.[cm]?[jt]sx?$/i.test(base);
+}
+
+/**
+ * Files launched from package.json scripts are executable entrypoints even
+ * when their basename is not index/main/app/server (for example cron or CLI jobs).
+ */
+function collectPackageScriptEntrypoints(
+  repoRoot: string,
+  packageJsonPath: string,
+  sourceRoot: string,
+): { files: Set<string>; warning: string | null } {
+  const packageFile = join(repoRoot, packageJsonPath);
+  if (!existsSync(packageFile)) return { files: new Set(), warning: null };
+
+  let scripts: Record<string, unknown>;
+  try {
+    const packageJson = JSON.parse(readFileSync(packageFile, 'utf8')) as { scripts?: unknown };
+    scripts = packageJson.scripts && typeof packageJson.scripts === 'object' && !Array.isArray(packageJson.scripts)
+      ? packageJson.scripts as Record<string, unknown>
+      : {};
+  } catch {
+    return { files: new Set(), warning: 'Cannot parse ' + packageJsonPath + '; package-script entrypoints were not included.' };
+  }
+
+  const sourcePrefix = normalizedPath(sourceRoot) + '/';
+  const files = new Set<string>();
+  const sourcePathPattern = /(?:\.\/)?src\/[\w./-]+\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)\b/g;
+  for (const command of Object.values(scripts)) {
+    if (typeof command !== 'string') continue;
+    for (const match of command.matchAll(sourcePathPattern)) {
+      const target = normalizedPath(resolve(dirname(packageFile), match[0].replace(/^\.\//, '')));
+      if (target.startsWith(sourcePrefix) && existsSync(target)) files.add(target);
+    }
+  }
+  return { files, warning: null };
 }
 
 function globToRegExp(pattern: string): RegExp {
@@ -315,6 +351,8 @@ function analyseProject(
   const warnings: string[] = [];
   if (parsed.errors.length) warnings.push(config.project + ': tsconfig parse reported ' + parsed.errors.length + ' diagnostic(s).');
 
+  const packageScriptEntrypoints = collectPackageScriptEntrypoints(repoRoot, config.packageJsonPath, sourceRoot);
+  if (packageScriptEntrypoints.warning) warnings.push(config.project + ': ' + packageScriptEntrypoints.warning);
   const dynamicModules = collectDynamicModules(sourceFiles, projectFiles, parsed.options);
   const reexportedSymbols = collectReexportedSymbols(sourceFiles, checker, parsed.options);
   const records = new Map<ts.Symbol, ExportSymbolRecord>();
@@ -342,7 +380,8 @@ function analyseProject(
         declarations,
         reexported: reexportedSymbols.has(target),
         dynamicModule: dynamicModules.has(normalizedPath(source.fileName)),
-        entrypoint: isEntrypoint(normalizedPath(source.fileName)),
+        entrypoint: isEntrypoint(normalizedPath(source.fileName))
+          || packageScriptEntrypoints.files.has(normalizedPath(source.fileName)),
         productionReferences: 0,
         testReferences: 0,
       });
@@ -408,8 +447,8 @@ function analyseProject(
 
 export function analyzeExportUsage(repoRoot = REPO_ROOT): ExportUsageReport {
   const configs: ProjectConfig[] = [
-    { project: 'web', configPath: 'tsconfig.json', sourceRoot: 'src' },
-    { project: 'backend', configPath: 'dentvision-backend/tsconfig.json', sourceRoot: 'dentvision-backend/src' },
+    { project: 'web', configPath: 'tsconfig.json', packageJsonPath: 'package.json', sourceRoot: 'src' },
+    { project: 'backend', configPath: 'dentvision-backend/tsconfig.json', packageJsonPath: 'dentvision-backend/package.json', sourceRoot: 'dentvision-backend/src' },
   ];
   const results = configs.map((config) => analyseProject(resolve(repoRoot), config));
   const findings = results.flatMap((result) => result.findings)
@@ -469,12 +508,12 @@ export function renderExportUsageAudit(report: ExportUsageReport): string {
   lines.push('', '## Protected export categories', '');
   lines.push('- REEXPORTED: forwarded through a barrel or module re-export; treat as a public module boundary.');
   lines.push('- DYNAMIC_MODULE: the containing file is reached through a literal dynamic import or a recognized import.meta.glob pattern.');
-  lines.push('- ENTRYPOINT: the containing file is named index, main, app or server; exports remain protected pending runtime-entrypoint review.');
+  lines.push('- ENTRYPOINT: the containing file is named index, main, app or server, or is referenced by a package.json script; exports remain protected pending runtime-entrypoint review.');
   lines.push('- TEST_ONLY_REFERENCE: referenced by tests but not by production source; this is not proof that the symbol is dead.');
   lines.push('', '## Analysis boundaries', '');
   lines.push('- The analyzer uses TypeScript symbols, not identifier text matching, so aliases and same-name declarations in separate modules are distinguished.');
   lines.push('- It scans web and backend TS/TSX/JS/JSX source; Kotlin/Java Android code, generated clients and build-time code are not symbol-resolved here.');
-  lines.push('- Static identifier references, static module re-exports, literal dynamic imports and recognized import.meta.glob patterns are considered.');
+  lines.push('- Static identifier references, static module re-exports, literal dynamic imports, recognized import.meta.glob patterns and source files referenced by package.json scripts are considered.');
   lines.push('- String-based dependency injection, reflection, computed dynamic imports, external consumers and framework-specific registration can remain invisible.');
   lines.push('- Do not remove HTTP endpoints, webhooks, payments, OAuth callbacks, public partner APIs, migrations, scheduled jobs or support contracts based solely on this report.');
   lines.push('- The report is a conservative review queue; deletion still requires call-graph, test, runtime-traffic and external-contract checks.');
