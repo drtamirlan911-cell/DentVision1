@@ -51,6 +51,7 @@ test('export usage audit separates production, test-only, barrel and dynamic ref
       'export function used(): void {}',
       'export const unused = 1;',
       'export const testedOnly = 2;',
+      'export const localBarrelOnly = 3;',
       'export function usedThroughNamespace(): void {}',
     ].join('\n'));
     write(repoRoot, 'src/namespace-consumer.ts', [
@@ -63,6 +64,10 @@ test('export usage audit separates production, test-only, barrel and dynamic ref
     ].join('\n'));
     write(repoRoot, 'src/Page.tsx', 'export default function Page() { return null; }');
     write(repoRoot, 'src/index.ts', "export { published } from './public';");
+    write(repoRoot, 'src/local-barrel.ts', [
+      "import { localBarrelOnly } from './lib';",
+      'export { localBarrelOnly as publicLocalBarrelOnly };',
+    ].join('\n'));
     write(repoRoot, 'src/public.ts', "export const published = 'public';");
 
     write(repoRoot, 'dentvision-backend/src/main.ts', [
@@ -83,6 +88,7 @@ test('export usage audit separates production, test-only, barrel and dynamic ref
     assert.equal(byName.get('web:usedThroughNamespace'), 'HAS_PRODUCTION_REFERENCE');
     assert.equal(byName.get('web:testedOnly'), 'TEST_ONLY_REFERENCE');
     assert.equal(byName.get('web:published'), 'REEXPORTED');
+    assert.equal(byName.get('web:localBarrelOnly'), 'REEXPORTED');
     assert.equal(byName.get('web:default'), 'DYNAMIC_MODULE');
     assert.equal(byName.get('web:unused'), 'NO_STATIC_REFERENCE');
     assert.equal(byName.get('backend:usedBackend'), 'HAS_PRODUCTION_REFERENCE');
