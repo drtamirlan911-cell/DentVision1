@@ -79,7 +79,7 @@ This distinction prevents a reused router from being mistaken for either a new h
 
 ### 4. Client API contract matching
 
-The analyzer reads request call sites rather than collecting every string that happens to contain `/api`. It extracts the HTTP method and URL path from:
+The analyzer reads request call sites rather than collecting every string that happens to contain `/api`. It extracts the HTTP method and URL path from, and preserves each request's source file and line number so method mismatches can be traced to the exact callsite:
 
 - web `apiRequest` and `apiRequestOptional` calls;
 - direct `fetch`, method-style clients such as `api.get(...)`, and the supplier API wrapper;
