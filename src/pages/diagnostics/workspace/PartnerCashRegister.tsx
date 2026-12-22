@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/ds/Card';
 import { QueryError } from '@/components/ui/ds/QueryError';
 import { Skeleton } from '@/components/ui/ds/Skeleton';
 import * as api from '@/utils/api';
+import { formatKztMinor } from '@/lib/formatters';
 
 type PartnerKind = 'CENTER' | 'LAB';
 
@@ -42,16 +43,6 @@ interface CashRegisterData {
     totalPaidOperations: number;
     byMethod: Record<'cash' | 'card' | 'other', { count: number; amountMinor: string }>;
   };
-}
-
-function formatMinor(value: string | number | bigint | null | undefined): string {
-  let amount: bigint;
-  try { amount = BigInt(String(value ?? '0')); } catch { amount = 0n; }
-  const negative = amount < 0n;
-  const absolute = negative ? -amount : amount;
-  const whole = (absolute / 100n).toLocaleString('ru-RU');
-  const fraction = String(absolute % 100n).padStart(2, '0').replace(/0+$/, '');
-  return `${negative ? '-' : ''}${whole}${fraction ? `,${fraction}` : ''} ₸`;
 }
 
 function formatDate(value: string): string {
@@ -104,17 +95,17 @@ export function PartnerCashRegister({ kind, organizationId, cacheScope }: Props)
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Card padding="md">
           <div className="flex items-center gap-2 text-xs text-txt-muted"><ArrowDownUp size={15} /> Оплачено по операциям</div>
-          <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatMinor(reconciliation.expectedPaidMinor)}</p>
+          <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatKztMinor(reconciliation.expectedPaidMinor)}</p>
           <p className="mt-1 text-xs text-txt-muted">{reconciliation.totalPaidOperations.toLocaleString('ru-RU')} направлений</p>
         </Card>
         <Card padding="md">
           <div className="flex items-center gap-2 text-xs text-txt-muted"><Wallet size={15} /> Зафиксировано в кассе</div>
-          <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatMinor(reconciliation.recordedPaidMinor)}</p>
+          <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatKztMinor(reconciliation.recordedPaidMinor)}</p>
           <p className="mt-1 text-xs text-txt-muted">{reconciliation.totalPaymentRows.toLocaleString('ru-RU')} записей</p>
         </Card>
         <Card padding="md">
           <div className="flex items-center gap-2 text-xs text-txt-muted"><ReceiptText size={15} /> Разница сверки</div>
-          <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatMinor(reconciliation.differenceMinor)}</p>
+          <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatKztMinor(reconciliation.differenceMinor)}</p>
           <Badge variant={discrepancyCount === 0 && reconciliation.complete ? 'success' : 'warning'}>
             {discrepancyCount === 0 && reconciliation.complete ? 'Сверка совпала' : 'Есть расхождения'}
           </Badge>
@@ -128,7 +119,7 @@ export function PartnerCashRegister({ kind, organizationId, cacheScope }: Props)
               {method === 'cash' ? <Banknote size={15} /> : method === 'card' ? <CreditCard size={15} /> : <ReceiptText size={15} />}
               {METHOD_LABEL[method]}
             </div>
-            <p className="mt-2 text-lg font-semibold tabular-nums text-txt-primary">{formatMinor(reconciliation.byMethod[method].amountMinor)}</p>
+            <p className="mt-2 text-lg font-semibold tabular-nums text-txt-primary">{formatKztMinor(reconciliation.byMethod[method].amountMinor)}</p>
             <p className="mt-1 text-xs text-txt-muted">{reconciliation.byMethod[method].count} операций</p>
           </Card>
         ))}
@@ -174,7 +165,7 @@ export function PartnerCashRegister({ kind, organizationId, cacheScope }: Props)
                   <p className="mt-0.5 text-xs text-txt-muted">{formatDate(record.createdAt)}</p>
                 </div>
                 <Badge variant="outline">{METHOD_LABEL[record.method]}</Badge>
-                <p className="text-sm font-semibold tabular-nums text-txt-primary sm:text-right">{formatMinor(record.amountMinor)}</p>
+                <p className="text-sm font-semibold tabular-nums text-txt-primary sm:text-right">{formatKztMinor(record.amountMinor)}</p>
               </div>
             ))}
           </div>
