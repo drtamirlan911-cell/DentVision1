@@ -797,7 +797,7 @@ function routeClientMatch(
 
   const pathMatches = clients.flatMap((client) => {
     const compatibility = routePathCompatibility(route.path, client.path, client.dynamic);
-    return compatibility.matches ? [{ ...client, dynamic: compatibility.dynamic }] : [];
+    return compatibility.matches ? [{ ...client, pathMatchDynamic: compatibility.dynamic }] : [];
   });
   if (!pathMatches.length) return { status: 'NO_CLIENT_CONTRACT_MATCH', methods: [], files: [] };
 
@@ -837,7 +837,7 @@ function routeClientMatch(
   });
 
   if (matching.length) {
-    const staticMatch = matching.some((client) => !client.dynamic);
+    const staticMatch = matching.some((client) => !client.pathMatchDynamic);
     return {
       status: staticMatch ? 'STATIC_METHOD_MATCH' : 'DYNAMIC_METHOD_MATCH',
       methods: [...new Set(matching.map((client) => client.method))].sort(),
