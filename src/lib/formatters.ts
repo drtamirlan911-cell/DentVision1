@@ -59,8 +59,8 @@ export function formatKztMinor(value: string | number | bigint | null | undefine
 
 /** Formats a decimal amount already expressed in tenge, not tiyn. */
 export function formatKztAmount(value: string | number | null | undefined): string {
-  const normalized = String(value ?? '').trim().replace(/\\s+/g, '').replace(',', '.');
-  const match = /^(-?)(\\d+)(?:\\.(\\d{1,2}))?$/.exec(normalized);
+  const normalized = String(value ?? '').trim().replace(/\s+/g, '').replace(',', '.');
+  const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(normalized);
   if (!match) return '—';
 
   try {
