@@ -5,6 +5,7 @@ import { AlertTriangle, CalendarClock, RefreshCw, RotateCcw, ShieldCheck } from 
 import { Badge } from '@/components/ui/ds/Badge';
 import { Button } from '@/components/ui/ds/Button';
 import { Card } from '@/components/ui/ds/Card';
+import { formatKztMinor } from '@/lib/formatters';
 
 interface FinancePeriod {
   from?: string;
@@ -84,16 +85,6 @@ function unwrap<T>(value: unknown): T {
     return (value as { data: T }).data;
   }
   return value as T;
-}
-
-function formatMinor(value: string | number | bigint | null | undefined): string {
-  let minor: bigint;
-  try { minor = BigInt(String(value ?? '0')); } catch { minor = 0n; }
-  const negative = minor < 0n;
-  const absolute = negative ? -minor : minor;
-  const whole = (absolute / 100n).toLocaleString('ru-RU');
-  const fraction = String(absolute % 100n).padStart(2, '0').replace(/0+$/, '');
-  return `${negative ? '-' : ''}${whole}${fraction ? `,${fraction}` : ''} ₸`;
 }
 
 function monthBounds(offset: number): { from: string; to: string } {
@@ -266,10 +257,10 @@ export function PartnerFinanceControls({
                 {branchRows.map((row) => (
                   <tr key={row.branchId ?? '__unassigned__'}>
                     <td className="px-3 py-2 text-txt-primary">{row.branchId ?? 'Без филиала'}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-txt-primary">{formatMinor(row.grossMinor)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-txt-primary">{formatMinor(row.refundMinor)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-txt-primary">{formatMinor(BigInt(row.commissionMinor) - BigInt(row.commissionReversedMinor ?? '0'))}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-txt-primary">{formatMinor(BigInt(row.partnerNetMinor) - BigInt(row.partnerNetReversedMinor ?? '0'))}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-txt-primary">{formatKztMinor(row.grossMinor)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-txt-primary">{formatKztMinor(row.refundMinor)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-txt-primary">{formatKztMinor(BigInt(row.commissionMinor) - BigInt(row.commissionReversedMinor ?? '0'))}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-txt-primary">{formatKztMinor(BigInt(row.partnerNetMinor) - BigInt(row.partnerNetReversedMinor ?? '0'))}</td>
                   </tr>
                 ))}
               </tbody>
@@ -288,7 +279,7 @@ export function PartnerFinanceControls({
                   <p className="font-medium text-txt-primary">{record.type}</p>
                   <p className="truncate text-txt-muted">{record.operationId || record.id} · {new Date(record.createdAt).toLocaleString('ru-RU')}</p>
                 </div>
-                <span className="font-semibold tabular-nums text-txt-primary">{formatMinor(record.amountMinor)}</span>
+                <span className="font-semibold tabular-nums text-txt-primary">{formatKztMinor(record.amountMinor)}</span>
               </div>
             ))}
             {ledger?.records?.length === 0 && <p className="py-3 text-xs text-txt-muted">За выбранный период операций нет.</p>}
@@ -351,10 +342,10 @@ export function PartnerFinanceControls({
               <p className="mt-1 text-txt-muted">Хеш: {close.snapshotHash.slice(0, 16)}…</p>
             </div>
             <div className="min-w-[190px] text-right">
-              <p className="font-semibold text-txt-primary">Оборот {formatMinor(close.grossMinor)}</p>
-              <p className="mt-1 text-txt-muted">Выплачено: {formatMinor(close.payoutMinor)}</p>
-              <p className="text-txt-muted">В резерве: {formatMinor(close.reservedPayoutMinor ?? '0')}</p>
-              <p className="text-txt-muted">Свободно: {formatMinor(BigInt(close.partnerNetMinor) - BigInt(close.payoutMinor) - BigInt(close.reservedPayoutMinor ?? '0'))}</p>
+              <p className="font-semibold text-txt-primary">Оборот {formatKztMinor(close.grossMinor)}</p>
+              <p className="mt-1 text-txt-muted">Выплачено: {formatKztMinor(close.payoutMinor)}</p>
+              <p className="text-txt-muted">В резерве: {formatKztMinor(close.reservedPayoutMinor ?? '0')}</p>
+              <p className="text-txt-muted">Свободно: {formatKztMinor(BigInt(close.partnerNetMinor) - BigInt(close.payoutMinor) - BigInt(close.reservedPayoutMinor ?? '0'))}</p>
               <Badge variant={close.hashValid === false || close.discrepancyCount > 0 ? 'error' : 'success'}>{close.hashValid === false ? 'Хеш не совпадает' : close.discrepancyCount > 0 ? 'Расхождения' : 'Целостность подтверждена'}</Badge>
             </div>
           </div>
