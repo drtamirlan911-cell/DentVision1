@@ -1,7 +1,8 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useRef, useId } from 'react'
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import { cn } from '@/lib/utils'
 import { X } from 'lucide-react'
+import { useDialogAccessibility } from './useDialogAccessibility'
 
 interface DrawerProps {
   open: boolean
@@ -29,20 +30,9 @@ const sideVariants = {
 function Drawer({ open, onClose, title, children, side = 'right', width = 320, className }: DrawerProps) {
   const contentRef = useRef<HTMLDivElement>(null)
   const overlayRef = useRef<HTMLDivElement>(null)
+  const titleId = useId()
   const prefersReducedMotion = useReducedMotion()
-
-  useEffect(() => {
-    if (!open) return
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', handleEsc)
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.removeEventListener('keydown', handleEsc)
-      document.body.style.overflow = ''
-    }
-  }, [open, onClose])
+  useDialogAccessibility({ open, onClose, contentRef })
 
   return (
     <AnimatePresence>
@@ -61,9 +51,11 @@ function Drawer({ open, onClose, title, children, side = 'right', width = 320, c
           />
           <motion.div
             ref={contentRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
-            aria-label={title || 'Панель'}
+            aria-label={title ? undefined : 'Панель'}
+            aria-labelledby={title ? titleId : undefined}
             initial={prefersReducedMotion ? false : sideVariants[side].initial}
             animate={sideVariants[side].animate}
             exit={prefersReducedMotion ? { opacity: 0 } : sideVariants[side].exit}
@@ -76,18 +68,17 @@ function Drawer({ open, onClose, title, children, side = 'right', width = 320, c
               className
             )}
           >
-            {title && (
-              <div className="flex items-center justify-between px-4 h-14 border-b border-bdr-subtle flex-shrink-0">
-                <h2 className="text-sm font-semibold text-txt-primary">{title}</h2>
-                <button
-                  onClick={onClose}
-                  aria-label="Закрыть"
-                  className="rounded-lg p-1.5 text-txt-muted hover:text-txt-primary hover:bg-surface-raised-hover transition-colors"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-            )}
+            <div className="flex min-h-14 items-center justify-between gap-3 border-b border-bdr-subtle px-4 py-2 flex-shrink-0">
+              {title ? <h2 id={titleId} className="min-w-0 text-sm font-semibold text-txt-primary">{title}</h2> : <span />}
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Закрыть"
+                className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-txt-muted hover:text-txt-primary hover:bg-surface-raised-hover transition-colors"
+              >
+                <X size={18} />
+              </button>
+            </div>
             <div className="flex-1 overflow-y-auto">
               {children}
             </div>

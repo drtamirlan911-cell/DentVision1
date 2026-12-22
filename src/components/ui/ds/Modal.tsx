@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useCallback, useId } from 'react'
+import React, { useRef, useCallback, useId } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { cn } from '@/lib/utils'
 import { X } from 'lucide-react'
+import { useDialogAccessibility } from './useDialogAccessibility'
 
 interface ModalProps {
   open: boolean
@@ -25,75 +26,10 @@ const sizeMap = {
 function Modal({ open, onClose, title, description, children, size = 'md', className }: ModalProps) {
   const overlayRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
-  const previousFocusRef = useRef<HTMLElement | null>(null)
-  const previousOverflowRef = useRef('')
   const titleId = useId()
   const descriptionId = useId()
   const prefersReducedMotion = useReducedMotion()
-  const onCloseRef = useRef(onClose)
-
-  useEffect(() => {
-    onCloseRef.current = onClose
-  }, [onClose])
-
-  useEffect(() => {
-    if (!open) return
-    previousFocusRef.current = document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null
-    previousOverflowRef.current = document.body.style.overflow
-
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCloseRef.current()
-    }
-    document.addEventListener('keydown', handleEsc)
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.removeEventListener('keydown', handleEsc)
-      document.body.style.overflow = previousOverflowRef.current
-      const previousFocus = previousFocusRef.current
-      previousFocusRef.current = null
-      if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true })
-    }
-  }, [open])
-
-  useEffect(() => {
-    if (!open) return
-    const content = contentRef.current
-    if (!content) return
-
-    const focusable = Array.from(content.querySelectorAll<HTMLElement>(
-      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-    )).filter((element) => (
-      !element.hasAttribute('disabled')
-      && element.getAttribute('aria-hidden') !== 'true'
-      && element.tabIndex >= 0
-    ))
-    const first = focusable[0]
-    const last = focusable[focusable.length - 1]
-
-    if (first) first.focus()
-    else content.focus()
-
-    const handleTab = (e: KeyboardEvent) => {
-      if (e.key !== 'Tab') return
-      if (!first || !last) {
-        e.preventDefault()
-        content.focus()
-        return
-      }
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault()
-        last.focus()
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault()
-        first.focus()
-      }
-    }
-
-    document.addEventListener('keydown', handleTab)
-    return () => document.removeEventListener('keydown', handleTab)
-  }, [open])
+  useDialogAccessibility({ open, onClose, contentRef })
 
   return createPortal(
     <AnimatePresence>

@@ -291,4 +291,22 @@ describe('web design system contracts', () => {
     expect(sidebar).toContain('<Tooltip key={item.id} content={item.label} side="right"')
   })
 
+
+  it('uses the same focus and scroll contract for modal, drawer and bottom sheet', () => {
+    const hook = read('src/components/ui/ds/useDialogAccessibility.ts')
+    const modal = read('src/components/ui/ds/Modal.tsx')
+    const drawer = read('src/components/ui/ds/Drawer.tsx')
+    const bottomSheet = read('src/components/ui/ds/BottomSheet.tsx')
+
+    for (const source of [modal, drawer, bottomSheet]) {
+      expect(source).toContain('useDialogAccessibility({ open, onClose, contentRef })')
+    }
+    expect(hook).toContain("event.key === 'Escape'")
+    expect(hook).toContain("event.key !== 'Tab'")
+    expect(hook).toContain("document.body.style.overflow = 'hidden'")
+    expect(hook).toContain('previousFocus.focus({ preventScroll: true })')
+    expect(drawer).toContain('aria-modal="true"')
+    expect(bottomSheet).toContain('aria-modal="true"')
+  })
+
 })
