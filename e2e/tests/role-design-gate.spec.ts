@@ -1707,10 +1707,31 @@ test.describe('Specialist partner workspace role acceptance', () => {
         await expect(sidebar, role.id + ': mobile cabinet drawer did not open').toHaveAttribute('data-mobile-open', 'true');
         await expect(sidebar, role.id + ': mobile cabinet drawer must be announced as a dialog').toHaveAttribute('role', 'dialog');
       }
-      const sidebarText = await sidebar.innerText();
-      expect(sidebarText, role.id + ': role-specific primary work is missing').toContain(role.primarySidebarLabel);
-      for (const forbidden of role.forbiddenSidebarLabels || []) {
-        expect(sidebarText, role.id + ': forbidden sidebar action visible: ' + forbidden).not.toContain(forbidden);
+      const compactTablet = info.project.name.startsWith('role-tablet-');
+      if (compactTablet) {
+        // The tablet rail intentionally renders icon-only links to protect workspace
+        // width. Verify their accessible names, active state and discoverability
+        // tooltip instead of expecting hidden text in innerText.
+        const accessibleSidebarText = await sidebar.locator('a').evaluateAll((links) =>
+          links.map((link) => [
+            link.getAttribute('aria-label') || '',
+            link.getAttribute('data-tooltip') || '',
+          ].join(' ')).join('\n'),
+        );
+        const primaryLink = sidebar.getByRole('link', { name: role.primarySidebarLabel, exact: true });
+        expect(accessibleSidebarText, role.id + ': role-specific primary work is missing').toContain(role.primarySidebarLabel);
+        await expect(primaryLink, role.id + ': role-specific primary destination is not visible').toBeVisible();
+        await expect(primaryLink, role.id + ': collapsed destination lacks an accessible tooltip label').toHaveAttribute('data-tooltip', role.primarySidebarLabel);
+        await expect(primaryLink, role.id + ': primary destination is not marked active').toHaveAttribute('aria-current', 'page');
+        for (const forbidden of role.forbiddenSidebarLabels || []) {
+          expect(accessibleSidebarText, role.id + ': forbidden sidebar action visible: ' + forbidden).not.toContain(forbidden);
+        }
+      } else {
+        const sidebarText = await sidebar.innerText();
+        expect(sidebarText, role.id + ': role-specific primary work is missing').toContain(role.primarySidebarLabel);
+        for (const forbidden of role.forbiddenSidebarLabels || []) {
+          expect(sidebarText, role.id + ': forbidden sidebar action visible: ' + forbidden).not.toContain(forbidden);
+        }
       }
 
       if (compactMobile) {

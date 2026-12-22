@@ -235,4 +235,18 @@ describe('web design system contracts', () => {
     expect(composer).not.toContain('text-txt-ghost/40')
   })
 
+
+  it('keeps collapsed tablet destinations discoverable without widening the rail', () => {
+    const sidebar = read('src/layouts/EcosystemSidebar.tsx')
+    const css = read('src/styles/global.css')
+    const roleGate = read('e2e/tests/role-design-gate.spec.ts')
+
+    expect(sidebar).toContain('data-tooltip={collapsed && !isMobile ? item.label : undefined}')
+    expect(sidebar).toContain("'dv-sidebar-tooltip justify-center px-2'")
+    expect(css).toContain('.dv-sidebar-tooltip:hover::after')
+    expect(css).toContain('.dv-sidebar-tooltip:focus-visible::after')
+    expect(roleGate).toContain("info.project.name.startsWith('role-tablet-')")
+    expect(roleGate).toContain("toHaveAttribute('aria-current', 'page')")
+  })
+
 })
