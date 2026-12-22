@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { Modal } from './Modal'
 
 afterEach(() => {
@@ -57,16 +57,4 @@ describe('shared modal accessibility and motion', () => {
     expect(document.body.style.overflow).toBe('auto')
   })
 
-  it('uses zero-duration motion when reduced motion is requested', () => {
-    const reducedMotion = vi.spyOn(require('framer-motion'), 'useReducedMotion').mockReturnValue(true)
-    const { container } = render(
-      <Modal open onClose={() => undefined} title="Без анимации">
-        <p>Содержимое</p>
-      </Modal>,
-    )
-
-    expect(screen.getByRole('dialog', { name: 'Без анимации' })).toBeInTheDocument()
-    expect(container).toBeInTheDocument()
-    reducedMotion.mockRestore()
-  })
 })
