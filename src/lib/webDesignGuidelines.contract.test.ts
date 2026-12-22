@@ -249,4 +249,20 @@ describe('web design system contracts', () => {
     expect(roleGate).toContain("toHaveAttribute('aria-current', 'page')")
   })
 
+
+  it('honours reduced motion in every shared overlay and disclosure primitive', () => {
+    const drawer = read('src/components/ui/ds/Drawer.tsx')
+    const bottomSheet = read('src/components/ui/ds/BottomSheet.tsx')
+    const popover = read('src/components/ui/ds/Popover.tsx')
+    const dropdown = read('src/components/ui/ds/Dropdown.tsx')
+    const tooltip = read('src/components/ui/ds/Tooltip.tsx')
+    const accordion = read('src/components/ui/ds/Accordion.tsx')
+
+    for (const component of [drawer, bottomSheet, popover, dropdown, tooltip, accordion]) {
+      expect(component).toContain('useReducedMotion')
+      expect(component).toContain('prefersReducedMotion ? { duration: 0 }')
+    }
+    expect(bottomSheet).toContain('whileTap={prefersReducedMotion ? undefined')
+  })
+
 })

@@ -2,7 +2,7 @@
 // DDS Dropdown — custom dropdown menu with Framer Motion
 // ═══════════════════════════════════════════════════════════════
 import React, { useState, useRef, useEffect, createContext, useContext } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import { cn } from '@/lib/utils'
 
 interface DropdownContextValue {
@@ -67,6 +67,7 @@ interface ContentProps {
 
 function Content({ children, align = 'end', className, width }: ContentProps) {
   const { open } = useContext(DropdownContext)
+  const prefersReducedMotion = useReducedMotion()
 
   const alignClass = align === 'start'
     ? 'left-0 origin-top-left'
@@ -78,10 +79,10 @@ function Content({ children, align = 'end', className, width }: ContentProps) {
     <AnimatePresence>
       {open && (
         <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: -4 }}
+          initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.95, y: -4 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: -4 }}
-          transition={{ duration: 0.15, ease: 'easeOut' }}
+          exit={{ opacity: 0 }}
+          transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.15, ease: 'easeOut' }}
           className={cn(
             'absolute top-full mt-1.5 z-50 min-w-[180px] rounded-xl border border-bdr-subtle',
             'bg-surface-raised shadow-elev-3 overflow-hidden',

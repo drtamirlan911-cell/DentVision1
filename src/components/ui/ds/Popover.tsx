@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, createContext, useContext } from 'react'
 import { cn } from '@/lib/utils'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 
 interface PopoverContextValue {
   isOpen: boolean
@@ -77,6 +77,7 @@ interface PopoverContentProps {
 
 function PopoverContent({ children, align = 'end', className, width = 'auto' }: PopoverContentProps) {
   const ctx = useContext(PopoverContext)
+  const prefersReducedMotion = useReducedMotion()
   if (!ctx) throw new Error('PopoverContent must be used within Popover')
 
   const widthClass = width === 'trigger' ? 'w-full' : width === 'auto' ? '' : `w-[${width}px]`
@@ -91,10 +92,10 @@ function PopoverContent({ children, align = 'end', className, width = 'auto' }: 
     <AnimatePresence>
       {ctx.isOpen && (
         <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: -4 }}
+          initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.95, y: -4 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: -4 }}
-          transition={{ duration: 0.15, ease: 'easeOut' }}
+          exit={{ opacity: 0 }}
+          transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.15, ease: 'easeOut' }}
           className={cn(
             'absolute top-full mt-1.5 z-50 rounded-xl border border-bdr-subtle bg-surface-raised shadow-elev-2 overflow-hidden',
             alignClass,

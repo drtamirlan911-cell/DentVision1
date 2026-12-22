@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import { cn } from '@/lib/utils'
 import { X } from 'lucide-react'
 
@@ -29,6 +29,7 @@ const sideVariants = {
 function Drawer({ open, onClose, title, children, side = 'right', width = 320, className }: DrawerProps) {
   const contentRef = useRef<HTMLDivElement>(null)
   const overlayRef = useRef<HTMLDivElement>(null)
+  const prefersReducedMotion = useReducedMotion()
 
   useEffect(() => {
     if (!open) return
@@ -49,10 +50,10 @@ function Drawer({ open, onClose, title, children, side = 'right', width = 320, c
         <>
           <motion.div
             ref={overlayRef}
-            initial={{ opacity: 0 }}
+            initial={prefersReducedMotion ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
+            transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.2 }}
             className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm"
             onClick={(e) => {
               if (e.target === overlayRef.current) onClose()
@@ -63,10 +64,10 @@ function Drawer({ open, onClose, title, children, side = 'right', width = 320, c
             role="dialog"
             aria-modal="true"
             aria-label={title || 'Панель'}
-            initial={sideVariants[side].initial}
+            initial={prefersReducedMotion ? false : sideVariants[side].initial}
             animate={sideVariants[side].animate}
-            exit={sideVariants[side].exit}
-            transition={{ type: 'spring', stiffness: 350, damping: 30 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : sideVariants[side].exit}
+            transition={prefersReducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 350, damping: 30 }}
             style={{ width, maxWidth: '90vw' }}
             className={cn(
               'fixed top-0 bottom-0 z-50 flex flex-col',

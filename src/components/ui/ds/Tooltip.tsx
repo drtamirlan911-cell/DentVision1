@@ -2,7 +2,7 @@
 // DDS Tooltip — hover/focus tooltip with Radix-style positioning
 // ═══════════════════════════════════════════════════════════════
 import React, { useState, useRef, useEffect } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import { cn } from '@/lib/utils'
 
 type TooltipSide = 'top' | 'bottom' | 'left' | 'right'
@@ -55,6 +55,7 @@ export function Tooltip({ children, content, side = 'top', delay = 300, classNam
   const [pos, setPos] = useState({ top: 0, left: 0 })
   const triggerRef = useRef<HTMLDivElement>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout>>()
+  const prefersReducedMotion = useReducedMotion()
 
   const show = () => {
     timerRef.current = setTimeout(() => {
@@ -91,10 +92,10 @@ export function Tooltip({ children, content, side = 'top', delay = 300, classNam
       <AnimatePresence>
         {open && (
           <motion.div
-            initial={getInitial(side)}
+            initial={prefersReducedMotion ? false : getInitial(side)}
             animate={{ opacity: 1, x: 0, y: 0 }}
-            exit={{ ...getInitial(side) }}
-            transition={{ duration: 0.15 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : getInitial(side)}
+            transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.15 }}
             className={cn(
               'fixed z-[9999] px-2.5 py-1.5 rounded-lg text-xs font-medium',
               'bg-surface-raised border border-bdr-subtle text-txt-primary shadow-elev-2 pointer-events-none',

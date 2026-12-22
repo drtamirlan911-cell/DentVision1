@@ -1,7 +1,7 @@
 import React, { useState, createContext, useContext } from 'react'
 import { cn } from '@/lib/utils'
 import { ChevronDown } from 'lucide-react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 
 interface AccordionContextValue {
   expanded: Set<string>
@@ -65,6 +65,7 @@ function AccordionTrigger({ id, children, className }: AccordionTriggerProps) {
   const ctx = useContext(AccordionContext)
   if (!ctx) throw new Error('AccordionTrigger must be used within Accordion')
   const isOpen = ctx.expanded.has(id)
+  const prefersReducedMotion = useReducedMotion()
 
   return (
     <button
@@ -77,7 +78,7 @@ function AccordionTrigger({ id, children, className }: AccordionTriggerProps) {
       {children}
       <motion.span
         animate={{ rotate: isOpen ? 180 : 0 }}
-        transition={{ duration: 0.2 }}
+        transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.2 }}
         className="text-txt-muted shrink-0"
       >
         <ChevronDown size={16} />
@@ -96,15 +97,16 @@ function AccordionContent({ id, children, className }: AccordionContentProps) {
   const ctx = useContext(AccordionContext)
   if (!ctx) throw new Error('AccordionContent must be used within Accordion')
   const isOpen = ctx.expanded.has(id)
+  const prefersReducedMotion = useReducedMotion()
 
   return (
     <AnimatePresence initial={false}>
       {isOpen && (
         <motion.div
-          initial={{ height: 0, opacity: 0 }}
+          initial={prefersReducedMotion ? false : { height: 0, opacity: 0 }}
           animate={{ height: 'auto', opacity: 1 }}
-          exit={{ height: 0, opacity: 0 }}
-          transition={{ duration: 0.2, ease: 'easeInOut' }}
+          exit={prefersReducedMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+          transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeInOut' }}
           className="overflow-hidden"
         >
           <div className={cn('px-4 pb-3 text-sm text-txt-secondary', className)}>
