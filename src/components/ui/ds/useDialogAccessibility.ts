@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react'
 
 type DialogContentRef = { current: HTMLElement | null }
 
+const activeDialogStack: symbol[] = []
+
 interface UseDialogAccessibilityOptions {
   open: boolean
   onClose: () => void
@@ -17,6 +19,7 @@ export function useDialogAccessibility({
   lockBodyScroll = true,
 }: UseDialogAccessibilityOptions) {
   const onCloseRef = useRef(onClose)
+  const dialogTokenRef = useRef(Symbol('dv-dialog'))
 
   useEffect(() => {
     onCloseRef.current = onClose
@@ -31,6 +34,7 @@ export function useDialogAccessibility({
       ? document.activeElement
       : null
     const previousOverflow = document.body.style.overflow
+    activeDialogStack.push(dialogTokenRef.current)
     if (lockBodyScroll) document.body.style.overflow = 'hidden'
 
     const focusable = Array.from(content.querySelectorAll<HTMLElement>(
@@ -48,6 +52,7 @@ export function useDialogAccessibility({
     else content.focus()
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (activeDialogStack[activeDialogStack.length - 1] !== dialogTokenRef.current) return
       if (event.key === 'Escape') {
         event.preventDefault()
         onCloseRef.current()
@@ -76,6 +81,8 @@ export function useDialogAccessibility({
     document.addEventListener('keydown', handleKeyDown)
     return () => {
       document.removeEventListener('keydown', handleKeyDown)
+      const stackIndex = activeDialogStack.lastIndexOf(dialogTokenRef.current)
+      if (stackIndex >= 0) activeDialogStack.splice(stackIndex, 1)
       if (lockBodyScroll) document.body.style.overflow = previousOverflow
       if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true })
     }

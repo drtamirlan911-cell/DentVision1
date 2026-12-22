@@ -84,4 +84,37 @@ describe('shared modal accessibility and motion', () => {
     expect(update).toHaveFocus()
   })
 
+
+  it('closes only the topmost nested dialog on Escape', async () => {
+    function Harness() {
+      const [outerOpen, setOuterOpen] = useState(false)
+      const [innerOpen, setInnerOpen] = useState(false)
+      return (
+        <>
+          <button onClick={() => setOuterOpen(true)}>Открыть внешнее окно</button>
+          <Modal open={outerOpen} onClose={() => setOuterOpen(false)} title="Внешнее окно">
+            <button onClick={() => setInnerOpen(true)}>Открыть внутреннее окно</button>
+            <Modal open={innerOpen} onClose={() => setInnerOpen(false)} title="Внутреннее окно">
+              <button>Действие внутри</button>
+            </Modal>
+          </Modal>
+        </>
+      )
+    }
+
+    render(<Harness />)
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть внешнее окно' }))
+    const openInner = screen.getByRole('button', { name: 'Открыть внутреннее окно' })
+    fireEvent.click(openInner)
+
+    expect(screen.getByRole('dialog', { name: 'Внутреннее окно' })).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Внутреннее окно' })).not.toBeInTheDocument())
+
+    expect(screen.getByRole('dialog', { name: 'Внешнее окно' })).toBeInTheDocument()
+    expect(openInner).toHaveFocus()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
 })
