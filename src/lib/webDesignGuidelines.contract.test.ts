@@ -199,4 +199,20 @@ describe('web design system contracts', () => {
     expect(mobileGate).toContain("document.querySelector('[data-testid=\"bottom-navigation\"]')")
   })
 
+
+  it('keeps finance summary loading, error and reduced-motion states explicit', () => {
+    const strip = read('src/components/crm/finance/FinancePnLStrip.tsx')
+    const cashier = read('src/pages/crm/Cashier.tsx')
+    const mobileGate = read('e2e/tests/mobile-design-gate.spec.ts')
+
+    expect(strip).toContain('data-testid="finance-pnl-strip"')
+    expect(strip).toContain("data-loading={loading ? 'true' : 'false'}")
+    expect(strip).toContain("data-error={error ? 'true' : 'false'}")
+    expect(strip).toContain("error ? '—' : money(revenue)")
+    expect(strip).toContain('const prefersReducedMotion = useReducedMotion()')
+    expect(cashier).toContain('setFinanceReportError(true)')
+    expect(cashier).toContain('Повторить')
+    expect(mobileGate).toContain("getByTestId('finance-pnl-strip')).toHaveAttribute('data-loading', 'false'")
+  })
+
 })

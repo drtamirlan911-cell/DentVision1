@@ -106,6 +106,10 @@ async function waitForVisualReady(page: Page, route: string) {
   if (route === '/ai') {
     await expect(page.getByTestId('ai-workspace')).toHaveAttribute('data-briefing-ready', 'true', { timeout: 20000 });
   }
+  if (new URL(route, BASE_URL).pathname === '/crm/cashier') {
+    await expect(page.getByTestId('finance-pnl-strip')).toHaveAttribute('data-loading', 'false', { timeout: 25000 });
+    await expect(page.getByTestId('finance-pnl-strip')).toHaveAttribute('data-error', 'false', { timeout: 5000 });
+  }
 
   const selector = routeReadySelector(route);
   if (selector) {

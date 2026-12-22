@@ -34,6 +34,18 @@ describe('FinancePnLStrip loading state', () => {
     const region = container.firstElementChild
 
     expect(region).toHaveAttribute('aria-busy', 'false')
-    expect(region).not.toHaveAttribute('data-loading')
+    expect(region).toHaveAttribute('data-loading', 'false')
+    expect(region).toHaveAttribute('data-error', 'false')
   })
+
+  it('marks failed reports and avoids presenting missing totals as zero', () => {
+    const { container, getAllByText } = render(<FinancePnLStrip {...props} loading={false} error />)
+    const region = container.firstElementChild
+
+    expect(region).toHaveAttribute('data-loading', 'false')
+    expect(region).toHaveAttribute('data-error', 'true')
+    expect(region).toHaveAttribute('aria-busy', 'false')
+    expect(getAllByText('—')).toHaveLength(5)
+  })
+
 })

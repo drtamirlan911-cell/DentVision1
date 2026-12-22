@@ -141,7 +141,9 @@ export default function Cashier() {
   const [cashSettings, setCashSettings] = useState({ defaultMethod: 'QR-оплата', autoReceipt: true, reminders: true })
   const [searchUnpaid, setSearchUnpaid] = useState('')
   const [financeReport, setFinanceReport] = useState<any>(null)
-  const [reportLoading, setReportLoading] = useState(false)
+  const [reportLoading, setReportLoading] = useState(Boolean(clinicId) && !isCashierWorkspace)
+  const [financeReportError, setFinanceReportError] = useState(false)
+  const [reportRetry, setReportRetry] = useState(0)
   const [period, setPeriod] = useState<FinancePeriod>(() => buildPeriod('month'))
   const money = (value: number) => tg(value, clinic)
   const { currency } = getClinicCurrency(clinic)
@@ -167,26 +169,39 @@ export default function Cashier() {
   }, [activeTab, defaultTab, searchParams, setSearchParams, tabFromUrl, visibleTabs])
 
   useEffect(() => {
-    if (!clinic?.id) return
+    if (!clinic?.id) {
+      setFinanceReport(null)
+      setFinanceReportError(false)
+      setReportLoading(false)
+      return
+    }
+
     let cancelled = false
     if (isCashierWorkspace) {
       setFinanceReport(null)
+      setFinanceReportError(false)
       setReportLoading(false)
       return () => { cancelled = true }
     }
+
     ;(async () => {
       setReportLoading(true)
+      setFinanceReportError(false)
       try {
         const data = await api.getFinanceReport({ from: period.from, to: period.to })
         if (!cancelled) setFinanceReport(data)
       } catch {
-        if (!cancelled) setFinanceReport(null)
+        if (!cancelled) {
+          setFinanceReport(null)
+          setFinanceReportError(true)
+        }
       } finally {
         if (!cancelled) setReportLoading(false)
       }
     })()
+
     return () => { cancelled = true }
-  }, [clinic?.id, isCashierWorkspace, period.from, period.to])
+  }, [clinic?.id, isCashierWorkspace, period.from, period.to, reportRetry])
 
   useEffect(() => {
     const patientId = searchParams.get('patient')
@@ -532,9 +547,17 @@ export default function Cashier() {
           profit={pnlProfit}
           debts={debtBalance}
           loading={reportLoading}
+          error={financeReportError}
           showPayroll={!isAccountantWorkspace}
           showProfit={!isAccountantWorkspace}
         />
+      )}
+      {financeReportError && !isCashierWorkspace && (
+        <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-error/20 bg-error/5 px-4 py-3 text-sm">
+          <AlertTriangle size={16} className="shrink-0 text-error" />
+          <span className="min-w-0 flex-1 text-txt-secondary">Не удалось загрузить финансовую сводку. Повторите запрос или выберите другой период.</span>
+          <Button size="sm" variant="secondary" className="min-h-10" onClick={() => setReportRetry((attempt) => attempt + 1)}>Повторить</Button>
+        </div>
       )}
 
       {/* Cashier presets are intentionally hidden from the accountant workbench. */}
