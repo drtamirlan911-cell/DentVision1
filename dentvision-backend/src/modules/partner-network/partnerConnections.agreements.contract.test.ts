@@ -100,10 +100,10 @@ describe('partner commercial agreement route contracts', () => {
 
   it('executes advisory locks without asking Prisma to deserialize PostgreSQL void values', () => {
     const advisoryLockCount = (routes.match(/pg_advisory_xact_lock/g) || []).length;
-    const executeLockCount = (routes.match(/tx\\.\\$executeRawUnsafe\\(\\s*'SELECT pg_advisory_xact_lock/g) || []).length;
+    const executeLockCount = routes.split('tx.$executeRawUnsafe(').length - 1;
     expect(advisoryLockCount).toBeGreaterThan(0);
     expect(executeLockCount).toBe(advisoryLockCount);
-    expect(routes).not.toMatch(/tx\\.\\$queryRawUnsafe\\(\\s*'SELECT pg_advisory_xact_lock/);
+    expect(routes).not.toContain('tx.$queryRawUnsafe(');
   });
 
 });
