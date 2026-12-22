@@ -54,6 +54,38 @@ function Tabs({ tabs, active, onChange, className, size = 'md', variant = 'pill'
     }
   }, [tabs.length, wrap])
 
+  // Keep the route-selected tab visible when a page opens from a deep link
+  // or when active state changes outside a direct tab click.
+  useEffect(() => {
+    if (wrap) return
+    const container = scrollRef.current
+    if (!container) return
+
+    const maxScroll = Math.max(0, container.scrollWidth - container.clientWidth)
+    if (maxScroll <= 0) return
+
+    const selected = container.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')
+    if (!selected) return
+
+    const containerRect = container.getBoundingClientRect()
+    const selectedRect = selected.getBoundingClientRect()
+    const leftEdge = containerRect.left + (container.scrollLeft > 2 ? 28 : 0)
+    // The scroller reserves 28px on the right for its fade/scroll hint.
+    const rightEdge = containerRect.right - 28
+    let nextScroll = container.scrollLeft
+
+    if (selectedRect.left < leftEdge) {
+      nextScroll -= leftEdge - selectedRect.left + 8
+    } else if (selectedRect.right > rightEdge) {
+      nextScroll += selectedRect.right - rightEdge + 8
+    }
+
+    nextScroll = Math.min(maxScroll, Math.max(0, nextScroll))
+    if (Math.abs(nextScroll - container.scrollLeft) > 1) {
+      container.scrollLeft = nextScroll
+    }
+  }, [active, tabs.length, wrap])
+
   return (
     <div className={cn('relative min-w-0', className)}>
       <div
@@ -67,7 +99,7 @@ function Tabs({ tabs, active, onChange, className, size = 'md', variant = 'pill'
       >
         <div
           role="tablist"
-          aria-label={!wrap ? ariaLabel : undefined}
+          aria-label={ariaLabel}
           className={cn(
             wrap ? 'flex w-full min-w-0 flex-wrap items-center' : 'inline-flex min-w-max items-center',
             underline ? 'gap-0.5 sm:gap-1' : 'gap-1 rounded-xl bg-surface-2 p-1',

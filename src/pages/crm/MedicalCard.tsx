@@ -1,5 +1,5 @@
 ﻿import React, { useState, useMemo, useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useOutletContext, useSearchParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Stethoscope, User, Heart, AlertTriangle, Pill, FileText, Phone, Shield, Plus, Search, Edit3, Save, X, Activity, Droplets, ThermometerSun, Microscope, Building2, Image as ImageIcon, Users, UserMinus } from 'lucide-react';
@@ -93,19 +93,12 @@ export default function MedicalCard() {
   const [searchQuery, setSearchQuery] = useState('');
   const [editing, setEditing] = useState(false);
   const [activeSection, setActiveSection] = useState('personal');
-  const [ccHistory, setCcHistory] = useState<api.CrossClinicHistoryBlock[] | null>(null);
-  const [ccLoading, setCcLoading] = useState(false);
-
-  useEffect(() => {
-    if (!selectedPatientId || activeSection !== 'cross-clinic') return;
-    let cancelled = false;
-    setCcLoading(true);
-    api.getCrossClinicHistory(selectedPatientId)
-      .then((blocks) => { if (!cancelled) setCcHistory(blocks); })
-      .catch(() => { if (!cancelled) setCcHistory([]); })
-      .finally(() => { if (!cancelled) setCcLoading(false); });
-    return () => { cancelled = true; };
-  }, [selectedPatientId, activeSection]);
+  const crossClinicHistoryQuery = useQuery({
+    queryKey: ['patient-cross-clinic-history', clinic.id, selectedPatientId],
+    queryFn: () => api.getCrossClinicHistory(selectedPatientId as string),
+    enabled: Boolean(clinic.id && selectedPatientId && activeSection === 'cross-clinic'),
+    staleTime: 0,
+  });
   const [form, setForm] = useState<MedicalCardForm>({
     bloodType: '', allergies: '', chronicDiseases: '', medications: '',
     pastSurgeries: '', familyHistory: '', emergencyContact: '', emergencyPhone: '',
@@ -322,7 +315,7 @@ export default function MedicalCard() {
                 )}
 
                 {activeSection === 'team' && selectedPatientId && (
-                  <ResponsibleStaff patientId={selectedPatientId} staff={doctors} />
+                  <ResponsibleStaff clinicId={clinic.id} patientId={selectedPatientId} staff={doctors} />
                 )}
 
                 {activeSection === 'allergies' && (
@@ -422,17 +415,27 @@ export default function MedicalCard() {
                       по его личному согласию. Они не сливаются с картой этой клиники — любые записи
                       о лечении здесь ведутся отдельно, как обычно.
                     </p>
-                    {ccLoading ? (
-                      <p className="text-sm text-txt-ghost">Загрузка…</p>
-                    ) : !ccHistory || ccHistory.length === 0 ? (
+                    {crossClinicHistoryQuery.isPending ? (
+                      <div role="status" aria-live="polite" className="py-3 text-sm text-txt-muted">Загружаем историю из других клиник…</div>
+                    ) : crossClinicHistoryQuery.isError ? (
+                      <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning/5 p-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-txt-primary">Не удалось загрузить межклиническую историю</p>
+                          <p className="mt-1 text-xs text-txt-muted">Статус доступа и согласие пациента не изменялись. Повторите запрос.</p>
+                        </div>
+                        <Button size="sm" variant="secondary" className="min-h-10" loading={crossClinicHistoryQuery.isFetching} onClick={() => void crossClinicHistoryQuery.refetch()}>
+                          Повторить
+                        </Button>
+                      </div>
+                    ) : !crossClinicHistoryQuery.data || crossClinicHistoryQuery.data.length === 0 ? (
                       <EmptyState
                         icon={<Building2 size={28} />}
-                        title="Нет доступа к данным других клиник"
-                        description="На вкладке пациента нажмите «Запросить историю из других клиник» — доступ откроется после подтверждения пациентом в его личном кабинете."
+                        title="Нет доступной истории"
+                        description="Записи из других клиник появятся здесь при наличии истории и действующего согласия пациента."
                       />
                     ) : (
                       <div className="space-y-5">
-                        {ccHistory.map((block, i) => (
+                        {crossClinicHistoryQuery.data.map((block, i) => (
                           <div key={i} className="rounded-lg border border-bdr-subtle bg-surface-raised p-4">
                             <div className="flex items-center justify-between mb-3">
                               <span className="flex items-center gap-2 text-sm font-bold text-dv-gold">
@@ -603,34 +606,36 @@ const ASSIGNMENT_ROLE_LABELS: Record<string, string> = {
  * a second opinion, an assistant who should see the card, or someone who no
  * longer treats this patient.
  */
-function ResponsibleStaff({ patientId, staff }: { patientId: string; staff: UserType[] }) {
+function ResponsibleStaff({ clinicId, patientId, staff }: { clinicId: string; patientId: string; staff: UserType[] }) {
   const toast = useToast();
-  const [rows, setRows] = useState<api.PatientAssignment[] | null>(null);
+  const queryClient = useQueryClient();
+  const queryKey = ['patient-assignments', clinicId, patientId] as const;
+  const assignmentsQuery = useQuery({
+    queryKey,
+    queryFn: () => api.getPatientAssignments(patientId),
+    enabled: Boolean(clinicId && patientId),
+  });
+  const rows = assignmentsQuery.data || [];
   const [adding, setAdding] = useState(false);
   const [pickedUser, setPickedUser] = useState('');
   const [pickedRole, setPickedRole] = useState<api.PatientAssignmentRole>('treating_doctor');
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    setRows(null);
-    api.getPatientAssignments(patientId)
-      .then((data) => { if (!cancelled) setRows(data); })
-      .catch(() => { if (!cancelled) setRows([]); });
-    return () => { cancelled = true; };
-  }, [patientId]);
-
-  const assignedIds = useMemo(() => new Set((rows || []).map((r) => `${r.userId}:${r.role}`)), [rows]);
+  const assignedIds = useMemo(
+    () => new Set((assignmentsQuery.data || []).map((row) => `${row.userId}:${row.role}`)),
+    [assignmentsQuery.data],
+  );
   const available = useMemo(
-    () => staff.filter((s) => !assignedIds.has(`${s.id}:${pickedRole}`)),
+    () => staff.filter((member) => !assignedIds.has(`${member.id}:${pickedRole}`)),
     [staff, assignedIds, pickedRole],
   );
 
   async function handleAdd() {
-    if (!pickedUser) return;
+    if (!pickedUser || assignmentsQuery.isPending || assignmentsQuery.isError) return;
     setBusy(true);
     try {
-      setRows(await api.addPatientAssignment(patientId, pickedUser, pickedRole));
+      const updated = await api.addPatientAssignment(patientId, pickedUser, pickedRole);
+      queryClient.setQueryData(queryKey, updated);
       setAdding(false);
       setPickedUser('');
       toast.success('Ответственный назначен');
@@ -645,7 +650,9 @@ function ResponsibleStaff({ patientId, staff }: { patientId: string; staff: User
     setBusy(true);
     try {
       await api.removePatientAssignment(patientId, assignment.id);
-      setRows((prev) => (prev || []).filter((r) => r.id !== assignment.id));
+      queryClient.setQueryData<api.PatientAssignment[]>(queryKey, (current) =>
+        (current || []).filter((row) => row.id !== assignment.id),
+      );
       toast.success(`${assignment.name} снят${assignment.role === 'treating_doctor' ? '' : 'а'} с пациента`);
     } catch (error: any) {
       toast.error(error?.message || 'Не удалось снять');
@@ -656,12 +663,12 @@ function ResponsibleStaff({ patientId, staff }: { patientId: string; staff: User
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="flex items-center gap-2 text-sm font-bold text-txt-primary">
           <Users size={16} className="text-dv-gold" /> Ответственные за пациента
         </h3>
         {!adding && (
-          <Button size="sm" variant="outline" icon={<Plus size={14} />} onClick={() => setAdding(true)}>
+          <Button size="sm" variant="outline" icon={<Plus size={14} />} disabled={assignmentsQuery.isPending || assignmentsQuery.isError} onClick={() => setAdding(true)}>
             Добавить
           </Button>
         )}
@@ -673,36 +680,52 @@ function ResponsibleStaff({ patientId, staff }: { patientId: string; staff: User
       </p>
 
       {adding && (
-        <div className="flex flex-col sm:flex-row gap-2 p-3 rounded-xl border border-bdr-subtle bg-white/[0.02]">
+        <div className="flex flex-col gap-2 rounded-xl border border-bdr-subtle bg-surface-1 p-3 sm:flex-row">
           <select
             value={pickedUser}
-            onChange={(e) => setPickedUser(e.target.value)}
-            className="flex-1 min-h-11 px-3 rounded-lg bg-surface-2 border border-bdr-subtle text-sm text-txt-primary focus:outline-none focus:ring-2 focus:ring-dv-gold/40"
+            onChange={(event) => setPickedUser(event.target.value)}
+            disabled={assignmentsQuery.isPending || assignmentsQuery.isError || busy}
+            className="min-h-11 min-w-0 flex-1 rounded-lg border border-bdr-subtle bg-surface-2 px-3 text-sm text-txt-primary focus:outline-none focus:ring-2 focus:ring-dv-gold/40"
           >
             <option value="">Выберите сотрудника</option>
-            {available.map((s) => (
-              <option key={s.id} value={s.id}>{s.name || 'Без имени'}</option>
+            {available.map((member) => (
+              <option key={member.id} value={member.id}>{member.name || 'Без имени'}</option>
             ))}
           </select>
           <select
             value={pickedRole}
-            onChange={(e) => setPickedRole(e.target.value as api.PatientAssignmentRole)}
-            className="sm:w-48 min-h-11 px-3 rounded-lg bg-surface-2 border border-bdr-subtle text-sm text-txt-primary focus:outline-none focus:ring-2 focus:ring-dv-gold/40"
+            onChange={(event) => setPickedRole(event.target.value as api.PatientAssignmentRole)}
+            disabled={assignmentsQuery.isPending || assignmentsQuery.isError || busy}
+            className="min-h-11 rounded-lg border border-bdr-subtle bg-surface-2 px-3 text-sm text-txt-primary focus:outline-none focus:ring-2 focus:ring-dv-gold/40 sm:w-48"
           >
             {Object.entries(ASSIGNMENT_ROLE_LABELS).map(([value, label]) => (
               <option key={value} value={value}>{label}</option>
             ))}
           </select>
           <div className="flex gap-2">
-            <Button size="sm" onClick={handleAdd} disabled={!pickedUser || busy}>Назначить</Button>
-            <Button size="sm" variant="ghost" onClick={() => { setAdding(false); setPickedUser(''); }}>Отмена</Button>
+            <Button size="sm" className="min-h-11" onClick={handleAdd} disabled={!pickedUser || busy || assignmentsQuery.isPending || assignmentsQuery.isError}>Назначить</Button>
+            <Button size="sm" variant="ghost" className="min-h-11" onClick={() => { setAdding(false); setPickedUser(''); }}>Отмена</Button>
           </div>
         </div>
       )}
 
-      {rows === null && <p className="text-xs text-txt-muted">Загрузка...</p>}
+      {assignmentsQuery.isPending && (
+        <p role="status" aria-live="polite" className="py-2 text-xs text-txt-muted">Загружаем список ответственных…</p>
+      )}
 
-      {rows !== null && rows.length === 0 && (
+      {assignmentsQuery.isError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning/5 p-3">
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-txt-primary">Не удалось загрузить ответственных</p>
+            <p className="mt-1 text-xs text-txt-muted">Список не считается пустым. Повторите загрузку.</p>
+          </div>
+          <Button size="sm" variant="secondary" className="min-h-10" loading={assignmentsQuery.isFetching} onClick={() => void assignmentsQuery.refetch()}>
+            Повторить
+          </Button>
+        </div>
+      )}
+
+      {assignmentsQuery.isSuccess && rows.length === 0 && (
         <EmptyState
           icon={<Users size={24} />}
           title="Пока никто не назначен"
@@ -710,16 +733,16 @@ function ResponsibleStaff({ patientId, staff }: { patientId: string; staff: User
         />
       )}
 
-      {rows !== null && rows.length > 0 && (
+      {assignmentsQuery.isSuccess && rows.length > 0 && (
         <div className="space-y-2">
           {rows.map((row) => (
-            <div key={row.id} className="flex items-center gap-3 p-3 rounded-xl border border-bdr-subtle bg-white/[0.02]">
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
+            <div key={row.id} className="flex items-center gap-3 rounded-xl border border-bdr-subtle bg-surface-1 p-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm font-semibold text-txt-primary">{row.name}</p>
                   <Badge variant="outline" size="xs">{ASSIGNMENT_ROLE_LABELS[row.role] || row.role}</Badge>
                 </div>
-                <p className="text-xs text-txt-muted mt-0.5">
+                <p className="mt-0.5 text-xs text-txt-muted">
                   {row.spec || row.systemRole || '—'} · с {new Date(row.createdAt).toLocaleDateString()}
                 </p>
               </div>
@@ -727,6 +750,7 @@ function ResponsibleStaff({ patientId, staff }: { patientId: string; staff: User
                 size="sm"
                 variant="ghost"
                 icon={<UserMinus size={14} />}
+                className="min-h-11 shrink-0"
                 disabled={busy}
                 onClick={() => handleRemove(row)}
               >
