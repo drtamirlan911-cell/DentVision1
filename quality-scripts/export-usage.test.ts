@@ -73,7 +73,7 @@ test('export usage audit separates production, test-only, barrel and dynamic ref
       'export function usedBackend(): void {}',
       'export const unusedBackend = 1;',
       'export const testedBackend = 2;',
-    ].join('\\n'));
+    ].join('\n'));
     write(repoRoot, 'dentvision-backend/src/lib.test.ts', "import { testedBackend } from './lib.js'; void testedBackend;");
 
     const report = analyzeExportUsage(repoRoot);
