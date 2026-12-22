@@ -1409,7 +1409,7 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
             const drawer = page.getByTestId('ecosystem-sidebar');
             await expect(drawer, 'dental lab navigation drawer did not open').toHaveAttribute('data-mobile-open', 'true');
             await expect(
-              drawer.getByRole('button', { name: 'DentVision AI', exact: true }),
+              drawer.getByRole('link', { name: 'DentVision AI', exact: true }),
               'mobile drawer must not duplicate the fixed AI destination',
             ).toHaveCount(0);
             for (const groupLabel of ['Контроль качества', 'Управление лабораторией', 'Выдача и доставка', 'Финансы']) {
@@ -1419,7 +1419,7 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
             }
 
             await expect(
-              drawer.getByRole('button', { name: 'Производственная доска', exact: true }),
+              drawer.getByRole('link', { name: 'Производственная доска', exact: true }),
               'mobile drawer must expose the production-board route',
             ).toBeVisible();
 
@@ -1429,12 +1429,12 @@ test.describe('DentVision exhaustive role/context/browser gate',()=>{
             ];
             for (const label of expectedWorkflows) {
               await expect(
-                drawer.getByRole('button', { name: label, exact: true }),
+                drawer.getByRole('link', { name: label, exact: true }),
                 'mobile drawer must expose owner workflow: ' + label,
               ).toBeVisible();
             }
 
-            await drawer.getByRole('button', { name: 'Материалы', exact: true }).click();
+            await drawer.getByRole('link', { name: 'Материалы', exact: true }).click();
             await expect.poll(() => {
               const current = new URL(page.url());
               return current.pathname + current.search;
@@ -1722,7 +1722,7 @@ test.describe('Specialist partner workspace role acceptance', () => {
         await reopenMenu.click();
         const mobileDrawer = page.getByTestId('ecosystem-sidebar');
         await expect(mobileDrawer, role.id + ': profile navigation drawer did not open').toHaveAttribute('data-mobile-open', 'true');
-        const returnToCabinet = mobileDrawer.getByRole('button', { name: 'Открыть рабочий кабинет' });
+        const returnToCabinet = mobileDrawer.getByRole('link', { name: 'Открыть рабочий кабинет' });
         await expect(returnToCabinet, role.id + ': active workspace return shortcut missing').toBeVisible();
         await returnToCabinet.click();
 
