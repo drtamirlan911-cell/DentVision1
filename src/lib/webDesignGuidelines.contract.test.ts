@@ -248,7 +248,8 @@ describe('web design system contracts', () => {
     expect(sidebar).toContain('<Tooltip key={item.id} content={item.label} side="right"')
     expect(tooltip).toContain('createPortal(')
     expect(tooltip).toContain('role="tooltip"')
-    expect(tooltip).toContain("'aria-describedby': open ?")
+    expect(tooltip).toContain("const describedBy = [originalDescribedBy, open ? tooltipId : undefined]")
+    expect(tooltip).toContain("'aria-describedby': describedBy")
     expect(roleGate).toContain("info.project.name.startsWith('role-tablet-')")
     expect(roleGate).toContain("toHaveAttribute('aria-current', 'page')")
   })
@@ -287,9 +288,24 @@ describe('web design system contracts', () => {
 
     expect(tooltip).toContain('createPortal(')
     expect(tooltip).toContain('role="tooltip"')
-    expect(tooltip).toContain("'aria-describedby': open ?")
+    expect(tooltip).toContain("const describedBy = [originalDescribedBy, open ? tooltipId : undefined]")
+    expect(tooltip).toContain("'aria-describedby': describedBy")
     expect(tooltip).toContain("className={cn('inline-flex', triggerClassName)}")
     expect(sidebar).toContain('<Tooltip key={item.id} content={item.label} side="right"')
+  })
+
+
+  it('keeps popovers and dropdown menus accessible inside their owning dialog', () => {
+    const popover = read('src/components/ui/ds/Popover.tsx')
+    const dropdown = read('src/components/ui/ds/Dropdown.tsx')
+
+    expect(popover).toContain('createPortal(')
+    expect(popover).toContain('aria-haspopup')
+    expect(popover).toContain('aria-expanded')
+    expect(popover).toContain('registerDialogFocusBranch')
+    expect(dropdown).toContain('@radix-ui/react-dropdown-menu')
+    expect(dropdown).toContain('DropdownMenuPrimitive.Portal')
+    expect(dropdown).toContain('registerDialogFocusBranch')
   })
 
 
@@ -304,6 +320,8 @@ describe('web design system contracts', () => {
     }
     expect(hook).toContain("event.key === 'Escape'")
     expect(hook).toContain("event.key !== 'Tab'")
+    expect(hook).toContain('registerDialogFocusBranch')
+    expect(hook).toContain('dialog.branches')
     expect(hook).toContain("document.body.style.overflow = 'hidden'")
     expect(hook).toContain('previousFocus.focus({ preventScroll: true })')
     expect(drawer).toContain('aria-modal="true"')

@@ -8,6 +8,12 @@ interface ActiveDialog {
   previousFocus: HTMLElement | null
   onClose: () => void
   lockBodyScroll: boolean
+  branches: Set<HTMLElement>
+}
+
+interface RegisteredFocusBranch {
+  owner: HTMLElement
+  branch: HTMLElement
 }
 
 interface UseDialogAccessibilityOptions {
@@ -18,14 +24,40 @@ interface UseDialogAccessibilityOptions {
 }
 
 const activeDialogStack: ActiveDialog[] = []
+const registeredFocusBranches = new Set<RegisteredFocusBranch>()
 let originalBodyOverflow: string | undefined
 
-function getFocusableElements(container: HTMLElement): HTMLElement[] {
-  const candidates = Array.from(container.querySelectorAll<HTMLElement>(
-    'a[href], area[href], input:not([type="hidden"]), select, textarea, button, iframe, object, embed, summary, audio[controls], video[controls], [contenteditable]:not([contenteditable="false"]), [tabindex]:not([tabindex="-1"])',
+const focusableSelector = [
+  'a[href]',
+  'area[href]',
+  'input:not([type="hidden"])',
+  'select',
+  'textarea',
+  'button',
+  'iframe',
+  'object',
+  'embed',
+  'summary',
+  'audio[controls]',
+  'video[controls]',
+  '[contenteditable]:not([contenteditable="false"])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ')
+
+function isInsideDialog(dialog: ActiveDialog, target: Node): boolean {
+  if (dialog.contentRef.current?.contains(target)) return true
+  return Array.from(dialog.branches).some((branch) => branch.contains(target))
+}
+
+function getFocusableElements(dialog: ActiveDialog): HTMLElement[] {
+  const roots = [dialog.contentRef.current, ...dialog.branches].filter(
+    (root): root is HTMLElement => Boolean(root),
+  )
+  const candidates = roots.flatMap((root) => (
+    Array.from(root.querySelectorAll<HTMLElement>(focusableSelector))
   ))
 
-  return candidates.filter((element) => {
+  return Array.from(new Set(candidates)).filter((element) => {
     if (element.tabIndex < 0 || element.matches(':disabled')) return false
 
     let ancestor: HTMLElement | null = element
@@ -50,9 +82,30 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
   })
 }
 
-function focusInitialElement(content: HTMLElement) {
-  const target = getFocusableElements(content)[0] ?? content
+function focusInitialElement(dialog: ActiveDialog) {
+  const content = dialog.contentRef.current
+  if (!content) return
+  const target = getFocusableElements(dialog)[0] ?? content
   target.focus({ preventScroll: true })
+}
+
+/**
+ * Register a body portal as an accessible branch of the dialog that owns its
+ * trigger. This keeps nested menus/popovers inside the parent dialog's focus
+ * scope even though their DOM nodes live outside the dialog subtree.
+ */
+export function registerDialogFocusBranch(owner: HTMLElement, branch: HTMLElement): () => void {
+  const registration = { owner, branch }
+  registeredFocusBranches.add(registration)
+
+  for (const dialog of activeDialogStack) {
+    if (isInsideDialog(dialog, owner)) dialog.branches.add(branch)
+  }
+
+  return () => {
+    registeredFocusBranches.delete(registration)
+    for (const dialog of activeDialogStack) dialog.branches.delete(branch)
+  }
 }
 
 function syncBodyScrollLock() {
@@ -96,11 +149,16 @@ export function useDialogAccessibility({
       previousFocus,
       onClose: () => onCloseRef.current(),
       lockBodyScroll,
+      branches: new Set(),
+    }
+
+    for (const registration of registeredFocusBranches) {
+      if (content.contains(registration.owner)) entry.branches.add(registration.branch)
     }
 
     activeDialogStack.push(entry)
     syncBodyScrollLock()
-    focusInitialElement(content)
+    focusInitialElement(entry)
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (activeDialogStack[activeDialogStack.length - 1]?.token !== entry.token) return
@@ -117,7 +175,7 @@ export function useDialogAccessibility({
       const currentContent = entry.contentRef.current
       if (!currentContent) return
 
-      const focusable = getFocusableElements(currentContent)
+      const focusable = getFocusableElements(entry)
       if (focusable.length === 0) {
         event.preventDefault()
         currentContent.focus({ preventScroll: true })
@@ -127,7 +185,7 @@ export function useDialogAccessibility({
       const first = focusable[0]
       const last = focusable[focusable.length - 1]
       const active = document.activeElement
-      const focusIsInside = active instanceof Node && currentContent.contains(active)
+      const focusIsInside = active instanceof Node && isInsideDialog(entry, active)
 
       if (!focusIsInside) {
         event.preventDefault()
@@ -143,9 +201,8 @@ export function useDialogAccessibility({
 
     const handleFocusIn = (event: FocusEvent) => {
       if (activeDialogStack[activeDialogStack.length - 1]?.token !== entry.token) return
-      const currentContent = entry.contentRef.current
-      if (!currentContent || !(event.target instanceof Node) || currentContent.contains(event.target)) return
-      focusInitialElement(currentContent)
+      if (!(event.target instanceof Node) || isInsideDialog(entry, event.target)) return
+      focusInitialElement(entry)
     }
 
     document.addEventListener('keydown', handleKeyDown)
@@ -165,12 +222,12 @@ export function useDialogAccessibility({
 
       const nextTopmost = activeDialogStack[activeDialogStack.length - 1]
       const canRestorePreviousFocus = previousFocus?.isConnected
-        && (!nextTopmost || nextTopmost.contentRef.current?.contains(previousFocus))
+        && (!nextTopmost || isInsideDialog(nextTopmost, previousFocus))
 
       if (canRestorePreviousFocus) {
         previousFocus.focus({ preventScroll: true })
       } else if (nextTopmost?.contentRef.current) {
-        focusInitialElement(nextTopmost.contentRef.current)
+        focusInitialElement(nextTopmost)
       }
     }
   }, [open, contentRef, lockBodyScroll])
