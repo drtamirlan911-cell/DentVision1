@@ -130,6 +130,45 @@ test('system map resolves router exports, HTTP methods, API base prefixes, Retro
   }
 });
 
+test('system map strips query suffixes and does not confuse sibling verbs or literal routes', () => {
+  const tick = String.fromCharCode(96);
+  const dollar = String.fromCharCode(36);
+  const queryCall = "const getUsers = (qs: string) => apiRequest(" + tick + '/api/admin/users' + dollar + "{qs ? '?' + qs : ''}" + tick + ");";
+  const deleteCall = "const deleteUser = (id: string) => apiRequest(" + tick + '/api/admin/users/' + dollar + '{id}' + tick + ", { method: 'DELETE' });";
+  const uploadCall = "const upload = () => apiRequest('/api/files/upload', { method: 'POST' });";
+  const repoRoot = mkdtempSync(join(tmpdir(), 'dentvision-system-map-verbs-'));
+  try {
+    write(repoRoot, 'dentvision-backend/src/app.ts', [
+      "import { Router } from 'express';",
+      'const app = { use: (_path: string, _router: unknown) => undefined };',
+      'const router = Router();',
+      "router.get('/admin/users', () => undefined);",
+      "router.get('/admin/users/:id', () => undefined);",
+      "router.delete('/admin/users/:id', () => undefined);",
+      "router.get('/files/:id', () => undefined);",
+      "router.post('/files/upload', () => undefined);",
+      "app.use('/api', router);",
+    ].join('\n'));
+    write(repoRoot, 'dentvision-backend/src/index.ts', '');
+    write(repoRoot, 'dentvision-backend/prisma/schema.prisma', 'model Patient { id String }');
+    write(repoRoot, 'src/api.ts', [queryCall, deleteCall, uploadCall].join('\n'));
+
+    const report = analyzeSystemMap({ repoRoot });
+    assert.equal(report.clientContractCount, 3);
+    assert.equal(report.staticClientMatchCount, 2);
+    assert.equal(report.possibleClientMatchCount, 1);
+    assert.equal(report.pathMethodMismatchCount, 0);
+    assert.equal(report.noClientContractMatchCount, 2);
+    assert.deepEqual(
+      report.routesWithoutClientContractMatch.map((route) => route.method + ' ' + route.path).sort(),
+      ['GET /api/admin/users/:id', 'GET /api/files/:id'],
+    );
+    assert.equal(report.routesWithMethodMismatch.length, 0);
+  } finally {
+    rmSync(repoRoot, { recursive: true, force: true });
+  }
+});
+
 test('system map marks unmatched endpoints as review candidates rather than proven dead code', () => {
   const repoRoot = mkdtempSync(join(tmpdir(), 'dentvision-system-map-review-'));
   try {
