@@ -82,6 +82,14 @@ jobs:
         run: cat docs/SYSTEM_MAP.md
       - name: Validate generated system map
         run: git diff --exit-code -- docs/SYSTEM_MAP.md
+      - name: Test TypeScript export usage audit
+        run: npx tsx --test quality-scripts/export-usage.test.ts
+      - name: Generate TypeScript export usage audit
+        run: npx tsx quality-scripts/export-usage.ts
+      - name: Output generated export usage audit for reconciliation
+        run: cat docs/EXPORT_USAGE_AUDIT.md
+      - name: Validate generated export usage audit
+        run: git diff --exit-code -- docs/EXPORT_USAGE_AUDIT.md
       - run: npm test
       - name: Upload npm audit reports
         if: always()
