@@ -9,19 +9,12 @@ import { QueryError } from '@/components/ui/ds/QueryError';
 import { Skeleton } from '@/components/ui/ds/Skeleton';
 import { useToast } from '@/components/ui/ds/Toast';
 import * as api from '@/utils/api';
+import { formatKztMinor } from '@/lib/formatters';
 
 type PaymentMethod = 'cash' | 'card' | 'other';
 
 interface Props {
   centerId: string;
-}
-
-function formatMinor(value: string): string {
-  let amount: bigint;
-  try { amount = BigInt(value); } catch { amount = 0n; }
-  const whole = (amount / 100n).toLocaleString('ru-RU');
-  const fraction = String(amount % 100n).padStart(2, '0').replace(/0+$/, '');
-  return `${whole}${fraction ? `,${fraction}` : ''} ₸`;
 }
 
 export function DiagnosticCenterBookingCashier({ centerId }: Props) {
@@ -80,7 +73,7 @@ export function DiagnosticCenterBookingCashier({ centerId }: Props) {
                 </div>
                 <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-txt-muted">
                   <span><CalendarClock size={12} className="mr-1 inline" />{new Date(booking.date).toLocaleDateString('ru-RU')} · {booking.time}</span>
-                  <strong className="text-txt-primary">{booking.priceMinorSnapshot ? formatMinor(booking.priceMinorSnapshot) : 'Цена не закреплена'}</strong>
+                  <strong className="text-txt-primary">{booking.priceMinorSnapshot ? formatKztMinor(booking.priceMinorSnapshot) : 'Цена не закреплена'}</strong>
                 </div>
               </button>
             ))}
@@ -99,7 +92,7 @@ export function DiagnosticCenterBookingCashier({ centerId }: Props) {
                 </div>
                 <div className="flex items-center justify-between gap-2 border-y border-bdr-subtle py-3 text-sm">
                   <span className="text-txt-muted">Цена из снимка записи</span>
-                  <strong className="text-txt-primary">{selected.priceMinorSnapshot ? formatMinor(selected.priceMinorSnapshot) : 'Не указана'}</strong>
+                  <strong className="text-txt-primary">{selected.priceMinorSnapshot ? formatKztMinor(selected.priceMinorSnapshot) : 'Не указана'}</strong>
                 </div>
                 <label className="block space-y-1 text-xs text-txt-muted">
                   <span>Способ оплаты</span>
@@ -121,7 +114,7 @@ export function DiagnosticCenterBookingCashier({ centerId }: Props) {
                   disabled={collect.isPending || !selected.priceMinorSnapshot || BigInt(selected.priceMinorSnapshot) <= 0n}
                   onClick={() => collect.mutate({ bookingId: selected.id, paymentMethod: methods[selected.id] || 'cash' })}
                 >
-                  Принять оплату {selected.priceMinorSnapshot ? formatMinor(selected.priceMinorSnapshot) : ''}
+                  Принять оплату {selected.priceMinorSnapshot ? formatKztMinor(selected.priceMinorSnapshot) : ''}
                 </Button>
                 <p className="text-[11px] leading-relaxed text-txt-muted">
                   Регистрируется фактически принятая центром оплата. Она не увеличивает баланс выплаты DentVision и не создаёт платформенную комиссию повторно.
