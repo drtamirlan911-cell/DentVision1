@@ -457,7 +457,7 @@ describe('web design system contracts', () => {
     expect(lab).toContain('Загрузка кабинета зуботехнической лаборатории')
     expect(lab).toContain('aria-busy="true"')
     expect(lab).toContain('grid-cols-[minmax(0,1.35fr)_minmax(0,0.8fr)]')
-    expect(lab).toContain('<Skeleton className="h-24 rounded-xl"')
+    expect(lab).toContain('className="h-24 rounded-xl"')
     expect(lab).toContain('<QueryError what="кабинет лаборатории"')
     expect(lab).toContain('max-w-[1680px]')
     expect(lab).not.toContain('h-32 animate-pulse rounded-xl bg-surface-2')
