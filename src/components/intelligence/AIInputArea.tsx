@@ -286,13 +286,13 @@ export function AIInputArea({
               </div>
             </div>
 
-            <p className="text-center text-[10px] mt-1.5 select-none">
+            <p className="dv-composer-hint min-h-4 text-center text-[11px] leading-4 mt-1.5 select-none" role="status" aria-live="polite">
               {voiceError ? (
-                <span className="text-red-400/80">{voiceError}</span>
+                <span className="text-error">{voiceError}</span>
               ) : listening ? (
-                <span className="text-dv-gold/80">{t('ai.listening_hint')}</span>
+                <span className="text-dv-gold">{t('ai.listening_hint')}</span>
               ) : (
-                <span className="text-txt-ghost/40">
+                <span className="text-txt-muted">
                   {t('ai.footer_hint')}
                   {voiceSupported ? t('ai.mic_hint') : ''}
                 </span>

@@ -215,4 +215,14 @@ describe('web design system contracts', () => {
     expect(mobileGate).toContain("getByTestId('finance-pnl-strip')).toHaveAttribute('data-loading', 'false'")
   })
 
+
+  it('keeps the AI composer hint readable and stable for voice status changes', () => {
+    const composer = read('src/components/intelligence/AIInputArea.tsx')
+
+    expect(composer).toContain('dv-composer-hint min-h-4 text-center text-[11px] leading-4')
+    expect(composer).toContain('role="status" aria-live="polite"')
+    expect(composer).toContain('<span className="text-txt-muted">')
+    expect(composer).not.toContain('text-txt-ghost/40')
+  })
+
 })
