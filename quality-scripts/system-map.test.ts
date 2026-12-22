@@ -120,6 +120,7 @@ test('system map resolves router exports, HTTP methods, API base prefixes, Retro
     assert.equal(report.routesWithMethodMismatch[0].method, 'PUT');
     assert.deepEqual(report.routesWithMethodMismatch[0].clientMethods, ['POST']);
     assert.deepEqual(report.routesWithMethodMismatch[0].clientFiles, ['src/labPlatformApi.ts']);
+    assert.deepEqual(report.routesWithMethodMismatch[0].clientLocations, ['src/labPlatformApi.ts:7']);
     assert.deepEqual(report.unmountedRouterCandidates.map((candidate) => candidate.router), ['orphanRouter']);
     const heartbeat = report.jobs.find((job) => job.file.endsWith('heartbeat.ts'));
     const unreferenced = report.jobs.find((job) => job.file.endsWith('unreferencedWorker.ts'));
