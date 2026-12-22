@@ -153,4 +153,14 @@ describe('web design system contracts', () => {
     expect(sidebar).toContain('duration: 0.2, ease: [0.16, 1, 0.3, 1]')
   })
 
+
+  it('keeps collapsed tablet sidebar brand and controls at accessible target sizes', () => {
+    const sidebar = read('src/layouts/EcosystemSidebar.tsx')
+
+    expect(sidebar).toContain("collapsed && !isMobile && 'w-full justify-center'")
+    expect(sidebar).toContain('aria-label="Развернуть меню"')
+    expect(sidebar).toContain('aria-label="Поиск команд"')
+    expect(sidebar).toContain('className="flex min-h-11 w-full')
+  })
+
 })

@@ -169,8 +169,35 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
   return <>
     {isMobile && sidebarOpen && <button type="button" aria-label={text('common.close','Закрыть')} className="fixed inset-0 z-[55] min-h-11 bg-black/50 backdrop-blur-[1px]" onClick={toggleSidebar} />}
     <motion.aside role={isMobile && sidebarOpen ? 'dialog' : undefined} aria-modal={isMobile && sidebarOpen ? true : undefined} aria-label="Навигация DentVision" data-testid="ecosystem-sidebar" data-mobile-open={isMobile ? (sidebarOpen ? 'true' : 'false') : undefined} initial={false} animate={{ width, x: isMobile && !sidebarOpen ? -width - 8 : 0 }} transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.2, ease: [0.16, 1, 0.3, 1] }} className="fixed inset-y-0 left-0 z-[60] flex flex-col overflow-hidden border-r border-[var(--dv-border)] bg-[var(--dv-sidebar)]">
-      <div className={cn('flex h-16 shrink-0 items-center border-b border-[var(--dv-border)] px-3', collapsed && !isMobile ? 'justify-center' : 'justify-between')}><Link to="/" onClick={() => { if (isMobile) toggleSidebar(); }} aria-label="DentVision — главная" className="flex min-h-11 min-w-0 items-center gap-2.5"><Logo variant="compact" height={30} /></Link>{isMobile ? <button type="button" onClick={toggleSidebar} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-[var(--dv-muted)]" aria-label={text('common.close','Закрыть')}><X size={18}/></button> : <button type="button" onClick={() => setCollapsed(!collapsed)} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-[var(--dv-muted)]" aria-label="Свернуть меню"><ChevronRight className={cn('transition-transform', !collapsed && 'rotate-180')} size={17}/></button>}</div>
-      <div className="px-3 pt-3">{!isPatient && <button type="button" onClick={() => setOpen(true)} className={cn('flex w-full items-center gap-2.5 rounded-xl border border-[var(--dv-border)] bg-[var(--dv-surface)] px-2.5 py-2 text-left', collapsed && !isMobile && 'justify-center')}><span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[var(--dv-accent-soft)] text-[var(--dv-accent)]"><Command size={14}/></span>{(!collapsed || isMobile) && <><span className="flex-1 text-xs font-medium">Поиск</span><kbd className="rounded-md border px-1.5 py-0.5 text-[10px]">⌘K</kbd></>}</button>}</div>
+      <div className={cn('flex h-16 shrink-0 items-center border-b border-[var(--dv-border)] px-3', collapsed && !isMobile ? 'justify-center' : 'justify-between')}>
+        <Link to="/" onClick={() => { if (isMobile) toggleSidebar(); }} aria-label="DentVision — главная" className={cn('flex min-h-11 min-w-0 items-center gap-2.5', collapsed && !isMobile && 'w-full justify-center')}>
+          <Logo variant="compact" height={30} />
+        </Link>
+        {isMobile ? (
+          <button type="button" onClick={toggleSidebar} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-[var(--dv-muted)]" aria-label={text('common.close','Закрыть')}><X size={18}/></button>
+        ) : !collapsed ? (
+          <button type="button" onClick={() => setCollapsed(true)} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-[var(--dv-muted)]" aria-label="Свернуть меню"><ChevronRight className="rotate-180" size={17}/></button>
+        ) : null}
+      </div>
+      <div className="px-3 pt-3">
+        {collapsed && !isMobile ? (
+          <div className="flex flex-col gap-1">
+            {!isPatient && (
+              <button type="button" onClick={() => setOpen(true)} aria-label="Поиск команд" className="flex min-h-11 w-full items-center justify-center rounded-xl border border-[var(--dv-border)] bg-[var(--dv-surface)] text-[var(--dv-accent)]">
+                <Command size={17} aria-hidden="true"/>
+              </button>
+            )}
+            <button type="button" onClick={() => setCollapsed(false)} aria-label="Развернуть меню" className="flex min-h-11 w-full items-center justify-center rounded-xl text-[var(--dv-muted)] hover:bg-[var(--dv-nav-hover)]">
+              <ChevronRight size={17} aria-hidden="true"/>
+            </button>
+          </div>
+        ) : !isPatient ? (
+          <button type="button" onClick={() => setOpen(true)} aria-label="Поиск команд" className="flex min-h-11 w-full items-center gap-2.5 rounded-xl border border-[var(--dv-border)] bg-[var(--dv-surface)] px-2.5 py-2 text-left">
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[var(--dv-accent-soft)] text-[var(--dv-accent)]"><Command size={14}/></span>
+            <span className="flex-1 text-xs font-medium">Поиск</span><kbd className="rounded-md border px-1.5 py-0.5 text-[10px]">⌘K</kbd>
+          </button>
+        ) : null}
+      </div>
       {!(partnerWorkspace && activeWorkspace) && (
         <div className={cn((collapsed && !isMobile) ? 'pt-2' : 'pt-3')}>
           <EcosystemContextCard user={user} collapsed={collapsed && !isMobile} isGuest={isGuest} onActionComplete={isMobile ? toggleSidebar : undefined} />
