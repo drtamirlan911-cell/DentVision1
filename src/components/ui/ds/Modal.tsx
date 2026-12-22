@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useCallback } from 'react'
+import React, { useEffect, useRef, useCallback, useId } from 'react'
 import { createPortal } from 'react-dom'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { cn } from '@/lib/utils'
 import { X } from 'lucide-react'
 
@@ -25,9 +25,19 @@ const sizeMap = {
 function Modal({ open, onClose, title, description, children, size = 'md', className }: ModalProps) {
   const overlayRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
+  const previousFocusRef = useRef<HTMLElement | null>(null)
+  const previousOverflowRef = useRef('')
+  const titleId = useId()
+  const descriptionId = useId()
+  const prefersReducedMotion = useReducedMotion()
 
   useEffect(() => {
     if (!open) return
+    previousFocusRef.current = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null
+    previousOverflowRef.current = document.body.style.overflow
+
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
@@ -35,7 +45,10 @@ function Modal({ open, onClose, title, description, children, size = 'md', class
     document.body.style.overflow = 'hidden'
     return () => {
       document.removeEventListener('keydown', handleEsc)
-      document.body.style.overflow = ''
+      document.body.style.overflow = previousOverflowRef.current
+      const previousFocus = previousFocusRef.current
+      previousFocusRef.current = null
+      if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true })
     }
   }, [open, onClose])
 
@@ -44,9 +57,13 @@ function Modal({ open, onClose, title, description, children, size = 'md', class
     const content = contentRef.current
     if (!content) return
 
-    const focusable = content.querySelectorAll<HTMLElement>(
+    const focusable = Array.from(content.querySelectorAll<HTMLElement>(
       'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-    )
+    )).filter((element) => (
+      !element.hasAttribute('disabled')
+      && element.getAttribute('aria-hidden') !== 'true'
+      && element.tabIndex >= 0
+    ))
     const first = focusable[0]
     const last = focusable[focusable.length - 1]
 
@@ -54,13 +71,16 @@ function Modal({ open, onClose, title, description, children, size = 'md', class
     else content.focus()
 
     const handleTab = (e: KeyboardEvent) => {
-      if (e.key !== 'Tab' || !first || !last) return
-      if (e.shiftKey) {
-        if (document.activeElement === first) {
-          e.preventDefault()
-          last.focus()
-        }
-      } else if (document.activeElement === last) {
+      if (e.key !== 'Tab') return
+      if (!first || !last) {
+        e.preventDefault()
+        content.focus()
+        return
+      }
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
         e.preventDefault()
         first.focus()
       }
@@ -77,12 +97,14 @@ function Modal({ open, onClose, title, description, children, size = 'md', class
           ref={overlayRef}
           role="dialog"
           aria-modal="true"
-          aria-label={title || 'Диалог'}
+          aria-label={title ? undefined : 'Диалог'}
+          aria-labelledby={title ? titleId : undefined}
+          aria-describedby={description ? descriptionId : undefined}
           className="fixed inset-0 z-[100] flex items-end justify-center p-0 sm:items-center sm:p-4"
-          initial={{ opacity: 0 }}
+          initial={prefersReducedMotion ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.15 }}
+          transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.15 }}
           onClick={(e) => {
             if (e.target === overlayRef.current) onClose()
           }}
@@ -99,23 +121,27 @@ function Modal({ open, onClose, title, description, children, size = 'md', class
               sizeMap[size],
               className
             )}
-            initial={{ opacity: 0, scale: 0.985, y: 18 }}
+            initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.985, y: 18 }}
             animate={{
               opacity: 1,
               scale: 1,
               y: 0,
-              transition: { type: 'spring', damping: 30, stiffness: 340 },
+              transition: prefersReducedMotion
+                ? { duration: 0 }
+                : { type: 'spring', damping: 30, stiffness: 340 },
             }}
-            exit={{ opacity: 0, scale: 0.985, y: 12, transition: { duration: 0.15 } }}
+            exit={prefersReducedMotion
+              ? { opacity: 0, transition: { duration: 0 } }
+              : { opacity: 0, scale: 0.985, y: 12, transition: { duration: 0.15 } }}
           >
             {(title || description) && (
               <div className="flex items-start justify-between gap-3 border-b border-bdr-subtle bg-surface-1 px-4 py-3.5 sm:px-6 sm:py-4 flex-shrink-0">
                 <div className="min-w-0 pr-2">
                   {title && (
-                    <h2 className="text-base sm:text-lg font-semibold tracking-tight text-txt-primary break-words">{title}</h2>
+                    <h2 id={titleId} className="text-base sm:text-lg font-semibold tracking-tight text-txt-primary break-words">{title}</h2>
                   )}
                   {description && (
-                    <p className="text-sm text-txt-secondary mt-1 leading-snug break-words">{description}</p>
+                    <p id={descriptionId} className="text-sm text-txt-secondary mt-1 leading-snug break-words">{description}</p>
                   )}
                 </div>
                 <button

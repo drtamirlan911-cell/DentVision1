@@ -142,6 +142,16 @@ describe('web design system contracts', () => {
   })
 
 
+  it('honours reduced motion and preserves focus in the shared modal', () => {
+    const modal = read('src/components/ui/ds/Modal.tsx')
+
+    expect(modal).toContain('const prefersReducedMotion = useReducedMotion()')
+    expect(modal).toContain('transition={prefersReducedMotion ? { duration: 0 }')
+    expect(modal).toContain('previousFocus.focus({ preventScroll: true })')
+    expect(modal).toContain('aria-labelledby={title ? titleId : undefined}')
+    expect(modal).toContain('aria-describedby={description ? descriptionId : undefined}')
+  })
+
   it('uses a compact tablet sidebar by default while preserving explicit user choice', () => {
     const store = read('src/store/ui.store.ts')
     const layout = read('src/layouts/IntelligenceLayout.tsx')
