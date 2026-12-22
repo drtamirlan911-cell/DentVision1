@@ -115,8 +115,20 @@ function getTargetSymbol(symbol: ts.Symbol, checker: ts.TypeChecker): ts.Symbol 
 
 function isIdentifierDeclarationName(node: ts.Identifier): boolean {
   const parent = node.parent;
-  if (!parent || !('name' in parent)) return false;
-  return (parent as ts.NamedDeclaration).name === node;
+  if (!parent) return false;
+  const isNamedDeclaration = ts.isVariableDeclaration(parent)
+    || ts.isBindingElement(parent)
+    || ts.isFunctionDeclaration(parent)
+    || ts.isClassDeclaration(parent)
+    || ts.isInterfaceDeclaration(parent)
+    || ts.isTypeAliasDeclaration(parent)
+    || ts.isEnumDeclaration(parent)
+    || ts.isModuleDeclaration(parent)
+    || ts.isMethodDeclaration(parent)
+    || ts.isPropertyDeclaration(parent)
+    || ts.isParameter(parent)
+    || ts.isTypeParameterDeclaration(parent);
+  return isNamedDeclaration && (parent as ts.NamedDeclaration).name === node;
 }
 
 function hasAncestor(node: ts.Node, predicate: (candidate: ts.Node) => boolean): boolean {
