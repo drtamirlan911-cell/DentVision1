@@ -26,6 +26,7 @@ import { resolveSupplierWorkspaceRoleGuide } from '@/lib/supplierWorkspaceRoleGu
 import { getSupplierVerificationStatusLabel, isSupplierVerificationApproved } from '@/lib/supplierWorkspacePresentation';
 import { canAccessSupplierWorkspaceTab, canManageSupplierCashbackRules, hasSupplierWorkspacePermission, isSupplierWorkspaceScope, resolveSupplierWorkspaceTab, type SupplierWorkspaceTab } from '@/lib/supplierWorkspaceNavigation'
 import { safeSupplierDocumentUrl } from '@/lib/supplierDocumentUrl';
+import { formatKztMinor, formatKztRounded } from '@/lib/formatters';
 
 type TabId = SupplierWorkspaceTab
 type SupplierDisputeResponseType = 'ACKNOWLEDGE_RETURN_REQUEST' | 'CONTEST_RETURN_REQUEST'
@@ -52,8 +53,7 @@ const ORDER_STATUS: Record<string, string> = {
 }
 
 function fmtMoney(minor: string | number | undefined): string {
-  const n = Number(minor || 0) / 100
-  return n.toLocaleString('ru-RU') + ' ₸'
+  return formatKztMinor(minor)
 }
 
 function isPositiveMinor(value: unknown): boolean {
@@ -61,7 +61,7 @@ function isPositiveMinor(value: unknown): boolean {
 }
 
 function fmtTenge(value: number): string {
-  return Math.round(value).toLocaleString('ru-RU') + ' ₸'
+  return formatKztRounded(value)
 }
 
 const insightIcon = (type: string) => {
@@ -77,9 +77,9 @@ const insightIcon = (type: string) => {
 }
 
 const severityClass: Record<string, string> = {
-  warning: 'border-amber-500/30 bg-amber-500/10 text-amber-100',
-  success: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-100',
-  info: 'border-sky-500/30 bg-sky-500/10 text-sky-100',
+  warning: 'border-warning/30 bg-warning/10 text-warning',
+  success: 'border-success/30 bg-success/10 text-success',
+  info: 'border-info/30 bg-info/10 text-info',
 }
 
 export default function SupplierWorkspace() {
@@ -985,9 +985,9 @@ export default function SupplierWorkspace() {
                         </div>
                       )}
                       {o.cancellationRefundPending && (
-                        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs space-y-2">
-                          <p className="font-semibold text-amber-100">Возврат DentCash ещё не завершён</p>
-                          <p className="text-amber-100/80">Заказ уже отменён и товар возвращён на остаток. Повторная обработка не отменяет заказ повторно и не меняет склад.</p>
+                        <div className="rounded-lg border border-warning/30 bg-warning/10 p-3 text-xs space-y-2">
+                          <p className="font-semibold text-warning">Возврат DentCash ещё не завершён</p>
+                          <p className="text-warning/80">Заказ уже отменён и товар возвращён на остаток. Повторная обработка не отменяет заказ повторно и не меняет склад.</p>
                           {canWrite && (
                             <Button size="xs" variant="secondary" className="min-h-11" onClick={() => handleOrderStatus(o.id, 'cancelled')}>
                               Повторить возврат DentCash
@@ -1228,9 +1228,9 @@ export default function SupplierWorkspace() {
                 <div className="space-y-2">
                   <p className="text-xs uppercase tracking-wide text-txt-muted">Горячий спрос</p>
                   {(dash.demandTop as any[]).map((d) => (
-                    <div key={d.id} className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-4">
-                      <p className="text-sm font-semibold text-emerald-100">{d.title}</p>
-                      <p className="text-sm text-emerald-100/90 mt-1">{d.message}</p>
+                    <div key={d.id} className="rounded-xl border border-success/20 bg-success/10 p-4">
+                      <p className="text-sm font-semibold text-success">{d.title}</p>
+                      <p className="text-sm text-success/90 mt-1">{d.message}</p>
                     </div>
                   ))}
                 </div>
