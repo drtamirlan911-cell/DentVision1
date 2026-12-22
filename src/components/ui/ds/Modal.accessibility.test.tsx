@@ -105,6 +105,7 @@ describe('shared modal accessibility and motion', () => {
     render(<Harness />)
     fireEvent.click(screen.getByRole('button', { name: 'Открыть внешнее окно' }))
     const openInner = screen.getByRole('button', { name: 'Открыть внутреннее окно' })
+    openInner.focus()
     fireEvent.click(openInner)
 
     expect(screen.getByRole('dialog', { name: 'Внутреннее окно' })).toBeInTheDocument()

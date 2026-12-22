@@ -144,10 +144,11 @@ describe('web design system contracts', () => {
 
   it('honours reduced motion and preserves focus in the shared modal', () => {
     const modal = read('src/components/ui/ds/Modal.tsx')
+    const focusHook = read('src/components/ui/ds/useDialogAccessibility.ts')
 
     expect(modal).toContain('const prefersReducedMotion = useReducedMotion()')
     expect(modal).toContain('transition={prefersReducedMotion ? { duration: 0 }')
-    expect(modal).toContain('previousFocus.focus({ preventScroll: true })')
+    expect(focusHook).toContain('previousFocus.focus({ preventScroll: true })')
     expect(modal).toContain('aria-labelledby={title ? titleId : undefined}')
     expect(modal).toContain('aria-describedby={description ? descriptionId : undefined}')
   })

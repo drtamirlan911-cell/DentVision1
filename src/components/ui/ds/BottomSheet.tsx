@@ -53,11 +53,7 @@ function BottomSheet({ open, onClose, title, children, maxHeight = 85, className
           >
             {showHandle && (
               <div className="flex items-center justify-center py-2 flex-shrink-0">
-                <motion.div
-                  className="h-1 w-10 rounded-full bg-txt-muted/40"
-                  whileHover={prefersReducedMotion ? undefined : { scaleX: 1.5 }}
-                  whileTap={prefersReducedMotion ? undefined : { scaleX: 0.8 }}
-                />
+                <div aria-hidden="true" className="h-1 w-10 rounded-full bg-txt-muted/40" />
               </div>
             )}
             <div className="flex min-h-12 shrink-0 items-center justify-between gap-3 border-b border-bdr-subtle px-4 pb-2 pt-1">
