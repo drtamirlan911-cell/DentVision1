@@ -109,6 +109,7 @@ export function BottomNav() {
   const { isAuthenticated, activeWorkspace, pages, user, workspaceContexts } = useAuth();
   const { isGuest, setRegistrationModal } = useGuestStore();
   const toggleSidebar = useUIStore((state) => state.toggleSidebar);
+  const sidebarOpen = useUIStore((state) => state.sidebarOpen);
   const { t } = useTranslation();
   const iam = useIam();
 
@@ -286,7 +287,7 @@ export function BottomNav() {
               whileTap={{ scale: 0.97 }}
               className={itemClassName}
               aria-label={item.label}
-              aria-expanded={item.id === 'more' ? undefined : undefined}
+              aria-expanded={item.id === 'more' ? sidebarOpen : undefined}
             >
               {content}
             </motion.button>
