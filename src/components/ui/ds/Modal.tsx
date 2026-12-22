@@ -30,6 +30,11 @@ function Modal({ open, onClose, title, description, children, size = 'md', class
   const titleId = useId()
   const descriptionId = useId()
   const prefersReducedMotion = useReducedMotion()
+  const onCloseRef = useRef(onClose)
+
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
 
   useEffect(() => {
     if (!open) return
@@ -39,7 +44,7 @@ function Modal({ open, onClose, title, description, children, size = 'md', class
     previousOverflowRef.current = document.body.style.overflow
 
     const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') onCloseRef.current()
     }
     document.addEventListener('keydown', handleEsc)
     document.body.style.overflow = 'hidden'
@@ -50,7 +55,7 @@ function Modal({ open, onClose, title, description, children, size = 'md', class
       previousFocusRef.current = null
       if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true })
     }
-  }, [open, onClose])
+  }, [open])
 
   useEffect(() => {
     if (!open) return
