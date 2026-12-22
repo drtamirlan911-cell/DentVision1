@@ -93,7 +93,7 @@ describe('Dropdown accessible menu behavior', () => {
     )
 
     const trigger = screen.getByRole('button', { name: 'Дополнительные действия' })
-    fireEvent.pointerDown(trigger, { button: 0 })
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' })
     const menu = await screen.findByRole('menu')
     expect(within(menu).getByRole('menuitem', { name: 'Выполнить' })).toHaveFocus()
 
