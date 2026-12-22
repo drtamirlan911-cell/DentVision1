@@ -57,4 +57,31 @@ describe('shared modal accessibility and motion', () => {
     expect(document.body.style.overflow).toBe('auto')
   })
 
+
+  it('keeps the dialog focused when its parent rerenders', () => {
+    function Harness() {
+      const [open, setOpen] = useState(false)
+      const [, setRevision] = useState(0)
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>Открыть диалог</button>
+          <Modal open={open} onClose={() => setOpen(false)} title="Рабочая запись">
+            <input aria-label="Данные записи" />
+            <button onClick={() => setRevision((revision) => revision + 1)}>Обновить родителя</button>
+          </Modal>
+        </>
+      )
+    }
+
+    render(<Harness />)
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть диалог' }))
+    const update = screen.getByRole('button', { name: 'Обновить родителя' })
+
+    update.focus()
+    fireEvent.click(update)
+
+    expect(screen.getByRole('dialog', { name: 'Рабочая запись' })).toBeInTheDocument()
+    expect(update).toHaveFocus()
+  })
+
 })
