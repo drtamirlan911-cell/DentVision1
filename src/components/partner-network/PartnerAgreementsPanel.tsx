@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, FileSignature, Plus, Send, XCircle } from 'lucide-react'
 import { Badge } from '@/components/ui/ds/Badge'
+import { ConfirmModal } from '@/components/ui/ds/Modal'
 import * as api from '@/utils/api'
 
 const AGREEMENT_STATUS: Record<string, { label: string; variant: 'default' | 'success' | 'warning' | 'error' }> = {
@@ -59,6 +60,7 @@ export function PartnerAgreementsPanel({ connection, organizationId }: { connect
   const [fulfillmentMethod, setFulfillmentMethod] = useState('PICKUP')
   const [notes, setNotes] = useState('')
   const [notice, setNotice] = useState('')
+  const [cancelAgreementId, setCancelAgreementId] = useState<string | null>(null)
 
   const agreements = useMemo(() => connection.agreements || [], [connection.agreements])
   const canManage = connection.permissions?.canManageAgreements === true
@@ -160,9 +162,7 @@ export function PartnerAgreementsPanel({ connection, organizationId }: { connect
                     </>
                   )}
                   {['DRAFT', 'PENDING_COUNTERPART'].includes(agreement.status) && own && canManage && (
-                    <button type="button" disabled={cancelMutation.isPending} onClick={() => {
-                      if (window.confirm('Отменить этот проект соглашения? Действующая версия не изменится.')) cancelMutation.mutate(agreement.id)
-                    }} className="inline-flex min-h-8 items-center gap-1 rounded-md border border-bdr-subtle px-3 text-xs text-red-400 disabled:opacity-40">
+                    <button type="button" disabled={cancelMutation.isPending} onClick={() => setCancelAgreementId(agreement.id)} className="inline-flex min-h-8 items-center gap-1 rounded-md border border-bdr-subtle px-3 text-xs text-red-400 disabled:opacity-40">
                       <XCircle size={13} />Отменить проект
                     </button>
                   )}
@@ -225,6 +225,19 @@ export function PartnerAgreementsPanel({ connection, organizationId }: { connect
           {notice && <p role="status" className="text-xs text-txt-muted">{notice}</p>}
         </div>
       )}
+      <ConfirmModal
+        open={cancelAgreementId !== null}
+        title="Отменить проект соглашения?"
+        message="Действующая версия соглашения не изменится."
+        confirmLabel="Отменить проект"
+        variant="danger"
+        onClose={() => setCancelAgreementId(null)}
+        onConfirm={() => {
+          const agreementId = cancelAgreementId
+          setCancelAgreementId(null)
+          if (agreementId) cancelMutation.mutate(agreementId)
+        }}
+      />
     </div>
   )
 }
