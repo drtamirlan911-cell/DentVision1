@@ -88,7 +88,7 @@ The analyzer reads request call sites rather than collecting every string that h
 
 The local base-prefix resolver combines a module-local API prefix with relative request paths. Android Retrofit paths are normalized to the same `/api/...` route shape.
 
-Query strings and URL fragments are removed before path comparison. A query-only interpolation such as a conditional `?${query}` does not create a synthetic route segment. Server `:id` segments, client path templates and Retrofit `{id}` placeholders are treated as dynamic parameters.
+Query strings and URL fragments are removed before path comparison. Query-only interpolations do not create route segments, including conditional suffixes supplied through local variables. Dynamic placeholders are treated as wildcards only when they occupy an entire path segment; a static prefix with an unresolved suffix cannot match an unrelated literal endpoint. Server `:id` segments, client path templates and Retrofit `{id}` placeholders are treated as dynamic parameters.
 
 HTTP methods are compared after path-shape analysis. When a URL has sibling handlers for multiple verbs, a client `DELETE` call is attributed to the `DELETE` handler rather than incorrectly marking its sibling `GET` handler as a method mismatch. For literal client paths, more-specific literal server routes take precedence over broad parameter routes.
 
