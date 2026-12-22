@@ -255,7 +255,7 @@ export function AIInputArea({
                   )}
                 >
                   {listening && (
-                    {prefersReducedMotion ? (
+                    prefersReducedMotion ? (
                       <span className="absolute inset-0 rounded-xl bg-red-400/15" />
                     ) : (
                       <motion.span
