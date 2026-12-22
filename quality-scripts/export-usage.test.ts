@@ -51,6 +51,11 @@ test('export usage audit separates production, test-only, barrel and dynamic ref
       'export function used(): void {}',
       'export const unused = 1;',
       'export const testedOnly = 2;',
+      'export function usedThroughNamespace(): void {}',
+    ].join('\n'));
+    write(repoRoot, 'src/namespace-consumer.ts', [
+      "import * as library from './lib';",
+      'library.usedThroughNamespace();',
     ].join('\n'));
     write(repoRoot, 'src/lib.test.ts', [
       "import { testedOnly } from './lib';",
@@ -75,6 +80,7 @@ test('export usage audit separates production, test-only, barrel and dynamic ref
     const byName = new Map(report.findings.map((finding) => [finding.project + ':' + finding.name, finding.status]));
 
     assert.equal(byName.get('web:used'), 'HAS_PRODUCTION_REFERENCE');
+    assert.equal(byName.get('web:usedThroughNamespace'), 'HAS_PRODUCTION_REFERENCE');
     assert.equal(byName.get('web:testedOnly'), 'TEST_ONLY_REFERENCE');
     assert.equal(byName.get('web:published'), 'REEXPORTED');
     assert.equal(byName.get('web:default'), 'DYNAMIC_MODULE');
