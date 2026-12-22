@@ -7,11 +7,11 @@
 - Mounted routers: **73**
 - Unique route declarations reachable from the backend entrypoint: **876**
 - Mounted route occurrences after router prefixes: **894**
-- Extracted client request contracts: **927** across **56** source files
-- Routes with static client path and HTTP-method matches: **347**
-- Routes with dynamic/template client and HTTP-method matches: **405**
-- Routes with a path match but incompatible client HTTP method: **25**
-- Routes without a detected client path/method contract: **117**
+- Extracted client request contracts: **936** across **56** source files
+- Routes with static client path and HTTP-method matches: **373**
+- Routes with dynamic/template client and HTTP-method matches: **363**
+- Routes with a path match but incompatible client HTTP method: **0**
+- Routes without a detected client path/method contract: **158**
 - Routes whose server path is dynamic or unsupported: **0**
 - Prisma models: **192**
 - Compiled role keys in ROLE_PERMISSIONS: **12**
@@ -21,44 +21,44 @@
 | Prefix | Router | Source | Routes | Static method matches | Dynamic method matches | Method mismatch | No contract match |
 |---|---|---|---:|---:|---:|---:|---:|
 | /api | compatRouter | dentvision-backend/src/compat/compatRouter.ts | 4 | 3 | 0 | 0 | 1 |
-| /api/auth | authRouter | dentvision-backend/src/modules/auth/auth.routes.ts | 12 | 10 | 2 | 0 | 0 |
-| /api/iam | iamRouter | dentvision-backend/src/modules/iam/iam.routes.ts | 17 | 8 | 8 | 0 | 1 |
-| /api/clinics | clinicsRouter | dentvision-backend/src/modules/clinics/clinics.routes.ts | 10 | 1 | 9 | 0 | 0 |
+| /api/auth | authRouter | dentvision-backend/src/modules/auth/auth.routes.ts | 12 | 11 | 1 | 0 | 0 |
+| /api/iam | iamRouter | dentvision-backend/src/modules/iam/iam.routes.ts | 17 | 9 | 7 | 0 | 1 |
+| /api/clinics | clinicsRouter | dentvision-backend/src/modules/clinics/clinics.routes.ts | 10 | 1 | 8 | 0 | 1 |
 | /api/patients | patientsRouter | dentvision-backend/src/modules/patients/patients.routes.ts | 17 | 3 | 10 | 0 | 4 |
 | /api/appointments | appointmentsRouter | dentvision-backend/src/modules/appointments/appointments.routes.ts | 6 | 3 | 2 | 0 | 1 |
-| /api/medical | medicalRouter | dentvision-backend/src/modules/medical/medical.routes.ts | 15 | 6 | 4 | 3 | 2 |
-| /api/billing | billingRouter | dentvision-backend/src/modules/billing/billing.routes.ts | 12 | 3 | 3 | 2 | 4 |
+| /api/medical | medicalRouter | dentvision-backend/src/modules/medical/medical.routes.ts | 15 | 6 | 4 | 0 | 5 |
+| /api/billing | billingRouter | dentvision-backend/src/modules/billing/billing.routes.ts | 12 | 3 | 3 | 0 | 6 |
 | /api/payments | paymentsRouter | dentvision-backend/src/modules/payments/payments.routes.ts | 6 | 1 | 3 | 0 | 2 |
-| /api/subscriptions | subscriptionsRouter | dentvision-backend/src/modules/billing/subscriptions.routes.ts | 2 | 0 | 1 | 0 | 1 |
+| /api/subscriptions | subscriptionsRouter | dentvision-backend/src/modules/billing/subscriptions.routes.ts | 2 | 0 | 0 | 0 | 2 |
 | /api/clinic-billing | clinicBillingRouter | dentvision-backend/src/modules/billing/clinicBilling.routes.ts | 5 | 3 | 1 | 0 | 1 |
-| /api/inventory | inventoryRouter | dentvision-backend/src/modules/inventory/inventory.routes.ts | 8 | 2 | 5 | 1 | 0 |
+| /api/inventory | inventoryRouter | dentvision-backend/src/modules/inventory/inventory.routes.ts | 8 | 3 | 4 | 0 | 1 |
 | /api/stock-rules | stockRulesRouter | dentvision-backend/src/modules/inventory/deductionRules.routes.ts | 4 | 3 | 1 | 0 | 0 |
 | /api/marketing | marketingRouter | dentvision-backend/src/modules/marketing/marketing.routes.ts | 9 | 4 | 5 | 0 | 0 |
-| /api/shop | shopRouter | dentvision-backend/src/modules/shop/shop.routes.ts | 39 | 17 | 18 | 1 | 3 |
-| /api/suppliers | suppliersRouter | dentvision-backend/src/modules/suppliers/suppliers.routes.ts | 10 | 1 | 3 | 3 | 3 |
+| /api/shop | shopRouter | dentvision-backend/src/modules/shop/shop.routes.ts | 39 | 21 | 13 | 0 | 5 |
+| /api/suppliers | suppliersRouter | dentvision-backend/src/modules/suppliers/suppliers.routes.ts | 10 | 2 | 1 | 0 | 7 |
 | /api/supplier | supplierWorkspaceRouter | dentvision-backend/src/modules/supplier-workspace/workspace.routes.ts | 30 | 18 | 12 | 0 | 0 |
 | /api/lecturer | lecturerRouter | dentvision-backend/src/modules/school-workspace/lecturer.routes.ts | 10 | 8 | 2 | 0 | 0 |
-| /api/school | schoolRouter | dentvision-backend/src/modules/school/school.routes.ts | 34 | 18 | 16 | 0 | 0 |
-| /api/dentcash | dentcashRouter | dentvision-backend/src/modules/dentcash/dentcash.routes.ts | 4 | 2 | 1 | 0 | 1 |
-| /api/academies | academiesRouter | dentvision-backend/src/modules/academy/academy.routes.ts | 5 | 2 | 2 | 1 | 0 |
+| /api/school | schoolRouter | dentvision-backend/src/modules/school/school.routes.ts | 34 | 18 | 15 | 0 | 1 |
+| /api/dentcash | dentcashRouter | dentvision-backend/src/modules/dentcash/dentcash.routes.ts | 4 | 3 | 0 | 0 | 1 |
+| /api/academies | academiesRouter | dentvision-backend/src/modules/academy/academy.routes.ts | 5 | 2 | 2 | 0 | 1 |
 | /api/lecturers | lecturersRouter | dentvision-backend/src/modules/academy/academy.routes.ts | 6 | 2 | 2 | 0 | 2 |
-| /api/ai | aiRouter | dentvision-backend/src/modules/ai/ai.routes.ts | 33 | 21 | 8 | 1 | 3 |
+| /api/ai | aiRouter | dentvision-backend/src/modules/ai/ai.routes.ts | 33 | 21 | 8 | 0 | 4 |
 | /api/guest | guestRouter | dentvision-backend/src/modules/guest/guest.routes.ts | 2 | 2 | 0 | 0 | 0 |
 | /api/analytics | ecosystemRouter | dentvision-backend/src/modules/analytics/ecosystem.routes.ts | 1 | 0 | 0 | 0 | 1 |
 | /api/analytics | analyticsRouter | dentvision-backend/src/modules/analytics/analytics.routes.ts | 4 | 4 | 0 | 0 | 0 |
-| /api/compliance | complianceRouter | dentvision-backend/src/modules/compliance/compliance.routes.ts | 14 | 8 | 3 | 1 | 2 |
+| /api/compliance | complianceRouter | dentvision-backend/src/modules/compliance/compliance.routes.ts | 14 | 8 | 3 | 0 | 3 |
 | /api/notifications | notificationsRouter | dentvision-backend/src/modules/notifications/notifications.routes.ts | 9 | 7 | 2 | 0 | 0 |
-| /api/files | filesRouter | dentvision-backend/src/modules/files/files.routes.ts | 8 | 2 | 4 | 2 | 0 |
-| /api/documents | filesRouter | dentvision-backend/src/modules/files/files.routes.ts | 8 | 0 | 1 | 0 | 7 |
-| /api/audit | auditRouter | dentvision-backend/src/modules/audit/audit.routes.ts | 2 | 1 | 1 | 0 | 0 |
-| /api/admin | adminRouter | dentvision-backend/src/modules/admin/admin.routes.ts | 24 | 8 | 13 | 1 | 2 |
+| /api/files | filesRouter | dentvision-backend/src/modules/files/files.routes.ts | 8 | 2 | 4 | 0 | 2 |
+| /api/documents | filesRouter | dentvision-backend/src/modules/files/files.routes.ts | 8 | 0 | 0 | 0 | 8 |
+| /api/audit | auditRouter | dentvision-backend/src/modules/audit/audit.routes.ts | 2 | 2 | 0 | 0 | 0 |
+| /api/admin | adminRouter | dentvision-backend/src/modules/admin/admin.routes.ts | 24 | 9 | 12 | 0 | 3 |
 | /api/crm | crmRouter | dentvision-backend/src/modules/crm/crm.routes.ts | 13 | 2 | 11 | 0 | 0 |
-| /api/crm | crmOpsRouter | dentvision-backend/src/modules/crm/ops.routes.ts | 16 | 10 | 5 | 1 | 0 |
-| /api/crm | remindersRouter | dentvision-backend/src/modules/crm/reminders.routes.ts | 7 | 3 | 0 | 1 | 3 |
-| /api/crm/cases | treatmentCaseRouter | dentvision-backend/src/modules/crm/treatmentCase.routes.ts | 7 | 0 | 3 | 2 | 2 |
+| /api/crm | crmOpsRouter | dentvision-backend/src/modules/crm/ops.routes.ts | 16 | 10 | 5 | 0 | 1 |
+| /api/crm | remindersRouter | dentvision-backend/src/modules/crm/reminders.routes.ts | 7 | 3 | 0 | 0 | 4 |
+| /api/crm/cases | treatmentCaseRouter | dentvision-backend/src/modules/crm/treatmentCase.routes.ts | 7 | 0 | 3 | 0 | 4 |
 | /api/crm | chairsRouter | dentvision-backend/src/modules/crm/chairs.routes.ts | 3 | 2 | 1 | 0 | 0 |
-| /api/lab-orders | labRouter | dentvision-backend/src/modules/lab/lab.routes.ts | 70 | 26 | 44 | 0 | 0 |
-| /api/community | communityRouter | dentvision-backend/src/modules/community/community.routes.ts | 12 | 5 | 7 | 0 | 0 |
+| /api/lab-orders | labRouter | dentvision-backend/src/modules/lab/lab.routes.ts | 70 | 27 | 39 | 0 | 4 |
+| /api/community | communityRouter | dentvision-backend/src/modules/community/community.routes.ts | 12 | 6 | 6 | 0 | 0 |
 | /api/public | publicRouter | dentvision-backend/src/modules/public/public.routes.ts | 11 | 1 | 8 | 0 | 2 |
 | /api/public | publicDiagnosticsBookingRouter | dentvision-backend/src/modules/public/publicDiagnosticsBooking.routes.ts | 16 | 0 | 12 | 0 | 4 |
 | /api/public | publicDentalLabRouter | dentvision-backend/src/modules/public/publicDentalLab.routes.ts | 4 | 0 | 3 | 0 | 1 |
@@ -69,27 +69,27 @@
 | /api/ops | opsHubRouter | dentvision-backend/src/modules/ops/ops.hub.routes.ts | 11 | 6 | 5 | 0 | 0 |
 | /api/quality | qualityRouter | dentvision-backend/src/modules/quality/quality.routes.ts | 1 | 1 | 0 | 0 | 0 |
 | /api/support | supportRouter | dentvision-backend/src/modules/support/support.routes.ts | 7 | 3 | 4 | 0 | 0 |
-| /api/bi | biRouter | dentvision-backend/src/modules/bi/bi.routes.ts | 18 | 12 | 3 | 0 | 3 |
-| /api/diagnostics | diagnosticsRouter | dentvision-backend/src/modules/diagnostics/diagnostics.routes.ts | 63 | 16 | 44 | 1 | 2 |
-| /api/legal | router | dentvision-backend/src/modules/legal/legal.routes.ts | 33 | 16 | 9 | 0 | 8 |
+| /api/bi | biRouter | dentvision-backend/src/modules/bi/bi.routes.ts | 18 | 13 | 2 | 0 | 3 |
+| /api/diagnostics | diagnosticsRouter | dentvision-backend/src/modules/diagnostics/diagnostics.routes.ts | 63 | 16 | 40 | 0 | 7 |
+| /api/legal | router | dentvision-backend/src/modules/legal/legal.routes.ts | 33 | 17 | 8 | 0 | 8 |
 | /api/partner/legal | router | dentvision-backend/src/modules/legal/legal.partner.routes.ts | 10 | 6 | 1 | 0 | 3 |
-| /api/finance | financeRouter | dentvision-backend/src/modules/finance/finance.routes.ts | 22 | 7 | 5 | 0 | 10 |
-| /api/disputes | disputesRouter | dentvision-backend/src/modules/finance/disputes.routes.ts | 3 | 1 | 2 | 0 | 0 |
+| /api/finance | financeRouter | dentvision-backend/src/modules/finance/finance.routes.ts | 22 | 8 | 4 | 0 | 10 |
+| /api/disputes | disputesRouter | dentvision-backend/src/modules/finance/disputes.routes.ts | 3 | 1 | 1 | 0 | 1 |
 | /api/ai-admin/webhook | webhookGatewayRouter | dentvision-backend/src/modules/ai-admin/webhook/webhook.gateway.ts | 4 | 0 | 0 | 0 | 4 |
 | /api/ai-governance | aiGovernanceRouter | dentvision-backend/src/modules/ai-governance/ai-governance.routes.ts | 3 | 1 | 1 | 0 | 1 |
-| /api/meta | metaRouter | dentvision-backend/src/modules/meta-oauth/meta.routes.ts | 5 | 0 | 3 | 0 | 2 |
-| /api/organizations | organizationsRouter | dentvision-backend/src/modules/organizations/organizations.routes.ts | 25 | 5 | 11 | 3 | 6 |
+| /api/meta | metaRouter | dentvision-backend/src/modules/meta-oauth/meta.routes.ts | 5 | 2 | 1 | 0 | 2 |
+| /api/organizations | organizationsRouter | dentvision-backend/src/modules/organizations/organizations.routes.ts | 25 | 7 | 8 | 0 | 10 |
 | /api/persons | personsRouter | dentvision-backend/src/modules/persons/persons.routes.ts | 5 | 1 | 4 | 0 | 0 |
-| /api/branches | branchesRouter | dentvision-backend/src/modules/branches/branches.routes.ts | 10 | 1 | 8 | 1 | 0 |
+| /api/branches | branchesRouter | dentvision-backend/src/modules/branches/branches.routes.ts | 10 | 1 | 8 | 0 | 1 |
 | /api/patient-portal/ai | aiPatientRouter | dentvision-backend/src/modules/ai-patient/aiPatient.routes.ts | 4 | 4 | 0 | 0 | 0 |
 | /api/patient-portal/presentation | patientPresentationRouter | dentvision-backend/src/modules/patient-presentation/patientPresentation.routes.ts | 4 | 1 | 3 | 0 | 0 |
 | /api/patient-portal/conversation | patientConversationRouter | dentvision-backend/src/modules/patient-conversation/patientConversation.routes.ts | 4 | 3 | 0 | 0 | 1 |
-| /api/patient-portal | patientPortalRouter | dentvision-backend/src/modules/patient-portal/patientPortal.routes.ts | 24 | 5 | 5 | 0 | 14 |
+| /api/patient-portal | patientPortalRouter | dentvision-backend/src/modules/patient-portal/patientPortal.routes.ts | 24 | 6 | 4 | 0 | 14 |
 | /api/cross-clinic | crossClinicRouter | dentvision-backend/src/modules/cross-clinic/cross-clinic.routes.ts | 3 | 1 | 2 | 0 | 0 |
 | /api/patient-inbox | patientInboxRouter | dentvision-backend/src/modules/patient-conversation/patientInbox.routes.ts | 9 | 2 | 4 | 0 | 3 |
 | /api/developer | developerRouter | dentvision-backend/src/modules/developer/developer.routes.ts | 6 | 3 | 3 | 0 | 0 |
 | /api/v1 | v1Router | dentvision-backend/src/modules/developer/v1.routes.ts | 1 | 0 | 0 | 0 | 1 |
-| /api/partner-network | partnerNetworkRouter | dentvision-backend/src/modules/partner-network/partnerNetwork.routes.ts | 27 | 3 | 22 | 0 | 2 |
+| /api/partner-network | partnerNetworkRouter | dentvision-backend/src/modules/partner-network/partnerNetwork.routes.ts | 27 | 8 | 17 | 0 | 2 |
 | /api/partners | partnersRouter | dentvision-backend/src/modules/partners/partners.routes.ts | 9 | 4 | 5 | 0 | 0 |
 | /api/workflows | workflowRouter | dentvision-backend/src/modules/workflow/workflow.routes.ts | 5 | 2 | 3 | 0 | 0 |
 | /api/data | dataRouter | dentvision-backend/src/modules/data/data.routes.ts | 5 | 3 | 2 | 0 | 0 |
@@ -100,8 +100,10 @@ These routes have no statically detected web or Android request with a compatibl
 
 | Server method | Mounted path | Router | Source |
 |---|---|---|---|
+| POST | /api/academies/register | academiesRouter | dentvision-backend/src/modules/academy/academy.routes.ts |
 | POST | /api/admin/reset-demo | adminRouter | dentvision-backend/src/modules/admin/admin.routes.ts |
 | GET | /api/admin/test-accounts | adminRouter | dentvision-backend/src/modules/admin/admin.routes.ts |
+| GET | /api/admin/users/:id | adminRouter | dentvision-backend/src/modules/admin/admin.routes.ts |
 | GET | /api/ai-admin/webhook/instagram | webhookGatewayRouter | dentvision-backend/src/modules/ai-admin/webhook/webhook.gateway.ts |
 | POST | /api/ai-admin/webhook/instagram | webhookGatewayRouter | dentvision-backend/src/modules/ai-admin/webhook/webhook.gateway.ts |
 | GET | /api/ai-admin/webhook/whatsapp | webhookGatewayRouter | dentvision-backend/src/modules/ai-admin/webhook/webhook.gateway.ts |
@@ -109,6 +111,7 @@ These routes have no statically detected web or Android request with a compatibl
 | POST | /api/ai-governance/course/outline | aiGovernanceRouter | dentvision-backend/src/modules/ai-governance/ai-governance.routes.ts |
 | GET | /api/ai/notifications/stats | router | dentvision-backend/src/modules/ai/ai.notifications.routes.ts |
 | GET | /api/ai/notifications/stream | router | dentvision-backend/src/modules/ai/ai.notifications.routes.ts |
+| POST | /api/ai/session | aiRouter | dentvision-backend/src/modules/ai/ai.routes.ts |
 | GET | /api/ai/twin/proactive | aiRouter | dentvision-backend/src/modules/ai/ai.routes.ts |
 | GET | /api/analytics/ecosystem | ecosystemRouter | dentvision-backend/src/modules/analytics/ecosystem.routes.ts |
 | PATCH | /api/appointments/:id/status | appointmentsRouter | dentvision-backend/src/modules/appointments/appointments.routes.ts |
@@ -116,20 +119,35 @@ These routes have no statically detected web or Android request with a compatibl
 | GET | /api/bi/saas-metrics/history | biRouter | dentvision-backend/src/modules/bi/bi.routes.ts |
 | GET | /api/bi/snapshots | biRouter | dentvision-backend/src/modules/bi/bi.routes.ts |
 | POST | /api/billing/invoices/:id/refund | billingRouter | dentvision-backend/src/modules/billing/billing.routes.ts |
+| GET | /api/billing/invoices/:id | billingRouter | dentvision-backend/src/modules/billing/billing.routes.ts |
+| PATCH | /api/billing/invoices/:id | billingRouter | dentvision-backend/src/modules/billing/billing.routes.ts |
 | POST | /api/billing/patients/:patientId/prepayment/refund | billingRouter | dentvision-backend/src/modules/billing/billing.routes.ts |
 | POST | /api/billing/patients/:patientId/prepayment | billingRouter | dentvision-backend/src/modules/billing/billing.routes.ts |
 | GET | /api/billing/summary | billingRouter | dentvision-backend/src/modules/billing/billing.routes.ts |
+| GET | /api/branches/billing-quote | branchesRouter | dentvision-backend/src/modules/branches/branches.routes.ts |
 | POST | /api/clinic-billing/cron | clinicBillingRouter | dentvision-backend/src/modules/billing/clinicBilling.routes.ts |
+| POST | /api/clinics | clinicsRouter | dentvision-backend/src/modules/clinics/clinics.routes.ts |
 | GET | /api/compliance/checks | complianceRouter | dentvision-backend/src/modules/compliance/compliance.routes.ts |
 | POST | /api/compliance/checks | complianceRouter | dentvision-backend/src/modules/compliance/compliance.routes.ts |
+| POST | /api/compliance/medical/log | complianceRouter | dentvision-backend/src/modules/compliance/compliance.routes.ts |
+| DELETE | /api/crm/cases/:id | treatmentCaseRouter | dentvision-backend/src/modules/crm/treatmentCase.routes.ts |
+| PATCH | /api/crm/cases/:id | treatmentCaseRouter | dentvision-backend/src/modules/crm/treatmentCase.routes.ts |
 | GET | /api/crm/cases | treatmentCaseRouter | dentvision-backend/src/modules/crm/treatmentCase.routes.ts |
 | POST | /api/crm/cases | treatmentCaseRouter | dentvision-backend/src/modules/crm/treatmentCase.routes.ts |
 | POST | /api/crm/reminders/cron | remindersRouter | dentvision-backend/src/modules/crm/reminders.routes.ts |
+| PATCH | /api/crm/waiting-list/:id | crmOpsRouter | dentvision-backend/src/modules/crm/ops.routes.ts |
+| PATCH | /api/crm/waitlist/:id | remindersRouter | dentvision-backend/src/modules/crm/reminders.routes.ts |
 | GET | /api/crm/waitlist | remindersRouter | dentvision-backend/src/modules/crm/reminders.routes.ts |
 | POST | /api/crm/waitlist | remindersRouter | dentvision-backend/src/modules/crm/reminders.routes.ts |
 | POST | /api/dentcash/platform-rules | dentcashRouter | dentvision-backend/src/modules/dentcash/dentcash.routes.ts |
+| GET | /api/diagnostics/centers/:id/cashier/register | diagnosticsRouter | dentvision-backend/src/modules/diagnostics/diagnostics.routes.ts |
+| GET | /api/diagnostics/centers/:id/finance/ledger | diagnosticsRouter | dentvision-backend/src/modules/diagnostics/diagnostics.routes.ts |
+| GET | /api/diagnostics/centers/:id/finance/period-closes | diagnosticsRouter | dentvision-backend/src/modules/diagnostics/diagnostics.routes.ts |
+| GET | /api/diagnostics/laboratories/:id/cashier/register | diagnosticsRouter | dentvision-backend/src/modules/diagnostics/diagnostics.routes.ts |
 | GET | /api/diagnostics/laboratories/:id/finance/access | diagnosticsRouter | dentvision-backend/src/modules/diagnostics/diagnostics.routes.ts |
+| GET | /api/diagnostics/laboratories/:id | diagnosticsRouter | dentvision-backend/src/modules/diagnostics/diagnostics.routes.ts |
 | POST | /api/diagnostics/referrals/:id/confirm-ai-result | diagnosticsRouter | dentvision-backend/src/modules/diagnostics/diagnostics.routes.ts |
+| POST | /api/disputes | disputesRouter | dentvision-backend/src/modules/finance/disputes.routes.ts |
 | GET | /api/documents/:id/content | filesRouter | dentvision-backend/src/modules/files/files.routes.ts |
 | DELETE | /api/documents/:id | filesRouter | dentvision-backend/src/modules/files/files.routes.ts |
 | GET | /api/documents/:id | filesRouter | dentvision-backend/src/modules/files/files.routes.ts |
@@ -137,6 +155,9 @@ These routes have no statically detected web or Android request with a compatibl
 | POST | /api/documents/documents/:id/sign | filesRouter | dentvision-backend/src/modules/files/files.routes.ts |
 | POST | /api/documents/documents | filesRouter | dentvision-backend/src/modules/files/files.routes.ts |
 | POST | /api/documents/upload | filesRouter | dentvision-backend/src/modules/files/files.routes.ts |
+| GET | /api/documents | filesRouter | dentvision-backend/src/modules/files/files.routes.ts |
+| GET | /api/files/:id | filesRouter | dentvision-backend/src/modules/files/files.routes.ts |
+| POST | /api/files/upload | filesRouter | dentvision-backend/src/modules/files/files.routes.ts |
 | GET | /api/finance/expenses | financeRouter | dentvision-backend/src/modules/finance/finance.routes.ts |
 | POST | /api/finance/expenses | financeRouter | dentvision-backend/src/modules/finance/finance.routes.ts |
 | GET | /api/finance/partner-economics/dashboard | financeRouter | dentvision-backend/src/modules/finance/finance.routes.ts |
@@ -148,7 +169,12 @@ These routes have no statically detected web or Android request with a compatibl
 | POST | /api/finance/partners/:vertical/:partnerId/refunds | financeRouter | dentvision-backend/src/modules/finance/finance.routes.ts |
 | POST | /api/finance/sales | financeRouter | dentvision-backend/src/modules/finance/finance.routes.ts |
 | GET | /api/iam/permissions | iamRouter | dentvision-backend/src/modules/iam/iam.routes.ts |
+| GET | /api/inventory/low-stock | inventoryRouter | dentvision-backend/src/modules/inventory/inventory.routes.ts |
 | POST | /api/jobs/employers/register | jobsRouter | dentvision-backend/src/modules/jobs/jobs.routes.ts |
+| GET | /api/lab-orders/medical-laboratory/cash-register | medicalLabLifecycleRouter | dentvision-backend/src/modules/lab/medicalLab.routes.ts |
+| GET | /api/lab-orders/medical-laboratory/finance/ledger | medicalLabLifecycleRouter | dentvision-backend/src/modules/lab/medicalLab.routes.ts |
+| GET | /api/lab-orders/medical-laboratory/team | medicalLabLifecycleRouter | dentvision-backend/src/modules/lab/medicalLab.routes.ts |
+| GET | /api/lab-orders/platform/finance/ledger | labPlatformRouter | dentvision-backend/src/modules/lab/labPlatform.routes.ts |
 | POST | /api/lecturers/:id/verifications | lecturersRouter | dentvision-backend/src/modules/academy/academy.routes.ts |
 | GET | /api/lecturers/:id | lecturersRouter | dentvision-backend/src/modules/academy/academy.routes.ts |
 | GET | /api/legal/documents/:id/export | router | dentvision-backend/src/modules/legal/legal.routes.ts |
@@ -159,14 +185,21 @@ These routes have no statically detected web or Android request with a compatibl
 | GET | /api/legal/settings | router | dentvision-backend/src/modules/legal/legal.routes.ts |
 | GET | /api/legal/templates/:id | router | dentvision-backend/src/modules/legal/legal.routes.ts |
 | PUT | /api/legal/templates/:id | router | dentvision-backend/src/modules/legal/legal.routes.ts |
+| GET | /api/medical/teeth/:patientId | medicalRouter | dentvision-backend/src/modules/medical/medical.routes.ts |
+| POST | /api/medical/teeth | medicalRouter | dentvision-backend/src/modules/medical/medical.routes.ts |
 | PATCH | /api/medical/treatment-plan/:id | medicalRouter | dentvision-backend/src/modules/medical/medical.routes.ts |
 | GET | /api/medical/treatment-plan/:patientId | medicalRouter | dentvision-backend/src/modules/medical/medical.routes.ts |
+| GET | /api/medical/visits/:patientId | medicalRouter | dentvision-backend/src/modules/medical/medical.routes.ts |
 | GET | /api/meta/callback | metaRouter | dentvision-backend/src/modules/meta-oauth/meta.routes.ts |
 | POST | /api/meta/refresh | metaRouter | dentvision-backend/src/modules/meta-oauth/meta.routes.ts |
+| POST | /api/organizations/:id/restore | organizationsRouter | dentvision-backend/src/modules/organizations/organizations.routes.ts |
+| POST | /api/organizations/:id/verification | organizationsRouter | dentvision-backend/src/modules/organizations/organizations.routes.ts |
 | POST | /api/organizations/branches/:id/default | branchesRouter | dentvision-backend/src/modules/branches/branches.routes.ts |
 | PATCH | /api/organizations/branches/:id/members/:userId/status | branchesRouter | dentvision-backend/src/modules/branches/branches.routes.ts |
+| DELETE | /api/organizations/branches/:id/members/:userId | branchesRouter | dentvision-backend/src/modules/branches/branches.routes.ts |
 | GET | /api/organizations/branches/:id/members | branchesRouter | dentvision-backend/src/modules/branches/branches.routes.ts |
 | POST | /api/organizations/branches/:id/workspace | branchesRouter | dentvision-backend/src/modules/branches/branches.routes.ts |
+| GET | /api/organizations/branches/billing-quote | branchesRouter | dentvision-backend/src/modules/branches/branches.routes.ts |
 | POST | /api/organizations/me/legal | organizationsRouter | dentvision-backend/src/modules/organizations/organizations.routes.ts |
 | GET | /api/organizations/verification/queue | organizationsRouter | dentvision-backend/src/modules/organizations/organizations.routes.ts |
 | POST | /api/partner-network/locations/:id/review | partnerNetworkRouter | dentvision-backend/src/modules/partner-network/partnerNetwork.routes.ts |
@@ -208,45 +241,28 @@ These routes have no statically detected web or Android request with a compatibl
 | GET | /api/public/medical-labs/discover | publicDiagnosticsBookingRouter | dentvision-backend/src/modules/public/publicDiagnosticsBooking.routes.ts |
 | GET | /api/public/privacy | publicRouter | dentvision-backend/src/modules/public/public.routes.ts |
 | GET | /api/public/terms | publicRouter | dentvision-backend/src/modules/public/public.routes.ts |
+| GET | /api/school/clinical-cases | schoolRouter | dentvision-backend/src/modules/school/school.routes.ts |
 | GET | /api/service-access/public/:clinicId | compatRouter | dentvision-backend/src/compat/compatRouter.ts |
+| GET | /api/shop/admin/reviews | shopRouter | dentvision-backend/src/modules/shop/shop.routes.ts |
 | GET | /api/shop/delivery-calc | shopRouter | dentvision-backend/src/modules/shop/shop.routes.ts |
 | POST | /api/shop/orders/:id/returns | shopRouter | dentvision-backend/src/modules/shop/shop.routes.ts |
 | GET | /api/shop/products/:id/offers | shopRouter | dentvision-backend/src/modules/shop/shop.routes.ts |
+| GET | /api/shop/reviews | shopRouter | dentvision-backend/src/modules/shop/shop.routes.ts |
 | GET | /api/subscriptions/:ownerType/:ownerId | subscriptionsRouter | dentvision-backend/src/modules/billing/subscriptions.routes.ts |
+| POST | /api/subscriptions | subscriptionsRouter | dentvision-backend/src/modules/billing/subscriptions.routes.ts |
 | POST | /api/suppliers/:id/documents | suppliersRouter | dentvision-backend/src/modules/suppliers/suppliers.routes.ts |
 | DELETE | /api/suppliers/:id/members/:userId | suppliersRouter | dentvision-backend/src/modules/suppliers/suppliers.routes.ts |
+| GET | /api/suppliers/:id/members | suppliersRouter | dentvision-backend/src/modules/suppliers/suppliers.routes.ts |
 | POST | /api/suppliers/:id/status | suppliersRouter | dentvision-backend/src/modules/suppliers/suppliers.routes.ts |
+| GET | /api/suppliers/:id | suppliersRouter | dentvision-backend/src/modules/suppliers/suppliers.routes.ts |
+| PATCH | /api/suppliers/:id | suppliersRouter | dentvision-backend/src/modules/suppliers/suppliers.routes.ts |
+| POST | /api/suppliers | suppliersRouter | dentvision-backend/src/modules/suppliers/suppliers.routes.ts |
 | GET | /api/v1/ping | v1Router | dentvision-backend/src/modules/developer/v1.routes.ts |
 
 ## Client paths that match but use another HTTP method
 
-| Server method | Client method(s) | Mounted path | Client source(s) | Router source |
-|---|---|---|---|---|
-| POST | DELETE, PATCH | /api/academies/register | src/pages/superadmin/AcademyTab.tsx | dentvision-backend/src/modules/academy/academy.routes.ts |
-| GET | DELETE | /api/admin/users/:id | src/utils/api.ts | dentvision-backend/src/modules/admin/admin.routes.ts |
-| POST | GET | /api/ai/session | src/utils/api.ts | dentvision-backend/src/modules/ai/ai.routes.ts |
-| GET | DELETE | /api/billing/invoices/:id | src/utils/api.ts | dentvision-backend/src/modules/billing/billing.routes.ts |
-| PATCH | DELETE | /api/billing/invoices/:id | src/utils/api.ts | dentvision-backend/src/modules/billing/billing.routes.ts |
-| GET | PATCH | /api/branches/billing-quote | src/utils/api.ts | dentvision-backend/src/modules/branches/branches.routes.ts |
-| POST | GET | /api/compliance/medical/log | src/utils/api.ts | dentvision-backend/src/modules/compliance/compliance.routes.ts |
-| DELETE | GET | /api/crm/cases/:id | android/app/src/main/java/kz/dentvision/crm/data/api/CrmApi.kt, src/hooks/useTreatmentCase.ts, src/utils/api.ts | dentvision-backend/src/modules/crm/treatmentCase.routes.ts |
-| PATCH | GET | /api/crm/cases/:id | android/app/src/main/java/kz/dentvision/crm/data/api/CrmApi.kt, src/hooks/useTreatmentCase.ts, src/utils/api.ts | dentvision-backend/src/modules/crm/treatmentCase.routes.ts |
-| PATCH | DELETE, GET | /api/crm/waiting-list/:id | android/app/src/main/java/kz/dentvision/crm/data/api/CrmApi.kt, src/utils/api.ts | dentvision-backend/src/modules/crm/ops.routes.ts |
-| PATCH | GET | /api/crm/waitlist/:id | android/app/src/main/java/kz/dentvision/crm/data/api/CrmApi.kt, src/utils/api.ts | dentvision-backend/src/modules/crm/reminders.routes.ts |
-| GET | PATCH | /api/diagnostics/laboratories/:id | src/utils/api.ts | dentvision-backend/src/modules/diagnostics/diagnostics.routes.ts |
-| GET | DELETE, POST | /api/files/:id | src/utils/api.ts | dentvision-backend/src/modules/files/files.routes.ts |
-| POST | DELETE | /api/files/upload | src/utils/api.ts | dentvision-backend/src/modules/files/files.routes.ts |
-| GET | DELETE, PATCH | /api/inventory/low-stock | src/utils/api.ts | dentvision-backend/src/modules/inventory/inventory.routes.ts |
-| GET | POST | /api/medical/teeth/:patientId | android/app/src/main/java/kz/dentvision/crm/data/api/CrmApi.kt | dentvision-backend/src/modules/medical/medical.routes.ts |
-| POST | GET | /api/medical/teeth | src/utils/api.ts | dentvision-backend/src/modules/medical/medical.routes.ts |
-| GET | PATCH | /api/medical/visits/:patientId | src/utils/api.ts | dentvision-backend/src/modules/medical/medical.routes.ts |
-| POST | PATCH | /api/organizations/:id/restore | src/utils/branches.ts | dentvision-backend/src/modules/organizations/organizations.routes.ts |
-| DELETE | POST | /api/organizations/branches/:id/members/:userId | src/utils/branches.ts | dentvision-backend/src/modules/branches/branches.routes.ts |
-| GET | PATCH | /api/organizations/branches/billing-quote | src/utils/branches.ts | dentvision-backend/src/modules/branches/branches.routes.ts |
-| GET | POST | /api/shop/reviews | src/utils/api.ts | dentvision-backend/src/modules/shop/shop.routes.ts |
-| GET | POST | /api/suppliers/:id/members | src/utils/api.ts | dentvision-backend/src/modules/suppliers/suppliers.routes.ts |
-| GET | POST | /api/suppliers/:id | android/app/src/main/java/kz/dentvision/crm/data/api/SupplierApi.kt, src/utils/api.ts | dentvision-backend/src/modules/suppliers/suppliers.routes.ts |
-| PATCH | POST | /api/suppliers/:id | android/app/src/main/java/kz/dentvision/crm/data/api/SupplierApi.kt, src/utils/api.ts | dentvision-backend/src/modules/suppliers/suppliers.routes.ts |
+No path/method mismatches were detected.
+
 
 ## Router declarations not reachable from app.ts
 
