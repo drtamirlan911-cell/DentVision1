@@ -137,6 +137,7 @@ test('system map strips query suffixes and does not confuse sibling verbs or lit
   const queryCall = "const getUsers = (qs: string) => apiRequest(" + tick + '/api/admin/users' + dollar + "{qs ? '?' + qs : ''}" + tick + ");";
   const deleteCall = "const deleteUser = (id: string) => apiRequest(" + tick + '/api/admin/users/' + dollar + '{id}' + tick + ", { method: 'DELETE' });";
   const uploadCall = "const upload = () => apiRequest('/api/files/upload', { method: 'POST' });";
+  const approvalsCall = "const getApprovals = (qs: string) => apiRequest(" + tick + '/api/ai/approvals' + dollar + "{qs}" + tick + ");";
   const deleteFileCall = "const deleteFile = (id: string) => apiRequest(" + tick + '/api/files/' + dollar + '{id}' + tick + ", { method: 'DELETE' });";
   const repoRoot = mkdtempSync(join(tmpdir(), 'dentvision-system-map-verbs-'));
   try {
@@ -149,22 +150,23 @@ test('system map strips query suffixes and does not confuse sibling verbs or lit
       "router.delete('/admin/users/:id', () => undefined);",
       "router.get('/files/:id', () => undefined);",
       "router.post('/files/upload', () => undefined);",
+      "router.post('/ai/session', () => undefined);",
       "router.delete('/files/:id', () => undefined);",
       "app.use('/api', router);",
     ].join('\n'));
     write(repoRoot, 'dentvision-backend/src/index.ts', '');
     write(repoRoot, 'dentvision-backend/prisma/schema.prisma', 'model Patient { id String }');
-    write(repoRoot, 'src/api.ts', [queryCall, deleteCall, uploadCall, deleteFileCall].join('\n'));
+    write(repoRoot, 'src/api.ts', [queryCall, deleteCall, uploadCall, deleteFileCall, approvalsCall].join('\n'));
 
     const report = analyzeSystemMap({ repoRoot });
-    assert.equal(report.clientContractCount, 4);
+    assert.equal(report.clientContractCount, 5);
     assert.equal(report.staticClientMatchCount, 2);
     assert.equal(report.possibleClientMatchCount, 2);
     assert.equal(report.pathMethodMismatchCount, 0);
-    assert.equal(report.noClientContractMatchCount, 2);
+    assert.equal(report.noClientContractMatchCount, 3);
     assert.deepEqual(
       report.routesWithoutClientContractMatch.map((route) => route.method + ' ' + route.path).sort(),
-      ['GET /api/admin/users/:id', 'GET /api/files/:id'],
+      ['GET /api/admin/users/:id', 'GET /api/files/:id', 'POST /api/ai/session'],
     );
     assert.equal(report.routesWithMethodMismatch.length, 0);
   } finally {
