@@ -310,13 +310,18 @@ export default function SuperAdmin() {
           .sort((a: AttnRow, b: AttnRow) => (a.daysLeft ?? 9999) - (b.daysLeft ?? 9999))
           .slice(0, 8);
 
-        const Stat = ({ label, value, icon, tab }: { label: string; value: string | number; icon: ReactNode; tab: Tab }) => (
-          isPlatformOwner && !PLATFORM_OWNER_TABS.has(tab)
-            ? <div><StatCard label={label} value={value} icon={icon} /></div>
-            : <button type="button" onClick={() => handleTabChange(tab)} className="text-left transition-transform hover:-translate-y-0.5 focus:outline-none">
-                <StatCard label={label} value={value} icon={icon} />
-              </button>
-        );
+        const Stat = ({ label, value, icon, tab }: { label: string; value: string | number; icon: ReactNode; tab: Tab }) => {
+          const canNavigate = !isPlatformOwner || PLATFORM_OWNER_TABS.has(tab)
+          return (
+            <StatCard
+              label={label}
+              value={value}
+              icon={icon}
+              onClick={canNavigate ? () => handleTabChange(tab) : undefined}
+              className={canNavigate ? 'h-full text-left' : 'h-full'}
+            />
+          )
+        };
 
         return (
           <div className="space-y-6">

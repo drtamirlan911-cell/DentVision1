@@ -6,7 +6,7 @@ import { Card } from '@/components/ui/ds/Card';
 import { Badge } from '@/components/ui/ds/Badge';
 import { Button } from '@/components/ui/ds/Button';
 import { Tabs } from '@/components/ui/ds/Misc';
-import { PageHeader } from '@/components/ui/ds/StatCard';
+import { PageHeader, StatCard } from '@/components/ui/ds/StatCard';
 import { QueryError } from '@/components/ui/ds/QueryError';
 import { getLabPlatformDashboard, getLabPlatformFinance, getLabPlatformFinanceLedger, getLabPlatformFinancePeriodCloses, recordLabPlatformFinanceRefund, closeLabPlatformFinancePeriod, getLabPlatformOrderLifecycle, getLabPlatformOrders, getLabPlatformTeam, assignLabTechnician, issueLabPlatformInvoice, requestLabPlatformPayout, updateLabPlatformOrderStatus, updateLabPlatformQualityControl, updateLabPlatformRemakeRequest, createLabPlatformShipment, confirmLabPlatformDelivery, type LabPlatformOrder } from '@/utils/labPlatformApi';
 import DentalLabServicesTab from './DentalLabServicesTab';
@@ -517,12 +517,10 @@ export default function DentalLabPlatform() {
       />
       {dashboardEnabled && <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[
-          ['В работе', d.totals.active, <Wrench size={18} />],
-          ['До 48 часов', d.totals.dueSoon, <Clock3 size={18} />],
-          ['Просрочено', d.totals.overdue, <AlertTriangle size={18} />],
-          ['Готово', d.byStatus.ready || 0, <PackageCheck size={18} />],
-        ].map(([label, value, icon]) => <Card key={String(label)} padding="md"><div className="flex items-center justify-between"><span className="text-xs text-txt-muted">{label}</span>{icon}</div><div className="mt-2 text-2xl font-semibold text-txt-primary">{String(value)}</div></Card>)}
+        <StatCard label="В работе" value={d.totals.active} icon={<Wrench size={18} />} />
+        <StatCard label="До 48 часов" value={d.totals.dueSoon} icon={<Clock3 size={18} />} tone="warning" />
+        <StatCard label="Просрочено" value={d.totals.overdue} icon={<AlertTriangle size={18} />} tone="error" />
+        <StatCard label="Готово" value={d.byStatus.ready || 0} icon={<PackageCheck size={18} />} tone="success" />
       </div>
       <Card padding="md" className="border-dv-gold/20 bg-surface-1">
         <div className="flex flex-wrap items-center justify-between gap-3">

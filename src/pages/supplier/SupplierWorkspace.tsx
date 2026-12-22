@@ -17,7 +17,7 @@ import { Card, CardContent } from '@/components/ui/ds/Card'
 import { Badge } from '@/components/ui/ds/Badge'
 import { ConfirmModal, Modal } from '@/components/ui/ds/Modal'
 import { EmptyState } from '@/components/ui/ds/EmptyState'
-import { PageHeader } from '@/components/ui/ds/StatCard'
+import { PageHeader, StatCard } from '@/components/ui/ds/StatCard'
 import { PROFILE_PHOTO_ACCEPT, readImageAsDataUrl } from '@/lib/image-upload'
 import { SUPPLIER_BENEFITS, PartnerBenefits } from '@/components/PartnerBenefits';
 import SupplierTeamTab from './SupplierTeamTab';
@@ -1636,13 +1636,7 @@ export default function SupplierWorkspace() {
 }
 
 function StatCell({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
-  return (
-    <div className="p-3.5 bg-surface-1 border border-bdr-subtle rounded-[14px]">
-      <div className="flex items-center gap-2 text-dv-gold mb-1.5">{icon}</div>
-      <p className="text-lg font-bold text-txt-primary leading-tight">{value}</p>
-      <p className="text-[11px] text-txt-muted mt-0.5">{label}</p>
-    </div>
-  )
+  return <StatCard label={label} value={value} icon={icon} className="h-full" />
 }
 
 function ProfileTab({ me, canWrite, token, onSaved }: { me: any; canWrite: boolean; token: string; onSaved: () => void }) {

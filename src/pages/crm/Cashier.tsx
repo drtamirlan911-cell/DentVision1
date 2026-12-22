@@ -490,6 +490,9 @@ export default function Cashier() {
         icon={<DollarSign size={20} />}
         actions={
           <>
+            <Badge variant="outline" className="max-w-[200px] truncate">
+              {clinic?.name || activeWorkspace?.name || 'Клиника'}
+            </Badge>
             {!isAccountantWorkspace && !isCashierWorkspace && (
               <>
                 <Button

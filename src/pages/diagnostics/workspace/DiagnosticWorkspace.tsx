@@ -149,6 +149,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
       }))
     : []
   const selectedCatalogWorkspace = pickable.find((org: any) => org.id === orgId)
+  const workspaceDisplayName = isOwnOrg ? activeWorkspace?.name : selectedCatalogWorkspace?.name
   const teamOrganizationId = activeWorkspace && isOwnOrg
     ? String(activeWorkspace.organizationId || selectedDiagnosticContext?.organizationId || orgId)
     : String(selectedCatalogWorkspace?.organizationId || orgId)
@@ -303,13 +304,22 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
     <motion.div
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      className="max-w-full space-y-6 overflow-x-hidden p-4 pb-[calc(var(--dv-bottomnav-height,3.5rem)+var(--dv-safe-bottom)+1rem)] sm:p-6 sm:pb-6"
+      className="mx-auto w-full max-w-[1680px] space-y-5 overflow-x-hidden p-3 pb-[calc(var(--dv-bottomnav-height,3.5rem)+var(--dv-safe-bottom)+1rem)] sm:p-5 sm:pb-6 xl:p-6"
     >
       <PageHeader
         title={config.title}
         subtitle={config.subtitle}
         icon={<FlaskConical size={22} />}
-        actions={<Badge variant="outline">{kind === 'CENTER' ? 'Центр' : 'Лаборатория'}</Badge>}
+        actions={
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Badge variant="outline">{kind === 'CENTER' ? 'Центр' : 'Лаборатория'}</Badge>
+            {workspaceDisplayName && (
+              <Badge variant="default" className="max-w-[240px] whitespace-normal break-words leading-4">
+                {workspaceDisplayName}
+              </Badge>
+            )}
+          </div>
+        }
       />
 
       {orgId && hasDiagnosticAccess && (canReadOperations || canReadPartnerBilling || canManageBilling) && (
