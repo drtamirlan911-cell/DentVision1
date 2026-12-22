@@ -111,14 +111,14 @@ suppliersRouter.post('/register', async (req: AuthRequest, res) => {
     const registration = await prisma.$transaction(async (tx) => {
       // Serialize same-user/same-name submissions so two mobile retries cannot
       // create duplicate supplier companies before the first request completes.
-      await tx.$queryRawUnsafe(
+      await tx.$executeRawUnsafe(
         'SELECT pg_advisory_xact_lock(hashtext($1))',
         `supplier-register:${userId}:${normalizedName}`,
       );
       if (input.bin) {
         // Serialize BIN-level onboarding across different user accounts so two
         // people cannot create duplicate legal-company records concurrently.
-        await tx.$queryRawUnsafe(
+        await tx.$executeRawUnsafe(
           'SELECT pg_advisory_xact_lock(hashtext($1))',
           `supplier-register-bin:${input.bin}`,
         );
