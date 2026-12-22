@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Outlet, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { Menu, PanelRight, User } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -32,6 +32,7 @@ const FIRST_RUN_COLLAPSE_MS = 15_000;
 export const IntelligenceLayout: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const prefersReducedMotion = useReducedMotion();
   const { user, isAuthenticated, roleInfo, effectiveRole, logout, activeClinic, clinic, loading: authLoading } = useAuth();
   const { isGuest, isGuestRoute, requiresAuth, initGuest, showRegistrationModal, setRegistrationModal } = useGuestStore();
   const isMobile = useCompactShell();
@@ -194,7 +195,7 @@ export const IntelligenceLayout: React.FC = () => {
       {!isMobile && (
         <AnimatePresence>
           {contextSheetOpen && (
-            <motion.aside initial={{ x: 380, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: 380, opacity: 0 }} className="fixed right-0 top-16 z-40 h-[calc(100vh-4rem)] w-[380px] border-l border-[var(--dv-border)] bg-[var(--dv-sidebar)] shadow-2xl">
+            <motion.aside initial={prefersReducedMotion ? false : { x: 380, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={prefersReducedMotion ? { opacity: 0 } : { x: 380, opacity: 0 }} transition={prefersReducedMotion ? { duration: 0 } : undefined} className="fixed right-0 top-16 z-40 h-[calc(100vh-4rem)] w-[380px] border-l border-[var(--dv-border)] bg-[var(--dv-sidebar)] shadow-2xl">
               <ContextPanel onClose={() => setContextSheetOpen(false)} />
             </motion.aside>
           )}
@@ -203,7 +204,7 @@ export const IntelligenceLayout: React.FC = () => {
       {isMobile && (
         <AnimatePresence>
           {contextSheetOpen && (
-            <motion.div initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} className="fixed inset-x-0 bottom-0 z-50 max-h-[80vh] rounded-t-3xl border-t border-[var(--dv-border)] bg-[var(--dv-sidebar)] p-3 shadow-2xl">
+            <motion.div initial={prefersReducedMotion ? false : { y: '100%' }} animate={{ y: 0 }} exit={prefersReducedMotion ? { opacity: 0 } : { y: '100%' }} transition={prefersReducedMotion ? { duration: 0 } : undefined} className="fixed inset-x-0 bottom-0 z-50 max-h-[80vh] rounded-t-3xl border-t border-[var(--dv-border)] bg-[var(--dv-sidebar)] p-3 shadow-2xl">
               <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-[var(--dv-border)]" />
               <ContextPanel onClose={() => setContextSheetOpen(false)} />
             </motion.div>
