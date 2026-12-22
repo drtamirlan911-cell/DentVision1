@@ -190,4 +190,13 @@ describe('web design system contracts', () => {
     expect(cashier).toContain('Укажите положительную стоимость услуги перед приёмом оплаты.')
   })
 
+
+  it('exposes stable selectors for responsive bottom-navigation geometry checks', () => {
+    const bottomNav = read('src/layouts/BottomNav.tsx')
+    const mobileGate = read('e2e/tests/mobile-design-gate.spec.ts')
+
+    expect(bottomNav).toContain('data-testid="bottom-navigation"')
+    expect(mobileGate).toContain("document.querySelector('[data-testid=\"bottom-navigation\"]')")
+  })
+
 })

@@ -200,7 +200,7 @@ async function auditLayout(page: Page, route: string, device: string) {
     const aiComposerLayout = route === '/ai' && compactShell ? (() => {
       const composer = document.querySelector('.dv-composer-pad') as HTMLElement | null;
       const footer = composer?.parentElement?.parentElement as HTMLElement | null;
-      const bottomNavigation = document.querySelector('nav[aria-label="Главная навигация"]') as HTMLElement | null;
+      const bottomNavigation = document.querySelector('[data-testid="bottom-navigation"]') as HTMLElement | null;
       const composerRect = footer?.getBoundingClientRect();
       const navigationRect = bottomNavigation?.getBoundingClientRect();
       return {

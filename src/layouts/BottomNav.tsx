@@ -224,6 +224,7 @@ export function BottomNav() {
   return (
     <nav
       aria-label={t('nav.nav_sections', 'Главная навигация')}
+      data-testid="bottom-navigation"
       className="fixed bottom-0 left-0 right-0 z-50 overflow-x-hidden border-t border-bdr-subtle bg-surface-1"
       style={{
         paddingBottom: 'var(--dv-safe-bottom)',
