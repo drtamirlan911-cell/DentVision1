@@ -368,4 +368,17 @@ describe('web design system contracts', () => {
   })
 
 
+
+  it('keeps shared charts theme-aware and gives empty data an explicit state', () => {
+    const charts = read('src/components/charts/Charts.tsx')
+
+    expect(charts).toContain("'var(--dv-text-muted)'")
+    expect(charts).toContain("'var(--dv-surface-1)'")
+    expect(charts).toContain("'var(--dv-border-subtle)'")
+    expect(charts).toContain('Нет данных за выбранный период')
+    expect(charts).toContain('role={dataLength > 0 ? \'img\' : \'status\'}')
+    expect(charts).not.toContain('#111827')
+    expect(charts).not.toContain('rgba(255,255,255,0.05)')
+  })
+
 })
