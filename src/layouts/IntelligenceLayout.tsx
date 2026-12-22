@@ -157,6 +157,7 @@ export const IntelligenceLayout: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-surface-0 text-foreground">
+      <a className="dv-skip-link" href="#main-content">Перейти к содержимому</a>
       <Sidebar collapsed={sidebarCollapsed} setCollapsed={setSidebarCollapsed} sidebarVisible={sidebarVisible} isMobile={isMobile} sidebarOpen={sidebarOpen} user={user} roleInfo={roleInfo} logout={logout} toggleSidebar={() => setSidebarOpen(!sidebarOpen)} isGuest={isGuest} />
       <div className={cn('min-h-screen transition-[padding] duration-300', sidebarVisible && !isMobile && (sidebarCollapsed ? 'pl-[76px]' : 'pl-[272px]'))}>
         <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-[var(--dv-border)] bg-[var(--dv-sidebar)]/95 px-4 backdrop-blur-xl">
@@ -183,7 +184,7 @@ export const IntelligenceLayout: React.FC = () => {
             {!isMobile && <DentCashHeaderChip />}
           </div>
         </header>
-        <main className="relative min-h-[calc(100vh-4rem)] pb-[calc(var(--dv-bottomnav-height,3.5rem)+var(--dv-safe-bottom))] md:pb-0">
+        <main id="main-content" tabIndex={-1} className="relative min-h-[calc(100vh-4rem)] pb-[calc(var(--dv-bottomnav-height,3.5rem)+var(--dv-safe-bottom))] md:pb-0">
           <ErrorBoundary><Outlet context={{ clinic: activeClinic || clinic, user, roleInfo }} /></ErrorBoundary>
           <WorkspaceWorkflowBridge />
           <ClinicalAIContextBridge />
