@@ -41,7 +41,10 @@ const Card = React.forwardRef<HTMLDivElement, CardProps>(
 
     const handleClick = (event: React.MouseEvent<HTMLDivElement>) => {
       const target = event.target
-      if (target instanceof Element && target.closest('a, button, input, select, textarea, [contenteditable="true"], [role="button"]')) return
+      const nestedAction = target instanceof Element
+        ? target.closest('a, button, input, select, textarea, [contenteditable="true"], [role="button"]')
+        : null
+      if (nestedAction && nestedAction !== event.currentTarget) return
       onClick?.(event)
     }
 

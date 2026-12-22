@@ -27,7 +27,7 @@ describe('Card interaction contract', () => {
     const onClick = vi.fn()
     const onChildClick = vi.fn()
     render(
-      <Card interactive onClick={onClick} aria-label="Карточка пациента">
+      <Card onClick={onClick} aria-label="Карточка пациента">
         <span>Пациент 1</span>
         <button type="button" onClick={onChildClick}>Открыть баланс</button>
       </Card>,
