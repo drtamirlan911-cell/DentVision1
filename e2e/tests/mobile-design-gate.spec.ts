@@ -266,7 +266,9 @@ test.describe('DentVision responsive design release gate', () => {
 
     await moreTrigger.click();
     await expect(moreTrigger).toHaveText('Ещё в DentVision');
-    await expect(page.getByRole('button', { name: 'Профиль' })).toBeVisible();
+    const profileLink = page.getByRole('link', { name: 'Профиль' });
+    await expect(profileLink).toBeVisible();
+    await expect(profileLink).toHaveAttribute('href', '/profile');
   });
 
   test('critical authenticated screens are responsive', async ({ page }, testInfo) => {
