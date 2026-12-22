@@ -82,7 +82,23 @@ function Tabs({ tabs, active, onChange, className, size = 'md', variant = 'pill'
                 type="button"
                 role="tab"
                 aria-selected={isActive}
+                tabIndex={isActive ? 0 : -1}
                 onClick={() => onChange(tab.id)}
+                onKeyDown={(event) => {
+                  const currentIndex = tabs.findIndex((item) => item.id === tab.id)
+                  let nextIndex = currentIndex
+                  if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % tabs.length
+                  else if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + tabs.length) % tabs.length
+                  else if (event.key === 'Home') nextIndex = 0
+                  else if (event.key === 'End') nextIndex = tabs.length - 1
+                  else return
+
+                  event.preventDefault()
+                  onChange(tabs[nextIndex].id)
+                  scrollRef.current
+                    ?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[nextIndex]
+                    ?.focus()
+                }}
                 className={cn(
                   'relative flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap font-medium transition-[background-color,color,box-shadow] duration-base ease-dv',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/40 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-0',
@@ -102,7 +118,7 @@ function Tabs({ tabs, active, onChange, className, size = 'md', variant = 'pill'
                       ),
                 )}
               >
-                {tab.icon}
+                {tab.icon && <span aria-hidden="true">{tab.icon}</span>}
                 {tab.label}
                 {tab.count !== undefined && (
                   <span
