@@ -1084,7 +1084,7 @@ export default function Schedule() {
           actions={
             <div className="flex flex-wrap gap-2 items-center justify-start sm:justify-end">
               <Badge variant="outline" className="max-w-[190px] truncate">
-                {activeClinic?.name || 'Клиника'}
+                {activeClinic && 'name' in activeClinic && activeClinic.name ? activeClinic.name : 'Клиника'}
               </Badge>
               <Button variant="secondary" aria-label="Печать дня" title="Печать дня" onClick={printDaySchedule} icon={<Printer size={14} />}>
                 <span className="hidden sm:inline">Печать дня</span>
