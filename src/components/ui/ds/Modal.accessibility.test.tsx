@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Modal } from './Modal'
 
@@ -23,7 +23,7 @@ describe('shared modal accessibility and motion', () => {
     expect(document.getElementById(dialog.getAttribute('aria-describedby') || '')).toHaveTextContent('Заполните данные')
   })
 
-  it('restores focus to the trigger and the previous body overflow after closing', () => {
+  it('restores focus to the trigger and the previous body overflow after closing', async () => {
     function Harness() {
       const [open, setOpen] = useState(false)
       return (
@@ -52,7 +52,7 @@ describe('shared modal accessibility and motion', () => {
     expect(first).toHaveFocus()
 
     fireEvent.keyDown(document, { key: 'Escape' })
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(trigger).toHaveFocus()
     expect(document.body.style.overflow).toBe('auto')
   })
