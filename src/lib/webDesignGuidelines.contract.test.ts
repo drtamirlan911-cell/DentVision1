@@ -53,4 +53,25 @@ describe('web design system contracts', () => {
     expect(button).toContain("loadingText || 'Loading…'")
     expect(button).not.toContain("loadingText || 'Loading...'")
   })
+
+  it('uses exact KZT minor-unit formatting across diagnostic and supplier finance', () => {
+    const formatter = read('src/lib/formatters.ts')
+    const cashier = read('src/pages/diagnostics/workspace/CashierTab.tsx')
+    const register = read('src/pages/diagnostics/workspace/PartnerCashRegister.tsx')
+    const payouts = read('src/pages/diagnostics/workspace/DiagnosticCenterPayouts.tsx')
+    const finance = read('src/pages/diagnostics/workspace/PartnerFinanceControls.tsx')
+    const supplier = read('src/pages/supplier/SupplierWorkspace.tsx')
+
+    expect(formatter).toContain("BigInt(String(value ?? '0'))")
+    expect(formatter).toContain("currency: 'KZT'")
+    expect(cashier).toContain("formatKztAmount(String(referral.cost ?? '0'))")
+    expect(register).toContain("import { formatKztMinor } from '@/lib/formatters'")
+    expect(payouts).toContain('formatKztMinor(data.availableBalanceMinor)')
+    expect(finance).toContain('formatKztMinor(record.amountMinor)')
+    expect(supplier).toContain('return formatKztMinor(minor)')
+    expect(supplier).toContain('text-warning')
+    expect(supplier).not.toContain('text-amber-100')
+    expect(supplier).not.toContain('text-emerald-100')
+  })
+
 })
