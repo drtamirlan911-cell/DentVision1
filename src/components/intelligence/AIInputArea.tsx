@@ -263,7 +263,7 @@ export function AIInputArea({
                         animate={{ scale: [1, 1.35, 1], opacity: [0.6, 0, 0.6] }}
                         transition={{ duration: 1.5, repeat: Infinity }}
                       />
-                    )}
+                    )
                   )}
                   {voiceSupported ? <Mic size={16} /> : <MicOff size={16} />}
                 </motion.button>

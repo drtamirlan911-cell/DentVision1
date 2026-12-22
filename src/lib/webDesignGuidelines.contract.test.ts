@@ -137,7 +137,7 @@ describe('web design system contracts', () => {
     expect(palette).toContain('transition={prefersReducedMotion ? { duration: 0 }')
     expect(greeting).toContain('const prefersReducedMotion = useReducedMotion()')
     expect(greeting).toContain('text-info bg-info/10 border-info/20')
-    expect((css.match(/@media \\(prefers-reduced-motion: reduce\\)/g) || [])).toHaveLength(1)
+    expect((css.match(/@media \(prefers-reduced-motion: reduce\)/g) || [])).toHaveLength(1)
   })
 
 })
