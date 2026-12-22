@@ -2,7 +2,7 @@ import React from 'react'
 import { cn } from '@/lib/utils'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { Slot } from '@radix-ui/react-slot'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 
 const buttonVariants = cva(
   'group inline-flex items-center justify-center gap-2 rounded-xl border font-medium transition-[background-color,border-color,box-shadow,color,transform] duration-base ease-dv focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-0 disabled:pointer-events-none disabled:opacity-50 select-none whitespace-nowrap',
@@ -31,6 +31,7 @@ interface ButtonBaseProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElem
 type ButtonProps = ButtonBaseProps & ({ children: React.ReactNode } | { children?: undefined; 'aria-label': string })
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({ className, variant, size, loading, loadingText, icon, children, disabled, asChild = false, title, ...props }, ref) => {
+  const prefersReducedMotion = useReducedMotion()
   const isDisabled = disabled || loading
   const hasTextChild = typeof children === 'string' || (Array.isArray(children) && children.some(c => typeof c === 'string'))
   const isIconOnly = !hasTextChild && (!!icon || React.Children.count(children) > 0)
@@ -45,7 +46,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({ className, va
     const slottedChild = React.cloneElement(child, {}, <>{loadingIndicator}{leadingIcon}{child.props.children}</>)
     return <Slot className={cn(buttonVariants({ variant, size, className }))} ref={ref} aria-busy={loading ? true : undefined} {...commonProps}>{slottedChild}</Slot>
   }
-  return <motion.button type="button" className={cn(buttonVariants({ variant, size, className }))} ref={ref} disabled={isDisabled} aria-busy={loading ? true : undefined} whileHover={!isDisabled ? { y: -1 } : undefined} whileTap={!isDisabled ? { scale: 0.985 } : undefined} {...commonProps}>{content}</motion.button>
+  return <motion.button type="button" className={cn(buttonVariants({ variant, size, className }))} ref={ref} disabled={isDisabled} aria-busy={loading ? true : undefined} whileHover={!isDisabled && !prefersReducedMotion ? { y: -1 } : undefined} whileTap={!isDisabled && !prefersReducedMotion ? { scale: 0.985 } : undefined} {...commonProps}>{content}</motion.button>
 })
 Button.displayName = 'Button'
 export { Button, buttonVariants }
