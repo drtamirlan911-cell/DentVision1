@@ -270,7 +270,8 @@ function collectReexportedSymbols(
         for (const exportSymbol of exported) {
           if (targetNames.has(exportSymbol.getName())) reexported.add(getTargetSymbol(exportSymbol, checker));
         }
-      } else if (ts.isNamespaceExport(statement.exportClause)) {
+      } else {
+        // A namespace re-export exposes the target module's full public surface.
         for (const exportSymbol of exported) reexported.add(getTargetSymbol(exportSymbol, checker));
       }
     }
