@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/ds/Button';
 import { Tabs } from '@/components/ui/ds/Misc';
 import { PageHeader, StatCard } from '@/components/ui/ds/StatCard';
 import { QueryError } from '@/components/ui/ds/QueryError';
+import { Skeleton } from '@/components/ui/ds/Skeleton';
 import { getLabPlatformDashboard, getLabPlatformFinance, getLabPlatformFinanceLedger, getLabPlatformFinancePeriodCloses, recordLabPlatformFinanceRefund, closeLabPlatformFinancePeriod, getLabPlatformOrderLifecycle, getLabPlatformOrders, getLabPlatformTeam, assignLabTechnician, issueLabPlatformInvoice, requestLabPlatformPayout, updateLabPlatformOrderStatus, updateLabPlatformQualityControl, updateLabPlatformRemakeRequest, createLabPlatformShipment, confirmLabPlatformDelivery, type LabPlatformOrder } from '@/utils/labPlatformApi';
 import DentalLabServicesTab from './DentalLabServicesTab';
 import DentalLabMaterialsTab from './DentalLabMaterialsTab';
@@ -442,8 +443,47 @@ export default function DentalLabPlatform() {
     [grouped, filter],
   );
 
-  if (dashboardEnabled && dashboard.isLoading) return <div className="p-6"><Card padding="lg"><div className="h-32 animate-pulse rounded-xl bg-surface-2" /></Card></div>;
-  if (dashboardEnabled && dashboard.isError) return <div className="p-6"><QueryError what="кабинет лаборатории" onRetry={() => dashboard.refetch()} /></div>;
+  if (dashboardEnabled && dashboard.isLoading) return (
+    <div
+      role="status"
+      aria-label="Загрузка кабинета зуботехнической лаборатории"
+      aria-busy="true"
+      className="mx-auto w-full max-w-[1680px] space-y-5 p-3 sm:p-5 xl:p-6"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 flex-1 space-y-2">
+          <Skeleton className="h-7 w-64 max-w-full rounded-lg" />
+          <Skeleton className="h-4 w-80 max-w-full rounded-md" />
+        </div>
+        <Skeleton className="h-11 w-28 rounded-xl" />
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+        {Array.from({ length: 4 }, (_, index) => (
+          <Skeleton key={index} className="h-24 rounded-xl" />
+        ))}
+      </div>
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,0.8fr)]">
+        <Card padding="md" className="space-y-4">
+          <Skeleton className="h-6 w-48 rounded-md" />
+          <div className="space-y-2">
+            {Array.from({ length: 4 }, (_, index) => (
+              <Skeleton key={index} className="h-20 rounded-xl" />
+            ))}
+          </div>
+        </Card>
+        <Card padding="md" className="space-y-4">
+          <Skeleton className="h-6 w-36 rounded-md" />
+          <Skeleton className="h-36 rounded-xl" />
+          <Skeleton className="h-20 rounded-xl" />
+        </Card>
+      </div>
+    </div>
+  );
+  if (dashboardEnabled && dashboard.isError) return (
+    <div className="mx-auto w-full max-w-[1680px] p-3 sm:p-5 xl:p-6">
+      <QueryError what="кабинет лаборатории" onRetry={() => dashboard.refetch()} />
+    </div>
+  );
   const d = dashboard.data || (financeOnly ? {
     lab: { id: activeWorkspace?.scopeId || '', name: activeWorkspace?.name || 'Зуботехническая лаборатория' },
     membershipRole: workspaceRoleScope,
@@ -451,7 +491,7 @@ export default function DentalLabPlatform() {
     byStatus: {},
     priority: [],
   } : undefined);
-  if (!d) return <div className="p-6"><QueryError what="данные кабинета лаборатории" onRetry={() => dashboard.refetch()} /></div>;
+  if (!d) return <div className="mx-auto w-full max-w-[1680px] p-3 sm:p-5 xl:p-6"><QueryError what="данные кабинета лаборатории" onRetry={() => dashboard.refetch()} /></div>;
 
   const tabs = [
     ...(canPerformQc ? [{ id: 'quality', label: 'Контроль качества', icon: <CheckCircle2 size={14} /> }] : []),
@@ -505,9 +545,9 @@ export default function DentalLabPlatform() {
             };
 
   return (
-    <div className="max-w-full space-y-6 overflow-x-hidden p-4 sm:p-6">
+    <div className="mx-auto w-full max-w-[1680px] min-w-0 space-y-5 overflow-x-hidden p-3 sm:p-5 xl:p-6">
       {context.patientId || context.caseId ? <EcosystemRelationRail node="lab-order" title="Клинический контекст заказа" patientId={context.patientId} caseId={context.caseId} branchId={context.branchId} organizationId={context.organizationId} /> : null}
-      <PageHeader title={d.lab.name} subtitle="Зуботехническая лаборатория · заказы, производство, контроль качества и выдача" icon={<FlaskConical size={22} />} actions={<Button size="sm" variant="ghost" onClick={() => { if (dashboardEnabled) dashboard.refetch(); if (canReadOrders) orders.refetch(); if (effectiveTab === 'finance' && canReadFinance) finance.refetch(); }}><RefreshCw size={15} /> Обновить</Button>} />
+      <PageHeader title={d.lab.name} subtitle="Зуботехническая лаборатория · заказы, производство, контроль качества и выдача" icon={<FlaskConical size={22} />} actions={<Button size="sm" variant="ghost" className="min-h-11" onClick={() => { if (dashboardEnabled) dashboard.refetch(); if (canReadOrders) orders.refetch(); if (effectiveTab === 'finance' && canReadFinance) finance.refetch(); }}><RefreshCw size={15} /> Обновить</Button>} />
       <WorkspaceRoleStart
         compact
         roleLabel={roleGuide.role}
