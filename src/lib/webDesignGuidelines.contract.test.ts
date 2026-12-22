@@ -400,4 +400,23 @@ describe('web design system contracts', () => {
     expect(settlements).toContain('Подтверждённые платежи')
   })
 
+
+  it('keeps Super Admin metrics and platform finance tables on the shared visual language', () => {
+    const admin = read('src/pages/SuperAdmin.tsx')
+    const finance = read('src/pages/superadmin/FinanceTab.tsx')
+
+    expect(admin).toContain('max-w-[1680px]')
+    expect(admin).toContain('label="Открытые обращения"')
+    expect(admin).toContain('Состояние экосистемы')
+    expect(admin).toContain('sticky top-0 z-[1]')
+    expect(admin).not.toContain('text-2xl font-bold text-dv-gold')
+
+    expect(finance).toContain('<StatCard label="Завершённых транзакций"')
+    expect(finance).toContain('<StatCard label="Ожидающих"')
+    expect(finance).toContain('<StatCard label="Выручка"')
+    expect(finance).toContain('sticky top-0 z-[1]')
+    expect(finance).not.toContain('hover:bg-white/[0.02]')
+    expect(finance).not.toContain('bg-[#F59E0B]/10')
+  })
+
 })

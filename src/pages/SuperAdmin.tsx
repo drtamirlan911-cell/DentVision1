@@ -6,7 +6,7 @@ import {
   Building2, CheckCircle, Ban, AlertTriangle, Users, Banknote, Pencil, ArrowRight,
   KeyRound, Trash2, Plus, Shield, UserPlus, Eye, EyeOff, Copy, RefreshCw,
   Search, LifeBuoy, Headphones, UserCheck, Activity, ShoppingCart, GraduationCap, LogOut,
-  Brain, DollarSign, Microscope, BarChart3, Accessibility, Handshake, Gauge, ClipboardList, Bot, ShieldCheck,
+  Brain, DollarSign, Microscope, BarChart3, Accessibility, Handshake, Gauge, ClipboardList, Bot, ShieldCheck, FlaskConical,
 } from 'lucide-react';
 import { useToast } from '@/components/ui/ds/Toast';
 import { Button } from '../components/ui/ds/Button';
@@ -15,7 +15,6 @@ import { Input, Select } from '../components/ui/ds/Input';
 import { Badge } from '../components/ui/ds/Badge';
 import { Modal, ConfirmModal } from '../components/ui/ds/Modal';
 import { StatCard, PageHeader } from '../components/ui/ds/StatCard';
-import { GlassCard } from '../components/ui/ds/GlassCard';
 import { QueryError } from '../components/ui/ds/QueryError';
 import { Skeleton } from '../components/ui/ds/Skeleton';
 import { tg, fd } from '../utils/constants';
@@ -372,64 +371,24 @@ export default function SuperAdmin() {
               )}
             </Card>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-              <GlassCard padding="md">
-                <h3 className="text-sm font-semibold text-txt-primary mb-2">Записи сегодня</h3>
-                <p className="text-2xl font-bold text-dv-gold">{s?.todayAppointments ?? '—'}</p>
-                <p className="text-xs text-txt-muted mt-1">по календарной дате платформы</p>
-              </GlassCard>
-              <GlassCard padding="md">
-                <h3 className="text-sm font-semibold text-txt-primary mb-2">Новые клиники</h3>
-                <p className="text-2xl font-bold text-success">{s?.newClinicsThisMonth ?? '—'}</p>
-                <p className="text-xs text-txt-muted mt-1">с начала месяца</p>
-              </GlassCard>
-              <GlassCard padding="md">
-                <h3 className="text-sm font-semibold text-txt-primary mb-2">Сотрудники поддержки</h3>
-                <p className="text-2xl font-bold text-txt-primary">{s?.supportActive ?? '—'}</p>
-                <p className="text-xs text-txt-muted mt-1">активных учётных записей</p>
-              </GlassCard>
-              <GlassCard padding="md">
-                <h3 className="text-sm font-semibold text-txt-primary mb-2">Открытые обращения</h3>
-                <p className="text-2xl font-bold text-txt-primary">{s?.openSupportTickets ?? '—'}</p>
-                <p className="text-xs text-txt-muted mt-1">все статусы кроме закрытых</p>
-              </GlassCard>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+              <StatCard label="Записи сегодня" value={s?.todayAppointments ?? '—'} hint="По календарной дате платформы" icon={<Activity size={16} />} />
+              <StatCard label="Новые клиники" value={s?.newClinicsThisMonth ?? '—'} hint="С начала месяца" icon={<Building2 size={16} />} />
+              <StatCard label="Сотрудники поддержки" value={s?.supportActive ?? '—'} hint="Активных учётных записей" icon={<Headphones size={16} />} />
+              <StatCard label="Открытые обращения" value={s?.openSupportTickets ?? '—'} hint="Все статусы кроме закрытых" icon={<LifeBuoy size={16} />} tone="warning" />
             </div>
             <div>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-txt-primary">Состояние экосистемы</h3>
                 <span className="text-xs text-txt-muted">Часовой пояс метрик: {s?.platformTimeZone || 'Asia/Almaty'}</span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-                <GlassCard padding="md">
-                  <h3 className="text-sm font-semibold text-txt-primary mb-2">Активные организации</h3>
-                  <p className="text-2xl font-bold text-txt-primary">{s?.activeOrganizations ?? '—'}</p>
-                  <p className="text-xs text-txt-muted mt-1">не архивированы</p>
-                </GlassCard>
-                <GlassCard padding="md">
-                  <h3 className="text-sm font-semibold text-txt-primary mb-2">Диагностические центры</h3>
-                  <p className="text-2xl font-bold text-txt-primary">{s?.activeDiagnosticCenters ?? '—'}</p>
-                  <p className="text-xs text-txt-muted mt-1">активные</p>
-                </GlassCard>
-                <GlassCard padding="md">
-                  <h3 className="text-sm font-semibold text-txt-primary mb-2">Медицинские лаборатории</h3>
-                  <p className="text-2xl font-bold text-txt-primary">{s?.activeMedicalLabs ?? '—'}</p>
-                  <p className="text-xs text-txt-muted mt-1">активные</p>
-                </GlassCard>
-                <GlassCard padding="md">
-                  <h3 className="text-sm font-semibold text-txt-primary mb-2">Поставщики</h3>
-                  <p className="text-2xl font-bold text-txt-primary">{s?.activeSuppliers ?? '—'}</p>
-                  <p className="text-xs text-txt-muted mt-1">проверены и допущены к работе</p>
-                </GlassCard>
-                <GlassCard padding="md">
-                  <h3 className="text-sm font-semibold text-txt-primary mb-2">Академии</h3>
-                  <p className="text-2xl font-bold text-txt-primary">{s?.academies ?? '—'}</p>
-                  <p className="text-xs text-txt-muted mt-1">зарегистрированные</p>
-                </GlassCard>
-                <GlassCard padding="md">
-                  <h3 className="text-sm font-semibold text-txt-primary mb-2">Super Admin операторы</h3>
-                  <p className="text-2xl font-bold text-txt-primary">{s?.activeSuperAdmins ?? '—'} / {s?.totalSuperAdmins ?? '—'}</p>
-                  <p className="text-xs text-txt-muted mt-1">активные / всего</p>
-                </GlassCard>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
+                <StatCard label="Активные организации" value={s?.activeOrganizations ?? '—'} hint="Не архивированы" icon={<Building2 size={16} />} />
+                <StatCard label="Диагностические центры" value={s?.activeDiagnosticCenters ?? '—'} hint="Активные" icon={<Microscope size={16} />} />
+                <StatCard label="Медицинские лаборатории" value={s?.activeMedicalLabs ?? '—'} hint="Активные" icon={<FlaskConical size={16} />} />
+                <StatCard label="Поставщики" value={s?.activeSuppliers ?? '—'} hint="Проверены и допущены к работе" icon={<ShoppingCart size={16} />} />
+                <StatCard label="Академии" value={s?.academies ?? '—'} hint="Зарегистрированные" icon={<GraduationCap size={16} />} />
+                <StatCard label="Super Admin операторы" value={`${s?.activeSuperAdmins ?? '—'} / ${s?.totalSuperAdmins ?? '—'}`} hint="Активные / всего" icon={<ShieldCheck size={16} />} />
               </div>
             </div>
             <p className="text-xs leading-5 text-txt-muted">Оценочный MRR рассчитывается по текущим активным тарифам клиник и прайс-листу платформы. Это не сумма фактически полученных платежей и не бухгалтерская выручка.</p>
@@ -449,12 +408,12 @@ export default function SuperAdmin() {
             </div>
           </div>
           <Card padding="none">
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto rounded-xl overscroll-x-contain">
               <table className="w-full border-collapse">
                 <thead>
                   <tr className="border-b border-bdr-subtle">
                     {['Клиника', 'Контакты', 'Тариф', 'Подписка', 'Статус', 'Действия'].map(h => (
-                      <th key={h} className="px-4 py-3 text-left text-xs font-bold text-txt-muted uppercase tracking-wider whitespace-nowrap">{h}</th>
+                      <th key={h} scope="col" className="sticky top-0 z-[1] whitespace-nowrap border-b border-bdr-subtle bg-surface-1/95 px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.055em] text-txt-secondary backdrop-blur-sm">{h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -467,7 +426,7 @@ export default function SuperAdmin() {
                       const isExpiring = daysLeft !== null && daysLeft <= 7 && daysLeft >= 0;
                       const isExpired = daysLeft !== null && daysLeft < 0;
                       return (
-                        <motion.tr key={c.id} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="border-b border-bdr-subtle/50">
+                        <motion.tr key={c.id} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="border-b border-bdr-subtle/50 transition-colors hover:bg-surface-raised/70">
                           <td className="px-4 py-3">
                             <div className="text-sm font-semibold text-txt-primary">{c.name}</div>
                             <div className="text-xs text-txt-muted">{c.city || '—'} · {c._count?.memberships ?? 0} сотр. · {c._count?.patients ?? 0} пациен.</div>
@@ -531,18 +490,18 @@ export default function SuperAdmin() {
             </div>
           </div>
           <Card padding="none">
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto rounded-xl overscroll-x-contain">
               <table className="w-full border-collapse">
                 <thead>
                   <tr className="border-b border-bdr-subtle">
                     {['Пользователь', 'Логин', 'Роль', 'Клиника', 'Действия'].map(h => (
-                      <th key={h} className="px-4 py-3 text-left text-xs font-bold text-txt-muted uppercase tracking-wider">{h}</th>
+                      <th key={h} scope="col" className="sticky top-0 z-[1] border-b border-bdr-subtle bg-surface-1/95 px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.055em] text-txt-secondary backdrop-blur-sm">{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {filterBySearch(userList, ['name', 'login', 'email']).map((u: any) => (
-                    <tr key={u.id} className="border-b border-bdr-subtle/50">
+                    <tr key={u.id} className="border-b border-bdr-subtle/50 transition-colors hover:bg-surface-raised/70">
                       <td className="px-4 py-3">
                         <div className="text-sm font-semibold text-txt-primary">{u.name}</div>
                         <div className="text-xs text-txt-muted">{u.email || '—'}</div>
@@ -577,18 +536,18 @@ export default function SuperAdmin() {
             </div>
           </div>
           <Card padding="none">
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto rounded-xl overscroll-x-contain">
               <table className="w-full border-collapse">
                 <thead>
                   <tr className="border-b border-bdr-subtle">
                     {['Сотрудник', 'Email / логин', 'Роль', 'Создан', 'Действия'].map(h => (
-                      <th key={h} className="px-4 py-3 text-left text-xs font-bold text-txt-muted uppercase tracking-wider">{h}</th>
+                      <th key={h} scope="col" className="sticky top-0 z-[1] border-b border-bdr-subtle bg-surface-1/95 px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.055em] text-txt-secondary backdrop-blur-sm">{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {supportList.map((u: any) => (
-                    <tr key={u.id} className="border-b border-bdr-subtle/50">
+                    <tr key={u.id} className="border-b border-bdr-subtle/50 transition-colors hover:bg-surface-raised/70">
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
                           <div className="w-8 h-8 rounded-full bg-dv-gold/10 flex items-center justify-center text-dv-gold"><Headphones size={14} /></div>
@@ -621,7 +580,7 @@ export default function SuperAdmin() {
   };
 
   return (
-    <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="p-4 sm:p-6 space-y-6 max-w-full overflow-x-hidden">
+    <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="mx-auto w-full max-w-[1680px] min-w-0 space-y-5 overflow-x-hidden p-3 sm:p-5 xl:p-6">
       <PageHeader
         title={isPlatformOwner ? 'Управление DentVision' : 'Управление платформой'}
         subtitle={isPlatformOwner ? 'PLATFORM_OWNER · Владелец платформы' : 'SUPERADMIN · Операционное администрирование'}
