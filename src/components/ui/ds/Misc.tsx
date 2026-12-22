@@ -185,12 +185,12 @@ function Switch({
   className?: string
 }) {
   return (
-    <label className={cn('flex items-center gap-2 cursor-pointer', disabled && 'opacity-50 cursor-not-allowed', className)}>
+    <div className={cn('flex items-center gap-2', disabled && 'opacity-50', className)}>
       <button
         type="button"
         role="switch"
         aria-checked={checked}
-        aria-label={ariaLabel || label}
+        aria-label={ariaLabel || label || 'Переключатель'}
         disabled={disabled}
         onClick={() => onCheckedChange(!checked)}
         className={cn(
@@ -206,7 +206,7 @@ function Switch({
         />
       </button>
       {label && <span className="text-sm text-txt-primary">{label}</span>}
-    </label>
+    </div>
   )
 }
 
