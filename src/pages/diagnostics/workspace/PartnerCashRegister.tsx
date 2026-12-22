@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/ds/Button';
 import { Card } from '@/components/ui/ds/Card';
 import { QueryError } from '@/components/ui/ds/QueryError';
 import { Skeleton } from '@/components/ui/ds/Skeleton';
+import { StatCard } from '@/components/ui/ds/StatCard';
 import * as api from '@/utils/api';
 import { formatKztMinor } from '@/lib/formatters';
 
@@ -92,24 +93,26 @@ export function PartnerCashRegister({ kind, organizationId, cacheScope }: Props)
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Card padding="md">
-          <div className="flex items-center gap-2 text-xs text-txt-muted"><ArrowDownUp size={15} /> Оплачено по операциям</div>
-          <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatKztMinor(reconciliation.expectedPaidMinor)}</p>
-          <p className="mt-1 text-xs text-txt-muted">{reconciliation.totalPaidOperations.toLocaleString('ru-RU')} направлений</p>
-        </Card>
-        <Card padding="md">
-          <div className="flex items-center gap-2 text-xs text-txt-muted"><Wallet size={15} /> Зафиксировано в кассе</div>
-          <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatKztMinor(reconciliation.recordedPaidMinor)}</p>
-          <p className="mt-1 text-xs text-txt-muted">{reconciliation.totalPaymentRows.toLocaleString('ru-RU')} записей</p>
-        </Card>
-        <Card padding="md">
-          <div className="flex items-center gap-2 text-xs text-txt-muted"><ReceiptText size={15} /> Разница сверки</div>
-          <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatKztMinor(reconciliation.differenceMinor)}</p>
-          <Badge variant={discrepancyCount === 0 && reconciliation.complete ? 'success' : 'warning'}>
-            {discrepancyCount === 0 && reconciliation.complete ? 'Сверка совпала' : 'Есть расхождения'}
-          </Badge>
-        </Card>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
+        <StatCard
+          label="Оплачено по операциям"
+          value={formatKztMinor(reconciliation.expectedPaidMinor)}
+          hint={`${reconciliation.totalPaidOperations.toLocaleString('ru-RU')} направлений`}
+          icon={<ArrowDownUp size={16} />}
+        />
+        <StatCard
+          label="Зафиксировано в кассе"
+          value={formatKztMinor(reconciliation.recordedPaidMinor)}
+          hint={`${reconciliation.totalPaymentRows.toLocaleString('ru-RU')} записей`}
+          icon={<Wallet size={16} />}
+        />
+        <StatCard
+          label="Разница сверки"
+          value={formatKztMinor(reconciliation.differenceMinor)}
+          hint={discrepancyCount === 0 && reconciliation.complete ? 'Сверка совпала' : 'Есть расхождения'}
+          icon={<ReceiptText size={16} />}
+          tone={discrepancyCount === 0 && reconciliation.complete ? 'success' : 'warning'}
+        />
       </div>
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">

@@ -381,4 +381,23 @@ describe('web design system contracts', () => {
     expect(charts).not.toContain('rgba(255,255,255,0.05)')
   })
 
+
+  it('uses the shared KPI primitive for partner ledger, cash reconciliation and settlements', () => {
+    const partnerFinance = read('src/pages/diagnostics/PartnerFinanceControls.tsx')
+    const partnerCash = read('src/pages/diagnostics/workspace/PartnerCashRegister.tsx')
+    const settlements = read('src/pages/diagnostics/DiagnosticSettlements.tsx')
+
+    expect(partnerFinance).toContain('<StatCard')
+    expect(partnerFinance).toContain('commissionNetMinor')
+    expect(partnerFinance).toContain('partnerNetAfterRefundMinor')
+    expect(partnerFinance).toContain("tone={hasVariance ? 'warning' : 'success'}")
+    expect(partnerCash).toContain('<StatCard')
+    expect(partnerCash).toContain('expectedPaidMinor')
+    expect(partnerCash).toContain('recordedPaidMinor')
+    expect(partnerCash).toContain('differenceMinor')
+    expect(settlements).toContain('<StatCard')
+    expect(settlements).toContain('totals.countDue')
+    expect(settlements).toContain('Подтверждённые платежи')
+  })
+
 })

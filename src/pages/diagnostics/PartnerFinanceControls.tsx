@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/ds/Card';
 import { QueryError } from '@/components/ui/ds/QueryError';
 import { Skeleton } from '@/components/ui/ds/Skeleton';
 import { useToast } from '@/components/ui/ds/Toast';
+import { StatCard } from '@/components/ui/ds/StatCard';
 
 export interface PartnerFinanceRefundPayload {
   operationId: string;
@@ -331,35 +332,35 @@ export function PartnerFinanceControls({
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        <Card padding="md">
-          <div className="flex items-center gap-2 text-xs text-txt-muted"><ArrowUpRight size={15} /> Начисленный оборот</div>
-          <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatMinor(reconciliation.ledgerGrossMinor)}</p>
-        </Card>
-        <Card padding="md">
-          <div className="flex items-center gap-2 text-xs text-txt-muted"><ArrowDownLeft size={15} /> Возвраты и сторно</div>
-          <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatMinor(reconciliation.refundsMinor)}</p>
-        </Card>
-        <Card padding="md">
-          <div className="flex items-center gap-2 text-xs text-txt-muted"><ShieldCheck size={15} /> Комиссия net</div>
-          <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatMinor(reconciliation.commissionNetMinor)}</p>
-          <p className="mt-1 text-[11px] text-txt-muted">Начислено {formatMinor(reconciliation.commissionGrossMinor)} · сторно {formatMinor(reconciliation.commissionReversedMinor)}</p>
-        </Card>
-        <Card padding="md">
-          <div className="flex items-center gap-2 text-xs text-txt-muted"><ArrowDownLeft size={15} /> Доля партнёра после возвратов</div>
-          <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatMinor(reconciliation.partnerNetAfterRefundMinor)}</p>
-          <p className="mt-1 text-[11px] text-txt-muted">Начислено {formatMinor(reconciliation.partnerNetGrossMinor)} · сторно {formatMinor(reconciliation.partnerNetReversedMinor)}</p>
-        </Card>
-        <Card padding="md">
-          <div className="flex items-center gap-2 text-xs text-txt-muted"><ArrowUpRight size={15} /> Выплачено</div>
-          <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{formatMinor(reconciliation.payoutMinor)}</p>
-          <p className="mt-1 text-[11px] text-txt-muted">{reconciliation.checkedPayouts} заявок</p>
-        </Card>
-        <Card padding="md">
-          <div className="flex items-center gap-2 text-xs text-txt-muted"><ShieldCheck size={15} /> Контроль ledger</div>
-          <p className="mt-2 text-xl font-semibold tabular-nums text-txt-primary">{reconciliation.discrepancyCount}</p>
-          <Badge variant={hasVariance ? 'warning' : 'success'}>{hasVariance ? 'Найдены расхождения' : 'Проводки согласованы'}</Badge>
-        </Card>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6">
+        <StatCard label="Начисленный оборот" value={formatMinor(reconciliation.ledgerGrossMinor)} icon={<ArrowUpRight size={16} />} />
+        <StatCard label="Возвраты и сторно" value={formatMinor(reconciliation.refundsMinor)} icon={<ArrowDownLeft size={16} />} tone="warning" />
+        <StatCard
+          label="Комиссия net"
+          value={formatMinor(reconciliation.commissionNetMinor)}
+          hint={`Начислено ${formatMinor(reconciliation.commissionGrossMinor)} · сторно ${formatMinor(reconciliation.commissionReversedMinor)}`}
+          icon={<ShieldCheck size={16} />}
+        />
+        <StatCard
+          label="Доля партнёра после возвратов"
+          value={formatMinor(reconciliation.partnerNetAfterRefundMinor)}
+          hint={`Начислено ${formatMinor(reconciliation.partnerNetGrossMinor)} · сторно ${formatMinor(reconciliation.partnerNetReversedMinor)}`}
+          icon={<ArrowDownLeft size={16} />}
+          tone="success"
+        />
+        <StatCard
+          label="Выплачено"
+          value={formatMinor(reconciliation.payoutMinor)}
+          hint={`${reconciliation.checkedPayouts} заявок`}
+          icon={<ArrowUpRight size={16} />}
+        />
+        <StatCard
+          label="Контроль ledger"
+          value={reconciliation.discrepancyCount}
+          hint={hasVariance ? 'Найдены расхождения' : 'Проводки согласованы'}
+          icon={<ShieldCheck size={16} />}
+          tone={hasVariance ? 'warning' : 'success'}
+        />
       </div>
 
       {branchRows.length > 0 && (
