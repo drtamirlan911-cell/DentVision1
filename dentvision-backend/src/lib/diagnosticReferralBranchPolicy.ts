@@ -115,6 +115,3 @@ export async function branchBelongsToClinic(
   return rows.length === 1;
 }
 
-export function assertReferralBranchAccess(allowed: boolean): void {
-  if (!allowed) throw new Error('DIAGNOSTIC_REFERRAL_BRANCH_FORBIDDEN');
-}

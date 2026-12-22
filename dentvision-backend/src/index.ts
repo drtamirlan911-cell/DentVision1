@@ -25,6 +25,7 @@ import { uid } from './lib/helpers.js';
 import { initSentry } from './lib/sentry.js';
 import { PRODUCT_PRESETS } from './modules/shop/product-presets.seed.js';
 import { shouldSeedE2EFixtures } from './lib/e2eSeedPolicy.js';
+import { registerWebhookDispatcher } from './modules/developer/webhook.dispatcher.js';
 
 // Sentry must be initialized before the Express app (app.ts) is loaded so that
 // errors raised during route/module evaluation are attributed to the SDK.
@@ -32,6 +33,9 @@ import { shouldSeedE2EFixtures } from './lib/e2eSeedPolicy.js';
 initSentry();
 
 const app = (await import('./app.js')).default;
+
+// Activate persisted Developer API webhooks before startup workers or request handlers publish events.
+registerWebhookDispatcher();
 
 const orchestrator = getEventOrchestrator({ logLevel: 'info' });
 

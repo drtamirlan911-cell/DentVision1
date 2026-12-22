@@ -225,9 +225,6 @@ export function medicalLabAssignmentRoleForWorkspaceRole(roleKey: string | null 
   return null;
 }
 
-export function medicalLabRoleKeysForAssignmentRole(role: MedicalLabAssignmentRole): string {
-  return role === 'validator' ? 'medical_lab_validator' : 'medical_lab_doctor';
-}
 
 /**
  * The role registry uses ORGANIZATION / BRANCH / ASSIGNED scopes. Resolve the

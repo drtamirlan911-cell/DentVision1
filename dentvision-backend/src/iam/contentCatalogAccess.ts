@@ -100,11 +100,3 @@ export function canExposeCatalogItem(surface: ContentSurface, activeContext: Act
   return canAccessContent({ surface, activeContext, audiences });
 }
 
-export function filterCatalogItems<T>(
-  items: readonly T[],
-  surface: ContentSurface,
-  activeContext: ActiveContentContext,
-  getAudiences: (item: T) => readonly ContentAudience[],
-): T[] {
-  return items.filter((item) => canExposeCatalogItem(surface, activeContext, getAudiences(item)));
-}
