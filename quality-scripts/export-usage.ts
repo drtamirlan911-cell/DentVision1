@@ -250,8 +250,20 @@ function collectReexportedSymbols(
   const reexported = new Set<ts.Symbol>();
   for (const source of sourceFiles) {
     for (const statement of source.statements) {
-      if (!ts.isExportDeclaration(statement) || !statement.moduleSpecifier
-        || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+      if (!ts.isExportDeclaration(statement)) continue;
+
+      if (!statement.moduleSpecifier) {
+        // Local barrels with import followed by export expose a public symbol too.
+        if (statement.exportClause && ts.isNamedExports(statement.exportClause)) {
+          for (const element of statement.exportClause.elements) {
+            const localName = element.propertyName || element.name;
+            const localSymbol = checker.getSymbolAtLocation(localName);
+            if (localSymbol) reexported.add(getTargetSymbol(localSymbol, checker));
+          }
+        }
+        continue;
+      }
+      if (!ts.isStringLiteral(statement.moduleSpecifier)) continue;
 
       const targetFile = resolveModulePath(statement.moduleSpecifier.text, source.fileName, compilerOptions);
       if (!targetFile) continue;
