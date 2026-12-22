@@ -459,41 +459,6 @@
 
 @layer components {
 
-  /* Collapsed tablet rail: make icon-only destinations discoverable on hover and keyboard focus. */
-  .dv-sidebar-tooltip {
-    position: relative;
-  }
-
-  .dv-sidebar-tooltip::after {
-    content: attr(data-tooltip);
-    position: absolute;
-    z-index: 80;
-    top: 50%;
-    left: calc(100% + 0.5rem);
-    transform: translateY(-50%) translateX(-0.25rem);
-    pointer-events: none;
-    white-space: nowrap;
-    border: 1px solid var(--dv-border);
-    border-radius: 0.65rem;
-    padding: 0.5rem 0.75rem;
-    background: var(--dv-sidebar);
-    color: var(--dv-text);
-    box-shadow: var(--dv-elev-2);
-    font-size: 0.75rem;
-    font-weight: 600;
-    line-height: 1rem;
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity var(--dv-duration-fast) var(--dv-ease), transform var(--dv-duration-fast) var(--dv-ease), visibility var(--dv-duration-fast);
-  }
-
-  .dv-sidebar-tooltip:hover::after,
-  .dv-sidebar-tooltip:focus-visible::after {
-    transform: translateY(-50%) translateX(0);
-    opacity: 1;
-    visibility: visible;
-  }
-
   /* Glass effect */
   .glass {
     @apply backdrop-blur-xl;

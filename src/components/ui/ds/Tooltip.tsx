@@ -1,7 +1,8 @@
 // ═══════════════════════════════════════════════════════════════
 // DDS Tooltip — hover/focus tooltip with Radix-style positioning
 // ═══════════════════════════════════════════════════════════════
-import React, { useState, useRef, useEffect } from 'react'
+import React, { useState, useRef, useEffect, useId } from 'react'
+import { createPortal } from 'react-dom'
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import { cn } from '@/lib/utils'
 
@@ -50,14 +51,16 @@ function getInitial(side: TooltipSide) {
   }
 }
 
-export function Tooltip({ children, content, side = 'top', delay = 300, className }: TooltipProps) {
+export function Tooltip({ children, content, side = 'top', delay = 300, className, triggerClassName }: TooltipProps) {
   const [open, setOpen] = useState(false)
   const [pos, setPos] = useState({ top: 0, left: 0 })
   const triggerRef = useRef<HTMLDivElement>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout>>()
   const prefersReducedMotion = useReducedMotion()
+  const tooltipId = `dv-tooltip-${useId().replace(/:/g, '')}`
 
   const show = () => {
+    clearTimeout(timerRef.current)
     timerRef.current = setTimeout(() => {
       if (triggerRef.current) {
         const rect = triggerRef.current.getBoundingClientRect()
@@ -85,12 +88,20 @@ export function Tooltip({ children, content, side = 'top', delay = 300, classNam
         onMouseLeave={hide}
         onFocus={show}
         onBlur={hide}
-        className="inline-flex"
+        className={cn('inline-flex', triggerClassName)}
       >
-        {children}
+        {React.isValidElement(children)
+          ? React.cloneElement(children as React.ReactElement<Record<string, unknown>>, {
+              'aria-describedby': open ? [
+                (children as React.ReactElement<{ 'aria-describedby'?: string }>).props['aria-describedby'],
+                tooltipId,
+              ].filter(Boolean).join(' ') : (children as React.ReactElement<{ 'aria-describedby'?: string }>).props['aria-describedby'],
+            })
+          : children}
       </div>
-      <AnimatePresence>
-        {open && (
+      {typeof document !== 'undefined' && createPortal(
+        <AnimatePresence>
+          {open && (
           <motion.div
             initial={prefersReducedMotion ? false : getInitial(side)}
             animate={{ opacity: 1, x: 0, y: 0 }}
@@ -102,11 +113,15 @@ export function Tooltip({ children, content, side = 'top', delay = 300, classNam
               className
             )}
             style={{ top: pos.top, left: pos.left, transform: getTransform(side) }}
+            id={tooltipId}
+            role="tooltip"
           >
             {content}
           </motion.div>
-        )}
-      </AnimatePresence>
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
     </>
   )
 }

@@ -241,10 +241,13 @@ describe('web design system contracts', () => {
     const css = read('src/styles/global.css')
     const roleGate = read('e2e/tests/role-design-gate.spec.ts')
 
+    const tooltip = read('src/components/ui/ds/Tooltip.tsx')
+
     expect(sidebar).toContain('data-tooltip={collapsed && !isMobile ? item.label : undefined}')
-    expect(sidebar).toContain("'dv-sidebar-tooltip justify-center px-2'")
-    expect(css).toContain('.dv-sidebar-tooltip:hover::after')
-    expect(css).toContain('.dv-sidebar-tooltip:focus-visible::after')
+    expect(sidebar).toContain('<Tooltip key={item.id} content={item.label} side="right"')
+    expect(tooltip).toContain('createPortal(')
+    expect(tooltip).toContain('role="tooltip"')
+    expect(tooltip).toContain("'aria-describedby': open ?")
     expect(roleGate).toContain("info.project.name.startsWith('role-tablet-')")
     expect(roleGate).toContain("toHaveAttribute('aria-current', 'page')")
   })
@@ -275,6 +278,17 @@ describe('web design system contracts', () => {
     expect(patients).toContain('className="shrink-0 whitespace-nowrap"')
     expect(patients).toContain('const prefersReducedMotion = useReducedMotion()')
     expect(patients).toContain("animate={prefersReducedMotion ? undefined : 'show'}")
+  })
+
+  it('renders shared tooltips in a portal with accessible descriptions', () => {
+    const tooltip = read('src/components/ui/ds/Tooltip.tsx')
+    const sidebar = read('src/layouts/EcosystemSidebar.tsx')
+
+    expect(tooltip).toContain('createPortal(')
+    expect(tooltip).toContain('role="tooltip"')
+    expect(tooltip).toContain("'aria-describedby': open ?")
+    expect(tooltip).toContain("className={cn('inline-flex', triggerClassName)}")
+    expect(sidebar).toContain('<Tooltip key={item.id} content={item.label} side="right"')
   })
 
 })
