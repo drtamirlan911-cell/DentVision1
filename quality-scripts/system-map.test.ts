@@ -230,14 +230,14 @@ test('system map resolves tsconfig aliases and namespace exports while preservin
     write(repoRoot, 'dentvision-backend/prisma/schema.prisma', 'model Patient { id String @id }');
 
     const report = analyzeSystemMap({ repoRoot });
-    expect(report.mountedRouterCount).toBe(1);
-    expect(report.mountedRouteOccurrenceCount).toBe(1);
-    expect(report.dynamicServerRouteCount).toBe(1);
-    expect(report.staticClientMatchCount).toBe(0);
-    expect(report.routers[0].prefix).toBe('<dynamic>');
-    expect(report.routesWithoutClientContractMatch).toHaveLength(0);
-    expect(report.unmountedRouterCandidates).toHaveLength(0);
-    expect(report.analysisWarnings.some((warning) => warning.includes('Dynamic app.use mount'))).toBe(true);
+    assert.equal(report.mountedRouterCount, 1);
+    assert.equal(report.mountedRouteOccurrenceCount, 1);
+    assert.equal(report.dynamicServerRouteCount, 1);
+    assert.equal(report.staticClientMatchCount, 0);
+    assert.equal(report.routers[0].prefix, '<dynamic>');
+    assert.equal(report.routesWithoutClientContractMatch.length, 0);
+    assert.equal(report.unmountedRouterCandidates.length, 0);
+    assert.ok(report.analysisWarnings.some((warning) => warning.includes('Dynamic app.use mount')));
   } finally {
     rmSync(repoRoot, { recursive: true, force: true });
   }
@@ -262,10 +262,10 @@ test('system map resolves a const route prefix and treats middleware as middlewa
     write(repoRoot, 'dentvision-backend/prisma/schema.prisma', 'model Patient { id String @id }');
 
     const report = analyzeSystemMap({ repoRoot });
-    expect(report.mountedRouterCount).toBe(2);
-    expect(report.routers.map((router) => router.prefix)).toEqual(['/api/v2', '/']);
-    expect(report.mountedRouteOccurrenceCount).toBe(2);
-    expect(report.dynamicServerRouteCount).toBe(0);
+    assert.equal(report.mountedRouterCount, 2);
+    assert.deepEqual(report.routers.map((router) => router.prefix), ['/api/v2', '/']);
+    assert.equal(report.mountedRouteOccurrenceCount, 2);
+    assert.equal(report.dynamicServerRouteCount, 0);
   } finally {
     rmSync(repoRoot, { recursive: true, force: true });
   }
