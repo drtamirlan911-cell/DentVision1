@@ -26,7 +26,9 @@ describe('Dropdown accessible menu behavior', () => {
     fireEvent.keyDown(trigger, { key: 'ArrowDown' })
 
     const menu = await screen.findByRole('menu')
-    expect(menu.parentElement).toBe(document.body)
+    const portalWrapper = menu.closest('[data-radix-popper-content-wrapper]')
+    expect(portalWrapper).toBeInTheDocument()
+    expect(portalWrapper?.parentElement).toBe(document.body)
     expect(trigger).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('menuitem', { name: 'Изменить' })).toHaveFocus()
 
@@ -65,15 +67,16 @@ describe('Dropdown accessible menu behavior', () => {
     )
 
     const trigger = screen.getByRole('button', { name: 'Ещё' })
-    fireEvent.click(trigger)
+    fireEvent.pointerDown(trigger, { button: 0 })
     expect(await screen.findByRole('menu')).toBeInTheDocument()
+
     fireEvent.keyDown(document, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
     expect(trigger).toHaveFocus()
 
-    fireEvent.click(trigger)
+    fireEvent.pointerDown(trigger, { button: 0 })
     expect(await screen.findByRole('menu')).toBeInTheDocument()
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'За пределами' }))
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'За пределами' }), { button: 0 })
     await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
   })
 
@@ -90,7 +93,7 @@ describe('Dropdown accessible menu behavior', () => {
     )
 
     const trigger = screen.getByRole('button', { name: 'Дополнительные действия' })
-    fireEvent.click(trigger)
+    fireEvent.pointerDown(trigger, { button: 0 })
     const menu = await screen.findByRole('menu')
     expect(within(menu).getByRole('menuitem', { name: 'Выполнить' })).toHaveFocus()
 
