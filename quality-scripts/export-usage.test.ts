@@ -84,7 +84,7 @@ test('export usage audit separates production, test-only, barrel and dynamic ref
       'export const testedBackend = 2;',
     ].join('\n'));
     write(repoRoot, 'dentvision-backend/src/lib.test.ts', "import { testedBackend } from './lib.js'; void testedBackend;");
-    write(repoRoot, 'dentvision-backend/src/jobs/oneOff.ts', 'export function runOneOff(): void {}\\nexport function helperUsedOnlyByRuntimeReflection(): void {}');
+    write(repoRoot, 'dentvision-backend/src/jobs/oneOff.ts', 'export function runOneOff(): void {}\nexport function helperUsedOnlyByRuntimeReflection(): void {}');
 
     const report = analyzeExportUsage(repoRoot);
     const byName = new Map(report.findings.map((finding) => [finding.project + ':' + finding.name, finding.status]));
