@@ -910,11 +910,18 @@ export default function Patients() {
           title="Пациенты"
           subtitle={`База пациентов клиники · ${patients.length} чел.`}
           icon={<User size={20} />}
-          actions={!readOnly ? (
-            <Button icon={<UserPlus size={16} />} onClick={openNew}>
-              Новый пациент
-            </Button>
-          ) : undefined}
+          actions={
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <Badge variant="outline" className="max-w-[200px] truncate">
+                {clinic.name || 'Клиника'}
+              </Badge>
+              {!readOnly && (
+                <Button className="min-h-11" icon={<UserPlus size={16} />} onClick={openNew}>
+                  Новый пациент
+                </Button>
+              )}
+            </div>
+          }
         />
 
         {crmLoading && (
