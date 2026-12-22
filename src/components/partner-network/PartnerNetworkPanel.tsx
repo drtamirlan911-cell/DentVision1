@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Building2, CheckCircle2, MapPin, PauseCircle, Search, Send, ShieldCheck, XCircle } from 'lucide-react'
+import { Building2, CheckCircle2, MapPin, PauseCircle, Search, Send, ShieldCheck, XCircle, Clock3 } from 'lucide-react'
 import { Card } from '@/components/ui/ds/Card'
+import { StatCard } from '@/components/ui/ds/StatCard'
 import { Badge } from '@/components/ui/ds/Badge'
 import { ConfirmModal } from '@/components/ui/ds/Modal'
 import * as api from '@/utils/api'
@@ -171,7 +172,8 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
   const pendingOutgoing = connections.filter((item: any) =>
     item.status === 'REQUESTED' && item.requestedByOrganizationId === organizationId,
   )
-  const activeConnections = connections.filter((item: any) => ['ACTIVE', 'PAUSED'].includes(item.status))
+  const activeConnections = connections.filter((item: any) => item.status === 'ACTIVE')
+  const pausedConnections = connections.filter((item: any) => item.status === 'PAUSED')
   const closedConnections = connections.filter((item: any) => ['REJECTED', 'TERMINATED', 'EXPIRED'].includes(item.status))
 
   if (!organizationId) {
@@ -194,17 +196,18 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
             </div>
           </div>
           <div className="flex gap-2">
-            <button type="button" onClick={() => setShowDirectory((value) => !value)} className="min-h-9 rounded-lg border border-bdr-subtle px-3 text-sm text-txt-primary">
+            <button type="button" onClick={() => setShowDirectory((value) => !value)} className="min-h-11 rounded-lg border border-bdr-subtle px-3 text-sm text-txt-primary transition-colors hover:bg-surface-raised-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50">
               {showDirectory ? 'Скрыть каталог' : mode === 'CLINIC' ? 'Найти партнёра' : 'Найти клинику'}
             </button>
             <button type="button" onClick={() => refresh()} className="min-h-9 rounded-lg border border-bdr-subtle px-3 text-sm text-txt-primary">Обновить</button>
           </div>
         </div>
         {notice && <p role="status" className="rounded-lg bg-surface-2 px-3 py-2 text-sm text-txt-primary">{notice}</p>}
-        <div className="grid grid-cols-3 gap-2">
-          <div className="rounded-lg bg-surface-2 p-3"><p className="text-xl font-semibold text-txt-primary">{activeConnections.length}</p><p className="text-xs text-txt-muted">Активных связей</p></div>
-          <div className="rounded-lg bg-surface-2 p-3"><p className="text-xl font-semibold text-txt-primary">{pendingIncoming.length}</p><p className="text-xs text-txt-muted">Входящих заявок</p></div>
-          <div className="rounded-lg bg-surface-2 p-3"><p className="text-xl font-semibold text-txt-primary">{pendingOutgoing.length}</p><p className="text-xs text-txt-muted">Исходящих заявок</p></div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+          <StatCard label="Активных связей" value={activeConnections.length} icon={<CheckCircle2 size={16} />} tone="success" />
+          <StatCard label="На паузе" value={pausedConnections.length} icon={<PauseCircle size={16} />} tone="warning" />
+          <StatCard label="Входящих заявок" value={pendingIncoming.length} icon={<Clock3 size={16} />} tone="info" />
+          <StatCard label="Исходящих заявок" value={pendingOutgoing.length} icon={<Send size={16} />} tone="gold" />
         </div>
       </Card>
 
@@ -236,7 +239,7 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
               <div className="mt-3 flex flex-wrap gap-2">
                 {request.hostApprovalStatus === 'PENDING' && (
                   <>
-                    <button type="button" disabled={hostDecisionMutation.isPending} onClick={() => hostDecisionMutation.mutate({ id: request.id, decision: 'APPROVE' })} className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-dv-gold px-3 text-xs font-semibold text-black disabled:opacity-40"><CheckCircle2 size={14} />Разрешить</button>
+                    <button type="button" disabled={hostDecisionMutation.isPending} onClick={() => hostDecisionMutation.mutate({ id: request.id, decision: 'APPROVE' })} className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-dv-gold px-3 text-xs font-semibold text-black disabled:opacity-40"><CheckCircle2 size={14} />Разрешить</button>
                     <button type="button" disabled={hostDecisionMutation.isPending} onClick={() => hostDecisionMutation.mutate({ id: request.id, decision: 'REJECT' })} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-bdr-subtle px-3 text-xs text-txt-primary disabled:opacity-40"><XCircle size={14} />Отклонить</button>
                   </>
                 )}

@@ -37,7 +37,7 @@ import { Modal, ConfirmModal } from '@/components/ui/ds/Modal'
 import { Tabs } from '@/components/ui/ds/Misc'
 import { EmptyState } from '@/components/ui/ds/EmptyState'
 import type { Clinic, User as UserType, RoleInfo } from '@/types'
-import { PageHeader } from '@/components/ui/ds/StatCard'
+import { PageHeader, StatCard, type StatTone } from '@/components/ui/ds/StatCard'
 import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart'
 import { Avatar } from '@/components/ui/ds/Avatar'
 import { T, APPOINTMENT_STATUS, HOURS, ALL_SERVICES, PAY_METHODS, gid, DENTAL_ICD10, UPPER, LOWER, TOOTH_NAMES } from '@/utils/constants'
@@ -1083,6 +1083,9 @@ export default function Schedule() {
           icon={<Calendar size={20} />}
           actions={
             <div className="flex flex-wrap gap-2 items-center justify-start sm:justify-end">
+              <Badge variant="outline" className="max-w-[190px] truncate">
+                {activeClinic?.name || 'Клиника'}
+              </Badge>
               <Button variant="secondary" aria-label="Печать дня" title="Печать дня" onClick={printDaySchedule} icon={<Printer size={14} />}>
                 <span className="hidden sm:inline">Печать дня</span>
               </Button>
@@ -1253,15 +1256,16 @@ export default function Schedule() {
           ) : (
             <>
               {/* Stats */}
-              <motion.div variants={fadeUp} className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3">
+                      <motion.div variants={fadeUp} className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-6">
                 {stats.map((s) => (
-                  <div key={s.label} className="flex items-center gap-2 sm:gap-3 p-2.5 sm:p-3 rounded-xl bg-surface-raised border border-bdr-subtle min-w-0">
-                    <Badge variant={s.variant as any} size="md">{s.value}</Badge>
-                    <div className="min-w-0">
-                      <p className="text-base sm:text-lg font-bold text-txt-primary leading-none">{s.value}</p>
-                      <p className="text-2xs text-txt-muted mt-0.5 truncate">{s.label}</p>
-                    </div>
-                  </div>
+                  <StatCard
+                    key={s.label}
+                    label={s.label}
+                    value={s.value}
+                    icon={s.icon}
+                    tone={s.variant as StatTone}
+                    className="h-full"
+                  />
                 ))}
               </motion.div>
 

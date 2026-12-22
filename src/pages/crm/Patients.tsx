@@ -1042,7 +1042,8 @@ export default function Patients() {
                 <motion.div data-testid="patient-card" key={p.id} variants={prefersReducedMotion ? undefined : fadeUp}>
                   <Card
                     hover
-                    className="cursor-pointer group"
+                    interactive
+                    className="group"
                     onClick={() => {
                       setSelected(p)
                       setTeethState(p.teeth || {})
