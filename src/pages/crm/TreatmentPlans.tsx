@@ -189,14 +189,15 @@ export default function TreatmentPlans() {
       data-state={loading ? 'loading' : loadError ? 'error' : combined.length === 0 ? 'empty' : 'ready'}
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      className="dv-page max-w-full overflow-x-hidden space-y-6 py-4 md:py-6"
+      className="dv-page mx-auto w-full max-w-[1680px] min-w-0 overflow-x-hidden space-y-5 px-3 py-3 sm:px-5 sm:py-5 xl:px-6"
     >
       <PageHeader
         title="Планы лечения"
         subtitle="Услуги, зубы, этапы и автоматический расчёт стоимости"
         icon={<ClipboardList size={20} />}
         actions={
-          <>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Badge variant="outline" className="max-w-[200px] truncate">{authClinic?.name || 'Клиника'}</Badge>
             <Button size="sm" variant="secondary" className="min-h-11" onClick={() => navigate('/crm/dental-chart')}>
               <span className="hidden sm:inline">Зубная карта</span>
               <span className="sm:hidden">Карта</span>
@@ -206,7 +207,7 @@ export default function TreatmentPlans() {
               <span className="hidden sm:inline">Новый план</span>
               <span className="sm:hidden">Новый</span>
             </Button>
-          </>
+          </div>
         }
       />
 

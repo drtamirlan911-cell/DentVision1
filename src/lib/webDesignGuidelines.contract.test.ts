@@ -435,4 +435,19 @@ describe('web design system contracts', () => {
     expect(partnerFinance).toContain('sticky top-0 z-[1]')
   })
 
+
+  it('shows the active clinic context across the clinical treatment workflow', () => {
+    const plans = read('src/pages/crm/TreatmentPlans.tsx')
+    const visits = read('src/pages/crm/Visits.tsx')
+    const chart = read('src/pages/crm/DentalChart.tsx')
+
+    expect(plans).toContain('authClinic?.name')
+    expect(visits).toContain('{clinic.name || \'Клиника\'}')
+    expect(chart).toContain('workspaceDisplayName')
+    for (const page of [plans, visits, chart]) {
+      expect(page).toContain('max-w-[1680px]')
+      expect(page).toContain('min-w-0')
+    }
+  })
+
 })
