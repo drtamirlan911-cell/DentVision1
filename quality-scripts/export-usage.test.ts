@@ -67,8 +67,9 @@ test('export usage audit separates production, test-only, barrel and dynamic ref
     write(repoRoot, 'dentvision-backend/src/lib.ts', [
       'export function usedBackend(): void {}',
       'export const unusedBackend = 1;',
-    ].join('\n'));
-    write(repoRoot, 'dentvision-backend/src/lib.test.ts', "import { unusedBackend } from './lib.js'; void unusedBackend;");
+      'export const testedBackend = 2;',
+    ].join('\\n'));
+    write(repoRoot, 'dentvision-backend/src/lib.test.ts', "import { testedBackend } from './lib.js'; void testedBackend;");
 
     const report = analyzeExportUsage(repoRoot);
     const byName = new Map(report.findings.map((finding) => [finding.project + ':' + finding.name, finding.status]));
@@ -79,6 +80,7 @@ test('export usage audit separates production, test-only, barrel and dynamic ref
     assert.equal(byName.get('web:default'), 'DYNAMIC_MODULE');
     assert.equal(byName.get('web:unused'), 'NO_STATIC_REFERENCE');
     assert.equal(byName.get('backend:usedBackend'), 'HAS_PRODUCTION_REFERENCE');
+    assert.equal(byName.get('backend:testedBackend'), 'TEST_ONLY_REFERENCE');
     assert.equal(byName.get('backend:unusedBackend'), 'NO_STATIC_REFERENCE');
 
     assert.deepEqual(
