@@ -199,23 +199,29 @@ export function PartnerFinanceControls({
   const closeDiscrepancyCount = closePreviewQuery.data?.reconciliation?.discrepancyCount ?? closeDiscrepancies.length;
 
   return (
-    <Card padding="lg" className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold text-txt-primary">{title}</h2>
-          <p className="mt-1 text-xs text-txt-muted">
-            Сквозной журнал, контроль расхождений, возвраты и неизменяемые закрытия месяцев.
-            {branchId ? ' Данные ограничены активным филиалом.' : ' Данные организации включают её филиалы.'}
-          </p>
+    <Card padding="lg" className="space-y-5 rounded-2xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-bdr-subtle bg-surface-2/45 p-4 sm:p-5">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-dv-gold/15 bg-dv-gold/10 text-dv-gold">
+            <ShieldCheck size={18} aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold tracking-tight text-txt-primary">{title}</h2>
+            <p className="mt-1 max-w-3xl text-xs leading-5 text-txt-muted">
+              Сквозной журнал, контроль расхождений, возвраты и неизменяемые закрытия месяцев.
+              {branchId ? ' Данные ограничены активным филиалом.' : ' Данные организации включают её филиалы.'}
+            </p>
+          </div>
         </div>
-        <Button size="sm" variant="secondary" onClick={() => { void refresh(); }} loading={ledgerQuery.isFetching || closesQuery.isFetching}>
+        <Button size="sm" variant="secondary" className="min-h-11 shrink-0" onClick={() => { void refresh(); }} loading={ledgerQuery.isFetching || closesQuery.isFetching}>
           <RefreshCw size={14} /> Обновить
         </Button>
       </div>
 
       {!branchId && branchOptions.length > 0 && (
-        <label className="block max-w-sm space-y-1 text-xs text-txt-muted">Филиал
-          <select value={selectedBranchId} onChange={(event) => setSelectedBranchId(event.target.value)} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary">
+        <label className="block max-w-sm space-y-1.5 text-xs font-medium text-txt-secondary">
+          <span className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-txt-muted">Филиал</span>
+          <select value={selectedBranchId} onChange={(event) => setSelectedBranchId(event.target.value)} className="min-h-11 w-full rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary shadow-sm transition-colors focus-visible:border-dv-gold/40">
             <option value="__all__">Все филиалы организации</option>
             {branchOptions.map((branch) => (
               <option key={branch.id} value={branch.id}>
@@ -226,37 +232,46 @@ export function PartnerFinanceControls({
         </label>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="space-y-1 text-xs text-txt-muted">Начало журнала
-          <input type="date" value={from} onChange={(event) => setFrom(event.target.value)} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
-        </label>
-        <label className="space-y-1 text-xs text-txt-muted">Конец журнала
-          <input type="date" value={to} onChange={(event) => setTo(event.target.value)} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
-        </label>
+      <div className="rounded-2xl border border-bdr-subtle bg-surface-2/30 p-3 sm:p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-txt-muted">Период журнала</p>
+          <Badge variant="outline">Даты включаются в выборку</Badge>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="space-y-1.5 text-xs font-medium text-txt-secondary">Начало журнала
+            <input type="date" value={from} onChange={(event) => setFrom(event.target.value)} className="min-h-11 w-full rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary shadow-sm" />
+          </label>
+          <label className="space-y-1.5 text-xs font-medium text-txt-secondary">Конец журнала
+            <input type="date" value={to} onChange={(event) => setTo(event.target.value)} className="min-h-11 w-full rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary shadow-sm" />
+          </label>
+        </div>
       </div>
 
       {ledgerQuery.isError && <p className="text-sm text-error">Не удалось загрузить финансовый журнал.</p>}
       <div className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-lg border border-bdr-subtle p-3">
-          <p className="text-xs text-txt-muted">Проверено операций</p>
-          <p className="mt-1 text-lg font-semibold text-txt-primary">{ledger?.reconciliation?.checkedTransactions ?? ledger?.records.length ?? '—'}</p>
+        <div className="min-w-0 rounded-2xl border border-bdr-subtle bg-surface-raised p-4 shadow-elev-1">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-txt-muted">Проверено операций</p>
+          <p className="mt-2 text-2xl font-semibold tracking-tight text-txt-primary tabular-nums">{ledger?.reconciliation?.checkedTransactions ?? ledger?.records.length ?? '—'}</p>
+          <p className="mt-1 text-xs text-txt-muted">В выбранном периоде</p>
         </div>
-        <div className="rounded-lg border border-bdr-subtle p-3">
-          <p className="text-xs text-txt-muted">Платежи источника</p>
-          <p className="mt-1 text-lg font-semibold text-txt-primary">{ledger?.reconciliation?.checkedPayments ?? '—'}</p>
+        <div className="min-w-0 rounded-2xl border border-bdr-subtle bg-surface-raised p-4 shadow-elev-1">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-txt-muted">Платежи источника</p>
+          <p className="mt-2 text-2xl font-semibold tracking-tight text-txt-primary tabular-nums">{ledger?.reconciliation?.checkedPayments ?? '—'}</p>
+          <p className="mt-1 text-xs text-txt-muted">Сверено с финансовым реестром</p>
         </div>
-        <div className="rounded-lg border border-bdr-subtle p-3">
-          <p className="text-xs text-txt-muted">Расхождения</p>
-          <p className="mt-1 flex items-center gap-2 text-lg font-semibold text-txt-primary">
+        <div className="min-w-0 rounded-2xl border border-bdr-subtle bg-surface-raised p-4 shadow-elev-1">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-txt-muted">Расхождения</p>
+          <p className="mt-2 flex min-h-8 flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight text-txt-primary tabular-nums">
             {discrepancyCount}
             {discrepancyCount > 0 ? <Badge variant="error">Требует разбора</Badge> : <Badge variant="success">Сверено</Badge>}
           </p>
+          <p className="mt-1 text-xs text-txt-muted">По контрольным правилам</p>
         </div>
       </div>
 
       {discrepancies.length > 0 && (
-        <div className="space-y-2 rounded-lg border border-status-danger/30 p-3">
-          <div className="flex items-center gap-2 text-sm font-semibold text-txt-primary"><AlertTriangle size={16} /> Найденные расхождения</div>
+        <div className="space-y-3 rounded-2xl border border-status-danger/30 bg-error/5 p-4 sm:p-5">
+          <div className="flex items-center gap-2 text-sm font-semibold text-txt-primary"><AlertTriangle size={16} className="text-error" /> Найденные расхождения</div>
           {discrepancies.slice(0, 8).map((item) => (
             <div key={`${item.transactionId}:${item.code}`} className="text-xs text-txt-muted">
               <span className="font-medium text-txt-primary">{item.code}</span> — {item.message}
@@ -268,19 +283,19 @@ export function PartnerFinanceControls({
       {!effectiveBranchId && branchRows.length > 0 && (
         <div className="space-y-2">
           <h3 className="text-sm font-semibold text-txt-primary">Финансы по филиалам</h3>
-          <div className="overflow-x-auto rounded-lg border border-bdr-subtle">
+          <div className="overflow-x-auto rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1">
             <table className="min-w-full text-xs">
-              <thead className="bg-surface-1 text-left text-txt-muted">
-                <tr><th className="px-3 py-2">Филиал</th><th className="px-3 py-2 text-right">Оборот</th><th className="px-3 py-2 text-right">Возвраты</th><th className="px-3 py-2 text-right">Комиссия net</th><th className="px-3 py-2 text-right">Доля партнёра net</th></tr>
+              <thead className="bg-surface-2 text-left text-[10px] font-semibold uppercase tracking-[0.1em] text-txt-muted">
+                <tr><th className="whitespace-nowrap px-4 py-3">Филиал</th><th className="whitespace-nowrap px-4 py-3 text-right">Оборот</th><th className="whitespace-nowrap px-4 py-3 text-right">Возвраты</th><th className="whitespace-nowrap px-4 py-3 text-right">Комиссия net</th><th className="whitespace-nowrap px-4 py-3 text-right">Доля партнёра net</th></tr>
               </thead>
               <tbody className="divide-y divide-bdr-subtle">
                 {branchRows.map((row) => (
                   <tr key={row.branchId ?? '__unassigned__'}>
-                    <td className="px-3 py-2 text-txt-primary">{row.branchId ? [row.branchName || 'Филиал не найден', row.branchCity].filter(Boolean).join(' · ') : 'Без филиала'}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-txt-primary">{formatKztMinor(row.grossMinor)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-txt-primary">{formatKztMinor(row.refundMinor)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-txt-primary">{formatKztMinor(BigInt(row.commissionMinor) - BigInt(row.commissionReversedMinor ?? '0'))}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-txt-primary">{formatKztMinor(BigInt(row.partnerNetMinor) - BigInt(row.partnerNetReversedMinor ?? '0'))}</td>
+                    <td className="border-t border-bdr-subtle/70 px-4 py-3 text-txt-primary">{row.branchId ? [row.branchName || 'Филиал не найден', row.branchCity].filter(Boolean).join(' · ') : 'Без филиала'}</td>
+                    <td className="border-t border-bdr-subtle/70 px-4 py-3 text-right tabular-nums text-txt-primary">{formatKztMinor(row.grossMinor)}</td>
+                    <td className="border-t border-bdr-subtle/70 px-4 py-3 text-right tabular-nums text-txt-primary">{formatKztMinor(row.refundMinor)}</td>
+                    <td className="border-t border-bdr-subtle/70 px-4 py-3 text-right tabular-nums text-txt-primary">{formatKztMinor(BigInt(row.commissionMinor) - BigInt(row.commissionReversedMinor ?? '0'))}</td>
+                    <td className="border-t border-bdr-subtle/70 px-4 py-3 text-right tabular-nums text-txt-primary">{formatKztMinor(BigInt(row.partnerNetMinor) - BigInt(row.partnerNetReversedMinor ?? '0'))}</td>
                   </tr>
                 ))}
               </tbody>
@@ -292,9 +307,9 @@ export function PartnerFinanceControls({
       <div className="space-y-2">
         <h3 className="text-sm font-semibold text-txt-primary">Журнал операций</h3>
         {ledgerQuery.isPending ? <p className="text-xs text-txt-muted">Загрузка журнала…</p> : (
-          <div className="divide-y divide-bdr-subtle">
+          <div className="divide-y divide-bdr-subtle rounded-2xl border border-bdr-subtle bg-surface-raised px-4">
             {(ledger?.records ?? []).slice(0, 30).map((record) => (
-              <div key={record.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+              <div key={record.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs sm:py-3.5">
                 <div className="min-w-0">
                   <p className="font-medium text-txt-primary">{record.type}</p>
                   <p className="truncate text-txt-muted">{record.operationId || record.id} · {new Date(record.createdAt).toLocaleString('ru-RU')}</p>
@@ -309,8 +324,11 @@ export function PartnerFinanceControls({
 
       {canManage && (
         <div className="grid gap-4 lg:grid-cols-2">
-          <div className="space-y-3 rounded-lg border border-bdr-subtle p-3">
-            <h3 className="text-sm font-semibold text-txt-primary"><RotateCcw size={14} className="mr-1 inline" /> Провести возврат</h3>
+          <div className="space-y-4 rounded-2xl border border-bdr-subtle bg-surface-2/30 p-4 sm:p-5">
+            <div className="flex items-center gap-2">
+              <span className="grid h-9 w-9 place-items-center rounded-xl bg-warning/10 text-warning"><RotateCcw size={16} /></span>
+              <h3 className="text-sm font-semibold text-txt-primary">Провести возврат</h3>
+            </div>
             <label className="block space-y-1 text-xs text-txt-muted">ID исходной операции
               <input value={operationId} onChange={(event) => { refundKeyRef.current = null; setOperationId(event.target.value); }} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
             </label>
@@ -324,13 +342,16 @@ export function PartnerFinanceControls({
               <input value={externalReference} onChange={(event) => { refundKeyRef.current = null; setExternalReference(event.target.value); }} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
             </label>
             {refundMutation.isError && <p className="text-xs text-error">{refundMutation.error instanceof Error ? refundMutation.error.message : 'Не удалось провести возврат'}</p>}
-            <Button size="sm" className="w-full" disabled={refundMutation.isPending || !operationId.trim() || refundAmount.trim().length === 0 || refundReason.trim().length < 8 || externalReference.trim().length < 4} loading={refundMutation.isPending} onClick={() => refundMutation.mutate()}>
+            <Button size="sm" className="min-h-11 w-full" disabled={refundMutation.isPending || !operationId.trim() || refundAmount.trim().length === 0 || refundReason.trim().length < 8 || externalReference.trim().length < 4} loading={refundMutation.isPending} onClick={() => refundMutation.mutate()}>
               Провести возврат
             </Button>
           </div>
 
-          <div className="space-y-3 rounded-lg border border-bdr-subtle p-3">
-            <h3 className="text-sm font-semibold text-txt-primary"><CalendarClock size={14} className="mr-1 inline" /> Закрыть месяц</h3>
+          <div className="space-y-4 rounded-2xl border border-bdr-subtle bg-surface-2/30 p-4 sm:p-5">
+            <div className="flex items-center gap-2">
+              <span className="grid h-9 w-9 place-items-center rounded-xl bg-dv-gold/10 text-dv-gold"><CalendarClock size={16} /></span>
+              <h3 className="text-sm font-semibold text-txt-primary">Закрыть месяц</h3>
+            </div>
             <label className="block space-y-1 text-xs text-txt-muted">Начало периода
               <input type="date" value={closeFrom} onChange={(event) => setCloseFrom(event.target.value)} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
             </label>
@@ -340,7 +361,7 @@ export function PartnerFinanceControls({
             {closeMutation.isError && <p className="text-xs text-error">{closeMutation.error instanceof Error ? closeMutation.error.message : 'Не удалось закрыть период'}</p>}
             <Button
               size="sm"
-              className="w-full"
+              className="min-h-11 w-full"
               variant="secondary"
               disabled={closeMutation.isPending || closePreviewQuery.isPending || closePreviewQuery.isFetching || closePreviewQuery.isError || !closePreviewQuery.data || !closeFrom || !closeTo || closeFrom >= closeTo || closeDiscrepancyCount > 0}
               loading={closePreviewQuery.isPending || closePreviewQuery.isFetching}
@@ -414,7 +435,7 @@ export function PartnerFinanceControls({
         <h3 className="text-sm font-semibold text-txt-primary">История закрытий</h3>
         {closesQuery.isError && <p className="text-xs text-error">Не удалось загрузить историю закрытий.</p>}
         {(closes.slice(0, 12)).map((close) => (
-          <div key={close.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-bdr-subtle p-3 text-xs">
+          <div key={close.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-bdr-subtle bg-surface-raised p-4 text-xs shadow-elev-1">
             <div>
               <p className="font-medium text-txt-primary">{new Date(close.periodStart).toLocaleDateString('ru-RU')} — {new Date(close.periodEnd).toLocaleDateString('ru-RU')}</p>
               <p className="mt-1 text-txt-muted">Хеш: {close.snapshotHash.slice(0, 16)}…</p>
