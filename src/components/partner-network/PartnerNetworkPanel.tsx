@@ -182,10 +182,10 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
 
   return (
     <div className="space-y-4" data-testid="partner-network-panel">
-      <Card className="space-y-3 p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+      <Card className="space-y-4 rounded-2xl p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-start gap-3">
-            <div className="rounded-xl bg-dv-gold/10 p-2 text-dv-gold"><Building2 size={21} /></div>
+            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-dv-gold/15 bg-dv-gold/10 text-dv-gold"><Building2 size={20} /></div>
             <div>
               <h2 className="text-base font-semibold text-txt-primary">{mode === 'CLINIC' ? 'Партнёрская сеть клиники' : 'Клиники-партнёры'}</h2>
               <p className="mt-1 max-w-3xl text-sm text-txt-muted">
@@ -199,10 +199,10 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
             <button type="button" onClick={() => setShowDirectory((value) => !value)} className="min-h-11 rounded-lg border border-bdr-subtle px-3 text-sm text-txt-primary transition-colors hover:bg-surface-raised-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50">
               {showDirectory ? 'Скрыть каталог' : mode === 'CLINIC' ? 'Найти партнёра' : 'Найти клинику'}
             </button>
-            <button type="button" onClick={() => refresh()} className="min-h-9 rounded-lg border border-bdr-subtle px-3 text-sm text-txt-primary">Обновить</button>
+            <button type="button" onClick={() => refresh()} className="min-h-11 rounded-xl border border-bdr-subtle px-3 text-sm text-txt-primary transition-colors hover:bg-surface-raised-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50">Обновить</button>
           </div>
         </div>
-        {notice && <p role="status" className="rounded-lg bg-surface-2 px-3 py-2 text-sm text-txt-primary">{notice}</p>}
+        {notice && <p role="status" className="rounded-xl border border-bdr-subtle bg-surface-2 px-3 py-2.5 text-sm text-txt-primary">{notice}</p>}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
           <StatCard label="Активных связей" value={activeConnections.length} icon={<CheckCircle2 size={16} />} tone="success" />
           <StatCard label="На паузе" value={pausedConnections.length} icon={<PauseCircle size={16} />} tone="warning" />
@@ -212,7 +212,7 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
       </Card>
 
       {mode === 'CLINIC' && (
-        <Card className="space-y-3 p-4">
+        <Card className="space-y-4 rounded-2xl p-4 sm:p-5">
           <div>
             <h3 className="font-semibold text-txt-primary">Размещение партнёров в клинике</h3>
             <p className="text-xs text-txt-muted">Клиника отдельно разрешает размещение диагностического или лабораторного партнёра на своей территории. Согласие можно отозвать в любой момент.</p>
@@ -223,7 +223,7 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
             <p className="rounded-lg border border-dashed border-bdr-subtle p-4 text-center text-xs text-txt-muted">Запросов на размещение пока нет.</p>
           )}
           {(hostRequestsQuery.data || []).map((request: any) => (
-            <div key={request.id} className="rounded-xl border border-bdr-subtle p-3">
+            <div key={request.id} className="rounded-2xl border border-bdr-subtle bg-surface-raised p-4 shadow-elev-1 transition-[border-color,box-shadow] hover:border-dv-gold/20 hover:shadow-elev-2">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="font-semibold text-txt-primary">{request.partner?.name || 'Партнёр'}</p>
@@ -271,18 +271,18 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
       )}
 
       {mode === 'PARTNER' && showDirectory && (
-        <Card className="space-y-3 p-4">
+        <Card className="space-y-4 rounded-2xl p-4 sm:p-5">
           <div>
             <h3 className="font-semibold text-txt-primary">Найти клинику</h3>
             <p className="text-xs text-txt-muted">Показываются только клиники, которые самостоятельно включили видимость в партнёрском каталоге.</p>
           </div>
-          <input value={city} onChange={(event) => setCity(event.target.value)} placeholder="Город" className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary md:max-w-sm" />
+          <input value={city} onChange={(event) => setCity(event.target.value)} placeholder="Город" className="min-h-11 w-full rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary shadow-sm focus-visible:border-dv-gold/40 md:max-w-sm" />
           {clinicDirectoryQuery.isLoading && <p className="text-sm text-txt-muted">Поиск клиник…</p>}
           {clinicDirectoryQuery.isError && <p className="text-sm text-red-400">Не удалось загрузить каталог клиник.</p>}
           {!clinicDirectoryQuery.isLoading && clinicDirectory.length === 0 && <p className="rounded-lg border border-dashed border-bdr-subtle p-5 text-center text-sm text-txt-muted">Пока нет клиник, открытых для поиска партнёрами.</p>}
           <div className="grid gap-3 lg:grid-cols-2">
             {clinicDirectory.map((clinic: any) => (
-              <div key={clinic.id} className="rounded-xl border border-bdr-subtle p-3">
+              <div key={clinic.id} className="rounded-2xl border border-bdr-subtle bg-surface-raised p-4 shadow-elev-1 transition-[border-color,box-shadow] hover:border-dv-gold/20 hover:shadow-elev-2">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <h4 className="font-semibold text-txt-primary">{clinic.name}</h4>
@@ -310,7 +310,7 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
       )}
 
       {mode === 'CLINIC' && showDirectory && (
-        <Card className="space-y-3 p-4">
+        <Card className="space-y-4 rounded-2xl p-4 sm:p-5">
           <div>
             <h3 className="font-semibold text-txt-primary">Найти партнёра</h3>
             <p className="text-xs text-txt-muted">Каталог показывает только опубликованные и проверенные рабочие точки.</p>
@@ -318,13 +318,13 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
           <div className="grid gap-2 md:grid-cols-3">
             <label className="relative">
               <Search size={15} className="absolute left-3 top-3 text-txt-muted" />
-              <input value={city} onChange={(event) => setCity(event.target.value)} placeholder="Город" className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 pl-9 pr-3 text-sm text-txt-primary" />
+              <input value={city} onChange={(event) => setCity(event.target.value)} placeholder="Город" className="min-h-11 w-full rounded-xl border border-bdr-subtle bg-surface-1 pl-9 pr-3 text-sm text-txt-primary shadow-sm focus-visible:border-dv-gold/40" />
             </label>
-            <select value={partnerType} onChange={(event) => setPartnerType(event.target.value)} className="min-h-10 rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary">
+            <select value={partnerType} onChange={(event) => setPartnerType(event.target.value)} className="min-h-11 rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary shadow-sm focus-visible:border-dv-gold/40">
               {PARTNER_TYPES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
             </select>
-            <input value={category} onChange={(event) => setCategory(event.target.value)} placeholder="Услуга: CBCT, OPG…" className="min-h-10 rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
-            <input value={service} onChange={(event) => setService(event.target.value)} placeholder="Название исследования или работы" className="min-h-10 rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
+            <input value={category} onChange={(event) => setCategory(event.target.value)} placeholder="Услуга: CBCT, OPG…" className="min-h-11 rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary shadow-sm focus-visible:border-dv-gold/40" />
+            <input value={service} onChange={(event) => setService(event.target.value)} placeholder="Название исследования или работы" className="min-h-11 rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary shadow-sm focus-visible:border-dv-gold/40" />
           </div>
           {directoryQuery.isLoading && <p className="text-sm text-txt-muted">Поиск партнёров…</p>}
           {directoryQuery.isError && <p className="text-sm text-red-400">Не удалось загрузить каталог партнёров.</p>}
@@ -333,7 +333,7 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
             {groupedLocations.map((partner: any) => {
               const connected = existingPartnerIds.has(partner.id)
               return (
-                <div key={partner.id} className="rounded-xl border border-bdr-subtle p-3">
+                <div key={partner.id} className="rounded-2xl border border-bdr-subtle bg-surface-raised p-4 shadow-elev-1 transition-[border-color,box-shadow] hover:border-dv-gold/20 hover:shadow-elev-2">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <h4 className="font-semibold text-txt-primary">{partner.name}</h4>
@@ -376,7 +376,7 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
         </Card>
       )}
 
-      <Card className="space-y-3 p-4">
+      <Card className="space-y-4 rounded-2xl p-4 sm:p-5">
         <div>
           <h3 className="font-semibold text-txt-primary">{mode === 'CLINIC' ? 'Мои партнёры и заявки' : 'Связи с клиниками'}</h3>
           <p className="text-xs text-txt-muted">Отношения между организациями не открывают полный доступ к пациентам, персоналу или финансам другой стороны.</p>
@@ -384,7 +384,7 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
         {connectionsQuery.isLoading && <p className="text-sm text-txt-muted">Загрузка партнёрских связей…</p>}
         {connectionsQuery.isError && <p className="text-sm text-red-400">Не удалось загрузить партнёрские связи.</p>}
         {pendingIncoming.map((connection: any) => (
-          <div key={connection.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-bdr-subtle p-3">
+          <div key={connection.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-bdr-subtle bg-surface-raised p-4 shadow-elev-1">
             <div className="min-w-0">
               <p className="font-medium text-txt-primary">{mode === 'CLINIC' ? connection.partner?.name : connection.clinic?.name}</p>
               <p className="mt-1 text-xs text-txt-muted">Входящее предложение · {new Date(connection.requestedAt).toLocaleDateString('ru-RU')}</p>
@@ -398,7 +398,7 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
         {connections.filter((connection: any) => !pendingIncoming.some((item: any) => item.id === connection.id)).map((connection: any) => {
           const counterparty = mode === 'CLINIC' ? connection.partner : connection.clinic
           return (
-            <div key={connection.id} className="rounded-xl border border-bdr-subtle p-3">
+            <div key={connection.id} className="rounded-2xl border border-bdr-subtle bg-surface-raised p-4 shadow-elev-1 transition-[border-color,box-shadow] hover:border-dv-gold/20 hover:shadow-elev-2">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-semibold text-txt-primary">{counterparty?.name || 'Организация-партнёр'}</p>

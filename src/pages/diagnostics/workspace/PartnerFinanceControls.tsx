@@ -235,7 +235,7 @@ export function PartnerFinanceControls({
       <div className="rounded-2xl border border-bdr-subtle bg-surface-2/30 p-3 sm:p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-txt-muted">Период журнала</p>
-          <Badge variant="outline">Даты включаются в выборку</Badge>
+          <span className="text-[11px] text-txt-muted">Фильтр по выбранным датам</span>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="space-y-1.5 text-xs font-medium text-txt-secondary">Начало журнала
