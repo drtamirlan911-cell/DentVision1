@@ -924,12 +924,12 @@ export default function Staff() {
 
                     {/* Actions */}
                     {canManageMember(member) && (
-                      <div className="mt-3 flex flex-col sm:flex-row gap-2">
+                      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                         {!isCurrentUser && !isOwnerStaff(member.role) && (
                           <Button
                             variant="secondary"
                             size="sm"
-                            className="w-full sm:w-auto min-h-11"
+                            className="w-full sm:flex-1 sm:min-w-[5.75rem] min-h-11"
                             icon={<ShieldCheck size={14} />}
                             onClick={(e) => { e.stopPropagation(); setAccessTarget(member) }}
                           >
@@ -939,7 +939,7 @@ export default function Staff() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="w-full sm:flex-1 min-h-11"
+                          className="w-full sm:flex-1 sm:min-w-[9.5rem] min-h-11"
                           icon={<Edit size={14} />}
                           onClick={(e) => { e.stopPropagation(); openEditStaff(member) }}
                         >
@@ -949,7 +949,7 @@ export default function Staff() {
                           <Button
                             variant="ghost"
                             size="sm"
-                            className="w-full sm:w-auto text-error hover:text-error min-h-11"
+                            className="w-full sm:flex-1 sm:min-w-[6.5rem] text-error hover:text-error min-h-11"
                             icon={<Trash2 size={14} />}
                             loading={deletingId === member.id}
                             onClick={(e) => { e.stopPropagation(); confirmDeleteStaff(member) }}
