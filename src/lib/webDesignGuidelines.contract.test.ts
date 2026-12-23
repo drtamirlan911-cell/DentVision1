@@ -53,7 +53,11 @@ describe('web design system contracts', () => {
     const roleGate = read('e2e/tests/role-design-gate.spec.ts')
 
     expect(navigation).toContain("path: '/supplier'")
-    expect(read('src/lib/partnerWorkspaceNavigation.ts')).toContain("item('overview', 'Обзор компании', '/supplier', 'supplier')")
+    const partnerNavigation = read('src/lib/partnerWorkspaceNavigation.ts')
+    const sidebar = read('src/layouts/EcosystemSidebar.tsx')
+    expect(partnerNavigation).not.toContain("item('overview', 'Обзор компании', '/supplier', 'supplier')")
+    expect(sidebar).toContain("id: 'active-workspace'")
+    expect(sidebar).toContain('shouldShowPartnerWorkspaceHomeShortcut')
     expect(navigation).toContain("path: '/diagnostics/lab?workspace=dental-lab'")
     expect(roleGate).toContain("home: '/supplier'")
     expect(roleGate).toContain("home: '/diagnostics/lab?workspace=dental-lab'")

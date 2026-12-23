@@ -5,6 +5,7 @@ import { AlertTriangle, CalendarClock, RefreshCw, RotateCcw, ShieldCheck } from 
 import { Badge } from '@/components/ui/ds/Badge';
 import { Button } from '@/components/ui/ds/Button';
 import { Card } from '@/components/ui/ds/Card';
+import { Modal } from '@/components/ui/ds/Modal';
 import { formatKztMinor } from '@/lib/formatters';
 
 interface FinancePeriod {
@@ -114,6 +115,7 @@ export function PartnerFinanceControls({
   const [to, setTo] = useState(initialPeriod.to);
   const [closeFrom, setCloseFrom] = useState(previousMonth.from);
   const [closeTo, setCloseTo] = useState(previousMonth.to);
+  const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
   const [operationId, setOperationId] = useState('');
   const [refundAmount, setRefundAmount] = useState('');
   const [refundReason, setRefundReason] = useState('');
@@ -170,7 +172,10 @@ export function PartnerFinanceControls({
       periodEnd: closeTo,
       ...(effectiveBranchId ? { branchId: effectiveBranchId } : {}),
     }),
-    onSuccess: refresh,
+    onSuccess: async () => {
+      setCloseConfirmOpen(false);
+      await refresh();
+    },
   });
 
   const ledger = ledgerQuery.data;
@@ -318,12 +323,19 @@ export function PartnerFinanceControls({
               <input type="date" value={closeTo} onChange={(event) => setCloseTo(event.target.value)} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
             </label>
             {closeMutation.isError && <p className="text-xs text-error">{closeMutation.error instanceof Error ? closeMutation.error.message : 'Не удалось закрыть период'}</p>}
-            <Button size="sm" className="w-full" variant="secondary" disabled={closeMutation.isPending || closePreviewQuery.isFetching || closePreviewQuery.isError || !closeFrom || !closeTo || closeFrom >= closeTo || closeDiscrepancyCount > 0} loading={closeMutation.isPending || closePreviewQuery.isFetching} onClick={() => closeMutation.mutate()}>
+            <Button
+              size="sm"
+              className="w-full"
+              variant="secondary"
+              disabled={closeMutation.isPending || closePreviewQuery.isPending || closePreviewQuery.isFetching || closePreviewQuery.isError || !closePreviewQuery.data || !closeFrom || !closeTo || closeFrom >= closeTo || closeDiscrepancyCount > 0}
+              loading={closePreviewQuery.isPending || closePreviewQuery.isFetching}
+              onClick={() => setCloseConfirmOpen(true)}
+            >
               <ShieldCheck size={14} /> Проверить и закрыть период
             </Button>
             {closePreviewQuery.isError && <p className="text-xs text-error">Не удалось предварительно сверить выбранный месяц. Закрытие заблокировано до успешной проверки.</p>}
             {closePreviewQuery.data && (
-              <p className="text-[11px] text-txt-muted">
+              <p className="text-[11px] text-txt-muted" aria-live="polite">
                 Предварительная сверка выбранного месяца: {closePreviewQuery.data.reconciliation?.checkedTransactions ?? closePreviewQuery.data.records.length} операций, расхождений: {closeDiscrepancyCount}.
               </p>
             )}
@@ -331,6 +343,55 @@ export function PartnerFinanceControls({
           </div>
         </div>
       )}
+
+      <Modal
+        open={closeConfirmOpen}
+        onClose={() => { if (!closeMutation.isPending) setCloseConfirmOpen(false); }}
+        title="Подтвердите закрытие финансового периода"
+        description="Закрытие фиксирует финансовые итоги за выбранный период. Поздние операции потребуют отдельной корректировки."
+        size="md"
+      >
+        <div className="space-y-4">
+          <div className="rounded-xl border border-bdr-subtle bg-surface-2 p-3">
+            <p className="text-xs text-txt-muted">Период (конец не включается)</p>
+            <p className="mt-1 text-sm font-semibold text-txt-primary tabular-nums">
+              {new Date(`${closeFrom}T00:00:00`).toLocaleDateString('ru-RU')} — {new Date(`${closeTo}T00:00:00`).toLocaleDateString('ru-RU')}
+            </p>
+            <p className="mt-2 text-xs text-txt-secondary">
+              {effectiveBranchId ? 'Филиал: выбранный филиал организации' : 'Область закрытия: все филиалы организации'}
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-lg border border-bdr-subtle p-3">
+              <p className="text-xs text-txt-muted">Проверено операций</p>
+              <p className="mt-1 text-lg font-semibold tabular-nums text-txt-primary">
+                {closePreviewQuery.data?.reconciliation?.checkedTransactions ?? closePreviewQuery.data?.records.length ?? '—'}
+              </p>
+            </div>
+            <div className="rounded-lg border border-bdr-subtle p-3">
+              <p className="text-xs text-txt-muted">Расхождения</p>
+              <p className="mt-1 text-lg font-semibold tabular-nums text-txt-primary">{closeDiscrepancyCount}</p>
+            </div>
+          </div>
+          {closeMutation.isError && (
+            <p role="alert" className="text-sm text-error">
+              {closeMutation.error instanceof Error ? closeMutation.error.message : 'Не удалось закрыть финансовый период.'}
+            </p>
+          )}
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button variant="secondary" onClick={() => setCloseConfirmOpen(false)} disabled={closeMutation.isPending}>
+              Отмена
+            </Button>
+            <Button
+              onClick={() => closeMutation.mutate()}
+              loading={closeMutation.isPending}
+              disabled={closeMutation.isPending || closePreviewQuery.isFetching || closePreviewQuery.isError || !closePreviewQuery.data || closeDiscrepancyCount > 0}
+            >
+              Подтвердить закрытие
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       <div className="space-y-2">
         <h3 className="text-sm font-semibold text-txt-primary">История закрытий</h3>

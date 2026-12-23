@@ -175,10 +175,9 @@ describe('workspace home navigation', () => {
     for (const roleKey of ['supplier.owner', 'supplier.manager', 'supplier.seller']) {
       const home = getWorkspaceHomeTarget({ scopeType: 'SUPPLIER', roleKey })
       expect(home?.path, roleKey + ': supplier home must open Overview').toBe('/supplier')
-      const overview = getWorkspaceNavigationGroups('SUPPLIER', roleKey).flatMap((group) => group.items)
-        .find((item) => item.id === 'overview')
-      expect(overview?.label).toBe('Обзор компании')
-      expect(overview?.path).toBe('/supplier')
+      const supplierItems = getWorkspaceNavigationGroups('SUPPLIER', roleKey).flatMap((group) => group.items)
+      expect(supplierItems.some((item) => item.id === 'overview')).toBe(false)
+      expect(supplierItems.map((item) => item.id)).toEqual(expect.arrayContaining(['sales', 'catalog', 'stock', 'returns']))
       expect(isWorkspaceNavigationActive('/supplier', '', '/supplier')).toBe(true)
     }
 
