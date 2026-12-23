@@ -1186,7 +1186,7 @@ export default function Schedule() {
               <div role="group" aria-label="Период расписания" className="inline-flex rounded-xl border border-bdr-subtle bg-surface-2/60 p-1">
                 {([['day', 'День'], ['week', 'Неделя']] as const).map(([key, label]) => (
                   <button key={key} type="button" aria-pressed={periodMode === key} onClick={() => setPeriodMode(key)}
-                    className={cn('min-h-10 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors dv-touch-target focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/60',
+                    className={cn('min-h-10 dv-touch-target rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/60',
                       periodMode === key ? 'bg-dv-gold/15 text-dv-gold shadow-sm' : 'text-txt-muted hover:text-txt-secondary')}>
                     {label}
                   </button>
@@ -1212,7 +1212,7 @@ export default function Schedule() {
                     { key: 'single' as const, label: 'Общий', labelFull: 'Общий' },
                   ]).map(m => (
                     <button key={m.key} type="button" aria-pressed={viewMode === m.key} onClick={() => setViewMode(m.key)}
-                      className={cn('min-h-10 rounded-lg px-2.5 text-xs font-semibold transition-colors whitespace-nowrap dv-touch-target focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/60 sm:px-3',
+                      className={cn('min-h-10 dv-touch-target rounded-lg px-2.5 text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/60 sm:px-3',
                         viewMode === m.key ? 'bg-dv-gold/15 text-dv-gold shadow-sm' : 'text-txt-muted hover:text-txt-secondary')}>
                       <span className="sm:hidden">{m.label}</span>
                       <span className="hidden sm:inline">{m.labelFull}</span>
