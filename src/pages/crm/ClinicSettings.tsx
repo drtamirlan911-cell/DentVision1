@@ -416,7 +416,7 @@ export default function ClinicSettingsPage() {
 
       {activeTab === 'schedule' && (
       <motion.div variants={fadeUp}>
-        <Card>
+        <Card className="border-bdr-subtle bg-surface-1 shadow-sm">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Clock size={16} className="text-dv-gold" />
@@ -504,7 +504,7 @@ export default function ClinicSettingsPage() {
 
       {activeTab === 'alerts' && (
       <motion.div variants={fadeUp}>
-        <Card>
+        <Card className="border-bdr-subtle bg-surface-1 shadow-sm">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Bell size={16} className="text-dv-gold" />
@@ -774,7 +774,7 @@ export default function ClinicSettingsPage() {
 
       {activeTab === 'pricelist' && (
       <motion.div variants={fadeUp}>
-        <Card>
+        <Card className="border-bdr-subtle bg-surface-1 shadow-sm">
           <CardHeader>
             <CardTitle className="flex items-center justify-between gap-2 flex-wrap">
               <span className="flex items-center gap-2">
@@ -818,7 +818,7 @@ export default function ClinicSettingsPage() {
 
       {activeTab === 'staff' && (
       <motion.div variants={fadeUp}>
-        <Card>
+        <Card className="border-bdr-subtle bg-surface-1 shadow-sm">
           <CardHeader>
             <CardTitle className="flex items-center justify-between gap-2 flex-wrap">
               <span className="flex items-center gap-2">
@@ -891,7 +891,7 @@ export default function ClinicSettingsPage() {
 
       {activeTab === 'chairs' && (
       <motion.div variants={fadeUp}>
-        <Card>
+        <Card className="border-bdr-subtle bg-surface-1 shadow-sm">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Armchair size={16} className="text-dv-gold" />

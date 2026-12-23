@@ -190,7 +190,7 @@ export default function ClinicalCaseWorkspace() {
 
 function CaseMetric({ icon, label, value, hint }: { icon: React.ReactNode; label: string; value: React.ReactNode; hint?: string }) {
   return (
-    <Card padding="md" className="border-bdr-subtle bg-surface-1">
+    <Card padding="md" className="border-bdr-subtle bg-surface-1 shadow-sm">
       <div className="flex items-center gap-2 text-txt-muted">{icon}<span className="text-[11px] uppercase tracking-wider">{label}</span></div>
       <div className="mt-2 text-lg font-semibold tabular-nums text-txt-primary">{value}</div>
       {hint && <div className="mt-0.5 text-[11px] text-txt-muted">{hint}</div>}

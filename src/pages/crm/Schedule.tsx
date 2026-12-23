@@ -1377,7 +1377,7 @@ export default function Schedule() {
                     const docAppts = dayAppts.filter(a => a.doctorId === doc.id)
                     return (
                       <Card key={doc.id} padding="none" className="overflow-hidden border border-bdr-subtle bg-surface-1 shadow-sm">
-                        <div className="flex items-center gap-2.5 px-4 py-3 border-b border-bdr-subtle bg-dv-gold/[0.03]">
+                        <div className="flex items-center gap-2.5 border-b border-bdr-subtle bg-gradient-to-r from-dv-gold/[0.08] to-transparent px-4 py-3">
                           <Avatar name={doc.name || '?'} size="sm" />
                           <div className="min-w-0 flex-1">
                             <p className="text-sm font-semibold text-txt-primary truncate">{doc.name}</p>
