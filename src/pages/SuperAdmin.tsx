@@ -322,6 +322,95 @@ export default function SuperAdmin() {
           )
         };
 
+        if (isPlatformOwner) {
+          return (
+            <div data-testid="platform-owner-dashboard" className="space-y-5">
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <h2 className="text-lg font-semibold text-txt-primary">Сводка платформы</h2>
+                  <p className="mt-1 text-sm text-txt-muted">Агрегированные показатели экосистемы и контроль привилегированного доступа.</p>
+                </div>
+                <Badge variant="info">Надзор владельца</Badge>
+              </div>
+
+              {s ? (
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6 sm:gap-3">
+                  <StatCard label="Активные организации" value={s.activeOrganizations ?? '—'} hint="Не архивированы" icon={<Building2 size={17} />} />
+                  <StatCard label="Диагностические центры" value={s.activeDiagnosticCenters ?? '—'} hint="Активные" icon={<Microscope size={17} />} />
+                  <StatCard label="Медицинские лаборатории" value={s.activeMedicalLabs ?? '—'} hint="Активные" icon={<FlaskConical size={17} />} />
+                  <StatCard label="Поставщики" value={s.activeSuppliers ?? '—'} hint="Проверены и допущены" icon={<ShoppingCart size={17} />} />
+                  <StatCard label="Академии" value={s.academies ?? '—'} hint="Зарегистрированные" icon={<GraduationCap size={17} />} />
+                  <StatCard label="Super Admin операторы" value={`${s.activeSuperAdmins ?? '—'} / ${s.totalSuperAdmins ?? '—'}`} hint="Активные / всего" icon={<ShieldCheck size={17} />} />
+                </div>
+              ) : (
+                <Card><p className="py-5 text-sm text-txt-muted">Агрегированная сводка платформы пока недоступна.</p></Card>
+              )}
+
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <Card padding="lg" className="flex h-full flex-col gap-3">
+                  <div className="flex items-center gap-2 text-txt-primary">
+                    <ShieldCheck size={18} />
+                    <h3 className="text-sm font-semibold">Привилегированные операторы</h3>
+                  </div>
+                  <p className="flex-1 text-sm leading-6 text-txt-muted">Создание отдельных учётных записей Super Admin, отзыв сессий и сброс доступа. Роль владельца нельзя назначить из этого списка.</p>
+                  <Button variant="secondary" className="w-full min-h-11" onClick={() => handleTabChange('platform-admins')}>Управление Super Admin</Button>
+                </Card>
+
+                <Card padding="lg" className="flex h-full flex-col gap-3">
+                  <div className="flex items-center gap-2 text-txt-primary">
+                    <ClipboardList size={18} />
+                    <h3 className="text-sm font-semibold">Аудит платформы</h3>
+                  </div>
+                  <p className="flex-1 text-sm leading-6 text-txt-muted">Проверка административных изменений, действий с привилегированными аккаунтами и истории операций.</p>
+                  <Button variant="secondary" className="w-full min-h-11" onClick={() => handleTabChange('audit')}>Открыть аудит</Button>
+                </Card>
+
+                <Card padding="lg" className="flex h-full flex-col gap-3">
+                  <div className="flex items-center gap-2 text-txt-primary">
+                    <Accessibility size={18} />
+                    <h3 className="text-sm font-semibold">Качество и устойчивость</h3>
+                  </div>
+                  <p className="flex-1 text-sm leading-6 text-txt-muted">Агрегированное состояние системы, доступность, производительность и результаты контрольных проверок.</p>
+                  <Button variant="secondary" className="w-full min-h-11" onClick={() => handleTabChange('quality')}>Quality Center</Button>
+                </Card>
+
+                <Card padding="lg" className="flex h-full flex-col gap-3">
+                  <div className="flex items-center gap-2 text-txt-primary">
+                    <BarChart3 size={18} />
+                    <h3 className="text-sm font-semibold">Экономика экосистемы</h3>
+                  </div>
+                  <p className="flex-1 text-sm leading-6 text-txt-muted">Платформенные агрегаты, динамика и юнит-экономика без доступа к клиническим рабочим спискам.</p>
+                  <Button variant="secondary" className="w-full min-h-11" onClick={() => handleTabChange('bi')}>Открыть BI</Button>
+                </Card>
+
+                <Card padding="lg" className="flex h-full flex-col gap-3">
+                  <div className="flex items-center gap-2 text-txt-primary">
+                    <Bot size={18} />
+                    <h3 className="text-sm font-semibold">Активность ИИ</h3>
+                  </div>
+                  <p className="flex-1 text-sm leading-6 text-txt-muted">Контроль событий и активности AI-агентов на уровне платформы.</p>
+                  <Button variant="secondary" className="w-full min-h-11" onClick={() => handleTabChange('agent-activity')}>Открыть активность</Button>
+                </Card>
+
+                <Card padding="lg" className="flex h-full flex-col gap-3">
+                  <div className="flex items-center gap-2 text-txt-primary">
+                    <Shield size={18} />
+                    <h3 className="text-sm font-semibold">Безопасность аккаунта</h3>
+                  </div>
+                  <p className="flex-1 text-sm leading-6 text-txt-muted">Проверка защиты текущего аккаунта владельца и его активных сессий.</p>
+                  <Button variant="secondary" className="w-full min-h-11" onClick={() => handleTabChange('security')}>Проверить безопасность</Button>
+                </Card>
+              </div>
+
+              <Card padding="lg" className="space-y-2">
+                <h3 className="text-sm font-semibold text-txt-primary">Разделение полномочий</h3>
+                <p className="text-sm leading-6 text-txt-muted">Владелец платформы отвечает за надзор, привилегированный доступ, аудит и агрегированную аналитику. Ежедневная работа с клиниками, партнёрами, пользователями и обращениями остаётся в отдельных кабинетах назначенных Super Admin операторов. Эти роли не объединяются.</p>
+                <p className="text-xs leading-5 text-txt-muted">Оценочный MRR клиник считается по активным тарифам и не является суммой полученных платежей или бухгалтерской выручкой.</p>
+              </Card>
+            </div>
+          );
+        }
+
         return (
           <div className="space-y-6">
             {s && (
