@@ -13,6 +13,7 @@ REDACTED = "[REDACTED]"
 MAX_ZIP_DEPTH = 8
 
 REDACTION_PATTERNS = [
+    re.compile(r'((?:\\)?"(?:password|currentPassword|newPassword|confirmPassword|passcode|oneTimePassword)(?:\\)?"\s*:\s*(?:\\)?")(?!\[REDACTED\])((?:\\.|[^"\\])*?)(\\?")', re.I),
     re.compile(r'("(?:password|currentPassword|newPassword|confirmPassword|passcode|oneTimePassword)"\s*:\s*")(?!\[REDACTED\])[^"]*(")', re.I),
     re.compile(r'((?:^|[?&])(?:password|currentPassword|newPassword|confirmPassword|passcode|oneTimePassword|access_token|refresh_token|id_token|api_key|apiKey)=)(?!\[REDACTED\])[^&#\s,"\\]+', re.I),
     re.compile(r'("name"\s*:\s*"(?:authorization|proxy-authorization|cookie|set-cookie)"\s*,\s*"value"\s*:\s*")(?!\[REDACTED\])[^"]*(")', re.I),
@@ -28,6 +29,7 @@ REDACTION_PATTERNS = [
 ]
 
 LEAK_PATTERNS = [
+    re.compile(r'(?:\\)?"(?:password|currentPassword|newPassword|confirmPassword|passcode|oneTimePassword)(?:\\)?"\s*:\s*(?:\\)?"(?!\[REDACTED\])(?:\\.|[^"\\])*?(?:\\)?"', re.I),
     re.compile(r'"(?:password|currentPassword|newPassword|confirmPassword|passcode|oneTimePassword)"\s*:\s*"(?!\[REDACTED\])[^"\\]*(?:\\.[^"\\]*)*"', re.I),
     re.compile(r'(?:^|[?&])(?:password|currentPassword|newPassword|confirmPassword|passcode|oneTimePassword|access_token|refresh_token|id_token|api_key|apiKey)=(?!\[REDACTED\])[^&#\s,"\\]+', re.I),
     re.compile(r'"name"\s*:\s*"(?:authorization|proxy-authorization|cookie|set-cookie)"\s*,\s*"value"\s*:\s*"(?!\[REDACTED\])[^"\\]*(?:\\.[^"\\]*)*"', re.I),
@@ -53,7 +55,7 @@ def redact_text(text: str) -> str:
         if match.lastindex is None:
             return REDACTED
         prefix = match.group(1)
-        suffix = match.group(2) if match.lastindex >= 2 else ""
+        suffix = match.group(match.lastindex) if match.lastindex >= 2 else ""
         return prefix + REDACTED + suffix
 
     for pattern in REDACTION_PATTERNS:

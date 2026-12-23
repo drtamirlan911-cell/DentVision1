@@ -174,6 +174,37 @@ test('system map strips query suffixes and does not confuse sibling verbs or lit
   }
 });
 
+test('system map resolves block-scoped query suffix variables in API request wrappers', () => {
+  const repoRoot = mkdtempSync(join(tmpdir(), 'dentvision-system-map-local-query-'));
+  try {
+    write(repoRoot, 'dentvision-backend/src/app.ts', [
+      "const app = { get: (_path: string, _handler: unknown) => undefined };",
+      "app.get('/api/lab-orders/platform/finance/ledger', () => undefined);",
+    ].join('\n'));
+    write(repoRoot, 'dentvision-backend/src/index.ts', '');
+    write(repoRoot, 'dentvision-backend/prisma/schema.prisma', 'model Patient { id String }');
+
+    write(repoRoot, 'src/labPlatformApi.ts', [
+      'const BASE = `${API_URL}/api/lab-orders/platform`;',
+      'async function request(path: string, init?: RequestInit) {',
+      '  return fetch(`${BASE}${path}`, init);',
+      '}',
+      'export function getLedger(params: { branchId?: string }) {',
+      '  const suffix = params.branchId ? `?branchId=${encodeURIComponent(params.branchId)}` : "";',
+      '  return request(`/finance/ledger${suffix}`);',
+      '}',
+    ].join('\n'));
+
+    const report = analyzeSystemMap({ repoRoot });
+    assert.equal(report.clientContractCount, 1);
+    assert.equal(report.staticClientMatchCount, 1);
+    assert.equal(report.noClientContractMatchCount, 0);
+    assert.deepEqual(report.routesWithoutClientContractMatch, []);
+  } finally {
+    rmSync(repoRoot, { recursive: true, force: true });
+  }
+});
+
 test('system map marks unmatched endpoints as review candidates rather than proven dead code', () => {
   const repoRoot = mkdtempSync(join(tmpdir(), 'dentvision-system-map-review-'));
   try {

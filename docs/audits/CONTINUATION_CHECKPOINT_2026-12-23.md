@@ -74,3 +74,17 @@ The supplier workspace contract test now asserts the implemented `loadGeneration
 Playwright artifact redaction coverage is being expanded to password-like JSON fields and auth query/form parameters. The prior run reported an unredacted network trace at `e2e/test-results/visual-agent/.playwright-artifacts-35/traces/0d44794a923d0c55bd9a-3268af25bf7d165ed8fe-retry1.network`; no raw trace or credential value is included in this checkpoint. The next exact-head CI must pass both the redaction self-test and the full recursive scan before any trace artifact can be published.
 
 **Release status remains NOT READY** until the exact latest HEAD passes root unit suite, complete role/context gate, mobile and visual release gates, and artifact redaction. Main and PR #355 remain untouched.
+
+
+## Follow-up unit and system-map audit — 23 December 2026
+
+On exact HEAD `30f3578`, the root unit suite ran 5,565 assertions: 5,561 passed and 4 failed across three test files. All failures were navigation expectation mismatches introduced by the prior landing-route adjustment:
+- Supplier's actual default is Overview, not the sales tab. Overview becomes a first-class sidebar item and the canonical route remains `/supplier`.
+- Dental-lab admin/manager default to the Production Board; personal priority tasks remain a separate view.
+No permission or tenant-scope regression was found in this evidence. The follow-up aligns role acceptance and tests to the actual default state.
+
+A separate system-map analyzer false negative was identified: its client path resolver only followed top-level variable declarations. Finance API wrappers build `suffix` variables inside function blocks; those lexical query suffixes were therefore treated as path-segment dynamics. The analyzer follow-up resolves nearest enclosing block declarations and strips query-only expansions while preserving dynamic URL path segments. A focused AST regression test is added for the lab finance ledger route.
+
+The Playwright redactor now also checks escaped JSON embedded inside HAR request `postData.text`, in addition to top-level JSON, cookie headers, JWTs and query/form auth fields. The recursive leak scan remains mandatory before artifacts can be uploaded.
+
+The root suite and E2E release gate remain open until the new exact HEAD completes all tests, role/context checks and artifact redaction. Release remains NOT READY.

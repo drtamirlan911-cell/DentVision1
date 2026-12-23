@@ -176,3 +176,15 @@ Before deleting a candidate, verify all of the following:
 5. Its removal has a focused regression test and the full affected CI/E2E suite passes.
 
 This PR removes the old scanner's regex/fallback logic and unused report fields from the analyzer. It does not delete application business endpoints based on the heuristic “no frontend path match”.
+
+
+## Lexical request-path resolution
+
+The client-contract resolver follows referenced `const` initializers in the nearest enclosing source/block scope. This matters for request wrappers that create a query suffix inside a function:
+
+```ts
+const suffix = branchId ? `?branchId=${encodeURIComponent(branchId)}` : '';
+return request(`/finance/ledger${suffix}`);
+```
+
+Query-only suffixes are flattened to the same route path; path-segment interpolations such as `/orders/${id}` remain dynamic. This avoids false "no client contract" findings for branch-scoped finance APIs without treating dynamic resource IDs as static routes.

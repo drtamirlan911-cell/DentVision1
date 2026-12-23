@@ -171,6 +171,33 @@ describe('workspace home navigation', () => {
     expect(getWorkspaceHomeTarget({ scopeType, roleKey })?.path).toBe(path)
   })
 
+  it('lands suppliers on Overview and dental-lab administrators on the Production Board', () => {
+    for (const roleKey of ['supplier.owner', 'supplier.manager', 'supplier.seller']) {
+      const home = getWorkspaceHomeTarget({ scopeType: 'SUPPLIER', roleKey })
+      expect(home?.path, roleKey + ': supplier home must open Overview').toBe('/supplier')
+      const overview = getWorkspaceNavigationGroups('SUPPLIER', roleKey).flatMap((group) => group.items)
+        .find((item) => item.id === 'overview')
+      expect(overview?.label).toBe('Обзор компании')
+      expect(overview?.path).toBe('/supplier')
+      expect(isWorkspaceNavigationActive('/supplier', '', '/supplier')).toBe(true)
+    }
+
+    for (const roleKey of ['dental_lab_admin', 'dental_lab_manager']) {
+      const home = getWorkspaceHomeTarget({ scopeType: 'LABORATORY', roleKey })
+      expect(home?.path, roleKey + ': dental-lab home must open the Production Board')
+        .toBe('/diagnostics/lab?workspace=dental-lab')
+      const board = getWorkspaceNavigationGroups('LABORATORY', roleKey).flatMap((group) => group.items)
+        .find((item) => item.id === 'board')
+      expect(board?.label).toBe('Производственная доска')
+      expect(board?.path).toBe('/diagnostics/lab?workspace=dental-lab')
+      expect(isWorkspaceNavigationActive(
+        '/diagnostics/lab',
+        '?workspace=dental-lab',
+        '/diagnostics/lab?workspace=dental-lab',
+      )).toBe(true)
+    }
+  })
+
   it('shows delivery-zone management to supplier owners and managers only', () => {
     for (const role of ['owner', 'manager']) {
       const items = getWorkspaceNavigationGroups('SUPPLIER', role).flatMap((entry) => entry.items);

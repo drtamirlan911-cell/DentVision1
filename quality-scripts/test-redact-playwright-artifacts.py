@@ -49,6 +49,7 @@ def main() -> int:
         ],
         "headersObject": {"authorization": "Bearer " + JWT, "refreshToken": REFRESH},
         "password": "E2E-password-not-for-prod-0000",
+        "postData": {"text": json.dumps({"email": "owner-a@test.com", "password": "E2E-password-not-for-prod-0000"})},
     }).encode()
     source = b"const accessToken = tokenFromSession(); // authorization: this is source text\n"
     network_log = (f"Cookie: accessToken={ACCESS}; refreshToken={REFRESH}; dv_csrf={CSRF}\n"

@@ -602,6 +602,37 @@ function normalizeClientPath(value: string): string | null {
   return normalized === '/api' || normalized.startsWith('/api/') ? normalized : null;
 }
 
+function findVisibleVariableInitializer(
+  name: string,
+  usage: ts.Identifier,
+  sourceFile: ts.SourceFile,
+): ts.Expression | undefined {
+  const usagePosition = usage.getStart(sourceFile);
+  let scope: ts.Node | undefined = usage.parent;
+
+  while (scope) {
+    if (ts.isBlock(scope) || ts.isSourceFile(scope) || ts.isModuleBlock(scope)) {
+      for (let index = scope.statements.length - 1; index >= 0; index -= 1) {
+        const statement = scope.statements[index];
+        if (statement.getStart(sourceFile) >= usagePosition) continue;
+        if (!ts.isVariableStatement(statement)) continue;
+
+        for (let declarationIndex = statement.declarationList.declarations.length - 1; declarationIndex >= 0; declarationIndex -= 1) {
+          const declaration = statement.declarationList.declarations[declarationIndex];
+          if (!ts.isIdentifier(declaration.name) || declaration.name.text !== name || !declaration.initializer) continue;
+          if (declaration.getStart(sourceFile) >= usagePosition) continue;
+          return declaration.initializer;
+        }
+      }
+    }
+
+    if (scope === sourceFile) break;
+    scope = scope.parent;
+  }
+
+  return undefined;
+}
+
 function resolveClientPathValues(
   expression: ts.Expression | undefined,
   sourceFile: ts.SourceFile,
@@ -616,21 +647,21 @@ function resolveClientPathValues(
     return [{ path: expression.text, dynamic: false }];
   }
   if (ts.isTemplateExpression(expression)) {
-    let path = expression.head.text;
-    let dynamicPath = false;
+    let paths = [{ path: expression.head.text, dynamic: false }];
     for (const span of expression.templateSpans) {
       const expressionText = span.expression.getText(sourceFile);
-      const isQueryExpansion = path.includes('?') || expressionText.includes("'?'") || expressionText.includes('"?"');
-      if (isQueryExpansion) {
-        // A conditional query suffix or a query value does not add a route segment.
-        path += span.literal.text;
-        continue;
-      }
       const inner = resolveClientPathValues(span.expression, sourceFile, depth + 1);
-      path += (inner[0]?.path || DYNAMIC_SEGMENT) + span.literal.text;
-      dynamicPath = true;
+      const queryExpansion = paths.every((candidate) => candidate.path.includes('?'))
+        || expressionText.includes("'?'")
+        || expressionText.includes('"?"')
+        || (inner.length > 0 && inner.every((candidate) => candidate.path === '' || candidate.path.startsWith('?')));
+
+      paths = paths.flatMap((current) => inner.map((candidate) => ({
+        path: current.path + (queryExpansion ? candidate.path : (candidate.path || DYNAMIC_SEGMENT)) + span.literal.text,
+        dynamic: current.dynamic || (!queryExpansion && candidate.dynamic),
+      })));
     }
-    return [{ path, dynamic: dynamicPath }];
+    return paths;
   }
   if (ts.isBinaryExpression(expression) && expression.operatorToken.kind === ts.SyntaxKind.PlusToken) {
     const left = resolveClientPathValues(expression.left, sourceFile, depth + 1);
@@ -647,14 +678,10 @@ function resolveClientPathValues(
     ];
   }
   if (ts.isIdentifier(expression)) {
-    for (const statement of sourceFile.statements) {
-      if (!ts.isVariableStatement(statement)) continue;
-      for (const declaration of statement.declarationList.declarations) {
-        if (ts.isIdentifier(declaration.name) && declaration.name.text === expression.text && declaration.initializer) {
-          return resolveClientPathValues(declaration.initializer, sourceFile, depth + 1)
-            .map((candidate) => ({ ...candidate, dynamic: true }));
-        }
-      }
+    const initializer = findVisibleVariableInitializer(expression.text, expression, sourceFile);
+    if (initializer) {
+      return resolveClientPathValues(initializer, sourceFile, depth + 1)
+        .map((candidate) => ({ ...candidate, dynamic: true }));
     }
   }
   return [{ path: DYNAMIC_SEGMENT, dynamic: true }];

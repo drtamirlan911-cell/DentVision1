@@ -262,10 +262,13 @@ describe('pinned partner home shortcut', () => {
     expect(shouldShowPartnerWorkspaceHomeShortcut(groups, home!.path, true)).toBe(false)
   })
 
-  it('keeps a distinct supplier overview action because it is not the sales tab', () => {
+  it('exposes Supplier Overview as a first-class route and pins it only when away from the cabinet', () => {
     const groups = getWorkspaceNavigationGroups('SUPPLIER', 'supplier.owner')
     const home = getWorkspaceHomeTarget({ scopeType: 'SUPPLIER', roleKey: 'supplier.owner' })
-    expect(hasExactWorkspaceNavigationTarget(groups, home!.path)).toBe(false)
-    expect(shouldShowPartnerWorkspaceHomeShortcut(groups, home!.path, true)).toBe(true)
+    expect(home?.path).toBe('/supplier')
+    expect(groups.flatMap((group) => group.items).find((item) => item.id === 'overview')?.path).toBe('/supplier')
+    expect(hasExactWorkspaceNavigationTarget(groups, home!.path)).toBe(true)
+    expect(shouldShowPartnerWorkspaceHomeShortcut(groups, home!.path, true)).toBe(false)
+    expect(shouldShowPartnerWorkspaceHomeShortcut(groups, home!.path, false)).toBe(true)
   })
 })

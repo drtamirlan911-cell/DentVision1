@@ -215,7 +215,7 @@ export function getWorkspaceHomeTarget(source: WorkspaceHomeSource): WorkspaceHo
         return { scopeType, path: '/diagnostics/lab?workspace=medical-lab', label: 'Кабинет медицинской лаборатории' }
       }
       if (kind === 'dental') {
-        return { scopeType, path: '/diagnostics/lab?workspace=dental-lab&tab=priority', label: 'Кабинет зуботехнической лаборатории' }
+        return { scopeType, path: '/diagnostics/lab?workspace=dental-lab', label: 'Кабинет зуботехнической лаборатории' }
       }
       // Keep ambiguous legacy memberships reachable, but route them only to
       // the explicit profile-resolution screen. Never choose medical or dental.
@@ -223,7 +223,7 @@ export function getWorkspaceHomeTarget(source: WorkspaceHomeSource): WorkspaceHo
     }
     case 'SUPPLIER':
     case 'SUPPLIER_COMPANY':
-      return { scopeType: 'SUPPLIER', path: '/supplier?tab=sales', label: 'Кабинет поставщика' }
+      return { scopeType: 'SUPPLIER', path: '/supplier', label: 'Кабинет поставщика' }
     case 'LECTURER':
       return { scopeType, path: '/school/workspace?tab=courses', label: 'Кабинет преподавателя' }
     case 'ACADEMY':
