@@ -323,15 +323,17 @@ export default function ClinicSettingsPage() {
       initial="hidden"
       animate="show"
       variants={{ hidden: { opacity: 0 }, show: { opacity: 1, transition: { staggerChildren: 0.05 } } }}
-      className="max-w-full mx-auto space-y-5 p-1"
+      className="mx-auto w-full max-w-7xl space-y-5 px-1 pb-6 sm:px-2"
     >
-      <motion.div variants={fadeUp} className="flex items-start justify-between gap-3 flex-wrap">
-        <PageHeader
+      <motion.div variants={fadeUp} className="flex w-full flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <PageHeader
           title="Настройки клиники"
           subtitle="Индивидуальная конфигурация этой клиники"
           icon={<Settings size={20} />}
-        />
-        <Button className="min-h-11" onClick={saveAll} disabled={saving} icon={<Save size={14} />}>
+          />
+        </div>
+        <Button className="min-h-11 shrink-0" onClick={saveAll} disabled={saving} icon={<Save size={14} />}>
           {saving ? 'Сохранение…' : 'Сохранить'}
         </Button>
       </motion.div>
@@ -348,7 +350,7 @@ export default function ClinicSettingsPage() {
           { id: 'chairs', label: 'Кабинеты', icon: <Armchair size={14} /> },
         ];
         return (
-          <motion.div variants={fadeUp} className="flex gap-1 p-1 rounded-xl bg-surface-1 border border-bdr-subtle w-fit overflow-x-auto max-w-full no-scrollbar">
+          <motion.div variants={fadeUp} className="flex max-w-full gap-1.5 overflow-x-auto rounded-2xl border border-bdr-subtle bg-surface-1/90 p-1.5 shadow-sm no-scrollbar">
             {TABS.map((t) => (
               <button
                 key={t.id}
@@ -356,9 +358,9 @@ export default function ClinicSettingsPage() {
                 aria-label={t.label}
                 aria-pressed={activeTab === t.id}
                 onClick={() => setActiveTab(t.id)}
-                className={`flex min-h-11 shrink-0 items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/60 focus-visible:ring-inset ${
                   activeTab === t.id
-                    ? 'bg-dv-gold/15 text-dv-gold'
+                    ? 'bg-dv-gold/15 text-dv-gold shadow-sm'
                     : 'text-txt-muted hover:text-txt-primary hover:bg-white/[0.04]'
                 }`}
               >
@@ -372,7 +374,7 @@ export default function ClinicSettingsPage() {
 
       {activeTab === 'profile' && (
       <motion.div variants={fadeUp}>
-        <Card>
+        <Card className="border-bdr-subtle bg-surface-1 shadow-sm">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Building2 size={16} className="text-dv-gold" />
