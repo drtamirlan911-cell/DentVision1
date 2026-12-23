@@ -884,8 +884,9 @@ export default function SupplierWorkspace() {
   const supplierRoleGuide = resolveSupplierWorkspaceRoleGuide(me?.myRole);
 
   return (
-    <div className="p-4 md:p-6 max-w-full xl:max-w-[1280px] overflow-x-hidden mx-auto space-y-5">
+    <div className="mx-auto w-full max-w-[1440px] min-w-0 space-y-5 overflow-x-hidden p-3 sm:p-5 xl:p-6">
       <PageHeader
+        eyebrow="ПАРТНЁРЫ · ПОСТАВЩИК"
         title="Кабинет поставщика"
         subtitle={`${me?.name || 'Поставщик'} · заказы клиник, каталог, остатки и отгрузки`}
         icon={<Store size={22} />}
@@ -924,7 +925,7 @@ export default function SupplierWorkspace() {
       )}
 
       {/* KPI strip */}
-      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6">
         {canViewFinance && <StatCell icon={<Wallet size={16} />} label="К выплате" value={fmtMoney(kpis.balanceMinor)} />}
         {canViewFinance && <StatCell icon={<TrendingUp size={16} />} label="Выручка 30 дн" value={fmtTenge(kpis.revenue30 || 0)} />}
         <StatCell icon={<CheckCircle2 size={16} />} label="Заказов" value={String(kpis.orders30 || 0)} />

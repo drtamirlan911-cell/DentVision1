@@ -454,6 +454,7 @@ export default function MedicalLabWorkspace() {
   return (
     <div className="mx-auto w-full max-w-[1680px] min-w-0 space-y-5 overflow-x-hidden p-3 sm:p-5 xl:p-6">
       <PageHeader
+        eyebrow="ПАРТНЁРСКИЙ КАБИНЕТ · МЕДИЦИНСКАЯ ЛАБОРАТОРИЯ"
         title="Медицинская лаборатория"
         subtitle="Направление → биоматериал → исследование → результат → верификация → клиническая интерпретация"
         icon={<FlaskConical size={20} />}
@@ -1053,6 +1054,7 @@ export default function MedicalLabWorkspace() {
       {isLaboratoryWorkspace && canReadFinance && activeSection === 'finance' && (
         <section id="medical-lab-finance-panel" aria-label="Финансы медицинской лаборатории" tabIndex={0} className="space-y-4">
           <PageHeader
+            eyebrow="ФИНАНСЫ · РАСЧЁТЫ И ВЫПЛАТЫ"
             title="Финансы медицинской лаборатории"
             subtitle="Оборот по подтверждённым оплатам, комиссия DentVision и средства, фактически доступные к выплате."
             icon={<Wallet size={20} />}

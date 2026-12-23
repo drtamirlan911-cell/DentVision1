@@ -23,6 +23,7 @@ export default function PartnerNetworkPage() {
   return (
     <div className="space-y-4" data-testid="clinic-partner-network-page">
       <PageHeader
+        eyebrow="КЛИНИКА · ПАРТНЁРСКАЯ СЕТЬ"
         title="Партнёрская сеть"
         subtitle="Найдите диагностический центр, медицинскую или зуботехническую лабораторию и установите двустороннее сотрудничество."
         icon={<Building2 size={20} />}

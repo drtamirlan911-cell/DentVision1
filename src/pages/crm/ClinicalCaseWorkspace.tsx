@@ -81,6 +81,7 @@ export default function ClinicalCaseWorkspace() {
   return (
     <div className="dv-page max-w-6xl mx-auto space-y-6 py-4 md:py-6">
       <PageHeader
+        eyebrow="КЛИНИКА · КЛИНИЧЕСКИЙ ПРОЦЕСС"
         title="Клинический кейс"
         subtitle="Единая рабочая точка для пациента, диагностики, лечения, лаборатории и финансов"
         icon={<ClipboardList size={20} />}

@@ -1078,6 +1078,7 @@ export default function Schedule() {
       {/* Header */}
       <motion.div variants={fadeUp}>
         <PageHeader
+          eyebrow="КЛИНИКА · УПРАВЛЕНИЕ ЗАПИСЬЮ"
           title="Расписание"
           subtitle="Управление записями и лист ожидания"
           icon={<Calendar size={20} />}
@@ -1159,6 +1160,7 @@ export default function Schedule() {
       {/* Tabs */}
       <motion.div variants={fadeUp}>
         <Tabs
+          ariaLabel="Разделы расписания клиники"
           tabs={[
             { id: 'schedule', label: 'Расписание', icon: <Calendar size={14} /> },
             { id: 'waiting', label: `Лист ожидания`, count: dayWaitList.length },

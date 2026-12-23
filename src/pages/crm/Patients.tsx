@@ -907,6 +907,7 @@ export default function Patients() {
     return (
       <div data-testid="patients-page" data-loading={crmLoading ? 'true' : 'false'} className="dv-page max-w-full px-3 sm:px-4 lg:px-6 py-4 md:py-6">
         <PageHeader
+          eyebrow="КЛИНИКА · ПАЦИЕНТСКАЯ БАЗА"
           title="Пациенты"
           subtitle={`База пациентов клиники · ${patients.length} чел.`}
           icon={<User size={20} />}
@@ -937,7 +938,7 @@ export default function Patients() {
           </div>
         )}
 
-        <div className="flex flex-wrap gap-2 mb-5 items-center">
+        <div className="mb-5 flex min-w-0 flex-wrap items-center gap-2 rounded-2xl border border-bdr-subtle bg-surface-raised p-3 shadow-elev-1 sm:p-4">
           <div className="relative flex-1 min-w-[200px]">
             <Input
               value={search}

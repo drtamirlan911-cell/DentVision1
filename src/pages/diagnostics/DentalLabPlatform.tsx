@@ -547,7 +547,26 @@ export default function DentalLabPlatform() {
   return (
     <div className="mx-auto w-full max-w-[1680px] min-w-0 space-y-5 overflow-x-hidden p-3 sm:p-5 xl:p-6">
       {context.patientId || context.caseId ? <EcosystemRelationRail node="lab-order" title="Клинический контекст заказа" patientId={context.patientId} caseId={context.caseId} branchId={context.branchId} organizationId={context.organizationId} /> : null}
-      <PageHeader title={d.lab.name} subtitle="Зуботехническая лаборатория · заказы, производство, контроль качества и выдача" icon={<FlaskConical size={22} />} actions={<Button size="sm" variant="ghost" className="min-h-11" onClick={() => { if (dashboardEnabled) dashboard.refetch(); if (canReadOrders) orders.refetch(); if (effectiveTab === 'finance' && canReadFinance) finance.refetch(); }}><RefreshCw size={15} /> Обновить</Button>} />
+      <PageHeader
+        eyebrow="ПАРТНЁРСКИЙ КАБИНЕТ · ЗУБОТЕХНИЧЕСКАЯ ЛАБОРАТОРИЯ"
+        title={d.lab.name}
+        subtitle="Заказы, производство, контроль качества и выдача"
+        icon={<FlaskConical size={22} />}
+        actions={(
+          <Button
+            size="sm"
+            variant="ghost"
+            className="min-h-11"
+            onClick={() => {
+              if (dashboardEnabled) dashboard.refetch()
+              if (canReadOrders) orders.refetch()
+              if (effectiveTab === 'finance' && canReadFinance) finance.refetch()
+            }}
+          >
+            <RefreshCw size={15} /> Обновить
+          </Button>
+        )}
+      />
       <WorkspaceRoleStart
         compact
         roleLabel={roleGuide.role}
@@ -556,7 +575,7 @@ export default function DentalLabPlatform() {
         steps={roleGuide.steps}
       />
       {dashboardEnabled && <>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
         <StatCard label="В работе" value={d.totals.active} icon={<Wrench size={18} />} />
         <StatCard label="До 48 часов" value={d.totals.dueSoon} icon={<Clock3 size={18} />} tone="warning" />
         <StatCard label="Просрочено" value={d.totals.overdue} icon={<AlertTriangle size={18} />} tone="error" />
