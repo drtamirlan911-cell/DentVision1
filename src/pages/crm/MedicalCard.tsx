@@ -1,7 +1,7 @@
 ﻿import React, { useState, useMemo, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useOutletContext, useSearchParams, useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Stethoscope, User, Heart, AlertTriangle, Pill, FileText, Phone, Shield, Plus, Search, Edit3, Save, X, Activity, Droplets, ThermometerSun, Microscope, Building2, Image as ImageIcon, Users, UserMinus } from 'lucide-react';
 import { gid, today } from '../../utils/constants';
 import { cn } from '@/lib/utils';
@@ -62,6 +62,7 @@ export default function MedicalCard() {
   const canReadBillingSummary = permissions.includes('*')
     || permissions.some((key) => ['billing.read', 'billing.write', 'billing.manage', 'billing.delete'].includes(key));
   const navigate = useNavigate();
+  const prefersReducedMotion = useReducedMotion();
   const [params] = useSearchParams();
   const { patients, medicalCards, upsertMedicalCard, visits, doctors } = useDataQuery(clinic?.id);
   const toast = useToast();
@@ -245,6 +246,14 @@ export default function MedicalCard() {
               </div>
 
               {/* Section Content */}
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={activeSection}
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
+                  transition={{ duration: prefersReducedMotion ? 0 : 0.18, ease: 'easeOut' }}
+                >
               <Card className="border-bdr-subtle bg-surface-1 p-4 shadow-sm sm:p-5">
                 {activeSection === 'personal' && (
                   <div className="space-y-4">
@@ -534,6 +543,8 @@ export default function MedicalCard() {
                   </div>
                 )}
               </Card>
+                </motion.div>
+              </AnimatePresence>
             </>
           )}
         </div>
