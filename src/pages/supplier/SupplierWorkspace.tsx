@@ -1024,8 +1024,8 @@ export default function SupplierWorkspace() {
                 <EmptyState icon={<Truck size={28} />} title="Продаж пока нет" description="Когда клиника оформит заказ с вашим товаром, он появится здесь." />
               ) : (
                 (dash.orders as any[]).map((o) => (
-                  <Card key={o.id}>
-                    <CardContent className="p-4 space-y-3">
+                  <Card key={o.id} className="overflow-hidden rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1 transition-[border-color,box-shadow] hover:border-dv-gold/20">
+                    <CardContent className="space-y-4 p-4 sm:p-5">
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
                           <p className="text-sm font-semibold text-txt-primary">{o.clinicName}</p>
@@ -1111,7 +1111,12 @@ export default function SupplierWorkspace() {
                 <EmptyState icon={<Box size={28} />} title="Нет товаров" description="Добавьте первый SKU в каталог." />
               ) : (
                 products.map((p: any) => (
-                  <Card key={p.id} className={p.stock <= 5 ? 'ring-1 ring-amber-500/30' : ''}>
+                  <Card
+                    key={p.id}
+                    className={p.stock <= 5
+                      ? 'rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1 ring-1 ring-amber-500/30'
+                      : 'rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1'}
+                  >
                     <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-txt-primary truncate">{p.name}</p>
@@ -1149,8 +1154,8 @@ export default function SupplierWorkspace() {
                 <EmptyState icon={<RotateCcw size={28} />} title="Претензий нет" description="Обращения по вашим заказам и товарам появятся здесь." />
               ) : (
                 (dash.returns as any[]).map((r) => (
-                  <Card key={r.id}>
-                    <CardContent className="p-4 space-y-3">
+                  <Card key={r.id} className="overflow-hidden rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1 transition-[border-color,box-shadow] hover:border-dv-gold/20">
+                    <CardContent className="space-y-4 p-4 sm:p-5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0 flex-1">
                           <p className="text-sm text-txt-primary">{r.reason}</p>

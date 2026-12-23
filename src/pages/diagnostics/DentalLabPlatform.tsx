@@ -149,7 +149,7 @@ function OrderCard({
     : shipment?.status === 'dispatched' ? 'Передано перевозчику' : '';
 
   return (
-    <Card padding="md" className="space-y-3">
+    <Card padding="md" className="space-y-4 rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-txt-primary">{order.type || 'Лабораторная работа'}</p>
@@ -161,13 +161,13 @@ function OrderCard({
         <Status status={order.status} />
       </div>
       <div className="grid grid-cols-2 gap-2 text-xs">
-        <div className="rounded-lg bg-surface-2 p-2"><span className="text-txt-muted">Зуб</span><div className="mt-1 font-medium">{order.toothNumber || '—'}</div></div>
-        <div className="rounded-lg bg-surface-2 p-2"><span className="text-txt-muted">Материал</span><div className="mt-1 truncate font-medium">{order.material || '—'}</div></div>
+        <div className="min-w-0 rounded-xl border border-bdr-subtle bg-surface-2/70 p-3"><span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-txt-muted">Зуб</span><div className="mt-1.5 font-semibold tabular-nums text-txt-primary">{order.toothNumber || '—'}</div></div>
+        <div className="min-w-0 rounded-xl border border-bdr-subtle bg-surface-2/70 p-3"><span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-txt-muted">Материал</span><div className="mt-1.5 truncate font-semibold text-txt-primary">{order.material || '—'}</div></div>
       </div>
       {order.deadline && <div className="flex items-center gap-2 text-xs text-txt-muted"><Clock3 size={13} /> Дедлайн {new Date(order.deadline).toLocaleString('ru-RU', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>}
       {canAssignTechnician && (
         <label className="block space-y-1 text-xs text-txt-secondary">Ответственный техник
-          <select aria-label={`Ответственный техник для заказа ${order.id}`} value={order.technicianId || ''} disabled={assignmentBusy} onChange={(event) => onAssignTechnician(order.id, event.target.value || null)} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary">
+          <select aria-label={`Ответственный техник для заказа ${order.id}`} value={order.technicianId || ''} disabled={assignmentBusy} onChange={(event) => onAssignTechnician(order.id, event.target.value || null)} className="min-h-11 w-full rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary shadow-sm focus-visible:border-dv-gold/40">
             <option value="">Не назначен</option>
             {technicians.map((member) => <option key={member.id} value={member.id}>{member.firstName} {member.lastName} · {member.role || 'техник'}</option>)}
           </select>
@@ -550,7 +550,7 @@ export default function DentalLabPlatform() {
       <PageHeader
         eyebrow="ПАРТНЁРСКИЙ КАБИНЕТ · ЗУБОТЕХНИЧЕСКАЯ ЛАБОРАТОРИЯ"
         title={d.lab.name}
-        subtitle="Заказы, производство, контроль качества и выдача"
+        subtitle="Зуботехническая лаборатория · заказы, производство, контроль качества и выдача"
         icon={<FlaskConical size={22} />}
         actions={(
           <Button
