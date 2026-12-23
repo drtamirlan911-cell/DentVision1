@@ -317,6 +317,15 @@ export interface PartnerFinanceBranchRow {
   partnerNetReversedMinor: string;
   operationCount: number;
   refundCount: number;
+  branchName?: string | null;
+  branchCity?: string | null;
+}
+
+export interface PartnerFinanceBranchOption {
+  id: string;
+  name: string;
+  city: string | null;
+  active: boolean;
 }
 
 export function buildPartnerFinanceBranchBreakdown(
@@ -358,6 +367,57 @@ export function buildPartnerFinanceBranchBreakdown(
     operationCount: row.operations,
     refundCount: row.refunds,
   })).sort((a, b) => String(a.branchId || '').localeCompare(String(b.branchId || '')));
+}
+
+/**
+ * Resolve display-safe branch metadata using the authenticated partner
+ * organization's branch ownership. Organization-scoped users see all their
+ * branches (including branches with no transactions in the selected period);
+ * branch-scoped users receive only their already-authorized branch.
+ */
+export async function buildPartnerFinanceBranchPresentation(
+  input: {
+    organizationId: string;
+    allowedBranchId?: string | null;
+    transactions: Array<{ type: string; amount: bigint; meta: unknown }>;
+  },
+  db: Db = prisma,
+): Promise<{ branchBreakdown: PartnerFinanceBranchRow[]; availableBranches: PartnerFinanceBranchOption[] }> {
+  const branchBreakdown = buildPartnerFinanceBranchBreakdown(input.transactions);
+  const branchDelegate = (db as any).branch;
+  if (!branchDelegate?.findMany) {
+    return {
+      branchBreakdown: branchBreakdown.map((row) => ({ ...row, branchName: null, branchCity: null })),
+      availableBranches: [],
+    };
+  }
+
+  const branches = await branchDelegate.findMany({
+    where: {
+      organizationId: input.organizationId,
+      ...(input.allowedBranchId ? { id: input.allowedBranchId } : {}),
+    },
+    select: { id: true, name: true, city: true, active: true },
+    orderBy: [{ name: 'asc' }, { city: 'asc' }, { id: 'asc' }],
+  }) as Array<{ id: string; name: string; city?: string | null; active: boolean }>;
+  const byId = new Map(branches.map((branch) => [branch.id, branch]));
+
+  return {
+    branchBreakdown: branchBreakdown.map((row) => {
+      const branch = row.branchId ? byId.get(row.branchId) : undefined;
+      return {
+        ...row,
+        branchName: branch?.name || null,
+        branchCity: branch?.city || null,
+      };
+    }),
+    availableBranches: branches.map((branch) => ({
+      id: branch.id,
+      name: branch.name,
+      city: branch.city || null,
+      active: Boolean(branch.active),
+    })),
+  };
 }
 
 export async function getPartnerFinanceLedgerRows(

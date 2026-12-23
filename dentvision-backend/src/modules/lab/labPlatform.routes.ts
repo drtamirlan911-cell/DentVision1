@@ -30,7 +30,7 @@ import {
   reconcilePartnerFinance,
   recordPartnerRefund,
   listPartnerFinancePeriodCloses,
-  buildPartnerFinanceBranchBreakdown,
+  buildPartnerFinanceBranchPresentation,
   PartnerFinanceError,
 } from '../finance/partner-finance-ledger.service.js';
 
@@ -1151,6 +1151,11 @@ labPlatformRouter.get('/finance/ledger', async (req: AuthRequest, res) => {
       getPartnerFinanceLedgerRows(filter),
       reconcilePartnerFinance(filter),
     ]);
+    const branchPresentation = await buildPartnerFinanceBranchPresentation({
+      organizationId: membership.labId,
+      allowedBranchId: scope.kind === 'branch' ? scope.branchId : undefined,
+      transactions: rows.map((row) => ({ type: row.type, amount: BigInt(row.amount), meta: row.meta })),
+    });
     return res.json({
       ok: true,
       data: {
@@ -1161,9 +1166,8 @@ labPlatformRouter.get('/finance/ledger', async (req: AuthRequest, res) => {
           operationId: row.refId, meta: row.meta, createdAt: row.createdAt,
         })),
         reconciliation,
-        branchBreakdown: scope.kind === 'branch' ? [] : buildPartnerFinanceBranchBreakdown(rows.map((row) => ({
-          type: row.type, amount: BigInt(row.amount), meta: row.meta,
-        }))),
+        branchBreakdown: scope.kind === 'branch' ? [] : branchPresentation.branchBreakdown,
+        availableBranches: branchPresentation.availableBranches,
       },
     } satisfies ApiResponse);
   } catch (error) {

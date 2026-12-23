@@ -1,6 +1,6 @@
 import React from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { PartnerFinanceControls } from './PartnerFinanceControls'
 
@@ -46,9 +46,10 @@ describe('PartnerFinanceControls period-close confirmation', () => {
     fireEvent.click(openConfirmation)
 
     expect(closePeriod).not.toHaveBeenCalled()
-    expect(await screen.findByRole('dialog', { name: /Подтвердите закрытие финансового периода/i })).toBeInTheDocument()
-    expect(screen.getByText(/Проверено операций/i)).toBeInTheDocument()
-    expect(screen.getByText(/Расхождения/i)).toBeInTheDocument()
+    const dialog = await screen.findByRole('dialog', { name: /Подтвердите закрытие финансового периода/i })
+    expect(dialog).toBeInTheDocument()
+    expect(within(dialog).getByText(/Проверено операций/i)).toBeInTheDocument()
+    expect(within(dialog).getByText(/Расхождения/i)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /Подтвердить закрытие/i }))
 

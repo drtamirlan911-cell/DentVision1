@@ -35,8 +35,16 @@ interface FinanceLedgerRecord {
   createdAt: string;
 }
 
+interface FinanceBranchOption {
+  id: string;
+  name: string;
+  city: string | null;
+  active: boolean;
+}
+
 interface FinanceLedgerData {
   records: FinanceLedgerRecord[];
+  availableBranches?: FinanceBranchOption[];
   reconciliation?: {
     discrepancyCount?: number;
     discrepancies?: Array<{ transactionId: string; code: string; message: string }>;
@@ -46,6 +54,8 @@ interface FinanceLedgerData {
   };
   branchBreakdown?: Array<{
     branchId: string | null;
+    branchName?: string | null;
+    branchCity?: string | null;
     grossMinor: string;
     refundMinor: string;
     commissionMinor: string;
@@ -182,7 +192,8 @@ export function PartnerFinanceControls({
   const closes = closesQuery.data ?? [];
   const discrepancies = ledger?.reconciliation?.discrepancies ?? [];
   const branchRows = ledger?.branchBreakdown ?? [];
-  const branchOptions = [...new Set(branchRows.map((row) => row.branchId).filter((id): id is string => Boolean(id)))].sort();
+  const branchOptions = ledger?.availableBranches ?? [];
+  const selectedBranch = branchOptions.find((branch) => branch.id === effectiveBranchId);
   const discrepancyCount = ledger?.reconciliation?.discrepancyCount ?? discrepancies.length;
   const closeDiscrepancies = closePreviewQuery.data?.reconciliation?.discrepancies ?? [];
   const closeDiscrepancyCount = closePreviewQuery.data?.reconciliation?.discrepancyCount ?? closeDiscrepancies.length;
@@ -206,7 +217,11 @@ export function PartnerFinanceControls({
         <label className="block max-w-sm space-y-1 text-xs text-txt-muted">Филиал
           <select value={selectedBranchId} onChange={(event) => setSelectedBranchId(event.target.value)} className="min-h-10 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary">
             <option value="__all__">Все филиалы организации</option>
-            {branchOptions.map((id) => <option key={id} value={id}>{id}</option>)}
+            {branchOptions.map((branch) => (
+              <option key={branch.id} value={branch.id}>
+                {[branch.name, branch.city].filter(Boolean).join(' · ')}{branch.active ? '' : ' · Неактивен'}
+              </option>
+            ))}
           </select>
         </label>
       )}
@@ -261,7 +276,7 @@ export function PartnerFinanceControls({
               <tbody className="divide-y divide-bdr-subtle">
                 {branchRows.map((row) => (
                   <tr key={row.branchId ?? '__unassigned__'}>
-                    <td className="px-3 py-2 text-txt-primary">{row.branchId ?? 'Без филиала'}</td>
+                    <td className="px-3 py-2 text-txt-primary">{row.branchId ? [row.branchName || 'Филиал не найден', row.branchCity].filter(Boolean).join(' · ') : 'Без филиала'}</td>
                     <td className="px-3 py-2 text-right tabular-nums text-txt-primary">{formatKztMinor(row.grossMinor)}</td>
                     <td className="px-3 py-2 text-right tabular-nums text-txt-primary">{formatKztMinor(row.refundMinor)}</td>
                     <td className="px-3 py-2 text-right tabular-nums text-txt-primary">{formatKztMinor(BigInt(row.commissionMinor) - BigInt(row.commissionReversedMinor ?? '0'))}</td>
@@ -358,7 +373,9 @@ export function PartnerFinanceControls({
               {new Date(`${closeFrom}T00:00:00`).toLocaleDateString('ru-RU')} — {new Date(`${closeTo}T00:00:00`).toLocaleDateString('ru-RU')}
             </p>
             <p className="mt-2 text-xs text-txt-secondary">
-              {effectiveBranchId ? 'Филиал: выбранный филиал организации' : 'Область закрытия: все филиалы организации'}
+              {effectiveBranchId
+                ? `Филиал: ${selectedBranch ? [selectedBranch.name, selectedBranch.city].filter(Boolean).join(' · ') : 'доступный филиал'}`
+                : 'Область закрытия: все филиалы организации'}
             </p>
           </div>
           <div className="grid grid-cols-2 gap-2">

@@ -6,6 +6,7 @@ const prismaMock = vi.hoisted(() => {
     transaction: { findFirst: vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn() },
     payment: { findMany: vi.fn(), findUnique: vi.fn() },
     payout: { findMany: vi.fn() },
+    branch: { findMany: vi.fn() },
     wallet: { findUnique: vi.fn(), update: vi.fn() },
     $executeRaw: vi.fn(),
   };
@@ -20,6 +21,7 @@ const {
   allocatePartnerRefund,
   recordPartnerRefund,
   buildPartnerFinanceBranchBreakdown,
+  buildPartnerFinanceBranchPresentation,
   assertPartnerFinancePeriodOpen,
   reconcilePartnerFinance,
   closePartnerFinancePeriod,
@@ -34,6 +36,7 @@ beforeEach(() => {
   prismaMock.payment.findMany.mockResolvedValue([]);
   prismaMock.payment.findUnique.mockResolvedValue(null);
   prismaMock.payout.findMany.mockResolvedValue([]);
+  prismaMock.branch.findMany.mockResolvedValue([]);
   prismaMock.wallet.findUnique.mockResolvedValue(null);
 });
 
@@ -206,6 +209,48 @@ describe('partner branch financial breakdown', () => {
       expect.objectContaining({ branchId: 'branch-a', grossMinor: '10000', refundMinor: '5000', commissionReversedMinor: '500' }),
       expect.objectContaining({ branchId: 'branch-b', grossMinor: '20000', partnerNetMinor: '18000' }),
     ]);
+  });
+
+  it('resolves branch labels within the partner organization and includes branches without current-period activity', async () => {
+    prismaMock.branch.findMany.mockResolvedValue([
+      { id: 'branch-a', name: 'Главный филиал', city: 'Тараз', active: true },
+      { id: 'branch-b', name: 'Северный филиал', city: 'Алматы', active: false },
+    ]);
+
+    const result = await buildPartnerFinanceBranchPresentation({
+      organizationId: 'partner-org',
+      transactions: [
+        { type: 'partner_economics', amount: 10_000n, meta: { branchId: 'branch-a', commissionMinor: '1000', partnerRevenueMinor: '9000' } },
+      ],
+    });
+
+    expect(prismaMock.branch.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { organizationId: 'partner-org' },
+      select: { id: true, name: true, city: true, active: true },
+    }));
+    expect(result.availableBranches).toEqual([
+      { id: 'branch-a', name: 'Главный филиал', city: 'Тараз', active: true },
+      { id: 'branch-b', name: 'Северный филиал', city: 'Алматы', active: false },
+    ]);
+    expect(result.branchBreakdown).toEqual([
+      expect.objectContaining({ branchId: 'branch-a', branchName: 'Главный филиал', branchCity: 'Тараз' }),
+    ]);
+  });
+
+  it('limits a branch-scoped branch lookup to the already-authorized branch', async () => {
+    prismaMock.branch.findMany.mockResolvedValue([
+      { id: 'branch-a', name: 'Главный филиал', city: 'Тараз', active: true },
+    ]);
+
+    await buildPartnerFinanceBranchPresentation({
+      organizationId: 'partner-org',
+      allowedBranchId: 'branch-a',
+      transactions: [],
+    });
+
+    expect(prismaMock.branch.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { organizationId: 'partner-org', id: 'branch-a' },
+    }));
   });
 });
 

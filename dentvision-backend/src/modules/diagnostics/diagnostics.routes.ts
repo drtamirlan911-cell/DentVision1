@@ -34,7 +34,7 @@ import { parseDicomPart10Metadata } from './dicomMetadata.js';
 import { listSettlements, paySettlement, type SettlementOwnerType } from './settlement.service.js';
 import { getPartnerCashRegister, parsePartnerCashPaymentMethod, recordPartnerCashPayment } from './partnerCashRegister.service.js';
 import {
-  buildPartnerFinanceBranchBreakdown,
+  buildPartnerFinanceBranchPresentation,
   closePartnerFinancePeriod,
   getPartnerFinanceLedgerRows,
   reconcilePartnerFinance,
@@ -1078,6 +1078,11 @@ diagnosticsRouter.get('/centers/:id/finance/ledger', async (req: AuthRequest, re
       getPartnerFinanceLedgerRows(filter),
       reconcilePartnerFinance(filter),
     ]);
+    const branchPresentation = await buildPartnerFinanceBranchPresentation({
+      organizationId: String(req.user?.organizationId || centerId),
+      allowedBranchId: access.scope === 'branch' ? branchId : undefined,
+      transactions: rows.map((row) => ({ type: row.type, amount: BigInt(row.amount), meta: row.meta })),
+    });
     return res.json({
       ok: true,
       data: {
@@ -1088,9 +1093,8 @@ diagnosticsRouter.get('/centers/:id/finance/ledger', async (req: AuthRequest, re
           operationId: row.refId, meta: row.meta, createdAt: row.createdAt,
         })),
         reconciliation,
-        branchBreakdown: branchId ? [] : buildPartnerFinanceBranchBreakdown(rows.map((row) => ({
-          type: row.type, amount: BigInt(row.amount), meta: row.meta,
-        }))),
+        branchBreakdown: branchId ? [] : branchPresentation.branchBreakdown,
+        availableBranches: branchPresentation.availableBranches,
       },
     } satisfies ApiResponse);
   } catch (error) {

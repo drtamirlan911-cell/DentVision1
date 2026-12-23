@@ -39,7 +39,7 @@ import {
   reconcilePartnerFinance,
   recordPartnerRefund,
   listPartnerFinancePeriodCloses,
-  buildPartnerFinanceBranchBreakdown,
+  buildPartnerFinanceBranchPresentation,
   PartnerFinanceError,
 } from '../finance/partner-finance-ledger.service.js';
 import { isMedicalLabDirectOrderingEligible, requiresMedicalLabPreparationConfirmation } from './medicalLabDirectOrdering.js';
@@ -1486,6 +1486,11 @@ medicalLabLifecycleRouter.get('/finance/ledger', async (req: AuthRequest, res) =
       getPartnerFinanceLedgerRows(filter),
       reconcilePartnerFinance(filter),
     ]);
+    const branchPresentation = await buildPartnerFinanceBranchPresentation({
+      organizationId: String(req.user?.organizationId || labId),
+      allowedBranchId: financeScope.kind === 'branch' ? branchId : undefined,
+      transactions: rows.map((row) => ({ type: row.type, amount: BigInt(row.amount), meta: row.meta })),
+    });
     return res.json({
       ok: true,
       data: {
@@ -1496,9 +1501,8 @@ medicalLabLifecycleRouter.get('/finance/ledger', async (req: AuthRequest, res) =
           operationId: row.refId, meta: row.meta, createdAt: row.createdAt,
         })),
         reconciliation,
-        branchBreakdown: branchId ? [] : buildPartnerFinanceBranchBreakdown(rows.map((row) => ({
-          type: row.type, amount: BigInt(row.amount), meta: row.meta,
-        }))),
+        branchBreakdown: branchId ? [] : branchPresentation.branchBreakdown,
+        availableBranches: branchPresentation.availableBranches,
       },
     } satisfies ApiResponse);
   } catch (error) {
