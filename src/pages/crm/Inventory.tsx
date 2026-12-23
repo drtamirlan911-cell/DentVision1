@@ -276,7 +276,7 @@ export default function Inventory() {
                         type="button"
                         onClick={() => openEdit(item)}
                         aria-label={`Редактировать товар: ${item.name}`}
-                        className="block max-w-full rounded-sm text-left text-sm font-bold text-txt-primary transition-colors hover:text-dv-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50"
+                        className="block min-h-9 max-w-full rounded-sm text-left text-sm font-bold text-txt-primary transition-colors hover:text-dv-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50 dv-touch-target"
                       >
                         <span className="block truncate">{item.name}</span>
                       </button>

@@ -48,6 +48,25 @@ describe('web design system contracts', () => {
     expect(schedule).toContain('min-h-10 dv-touch-target')
   })
 
+  it('keeps supplier and dental-lab primary navigation active on their canonical home routes', () => {
+    const navigation = read('src/lib/workspaceNavigation.ts')
+    const roleGate = read('e2e/tests/role-design-gate.spec.ts')
+
+    expect(navigation).toContain("path: '/supplier?tab=sales'")
+    expect(navigation).toContain("path: '/diagnostics/lab?workspace=dental-lab&tab=priority'")
+    expect(roleGate).toContain("home: '/supplier?tab=sales'")
+    expect(roleGate).toContain("home: '/diagnostics/lab?workspace=dental-lab&tab=priority'")
+    expect(roleGate).toContain("let sidebarText = ''")
+    expect(roleGate).toContain('sidebarText = accessibleSidebarText')
+  })
+
+  it('keeps the clinic-to-dental-lab transfer action readable in narrow cards', () => {
+    const clinicLab = read('src/pages/crm/Lab.tsx')
+
+    expect(clinicLab).toContain('min-w-0 max-w-full whitespace-normal break-words text-left leading-tight')
+    expect(clinicLab).toContain('Передать в зуботехническую лабораторию')
+  })
+
   it('keeps route navigation semantic and browser-native', () => {
     const diagnostics = read('src/pages/diagnostics/DiagnosticsLayout.tsx')
     const sidebar = read('src/layouts/EcosystemSidebar.tsx')
@@ -453,6 +472,8 @@ describe('web design system contracts', () => {
     expect(medicalLabCash).not.toContain('data.scope.branchId')
 
     expect(inventory).toContain('aria-label={`Редактировать товар: ${item.name}`}')
+    expect(inventory).toContain('min-h-9 max-w-full')
+    expect(inventory).toContain('dv-touch-target')
     expect(medicalCard).toContain("queryKey: ['patient-diagnostic-referrals', clinicId, patientId]")
     expect(medicalCard).toContain('if (referralsQuery.isError)')
     expect(medicalCard).toContain('Список не считается пустым.')
@@ -494,18 +515,19 @@ describe('web design system contracts', () => {
     expect(supplier).toContain('if (contextsLoadError)')
     expect(supplier).toContain('Сбой получения доступных рабочих пространств не означает, что у вас нет кабинета.')
     expect(supplier).toContain('const [meResult, dashResult] = await Promise.allSettled([')
-    expect(supplier).toContain('const loadAllGeneration = ++loadAllGenerationRef.current')
+    expect(supplier).toContain('const loadGeneration = ++loadAllGenerationRef.current')
     expect(supplier).toContain('loadAllGenerationRef.current !== loadGeneration')
     expect(supplier).toContain('loadAllGenerationRef.current += 1')
-    const supplierLoadAll = supplier.slice(supplier.indexOf('const loadAll = useCallback'), supplier.indexOf('const refreshDeliveryZones'))
+
+    const supplierLoadAll = supplier.slice(
+      supplier.indexOf('const loadAll = useCallback'),
+      supplier.indexOf('const refreshDeliveryZones'),
+    )
     expect(supplierLoadAll).not.toContain('setProfileLoadError(false)')
     expect(supplierLoadAll).not.toContain('setDashboardLoadError(false)')
-    expect(supplier).toContain('const loadAllGeneration = ++loadAllGenerationRef.current')
-    expect(supplier).toContain('loadAllGenerationRef.current !== loadGeneration')
-    expect(supplier).toContain('loadAllGenerationRef.current += 1')
     expect(supplier).toContain('setProfileLoadError(!profileLoaded)')
     expect(supplier).toContain('setDashboardLoadError(!dashboardLoaded)')
-    expect(supplier).toContain('if (profileLoadError || (dashboardLoadError && !dash))')
+    expect(supplier).toContain('if (profileLoadError || dashboardLoadError)')
     expect(supplier).not.toContain('api.supplierWs.dashboard(t).catch(() => null)')
   })
 

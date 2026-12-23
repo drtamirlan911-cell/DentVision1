@@ -57,3 +57,20 @@ The branch contains `docs/audits/OWNER_SUPERADMIN_SEPARATION_2026-12-19.md`. It 
 
 ## Release decision
 **RELEASE NOT READY.** Exact-head CI failed root tests and E2E release gates. Quality Gate, backend/frontend lint, RB-034 and Android unit tests passed, and system-map validation passed. These successes do not override the failed root suite, mobile/role gates, or artifact-redaction failure.
+
+
+## Follow-up fixes prepared — 23 December 2026
+
+The latest CI run on the checkpoint head completed the mobile design gate successfully. Earlier mobile evidence had shown an undersized Inventory edit target; the follow-up adds a 36px baseline and the shared 44px coarse-pointer target without changing the separate stock/history actions.
+
+Confirmed role/navigation defects are being corrected:
+- Supplier owner/manager/seller canonical home now opens the same "Заказы клиник" tab the sidebar marks active.
+- Dental-lab admin/manager canonical home now opens the same "Мои приоритетные задачи" tab the sidebar marks active.
+- Role E2E now keeps the sidebar text variable in scope for both compact-tablet and other viewports. The old block-scoped variable caused synthetic ReferenceErrors during evidence writing.
+- The long clinic-to-dental-lab transfer action wraps within narrow cards instead of clipping.
+
+The supplier workspace contract test now asserts the implemented `loadGeneration` variable once and retains the generation race guards; the previous assertion was stale and duplicated.
+
+Playwright artifact redaction coverage is being expanded to password-like JSON fields and auth query/form parameters. The prior run reported an unredacted network trace at `e2e/test-results/visual-agent/.playwright-artifacts-35/traces/0d44794a923d0c55bd9a-3268af25bf7d165ed8fe-retry1.network`; no raw trace or credential value is included in this checkpoint. The next exact-head CI must pass both the redaction self-test and the full recursive scan before any trace artifact can be published.
+
+**Release status remains NOT READY** until the exact latest HEAD passes root unit suite, complete role/context gate, mobile and visual release gates, and artifact redaction. Main and PR #355 remain untouched.

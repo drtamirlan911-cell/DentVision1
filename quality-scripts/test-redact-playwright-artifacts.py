@@ -48,9 +48,12 @@ def main() -> int:
             {"name": "dv_csrf", "value": CSRF},
         ],
         "headersObject": {"authorization": "Bearer " + JWT, "refreshToken": REFRESH},
+        "password": "E2E-password-not-for-prod-0000",
     }).encode()
     source = b"const accessToken = tokenFromSession(); // authorization: this is source text\n"
-    network_log = f"Cookie: accessToken={ACCESS}; refreshToken={REFRESH}; dv_csrf={CSRF}\n".encode()
+    network_log = (f"Cookie: accessToken={ACCESS}; refreshToken={REFRESH}; dv_csrf={CSRF}\n"
+                   "POST /api/auth/login?password=E2E-password-not-for-prod-0000 HTTP/1.1\n"
+                   "email=owner-a%40test.com&password=E2E-password-not-for-prod-0000\n").encode()
     inner = make_zip({
         "0-trace.network": har + b"\n" + network_log,
         "resources/source.ts": source,
@@ -75,6 +78,7 @@ def main() -> int:
         embedded_jwt = read_nested(archive_path, "trace.zip", "resources/token.txt")
         assert JWT not in network and ACCESS not in network and REFRESH not in network and CSRF not in network
         assert "[REDACTED]" in network
+        assert "E2E-password-not-for-prod-0000" not in network
         assert embedded_source == source.decode()
         assert embedded_jwt == "[REDACTED]"
         assert source_path.read_bytes() == source
