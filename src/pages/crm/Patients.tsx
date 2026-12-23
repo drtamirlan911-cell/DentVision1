@@ -905,7 +905,7 @@ export default function Patients() {
   // ── List View ──────────────────────────────────────────────
   if (!selected) {
     return (
-      <div data-testid="patients-page" data-loading={crmLoading ? 'true' : 'false'} className="dv-page max-w-full px-3 sm:px-4 lg:px-6 py-4 md:py-6">
+      <div data-testid="patients-page" data-loading={crmLoading ? 'true' : 'false'} className="dv-page mx-auto w-full max-w-[1680px] min-w-0 px-3 py-4 sm:px-4 md:py-6 lg:px-6">
         <PageHeader
           eyebrow="КЛИНИКА · ПАЦИЕНТСКАЯ БАЗА"
           title="Пациенты"
@@ -938,7 +938,7 @@ export default function Patients() {
           </div>
         )}
 
-        <div className="mb-5 flex min-w-0 flex-wrap items-center gap-2 rounded-2xl border border-bdr-subtle bg-surface-raised p-3 shadow-elev-1 sm:p-4">
+        <div className="mb-5 flex min-w-0 flex-wrap items-center gap-2 rounded-2xl border border-bdr-subtle bg-surface-1 p-3 shadow-sm sm:p-4">
           <div className="relative flex-1 min-w-[200px]">
             <Input
               value={search}
@@ -948,17 +948,20 @@ export default function Patients() {
               icon={<Search size={16} />}
             />
           </div>
+          <div role="group" aria-label="Фильтр пациентов" className="flex min-w-0 flex-wrap items-center gap-1.5">
           {Object.entries({ all: 'Все', ...Object.fromEntries(Object.entries(CAT_CFG).map(([k, v]) => [k, v.l])), recall: `Recall (${recallList.length})` }).map(([k, label]) => (
             <Button
               key={k}
               variant={filterCat === k ? 'outline' : 'ghost'}
               size="sm"
               onClick={() => setFilterCat(k)}
-              className={cn(filterCat === k ? 'border-dv-gold/50 text-dv-gold' : '', 'min-h-[44px] sm:min-h-0')}
+              aria-pressed={filterCat === k}
+              className={cn(filterCat === k ? 'border-dv-gold/50 bg-dv-gold/10 text-dv-gold shadow-sm' : '', 'min-h-[44px] transition-colors sm:min-h-0')}
             >
               {label}
             </Button>
           ))}
+          </div>
         </div>
 
         {duplicates.length > 0 && (
@@ -978,7 +981,7 @@ export default function Patients() {
         )}
 
         {filterCat === 'recall' && recallList.length > 0 && (
-          <Card padding="md" className="mb-4">
+          <Card padding="md" className="mb-4 border-bdr-subtle bg-surface-1 shadow-sm">
             <p className="text-sm font-bold text-txt-primary mb-3 flex items-center gap-2">
               <RefreshCw size={14} className="text-dv-gold" />
               Smart Recall — нет визита 6+ мес.
@@ -1051,7 +1054,8 @@ export default function Patients() {
                   <Card
                     hover
                     interactive
-                    className="group"
+                    aria-label={`Открыть карту пациента ${p.name}`}
+                    className="group h-full border-bdr-subtle bg-surface-1 shadow-sm transition-all duration-200 hover:border-dv-gold/25 hover:shadow-elev-2"
                     onClick={() => {
                       setSelected(p)
                       setTeethState(p.teeth || {})
@@ -1137,8 +1141,8 @@ export default function Patients() {
   ]
 
   return (
-    <div className="dv-page max-w-full px-3 sm:px-4 lg:px-6 py-4 md:py-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
+    <div className="dv-page mx-auto w-full max-w-[1680px] min-w-0 px-3 py-4 sm:px-4 md:py-6 lg:px-6">
+      <div role="group" aria-label="Действия с пациентом" className="mb-6 flex flex-col gap-3 rounded-2xl border border-bdr-subtle bg-surface-1 p-2 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <Button variant="ghost" icon={<ArrowLeft size={16} />} onClick={() => {
           setSelected(null)
           usePatientStore.getState().closePatient()
@@ -1232,7 +1236,7 @@ export default function Patients() {
       <div className="grid grid-cols-1 xl:grid-cols-[280px_1fr] gap-5">
         {/* Patient card */}
         <div className="space-y-4">
-          <Card padding="lg">
+          <Card padding="lg" className="border-bdr-subtle bg-surface-1 shadow-sm">
             <div className="text-center mb-5">
               <Avatar name={selected.name} size="xl" className="mx-auto mb-3" />
               <p className="text-base font-bold text-txt-primary">{selected.name}</p>
@@ -1298,7 +1302,7 @@ export default function Patients() {
             </div>
           </Card>
 
-          <Card padding="md">
+          <Card padding="md" className="border-bdr-subtle bg-surface-1 shadow-sm">
             <p className="text-xs font-bold text-txt-muted uppercase tracking-wider mb-3">Статистика</p>
             <div className="space-y-2">
               {[
@@ -1318,9 +1322,9 @@ export default function Patients() {
         </div>
 
         {/* Right panel */}
-        <Card padding="none" className="overflow-hidden">
+        <Card padding="none" className="overflow-hidden border-bdr-subtle bg-surface-1 shadow-sm">
           <div className="border-b border-bdr-subtle px-3 sm:px-5">
-            <Tabs tabs={PATIENT_TABS} active={activeTab} onChange={setActiveTab} size="sm" />
+            <Tabs tabs={PATIENT_TABS} active={activeTab} onChange={setActiveTab} size="sm" ariaLabel="Разделы карты пациента" />
           </div>
 
           <div className="p-3 sm:p-5">

@@ -157,7 +157,7 @@ export default function MedicalCard() {
   );
 
   return (
-    <div className="dv-page fade-in max-w-full space-y-6 overflow-x-hidden py-4 md:py-6">
+    <div className="dv-page fade-in mx-auto w-full max-w-[1680px] min-w-0 space-y-6 overflow-x-hidden px-3 py-4 sm:px-4 md:py-6 lg:px-6">
       <PageHeader
         title="Электронная медицинская карта"
         subtitle="Полная медицинская информация пациента (МКБ-10, аллергии, история)"
@@ -166,25 +166,28 @@ export default function MedicalCard() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Patient List */}
-        <Card className="p-4">
+        <Card className="border-bdr-subtle bg-surface-1 p-3 shadow-sm sm:p-4">
           <div className="relative mb-3">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-txt-muted" />
             <input
               placeholder="Поиск пациента..."
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              className="min-h-11 w-full pl-9"
+              aria-label="Поиск пациента в списке медицинских карт"
+              className="min-h-11 w-full rounded-xl border border-bdr-subtle bg-surface-2/60 pl-9 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/40"
             />
           </div>
           <div className="max-h-[500px] space-y-1 overflow-y-auto">
             {filteredPatients.map(p => (
               <button
                 key={p.id}
+                type="button"
+                aria-pressed={selectedPatientId === p.id}
                 onClick={() => { setSelectedPatientId(p.id); setEditing(false); setActiveSection('personal'); void usePatientStore.getState().openPatient(p.id); }}
-                className={`w-full rounded-lg px-3 py-2.5 text-left transition-all ${
+                className={`group w-full rounded-xl border px-3 py-3 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-1 ${
                   selectedPatientId === p.id
-                    ? 'border border-dv-gold/30 bg-dv-gold/10 text-dv-gold'
-                    : 'text-txt-secondary hover:bg-white/5 hover:text-txt-primary'
+                    ? 'border-dv-gold/40 bg-dv-gold/10 text-dv-gold shadow-sm'
+                    : 'border-transparent text-txt-secondary hover:border-bdr-subtle hover:bg-surface-2 hover:text-txt-primary'
                 }`}
               >
                 <p className="text-sm font-semibold truncate">{p.name}</p>
@@ -205,7 +208,7 @@ export default function MedicalCard() {
           ) : (
             <>
               {/* Patient Header */}
-              <Card className="p-4">
+              <Card className="border-bdr-subtle bg-surface-1 p-4 shadow-sm">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <h2 className="text-lg font-bold text-txt-primary">{selectedPatient?.name}</h2>
@@ -232,14 +235,17 @@ export default function MedicalCard() {
               <AiInsightCard patientId={selectedPatientId} />
 
               {/* Section Tabs */}
-              <Tabs
-                tabs={CARD_SECTIONS.map(s => ({ id: s.id, label: s.label, icon: s.icon }))}
-                active={activeSection}
-                onChange={setActiveSection}
-              />
+              <div className="rounded-2xl border border-bdr-subtle bg-surface-1 p-1.5 shadow-sm">
+                <Tabs
+                  tabs={CARD_SECTIONS.map(s => ({ id: s.id, label: s.label, icon: s.icon }))}
+                  active={activeSection}
+                  onChange={setActiveSection}
+                  ariaLabel="Разделы медицинской карты"
+                />
+              </div>
 
               {/* Section Content */}
-              <Card className="p-5">
+              <Card className="border-bdr-subtle bg-surface-1 p-4 shadow-sm sm:p-5">
                 {activeSection === 'personal' && (
                   <div className="space-y-4">
                     <h3 className="flex items-center gap-2 text-sm font-bold text-txt-primary"><User size={16} className="text-dv-gold" /> Личная информация</h3>
@@ -572,7 +578,8 @@ function DiagnosticsList({ patientId, clinicId }: { patientId: string; clinicId:
     <div className="space-y-2">
       {referrals.map((r: any) => (
         <button key={r.id} onClick={() => navigate(`/diagnostics/referrals/${r.id}`)}
-          className="w-full text-left flex items-start gap-3 p-3 rounded-xl border border-bdr-subtle bg-white/[0.02] hover:bg-surface-1 transition-colors">
+          type="button"
+          className="w-full rounded-xl border border-bdr-subtle bg-surface-1 p-3 text-left transition-all hover:border-dv-gold/25 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50">
           <div className={cn(
             'w-2 h-2 rounded-full mt-1.5 shrink-0',
             r.status === 'COMPLETED' ? 'bg-success' : r.status === 'ACCEPTED' ? 'bg-warning' : 'bg-txt-muted',
