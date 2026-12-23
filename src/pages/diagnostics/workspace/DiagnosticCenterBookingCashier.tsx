@@ -47,7 +47,7 @@ export function DiagnosticCenterBookingCashier({ centerId }: Props) {
   if (query.isError) return <QueryError what="самостоятельные записи к оплате" onRetry={() => query.refetch()} />;
 
   return (
-    <Card padding="md" className="space-y-3">
+    <Card padding="md" className="space-y-4 rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-semibold text-txt-primary">Самостоятельные записи центра</h3>
@@ -64,8 +64,9 @@ export function DiagnosticCenterBookingCashier({ centerId }: Props) {
               <button
                 key={booking.id}
                 type="button"
+                aria-pressed={selectedId === booking.id}
                 onClick={() => setSelectedId(booking.id)}
-                className={`min-h-11 w-full rounded-xl border px-3 py-2.5 text-left ${selectedId === booking.id ? 'border-dv-gold bg-dv-gold/10' : 'border-bdr-subtle bg-surface-1/40 hover:border-dv-gold/40'}`}
+                className={`min-h-11 w-full rounded-xl border px-3 py-3 text-left transition-[border-color,background-color,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50 ${selectedId === booking.id ? 'border-dv-gold/50 bg-dv-gold/10 shadow-elev-1' : 'border-bdr-subtle bg-surface-1/40 hover:border-dv-gold/35 hover:bg-surface-raised-hover'}`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate text-sm font-medium text-txt-primary">{booking.patientName}</span>
@@ -78,7 +79,7 @@ export function DiagnosticCenterBookingCashier({ centerId }: Props) {
               </button>
             ))}
           </div>
-          <div className="rounded-xl border border-bdr-subtle bg-surface-1 p-4">
+          <div className="rounded-2xl border border-bdr-subtle bg-surface-2/35 p-4 shadow-inner sm:p-5">
             {!selected ? (
               <div className="flex min-h-48 flex-col items-center justify-center gap-2 text-center text-txt-muted">
                 <ReceiptText size={36} className="opacity-20" />
@@ -91,7 +92,7 @@ export function DiagnosticCenterBookingCashier({ centerId }: Props) {
                   <p className="mt-1 text-xs text-txt-muted">{new Date(selected.date).toLocaleDateString('ru-RU')} · {selected.time} · {selected.source === 'WALK_IN' ? 'Самостоятельная запись' : 'Публичная запись'}</p>
                 </div>
                 <div className="flex items-center justify-between gap-2 border-y border-bdr-subtle py-3 text-sm">
-                  <span className="text-txt-muted">Цена из снимка записи</span>
+                  <span className="text-xs font-medium uppercase tracking-[0.08em] text-txt-muted">Цена из снимка записи</span>
                   <strong className="text-txt-primary">{selected.priceMinorSnapshot ? formatKztMinor(selected.priceMinorSnapshot) : 'Не указана'}</strong>
                 </div>
                 <label className="block space-y-1 text-xs text-txt-muted">

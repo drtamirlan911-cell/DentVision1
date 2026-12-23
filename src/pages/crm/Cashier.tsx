@@ -565,9 +565,12 @@ export default function Cashier() {
       )}
 
       {/* Cashier presets are intentionally hidden from the accountant workbench. */}
-      {!isAccountantWorkspace && <Card padding="md" className="mb-5">
+      {!isAccountantWorkspace && <Card padding="md" className="mb-5 rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1">
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <p className="text-sm font-bold text-txt-primary">Быстрая оплата</p>
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-txt-muted">Касса · быстрые действия</p>
+            <p className="mt-1 text-sm font-semibold text-txt-primary">Быстрая оплата</p>
+          </div>
           <div className="flex flex-wrap gap-2">
             {quickPresets.map((preset) => (
               <Button
@@ -586,7 +589,7 @@ export default function Cashier() {
       </Card>}
 
       {showSettings && (
-        <Card padding="md" className="mb-5">
+        <Card padding="md" className="mb-5 rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1">
           <p className="text-sm font-bold text-txt-primary mb-3">Настройки кассы</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="p-3 rounded-lg border border-bdr-subtle bg-white/[0.02]">
@@ -613,11 +616,13 @@ export default function Cashier() {
         </Card>
       )}
 
-      <Tabs tabs={visibleTabs} active={activeTab} onChange={setTab} className="mb-5" />
+      <div className="mb-4 rounded-2xl border border-bdr-subtle bg-surface-2/45 p-2 shadow-elev-1">
+        <Tabs tabs={visibleTabs} active={activeTab} onChange={setTab} />
+      </div>
 
       {/* Content */}
-      <Card padding="none">
-        <div className="p-5">
+      <Card padding="none" className="overflow-hidden rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1">
+        <div className="p-4 sm:p-5">
           {activeTab === 'unpaid' && (
             <div>
               <div className="flex items-center justify-between mb-4 gap-3 flex-wrap">
@@ -655,7 +660,7 @@ export default function Cashier() {
                         initial={prefersReducedMotion ? false : { opacity: 0, y: 4 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                        className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 rounded-xl border border-warning/20 bg-warning/5 hover:bg-warning/8 transition-colors gap-3 sm:gap-0"
+                        className="flex flex-col items-start justify-between gap-3 rounded-2xl border border-warning/20 bg-warning/5 p-4 transition-colors hover:bg-warning/8 sm:flex-row sm:items-center sm:gap-4"
                       >
                         <div className="flex-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-2 mb-1">

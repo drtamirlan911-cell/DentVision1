@@ -704,14 +704,16 @@ export default function SuperAdmin() {
         const groupTabs = TABS.filter((t) => activeGroup.tabs.includes(t.id));
         return (
           <div className="space-y-2">
-            <div className="flex gap-1 bg-surface-2 rounded-lg p-1 overflow-x-auto">
+            <div role="group" aria-label="Группы разделов платформы" className="flex gap-1 overflow-x-auto rounded-2xl border border-bdr-subtle bg-surface-2/65 p-1.5 shadow-elev-1">
               {visibleGroups.map((g) => {
                 const active = g.id === activeGroup.id;
                 return (
                   <button
                     key={g.id}
+                    type="button"
+                    aria-pressed={active}
                     onClick={() => { handleTabChange(g.tabs.includes(tab) ? tab : g.tabs[0]); setSearch(''); }}
-                    className={`px-3.5 py-1.5 min-h-11 rounded-md text-sm font-semibold whitespace-nowrap transition-colors ${active ? 'bg-surface-1 text-txt-primary shadow-sm' : 'text-txt-muted hover:text-txt-secondary'}`}
+                    className={`min-h-11 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50 ${active ? 'bg-surface-raised text-txt-primary shadow-elev-1' : 'text-txt-muted hover:bg-surface-raised/60 hover:text-txt-secondary'}`}
                   >
                     {g.label}
                   </button>
@@ -719,12 +721,14 @@ export default function SuperAdmin() {
               })}
             </div>
             {groupTabs.length > 1 && (
-              <div className="flex gap-1 overflow-x-auto px-0.5">
+              <div role="group" aria-label={`Разделы группы: ${activeGroup.label}`} className="flex min-w-0 gap-1 overflow-x-auto rounded-2xl border border-bdr-subtle bg-surface-raised/55 p-1.5 px-2">
                 {groupTabs.map((t) => (
                   <button
                     key={t.id}
+                    type="button"
+                    aria-pressed={tab === t.id}
                     onClick={() => { handleTabChange(t.id); setSearch(''); }}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 min-h-11 rounded-md text-sm whitespace-nowrap transition-colors ${tab === t.id ? 'bg-dv-gold/10 text-dv-gold font-medium' : 'text-txt-muted hover:text-txt-secondary'}`}
+                    className={`flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50 ${tab === t.id ? 'bg-dv-gold/10 font-semibold text-dv-gold' : 'text-txt-muted hover:bg-surface-2/70 hover:text-txt-secondary'}`}
                   >
                     {t.icon}{t.label}
                   </button>

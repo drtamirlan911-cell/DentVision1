@@ -67,32 +67,42 @@ export function DiagnosticCenterPayouts({ centerId }: Props) {
   if (query.isError || !data) return <QueryError what="баланс и выплаты центра" onRetry={() => query.refetch()} />;
 
   return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h2 className="text-base font-semibold text-txt-primary">Баланс и выплаты центра</h2><p className="mt-1 text-xs text-txt-muted">Выплаты относятся к организации центра, а не к отдельному филиалу.</p></div>
-        <Button size="sm" variant="secondary" onClick={() => query.refetch()} loading={query.isFetching} icon={<RefreshCw size={14} />}>Обновить</Button>
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-bdr-subtle bg-surface-2/35 p-4 sm:p-5">
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-txt-muted">Финансы диагностического центра</p>
+          <h2 className="mt-1 text-base font-semibold tracking-tight text-txt-primary">Баланс и выплаты центра</h2>
+          <p className="mt-1 max-w-2xl text-xs leading-5 text-txt-muted">Выплаты относятся к организации центра, а не к отдельному филиалу.</p>
+        </div>
+        <Button size="sm" variant="secondary" className="min-h-11 shrink-0" onClick={() => query.refetch()} loading={query.isFetching} icon={<RefreshCw size={14} />}>Обновить</Button>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Card padding="md"><div className="flex items-center gap-2 text-xs text-txt-muted"><Wallet size={15} /> Учётный баланс</div><p className="mt-2 text-xl font-semibold text-txt-primary">{formatKztMinor(data.wallet.balance)}</p></Card>
-        <Card padding="md"><div className="flex items-center gap-2 text-xs text-txt-muted"><ArrowDownToLine size={15} /> Доступно к выплате</div><p className="mt-2 text-xl font-semibold text-txt-primary">{formatKztMinor(data.availableBalanceMinor)}</p></Card>
-        <Card padding="md"><p className="text-xs text-txt-muted">Доля центра по расчётам</p><p className="mt-2 text-xl font-semibold text-txt-primary">{formatKztMinor(data.economics.totals.partnerPayoutMinor)}</p><p className="mt-1 text-[11px] text-txt-muted">{data.economics.totals.operations} расчётных операций</p></Card>
+        <Card padding="md" className="min-w-0 rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1"><div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-txt-muted"><Wallet size={15} /> Учётный баланс</div><p className="mt-3 text-2xl font-semibold tracking-tight text-txt-primary tabular-nums">{formatKztMinor(data.wallet.balance)}</p><p className="mt-1 text-[11px] text-txt-muted">Валюта: {data.wallet.currency}</p></Card>
+        <Card padding="md" className="min-w-0 rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1"><div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-txt-muted"><ArrowDownToLine size={15} /> Доступно к выплате</div><p className="mt-3 text-2xl font-semibold tracking-tight text-txt-primary tabular-nums">{formatKztMinor(data.availableBalanceMinor)}</p><p className="mt-1 text-[11px] text-txt-muted">С учётом резервов и выплат</p></Card>
+        <Card padding="md" className="min-w-0 rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1"><p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-txt-muted">Доля центра по расчётам</p><p className="mt-3 text-2xl font-semibold tracking-tight text-txt-primary tabular-nums">{formatKztMinor(data.economics.totals.partnerPayoutMinor)}</p><p className="mt-1 text-[11px] text-txt-muted">{data.economics.totals.operations} расчётных операций</p></Card>
       </div>
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         {data.canRequestPayout ? (
-          <Card padding="md" className="space-y-3">
-            <h3 className="text-sm font-semibold text-txt-primary">Запросить выплату</h3>
+          <Card padding="md" className="space-y-4 rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-txt-muted">Действие</p>
+              <h3 className="mt-1 text-sm font-semibold text-txt-primary">Запросить выплату</h3>
+            </div>
             <label className="block space-y-1 text-xs text-txt-muted">Сумма, ₸
-              <input type="text" inputMode="decimal" value={amount} onChange={(event) => { payoutRequestKey.current = null; setAmount(event.target.value); }} placeholder="Например, 50000.00" className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary" />
+              <input type="text" inputMode="decimal" value={amount} onChange={(event) => { payoutRequestKey.current = null; setAmount(event.target.value); }} placeholder="Например, 50000.00" className="min-h-11 w-full rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary shadow-sm focus-visible:border-dv-gold/40" />
             </label>
             {mutation.isError && <p className="text-xs text-error">{mutation.error instanceof Error ? mutation.error.message : 'Не удалось создать заявку'}</p>}
             <Button className="w-full" size="sm" loading={mutation.isPending} disabled={mutation.isPending || amountMinor === null || amountMinor <= 0n || amountMinor > BigInt(data.availableBalanceMinor)} onClick={() => mutation.mutate()}>Создать заявку</Button>
-            <p className="text-[11px] leading-relaxed text-txt-muted">Сумма резервируется до решения по заявке. Фактическая проводка выполняется только после статуса «Выплачена».</p>
+            <p className="rounded-xl border border-bdr-subtle bg-surface-2/55 p-3 text-[11px] leading-5 text-txt-muted">Сумма резервируется до решения по заявке. Фактическая проводка выполняется только после статуса «Выплачена».</p>
           </Card>
         ) : (
           <Card padding="md"><p className="text-sm text-txt-muted">Просмотр доступен. Запрашивать общую выплату могут только финансовые и руководящие роли организации.</p></Card>
         )}
-        <Card padding="md" className="space-y-3">
-          <h3 className="text-sm font-semibold text-txt-primary">История выплат</h3>
+        <Card padding="md" className="space-y-4 rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-sm font-semibold text-txt-primary">История выплат</h3>
+            <Badge variant="outline">{data.payouts.length}</Badge>
+          </div>
           {data.payouts.length ? <div className="divide-y divide-bdr-subtle">
             {data.payouts.map((payout) => <div key={payout.id} className="flex items-center justify-between gap-3 py-3">
               <div><p className="text-sm font-semibold text-txt-primary">{formatKztMinor(payout.amount)}</p><p className="mt-1 text-[11px] text-txt-muted">{new Date(payout.createdAt).toLocaleString('ru-RU')}</p></div>
@@ -101,7 +111,7 @@ export function DiagnosticCenterPayouts({ centerId }: Props) {
           </div> : <p className="py-5 text-center text-xs text-txt-muted">Заявок на выплату пока нет.</p>}
         </Card>
       </div>
-      {data.economics.discrepancies > 0 && <p className="text-xs text-warning">В расчётном журнале найдены расхождения: {data.economics.discrepancies}.</p>}
+      {data.economics.discrepancies > 0 && <p role="status" className="rounded-xl border border-warning/25 bg-warning/8 px-4 py-3 text-xs leading-5 text-warning">В расчётном журнале найдены расхождения: {data.economics.discrepancies}. Проверьте журнал до подтверждения выплаты.</p>}
     </section>
   );
 }

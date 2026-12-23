@@ -409,8 +409,8 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
       {orgId && hasDiagnosticAccess && (
         <>
           {canReadOperations && (
-            <Card padding="lg">
-              <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+            <Card padding="lg" className="overflow-hidden rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1">
+              <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
                 <HeroStat
                   value={awaiting}
                   label="Ждут вашего действия"
@@ -433,7 +433,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
           {(primaryTabs.length > 0 || secondaryTabs.length > 0) && (
             <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               {primaryTabs.length > 0 && (
-                <div className="-mx-4 min-w-0 px-4 sm:mx-0 sm:px-0">
+                <div className="-mx-4 min-w-0 rounded-2xl border border-bdr-subtle bg-surface-2/45 p-2 sm:mx-0">
                   <Tabs
                     tabs={primaryTabs}
                     active={primaryTabs.some((tab) => tab.id === activeTab) ? activeTab : ''}
@@ -449,7 +449,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
                     aria-label="Дополнительные разделы"
                     value={activeSecondaryTab?.id || ''}
                     onChange={(event) => setActiveTab(event.target.value)}
-                    className="min-h-11 min-w-0 flex-1 rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary focus:outline-none focus:ring-1 focus:ring-dv-gold"
+                    className="min-h-11 min-w-0 flex-1 rounded-xl border border-bdr-subtle bg-surface-1 px-3 text-sm text-txt-primary shadow-sm transition-colors focus-visible:border-dv-gold/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/40"
                   >
                     <option value="" disabled>Другие разделы</option>
                     {secondaryTabs.map((tab) => <option key={tab.id} value={tab.id}>{tab.label}</option>)}
