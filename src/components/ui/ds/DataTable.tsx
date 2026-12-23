@@ -57,12 +57,13 @@ export function DataTable<T extends Record<string, any>>({
       role="region"
       aria-label={ariaLabel}
       tabIndex={0}
+      data-dv-data-table
       className={cn(
-        'w-full min-w-0 overflow-x-auto overscroll-x-contain rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50',
+        'w-full min-w-0 overflow-x-auto overscroll-x-contain rounded-2xl border border-bdr-subtle bg-surface-raised shadow-elev-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50',
         className
       )}
     >
-      <table aria-label={ariaLabel} className="w-full border-separate border-spacing-0 text-left text-sm">
+      <table aria-label={ariaLabel} className="w-full min-w-full border-separate border-spacing-0 text-left text-sm">
         <thead>
           <tr className="border-b border-bdr-subtle">
             {columns.map((col) => {
@@ -73,7 +74,7 @@ export function DataTable<T extends Record<string, any>>({
                   scope="col"
                   aria-sort={col.sortable ? (isSorted ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none') : undefined}
                   className={cn(
-                    'sticky top-0 z-[1] border-b border-bdr-subtle bg-surface-1/95 px-4 text-left text-[11px] font-semibold uppercase tracking-[0.055em] text-txt-secondary whitespace-nowrap',
+                    'sticky top-0 z-[1] border-b border-bdr-subtle bg-surface-2/95 px-4 text-left text-[10px] font-semibold uppercase tracking-[0.12em] text-txt-secondary whitespace-nowrap backdrop-blur-sm',
                     pyClass,
                     col.className
                   )}
@@ -83,7 +84,7 @@ export function DataTable<T extends Record<string, any>>({
                       type="button"
                       onClick={() => onSort?.(col.key)}
                       aria-label={`Сортировать по столбцу «${col.header}»`}
-                      className="inline-flex min-h-8 items-center gap-1.5 rounded-md text-left transition-colors hover:text-txt-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50"
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-md text-left transition-colors hover:text-txt-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dv-gold/50"
                     >
                       <span>{col.header}</span>
                       <span aria-hidden="true" className="text-txt-muted">
@@ -103,7 +104,7 @@ export function DataTable<T extends Record<string, any>>({
         <tbody>
           {data.length === 0 ? (
             <tr>
-              <td colSpan={columns.length} className="px-4 py-10 text-center text-sm text-txt-secondary">
+              <td colSpan={columns.length} className="px-4 py-12 text-center text-sm font-medium text-txt-secondary">
                 {emptyText}
               </td>
             </tr>
@@ -116,12 +117,20 @@ export function DataTable<T extends Record<string, any>>({
                 tabIndex={onRowClick ? 0 : undefined}
                 aria-label={onRowClick ? `Открыть строку ${idx + 1}` : undefined}
                 className={cn(
-                  'group border-b border-bdr-subtle last:border-b-0 transition-colors duration-fast',
-                  onRowClick && 'cursor-pointer hover:bg-surface-raised/70 focus-visible:outline-none focus-visible:bg-surface-raised focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-dv-gold/50'
+                  'group transition-colors duration-fast odd:bg-surface-2/25 hover:bg-surface-raised-hover',
+                  onRowClick && 'cursor-pointer focus-visible:outline-none focus-visible:bg-surface-raised-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-dv-gold/50'
                 )}
               >
                 {columns.map((col) => (
-                  <td key={col.key} className={cn('px-4 text-sm text-txt-primary align-middle', pyClass, col.className)}>
+                  <td
+                    key={col.key}
+                    className={cn(
+                      'border-b border-bdr-subtle/70 px-4 text-sm text-txt-primary align-middle last:border-b-0 group-last:border-b-0',
+                      'first:pl-5 last:pr-5 [overflow-wrap:anywhere]',
+                      pyClass,
+                      col.className
+                    )}
+                  >
                     {col.render ? col.render(row, idx) : row[col.key]}
                   </td>
                 ))}

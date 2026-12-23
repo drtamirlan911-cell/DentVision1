@@ -33,6 +33,7 @@ describe('DataTable accessibility and dense data presentation', () => {
     )
 
     const table = screen.getByRole('table', { name: 'Реестр оплат' })
+    expect(screen.getByRole('region', { name: 'Реестр оплат' })).toHaveAttribute('data-dv-data-table')
     const sortButton = screen.getByRole('button', { name: 'Сортировать по столбцу «Сумма»' })
     expect(table).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: /Сумма/ })).toHaveAttribute('aria-sort', 'none')
@@ -88,6 +89,7 @@ describe('DataTable accessibility and dense data presentation', () => {
     render(<DataTable columns={columns} data={[]} emptyText="Операций за период нет" />)
 
     expect(screen.getByRole('table')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Таблица данных' })).toHaveAttribute('data-dv-data-table')
     expect(screen.getByText('Операций за период нет')).toBeInTheDocument()
   })
 })
