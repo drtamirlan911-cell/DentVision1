@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ListSkeleton } from '@/components/ui/ds';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion, useReducedMotion, type Variants } from 'framer-motion';
 import {
   AlertCircle, ClipboardList, Plus, Search, ArrowRight, User, Trash2, Pencil, Printer, RefreshCw, Sparkles,
 } from 'lucide-react';
@@ -21,11 +21,11 @@ import { PresentationPreview } from '@/components/crm/PresentationPreview';
 import { normalizeStages, planTotal } from '@/lib/treatment-plan';
 import { printTreatmentPlan } from '@/lib/treatment-plan-print';
 
-const planListVariants = {
+const planListVariants: Variants = {
   hidden: { opacity: 0 },
   show: { opacity: 1, transition: { staggerChildren: 0.045 } },
 };
-const planCardVariants = {
+const planCardVariants: Variants = {
   hidden: { opacity: 0, y: 8 },
   show: { opacity: 1, y: 0, transition: { duration: 0.2, ease: 'easeOut' } },
 };
