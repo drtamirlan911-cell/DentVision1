@@ -308,6 +308,7 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
       className="mx-auto w-full max-w-[1680px] space-y-5 overflow-x-hidden p-3 pb-[calc(var(--dv-bottomnav-height,3.5rem)+var(--dv-safe-bottom)+1rem)] sm:p-5 sm:pb-6 xl:p-6"
     >
       <PageHeader
+        eyebrow={kind === 'CENTER' ? 'ПАРТНЁРСКИЙ КАБИНЕТ · ДИАГНОСТИКА' : 'ПАРТНЁРСКИЙ КАБИНЕТ · ЛАБОРАТОРИЯ'}
         title={config.title}
         subtitle={config.subtitle}
         icon={<FlaskConical size={22} />}

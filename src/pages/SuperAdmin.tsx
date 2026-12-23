@@ -582,6 +582,7 @@ export default function SuperAdmin() {
   return (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="mx-auto w-full max-w-[1680px] min-w-0 space-y-5 overflow-x-hidden p-3 sm:p-5 xl:p-6">
       <PageHeader
+        eyebrow={isPlatformOwner ? 'ВЛАДЕЛЕЦ ПЛАТФОРМЫ' : 'СИСТЕМНОЕ УПРАВЛЕНИЕ'}
         title={isPlatformOwner ? 'Управление DentVision' : 'Управление платформой'}
         subtitle={isPlatformOwner ? 'PLATFORM_OWNER · Владелец платформы' : 'SUPERADMIN · Операционное администрирование'}
         icon={<Shield size={20} />}

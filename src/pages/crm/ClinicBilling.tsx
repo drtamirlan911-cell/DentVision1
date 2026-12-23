@@ -178,6 +178,7 @@ export default function ClinicBilling() {
   return (
     <div className="dv-page max-w-full overflow-x-hidden xl:max-w-5xl mx-auto py-4 md:py-6 space-y-6">
       <PageHeader
+        eyebrow="КЛИНИКА · ПОДПИСКА И ОПЛАТА"
         title="Тариф и оплата"
         subtitle="Пробный период, смена тарифа и оплата подписки клиники"
         actions={

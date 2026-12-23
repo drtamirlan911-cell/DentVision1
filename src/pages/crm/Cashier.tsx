@@ -481,6 +481,7 @@ export default function Cashier() {
   return (
     <div className="dv-page max-w-full overflow-x-hidden py-4 md:py-6">
       <PageHeader
+        eyebrow={isAccountantWorkspace ? 'ФИНАНСЫ · УЧЁТ И ОТЧЁТНОСТЬ' : isCashierWorkspace ? 'ФИНАНСЫ · ПРИЁМ ОПЛАТЫ' : 'ФИНАНСЫ · КЛИНИКА'}
         title={isAccountantWorkspace ? 'Финансовый учёт' : isCashierWorkspace ? 'Касса' : 'Финансы'}
         subtitle={isAccountantWorkspace
           ? 'Операции, расходы, зарплата и отчётность клиники'

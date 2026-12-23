@@ -91,14 +91,14 @@ export default function DiagnosticsLayout() {
           </div>
 
           {!inCenter && !inLab && (
-            <nav aria-label={`Разделы: ${presentation.title}`} className="flex w-full min-w-0 flex-wrap items-center gap-1 overflow-visible xl:ml-auto xl:w-auto">
+            <nav aria-label={`Разделы: ${presentation.title}`} className="flex w-full min-w-0 flex-wrap items-center gap-1 overflow-visible rounded-xl border border-bdr-subtle bg-surface-1 p-1 shadow-elev-1 xl:ml-auto xl:w-auto">
             {primaryItems.map(item => {
               const Icon = item.icon;
               const active = isActive(item.path);
               return (
                 <Link key={item.id} to={item.path} title={item.label}
                   aria-current={active ? 'page' : undefined}
-                  className={cn('inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg px-2 py-2 text-xs transition-colors sm:px-3 sm:text-sm', active ? 'bg-dv-gold/10 text-dv-gold font-medium' : 'text-txt-muted hover:bg-surface-2 hover:text-txt-primary')}>
+                  className={cn('inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg px-2 py-2 text-xs transition-[background-color,color,box-shadow] duration-base sm:px-3 sm:text-sm', active ? 'bg-surface-raised text-dv-gold font-semibold shadow-sm ring-1 ring-inset ring-dv-gold/20' : 'text-txt-muted hover:bg-surface-2 hover:text-txt-primary')}>
                   <Icon size={15} aria-hidden="true" />
                   <span className="whitespace-nowrap">{item.label}</span>
                 </Link>
@@ -115,14 +115,14 @@ export default function DiagnosticsLayout() {
                 {moreOpen && (
                   <>
                     <button type="button" aria-label="Закрыть меню" className="fixed inset-0 z-30 cursor-default" onClick={() => setMoreOpen(false)} />
-                    <div className="absolute right-0 top-full z-40 mt-2 w-60 rounded-xl border border-bdr-subtle bg-surface-1 p-2 shadow-2xl">
+                    <div className="absolute right-0 top-full z-40 mt-2 w-60 rounded-xl border border-bdr-subtle bg-surface-raised p-2 shadow-elev-2">
                       {secondaryItems.map(item => {
                         const Icon = item.icon;
                         const active = isActive(item.path);
                         return (
                           <Link key={item.id} to={item.path} aria-current={active ? 'page' : undefined}
                             onClick={() => setMoreOpen(false)}
-                            className={cn('flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors', active ? 'bg-dv-gold/10 text-dv-gold font-medium' : 'text-txt-muted hover:bg-surface-2 hover:text-txt-primary')}>
+                            className={cn('flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-[background-color,color,box-shadow] duration-base', active ? 'bg-surface-2 text-dv-gold font-semibold ring-1 ring-inset ring-dv-gold/20' : 'text-txt-muted hover:bg-surface-2 hover:text-txt-primary')}>
                             <Icon size={16} aria-hidden="true" />{item.label}
                           </Link>
                         );
