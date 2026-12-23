@@ -392,14 +392,14 @@ export async function buildPartnerFinanceBranchPresentation(
     };
   }
 
-  const branches = await branchDelegate.findMany({
+  const branches = (await branchDelegate.findMany({
     where: {
       organizationId: input.organizationId,
       ...(input.allowedBranchId ? { id: input.allowedBranchId } : {}),
     },
     select: { id: true, name: true, city: true, active: true },
     orderBy: [{ name: 'asc' }, { city: 'asc' }, { id: 'asc' }],
-  }) as Array<{ id: string; name: string; city?: string | null; active: boolean }>;
+  }) ?? []) as Array<{ id: string; name: string; city?: string | null; active: boolean }>;
   const byId = new Map(branches.map((branch) => [branch.id, branch]));
 
   return {
