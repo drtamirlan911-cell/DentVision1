@@ -43,6 +43,7 @@ describe('destructive database reset policy', () => {
       expect(() => assertDestructiveResetAllowed({
         nodeEnv,
         confirmation: DESTRUCTIVE_RESET_CONFIRMATION,
+        databaseUrl: LOCAL_TEST_DATABASE_URL,
       })).not.toThrow();
     },
   );
@@ -53,6 +54,7 @@ describe('destructive database reset policy', () => {
       expect(() => assertDestructiveResetAllowed({
         nodeEnv: 'development',
         confirmation,
+        databaseUrl: LOCAL_TEST_DATABASE_URL,
       })).toThrow('DENTVISION_ALLOW_DESTRUCTIVE_DB_RESET');
     },
   );
