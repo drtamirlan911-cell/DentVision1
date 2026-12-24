@@ -136,8 +136,11 @@ describe('partner navigation hierarchy', () => {
 
     expect(sidebar).toContain('label: homeTarget.label');
     expect(sidebar).not.toContain("label: 'Мой раздел'");
-    expect(sidebar).toContain("item.id === 'active-workspace' ? 'Открыть рабочий кабинет' : item.label");
+    expect(sidebar).toContain("item.id === 'active-workspace' ? (active ? item.label : 'Открыть рабочий кабинет') : item.label");
     expect(sidebar).toContain('!contextualPaths.has(item.path)');
+    expect(supplier).toContain('useReducedMotion');
+    expect(supplier).toContain('const prefersReducedMotion = useReducedMotion()');
+    expect(supplier).toContain('transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.2 }}');
 
     for (const page of [supplier, lecturer, academy, dentalLab, medicalLab, diagnosticWorkspace]) {
       expect(page).not.toContain('useCompactShell');
