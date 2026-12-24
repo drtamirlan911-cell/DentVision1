@@ -306,6 +306,9 @@ jobs:
           }, null, 2));
           NODE
         working-directory: dentvision-backend
+      - name: Run transaction-local tenant context smoke on isolated E2E database
+        run: npx tsx src/scripts/tenantRlsContextSmoke.ts
+        working-directory: dentvision-backend
       - name: Run RB-035 PostgreSQL concurrency and recovery acceptance
         run: npx tsx src/modules/finance/partner-finance-concurrency.integration.ts
         working-directory: dentvision-backend
