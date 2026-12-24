@@ -239,7 +239,14 @@ export async function readRuntimePrincipal(client: PrismaClient): Promise<Runtim
     session_role_row.rolbypassrls AS "sessionUserBypassesRls",
     session_role_row.rolcreaterole AS "sessionUserCanCreateRoles",
     session_role_row.rolcreatedb AS "sessionUserCanCreateDatabases",
-    has_schema_privilege(session_user, 'public', 'CREATE') AS "sessionUserCanCreatePublicObjects"
+    has_schema_privilege(session_user, 'public', 'CREATE') AS "sessionUserCanCreatePublicObjects",
+    EXISTS (
+      SELECT 1
+      FROM pg_roles elevated_session_role
+      WHERE elevated_session_role.rolname <> session_user
+        AND (elevated_session_role.rolsuper OR elevated_session_role.rolbypassrls OR elevated_session_role.rolcreaterole OR elevated_session_role.rolcreatedb)
+        AND pg_has_role(session_user, elevated_session_role.oid, 'MEMBER')
+    ) AS "sessionUserCanAssumeElevatedRole"
   FROM pg_roles current_role_row
   JOIN pg_roles session_role_row ON session_role_row.rolname = session_user
   WHERE current_role_row.rolname = current_user`;

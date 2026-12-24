@@ -13,6 +13,7 @@ export type RuntimePrincipalSnapshot = {
   sessionUserCanCreateRoles: boolean;
   sessionUserCanCreateDatabases: boolean;
   sessionUserCanCreatePublicObjects: boolean;
+  sessionUserCanAssumeElevatedRole: boolean;
 };
 
 export type EffectiveTablePrivileges = {
@@ -90,6 +91,7 @@ export function assessRlsPreflight(input: RlsPreflightInput): RlsPreflightAssess
         || principal.sessionUserCanCreateRoles
         || principal.sessionUserCanCreateDatabases
         || principal.sessionUserCanCreatePublicObjects
+        || principal.sessionUserCanAssumeElevatedRole
       );
     if (sessionCanRestoreElevatedContext) {
       blockers.add('SESSION_ROLE_CAN_RESTORE_ELEVATED_CONTEXT');

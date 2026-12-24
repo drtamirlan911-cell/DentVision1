@@ -20,6 +20,7 @@ const principal = (overrides: Partial<RuntimePrincipalSnapshot> = {}): RuntimePr
   sessionUserCanCreateRoles: false,
   sessionUserCanCreateDatabases: false,
   sessionUserCanCreatePublicObjects: false,
+  sessionUserCanAssumeElevatedRole: false,
   ...overrides,
 });
 
@@ -102,6 +103,18 @@ describe('RB-041 structural RLS preflight', () => {
         currentUser: 'dentvision_runtime',
         sessionUser: 'neondb_owner',
         sessionUserBypassesRls: true,
+      }),
+    }));
+
+    expect(result.blockers).toContain('SESSION_ROLE_CAN_RESTORE_ELEVATED_CONTEXT');
+  });
+
+  it('rejects an elevated role reachable from the original session login after SET ROLE', () => {
+    const result = assessRlsPreflight(readyInput({
+      runtimePrincipal: principal({
+        currentUser: 'dentvision_runtime',
+        sessionUser: 'dentvision_login',
+        sessionUserCanAssumeElevatedRole: true,
       }),
     }));
 
