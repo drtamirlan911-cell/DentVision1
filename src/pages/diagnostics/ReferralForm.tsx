@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Send, User, Microscope, FlaskConical, Building2, FlaskRound as FlaskRoundIcon, Upload } from 'lucide-react';
 import { useAuth } from '@/store/auth.store';
@@ -16,6 +16,8 @@ import FileUploader from '@/components/diagnostics/FileUploader';
 import ToothSelector from '@/components/diagnostics/ToothSelector';
 import { withEcosystemContext } from '@/config/ecosystemContextLink';
 import type { EcosystemUrlContext } from '@/hooks/useEcosystemUrlContext';
+
+const FORM_ENTER_TRANSITION = { duration: 0.18, ease: [0.16, 1, 0.3, 1] as const };
 
 type DiagCategory = '3D' | 'LABORATORY';
 const CATEGORIES: { value: DiagCategory; label: string; icon: React.ReactNode }[] = [
@@ -60,6 +62,7 @@ const GENDERS = [
 ];
 
 export default function ReferralForm() {
+  const reduceMotion = useReducedMotion();
   const { user, clinic, activeMembership, activeWorkspace } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
@@ -288,8 +291,12 @@ export default function ReferralForm() {
   const currentStudies = STUDY_TYPES[category] || [];
 
   return (
-    <motion.form onSubmit={handleSubmit} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
-      className="p-6 space-y-6 max-w-4xl max-w-full overflow-x-hidden">
+    <motion.form
+      onSubmit={handleSubmit}
+      initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={reduceMotion ? { duration: 0 } : FORM_ENTER_TRANSITION}
+      className="w-full max-w-4xl mx-auto p-6 space-y-6 overflow-x-hidden">
       <PageHeader
         title="Новое направление"
         subtitle="Заполните информацию для направления на диагностику"
@@ -310,7 +317,7 @@ export default function ReferralForm() {
         <div className="flex flex-wrap gap-2">
           {CATEGORIES.map(c => (
             <button key={c.value} type="button" onClick={() => { setCategory(c.value); setSelectedPartnerServiceId(''); update('centerId', ''); update('labId', ''); const first = STUDY_TYPES[c.value][0]?.value || ''; update('studyType', first); update('studyCategory', first); }}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all border min-h-11 ${category === c.value ? 'bg-dv-gold/10 border-dv-gold/40 text-dv-gold' : 'bg-surface-1 border-bdr-subtle text-txt-muted hover:text-txt-primary'}`}>
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-[background-color,border-color,color,box-shadow] duration-base ease-dv border min-h-11 ${category === c.value ? 'bg-dv-gold/10 border-dv-gold/40 text-dv-gold' : 'bg-surface-1 border-bdr-subtle text-txt-muted hover:text-txt-primary'}`}>
               {c.icon}{c.label}
             </button>
           ))}
@@ -421,7 +428,7 @@ export default function ReferralForm() {
         <div className="flex flex-wrap gap-2">
           {PRIORITIES.map(p => (
             <button key={p.value} type="button" onClick={() => update('priority', p.value)}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-all border min-h-11 ${form.priority === p.value ? 'border-dv-gold/40 bg-dv-gold/10' : 'border-bdr-subtle bg-surface-1'}`}>
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition-[background-color,border-color,color,box-shadow] duration-base ease-dv border min-h-11 ${form.priority === p.value ? 'border-dv-gold/40 bg-dv-gold/10' : 'border-bdr-subtle bg-surface-1'}`}>
               {p.label}
             </button>
           ))}
