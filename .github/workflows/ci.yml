@@ -272,7 +272,7 @@ jobs:
         working-directory: dentvision-backend
       - name: Run RB-041 structural RLS inventory on isolated E2E database
         run: |
-          npm run db:audit:rls > /tmp/rls-inventory.json
+          npx tsx src/scripts/rlsInventory.ts > /tmp/rls-inventory.json
           node <<'NODE'
           const fs = require('node:fs');
           const report = JSON.parse(fs.readFileSync('/tmp/rls-inventory.json', 'utf8'));
