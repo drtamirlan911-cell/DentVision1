@@ -5,13 +5,13 @@
 ## Summary
 
 - Mounted routers: **73**
-- Unique route declarations reachable from the backend entrypoint: **876**
-- Mounted route occurrences after router prefixes: **894**
+- Unique route declarations reachable from the backend entrypoint: **878**
+- Mounted route occurrences after router prefixes: **896**
 - Extracted client request contracts: **938** across **56** source files
 - Routes with static client path and HTTP-method matches: **396**
 - Routes with dynamic/template client and HTTP-method matches: **351**
 - Routes with a path match but incompatible client HTTP method: **0**
-- Routes without a detected client path/method contract: **147**
+- Routes without a detected client path/method contract: **149**
 - Routes whose server path is dynamic or unsupported: **0**
 - Prisma models: **192**
 - Compiled role keys in ROLE_PERMISSIONS: **12**
@@ -176,6 +176,7 @@ These routes have no statically detected web or Android request with a compatibl
 | GET | /api/legal/settings | router | dentvision-backend/src/modules/legal/legal.routes.ts |
 | GET | /api/legal/templates/:id | router | dentvision-backend/src/modules/legal/legal.routes.ts |
 | PUT | /api/legal/templates/:id | router | dentvision-backend/src/modules/legal/legal.routes.ts |
+| GET | /api/live | app | dentvision-backend/src/app.ts |
 | GET | /api/medical/teeth/:patientId | medicalRouter | dentvision-backend/src/modules/medical/medical.routes.ts |
 | POST | /api/medical/teeth | medicalRouter | dentvision-backend/src/modules/medical/medical.routes.ts |
 | PATCH | /api/medical/treatment-plan/:id | medicalRouter | dentvision-backend/src/modules/medical/medical.routes.ts |
@@ -232,6 +233,7 @@ These routes have no statically detected web or Android request with a compatibl
 | GET | /api/public/medical-labs/discover | publicDiagnosticsBookingRouter | dentvision-backend/src/modules/public/publicDiagnosticsBooking.routes.ts |
 | GET | /api/public/privacy | publicRouter | dentvision-backend/src/modules/public/public.routes.ts |
 | GET | /api/public/terms | publicRouter | dentvision-backend/src/modules/public/public.routes.ts |
+| GET | /api/ready | app | dentvision-backend/src/app.ts |
 | GET | /api/service-access/public/:clinicId | compatRouter | dentvision-backend/src/compat/compatRouter.ts |
 | GET | /api/shop/delivery-calc | shopRouter | dentvision-backend/src/modules/shop/shop.routes.ts |
 | POST | /api/shop/orders/:id/returns | shopRouter | dentvision-backend/src/modules/shop/shop.routes.ts |
