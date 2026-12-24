@@ -36,7 +36,7 @@ function containsControlCharacters(value: string): boolean {
 function optionalIdentifier(value: unknown, field: string): string | undefined {
   if (value === undefined || value === null) return undefined;
   if (typeof value !== 'string') throw new Error(`Tenant RLS context ${field} must be a string.`);
-  if (value.length === 0 || value.trim() !== value || value.length > MAX_IDENTIFIER_LENGTH || /[\u0000-\u001f\u007f]/.test(value)) {
+  if (value.length === 0 || value.trim() !== value || value.length > MAX_IDENTIFIER_LENGTH || containsControlCharacters(value)) {
     throw new Error(`Tenant RLS context ${field} is malformed.`);
   }
   return value;

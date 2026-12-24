@@ -138,7 +138,7 @@ async function main(): Promise<void> {
       contextResetAfterCommit: true,
       contextResetAfterRollback: true,
       tenantRowsRead: 0,
-    }, null, 2) + '\\n');
+    }, null, 2) + '\n');
   } finally {
     await client.$disconnect();
   }
