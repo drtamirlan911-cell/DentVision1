@@ -270,6 +270,42 @@ jobs:
       - name: Seed canonical IAM roles and E2E partner contexts
         run: npx tsx prisma/seed-permissions.ts
         working-directory: dentvision-backend
+      - name: Run RB-041 structural RLS inventory on isolated E2E database
+        run: |
+          npm run db:audit:rls > /tmp/rls-inventory.json
+          node <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync('/tmp/rls-inventory.json', 'utf8'));
+          const checks = [
+            [Number.isInteger(report.summary?.tableCount) && report.summary.tableCount > 0, 'catalog inventory must include public tables'],
+            [Array.isArray(report.tables) && report.tables.length === report.summary.tableCount, 'table rows must match the catalog count'],
+            [report.source?.includes('no business-table rows queried'), 'source must confirm catalog-only inventory'],
+            [report.runtimePrincipal?.isSuperuser === true, 'isolated E2E database principal must be the expected postgres superuser'],
+            [typeof report.runtimePrincipal?.sessionUserCanAssumeElevatedRole === 'boolean', 'session-role membership check must be present'],
+            [report.tables.every((table) => table.preflight?.policySemanticsReviewed === false && table.preflight?.releaseApproved === false), 'preflight must never auto-approve policy semantics'],
+            [Array.isArray(report.summary?.globalPreflightBlockers) && report.summary.globalPreflightBlockers.includes('RUNTIME_ROLE_IS_SUPERUSER'), 'preflight must detect the elevated E2E runtime principal'],
+          ];
+          const failures = checks.filter(([passed]) => !passed).map(([, message]) => message);
+          if (failures.length) {
+            for (const failure of failures) console.error('[RB-041]', failure);
+            process.exit(1);
+          }
+          console.log(JSON.stringify({
+            tableCount: report.summary.tableCount,
+            rlsEnabledCount: report.summary.rlsEnabledCount,
+            forceRlsCount: report.summary.forceRlsCount,
+            policyCount: report.summary.policyCount,
+            tablesRequiringPolicyReview: report.summary.tablesRequiringPolicySemanticsReview,
+            runtimePrincipal: {
+              isSuperuser: report.runtimePrincipal.isSuperuser,
+              bypassesRls: report.runtimePrincipal.bypassesRls,
+              canCreateRoles: report.runtimePrincipal.canCreateRoles,
+              canCreateDatabases: report.runtimePrincipal.canCreateDatabases,
+            },
+            expectedBlockersDetected: report.summary.globalPreflightBlockers.includes('RUNTIME_ROLE_IS_SUPERUSER'),
+          }, null, 2));
+          NODE
+        working-directory: dentvision-backend
       - name: Run RB-035 PostgreSQL concurrency and recovery acceptance
         run: npx tsx src/modules/finance/partner-finance-concurrency.integration.ts
         working-directory: dentvision-backend
