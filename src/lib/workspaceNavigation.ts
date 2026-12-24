@@ -223,7 +223,7 @@ export function getWorkspaceHomeTarget(source: WorkspaceHomeSource): WorkspaceHo
     }
     case 'SUPPLIER':
     case 'SUPPLIER_COMPANY':
-      return { scopeType: 'SUPPLIER', path: '/supplier', label: 'Кабинет поставщика' }
+      return { scopeType: 'SUPPLIER', path: '/supplier', label: 'Обзор компании' }
     case 'LECTURER':
       return { scopeType, path: '/school/workspace?tab=courses', label: 'Кабинет преподавателя' }
     case 'ACADEMY':
