@@ -251,13 +251,15 @@ const readinessHandler: RequestHandler = async (_req, res) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
     const report = createReadinessReport({
-      database: { status: 'ok', latencyMs: Date.now() - start },
+      status: 'ok',
+      latencyMs: Date.now() - start,
     });
     res.status(report.statusCode).json(report.body);
   } catch {
     // Never expose database hosts, credentials, query details or raw errors.
     const report = createReadinessReport({
-      database: { status: 'error', latencyMs: Date.now() - start },
+      status: 'error',
+      latencyMs: Date.now() - start,
     });
     res.status(report.statusCode).json(report.body);
   }
