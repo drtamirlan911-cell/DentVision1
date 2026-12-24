@@ -1,6 +1,6 @@
 ﻿import { useState, lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Building2, CheckCircle, Ban, AlertTriangle, Users, Banknote, Pencil, ArrowRight,
@@ -21,6 +21,7 @@ import { tg, fd } from '../utils/constants';
 import * as api from '@/utils/api';
 import { queryKeys } from '@/queries/keys';
 import { useAuth } from '@/store/auth.store';
+import { DV_INSTANT_TRANSITION, DV_PAGE_ENTER_TRANSITION, DV_ROW_ENTER_TRANSITION } from '@/lib/motion';
 
 const DiagnosticsTab = lazy(() => import('./superadmin/DiagnosticsTab'));
 const MarketplaceTab = lazy(() => import('./superadmin/MarketplaceTab'));
@@ -102,6 +103,7 @@ const TabLoader = () => (
 );
 
 export default function SuperAdmin() {
+  const reduceMotion = useReducedMotion();
   const toast = useToast();
   const { showToast } = toast;
   const qc = useQueryClient();
@@ -515,7 +517,15 @@ export default function SuperAdmin() {
                       const isExpiring = daysLeft !== null && daysLeft <= 7 && daysLeft >= 0;
                       const isExpired = daysLeft !== null && daysLeft < 0;
                       return (
-                        <motion.tr key={c.id} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="border-b border-bdr-subtle/50 transition-colors hover:bg-surface-raised/70">
+                        <motion.tr
+                          key={c.id}
+                          layout={!reduceMotion}
+                          initial={reduceMotion ? false : { opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          exit={reduceMotion ? undefined : { opacity: 0 }}
+                          transition={reduceMotion ? DV_INSTANT_TRANSITION : DV_ROW_ENTER_TRANSITION}
+                          className="border-b border-bdr-subtle/50 transition-colors hover:bg-surface-raised/70"
+                        >
                           <td className="px-4 py-3">
                             <div className="text-sm font-semibold text-txt-primary">{c.name}</div>
                             <div className="text-xs text-txt-muted">{c.city || '—'} · {c._count?.memberships ?? 0} сотр. · {c._count?.patients ?? 0} пациен.</div>
@@ -669,7 +679,12 @@ export default function SuperAdmin() {
   };
 
   return (
-    <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="mx-auto w-full max-w-[1680px] min-w-0 space-y-5 overflow-x-hidden p-3 sm:p-5 xl:p-6">
+    <motion.div
+      initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={reduceMotion ? DV_INSTANT_TRANSITION : DV_PAGE_ENTER_TRANSITION}
+      className="mx-auto w-full max-w-[1680px] min-w-0 space-y-5 overflow-x-hidden p-3 sm:p-5 xl:p-6"
+    >
       <PageHeader
         eyebrow={isPlatformOwner ? 'ВЛАДЕЛЕЦ ПЛАТФОРМЫ' : 'СИСТЕМНОЕ УПРАВЛЕНИЕ'}
         title={isPlatformOwner ? 'Управление DentVision' : 'Управление платформой'}
