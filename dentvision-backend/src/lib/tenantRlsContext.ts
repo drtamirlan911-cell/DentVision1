@@ -165,7 +165,7 @@ export async function setLocalTenantRlsContext(
  * the callback. Existing interactive transactions should call
  * setLocalTenantRlsContext() once on that transaction before tenant queries.
  */
-export function runTenantScopedTransaction<T>(
+export async function runTenantScopedTransaction<T>(
   client: PrismaClient,
   user: AuthUser,
   work: (transaction: Prisma.TransactionClient) => Promise<T>,
