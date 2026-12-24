@@ -231,7 +231,7 @@ function EcosystemSidebar({ collapsed, setCollapsed, sidebarVisible, isMobile, s
                         key={item.id}
                         to={item.path}
                         aria-current={active ? 'page' : undefined}
-                        aria-label={item.id === 'active-workspace' ? 'Открыть рабочий кабинет' : item.label}
+                        aria-label={item.id === 'active-workspace' ? (active ? item.label : 'Открыть рабочий кабинет') : item.label}
                         data-testid={item.id === 'active-workspace' ? 'active-workspace-link' : undefined}
                         data-tooltip={collapsed && !isMobile ? item.label : undefined}
                         onClick={() => { if (isMobile) toggleSidebar() }}
