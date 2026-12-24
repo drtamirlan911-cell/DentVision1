@@ -27,6 +27,7 @@ async function main() {
   assertDestructiveResetAllowed({
     nodeEnv: process.env.NODE_ENV,
     confirmation: process.env.DENTVISION_ALLOW_DESTRUCTIVE_DB_RESET,
+    databaseUrl: process.env.DATABASE_URL,
   });
 
   const prisma = new PrismaClient();

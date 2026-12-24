@@ -16,7 +16,7 @@ The entrypoint denies the operation unless all conditions are true:
 
 1. `NODE_ENV` is exactly `development` or `test` (case-insensitive).
 2. `DENTVISION_ALLOW_DESTRUCTIVE_DB_RESET` exactly equals `I_UNDERSTAND_THIS_WIPES_ALL_DENTVISION_DATA`.
-3. The operator has independently verified that `DATABASE_URL` targets the intended local or disposable test database.
+3. `DATABASE_URL` must be a valid PostgreSQL URL whose host is exactly `localhost`, `127.0.0.1` or `::1`. This is enforced before PrismaClient is constructed; remote hosts (including Neon/Render/cloud PostgreSQL) are rejected.
 
 `NODE_ENV=production` is an unconditional deny, even when the confirmation value is present. Unset, `staging`, `preview`, `ci` and all other environment values are also denied. There is no production bypass.
 
@@ -49,4 +49,4 @@ For an automated test database, use `NODE_ENV=test` and set the same explicit co
 - Prefer focused, non-destructive fixture setup and teardown for E2E tests. Do not use this full reset as routine test cleanup.
 - A failed or interrupted reset must be treated as an incomplete disposable database. Recreate that local/test database before re-running tests.
 
-This guard is an application-level operational safeguard. It does not replace database-level least privilege, isolated environments, backups or protected deployment controls.
+The loopback restriction is a defense-in-depth boundary, not proof that a local port-forward is safe. Never tunnel a production database to localhost for this command. This guard does not replace database-level least privilege, isolated environments, backups or protected deployment controls.

@@ -1,10 +1,12 @@
 import express from 'express';
+import type { RequestHandler } from 'express';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 import prisma from './lib/prisma.js';
+import { createLivenessReport, createReadinessReport } from './lib/serviceHealth.js';
 import { sseManager } from './modules/ai/ai.notifications.routes.js';
 import { csrfProtection } from './middleware/csrf.js';
 import {
@@ -235,21 +237,34 @@ const webhookLimiter = rateLimit({
 });
 app.use('/api/payments/callbacks', webhookLimiter);
 
-app.get('/api/health', async (_req, res) => {
-  const database = await (async () => {
-    const start = Date.now();
-    try {
-      await prisma.$queryRaw`SELECT 1`;
-      return { status: 'ok' as const, latencyMs: Date.now() - start };
-    } catch (err) {
-      // Public health must not disclose database hosts, query details or raw errors.
-      return { status: 'error' as const };
-    }
-  })();
-  const durableQueue = { status: 'postgres' as const };
-  const realtime = { status: 'ok' as const };
-  res.json({ ok: true, service: 'dentvision-backend', version: '2.0.0', timestamp: new Date().toISOString(), checks: { database, durableQueue, realtime } });
+// Liveness must stay independent of database availability so the platform
+// does not restart a healthy process merely because PostgreSQL is unavailable.
+app.get('/api/live', (_req, res) => {
+  res.status(200).json(createLivenessReport());
 });
+
+// Readiness is the deployment health signal. Render must receive a non-2xx
+// response when PostgreSQL is unavailable; otherwise a broken API can appear
+// healthy and continue receiving traffic.
+const readinessHandler: RequestHandler = async (_req, res) => {
+  const start = Date.now();
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    const report = createReadinessReport({
+      database: { status: 'ok', latencyMs: Date.now() - start },
+    });
+    res.status(report.statusCode).json(report.body);
+  } catch {
+    // Never expose database hosts, credentials, query details or raw errors.
+    const report = createReadinessReport({
+      database: { status: 'error', latencyMs: Date.now() - start },
+    });
+    res.status(report.statusCode).json(report.body);
+  }
+};
+
+app.get('/api/ready', readinessHandler);
+app.get('/api/health', readinessHandler);
 
 app.use('/api', compatRouter);
 app.use('/api/auth', authRouter);
