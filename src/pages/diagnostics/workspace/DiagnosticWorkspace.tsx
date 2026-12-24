@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import { useQuery } from '@tanstack/react-query'
 import { Building2, CalendarClock, FileText, FlaskConical, Handshake, MapPin, TrendingUp, Users, Wallet } from 'lucide-react'
 
+import { DV_INSTANT_TRANSITION, DV_PAGE_ENTER_TRANSITION } from '@/lib/motion'
 import { Card } from '@/components/ui/ds/Card'
 import { HeroStat, PageHeader } from '@/components/ui/ds/StatCard'
 import { QueryError } from '@/components/ui/ds/QueryError'
@@ -50,6 +51,7 @@ import { WorkspaceRoleStart } from '@/components/workspaces/WorkspaceRoleStart'
  * sidebar items still work; only the implementation is shared.
  */
 export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
+  const reduceMotion = useReducedMotion()
   const { user, activeWorkspace, workspaceContexts } = useAuth()
   const iam = useIam()
   const ecosystem = useEcosystemUrlContext()
@@ -303,8 +305,9 @@ export function DiagnosticWorkspace({ kind: pinnedKind }: { kind?: OrgKind }) {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 12 }}
+      initial={reduceMotion ? false : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
+      transition={reduceMotion ? DV_INSTANT_TRANSITION : DV_PAGE_ENTER_TRANSITION}
       className="mx-auto w-full max-w-[1680px] space-y-5 overflow-x-hidden p-3 pb-[calc(var(--dv-bottomnav-height,3.5rem)+var(--dv-safe-bottom)+1rem)] sm:p-5 sm:pb-6 xl:p-6"
     >
       <PageHeader
