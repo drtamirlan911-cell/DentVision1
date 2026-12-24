@@ -17,7 +17,7 @@ import ToothSelector from '@/components/diagnostics/ToothSelector';
 import { withEcosystemContext } from '@/config/ecosystemContextLink';
 import type { EcosystemUrlContext } from '@/hooks/useEcosystemUrlContext';
 
-const FORM_ENTER_TRANSITION = { duration: 0.18, ease: [0.16, 1, 0.3, 1] as const };
+import { DV_INSTANT_TRANSITION, DV_PAGE_ENTER_TRANSITION } from '@/lib/motion';
 
 type DiagCategory = '3D' | 'LABORATORY';
 const CATEGORIES: { value: DiagCategory; label: string; icon: React.ReactNode }[] = [
@@ -295,7 +295,7 @@ export default function ReferralForm() {
       onSubmit={handleSubmit}
       initial={reduceMotion ? false : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={reduceMotion ? { duration: 0 } : FORM_ENTER_TRANSITION}
+      transition={reduceMotion ? DV_INSTANT_TRANSITION : DV_PAGE_ENTER_TRANSITION}
       className="w-full max-w-4xl mx-auto p-6 space-y-6 overflow-x-hidden">
       <PageHeader
         title="Новое направление"
