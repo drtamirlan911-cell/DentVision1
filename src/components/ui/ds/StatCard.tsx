@@ -100,11 +100,11 @@ function PageHeader({
     <div
       data-dv-page-header
       className={cn(
-        'relative mb-5 flex min-w-0 flex-col gap-4 rounded-2xl border border-bdr-subtle bg-surface-raised p-4 shadow-elev-1 sm:p-5 lg:mb-6 lg:flex-row lg:items-center lg:justify-between',
+        'relative mb-5 flex min-w-0 flex-col gap-4 rounded-2xl border border-bdr-subtle bg-surface-raised p-4 shadow-elev-1 sm:p-5 lg:mb-6 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between',
         className
       )}
     >
-      <div className="flex min-w-0 items-start gap-3 sm:gap-4">
+      <div className="flex min-w-0 items-start gap-3 sm:gap-4 lg:min-w-[16rem] lg:flex-1 lg:basis-64">
         {icon && (
           <div aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-dv-gold/15 bg-dv-gold/10 text-dv-gold shadow-sm sm:h-12 sm:w-12">
             {icon}
@@ -123,7 +123,7 @@ function PageHeader({
         </div>
       </div>
       {actions && (
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:w-auto lg:shrink-0 lg:justify-end">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:w-auto lg:max-w-full lg:shrink-0 lg:justify-end">
           {actions}
         </div>
       )}
