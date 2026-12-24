@@ -25,6 +25,14 @@ function requiredIdentifier(value: unknown, field: string): string {
   return normalized;
 }
 
+function containsControlCharacters(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
 function optionalIdentifier(value: unknown, field: string): string | undefined {
   if (value === undefined || value === null) return undefined;
   if (typeof value !== 'string') throw new Error(`Tenant RLS context ${field} must be a string.`);

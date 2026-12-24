@@ -131,14 +131,14 @@ async function main(): Promise<void> {
     assert(Number(afterRollback.backendPid) === Number(before.backendPid), 'Post-rollback check did not reuse the single CI connection.');
     assertContextReset(afterRollback, 'After rollback');
 
-    console.log(JSON.stringify({
+    process.stdout.write(JSON.stringify({
       smoke: 'transaction-local-tenant-context',
       sameConnectionVerified: true,
       committedContextVisibleInsideTransaction: true,
       contextResetAfterCommit: true,
       contextResetAfterRollback: true,
       tenantRowsRead: 0,
-    }, null, 2));
+    }, null, 2) + '\\n');
   } finally {
     await client.$disconnect();
   }
