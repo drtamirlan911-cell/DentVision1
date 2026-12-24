@@ -271,6 +271,7 @@ describe('pinned partner home shortcut', () => {
     const home = getWorkspaceHomeTarget({ scopeType: 'SUPPLIER', roleKey: 'supplier.owner' })
     const items = groups.flatMap((group) => group.items)
     expect(home?.path).toBe('/supplier')
+    expect(home?.label).toBe('Обзор компании')
     expect(items.some((item) => item.id === 'overview')).toBe(false)
     expect(items.map((item) => item.id)).toEqual(expect.arrayContaining(['sales', 'catalog', 'stock', 'returns']))
     expect(hasExactWorkspaceNavigationTarget(groups, home!.path)).toBe(false)
