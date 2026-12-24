@@ -289,7 +289,7 @@ export function buildRlsInventoryReport(rows: RlsInventoryRow[], runtimePrincipa
   return {
     generatedAt: new Date().toISOString(),
     source: 'PostgreSQL system catalogs and effective privilege checks only; no business-table rows queried.',
-    safety: 'This is a structural preflight, not an approved ownership manifest. Policy predicates remain unreviewed and releaseApproved is always false.',
+    safety: 'Candidate classifications and policies are not approved RLS predicates; this is a structural preflight, not an approved ownership manifest. Policy semantics remain unreviewed and releaseApproved is always false.',
     summary: {
       tableCount: rows.length,
       rlsEnabledCount: rows.filter((row) => row.rowLevelSecurityEnabled).length,
