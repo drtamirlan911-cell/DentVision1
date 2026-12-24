@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react'
 import { ListSkeleton } from '@/components/ui/ds';
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import {
   Store, Package, Wallet, BarChart3, Plus, Trash2, CheckCircle2, Clock,
   ShieldCheck, Building2, Sparkles, TrendingUp, AlertTriangle, RotateCcw, FileText, ExternalLink,
@@ -84,6 +84,7 @@ const severityClass: Record<string, string> = {
 }
 
 export default function SupplierWorkspace() {
+  const prefersReducedMotion = useReducedMotion()
   const toast = useToast()
   const { activeWorkspace } = useAuth()
   const [loading, setLoading] = useState(true)
@@ -936,10 +937,10 @@ export default function SupplierWorkspace() {
       <AnimatePresence mode="wait">
         <motion.div
           key={tab}
-          initial={{ opacity: 0, y: 8 }}
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -4 }}
-          transition={{ duration: 0.2 }}
+          exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
+          transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.2 }}
         >
           {tab === 'overview' && (
             <div className="space-y-4">
@@ -1384,7 +1385,7 @@ export default function SupplierWorkspace() {
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                   {products.map((p: any, i: number) => (
-                    <motion.div key={p.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i * 0.03, 0.3) }}>
+                    <motion.div key={p.id} initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={prefersReducedMotion ? { duration: 0 } : { delay: Math.min(i * 0.03, 0.3) }}>
                       <Card>
                         <CardContent className="p-4">
                           <div className="flex items-start justify-between gap-3">
