@@ -75,7 +75,9 @@ const ROLES: readonly AgentRole[] = [
 const VIEWPORTS = [
   { id: 'desktop-1440', width: 1440, height: 900 },
   { id: 'tablet-820', width: 820, height: 1180 },
-  { id: 'mobile-390', width: 390, height: 844 },
+  // Phone coverage is owned by the dedicated mobile and role-design release gates.
+  // Keep this deep route/action inspection on desktop and tablet to avoid repeating
+  // the same 45-role route matrix for a third viewport.
 ] as const;
 
 function safeName(value: string) {
@@ -143,10 +145,7 @@ async function writeEvidence(page: Page, role: AgentRole, viewportId: string, ch
       return routeRoots.every((element) => Number.parseFloat(getComputedStyle(element).opacity || '1') >= 0.99);
     }, undefined, { timeout: 5000 });
 
-    // Full-page captures at 390px repeatedly exhausted the mobile Chromium
-    // renderer in the role matrix. The mobile route still gets a viewport
-    // screenshot; document geometry and scroll checkpoints preserve its evidence.
-    const fullPageCapture = checkpoint.startsWith('01_') && viewportId !== 'mobile-390';
+    const fullPageCapture = checkpoint.startsWith('01_');
     await page.screenshot({
       path: path.join(dir, stem + '.png'),
       fullPage: fullPageCapture,
@@ -373,12 +372,8 @@ async function exerciseHands(page: Page, role: AgentRole, route: string, viewpor
     const first = safeRoleAction ? safeRoleAction.first() : candidates.nth(0);
     const label = ((await first.innerText().catch(() => '')) || '').trim();
     if (label && !/^(Выйти|Logout|Удалить|Delete)$/i.test(label)) {
-      // Mobile interaction evidence uses a direct tap; hover is not a meaningful
-      // input mode on touch devices and was adding a redundant page evaluation.
-      if (viewportId !== 'mobile-390') {
-        await first.hover().catch(() => {});
-        await writeEvidence(page, role, viewportId, '02_' + route + '_hover');
-      }
+      await first.hover().catch(() => {});
+      await writeEvidence(page, role, viewportId, '02_' + route + '_hover');
       if (await first.isVisible().catch(() => false)) await first.click({ timeout: 3000 }).catch(() => {});
       expect(new URL(page.url()).origin, role.id + ' ' + route + ': action produced an unexpected external navigation')
         .toBe(new URL(BASE_URL).origin);
@@ -399,10 +394,6 @@ async function exerciseHands(page: Page, role: AgentRole, route: string, viewpor
   await page.mouse.wheel(0, Math.min(900, Math.max(350, await page.evaluate(() => document.documentElement.scrollHeight / 2))));
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
   await writeEvidence(page, role, viewportId, '04_' + route + '_scrolled');
-  // On mobile, the action above has already been exercised and the route is
-  // restored only when its URL actually changed. Do not reload the same route
-  // a second time merely to produce duplicate evidence.
-  if (viewportId === 'mobile-390') return;
   await page.goto(BASE_URL + route, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await waitForRenderedPage(page, role.id + ' ' + route + ' after route restore');
   await writeEvidence(page, role, viewportId, '05_' + route + '_restored');
