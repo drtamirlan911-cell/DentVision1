@@ -105,9 +105,10 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
-    # Serial release gates exceeded the former 60-minute job budget.
-    # The old timeout cancelled Role/Context and every later gate.
-    timeout-minutes: 180
+    # The 180-minute run stopped before the 49-role desktop/tablet Visual Agent matrix
+    # finished: only 76 of 98 role/viewport tests had completion manifests.
+    # Preserve time for business-owner/org-owner lifecycle and fail-closed artifact gates.
+    timeout-minutes: 240
     services:
       postgres:
         image: postgres:16
