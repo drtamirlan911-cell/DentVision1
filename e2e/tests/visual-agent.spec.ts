@@ -77,7 +77,7 @@ const VIEWPORTS = [
   { id: 'tablet-820', width: 820, height: 1180 },
   // Phone coverage is owned by the dedicated mobile and role-design release gates.
   // Keep this deep route/action inspection on desktop and tablet to avoid repeating
-  // the same 45-role route matrix for a third viewport.
+  // the same 49-role route matrix for a third viewport.
 ] as const;
 
 function safeName(value: string) {
