@@ -231,3 +231,10 @@ Partner workspace:
 - Fixed the exact-head TypeScript parser failure in the referral mark-paid transaction callback.
 - Status transitions now return HTTP 409 when a caller attempts to change a contract-locked referral price, rather than exposing a generic validation error.
 - Commission BPS are validated as an integer in the range 0–10000 in the settlement contract reader, economics writer and calculation path. Fractional or out-of-range agreement values fail closed.
+
+## Re-invitation lifecycle alignment — 2026-12-25
+
+- **Defect:** the clinic and partner discovery lists treated every historical relationship as a reason to disable a new invitation. The backend explicitly allows a new request after `REJECTED`, `TERMINATED` or `EXPIRED`, reusing the existing unique clinic/partner pair and preserving the event history.
+- **Correction:** `src/components/partner-network/partnerNetworkPresentation.ts` now calculates blocked counterparties from the same lifecycle rule as `partnerConnections.routes.ts`. Only `REQUESTED`, `ACTIVE`, `PAUSED` and unknown statuses block another request; terminal relationships can be re-requested.
+- **Coverage:** new unit tests exercise the clinic→partner and partner→clinic lists, all three terminal statuses, and fail-closed handling for an unknown status/missing counterparty.
+- **Scope:** UI presentation only; no schema, permission, relationship history, finance, production data or deployment changes. Exact-head frontend lint, unit/lint-test and E2E verification are required before this correction is accepted.
