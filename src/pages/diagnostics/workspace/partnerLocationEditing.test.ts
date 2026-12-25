@@ -108,6 +108,29 @@ describe('partner work location editing', () => {
     }).ok).toBe(false);
   });
 
+  it('preserves existing service-area metadata when the city list is edited', () => {
+    const draft = createPartnerLocationEditDraft({
+      locationType: 'DELIVERY_AREA',
+      name: 'Доставка по области',
+      city: '',
+      address: '',
+      serviceCategories: ['DENTAL_PROSTHETICS'],
+      serviceModes: ['DELIVERY'],
+      serviceArea: { cities: ['Тараз'], radiusKm: 40, zoneCode: 'ZHO-01' },
+    });
+    draft.coverageCities = 'Шу, Мерке';
+
+    const result = buildPartnerWorkLocationPatch(draft);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data.serviceArea).toEqual({
+        cities: ['Шу', 'Мерке'],
+        radiusKm: 40,
+        zoneCode: 'ZHO-01',
+      });
+    }
+  });
+
   it('rejects empty categories and unsupported service modes', () => {
     const base = {
       locationType: 'OWN_BRANCH',

@@ -11,6 +11,7 @@ export type PartnerLocationEditDraft = {
   coverageCities: string;
   isAddressPublic: boolean;
   isContactPublic: boolean;
+  serviceArea?: Record<string, unknown> | null;
 };
 
 type EditablePartnerLocation = {
@@ -74,6 +75,9 @@ export function createPartnerLocationEditDraft(location: EditablePartnerLocation
       : '',
     serviceModes,
     coverageCities: cities.join(', '),
+    serviceArea: location.serviceArea && typeof location.serviceArea === 'object' && !Array.isArray(location.serviceArea)
+      ? { ...(location.serviceArea as Record<string, unknown>) }
+      : null,
     isAddressPublic: location.isAddressPublic === true,
     isContactPublic: location.isContactPublic === true,
   };
@@ -124,6 +128,10 @@ export function buildPartnerWorkLocationPatch(draft: PartnerLocationEditDraft): 
   if (coverageCities.length > 30 || coverageCities.some((item) => item.length > 100)) {
     return { ok: false, error: 'Проверьте список городов зоны обслуживания.' };
   }
+  const serviceArea = { ...(draft.serviceArea || {}) };
+  if (coverageCities.length) serviceArea.cities = coverageCities;
+  else delete serviceArea.cities;
+
   if (['HOSTED_AT_CLINIC'].includes(draft.locationType) && (!city || !address)) {
     return { ok: false, error: 'Для точки на территории клиники обязательны город и адрес.' };
   }
@@ -143,7 +151,7 @@ export function buildPartnerWorkLocationPatch(draft: PartnerLocationEditDraft): 
       contactPhone: contactPhone || null,
       serviceCategories,
       serviceModes,
-      serviceArea: coverageCities.length ? { cities: coverageCities } : null,
+      serviceArea: Object.keys(serviceArea).length ? serviceArea : null,
       isAddressPublic: draft.isAddressPublic,
       isContactPublic: draft.isContactPublic,
     },
