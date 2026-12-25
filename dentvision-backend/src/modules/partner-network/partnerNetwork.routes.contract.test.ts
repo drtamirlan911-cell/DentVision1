@@ -123,6 +123,22 @@ describe('partner network architecture contracts', () => {
     expect(connectionRoutes).toContain('No PHI or transaction data is exposed');
   });
 
+  it('restricts partner work-location edits to the owner and always requires a new platform review', () => {
+    const start = networkRoutes.indexOf("partnerNetworkRouter.patch('/locations/:id'");
+    const end = networkRoutes.indexOf("partnerNetworkRouter.post('/locations/:id/submit'", start);
+    const route = networkRoutes.slice(start, end);
+    expect(route).toContain('parsePartnerWorkLocationPatch(req.body)');
+    expect(route).toContain("authorizeLocationOwner(req.user!.id, current.id, 'staff.write')");
+    expect(route).toContain("publicationStatus: 'DRAFT'");
+    expect(route).toContain('reviewedAt: null');
+    expect(route).toContain('reviewedByUserId: null');
+    expect(route).toContain("current.locationType === 'HOSTED_AT_CLINIC'");
+    expect(route).toContain("['city', 'address', 'latitude', 'longitude']");
+    expect(route).toContain("hostApprovalStatus: 'PENDING'");
+    expect(route).not.toContain('hostOrganizationId:');
+    expect(route).not.toContain('branchId:');
+  });
+
   it('requires host-clinic consent, exposes its inbox and supports revocation', () => {
     expect(networkRoutes).toContain("partnerNetworkRouter.get('/host-requests'");
     expect(networkRoutes).toContain("partnerNetworkRouter.post('/locations/:id/host-decision'");

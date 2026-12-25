@@ -1,10 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, CheckCircle2, Clock3, ListChecks, MapPin, Plus, RefreshCw, Save } from 'lucide-react'
+import { Archive, CheckCircle2, Clock3, ListChecks, MapPin, Pencil, Plus, RefreshCw, Save, X } from 'lucide-react'
 import { Card } from '@/components/ui/ds/Card'
 import { ConfirmModal } from '@/components/ui/ds/Modal'
 import { Badge } from '@/components/ui/ds/Badge'
 import * as api from '@/utils/api'
+import {
+  buildPartnerWorkLocationPatch,
+  createPartnerLocationEditDraft,
+  type PartnerLocationEditDraft,
+} from './partnerLocationEditing'
 
 type LocationType = 'OWN_BRANCH' | 'HOSTED_AT_CLINIC' | 'MOBILE_SERVICE' | 'DELIVERY_AREA' | 'PICKUP_POINT'
 
@@ -249,6 +254,7 @@ export function PartnerLocationsTab({ organizationId }: { organizationId: string
   const [isContactPublic, setIsContactPublic] = useState(false)
   const [message, setMessage] = useState('')
   const [archiveLocationId, setArchiveLocationId] = useState<string | null>(null)
+  const [editingLocation, setEditingLocation] = useState<{ id: string; draft: PartnerLocationEditDraft } | null>(null)
 
   const branchQuery = useQuery({
     queryKey: ['partner-network', 'branches', organizationId],
@@ -323,6 +329,24 @@ export function PartnerLocationsTab({ organizationId }: { organizationId: string
     mutationFn: (id: string) => api.archivePartnerWorkLocation(id),
     onSuccess: () => { setMessage('Рабочая точка архивирована и больше не отображается в каталоге.'); refresh() },
     onError: (error: any) => setMessage(error?.message || 'Не удалось архивировать рабочую точку.'),
+  })
+
+  const editMutation = useMutation({
+    mutationFn: ({ id, draft }: { id: string; draft: PartnerLocationEditDraft }) => {
+      const parsed = buildPartnerWorkLocationPatch(draft)
+      if (parsed.ok === false) throw new Error(parsed.error)
+      return api.updatePartnerWorkLocation(id, parsed.data)
+    },
+    onSuccess: (result: any) => {
+      const updated = result?.data ?? result
+      setMessage(updated?.hostApprovalStatus === 'PENDING'
+        ? 'Профиль обновлён. Согласие клиники ожидает подтверждения; после него отправьте точку на проверку DentVision.'
+        : 'Профиль обновлён и возвращён в черновик. Отправьте точку на повторную проверку DentVision.')
+      setEditingLocation(null)
+      queryClient.invalidateQueries({ queryKey: ['partner-network', 'locations', organizationId] })
+      queryClient.invalidateQueries({ queryKey: ['partner-network', 'directory'] })
+    },
+    onError: (error: any) => setMessage(error?.message || 'Не удалось обновить рабочую точку.'),
   })
 
   const canCreate = name.trim().length >= 2
@@ -487,6 +511,110 @@ export function PartnerLocationsTab({ organizationId }: { organizationId: string
                   <p className="text-xs">Координаты: {Number(location.latitude).toFixed(5)}, {Number(location.longitude).toFixed(5)}</p>
                 )}
               </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={editMutation.isPending}
+                  aria-expanded={editingLocation?.id === location.id}
+                  onClick={() => setEditingLocation((current) => current?.id === location.id
+                    ? null
+                    : { id: location.id, draft: createPartnerLocationEditDraft(location) })}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-bdr-subtle px-3 text-sm font-medium text-txt-primary disabled:opacity-40"
+                >
+                  <Pencil size={14} />{editingLocation?.id === location.id ? 'Закрыть редактирование' : 'Изменить точку'}
+                </button>
+              </div>
+              {editingLocation?.id === location.id && (
+                <div className="mt-3 space-y-3 rounded-xl border border-dv-gold/20 bg-surface-2 p-3" data-testid={`partner-location-edit-${location.id}`}>
+                  <div>
+                    <h5 className="text-sm font-semibold text-txt-primary">Редактирование рабочей точки</h5>
+                    <p className="mt-1 text-xs text-txt-muted">
+                      Изменение профиля вернёт точку в черновик и потребует повторной проверки DentVision.
+                      Для размещения на территории клиники изменение города, адреса или координат также потребует нового согласия клиники.
+                    </p>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="space-y-1 text-sm">
+                      <span className="font-medium text-txt-primary">Название точки</span>
+                      <input value={editingLocation.draft.name} maxLength={140} onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, name: event.target.value } } : current)} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary" />
+                    </label>
+                    <label className="space-y-1 text-sm">
+                      <span className="font-medium text-txt-primary">Город</span>
+                      <input value={editingLocation.draft.city} maxLength={100} onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, city: event.target.value } } : current)} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary" />
+                    </label>
+                    <label className="space-y-1 text-sm sm:col-span-2">
+                      <span className="font-medium text-txt-primary">Адрес</span>
+                      <input value={editingLocation.draft.address} maxLength={240} onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, address: event.target.value } } : current)} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary" />
+                    </label>
+                    <label className="space-y-1 text-sm">
+                      <span className="font-medium text-txt-primary">Широта</span>
+                      <input value={editingLocation.draft.latitude} inputMode="decimal" placeholder="42.9000" onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, latitude: event.target.value } } : current)} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary" />
+                    </label>
+                    <label className="space-y-1 text-sm">
+                      <span className="font-medium text-txt-primary">Долгота</span>
+                      <input value={editingLocation.draft.longitude} inputMode="decimal" placeholder="71.3667" onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, longitude: event.target.value } } : current)} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary" />
+                    </label>
+                    <label className="space-y-1 text-sm sm:col-span-2">
+                      <span className="font-medium text-txt-primary">Контактный телефон точки</span>
+                      <input value={editingLocation.draft.contactPhone} maxLength={32} onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, contactPhone: event.target.value } } : current)} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary" />
+                    </label>
+                    <label className="space-y-1 text-sm sm:col-span-2">
+                      <span className="font-medium text-txt-primary">Категории услуг через запятую</span>
+                      <input value={editingLocation.draft.serviceCategories} onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, serviceCategories: event.target.value } } : current)} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary" />
+                    </label>
+                    <label className="space-y-1 text-sm sm:col-span-2">
+                      <span className="font-medium text-txt-primary">Города зоны обслуживания</span>
+                      <input value={editingLocation.draft.coverageCities} onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, coverageCities: event.target.value } } : current)} placeholder="Тараз, Шу, Мерке" className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary" />
+                    </label>
+                  </div>
+                  <fieldset className="space-y-2 text-sm">
+                    <legend className="font-medium text-txt-primary">Способы обслуживания</legend>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {SERVICE_MODES.map((mode) => (
+                        <label key={mode.value} className="flex min-h-11 items-center gap-2 rounded-lg border border-bdr-subtle px-3">
+                          <input
+                            type="checkbox"
+                            checked={editingLocation.draft.serviceModes.includes(mode.value)}
+                            onChange={(event) => setEditingLocation((current) => current ? {
+                              ...current,
+                              draft: {
+                                ...current.draft,
+                                serviceModes: event.target.checked
+                                  ? [...current.draft.serviceModes, mode.value]
+                                  : current.draft.serviceModes.filter((item) => item !== mode.value),
+                              },
+                            } : current)}
+                          />
+                          <span>{mode.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                  <div className="flex flex-wrap gap-4 text-sm">
+                    <label className="flex min-h-11 items-center gap-2">
+                      <input type="checkbox" checked={editingLocation.draft.isAddressPublic} onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, isAddressPublic: event.target.checked } } : current)} />
+                      Показывать точный адрес в каталоге
+                    </label>
+                    <label className="flex min-h-11 items-center gap-2">
+                      <input type="checkbox" checked={editingLocation.draft.isContactPublic} onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, isContactPublic: event.target.checked } } : current)} />
+                      Показывать телефон в каталоге
+                    </label>
+                  </div>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <button type="button" disabled={editMutation.isPending} onClick={() => setEditingLocation(null)} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-bdr-subtle px-3 text-sm text-txt-primary disabled:opacity-40">
+                      <X size={14} />Отмена
+                    </button>
+                    <button
+                      type="button"
+                      disabled={editMutation.isPending || !buildPartnerWorkLocationPatch(editingLocation.draft).ok}
+                      onClick={() => editMutation.mutate({ id: location.id, draft: editingLocation.draft })}
+                      className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-dv-gold px-4 text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <Save size={14} />{editMutation.isPending ? 'Сохранение…' : 'Сохранить изменения'}
+                    </button>
+                  </div>
+                </div>
+              )}
               <LocationServiceEditor locationId={location.id} />
               <div className="mt-3 flex flex-wrap gap-2">
                 {location.publicationStatus !== 'VERIFIED' && location.publicationStatus !== 'PENDING_REVIEW' && (

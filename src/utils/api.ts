@@ -368,6 +368,12 @@ export async function getPartnerWorkLocations(organizationId: string): Promise<a
 export async function createPartnerWorkLocation(data: Record<string, unknown> & { organizationId: string }): Promise<any> {
   return apiRequest('/api/partner-network/locations', { method: 'POST', body: JSON.stringify(data) });
 }
+export async function updatePartnerWorkLocation(id: string, patch: Record<string, unknown>): Promise<any> {
+  return apiRequest(`/api/partner-network/locations/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(patch),
+  });
+}
 export async function submitPartnerWorkLocation(id: string): Promise<any> {
   return apiRequest(`/api/partner-network/locations/${encodeURIComponent(id)}/submit`, { method: 'POST', body: JSON.stringify({}) });
 }
