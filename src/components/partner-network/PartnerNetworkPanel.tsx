@@ -8,6 +8,7 @@ import { ConfirmModal } from '@/components/ui/ds/Modal'
 import * as api from '@/utils/api'
 import { PartnerAgreementsPanel } from './PartnerAgreementsPanel'
 import { PartnerConnectionScopesPanel } from './PartnerConnectionScopesPanel'
+import { getCurrentCounterpartyOrganizationIds } from './partnerNetworkPresentation'
 
 type Mode = 'CLINIC' | 'PARTNER'
 
@@ -139,11 +140,11 @@ export function PartnerNetworkPanel({ organizationId, mode }: { organizationId: 
 
   const connections = useMemo(() => connectionsQuery.data ?? [], [connectionsQuery.data])
   const existingPartnerIds = useMemo(
-    () => new Set(connections.map((item: any) => item.partner?.id).filter(Boolean)),
+    () => getCurrentCounterpartyOrganizationIds(connections, 'partner'),
     [connections],
   )
   const existingClinicIds = useMemo(
-    () => new Set(connections.map((item: any) => item.clinic?.id).filter(Boolean)),
+    () => getCurrentCounterpartyOrganizationIds(connections, 'clinic'),
     [connections],
   )
   const clinicDirectory = clinicDirectoryQuery.data || []
