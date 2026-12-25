@@ -41,20 +41,22 @@ def main() -> int:
         "headers": [
             {"name": "Authorization", "value": "Bearer " + JWT},
             {"name": "Cookie", "value": f"accessToken={ACCESS}; refreshToken={REFRESH}; dv_csrf={CSRF}"},
+            {"name": "x-csrf-token", "value": CSRF},
         ],
         "cookies": [
             {"name": "accessToken", "value": ACCESS},
             {"name": "refreshToken", "value": REFRESH},
             {"name": "dv_csrf", "value": CSRF},
         ],
-        "headersObject": {"authorization": "Bearer " + JWT, "refreshToken": REFRESH},
+        "headersObject": {"authorization": "Bearer " + JWT, "refreshToken": REFRESH, "x-csrf-token": CSRF},
         "password": "E2E-password-not-for-prod-0000",
         "postData": {"text": json.dumps({"email": "owner-a@test.com", "password": "E2E-password-not-for-prod-0000"})},
     }).encode()
     source = b"const accessToken = tokenFromSession(); // authorization: this is source text\n"
     network_log = (f"Cookie: accessToken={ACCESS}; refreshToken={REFRESH}; dv_csrf={CSRF}\n"
                    "POST /api/auth/login?password=E2E-password-not-for-prod-0000 HTTP/1.1\n"
-                   "email=owner-a%40test.com&password=E2E-password-not-for-prod-0000\n").encode()
+                   "email=owner-a%40test.com&password=E2E-password-not-for-prod-0000\n"
+                   f"x-csrf-token: {CSRF}\n").encode()
     inner = make_zip({
         "0-trace.network": har + b"\n" + network_log,
         "resources/source.ts": source,
