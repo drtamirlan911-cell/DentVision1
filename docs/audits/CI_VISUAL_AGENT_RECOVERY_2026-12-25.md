@@ -25,7 +25,7 @@ For SHA `6a85dbbedb2c77a4df8b45f50d38c6b1df3b698b`:
    - The full Visual Agent route/action matrix now runs at desktop 1440 and tablet 820.
    - The phone viewport was removed from this specific deep inspection because dedicated mobile-design and role-design release gates already exercise phone widths (including mobile Chrome and mobile Safari projects).
    - Removed the now-dead mobile-only branches in the Visual Agent helper code.
-   - This reduces the matrix from 45 roles × 3 viewports to 45 roles × 2 viewports. It does not remove the standalone mobile release gates.
+   - This reduces the matrix from 49 roles × 3 viewports (147 role/viewport checks) to 49 roles × 2 viewports (98 checks). It does not remove the standalone mobile release gates.
 
 2. **Close a credential-redaction gap.**
    - The API client in `src/utils/api.ts` attaches `x-csrf-token` to non-GET/HEAD/OPTIONS requests.
