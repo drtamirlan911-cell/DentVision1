@@ -536,35 +536,35 @@ export function PartnerLocationsTab({ organizationId }: { organizationId: string
                   <div className="grid gap-3 sm:grid-cols-2">
                     <label className="space-y-1 text-sm">
                       <span className="font-medium text-txt-primary">Название точки</span>
-                      <input value={editingLocation.draft.name} maxLength={140} onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, name: event.target.value } } : current)} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary" />
+                      <input value={editingLocation!.draft.name} maxLength={140} onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, name: event.target.value } } : current)} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary" />
                     </label>
                     <label className="space-y-1 text-sm">
                       <span className="font-medium text-txt-primary">Город</span>
-                      <input value={editingLocation.draft.city} maxLength={100} onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, city: event.target.value } } : current)} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary" />
+                      <input value={editingLocation!.draft.city} maxLength={100} onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, city: event.target.value } } : current)} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary" />
                     </label>
                     <label className="space-y-1 text-sm sm:col-span-2">
                       <span className="font-medium text-txt-primary">Адрес</span>
-                      <input value={editingLocation.draft.address} maxLength={240} onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, address: event.target.value } } : current)} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary" />
+                      <input value={editingLocation!.draft.address} maxLength={240} onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, address: event.target.value } } : current)} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary" />
                     </label>
                     <label className="space-y-1 text-sm">
                       <span className="font-medium text-txt-primary">Широта</span>
-                      <input value={editingLocation.draft.latitude} inputMode="decimal" placeholder="42.9000" onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, latitude: event.target.value } } : current)} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary" />
+                      <input value={editingLocation!.draft.latitude} inputMode="decimal" placeholder="42.9000" onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, latitude: event.target.value } } : current)} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary" />
                     </label>
                     <label className="space-y-1 text-sm">
                       <span className="font-medium text-txt-primary">Долгота</span>
-                      <input value={editingLocation.draft.longitude} inputMode="decimal" placeholder="71.3667" onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, longitude: event.target.value } } : current)} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary" />
+                      <input value={editingLocation!.draft.longitude} inputMode="decimal" placeholder="71.3667" onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, longitude: event.target.value } } : current)} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary" />
                     </label>
                     <label className="space-y-1 text-sm sm:col-span-2">
                       <span className="font-medium text-txt-primary">Контактный телефон точки</span>
-                      <input value={editingLocation.draft.contactPhone} maxLength={32} onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, contactPhone: event.target.value } } : current)} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary" />
+                      <input value={editingLocation!.draft.contactPhone} maxLength={32} onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, contactPhone: event.target.value } } : current)} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary" />
                     </label>
                     <label className="space-y-1 text-sm sm:col-span-2">
                       <span className="font-medium text-txt-primary">Категории услуг через запятую</span>
-                      <input value={editingLocation.draft.serviceCategories} onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, serviceCategories: event.target.value } } : current)} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary" />
+                      <input value={editingLocation!.draft.serviceCategories} onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, serviceCategories: event.target.value } } : current)} className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary" />
                     </label>
                     <label className="space-y-1 text-sm sm:col-span-2">
                       <span className="font-medium text-txt-primary">Города зоны обслуживания</span>
-                      <input value={editingLocation.draft.coverageCities} onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, coverageCities: event.target.value } } : current)} placeholder="Тараз, Шу, Мерке" className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary" />
+                      <input value={editingLocation!.draft.coverageCities} onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, coverageCities: event.target.value } } : current)} placeholder="Тараз, Шу, Мерке" className="min-h-11 w-full rounded-lg border border-bdr-subtle bg-surface-1 px-3 text-txt-primary" />
                     </label>
                   </div>
                   <fieldset className="space-y-2 text-sm">
@@ -574,7 +574,7 @@ export function PartnerLocationsTab({ organizationId }: { organizationId: string
                         <label key={mode.value} className="flex min-h-11 items-center gap-2 rounded-lg border border-bdr-subtle px-3">
                           <input
                             type="checkbox"
-                            checked={editingLocation.draft.serviceModes.includes(mode.value)}
+                            checked={editingLocation!.draft.serviceModes.includes(mode.value)}
                             onChange={(event) => setEditingLocation((current) => current ? {
                               ...current,
                               draft: {
@@ -592,11 +592,11 @@ export function PartnerLocationsTab({ organizationId }: { organizationId: string
                   </fieldset>
                   <div className="flex flex-wrap gap-4 text-sm">
                     <label className="flex min-h-11 items-center gap-2">
-                      <input type="checkbox" checked={editingLocation.draft.isAddressPublic} onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, isAddressPublic: event.target.checked } } : current)} />
+                      <input type="checkbox" checked={editingLocation!.draft.isAddressPublic} onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, isAddressPublic: event.target.checked } } : current)} />
                       Показывать точный адрес в каталоге
                     </label>
                     <label className="flex min-h-11 items-center gap-2">
-                      <input type="checkbox" checked={editingLocation.draft.isContactPublic} onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, isContactPublic: event.target.checked } } : current)} />
+                      <input type="checkbox" checked={editingLocation!.draft.isContactPublic} onChange={(event) => setEditingLocation((current) => current ? { ...current, draft: { ...current.draft, isContactPublic: event.target.checked } } : current)} />
                       Показывать телефон в каталоге
                     </label>
                   </div>
@@ -606,8 +606,8 @@ export function PartnerLocationsTab({ organizationId }: { organizationId: string
                     </button>
                     <button
                       type="button"
-                      disabled={editMutation.isPending || !buildPartnerWorkLocationPatch(editingLocation.draft).ok}
-                      onClick={() => editMutation.mutate({ id: location.id, draft: editingLocation.draft })}
+                      disabled={editMutation.isPending || !buildPartnerWorkLocationPatch(editingLocation!.draft).ok}
+                      onClick={() => editMutation.mutate({ id: location.id, draft: editingLocation!.draft })}
                       className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-dv-gold px-4 text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <Save size={14} />{editMutation.isPending ? 'Сохранение…' : 'Сохранить изменения'}
